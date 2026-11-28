@@ -6,8 +6,6 @@ export interface IComponentProps {
   variant?: typeof variant;
   language?: "en" | "ru";
   service?: IFrameworkService;
-  backHref?: string;
-  backTarget?: "_top";
   booking?: ReactNode;
 }
 export interface IComponentPropsExtended extends IComponentProps {}

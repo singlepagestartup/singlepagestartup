@@ -5,8 +5,6 @@ export const variant = "content-service-detail" as const;
 export interface IComponentProps {
   variant?: typeof variant;
   language?: "en" | "ru";
-  backHref?: string;
-  backTarget?: "_top";
   slots?: {
     heading: string;
     summary: string;

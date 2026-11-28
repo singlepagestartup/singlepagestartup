@@ -1,9 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { TipTap } from "@sps/shared-ui-shadcn";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { saveLanguageContext } from "@sps/shared-utils";
-import { internationalization } from "@sps/shared-configuration";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component({
@@ -17,14 +14,12 @@ export function Component({
   const ru = language === "ru";
   const label = ru
     ? {
-        back: "Все услуги",
         unavailable: "Услуга недоступна",
         book: "Заказать",
         about: "Об услуге",
         booking: "Заказать услугу",
       }
     : {
-        back: "All services",
         unavailable: "Service unavailable",
         book: "Book now",
         about: "About the service",
@@ -37,22 +32,11 @@ export function Component({
       data-id={data.id}
       data-variant={variant}
       className={cn(
-        "mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8",
+        "mx-auto w-full min-w-0 max-w-7xl px-4 py-8 sm:px-6 lg:px-8",
         data.className,
         className,
       )}
     >
-      <Link
-        href={saveLanguageContext(
-          "/framework/services",
-          language,
-          internationalization.languages,
-        )}
-        className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        {label.back}
-      </Link>
       {slots?.heading ? (
         <article className="space-y-6">
           <header className="rounded-3xl bg-default p-6 text-default-foreground sm:p-10">

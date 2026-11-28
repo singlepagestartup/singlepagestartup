@@ -1,10 +1,7 @@
-import { Component as Icon } from "../../../../shared/icon";
 import type { IComponentProps } from "./interface";
 
 export function Component({
   language = "ru",
-  backHref = "/framework/services",
-  backTarget,
   slots,
   children,
 }: IComponentProps = {}) {
@@ -14,16 +11,8 @@ export function Component({
       data-module="website-builder"
       data-model="widget"
       data-variant="content-service-detail"
-      className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8"
+      className="mx-auto w-full min-w-0 max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
     >
-      <a
-        href={backHref}
-        target={backTarget}
-        className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
-      >
-        <Icon variant="phosphor" name="arrow-left" size={20} />
-        {ru ? "Все услуги" : "All services"}
-      </a>
       {slots ? (
         <article className="space-y-6">
           <header className="rounded-3xl bg-default p-6 text-default-foreground sm:p-10">

@@ -4,8 +4,6 @@ import type { IComponentProps } from "./interface";
 export function Component({
   language = "ru",
   service,
-  backHref,
-  backTarget,
   booking,
 }: IComponentProps = {}) {
   return (
@@ -17,8 +15,6 @@ export function Component({
       <WebsiteBuilderModuleWidget
         variant="content-service-detail"
         language={language}
-        backHref={backHref}
-        backTarget={backTarget}
         slots={
           service && {
             heading: service.title[language],
