@@ -19,6 +19,7 @@ import {sign} from "hono/jwt";
 import {sql} from "drizzle-orm";
 import {getDrizzle,getPostgresClient} from "@sps/shared-backend-database-config";
 import {ExceptionFilter,ParseQueryMiddleware,withConsistencyDatabase} from "@sps/shared-backend-api";
+import {IsAuthorizedMiddleware} from "@sps/middlewares";
 import {consistencyContext} from "./libs/shared/backend/api/src/lib/repository/database/context";
 import {DATABASE_OPTIONS,RBAC_JWT_SECRET,RBAC_SECRET_KEY,API_SERVICE_URL,NEXT_PUBLIC_HOST_SERVICE_URL,ALLOWED_BILLING_SERVICE_PROVIDERS} from "@sps/shared-utils";
 import {internationalization} from "@sps/shared-configuration";
@@ -37,6 +38,9 @@ const services={};
 for(const [module,owner] of Object.entries(modules))for(const entry of owner.apps.apps)services[module+entry.route]=entry.app.controller.service;
 const service=resource=>{assert(services[resource],"Missing effective owner: "+resource);return services[resource];};
 const subjectService = service("rbac/subjects");
+service("ecommerce/attributes").configureHttpUpdateGuard((props, update) =>
+ subjectService.ecommerceCatalog.guardHttpAttributeUpdate(props, update),
+);
 const paymentIntents = subjectService.modules.ecommerce.order.paymentIntent;
 assert.equal(service("ecommerce/orders").paymentIntent, paymentIntents);
 assert.equal(subjectService.modules.billing.paymentIntent, service("billing/payment-intents"));
@@ -45,6 +49,14 @@ const create=async(resource,data)=>{const row=await service(resource).create({da
 const find=(resource,and)=>service(resource).find({params:{filters:{and}}});
 const eq=(column,value)=>({column,method:"eq",value});
 const byId=(resource,id)=>service(resource).findById({id});
+const patchAttribute=(id,data,operator=true)=>{
+ const form=new FormData();
+ form.set("data",JSON.stringify(data));
+ return app.request("/api/ecommerce/attributes/"+id,{
+  method:"PATCH",body:form,
+  headers:operator?{"X-RBAC-SECRET-KEY":RBAC_SECRET_KEY}:{},
+ });
+};
 const suffix=randomUUID(),prefix="issue376-commerce-"+suffix;
 const persisted=[];
 const remember=(resource,row)=>{persisted.push([resource,row.id]);return row;};
@@ -57,6 +69,7 @@ let assertionsComplete=false;
 const app=new Hono(),exception=new ExceptionFilter();
 app.onError(exception.catch.bind(exception));
 app.use(new ParseQueryMiddleware().init());
+app.on("PATCH","/api/ecommerce/attributes/:uuid",new IsAuthorizedMiddleware().init());
 for(const [module,owner] of Object.entries(modules))app.route("/api/"+module,owner.hono);
 for (const action of ["check", "providers/dummy"]) {
  const path = "/api/rbac/subjects/ecommerce-module/orders/payment-intents/" + randomUUID() + "/" + action;
@@ -118,9 +131,9 @@ try{
   await create("ecommerce/stores-to-products-to-attributes", {
    storesToProductsId: offer.id, attributeId: stock.id,
   });
-  for(const [slug,text] of [["price_formula","unit_price * quantity"],["formula_version","1"]]){
-   const key=(await find("ecommerce/attribute-keys",[eq("slug",slug)]))[0]||remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug,type:"default",field:"string"}));
-   const value=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-"+slug,string:{en:text}}));
+  for(const [slug,field,data] of [["price_formula","formula",{formula:"unit_price * quantity"}],["formula_version","string",{string:{en:"1"}}]]){
+   const key=(await find("ecommerce/attribute-keys",[eq("slug",slug)]))[0]||remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug,type:"default",field}));
+   const value=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-"+slug,...data}));
    await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:key.id,attributeId:value.id});
    await create("ecommerce/products-to-attributes",{productId:product.id,attributeId:value.id});
   }
@@ -136,6 +149,54 @@ try{
    await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:offer.id,attributeId:attribute.id,orderIndex:index});
    await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:attribute.id,billingModuleCurrencyId:currencies[index].id});
   }
+  const workProduct=remember("ecommerce/products",await create("ecommerce/products",{
+   slug:prefix+"-work",type:"one_off",kind:"service",
+  }));
+  const tokenCurrency=(await find("billing/currencies",[eq("slug","token")]))[0]||
+   remember("billing/currencies",await create("billing/currencies",{slug:"token",title:"Tokens",symbol:"T"}));
+  const workOffer=remember("ecommerce/stores-to-products",await create("ecommerce/stores-to-products",{
+   productId:workProduct.id,storeId:store.id,sku:prefix+"-work-offer",
+   settings:{standalone:true,workTokenPricing:{currencyId:tokenCurrency.id}},
+  }));
+  const workPrice=remember("ecommerce/attributes",await create("ecommerce/attributes",{
+   slug:prefix+"-work-price",number:"0",
+  }));
+  await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:priceKey.id,attributeId:workPrice.id});
+  await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:workOffer.id,attributeId:workPrice.id});
+  await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:workPrice.id,billingModuleCurrencyId:tokenCurrency.id});
+  const currentFormula="provider_usd * topup_tokens / topup_usd";
+  let workFormula;
+  for (const [slug,data] of [["price_formula",{formula:currentFormula}],["formula_version",{string:{en:"1"}}]]) {
+   const [key]=await find("ecommerce/attribute-keys",[eq("slug",slug)]);
+   const value=remember("ecommerce/attributes",await create("ecommerce/attributes",{
+    slug:prefix+"-work-"+slug,...data,
+   }));
+   await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:key.id,attributeId:value.id});
+   await create("ecommerce/products-to-attributes",{productId:workProduct.id,attributeId:value.id});
+   if (slug === "price_formula") {
+    workFormula=value;
+   }
+  }
+  const workTariff=async()=>service("ecommerce/stores-to-products").workTokenTariff(workOffer.id);
+  assert.equal((await workTariff()).formula,currentFormula);
+  const unauthorized=await patchAttribute(workFormula.id,{adminTitle:"Unauthorized update"},false);
+  assert([401,403].includes(unauthorized.status),await unauthorized.text());
+  for (const formula of ["unit_price",null]) {
+   const response=await patchAttribute(workFormula.id,{formula,string:{en:"",ru:""}});
+   assert.equal(response.status,400,await response.text());
+   assert.equal((await workTariff()).formula,currentFormula);
+  }
+  const metadata=await patchAttribute(workFormula.id,{adminTitle:"Metered work formula"});
+  assert.equal(metadata.status,200);
+  assert.equal((await metadata.json()).data.adminTitle,"Metered work formula");
+  const acceptedFormula=currentFormula+" * 2";
+  const accepted=await patchAttribute(workFormula.id,{formula:acceptedFormula,string:{en:"",ru:""}});
+  assert.equal(accepted.status,200);
+  assert.equal((await workTariff()).formula,acceptedFormula);
+  const [ordinaryFormula]=await find("ecommerce/attributes",[eq("slug",prefix+"-price_formula")]);
+  const ordinary=await patchAttribute(ordinaryFormula.id,{formula:"unit_price * quantity",string:{en:"",ru:""}});
+  assert.equal(ordinary.status,200);
+  assert.equal((await ordinary.json()).data.formula,"unit_price * quantity");
   const specificationKey=remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug:prefix+"-specification",type:"default",field:"string",title:{en:"Specification"}}));
   const specification=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-specification",string:{[internationalization.defaultLanguage.code]:"Current saved specification"}}));
   await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:specificationKey.id,attributeId:specification.id});

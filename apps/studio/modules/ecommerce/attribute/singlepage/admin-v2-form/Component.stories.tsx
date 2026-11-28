@@ -13,3 +13,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+
+export const PriceFormula: Story = {
+  args: {
+    attribute: {
+      id: "attribute_price_formula",
+      adminTitle: "Price calculation formula",
+      slug: "price-calculation-formula",
+      string: {},
+      variant: "default",
+      formula: "unit_price * quantity",
+    },
+  },
+};

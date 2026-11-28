@@ -36,11 +36,12 @@ function fixture(digits = 2, fulfillmentAlreadySatisfied = false) {
       field,
       number: field === "number" ? value : null,
       text: field === "string" ? (value ?? undefined) : undefined,
+      formula: field === "formula" ? value : null,
       currencyIds: currency ? [currency] : [],
     };
   }
   const formula = (expression: string) => [
-    attr("price_formula", expression, undefined, "string"),
+    attr("price_formula", expression, undefined, "formula"),
     attr("formula_version", "1", undefined, "string"),
   ];
   const products = ["wardrobe", "courier", "assembly"].map(
@@ -550,6 +551,32 @@ describe("per-offer quote", () => {
     const quote = await service.execute(input);
     expect(quote.amount).toBeNull();
     expect(quote.issues[0].message).toContain("price_formula");
+  });
+  it("uses the product's formula field for the item, delivery and add-on", async () => {
+    const { service, catalog } = fixture();
+    for (const attributes of catalog.productAttributes.values()) {
+      const formula = attributes.find(({ key }) => key === "price_formula")!;
+      formula.text = "0";
+      formula.type = "default";
+    }
+    const quote = await service.execute(input);
+    expect(quote.amount).toBe("8000.00");
+    expect(quote.charges.map(({ formula }) => formula)).toEqual([
+      "unit_price * quantity",
+      "unit_price",
+      "unit_price * serviced_qty",
+    ]);
+  });
+  it("keeps valid services available when another delivery is missing its formula", async () => {
+    const { service, catalog } = fixture();
+    catalog.productAttributes.set("courier", []);
+    const quote = await service.execute({ ...input, services: [] });
+    expect(quote.serviceOptions.map(({ offerId }) => offerId)).toEqual([
+      "assembly",
+    ]);
+    expect(quote.charges).toContainEqual(
+      expect.objectContaining({ offerId: "wardrobe", amount: "5000.00" }),
+    );
   });
   it("apportions the discounted subtotal to the serviced units before rounding the charge", async () => {
     const { service, catalog, attr, formula } = fixture();

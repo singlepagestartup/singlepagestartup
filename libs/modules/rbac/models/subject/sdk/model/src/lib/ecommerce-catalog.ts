@@ -43,6 +43,7 @@ export interface ICatalogAttributeValue {
   field: string;
   number: string | null;
   text: string;
+  formula: string | null;
   currencyId?: string;
 }
 
@@ -61,6 +62,7 @@ const money = z
   .max(100)
   .regex(/^(0|[1-9]\d*)(\.\d{1,8})?$/);
 const localized = z.record(z.string(), z.string().max(100000));
+const pricingFormula = z.string().trim().min(1).max(1024);
 
 export function storeProductOfferVariants(canReadCosts: boolean) {
   return canReadCosts
@@ -262,7 +264,7 @@ export const catalogCreateOfferSchema = z
         kind: productInsertSchema.shape.kind.unwrap(),
         type: z.enum(["one_off", "subscription"]).default("one_off"),
         singleUnitPerOrder: productInsertSchema.shape.singleUnitPerOrder,
-        formula: z.string().min(1).max(2000),
+        formula: pricingFormula,
         formulaVersion: z.string().min(1).max(100).default("1"),
       })
       .strict()
@@ -327,18 +329,20 @@ export const catalogSetAttributeSchema = z
       .object({ type: z.enum(["store", "product", "offer"]), id: z.uuid() })
       .strict(),
     key: z.string().regex(/^[a-z][a-z0-9_-]{0,99}$/),
-    field: z.enum(["number", "string"]),
+    field: z.enum(["number", "string", "formula"]),
     type: z.string().max(100).default("feature"),
     number: z.union([money, z.number().finite().min(0)]).optional(),
     string: z.string().max(2000).optional(),
+    formula: pricingFormula.optional(),
     currencyId: z.uuid().optional(),
   })
   .strict()
   .refine(
     (input) =>
-      input.field === "number"
-        ? input.number !== undefined && input.string === undefined
-        : input.string !== undefined && input.number === undefined,
+      input[input.field] !== undefined &&
+      [input.number, input.string, input.formula].filter(
+        (value) => value !== undefined,
+      ).length === 1,
     { message: "Supply exactly one value matching the field" },
   )
   .superRefine((input, context) => {
@@ -356,15 +360,27 @@ export const catalogSetAttributeSchema = z
           "Stock requires an exact integer on one offer without a currency",
       });
     }
-    if (
-      input.key === "price_formula" &&
-      (input.owner.type !== "product" || input.field !== "string")
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "A formula belongs to the shared Product",
-      });
+    if (input.key === "price_formula") {
+      if (
+        input.owner.type !== "product" ||
+        input.currencyId ||
+        (input.field !== "formula" &&
+          (input.field !== "string" ||
+            !pricingFormula.safeParse(input.string).success))
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "A price formula belongs to a Product and has no currency",
+        });
+      }
     }
+  })
+  .transform((input) => {
+    if (input.key === "price_formula" && input.field === "string") {
+      const { string, ...rest } = input;
+      return { ...rest, field: "formula" as const, formula: string!.trim() };
+    }
+    return input;
   });
 export type ICatalogSetAttributeInput = z.input<
   typeof catalogSetAttributeSchema

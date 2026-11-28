@@ -11,7 +11,7 @@ Attribute keys define metadata about attribute fields, including type and labels
 - `updatedAt`: last update timestamp.
 - `variant`: display variant.
 - `type`: attribute key type (e.g. feature, price).
-- `field`: field selector (e.g. string, number).
+- `field` selects the attribute value. Use `formula` for the `price_formula` key, `number` for numeric values, and `string` for translated text.
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
 - `title`: localized title.

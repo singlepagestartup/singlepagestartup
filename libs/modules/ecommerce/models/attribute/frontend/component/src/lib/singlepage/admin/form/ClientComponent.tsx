@@ -34,6 +34,7 @@ export function Component(props: IComponentPropsExtended) {
       datetime: props.data?.datetime ? new Date(props.data.datetime) : null,
       number: props.data?.number || null,
       string: props.data?.string ?? {},
+      formula: props.data?.formula ?? null,
       adminTitle:
         props.data?.adminTitle ||
         randomWordsGenerator({
@@ -47,7 +48,11 @@ export function Component(props: IComponentPropsExtended) {
     },
   });
 
-  async function onSubmit(data: z.infer<typeof insertSchema>) {
+  async function onSubmit(values: z.infer<typeof insertSchema>) {
+    const data = {
+      ...values,
+      formula: values.formula?.trim() ? values.formula : null,
+    };
     if (props.data?.id) {
       updateEntity.mutate({ id: props.data?.id, data });
       return;
@@ -77,6 +82,16 @@ export function Component(props: IComponentPropsExtended) {
           label="Admin title"
           form={form}
           placeholder="Type admin title"
+        />
+
+        <FormField
+          ui="shadcn"
+          type="textarea"
+          name="formula"
+          label="Formula"
+          form={form}
+          rows={3}
+          inputClassName="font-mono"
         />
 
         <AgregatedInput title="String">

@@ -52,7 +52,7 @@ properties:
       formula:
         type: string
         minLength: 1
-        maxLength: 2000
+        maxLength: 1024
       formulaVersion:
         default: "1"
         type: string

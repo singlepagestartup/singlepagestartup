@@ -7,10 +7,8 @@
   "boolean": null,
   "date": null,
   "datetime": null,
-  "string": {
-    "en": "unit_price * serviced_qty",
-    "ru": "unit_price * serviced_qty"
-  },
+  "formula": "unit_price * serviced_qty",
+  "string": {},
   "adminTitle": "demo-ai-chat-setup price_formula",
   "slug": "demo-ai-chat-setup-price_formula"
 }

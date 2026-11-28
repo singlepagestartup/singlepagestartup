@@ -17,8 +17,9 @@ export function Component(props: IComponentPropsExtended) {
       renderField={props.renderField || "adminTitle"}
       renderFunction={(entity) => {
         const adminTitle = entity.adminTitle;
+        const formula = entity.formula ? ` | Formula: ${entity.formula}` : "";
 
-        return `${adminTitle} | String: ${entity.string?.[internationalization.defaultLanguage.code] ?? ""} | Number: ${entity.number ?? ""} | Boolean: ${entity.boolean ?? ""} | Datetime: ${entity.datetime ? dayjs(entity.datetime).format("DD.MM.YYYY HH:mm") : ""}`;
+        return `${adminTitle} | String: ${entity.string?.[internationalization.defaultLanguage.code] ?? ""} | Number: ${entity.number ?? ""} | Boolean: ${entity.boolean ?? ""} | Datetime: ${entity.datetime ? dayjs(entity.datetime).format("DD.MM.YYYY HH:mm") : ""}${formula}`;
       }}
     />
   );

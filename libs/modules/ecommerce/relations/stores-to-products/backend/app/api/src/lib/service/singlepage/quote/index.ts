@@ -81,8 +81,7 @@ export class Service {
       );
     }
     const productAttrs = catalog.productAttributes.get(offer.productId) ?? [];
-    const formula =
-      proposedFormula ?? this.textSetting(productAttrs, "price_formula");
+    const formula = proposedFormula ?? this.productFormula(productAttrs);
     const formulaVersion = this.textSetting(productAttrs, "formula_version");
     const compiled = compileTariffFormula(formula);
     const inputs: Record<string, string> = {};
@@ -218,9 +217,7 @@ export class Service {
       const coefficients = catalog.storeAttributes.get(offer.storeId) ?? [];
       try {
         const workTariff = this.workTokenTariff(offer);
-        const formula = compileTariffFormula(
-          this.textSetting(productAttrs, "price_formula"),
-        );
+        const formula = compileTariffFormula(this.productFormula(productAttrs));
         this.textSetting(productAttrs, "formula_version");
         formulas.set(offer.id, formula);
         const supported = catalog.currencies
@@ -416,7 +413,7 @@ export class Service {
         result.availableQuantity = max;
       }
       const productAttrs = catalog.productAttributes.get(offer.productId) ?? [];
-      const formula = this.textSetting(productAttrs, "price_formula");
+      const formula = this.productFormula(productAttrs);
       const formulaVersion = this.textSetting(productAttrs, "formula_version");
       const compiled = compileTariffFormula(formula);
       if (!currency || !supportedCurrencies(offer).includes(currency.id)) {
@@ -772,6 +769,15 @@ export class Service {
     return rows[0].text.trim();
   }
 
+  private productFormula(attributes: IOfferAttribute[]): string {
+    const rows = attributes.filter(({ key }) => key === "price_formula");
+    const [row] = rows;
+    if (rows.length !== 1 || row.field !== "formula" || !row.formula?.trim()) {
+      throw new Error("Missing or ambiguous price_formula");
+    }
+    return row.formula.trim();
+  }
+
   private numberSetting(rows: IOfferAttribute[], name: string): string {
     if (
       rows.length !== 1 ||
@@ -908,10 +914,10 @@ export class Service {
     const provider = catalog.providers.find(
       (entry) => entry.sourceOfferId === offer.id,
     );
-    const formula = (catalog.productAttributes.get(offer.productId) ?? []).find(
-      (entry) => entry.key === "price_formula",
-    )?.text;
-    const variables = formula ? compileTariffFormula(formula).variables : [];
+    const formula = this.productFormula(
+      catalog.productAttributes.get(offer.productId) ?? [],
+    );
+    const { variables } = compileTariffFormula(formula);
     const tariffAttributes = (rows: IOfferAttribute[]) =>
       rows
         .filter(

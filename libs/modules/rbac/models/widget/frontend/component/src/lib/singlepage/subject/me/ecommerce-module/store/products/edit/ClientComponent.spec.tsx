@@ -219,7 +219,7 @@ function detail(): IStoreProductDetail {
           attributeId: "formula",
           key: "price_formula",
           label: "price_formula",
-          field: "string",
+          field: "formula",
           type: "formula",
           value: "base_price",
           editable: false,
@@ -791,8 +791,8 @@ it("opens the product formula from its price editor and saves through the catalo
         {
           id: "formula",
           key: "price_formula",
-          field: "string",
-          text: "provider_usd * topup_tokens / topup_usd * 2",
+          field: "formula",
+          formula: "provider_usd * topup_tokens / topup_usd * 2",
           owner: { type: "product", id: "product" },
         },
       ],
@@ -802,7 +802,7 @@ it("opens the product formula from its price editor and saves through the catalo
   render(editor);
   expect(mockCatalog).not.toHaveBeenCalled();
   chooseTab("Pricing formula");
-  const field = screen.getByRole("textbox", { name: "Value" });
+  const field = screen.getByRole("textbox", { name: "Price formula" });
   expect(field).toHaveValue("provider_usd * topup_tokens / topup_usd * 2");
   const updated = "provider_usd * topup_tokens / topup_usd * 3";
   fireEvent.change(field, { target: { value: updated } });
@@ -813,10 +813,11 @@ it("opens the product formula from its price editor and saves through the catalo
     data: expect.objectContaining({
       owner: { type: "product", id: "product" },
       key: "price_formula",
-      field: "string",
-      string: updated,
+      field: "formula",
+      formula: updated,
     }),
   });
+  expect(mockSetAttribute.mock.calls[0][0].data.string).toBeUndefined();
   expect(refetch).toHaveBeenCalledTimes(1);
   expect(mockUpdate).not.toHaveBeenCalled();
 });

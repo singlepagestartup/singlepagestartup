@@ -61,6 +61,12 @@
         "default": {}
       },
       {
+        "key": "formula",
+        "label": "Formula",
+        "kind": "text",
+        "nullable": true
+      },
+      {
         "key": "adminTitle",
         "label": "Admin Title",
         "kind": "text",
@@ -85,6 +91,7 @@
       "date": null,
       "datetime": null,
       "string": {},
+      "formula": null,
       "adminTitle": "attribute example 1",
       "slug": "attribute-example-1"
     },
@@ -98,6 +105,7 @@
       "date": null,
       "datetime": null,
       "string": {},
+      "formula": null,
       "adminTitle": "attribute example 2",
       "slug": "attribute-example-2"
     },
@@ -111,6 +119,7 @@
       "date": null,
       "datetime": null,
       "string": {},
+      "formula": "unit_price * quantity",
       "adminTitle": "attribute example 3",
       "slug": "attribute-example-3"
     }

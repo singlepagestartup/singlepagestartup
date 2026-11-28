@@ -51,6 +51,7 @@ const AttributeRow = memo(function AttributeRow({
   }>();
   const value = draft?.value ?? attribute.value ?? "";
   const isText = attribute.field === "string";
+  const isNumber = attribute.field === "number";
   const baseEntries =
     typeof attribute.value === "object" ? attribute.value : {};
   const draftEntries = typeof draft?.value === "object" ? draft.value : {};
@@ -77,7 +78,9 @@ const AttributeRow = memo(function AttributeRow({
         : attribute.updatedAt;
     const nextValue =
       typeof draft.value === "string"
-        ? draft.value.replace(",", ".")
+        ? isNumber
+          ? draft.value.replace(",", ".")
+          : draft.value
         : Object.fromEntries(
             Object.entries(entries).filter(
               (entry): entry is [string, string] =>
@@ -138,8 +141,8 @@ const AttributeRow = memo(function AttributeRow({
               className={settingsFormStyles.field}
               aria-label={label}
               required
-              inputMode="decimal"
-              pattern="-?[0-9]+([.,][0-9]+)?"
+              inputMode={isNumber ? "decimal" : "text"}
+              pattern={isNumber ? "-?[0-9]+([.,][0-9]+)?" : undefined}
               value={typeof value === "string" ? value : ""}
               onChange={(event) => changeValue(event.currentTarget.value)}
             />
@@ -176,7 +179,7 @@ const AttributeRow = memo(function AttributeRow({
           </div>
         </form>
       ) : (
-        <p className="break-words text-sm text-muted-foreground">
+        <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
           {(typeof value === "string"
             ? value
             : localizedText(value, language)) || "—"}
@@ -237,7 +240,9 @@ export function Attributes({
     const value =
       selected.field === "string"
         ? { [language]: draft.trim() }
-        : draft.trim().replace(",", ".");
+        : selected.field === "number"
+          ? draft.trim().replace(",", ".")
+          : draft;
     if (
       await onAction({ kind: "add-attribute", offerId: offer.id, keyId, value })
     ) {

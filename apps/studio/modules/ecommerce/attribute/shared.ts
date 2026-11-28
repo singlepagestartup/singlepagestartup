@@ -3,6 +3,7 @@ export interface IStudioAttribute {
   adminTitle: string;
   slug: string;
   string: Record<string, string>;
+  formula?: string | null;
   variant: string;
   number?: string | null;
   boolean?: boolean | null;

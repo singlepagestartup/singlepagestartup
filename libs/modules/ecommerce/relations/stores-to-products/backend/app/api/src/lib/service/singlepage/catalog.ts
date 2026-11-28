@@ -41,6 +41,7 @@ export interface IOfferAttribute {
   field: string;
   number: string | null;
   text: string | undefined;
+  formula: string | null;
   currencyIds: string[];
 }
 
@@ -152,6 +153,7 @@ export class Service {
           field: key.field,
           number: value.number,
           text: value.string?.en,
+          formula: value.formula,
           currencyIds: currenciesByAttribute.get(value.id) ?? [],
         });
         values.set(value.id, rows);

@@ -10,6 +10,7 @@ export const fields = {
   boolean: pgCore.boolean("boolean"),
   date: pgCore.timestamp("date"),
   datetime: pgCore.timestamp("datetime"),
+  formula: pgCore.text("formula"),
   string: pgCore
     .jsonb("string")
     .$type<{ [key: string]: string | undefined }>()

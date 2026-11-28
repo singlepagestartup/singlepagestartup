@@ -81,8 +81,10 @@ interface ISelectProps extends SelectPrimitive.SelectProps {
   "aria-describedby"?: string;
   options: ISelectOption[];
 }
-interface ICheckboxProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {}
+interface ICheckboxProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+> {}
 function Icon(props: {
   name: keyof typeof IconGlyphs;
   size?: 20 | 24;
@@ -175,6 +177,19 @@ export function EcommerceAttributeAdminV2Form({
               />
             </label>
           </div>
+          <label className="grid min-w-0 gap-2 text-sm">
+            <span className={kit.label}>Formula</span>
+            <textarea
+              className={`${kit.field} font-mono`}
+              rows={3}
+              spellCheck={false}
+              value={draft.formula ?? ""}
+              onChange={(event) => {
+                const formula = event.currentTarget.value;
+                setDraft({ ...draft, formula: formula || null });
+              }}
+            />
+          </label>
           <fieldset className="grid min-w-0 gap-4 rounded-2xl border border-border p-4 sm:p-5">
             <legend className="px-1 text-sm font-semibold">String</legend>
             <label className="grid max-w-xs gap-2 text-sm">

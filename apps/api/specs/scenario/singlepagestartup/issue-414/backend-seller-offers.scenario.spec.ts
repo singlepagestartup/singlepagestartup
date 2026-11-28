@@ -843,8 +843,8 @@ it("quotes the same contractor services for guests and buyers when the retail st
       data: {
         owner: { type: "product", id: mainA.product.id },
         key: "price_formula",
-        field: "string",
-        string: "0",
+        field: "formula",
+        formula: "0",
       },
     }),
   ).rejects.toThrow();

@@ -432,6 +432,9 @@
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
+          },
+          {
+            "command": "bun run ../../../../../../../../apps/api/src/db/attribute-formula-cutover.ts"
           }
         ]
       }

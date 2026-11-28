@@ -28,7 +28,7 @@ export function ScopedAttributeForm(props: IProps) {
         item.owner.type === "store" &&
         item.owner.id === props.storeId &&
         item.field === "number" &&
-        formula?.text?.split(/[^a-z0-9_]+/).includes(item.key),
+        formula?.formula?.split(/[^a-z0-9_]+/).includes(item.key),
     )?.key ?? "dispatch_fee";
   const initialProduct = props.startWithFormula && ownsProduct;
   const [scope, setScope] = useState<"store" | "product">(
@@ -43,6 +43,8 @@ export function ScopedAttributeForm(props: IProps) {
       (scope === "product" || attribute.field === "number"),
   );
   const current = attributes.find((attribute) => attribute.key === key);
+  const isFormula = scope === "product" && key === "price_formula";
+  const field = scope === "store" ? "number" : isFormula ? "formula" : "string";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -54,9 +56,10 @@ export function ScopedAttributeForm(props: IProps) {
         data: {
           owner: { type: scope, id: ownerId },
           key,
-          field: scope === "product" ? "string" : "number",
-          string: scope === "product" ? value : undefined,
-          number: scope === "store" ? value : undefined,
+          field,
+          formula: field === "formula" ? value : undefined,
+          string: field === "string" ? value : undefined,
+          number: field === "number" ? value : undefined,
           currencyId:
             scope === "store" && values.get("currency")
               ? String(values.get("currency"))
@@ -130,18 +133,33 @@ export function ScopedAttributeForm(props: IProps) {
             />
           )}
         </label>
-        <label className={settingsFormStyles.label}>
-          {ru ? "Значение" : "Value"}
-          <input
-            key={`${scope}-${key}`}
-            name="value"
-            className={settingsFormStyles.field}
-            required
-            defaultValue={
-              scope === "product" ? current?.text : (current?.number ?? "")
-            }
-          />
-        </label>
+        {isFormula ? (
+          <label className={`${settingsFormStyles.label} sm:col-span-2`}>
+            {ru ? "Формула расчёта цены" : "Price formula"}
+            <textarea
+              key={`${scope}-${key}`}
+              name="value"
+              className={`${settingsFormStyles.field} h-auto py-2 font-mono`}
+              rows={3}
+              spellCheck={false}
+              required
+              defaultValue={current?.formula ?? ""}
+            />
+          </label>
+        ) : (
+          <label className={settingsFormStyles.label}>
+            {ru ? "Значение" : "Value"}
+            <input
+              key={`${scope}-${key}`}
+              name="value"
+              className={settingsFormStyles.field}
+              required
+              defaultValue={
+                (scope === "product" ? current?.text : current?.number) ?? ""
+              }
+            />
+          </label>
+        )}
         {scope === "store" && (
           <label className={settingsFormStyles.label}>
             {ru ? "Валюта" : "Currency"}
@@ -202,8 +220,10 @@ export function ScopedAttributeForm(props: IProps) {
             className="flex flex-wrap justify-between gap-2"
           >
             <dt>{attribute.key}</dt>
-            <dd className="break-all">
-              {attribute.number ?? attribute.text}{" "}
+            <dd className="whitespace-pre-wrap break-all">
+              {attribute.field === "formula"
+                ? attribute.formula
+                : (attribute.number ?? attribute.text)}{" "}
               {
                 props.context.currencies.find(
                   (currency) => currency.id === attribute.currencyId,

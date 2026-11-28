@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Attributes store typed values (string/number/boolean/date) that describe products and stores.
+Attributes store translated descriptions, typed values, and pricing formulas for products and stores.
 
 ## Fields
 
@@ -15,8 +15,17 @@ Attributes store typed values (string/number/boolean/date) that describe product
 - `date`: date value.
 - `datetime`: datetime value.
 - `string`: localized string value.
+- `formula` holds a language-independent pricing expression such as `unit_price * quantity`. The `price_formula` key selects this field. Use `null` when the attribute has no expression.
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
+
+## Upgrading saved pricing formulas
+
+The Attribute migration keeps the `price_formula` key and its existing links. The standard seed applies the same upgrade after loading Ecommerce relations. A dump can contain older attributes without a `formula` field alongside attributes and keys that already use it.
+
+The upgrade copies the previous English expression into `formula`. If English is blank, it copies the only distinct nonblank expression across the remaining languages. A saved native expression takes precedence.
+
+If there are several different expressions and no English or native expression, the upgrade reports the attribute's slug and ID. Open that attribute in Admin and set its formula before quoting the product. The upgrade retains conflicting translations and strings shared with another attribute key.
 
 ## Variants
 

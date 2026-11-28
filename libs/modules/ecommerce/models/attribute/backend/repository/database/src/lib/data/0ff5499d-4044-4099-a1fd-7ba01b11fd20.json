@@ -7,9 +7,8 @@
   "boolean": null,
   "date": null,
   "datetime": null,
-  "string": {
-    "en": "unit_price * quantity"
-  },
+  "formula": "unit_price * quantity",
+  "string": {},
   "adminTitle": "price_formula",
   "slug": "brilliant-harlequin-planarian-458"
 }
