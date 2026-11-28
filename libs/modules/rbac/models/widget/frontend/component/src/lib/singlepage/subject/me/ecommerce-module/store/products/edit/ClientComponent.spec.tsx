@@ -1240,6 +1240,13 @@ it.each(["unit_price * quantity", null])(
     data.priceFormula = { expression: expected, editable: true };
     mockRead.mockReturnValue({ data });
     render(editor);
+    if (expected === null) {
+      expect(
+        screen.getByText(
+          "The product total is the unit price multiplied by the quantity.",
+        ),
+      ).toBeVisible();
+    }
     chooseTab("Pricing formula");
 
     const field = screen.getByRole("textbox", { name: "Price formula" });

@@ -29,6 +29,7 @@ export function Component(props: IComponentPropsExtended) {
   const [type, setType] = useState("one_off");
   const [productId, setProductId] = useState("");
   const [storeSelection, setStoreSelection] = useState("");
+  const [customFormula, setCustomFormula] = useState(false);
   const [unlimited, setUnlimited] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -84,6 +85,8 @@ export function Component(props: IComponentPropsExtended) {
     mode === "new"
       ? { kind, type }
       : context.data.products.find((product) => product.id === productId);
+  const physical = kind.trim() === "physical";
+  const showFormula = !physical || customFormula;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,8 +137,7 @@ export function Component(props: IComponentPropsExtended) {
               kind: value("kind"),
               type: value("type"),
               singleUnitPerOrder: values.has("singleUnitPerOrder"),
-              formula: value("formula"),
-              formulaVersion: "1",
+              ...(showFormula && { formula: value("formula") }),
             }
           : undefined,
       prices,
@@ -275,24 +277,40 @@ export function Component(props: IComponentPropsExtended) {
                 <input name="singleUnitPerOrder" type="checkbox" />
                 Limit to one unit per order
               </label>
-              <FormulaEditor
-                name="formula"
-                label={language === "ru" ? "Формула товара" : "Product formula"}
-                language={language}
-                className="sm:col-span-2"
-                defaultValue="unit_price * quantity"
-                required
-                parameters={getPriceFormulaEditorParameters(
-                  language,
-                  context.data.attributes,
-                  storeId,
-                  context.data.currencies,
-                )}
-                resolveParameter={(name) =>
-                  getPriceFormulaParameter(name, language) ??
-                  getStorePriceFormulaParameter(name, language)
-                }
-              />
+              {physical && (
+                <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={customFormula}
+                    onChange={(event) => setCustomFormula(event.target.checked)}
+                  />
+                  {language === "ru"
+                    ? "Задать формулу цены"
+                    : "Use a custom price formula"}
+                </label>
+              )}
+              {showFormula && (
+                <FormulaEditor
+                  name="formula"
+                  label={
+                    language === "ru" ? "Формула товара" : "Product formula"
+                  }
+                  language={language}
+                  className="sm:col-span-2"
+                  defaultValue="unit_price * quantity"
+                  required
+                  parameters={getPriceFormulaEditorParameters(
+                    language,
+                    context.data.attributes,
+                    storeId,
+                    context.data.currencies,
+                  )}
+                  resolveParameter={(name) =>
+                    getPriceFormulaParameter(name, language) ??
+                    getStorePriceFormulaParameter(name, language)
+                  }
+                />
+              )}
             </div>
           )}
           {selectedProduct?.kind === "service" &&

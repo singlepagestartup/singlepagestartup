@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
-it("persists cart mutations and derives dummy checkout invoices from the selected store offer", () => {
+it("persists cart mutations and checks out a physical offer with historical product prices", () => {
   const script = String.raw`
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
@@ -24,6 +24,7 @@ import {consistencyContext} from "./libs/shared/backend/api/src/lib/repository/d
 import {DATABASE_OPTIONS,RBAC_JWT_SECRET,RBAC_SECRET_KEY,API_SERVICE_URL,NEXT_PUBLIC_HOST_SERVICE_URL,ALLOWED_BILLING_SERVICE_PROVIDERS} from "@sps/shared-utils";
 import {internationalization} from "@sps/shared-configuration";
 import {api as subjectApi} from "@sps/rbac/models/subject/sdk/server";
+import {api as offerApi} from "@sps/ecommerce/relations/stores-to-products/sdk/server";
 
 assert(["localhost","127.0.0.1","::1"].includes(String(DATABASE_OPTIONS.host)),"Only local PostgreSQL fixtures are allowed");
 assert.equal(ALLOWED_BILLING_SERVICE_PROVIDERS,"dummy");
@@ -131,22 +132,25 @@ try{
   await create("ecommerce/stores-to-products-to-attributes", {
    storesToProductsId: offer.id, attributeId: stock.id,
   });
+  const formulaProductLinks=[];
   for(const [slug,field,data] of [["price_formula","formula",{formula:"unit_price * quantity"}],["formula_version","string",{string:{en:"1"}}]]){
    const key=(await find("ecommerce/attribute-keys",[eq("slug",slug)]))[0]||remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug,type:"default",field}));
    const value=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-"+slug,...data}));
    await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:key.id,attributeId:value.id});
-   await create("ecommerce/products-to-attributes",{productId:product.id,attributeId:value.id});
+   const link = await create("ecommerce/products-to-attributes",{productId:product.id,attributeId:value.id});
+   formulaProductLinks.push(link);
   }
   const currencies=[];
   for(const name of ["a","b"])currencies.push(remember("billing/currencies",await create("billing/currencies",{slug:prefix+"-"+name,title:"Integration "+name,symbol:name.toUpperCase()})));
-  const priceKeys=await find("ecommerce/attribute-keys",[eq("type","price")]);
+  const priceKeys=await find("ecommerce/attribute-keys",[eq("type","price"),eq("field","number")]);
   const priceKey=priceKeys[0]||remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug:prefix+"-price",type:"price",field:"number"}));
+  const stringPriceKey=remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug:prefix+"-string-price",type:"price",field:"string"}));
   const prices=[],priceProductLinks=[];
   for(let index=0;index<currencies.length;index++){
-   const attribute=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-price-"+index,number:String(index?175:100)}));prices.push(attribute);
-   await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:priceKey.id,attributeId:attribute.id});
+   const priceValue=index?{string:{ru:"175"}}:{number:"100"};
+   const attribute=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-price-"+index,...priceValue}));prices.push(attribute);
+   await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:index?stringPriceKey.id:priceKey.id,attributeId:attribute.id});
    priceProductLinks.push(await create("ecommerce/products-to-attributes",{productId:product.id,attributeId:attribute.id,orderIndex:index}));
-   await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:offer.id,attributeId:attribute.id,orderIndex:index});
    await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:attribute.id,billingModuleCurrencyId:currencies[index].id});
   }
   const workProduct=remember("ecommerce/products",await create("ecommerce/products",{
@@ -197,6 +201,9 @@ try{
   const ordinary=await patchAttribute(ordinaryFormula.id,{formula:"unit_price * quantity",string:{en:"",ru:""}});
   assert.equal(ordinary.status,200);
   assert.equal((await ordinary.json()).data.formula,"unit_price * quantity");
+  for (const link of formulaProductLinks) {
+   await service("ecommerce/products-to-attributes").delete({id:link.id});
+  }
   const specificationKey=remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug:prefix+"-specification",type:"default",field:"string",title:{en:"Specification"}}));
   const specification=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-specification",string:{[internationalization.defaultLanguage.code]:"Current saved specification"}}));
   await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:specificationKey.id,attributeId:specification.id});
@@ -208,6 +215,10 @@ try{
   const foreignProps={id:foreign.id,options:{headers:{Authorization:"Bearer "+foreignToken,"Cache-Control":"no-store"}}};
   const carts=(props=ownerProps)=>subjectApi.ecommerceModuleOrderList({...props,params:{includeCartDetails:true}});
   const createCart=(props=ownerProps)=>subjectApi.ecommerceModuleOrderCreate({...props,data:{productId:product.id,offerId:offer.id,storeId:store.id,quantity:2,billingModule:{currency:{id:currencies[0].id}}}});
+  const storefrontQuote=await offerApi.quote({data:{offerId:offer.id,quantity:2,currencyId:currencies[1].id},options});
+  assert.equal(storefrontQuote.amount,"350.00");
+  assert.deepEqual(storefrontQuote.issues,[]);
+  assert.deepEqual(storefrontQuote.currencyIds,[...currencies.map(({id})=>id)].sort());
   await createCart();
   const subjectLock=sql.join([
    sql.raw("SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid() AND objsubid = 1 AND objid::bigint = (hashtext("),
@@ -238,6 +249,8 @@ try{
   }
   const removedLine=cartList[0].cartDetails.lines[0];
   assert.equal(cartList[0].type,"cart");assert.equal(cartList[0].status,"new");
+  assert.deepEqual(cartList[0].cartDetails.availableCurrencyIds,storefrontQuote.currencyIds);
+  assert.equal(cartList[0].cartDetails.unpriced?.length??0,0);
   assert.deepEqual(cartList[0].cartDetails.storeIds,[store.id]);
   assert.equal(removedLine.offerId,offer.id);assert(removedLine.quoteVersion);assert(removedLine.quoteExpiresAt);assert.equal(removedLine.orderId,removedCart.id);assert.equal(removedLine.productId,product.id);assert.equal(removedLine.quantity,2);assert.equal(removedLine.product.id,product.id);
   const cartOwnerLink=(await find("rbac/subjects-to-ecommerce-module-orders",[eq("ecommerceModuleOrderId",removedCart.id)]))[0];assert.equal(cartOwnerLink.subjectId,subject.id);
@@ -270,7 +283,7 @@ try{
   await subjectApi.ecommerceModuleOrderUpdate({...ownerProps,orderId:checkoutCart.id,data:{ordersToProducts:[{id:checkoutLine.id,quantity:4}]}});
   const checkoutCurrency=(await find("ecommerce/orders-to-billing-module-currencies",[eq("orderId",checkoutCart.id)]))[0];
   await service("ecommerce/attributes").update({id:prices[0].id,data:{number:"125"}});
-  await service("ecommerce/attributes").update({id:prices[1].id,data:{number:"225"}});
+  await service("ecommerce/attributes").update({id:prices[1].id,data:{string:{ru:"225"}}});
   const email=prefix+"@example.test";
   const identity=remember("rbac/identities",await create("rbac/identities",{provider:"email",email}));
   await create("rbac/subjects-to-identities",{subjectId:subject.id,identityId:identity.id});
@@ -304,7 +317,17 @@ try{
    const metadataOrder=payload.metadata.ecommerceModule.orders.find(value=>value.id===orderId);assert(metadataOrder);assert.equal(metadataOrder.ordersToProducts[0].id,lines[0].id);assert.equal(metadataOrder.ordersToProducts[0].quantity,quantity);
    const metadataProduct=metadataOrder.ordersToProducts[0].products[0];assert.equal(metadataProduct.id,product.id);
    const attributes=metadataProduct.productsToAttributes;assert(attributes.some(value=>value.id===specificationLink.id&&value.attributes[0].id===specification.id&&value.attributes[0].string[internationalization.defaultLanguage.code]==="Current saved specification"));
-   for(let index=0;index<prices.length;index++)assert(attributes.some(value=>value.id===priceProductLinks[index].id&&value.attributes[0].id===prices[index].id&&Number(value.attributes[0].number)===(index?225:125)));
+   for (let index=0;index<prices.length;index++) {
+    const price=attributes.find(value=>value.id===priceProductLinks[index].id)?.attributes[0];
+    assert.equal(price.id,prices[index].id);
+    assert.equal(index?price.string.ru:price.number,index?"225":"125");
+   }
+   const snapshot=orderIntent[0].purchaseSnapshot;
+   assert.equal(snapshot.currencyId,currencyId);
+   assert.equal(snapshot.amount,amount.toFixed(2));
+   assert.equal(snapshot.charge.formula,"unit_price * quantity");
+   assert.equal(snapshot.charge.formulaVersion,"1");
+   assert.deepEqual(snapshot.charge.inputs,{quantity:String(quantity),unit_price:String(amount/quantity)});
    return invoice;
   };
   const cartInvoice=await verifyCheckout({result:checkout,orderId:checkoutCart.id,currencyId:currencies[0].id,quantity:4,amount:500,lineId:checkoutLine.id,comment:"Saved cart checkout"});

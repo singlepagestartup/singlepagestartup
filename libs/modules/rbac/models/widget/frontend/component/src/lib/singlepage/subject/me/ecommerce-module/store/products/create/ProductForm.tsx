@@ -104,7 +104,7 @@ export function ProductForm({
             kind,
             type: "one_off",
             singleUnitPerOrder: kind === "service",
-            formula: "unit_price * quantity",
+            ...(kind === "service" && { formula: "unit_price * quantity" }),
           },
           prices,
           categoryIds: categories.map(({ id }) => id),
@@ -180,7 +180,13 @@ export function ProductForm({
                 />
               </label>
               <h2 className={settingsFormStyles.title}>
-                {ru ? "Цены" : "Prices"}
+                {kind === "physical"
+                  ? ru
+                    ? "Цены за единицу"
+                    : "Unit prices"
+                  : ru
+                    ? "Цены"
+                    : "Prices"}
               </h2>
               {options.isError ? (
                 <div className="grid justify-items-start gap-2">

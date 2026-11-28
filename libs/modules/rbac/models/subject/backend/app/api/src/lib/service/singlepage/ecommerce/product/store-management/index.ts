@@ -1,8 +1,13 @@
-import { getHttpErrorType, logger } from "@sps/backend-utils";
+import {
+  getHttpErrorType,
+  localizedDecimalAmount,
+  logger,
+} from "@sps/backend-utils";
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
 import type { IModel as IAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 import type { IOfferAttribute } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/catalog";
+import { Service as Quote } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/quote";
 import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   storeProductCreateOfferSchema,
@@ -114,23 +119,29 @@ export class Service {
     attributes: IOfferAttribute[],
     currencies: Map<string, ICurrency>,
     editable: boolean,
+    legacyPrice?: "editable" | "read-only",
   ) {
     const priceAttributes = attributes.filter(({ type }) => type === "price");
     const prices = new Map<string, IStoreProductPrice>();
     for (const attribute of priceAttributes) {
       const [currencyId] = attribute.currencyIds;
       const currency = currencies.get(currencyId);
-      if (
-        attribute.currencyIds.length !== 1 ||
-        !currency ||
-        attribute.field !== "number" ||
-        attribute.number === null
-      ) {
+      if (attribute.currencyIds.length !== 1 || !currency) {
         continue;
       }
-      const currencyPrices = priceAttributes.filter(
-        (price) =>
-          price.currencyIds.length === 1 && price.currencyIds[0] === currencyId,
+      let amount: string | null | undefined;
+      if (attribute.field === "number") {
+        amount = attribute.number;
+      } else if (legacyPrice && attribute.field === "string") {
+        amount = localizedDecimalAmount(
+          Object.values(attribute.localizedText ?? { en: attribute.text }),
+        );
+      }
+      if (amount == null) {
+        continue;
+      }
+      const currencyPrices = priceAttributes.filter((price) =>
+        price.currencyIds.includes(currencyId),
       );
       const attributeUses = attributes.filter(({ id }) => id === attribute.id);
       prices.set(`${attribute.id}:${currencyId}`, {
@@ -138,12 +149,14 @@ export class Service {
         currencyId,
         currencyTitle: currency.title,
         currencySymbol: currency.symbol,
-        amount: attribute.number,
+        amount,
         editable:
           editable &&
+          (attribute.field === "number" || legacyPrice === "editable") &&
           currencyPrices.length === 1 &&
           attributeUses.length === 1 &&
-          /^(0|[1-9]\d*)(\.\d{1,8})?$/.test(attribute.number),
+          amount.length <= 100 &&
+          /^(0|[1-9]\d*)(\.\d{1,8})?$/.test(amount),
       });
     }
     return [...prices.values()];
@@ -160,6 +173,7 @@ export class Service {
       return {
         grouped,
         productPrices,
+        offerAttributes: new Map<string, IOfferAttribute[]>(),
         productAttributes: new Map<string, IOfferAttribute[]>(),
       };
     }
@@ -170,19 +184,19 @@ export class Service {
     const currencies = new Map(
       catalog.currencies.map((currency) => [currency.id, currency]),
     );
-    for (const {
-      id,
-      sku,
-      variant,
-      configurationKey,
-      productId,
-      settings,
-    } of offers) {
+    const unitPricedProducts = new Set<string>();
+    for (const offer of offers) {
+      const { id, sku, variant, configurationKey, productId, settings } = offer;
       const editable = editableOffers.has(id);
+      const unitPricing = Quote.supportsUnitPricing(offer, catalog);
+      if (unitPricing) {
+        unitPricedProducts.add(productId);
+      }
       const prices = this.prices(
         catalog.offerAttributes.get(id) ?? [],
         currencies,
         editable,
+        unitPricing ? "editable" : undefined,
       );
       let billingMode: IStoreProductOffer["billingMode"] = "fixed";
       if (settings?.workTokenPricing) {
@@ -203,20 +217,22 @@ export class Service {
         prices,
       });
       grouped.set(productId, summaries);
-      if (!productPrices.has(productId)) {
-        productPrices.set(
-          productId,
-          this.prices(
-            catalog.productAttributes.get(productId) ?? [],
-            currencies,
-            editableProductId === productId,
-          ),
-        );
-      }
+    }
+    for (const productId of grouped.keys()) {
+      productPrices.set(
+        productId,
+        this.prices(
+          catalog.productAttributes.get(productId) ?? [],
+          currencies,
+          editableProductId === productId,
+          unitPricedProducts.has(productId) ? "read-only" : undefined,
+        ),
+      );
     }
     return {
       grouped,
       productPrices,
+      offerAttributes: catalog.offerAttributes,
       productAttributes: catalog.productAttributes,
     };
   }
@@ -352,7 +368,7 @@ export class Service {
     const canReadRelatedWork =
       ordersOffset !== undefined && access.canManageTasks;
     const [
-      { grouped, productPrices, productAttributes },
+      { grouped, productPrices, offerAttributes, productAttributes },
       orders,
       relations,
       funnels,
@@ -418,7 +434,7 @@ export class Service {
       funnels,
       relations,
     };
-    return { detail, allOffers, formula, formulaVersion };
+    return { detail, allOffers, formula, formulaVersion, offerAttributes };
   }
 
   private async canEditStoreProduct(
@@ -857,6 +873,7 @@ export class Service {
           allOffers,
           formula,
           formulaVersion,
+          offerAttributes,
         } = await this.readDetail(subjectId, scope);
         const offer =
           changes.offer &&
@@ -1005,27 +1022,45 @@ export class Service {
                 throw new Error("Conflict error. The offer changed");
               }
             }
+            const attributes = offerAttributes.get(offer.id) ?? [];
             for (const price of prices) {
               const existing = offer.prices.find(
                 ({ attributeId, currencyId }) =>
                   attributeId === price.attributeId &&
                   currencyId === price.currencyId,
               );
+              const attribute = attributes.find(
+                ({ id }) => id === price.attributeId,
+              );
               if (
                 !existing?.editable ||
-                existing.amount !== price.expectedAmount
+                existing.amount !== price.expectedAmount ||
+                !attribute
               ) {
                 throw new Error(
                   "Conflict error. The price changed. Reload it before saving",
                 );
               }
+              const value: TAttributeValue = {
+                adminTitle: priceTitles.get(price.currencyId),
+              };
+              if (attribute.field === "string") {
+                const localized = attribute.localizedText ?? {
+                  en: attribute.text,
+                };
+                value.string = Object.fromEntries(
+                  Object.entries(localized).map(([language, amount]) => [
+                    language,
+                    amount?.trim() ? price.amount : amount,
+                  ]),
+                );
+              } else {
+                value.number = price.amount;
+              }
               await this.updateAttributeValue(
                 offerOwner,
                 existing.attributeId,
-                {
-                  number: price.amount,
-                  adminTitle: priceTitles.get(price.currencyId),
-                },
+                value,
               );
             }
             await this.addPrices(offerOwner, [offer], newPrices, priceTitles);

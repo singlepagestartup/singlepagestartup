@@ -295,10 +295,14 @@ export const catalogCreateOfferSchema = z
         kind: productInsertSchema.shape.kind.unwrap(),
         type: z.enum(["one_off", "subscription"]).default("one_off"),
         singleUnitPerOrder: productInsertSchema.shape.singleUnitPerOrder,
-        formula: pricingFormula,
-        formulaVersion: z.string().min(1).max(100).default("1"),
+        formula: pricingFormula.optional(),
+        formulaVersion: z.string().min(1).max(100).optional(),
       })
       .strict()
+      .refine(({ formula, formulaVersion }) => !formulaVersion || formula, {
+        message: "A formula version requires a price formula",
+        path: ["formulaVersion"],
+      })
       .optional(),
     prices: z.array(newPriceSchema).min(1).max(20),
     stockQuantity: z
@@ -319,6 +323,18 @@ export const catalogCreateOfferSchema = z
   .refine((input) => Boolean(input.productId) !== Boolean(input.product), {
     message: "Choose an existing product or supply a new product",
   })
+  .refine(
+    ({ product, settings }) =>
+      !product ||
+      product.formula ||
+      (product.kind === "physical" &&
+        !settings.requiresResultAcceptance &&
+        !settings.workTokenPricing),
+    {
+      message: "A price formula is required for this product or payment mode",
+      path: ["product", "formula"],
+    },
+  )
   .refine(
     (input) =>
       new Set(input.prices.map((price) => price.currencyId)).size ===

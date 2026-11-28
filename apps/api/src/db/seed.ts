@@ -17,7 +17,6 @@ import { app as rbacApp } from "@sps/rbac/backend/app/api";
 import { app as startupApp } from "@sps/startup/backend/app/api";
 import { app as websiteBuilderApp } from "@sps/website-builder/backend/app/api";
 import { logger, requestHostRevalidation } from "@sps/backend-utils";
-import { cutoverAttributeFormulas } from "./attribute-formula-cutover";
 
 import { exit } from "process";
 import {
@@ -307,24 +306,6 @@ import {
   } else {
     seeds.push(ecommerceRelationsSeeds);
   }
-
-  const attributeSeed = seeds.find(
-    ({ module, name, type }) =>
-      module === "ecommerce" && name === "attribute" && type === "model",
-  );
-  const seededLegacyAttributeIds =
-    attributeSeed?.seeds.flatMap(({ new: attribute, old, dump }) => {
-      // The repository reuses the old object when it skips an older dump.
-      if (
-        typeof attribute?.id !== "string" ||
-        attribute === old ||
-        Object.hasOwn(dump, "formula")
-      ) {
-        return [];
-      }
-      return [attribute.id];
-    }) ?? [];
-  await cutoverAttributeFormulas({ seededLegacyAttributeIds });
 
   const knowledgeRelationsSeeds = await knowledgeApp.seed({
     type: "relation",

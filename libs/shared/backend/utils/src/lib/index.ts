@@ -99,5 +99,6 @@ export {
   parseExactMonetaryAmount,
   providerMinorUnits,
   addMoney,
+  localizedDecimalAmount,
   type MoneyAmount,
 } from "./money";

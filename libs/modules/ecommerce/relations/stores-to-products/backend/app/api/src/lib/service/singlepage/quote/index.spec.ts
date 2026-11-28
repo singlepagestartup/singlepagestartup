@@ -545,10 +545,162 @@ describe("per-offer quote", () => {
       quote.charges.find((charge) => charge.role === "add-on"),
     ).toMatchObject({ stockQuantity: 3, availableQuantity: 1 });
   });
-  it("reports missing product formulas to the purchaser", async () => {
+  it("quotes a physical offer by unit without changing its accepted fixed terms", async () => {
+    const { service, catalog, held } = fixture();
+    catalog.links = [];
+    const request = { offerId: "wardrobe", quantity: 2, currencyId: "rub" };
+    const explicit = await service.execute(request);
+    catalog.productAttributes.delete("wardrobe");
+    held.wardrobe = 1;
+
+    const quote = await service.execute(request);
+    expect(quote).toMatchObject({
+      amount: "10000.00",
+      currencyIds: ["rub", "usd"],
+      issues: [],
+      availableQuantity: 2,
+      version: explicit.version,
+      charges: [
+        {
+          unitAmount: "5000.00",
+          formula: "unit_price * quantity",
+          formulaVersion: "1",
+          inputs: { unit_price: "5000", quantity: "2" },
+        },
+      ],
+    });
+    await expect(
+      service.execute({ ...request, quantity: 3 }),
+    ).resolves.toMatchObject({
+      amount: null,
+      issues: [expect.objectContaining({ code: "insufficient_stock" })],
+    });
+  });
+
+  it("reads historical physical prices in their linked currencies when the offer has no prices", async () => {
+    const { service, catalog, attr } = fixture();
+    catalog.links = [];
+    catalog.productAttributes.set("wardrobe", [
+      attr("price", "5000", "rub"),
+      {
+        ...attr("price", null, "usd", "string"),
+        localizedText: { ru: "60.25" },
+      },
+    ]);
+    catalog.offerAttributes.set("wardrobe", [attr("stock_quantity", "3")]);
+    const request = { offerId: "wardrobe", quantity: 2, currencyId: "usd" };
+
+    await expect(service.execute(request)).resolves.toMatchObject({
+      amount: "120.50",
+      currencyIds: ["rub", "usd"],
+      issues: [],
+      charges: [expect.objectContaining({ unitAmount: "60.25" })],
+    });
+    await expect(
+      service.execute({ ...request, currencyId: "rub" }),
+    ).resolves.toMatchObject({
+      amount: "10000.00",
+    });
+
+    const offerPrices = [attr("price", "6000", "rub", "string")];
+    catalog.offerAttributes.set("wardrobe", offerPrices);
+    await expect(
+      service.execute({ ...request, currencyId: "rub" }),
+    ).resolves.toMatchObject({
+      amount: "12000.00",
+      currencyIds: ["rub"],
+    });
+    await expect(service.execute(request)).resolves.toMatchObject({
+      amount: null,
+      currencyIds: ["rub"],
+    });
+
+    offerPrices.push(attr("price", "6500", "rub"));
+    await expect(
+      service.execute({ ...request, currencyId: "rub" }),
+    ).resolves.toMatchObject({
+      amount: null,
+      currencyIds: [],
+      charges: [],
+    });
+  });
+
+  it("rejects missing, unscoped, ambiguous and malformed fixed prices", async () => {
+    const { service, catalog, attr } = fixture();
+    catalog.links = [];
+    catalog.productAttributes.set("wardrobe", [attr("price", "5000", "rub")]);
+    const request = { offerId: "wardrobe", quantity: 2, currencyId: "rub" };
+    const invalidPrices = [
+      attr("price", null, "rub"),
+      attr("price", "5000"),
+      { ...attr("price", "5000", "rub"), currencyIds: ["rub", "usd"] },
+      attr("price", "6000,00", "rub", "string"),
+      {
+        ...attr("price", "6000", "rub", "string"),
+        localizedText: { en: "6000", ru: "6500" },
+      },
+    ];
+    for (const invalidPrice of invalidPrices) {
+      catalog.offerAttributes.set("wardrobe", [invalidPrice]);
+      await expect(service.execute(request)).resolves.toMatchObject({
+        amount: null,
+        currencyIds: [],
+        charges: [],
+      });
+    }
+  });
+
+  it.each(["string", "formula"])(
+    "accepts a historical fixed expression after the formula key changed to %s",
+    async (field) => {
+      const { service, catalog, attr } = fixture();
+      const legacyFormula = {
+        ...attr("price_formula", null, undefined, field),
+        text: "unit_price * quantity",
+        localizedText: {
+          en: "unit_price * quantity",
+          ru: "unit_price*quantity",
+        },
+      };
+      catalog.productAttributes.set("wardrobe", [legacyFormula]);
+      await expect(service.execute(input)).resolves.toMatchObject({
+        amount: "8000.00",
+        issues: [],
+      });
+
+      legacyFormula.localizedText.ru = "unit_price * quantity + 100";
+      await expect(service.execute(input)).resolves.toMatchObject({
+        amount: null,
+        issues: [expect.objectContaining({ offerId: "wardrobe" })],
+      });
+    },
+  );
+
+  it("requires published terms for explicit custom formulas", async () => {
+    const { service, catalog, formula } = fixture();
+    catalog.links = [];
+    const request = { offerId: "wardrobe", quantity: 2, currencyId: "rub" };
+    const [expression, version] = formula("unit_price * quantity + 100");
+    catalog.productAttributes.set("wardrobe", [expression, version]);
+    await expect(service.execute(request)).resolves.toMatchObject({
+      amount: "10100.00",
+      charges: [expect.objectContaining({ formula: expression.formula })],
+    });
+    catalog.productAttributes.set("wardrobe", [expression]);
+    const unversioned = await service.execute(request);
+    expect(unversioned.amount).toBeNull();
+    expect(unversioned.issues[0].message).toContain("formula_version");
+  });
+
+  it("reports a missing standalone service formula to the purchaser", async () => {
     const { service, catalog } = fixture();
-    catalog.productAttributes.set("wardrobe", []);
-    const quote = await service.execute(input);
+    catalog.offers.get("assembly")!.settings.standalone = true;
+    catalog.productAttributes.delete("assembly");
+    const quote = await service.execute({
+      offerId: "assembly",
+      quantity: 1,
+      currencyId: "rub",
+    });
     expect(quote.amount).toBeNull();
     expect(quote.issues[0].message).toContain("price_formula");
   });

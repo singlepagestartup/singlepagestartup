@@ -222,7 +222,6 @@ function newStoreProduct(onCommit?: () => void) {
     product: {
       title: { en: "Desk" },
       kind: "physical",
-      formula: "unit_price * quantity",
     },
     prices: [
       { currencyId, amount: "90.25" },
@@ -536,13 +535,35 @@ describe("seller catalogue ownership and atomic writes", () => {
           product: {
             title: { en: "New wardrobe" },
             kind: "physical",
-            formula: "unit_price * quantity",
           },
           prices: [{ currencyId: randomUUID(), amount: "5000" }],
         },
       }),
     ).rejects.toThrow("unavailable");
     expect(tables).toEqual(before);
+  });
+
+  test("creates a physical Product with offer prices and stock and no formula attributes", async () => {
+    const { service, tables } = setup();
+    const { product, offer } = await service.createOffer({
+      subjectId: owner,
+      data: {
+        product: { title: { en: "New wardrobe" }, kind: "physical" },
+        prices: [{ currencyId, amount: "5000" }],
+        stockQuantity: 3,
+      },
+    });
+
+    expect(offer.productId).toBe(product.id);
+    expect(tables["products-to-attributes"]).toEqual([]);
+    expect(tables["attribute-keys"].map(({ slug }) => slug)).toEqual([
+      "price",
+      "stock_quantity",
+    ]);
+    expect(tables.attributes.map(({ number }) => number)).toEqual([
+      "5000",
+      "3",
+    ]);
   });
 
   test("new Product creation assigns ownership to the caller and validates its formula", async () => {
@@ -553,7 +574,7 @@ describe("seller catalogue ownership and atomic writes", () => {
         product: {
           title: { en: "New wardrobe" },
           kind: "physical",
-          formula: "unit_price * quantity",
+          formula: "unit_price * quantity + 5",
         },
         prices: [{ currencyId, amount: "5000" }],
       },
@@ -569,7 +590,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     expect(tables.attributes).toContainEqual(
       expect.objectContaining({
         adminTitle: "price_formula",
-        formula: "unit_price * quantity",
+        formula: "unit_price * quantity + 5",
       }),
     );
     expect(

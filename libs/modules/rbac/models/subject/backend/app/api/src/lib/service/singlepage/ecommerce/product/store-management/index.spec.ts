@@ -49,6 +49,7 @@ function fixture() {
     title: { ru: "Товар", en: "Product" },
     shortDescription: { ru: "Локальное описание", en: "Description" },
     description: { en: "Full description" },
+    kind: "physical",
     updatedAt: date,
   };
   const offer = {
@@ -65,14 +66,20 @@ function fixture() {
     storeId: otherStoreId,
     sku: "SKU-2",
   };
-  const price = {
+  const price: IOfferAttribute = {
     id: attributeId,
     currencyIds: [currencyId],
     field: "number",
     type: "price",
     number: "10.00",
     key: "price",
+    text: undefined,
+    formula: null,
   };
+  const offerAttributes = new Map([
+    [offerId, [price]],
+    [otherOfferId, [{ ...price, number: "90.00" }]],
+  ]);
   const storeGrant = {
     id: storeId,
     canManageCatalog: true,
@@ -157,10 +164,9 @@ function fixture() {
           catalog: {
             catalog: jest.fn().mockResolvedValue({
               currencies: [{ id: currencyId, title: "USD", symbol: "$" }],
-              offerAttributes: new Map([
-                [offerId, [price]],
-                [otherOfferId, [{ ...price, number: "90.00" }]],
-              ]),
+              offers: new Map([[offerId, offer]]),
+              products: new Map([[productId, product]]),
+              offerAttributes,
               productAttributes,
             }),
           },
@@ -244,6 +250,7 @@ function fixture() {
     createProductFormulaAttribute,
     createScopedPrice,
     offerPriceTitles,
+    offerAttributes,
     productAttributes,
     validateProductFormula,
     validateWorkOffer,
@@ -674,6 +681,128 @@ it("adds a currency only to the selected offer and requires one price to remain"
       },
     }),
   ).rejects.toThrow("Retain at least one price");
+});
+
+it("edits a physical offer's legacy price in its populated translations", async () => {
+  const f = fixture();
+  const row: IOfferAttribute = {
+    ...f.price,
+    field: "string",
+    number: null,
+    localizedText: { en: " 10.00", ru: "10.00 ", de: " " },
+  };
+  f.offerAttributes.set(f.offerId, [row]);
+  f.subject.modules.ecommerce.storesToProductsToAttributes.find.mockResolvedValue(
+    [
+      {
+        id: f.linkId,
+        storesToProductsId: f.offerId,
+        attributeId: f.attributeId,
+      },
+    ],
+  );
+  f.patchAttribute.mockImplementation(async ({ data }) => {
+    row.localizedText = data.string;
+    return row;
+  });
+  const priceUpdate = {
+    attributeId: f.attributeId,
+    currencyId: f.currencyId,
+    expectedAmount: "10.00",
+    amount: "12.50",
+  };
+
+  const initial = await f.service.detail(f.actorId, f.scope);
+  expect(initial.offers[0].prices).toEqual([
+    expect.objectContaining({ amount: "10.00", editable: true }),
+  ]);
+  const updated = await f.service.update(f.actorId, f.scope, {
+    offer: { id: f.offerId, prices: [priceUpdate] },
+  });
+  expect(f.patchAttribute).toHaveBeenCalledWith({
+    id: f.attributeId,
+    data: {
+      string: { en: "12.50", ru: "12.50", de: " " },
+      adminTitle: "Store | Product | 12.50 USD",
+    },
+  });
+  expect(updated.offers[0].prices).toEqual([
+    expect.objectContaining({ amount: "12.50", editable: true }),
+  ]);
+  await expect(
+    f.service.update(f.actorId, f.scope, {
+      offer: { id: f.offerId, prices: [priceUpdate] },
+    }),
+  ).rejects.toThrow("The price changed");
+  await expect(
+    f.service.update(f.actorId, f.scope, {
+      offer: {
+        id: f.offerId,
+        newPrices: [{ currencyId: f.currencyId, amount: "12.5" }],
+      },
+    }),
+  ).rejects.toThrow("A price already exists in that currency");
+  expect(f.patchAttribute).toHaveBeenCalledTimes(1);
+  expect(f.createScopedPrice).not.toHaveBeenCalled();
+});
+
+it("shows a legacy Product price as a read-only fallback", async () => {
+  const f = fixture();
+  f.offerAttributes.delete(f.offerId);
+  f.productAttributes.set(f.productId, [
+    {
+      ...f.price,
+      field: "string",
+      number: null,
+      localizedText: { ru: "8.25" },
+    },
+  ]);
+
+  const detail = await f.service.detail(f.actorId, f.scope);
+  expect(detail.offers[0].prices).toEqual([]);
+  expect(detail.productPrices).toEqual([
+    expect.objectContaining({ amount: "8.25", editable: false }),
+  ]);
+  await expect(
+    f.service.update(f.actorId, f.scope, {
+      productPrices: [
+        {
+          attributeId: f.attributeId,
+          currencyId: f.currencyId,
+          expectedAmount: "8.25",
+          amount: "12.50",
+        },
+      ],
+    }),
+  ).rejects.toThrow("The price changed");
+  expect(f.patchAttribute).not.toHaveBeenCalled();
+});
+
+it("keeps conflicting translations and ambiguous currency assignments from being edited", async () => {
+  const f = fixture();
+  const legacy: IOfferAttribute = {
+    ...f.price,
+    field: "string",
+    number: null,
+    localizedText: { en: "10.00", ru: "11.00" },
+  };
+  f.offerAttributes.set(f.offerId, [legacy]);
+  const conflicting = await f.service.detail(f.actorId, f.scope);
+  expect(conflicting.offers[0].prices).toEqual([]);
+
+  legacy.localizedText = { en: "10.00", ru: "10.00" };
+  f.offerAttributes.set(f.offerId, [
+    legacy,
+    {
+      ...f.price,
+      id: randomUUID(),
+      currencyIds: [f.currencyId, randomUUID()],
+    },
+  ]);
+  const ambiguous = await f.service.detail(f.actorId, f.scope);
+  expect(ambiguous.offers[0].prices).toEqual([
+    expect.objectContaining({ amount: "10.00", editable: false }),
+  ]);
 });
 
 it("adds a new currency before unlinking the previous one in a single offer update", async () => {

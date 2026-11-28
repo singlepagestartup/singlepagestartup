@@ -657,6 +657,17 @@ function ProductEditForm({
                   >
                     {offerTitle}
                   </h2>
+                  {product.kind === "physical" &&
+                    !offer.settings?.requiresResultAcceptance &&
+                    !offer.settings?.workTokenPricing &&
+                    priceFormula?.editable &&
+                    priceFormula.expression === null && (
+                      <p className="text-sm text-muted-foreground">
+                        {ru
+                          ? "Стоимость товара равна цене за единицу, умноженной на количество."
+                          : "The product total is the unit price multiplied by the quantity."}
+                      </p>
+                    )}
                   {offers.length > 1 && (
                     <label className={settingsFormStyles.label}>
                       {ru ? "Предложение" : "Offer"}

@@ -19,13 +19,11 @@ Attributes store translated descriptions, typed values, and pricing formulas for
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
 
-## Upgrading saved pricing formulas
+## Seeding pricing formulas
 
-The Attribute migration keeps the `price_formula` key and its existing links. The standard seed applies the same upgrade after loading Ecommerce relations. A dump can contain older attributes without a `formula` field alongside attributes and keys that already use it.
-
-The upgrade copies the previous English expression into `formula`. If English is blank, it copies the only distinct nonblank expression across the remaining languages. A saved native expression takes precedence.
-
-If there are several different expressions and no English or native expression, the upgrade reports the attribute's slug and ID. Open that attribute in Admin and set its formula before quoting the product. The upgrade retains conflicting translations and strings shared with another attribute key.
+Save the expression in `Attribute.formula` and select `formula` in the
+`price_formula` key's `field`. The standard seed loads the saved attribute,
+key and product links from their repository snapshots.
 
 ## Variants
 

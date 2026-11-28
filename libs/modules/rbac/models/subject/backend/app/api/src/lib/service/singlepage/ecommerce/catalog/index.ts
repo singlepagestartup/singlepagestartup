@@ -1634,7 +1634,9 @@ export class Service {
           product = await this.record("products", input.productId);
         } else {
           const { formula, formulaVersion, ...data } = input.product!;
-          await this.validateProductFormula(formula, []);
+          if (formula) {
+            await this.validateProductFormula(formula, []);
+          }
           product = await this.entity("products").create({ data });
           await this.entity("subjects-to-ecommerce-module-products").create({
             data: {
@@ -1643,20 +1645,22 @@ export class Service {
               variant: "owner",
             },
           });
-          await this.createAttribute(
-            { type: "product", id: product.id },
-            "price_formula",
-            "formula",
-            "feature",
-            formula,
-          );
-          await this.createAttribute(
-            { type: "product", id: product.id },
-            "formula_version",
-            "string",
-            "feature",
-            formulaVersion,
-          );
+          if (formula) {
+            await this.createAttribute(
+              { type: "product", id: product.id },
+              "price_formula",
+              "formula",
+              "feature",
+              formula,
+            );
+            await this.createAttribute(
+              { type: "product", id: product.id },
+              "formula_version",
+              "string",
+              "feature",
+              formulaVersion ?? "1",
+            );
+          }
         }
         const offer = await this.entity("stores-to-products").create({
           data: {

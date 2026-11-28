@@ -185,6 +185,8 @@ it("submits the translations, currency prices, selected catalogue entries and ph
         title: { en: "Book", ru: "Книга" },
         adminTitle: "Book",
         description: { ru: description },
+        kind: "service",
+        formula: "unit_price * quantity",
       }),
       prices: [
         { currencyId: "usd", amount: "2.50" },
@@ -193,6 +195,32 @@ it("submits the translations, currency prices, selected catalogue entries and ph
     }),
   });
   expect(mockCreate.mock.calls[0][0].data).not.toHaveProperty("sku");
+});
+
+it("creates a physical product using the unit price and allows multiple units per order", async () => {
+  show();
+  fireEvent.change(screen.getByRole("combobox", { name: "Product type" }), {
+    target: { value: "physical" },
+  });
+  expect(screen.getByRole("heading", { name: "Unit prices" })).toBeVisible();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Book" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · USD" }), {
+    target: { value: "2.50" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save product" }));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
+
+  const { product, prices, settings } = mockCreate.mock.calls[0][0].data;
+  expect(product).toMatchObject({
+    kind: "physical",
+    singleUnitPerOrder: false,
+  });
+  expect(product).not.toHaveProperty("formula");
+  expect(product).not.toHaveProperty("formulaVersion");
+  expect(prices).toEqual([{ currencyId: "usd", amount: "2.50" }]);
+  expect(settings.requiresResultAcceptance).toBe(false);
 });
 
 it("keeps the draft on failure and retries the same creation in the Russian interface", async () => {
