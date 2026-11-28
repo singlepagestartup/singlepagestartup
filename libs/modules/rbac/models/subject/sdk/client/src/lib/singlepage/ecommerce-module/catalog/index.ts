@@ -329,7 +329,10 @@ function useUpdate() {
           result.product,
         );
       }
-      if (variables.data.relation?.kind.endsWith("-attribute")) {
+      if (
+        variables.data.priceFormula ||
+        variables.data.relation?.kind.endsWith("-attribute")
+      ) {
         const path = storeDirectoryPath(variables.storeId, "attributes");
         await invalidateRouteQueries(
           queryClient,

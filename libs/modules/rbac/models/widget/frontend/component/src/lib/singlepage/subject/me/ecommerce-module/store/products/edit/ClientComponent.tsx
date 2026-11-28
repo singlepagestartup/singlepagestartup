@@ -39,8 +39,8 @@ import {
   storeOfferOptions,
   type INewPriceDraft,
 } from "./PriceFields";
-import { ScopedAttributeForm } from "../../../offer/create/ScopedAttributeForm";
 import { ProductOfferPayment } from "./ProductOfferPayment";
+import { ProductPriceFormula } from "./ProductPriceFormula";
 import { ProductRelations } from "./ProductRelations";
 import {
   ProductTranslations,
@@ -214,23 +214,18 @@ function ProductTariff(
   props: Pick<IProductEditFormProps, "subjectId" | "storeId" | "language"> & {
     productId: string;
     editableOfferId?: string;
-    onOfferRefresh: () => Promise<unknown>;
+    priceFormula: IStoreProductDetail["priceFormula"];
+    onRefresh: IProductEditFormProps["reload"];
+    onFormulaDirtyChange: (dirty: boolean) => void;
   },
 ) {
   const catalog = api.ecommerceModuleCatalogContext({ id: props.subjectId });
+  const context = hasStatus(catalog.error, 401, 403) ? undefined : catalog.data;
   const ru = props.language === "ru";
-  if (catalog.isPending)
-    return <p role="status">{ru ? "Загружаем тариф…" : "Loading pricing…"}</p>;
-  if (!catalog.data || catalog.isError)
-    return (
-      <p role="alert">
-        {ru ? "Не удалось загрузить тариф." : "Could not load pricing."}
-      </p>
-    );
-  const token = catalog.data.currencies.find(
+  const token = context?.currencies.find(
     (item) => item.slug?.toLowerCase() === "token",
   );
-  const offer = catalog.data.offers.find(
+  const offer = context?.offers.find(
     (item) =>
       item.id === props.editableOfferId &&
       item.storeId === props.storeId &&
@@ -239,7 +234,7 @@ function ProductTariff(
   const hasZeroPrice =
     !!token &&
     !!offer &&
-    catalog.data.attributes.some(
+    !!context?.attributes.some(
       (item) =>
         item.owner.type === "offer" &&
         item.owner.id === offer.id &&
@@ -248,7 +243,19 @@ function ProductTariff(
         /^0(?:\.0+)?$/.test(item.number ?? ""),
     );
   return (
-    <div className={settingsFormStyles.panel}>
+    <div className={`${settingsFormStyles.panel} grid gap-5`}>
+      {props.priceFormula && (
+        <ProductPriceFormula
+          subjectId={props.subjectId}
+          storeId={props.storeId}
+          productId={props.productId}
+          priceFormula={props.priceFormula}
+          language={props.language}
+          context={context}
+          onRefresh={props.onRefresh}
+          onDirtyChange={props.onFormulaDirtyChange}
+        />
+      )}
       {offer && (
         <ProductOfferPayment
           key={offer.id}
@@ -259,19 +266,21 @@ function ProductTariff(
           hasZeroPrice={hasZeroPrice}
           onRefresh={async () => {
             await catalog.refetch();
-            await props.onOfferRefresh();
+            await props.onRefresh();
           }}
         />
       )}
-      <ScopedAttributeForm
-        subjectId={props.subjectId}
-        storeId={props.storeId}
-        productId={props.productId}
-        language={props.language}
-        startWithFormula
-        context={catalog.data}
-        onRefresh={catalog.refetch}
-      />
+      {props.editableOfferId && !context && (
+        <p role={catalog.isPending ? "status" : "alert"} className="text-sm">
+          {catalog.isPending
+            ? ru
+              ? "Загружаем условия оплаты…"
+              : "Loading payment terms…"
+            : ru
+              ? "Не удалось загрузить условия оплаты."
+              : "Could not load payment terms."}
+        </p>
+      )}
     </div>
   );
 }
@@ -287,6 +296,8 @@ function ProductEditForm({
   const ru = language === "ru";
   const update = api.storeProducts.useUpdate();
   const [tab, setTab] = useState("details");
+  const [tariffVisited, setTariffVisited] = useState(false);
+  const [formulaDirty, setFormulaDirty] = useState(false);
   const [relationsBusy, setRelationsBusy] = useState(false);
   const [translationDraft, setTranslationDraft] = useState<ITranslationDraft>();
   const [selectedOfferId, setSelectedOfferId] = useState<string>();
@@ -307,6 +318,12 @@ function ProductEditForm({
     offers.find(({ editable }) => editable) ??
     offers[0];
   const offerDraft = offer?.editable ? offerDrafts[offer.id] : undefined;
+  const editablePaymentOfferId =
+    product.kind === "service" && product.type === "one_off" && offer?.editable
+      ? offer.id
+      : undefined;
+  const priceFormula = data.priceFormula;
+  const hasTariff = Boolean(priceFormula || editablePaymentOfferId);
   const localizedChanges = data.canEditProduct
     ? translationChanges(product, translations)
     : {};
@@ -348,7 +365,9 @@ function ProductEditForm({
     legacyPriceRemoved;
   const dirty = localizedChanged || Boolean(offerDraft);
   const hasUnsavedChanges =
-    localizedChanged || Object.keys(offerDrafts).length > 0;
+    localizedChanged ||
+    Object.keys(offerDrafts).length > 0 ||
+    (hasTariff && formulaDirty);
   const catalogCurrencies = data.relations?.currencyOptions;
   const conflict = hasStatus(update.error, 409);
   const offerTitle = ru ? "Предложение магазина" : "Store offer";
@@ -360,6 +379,11 @@ function ProductEditForm({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [hasUnsavedChanges]);
+
+  function selectTab(value: string) {
+    if (value === "tariff") setTariffVisited(true);
+    setTab(value);
+  }
 
   const updateOfferDraft = useCallback(
     (change: (draft: IOfferDraft) => IOfferDraft) => {
@@ -533,7 +557,7 @@ function ProductEditForm({
 
   return (
     <div className="grid w-full min-w-0 gap-4">
-      <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+      <Tabs value={tab} onValueChange={selectTab} className="min-w-0">
         <header
           className={`${settingsFormStyles.panel} grid justify-items-start gap-3`}
         >
@@ -547,7 +571,7 @@ function ProductEditForm({
             {productName(data.product, language)}
           </Link>
 
-          {(data.relations || data.canEditProduct || offer?.editable) && (
+          {(data.relations || hasTariff) && (
             <TabsList
               aria-label={
                 ru ? "Разделы редактирования" : "Product editor sections"
@@ -557,7 +581,7 @@ function ProductEditForm({
               <TabsTrigger value="details" disabled={relationsBusy}>
                 {ru ? "Карточка и цены" : "Details and prices"}
               </TabsTrigger>
-              {(data.canEditProduct || offer?.editable) && (
+              {hasTariff && (
                 <TabsTrigger
                   value="tariff"
                   disabled={relationsBusy || update.isPending}
@@ -700,17 +724,16 @@ function ProductEditForm({
                         : "Keep the price in the existing tariff's work currency."}
                     </p>
                   )}
-                  {billingMode === "formula" &&
-                    (data.canEditProduct || offer.editable) && (
-                      <Button
-                        type="button"
-                        variant="link"
-                        className="h-auto w-fit max-w-full whitespace-normal p-0 text-start text-foreground underline underline-offset-4"
-                        onClick={() => setTab("tariff")}
-                      >
-                        {ru ? "Формула расчёта цены" : "View pricing formula"}
-                      </Button>
-                    )}
+                  {billingMode === "formula" && priceFormula && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto w-fit max-w-full whitespace-normal p-0 text-start text-foreground underline underline-offset-4"
+                      onClick={() => selectTab("tariff")}
+                    >
+                      {ru ? "Формула расчёта цены" : "View pricing formula"}
+                    </Button>
+                  )}
                 </section>
               )}
             </fieldset>
@@ -787,24 +810,31 @@ function ProductEditForm({
             </div>
           </form>
         </TabsContent>
-        <TabsContent value="tariff" className="mt-4">
-          {tab === "tariff" && (data.canEditProduct || offer?.editable) && (
-            <ProductTariff
-              subjectId={subjectId}
-              storeId={storeId}
-              productId={product.id}
-              editableOfferId={
-                product.kind === "service" &&
-                product.type === "one_off" &&
-                offer?.editable
-                  ? offer.id
-                  : undefined
-              }
-              language={language}
-              onOfferRefresh={reload}
-            />
-          )}
-        </TabsContent>
+        {hasTariff && (
+          <TabsContent
+            value="tariff"
+            forceMount
+            hidden={tab !== "tariff"}
+            className="mt-4"
+          >
+            {tariffVisited && (
+              <ProductTariff
+                subjectId={subjectId}
+                storeId={storeId}
+                productId={product.id}
+                editableOfferId={editablePaymentOfferId}
+                priceFormula={
+                  priceFormula && data.sharedProduct
+                    ? { ...priceFormula, editable: false }
+                    : priceFormula
+                }
+                language={language}
+                onRefresh={reload}
+                onFormulaDirtyChange={setFormulaDirty}
+              />
+            )}
+          </TabsContent>
+        )}
         {data.relations && (
           <TabsContent
             value="relations"

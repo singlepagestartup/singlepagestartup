@@ -61,10 +61,7 @@ export function ProductOfferPayment({
   }
 
   return (
-    <form
-      onSubmit={save}
-      className="mb-5 grid gap-3 border-b border-border pb-5"
-    >
+    <form onSubmit={save} className="grid gap-3 border-t border-border pt-5">
       <h3 className="font-semibold">
         {ru ? "Условия оплаты" : "Payment terms"}
       </h3>

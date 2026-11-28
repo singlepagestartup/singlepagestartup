@@ -22,7 +22,7 @@ For a commissioned service, the seller can choose **After accepting the result**
 ### Usage pricing for an agent service
 
 1. In the seller workspace select **Products → Edit → Details and prices → Store offer**. Choose the SKU and save a checkout price of `0` in the Token currency. The offer owns this numeric price through `stores-to-products-to-attributes`.
-2. Open **Pricing formula**. The product owner sets `price_formula` and `formula_version`. The Framework brief uses `unit_price * quantity + provider_usd * topup_tokens / topup_usd * work_markup_percent / 100`. A store manager can select **This store’s rates** and edit `work_markup_percent`. Use `200` without a currency to charge twice the provider cost. The same product formula can read different rates in each store.
+2. Open **Pricing formula**, edit the expression and choose **Save formula**. This sets the formula for the product sold by this store. The question mark beside the field explains the available parameters. For example, `provider_usd * topup_tokens / topup_usd * 2` charges twice the provider cost in wallet tokens for this product.
 3. Under **Store offer**, choose **As the agent works · product formula** and save the payment terms for this SKU. The offer records the wallet currency in `settings.workTokenPricing.currencyId`.
 4. In the CRM funnel bound to the offer, set **Work pricing → Product pricing formula** on the customer-funded stage and publish. The stage selects its model and spending limit. The Framework business brief uses a collaborative stage with an explicit finish action. Its working documents are available in the order chat.
 
@@ -53,7 +53,7 @@ The offer owns its currency prices through `stores-to-products-to-attributes`. U
 | `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                         |
 | `topup_tokens`, `topup_usd`                                                                                  | Token amount and USD price from the reference wallet top-up. The operator can select its Product with `AI_WORK_TOKEN_TOPUP_PRODUCT_ID`. |
 
-Create named rates in **Pricing formula → This store’s rates**. Use a key
+Formulas can also reference a numeric attribute of the store. Use a key
 that starts with a lowercase letter and contains only lowercase letters, digits
 and underscores. Save the numerical rate for the currency used by the formula.
 For a key ending in `_percent`, you can save a rate without a currency. A rate

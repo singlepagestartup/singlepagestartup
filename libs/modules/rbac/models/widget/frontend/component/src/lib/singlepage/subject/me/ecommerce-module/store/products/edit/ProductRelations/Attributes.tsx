@@ -15,7 +15,6 @@ type TAction = NonNullable<IStoreProductUpdate["relation"]>;
 type TValue = string | Record<string, string | undefined>;
 
 const systemAttributeLabels: Record<string, { ru: string; en: string }> = {
-  formula_version: { ru: "Версия формулы цены", en: "Price formula version" },
   price_formula: {
     ru: "Формула расчёта цены",
     en: "Price calculation formula",
@@ -227,7 +226,9 @@ export function Attributes({
   const [keyId, setKeyId] = useState("");
   const [draft, setDraft] = useState("");
   const offer = offers.find(({ id }) => id === selectedOfferId);
-  const common = attributes.filter((attribute) => !attribute.offerId);
+  const common = attributes.filter(
+    ({ offerId, key }) => !offerId && key !== "formula_version",
+  );
   const scoped = offer
     ? attributes.filter((attribute) => attribute.offerId === offer.id)
     : [];

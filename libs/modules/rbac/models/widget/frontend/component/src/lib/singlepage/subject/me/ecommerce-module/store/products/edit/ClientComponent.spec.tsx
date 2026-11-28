@@ -15,7 +15,6 @@ import { ClientComponent } from "./ClientComponent";
 
 const mockCatalog = jest.fn();
 const mockChangeOffer = jest.fn();
-const mockSetAttribute = jest.fn();
 const mockUpdate = jest.fn();
 const mockRead = jest.fn();
 const mockUpdateRelation = jest.fn();
@@ -33,9 +32,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     ecommerceModuleCatalogMutation: () => ({ mutateAsync: mockChangeOffer }),
     ecommerceModuleCatalogContext: (...args: unknown[]) => mockCatalog(...args),
-    ecommerceModuleCatalogAttributeSet: () => ({
-      mutateAsync: mockSetAttribute,
-    }),
     storeCatalogDirectories: {
       useList: () => ({
         data: {
@@ -162,6 +158,7 @@ function detail(): IStoreProductDetail {
     },
     canEditProduct: true,
     sharedProduct: false,
+    priceFormula: { expression: "base_price", editable: true },
     offers: [
       {
         id: "offer-a",
@@ -235,6 +232,17 @@ function detail(): IStoreProductDetail {
           editable: false,
           updatedAt: "2026-11-02T00:00:00Z",
         },
+        {
+          id: "formula-version-link",
+          attributeId: "formula-version",
+          key: "formula_version",
+          label: "Price formula version",
+          field: "string",
+          type: "feature",
+          value: { en: "1" },
+          editable: false,
+          updatedAt: "2026-11-02T00:00:00Z",
+        },
       ],
       attributeOptions: [
         { id: "size-key", key: "size", label: "Size", field: "number" },
@@ -287,6 +295,9 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockMutationState = {};
+  mockCatalog.mockReturnValue({
+    data: { attributes: [], currencies: [], offers: [] },
+  });
   mockRead.mockReturnValue({ data: detail() });
   mockUpload.mockResolvedValue(detail());
   mockUpdateRelation.mockResolvedValue(detail());
@@ -501,6 +512,7 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   expect(screen.getByText("Price calculation formula")).toBeVisible();
   expect(screen.getByText("base_price")).toBeVisible();
   expect(screen.queryByText("price_formula")).toBeNull();
+  expect(screen.queryByText("Price formula version")).toBeNull();
   expect(screen.queryByRole("heading", { name: "Funnels" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Linked offers" })).toBeNull();
@@ -1174,46 +1186,117 @@ it("retains only unsaved photos after an interrupted multiple upload", async () 
   ]);
 });
 
-it("opens the product formula from its price editor and saves through the catalogue owner", async () => {
-  const refetch = jest.fn();
+it("opens one formula editor from the offer and saves the formula for that store's product", async () => {
+  const data = detail();
+  data.offers[0].billingMode = "formula";
+  const expression = "provider_usd * topup_tokens / topup_usd * 2";
+  data.priceFormula = { expression, editable: true };
+  mockRead.mockReturnValue({ data });
   mockCatalog.mockReturnValue({
     data: {
-      ownedProductIds: ["product"],
       offers: [],
       currencies: [],
       attributes: [
         {
-          id: "formula",
-          key: "price_formula",
-          field: "formula",
-          formula: "provider_usd * topup_tokens / topup_usd * 2",
-          owner: { type: "product", id: "product" },
+          key: "work_markup_percent",
+          field: "number",
+          number: "180",
+          owner: { type: "store", id: "store" },
         },
       ],
     },
-    refetch,
   });
-  render(editor);
+  render(cloneElement(editor, { language: "ru" }));
   expect(mockCatalog).not.toHaveBeenCalled();
-  chooseTab("Pricing formula");
-  const field = screen.getByRole("textbox", { name: "Price formula" });
-  expect(field).toHaveValue("provider_usd * topup_tokens / topup_usd * 2");
+  fireEvent.click(screen.getByRole("button", { name: "Формула расчёта цены" }));
+  const field = screen.getByRole("textbox", { name: "Формула расчёта цены" });
+  expect(field).toHaveValue(expression);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Сохранить тариф" })).toBeNull();
+  const help = screen.getByRole("button", { name: "Параметры формулы" });
+  fireEvent.click(help);
+  expect(screen.getByText("180%")).toBeVisible();
+  fireEvent.click(help);
   const updated = "provider_usd * topup_tokens / topup_usd * 3";
   fireEvent.change(field, { target: { value: updated } });
-  fireEvent.click(screen.getByRole("button", { name: "Save rate or formula" }));
-  await screen.findByText("Catalogue attribute saved.");
-  expect(mockSetAttribute).toHaveBeenCalledWith({
+  chooseTab("Карточка и цены");
+  chooseTab("Тариф");
+  expect(field).toHaveValue(updated);
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить формулу" }));
+  await screen.findByText("Формула сохранена.");
+  expect(mockUpdateRelation).toHaveBeenCalledWith({
     id: "seller",
-    data: expect.objectContaining({
-      owner: { type: "product", id: "product" },
-      key: "price_formula",
-      field: "formula",
-      formula: updated,
-    }),
+    storeId: "store",
+    productId: "product",
+    data: { priceFormula: { expected: expression, expression: updated } },
   });
-  expect(mockSetAttribute.mock.calls[0][0].data.string).toBeUndefined();
-  expect(refetch).toHaveBeenCalledTimes(1);
   expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it.each(["unit_price * quantity", null])(
+  "saves a formula that starts at %s using the exact saved value as its expected expression",
+  async (expected) => {
+    const data = detail();
+    data.priceFormula = { expression: expected, editable: true };
+    mockRead.mockReturnValue({ data });
+    render(editor);
+    chooseTab("Pricing formula");
+
+    const field = screen.getByRole("textbox", { name: "Price formula" });
+    const save = screen.getByRole("button", { name: "Save formula" });
+    const expression = "unit_price * quantity";
+    expect(field).toHaveValue(expected ?? "");
+    if (expected === null) {
+      expect(save).toBeDisabled();
+      fireEvent.change(field, { target: { value: expression } });
+    }
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await screen.findByText("Formula saved.");
+    expect(mockUpdateRelation).toHaveBeenCalledWith({
+      id: "seller",
+      storeId: "store",
+      productId: "product",
+      data: { priceFormula: { expected, expression } },
+    });
+  },
+);
+
+it("shows a shared product's formula without offering to change it", () => {
+  const data = detail();
+  data.sharedProduct = true;
+  data.canEditProduct = false;
+  data.priceFormula = { expression: "unit_price * quantity", editable: false };
+  mockRead.mockReturnValue({ data });
+  render(editor);
+  chooseTab("Pricing formula");
+
+  const field = screen.getByRole("textbox", { name: "Price formula" });
+  expect(field).toBeDisabled();
+  expect(field).toHaveValue("unit_price * quantity");
+  expect(screen.queryByRole("button", { name: "Save formula" })).toBeNull();
+});
+
+it("keeps the draft and blocks a save when a background read changes its starting formula", () => {
+  const { rerender } = render(editor);
+  chooseTab("Pricing formula");
+  const field = screen.getByRole("textbox", { name: "Price formula" });
+  fireEvent.change(field, { target: { value: "unit_price * quantity * 3" } });
+  const data = detail();
+  data.priceFormula = {
+    expression: "unit_price * quantity * 2",
+    editable: true,
+  };
+  mockRead.mockReturnValue({ data });
+  rerender(cloneElement(editor));
+
+  expect(field).toHaveValue("unit_price * quantity * 3");
+  expect(screen.getByRole("button", { name: "Save formula" })).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "The saved formula changed.",
+  );
+  expect(mockUpdateRelation).not.toHaveBeenCalled();
 });
 
 it("enables work pricing on the selected service offer and preserves its other settings", async () => {

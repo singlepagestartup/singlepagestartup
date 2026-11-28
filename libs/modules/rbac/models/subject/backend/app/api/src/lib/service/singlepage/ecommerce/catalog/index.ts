@@ -318,10 +318,7 @@ export class Service {
     );
   }
 
-  private async validateProductFormula(
-    expression: string,
-    productIds: string[],
-  ) {
+  async validateProductFormula(expression: string, productIds: string[]) {
     let compiled;
     try {
       compiled = compileTariffFormula(expression);
@@ -1450,6 +1447,20 @@ export class Service {
       data: { [column]: owner.id, attributeId: attribute.id },
     });
     return attribute;
+  }
+
+  createProductFormulaAttribute(
+    productId: string,
+    key: "price_formula" | "formula_version",
+    value: string,
+  ) {
+    return this.createAttribute(
+      { type: "product", id: productId },
+      key,
+      key === "price_formula" ? "formula" : "string",
+      "feature",
+      value,
+    );
   }
 
   createScopedPrice(

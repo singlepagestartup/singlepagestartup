@@ -41,7 +41,7 @@ it("lists checkout and metered parameters and resolves a concrete package index"
 it("describes unscoped store keys without supplying a store value", () => {
   expect(
     getStorePriceFormulaParameter("work_markup_percent", "ru"),
-  ).toMatchObject({ unit: "%", source: "Тариф → Ставки этого магазина" });
+  ).toMatchObject({ unit: "%", source: "Атрибуты магазина" });
   expect(
     getStorePriceFormulaParameter("dispatch_fee", "en"),
   ).not.toHaveProperty("value");

@@ -36,7 +36,7 @@ interface IPriceOwner {
 }
 
 type TAttributeValue = Partial<
-  Pick<IAttribute, "number" | "string" | "adminTitle">
+  Pick<IAttribute, "number" | "string" | "formula" | "adminTitle">
 >;
 
 interface IPriceRemoval {
@@ -157,7 +157,11 @@ export class Service {
     const grouped = new Map<string, IStoreProductOffer[]>();
     const productPrices = new Map<string, IStoreProductPrice[]>();
     if (!offers.length) {
-      return { grouped, productPrices };
+      return {
+        grouped,
+        productPrices,
+        productAttributes: new Map<string, IOfferAttribute[]>(),
+      };
     }
     const ecommerce = this.subject.modules.ecommerce;
     const catalog = await ecommerce.storesToProducts.catalog.catalog(
@@ -210,7 +214,11 @@ export class Service {
         );
       }
     }
-    return { grouped, productPrices };
+    return {
+      grouped,
+      productPrices,
+      productAttributes: catalog.productAttributes,
+    };
   }
 
   async list(
@@ -285,6 +293,21 @@ export class Service {
     ordersOffset?: number,
     includeRelations = false,
   ): Promise<IStoreProductDetail> {
+    const { detail } = await this.readDetail(
+      subjectId,
+      scope,
+      ordersOffset,
+      includeRelations,
+    );
+    return detail;
+  }
+
+  private async readDetail(
+    subjectId: string,
+    scope: IProductScope,
+    ordersOffset?: number,
+    includeRelations = false,
+  ) {
     const access = await this.storeAccess(subjectId, scope.storeId);
     const ecommerce = this.subject.modules.ecommerce;
     const allOffers = await ecommerce.storesToProducts.find({
@@ -328,34 +351,53 @@ export class Service {
     }
     const canReadRelatedWork =
       ordersOffset !== undefined && access.canManageTasks;
-    const [{ grouped, productPrices }, orders, relations, funnels] =
-      await Promise.all([
-        this.offerSummaries(
-          offers,
-          editableOffers,
-          canEditProduct ? product.id : undefined,
-        ),
-        canReadRelatedWork
-          ? this.relatedOrders(scope, ordersOffset)
-          : undefined,
-        includeRelations
-          ? new Relations(this.subject).read(
-              product.id,
-              offers,
-              canEditProduct,
-              editableOffers,
-            )
-          : undefined,
-        canReadRelatedWork
-          ? this.subject.crmWorkspace.productFunnels(subjectId, {
-              ...scope,
-              offerIds: allOffers
-                .filter(({ storeId }) => storeId === scope.storeId)
-                .map(({ id }) => id),
-            })
-          : undefined,
-      ]);
-    return {
+    const [
+      { grouped, productPrices, productAttributes },
+      orders,
+      relations,
+      funnels,
+    ] = await Promise.all([
+      this.offerSummaries(
+        offers,
+        editableOffers,
+        canEditProduct ? product.id : undefined,
+      ),
+      canReadRelatedWork ? this.relatedOrders(scope, ordersOffset) : undefined,
+      includeRelations
+        ? new Relations(this.subject).read(
+            product.id,
+            offers,
+            canEditProduct,
+            editableOffers,
+          )
+        : undefined,
+      canReadRelatedWork
+        ? this.subject.crmWorkspace.productFunnels(subjectId, {
+            ...scope,
+            offerIds: allOffers
+              .filter(({ storeId }) => storeId === scope.storeId)
+              .map(({ id }) => id),
+          })
+        : undefined,
+    ]);
+    const attributes = productAttributes.get(product.id) ?? [];
+    const formulas = attributes.filter(({ key }) => key === "price_formula");
+    const versions = attributes.filter(({ key }) => key === "formula_version");
+    const [formula] = formulas;
+    const [formulaVersion] = versions;
+    const canEditFormula =
+      canEdit &&
+      !sharedProduct &&
+      !allOffers.some(
+        ({ settings }) =>
+          settings.initialGrant || settings.initialGrantLegacyHistory,
+      ) &&
+      formulas.length <= 1 &&
+      (!formula ||
+        (formula.field === "formula" && formula.currencyIds.length === 0)) &&
+      versions.length <= 1 &&
+      (!formulaVersion || formulaVersion.field === "string");
+    const detail: IStoreProductDetail = {
       ...this.productSummary(
         product,
         grouped.get(product.id) ?? [],
@@ -363,10 +405,20 @@ export class Service {
       ),
       canEditProduct,
       sharedProduct,
+      ...(canEdit && {
+        priceFormula: {
+          expression:
+            formulas.length === 1 && formula.field === "formula"
+              ? formula.formula?.trim() || null
+              : null,
+          editable: canEditFormula,
+        },
+      }),
       orders,
       funnels,
       relations,
     };
+    return { detail, allOffers, formula, formulaVersion };
   }
 
   private async canEditStoreProduct(
@@ -430,16 +482,20 @@ export class Service {
         criteria({ attributeId }),
       ),
     ]);
-    if (!original || keys.length !== 1 || currencies.length > 1) {
+    const canCopyKeys =
+      keys.length === 1 || (keys.length > 1 && value.formula !== undefined);
+    if (!original || !canCopyKeys || currencies.length > 1) {
       throw new Error("Conflict error. The attribute changed");
     }
     const { id, slug, createdAt, updatedAt, ...data } = original;
     const copy = await ecommerce.attribute.create({
       data: { ...data, ...value },
     });
-    await ecommerce.attributeKeysToAttributes.create({
-      data: { attributeId: copy.id, attributeKeyId: keys[0].attributeKeyId },
-    });
+    for (const { attributeKeyId } of keys) {
+      await ecommerce.attributeKeysToAttributes.create({
+        data: { attributeId: copy.id, attributeKeyId },
+      });
+    }
     if (currencies[0]) {
       await ecommerce.attributesToBillingModuleCurrencies.create({
         data: {
@@ -458,6 +514,53 @@ export class Service {
     });
     if (!updated) {
       throw new Error("Conflict error. The attribute changed");
+    }
+  }
+
+  private async savePriceFormula(
+    productId: string,
+    expression: string,
+    formula?: IOfferAttribute,
+    formulaVersion?: IOfferAttribute,
+  ) {
+    const { ecommerceCatalog } = this.subject;
+    const owner = { type: "product" as const, id: productId };
+    const formulaChanged = expression !== formula?.formula?.trim();
+    const versionMissing = !formulaVersion?.text?.trim();
+    if (!formulaChanged && !versionMissing) {
+      return;
+    }
+    if (!formulaVersion) {
+      await ecommerceCatalog.createProductFormulaAttribute(
+        productId,
+        "formula_version",
+        "1",
+      );
+    } else if (versionMissing) {
+      const version = await this.subject.modules.ecommerce.attribute.findById({
+        id: formulaVersion.id,
+      });
+      if (!version) {
+        throw new Error("Conflict error. The price formula changed");
+      }
+      await this.updateAttributeValue(owner, version.id, {
+        string: { ...version.string, en: "1" },
+      });
+    }
+    await ecommerceCatalog.validateProductFormula(expression, [productId]);
+    if (!formulaChanged) {
+      return;
+    }
+    if (formula) {
+      await this.updateAttributeValue(owner, formula.id, {
+        formula: expression,
+      });
+    } else {
+      await ecommerceCatalog.createProductFormulaAttribute(
+        productId,
+        "price_formula",
+        expression,
+      );
     }
   }
 
@@ -749,7 +852,12 @@ export class Service {
     return this.subject.repository.withCatalogLock(
       ["ecommerce-catalog"],
       async () => {
-        const current = await this.detail(subjectId, scope);
+        const {
+          detail: current,
+          allOffers,
+          formula,
+          formulaVersion,
+        } = await this.readDetail(subjectId, scope);
         const offer =
           changes.offer &&
           current.offers.find(({ id }) => id === changes.offer?.id);
@@ -782,11 +890,35 @@ export class Service {
             "Permission error. This offer cannot be edited for this store",
           );
         }
-        const offerIds =
-          productCommerce || (relation && !relationOfferId)
-            ? current.offers.map(({ id }) => id)
-            : [offer?.id, relationOffer?.id].filter((id) => id !== undefined);
+        if (changes.priceFormula && !current.priceFormula?.editable) {
+          throw new Error(
+            "Permission error. This product's price formula cannot be edited for this store",
+          );
+        }
+        const affectsProductOffers =
+          changes.priceFormula ||
+          productCommerce ||
+          (relation && !relationOfferId);
+        const scopedOffers = changes.priceFormula ? allOffers : current.offers;
+        const offerIds = affectsProductOffers
+          ? scopedOffers.map(({ id }) => id)
+          : [offer?.id, relationOffer?.id].filter((id) => id !== undefined);
         return stock.withOfferLocks({ offerIds }, async () => {
+          if (changes.priceFormula) {
+            if (
+              changes.priceFormula.expected !== current.priceFormula?.expression
+            ) {
+              throw new Error(
+                "Conflict error. The price formula changed. Reload it before saving",
+              );
+            }
+            await this.savePriceFormula(
+              scope.productId,
+              changes.priceFormula.expression,
+              formula,
+              formulaVersion,
+            );
+          }
           if (changes.product) {
             const {
               expectedUpdatedAt,

@@ -1157,9 +1157,13 @@ A signed-in Subject creates an offer through `ecommerceModuleOfferCreate`
 (`POST /:id/ecommerce-module/offers`). The operation accepts either an existing
 Product or a new Product, its formula, prices, stock and offer settings. It assigns
 new ownership from the caller and writes the graph in one transaction. A Store
-owner can sell another owner's Product. The Product owner and administrators
-manage its shared description, formula, delivery methods and add-ons. The
-service offer's Store owner controls its price and provider.
+owner can sell another owner's Product. The service offer's Store owner controls
+its price and provider. For a Product sold by one Store, its catalogue manager
+can edit the price formula under **Products → Edit → Pricing formula**.
+The store-product update checks the manager's store access and the saved
+expression. A different saved expression returns a conflict so the manager
+can reload it. The Product owner and administrators manage shared Product
+settings in the catalogue.
 
 The store product form links each selected directory attribute to the new
 offer through `stores-to-products-to-attributes`. The editor uses the offer ID

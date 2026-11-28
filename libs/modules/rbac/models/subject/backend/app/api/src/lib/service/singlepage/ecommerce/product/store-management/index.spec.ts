@@ -1,5 +1,32 @@
 import { randomUUID } from "node:crypto";
+import type { IOfferAttribute } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/catalog";
 import { Service } from ".";
+
+function formulaRows(expression: string, version?: string): IOfferAttribute[] {
+  const values: IOfferAttribute[] = [
+    {
+      id: randomUUID(),
+      key: "price_formula",
+      type: "feature",
+      field: "formula",
+      number: null,
+      text: undefined,
+      formula: expression,
+      currencyIds: [],
+    },
+  ];
+  if (version !== undefined) {
+    values.push({
+      ...values[0],
+      id: randomUUID(),
+      key: "formula_version",
+      field: "string",
+      text: version,
+      formula: null,
+    });
+  }
+  return values;
+}
 
 function fixture() {
   const actorId = randomUUID();
@@ -56,6 +83,7 @@ function fixture() {
   const findOffers = jest.fn().mockResolvedValue([offer]);
   const findOwners = jest.fn().mockResolvedValue([]);
   const assertOwner = jest.fn().mockResolvedValue(undefined);
+  const createProductFormulaAttribute = jest.fn().mockResolvedValue(undefined);
   const createScopedPrice = jest.fn().mockResolvedValue(undefined);
   const offerPriceTitles = jest.fn(
     async (_scope, prices) =>
@@ -69,6 +97,8 @@ function fixture() {
       ),
   );
   const validateWorkOffer = jest.fn().mockResolvedValue(undefined);
+  const validateProductFormula = jest.fn().mockResolvedValue(undefined);
+  const productAttributes = new Map<string, IOfferAttribute[]>();
   const storePublicImage = jest.fn();
   const createImageLink = jest.fn();
   const patchProduct = jest.fn().mockResolvedValue(product);
@@ -98,8 +128,10 @@ function fixture() {
     crmWorkspace: { stores, productFunnels: jest.fn().mockResolvedValue([]) },
     ecommerceCatalog: {
       assertOwner,
+      createProductFormulaAttribute,
       createScopedPrice,
       offerPriceTitles,
+      validateProductFormula,
       validateWorkOffer,
       dependencies: { stock: { withOfferLocks } },
     },
@@ -129,7 +161,7 @@ function fixture() {
                 [offerId, [price]],
                 [otherOfferId, [{ ...price, number: "90.00" }]],
               ]),
-              productAttributes: new Map(),
+              productAttributes,
             }),
           },
         },
@@ -141,7 +173,10 @@ function fixture() {
           update: patchLink,
           delete: unlinkPrice,
         },
-        productsToAttributes: { find: jest.fn().mockResolvedValue([]) },
+        productsToAttributes: {
+          find: jest.fn().mockResolvedValue([]),
+          update: patchLink,
+        },
         storesToAttributes: { find: jest.fn().mockResolvedValue([]) },
         attribute: {
           findById: jest.fn().mockResolvedValue({
@@ -206,8 +241,11 @@ function fixture() {
     patchOffer,
     patchAttribute,
     createAttribute,
+    createProductFormulaAttribute,
     createScopedPrice,
     offerPriceTitles,
+    productAttributes,
+    validateProductFormula,
     validateWorkOffer,
     storePublicImage,
     createImageLink,
@@ -271,9 +309,152 @@ it("labels a read-only offer's billing mode without returning other offer settin
       },
     },
   ]);
-  const [offer] = (await f.service.detail(f.actorId, f.scope)).offers;
+  f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
+  const detail = await f.service.detail(f.actorId, f.scope);
+  const [offer] = detail.offers;
   expect(offer).toMatchObject({ billingMode: "formula", editable: false });
   expect(offer).not.toHaveProperty("settings");
+  expect(detail).not.toHaveProperty("priceFormula");
+  await expect(
+    f.service.update(f.actorId, f.scope, {
+      priceFormula: { expected: "unit_price", expression: "unit_price * 2" },
+    }),
+  ).rejects.toThrow("price formula cannot be edited");
+});
+
+it("lets the store catalogue manager edit a single-store formula and isolates a shared attribute", async () => {
+  const f = fixture();
+  const rows = formulaRows("unit_price", "custom-version");
+  const [formula] = rows;
+  const unrelatedProductId = randomUUID();
+  const hiddenOffer = {
+    ...f.otherOffer,
+    storeId: f.storeId,
+    variant: "hidden",
+  };
+  const ecommerce = f.subject.modules.ecommerce;
+  f.productAttributes.set(f.productId, rows);
+  f.productAttributes.set(unrelatedProductId, rows);
+  f.findOffers.mockResolvedValue([f.offer, hiddenOffer]);
+  f.assertOwner.mockImplementation(async (_actorId, kind) => {
+    if (kind === "product") {
+      throw new Error("Permission error. The product has another owner");
+    }
+  });
+  f.findOwners.mockResolvedValue([{ subjectId: randomUUID() }]);
+  ecommerce.storesToProductsToAttributes.find.mockResolvedValue([]);
+  ecommerce.productsToAttributes.find.mockResolvedValue([
+    { id: f.linkId, productId: f.productId, attributeId: formula.id },
+    {
+      id: randomUUID(),
+      productId: unrelatedProductId,
+      attributeId: formula.id,
+    },
+  ]);
+  ecommerce.attributesToBillingModuleCurrencies.find.mockResolvedValue([]);
+  ecommerce.attribute.findById.mockResolvedValue({
+    ...formula,
+    string: { en: "Independent product text" },
+  });
+  const detail = await f.service.detail(f.actorId, f.scope);
+  expect(detail.canEditProduct).toBe(false);
+  expect(detail.priceFormula).toEqual({
+    expression: "unit_price",
+    editable: true,
+  });
+
+  await f.service.update(f.actorId, f.scope, {
+    priceFormula: { expected: "unit_price", expression: "unit_price * 2" },
+  });
+
+  expect(f.validateProductFormula).toHaveBeenCalledWith("unit_price * 2", [
+    f.productId,
+  ]);
+  expect(f.withOfferLocks).toHaveBeenCalledWith(
+    { offerIds: [f.offer.id, hiddenOffer.id] },
+    expect.any(Function),
+  );
+  expect(f.createProductFormulaAttribute).not.toHaveBeenCalled();
+  expect(f.patchAttribute).not.toHaveBeenCalled();
+  expect(f.createAttribute).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      formula: "unit_price * 2",
+      string: { en: "Independent product text" },
+    }),
+  });
+  expect(f.patchLink).toHaveBeenCalledTimes(1);
+  expect(f.patchLink).toHaveBeenCalledWith({
+    id: f.linkId,
+    data: { attributeId: f.copyId },
+  });
+});
+
+it("refuses stale formula saves and skips writes when the expression and version are current", async () => {
+  const f = fixture();
+  f.productAttributes.set(f.productId, formulaRows("unit_price", "5"));
+
+  await expect(
+    f.service.update(f.actorId, f.scope, {
+      priceFormula: { expected: null, expression: "unit_price" },
+    }),
+  ).rejects.toThrow("price formula changed");
+  await expect(
+    f.service.update(f.actorId, f.scope, {
+      priceFormula: { expected: "unit_price", expression: " unit_price " },
+    }),
+  ).resolves.toMatchObject({
+    priceFormula: { expression: "unit_price", editable: true },
+  });
+  expect(f.validateProductFormula).not.toHaveBeenCalled();
+  expect(f.patchAttribute).not.toHaveBeenCalled();
+  expect(f.createProductFormulaAttribute).not.toHaveBeenCalled();
+});
+
+it("initializes the version before validating an unchanged legacy formula", async () => {
+  const f = fixture();
+  f.productAttributes.set(f.productId, formulaRows("unit_price"));
+  await f.service.update(f.actorId, f.scope, {
+    priceFormula: { expected: "unit_price", expression: "unit_price" },
+  });
+
+  expect(f.createProductFormulaAttribute).toHaveBeenCalledTimes(1);
+  expect(f.createProductFormulaAttribute).toHaveBeenCalledWith(
+    f.productId,
+    "formula_version",
+    "1",
+  );
+  expect(f.validateProductFormula).toHaveBeenCalledWith("unit_price", [
+    f.productId,
+  ]);
+  expect(
+    f.createProductFormulaAttribute.mock.invocationCallOrder[0],
+  ).toBeLessThan(f.validateProductFormula.mock.invocationCallOrder[0]);
+  expect(f.patchAttribute).not.toHaveBeenCalled();
+});
+
+it("prevents formula saves for registration grants and products offered by another store", async () => {
+  const f = fixture();
+  f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
+  const input = {
+    priceFormula: { expected: "unit_price", expression: "unit_price * 2" },
+  };
+  const otherStoreOffer = { ...f.otherOffer, variant: "hidden" };
+  f.findOffers.mockResolvedValue([f.offer, otherStoreOffer]);
+  await expect(f.service.detail(f.actorId, f.scope)).resolves.toMatchObject({
+    priceFormula: { expression: "unit_price", editable: false },
+  });
+  await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
+    "price formula cannot be edited",
+  );
+
+  f.findOffers.mockResolvedValue([
+    { ...f.offer, settings: { initialGrant: true } },
+  ]);
+  await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
+    "price formula cannot be edited",
+  );
+  expect(f.validateProductFormula).not.toHaveBeenCalled();
+  expect(f.patchAttribute).not.toHaveBeenCalled();
 });
 
 it("merges localized fields for a legacy single-store product and refuses a stale revision", async () => {

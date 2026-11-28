@@ -53,10 +53,7 @@ const sources = {
   packages: ["Main offer → Packages", "Основное предложение → Упаковки"],
   provider: ["Agent run → Provider usage", "Запуск агента → Данные провайдера"],
   topup: ["Reference wallet top-up", "Эталонное пополнение кошелька"],
-  store: [
-    "Pricing formula → This store’s rates",
-    "Тариф → Ставки этого магазина",
-  ],
+  store: ["Store attributes", "Атрибуты магазина"],
 } as const satisfies Record<string, TLocalizedText>;
 
 interface IParameterDefinition {
@@ -374,12 +371,12 @@ export function getStorePriceFormulaParameter(
     source: sources.store[locale],
     description: percent
       ? [
-          "Set this percentage in the store’s rates without a currency. Divide it by 100 to use it as a factor.",
-          "Задайте процентную ставку магазина без валюты. Разделите её на 100, чтобы получить множитель.",
+          "The store rate is a percentage. Divide by 100 to use it as a multiplier.",
+          "Ставка магазина указана в процентах. Разделите её на 100, чтобы получить множитель.",
         ][locale]
       : [
-          "Set the numeric rate under this key in the store’s rates for the checkout currency.",
-          "Задайте числовую ставку с этим ключом в тарифе магазина для валюты расчёта.",
+          "The formula uses the store rate for the checkout currency.",
+          "Формула использует ставку магазина для валюты расчёта.",
         ][locale],
     appliesTo: "both",
   };

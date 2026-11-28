@@ -159,6 +159,10 @@ export const storeProductUpdateSchema = z
       .strict()
       .optional(),
     translations: translationsSchema.optional(),
+    priceFormula: z
+      .object({ expected: z.string().nullable(), expression: pricingFormula })
+      .strict()
+      .optional(),
     productPrices: priceUpdates,
     productNewPrices: newPrices,
     relation: storeProductRelationSchema.optional(),
@@ -193,6 +197,7 @@ export const storeProductUpdateSchema = z
       product,
       translations,
       offer,
+      priceFormula,
       productPrices,
       productNewPrices,
       relation,
@@ -201,6 +206,7 @@ export const storeProductUpdateSchema = z
         product ||
         translations ||
         offer ||
+        priceFormula ||
         productPrices.length ||
         productNewPrices.length ||
         relation,
@@ -262,6 +268,7 @@ export interface IStoreProductOrder {
 export interface IStoreProductDetail extends IStoreProduct {
   canEditProduct: boolean;
   sharedProduct: boolean;
+  priceFormula?: { expression: string | null; editable: boolean };
   orders?: { items: IStoreProductOrder[]; nextOffset?: number };
   funnels?: IStoreProductFunnel[];
   relations?: IStoreProductRelations;

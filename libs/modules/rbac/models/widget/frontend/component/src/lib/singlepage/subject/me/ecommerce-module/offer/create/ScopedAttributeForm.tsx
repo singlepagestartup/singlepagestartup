@@ -14,7 +14,6 @@ import type { IEditorProps } from "./interface";
 
 interface IProps extends IEditorProps {
   productId: string;
-  startWithFormula?: boolean;
 }
 
 const customRate = "__custom_rate__";
@@ -105,11 +104,8 @@ export function ScopedAttributeForm(props: IProps) {
         item.field === "number" &&
         formula?.formula?.split(/[^a-z0-9_]+/).includes(item.key),
     )?.key ?? "dispatch_fee";
-  const initialProduct = props.startWithFormula && ownsProduct;
-  const [scope, setScope] = useState<"store" | "product">(
-    initialProduct ? "product" : "store",
-  );
-  const [key, setKey] = useState(initialProduct ? "price_formula" : firstRate);
+  const [scope, setScope] = useState<"store" | "product">("store");
+  const [key, setKey] = useState(firstRate);
   const [customRateKey, setCustomRateKey] = useState(false);
   const ownerId = scope === "store" ? props.storeId : props.productId;
   const attributes = props.context.attributes.filter(
