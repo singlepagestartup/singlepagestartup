@@ -1,4 +1,7 @@
 import type { ICatalogContext } from "@sps/rbac/models/subject/sdk/model";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import { Select } from "@sps/ui-adapter";
+import { useId } from "react";
 
 type OfferSettings = ICatalogContext["offers"][number]["settings"];
 export type TPaymentTiming =
@@ -44,34 +47,51 @@ export function PaymentTiming({
   language,
   onChange,
 }: IPaymentTimingProps) {
+  const id = useId();
   const ru = language === "ru";
   const timing = offerPaymentTiming(settings);
   return (
-    <label className="grid gap-2 text-sm font-medium">
-      {ru ? "Когда платит покупатель" : "When the customer pays"}
-      <select
+    <div className={settingsFormStyles.label}>
+      <label htmlFor={id}>
+        {ru ? "Когда платит покупатель" : "When the customer pays"}
+      </label>
+      <Select
+        id={id}
+        ui="shadcn"
         name="paymentTiming"
-        className="min-h-11 rounded-xl border border-input bg-background px-3 py-2"
+        className={settingsFormStyles.field}
         defaultValue={timing}
-        onChange={(event) => onChange?.(event.target.value as TPaymentTiming)}
-      >
-        <option value="in-cart">
-          {ru ? "При оформлении заказа" : "At checkout"}
-        </option>
-        <option value="after-acceptance">
-          {ru ? "После приёмки результата" : "After accepting the result"}
-        </option>
-        <option value="work-formula" disabled={!currencyId}>
-          {ru
-            ? "По мере работы агента · формула товара"
-            : "As the agent works · product formula"}
-        </option>
-        {timing === "legacy-tokens" && (
-          <option value="legacy-tokens">
-            {ru ? "Токены по прежнему тарифу" : "Existing token tariff"}
-          </option>
-        )}
-      </select>
-    </label>
+        onValueChange={(value) => onChange?.(value as TPaymentTiming)}
+        options={[
+          {
+            value: "in-cart",
+            label: ru ? "При оформлении заказа" : "At checkout",
+          },
+          {
+            value: "after-acceptance",
+            label: ru
+              ? "После приёмки результата"
+              : "After accepting the result",
+          },
+          {
+            value: "work-formula",
+            label: ru
+              ? "По мере работы агента · формула товара"
+              : "As the agent works · product formula",
+            disabled: !currencyId,
+          },
+          ...(timing === "legacy-tokens"
+            ? [
+                {
+                  value: "legacy-tokens",
+                  label: ru
+                    ? "Токены по прежнему тарифу"
+                    : "Existing token tariff",
+                },
+              ]
+            : []),
+        ]}
+      />
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import "@testing-library/jest-dom";
 import {
   fireEvent,
   render,
@@ -123,6 +124,15 @@ const context = {
   ],
 } as unknown as ICatalogContext;
 
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   for (const action of [
@@ -151,24 +161,37 @@ function openEditor(editorContext = context) {
   return refresh;
 }
 
+function chooseOption(field: string, option: string) {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: field }), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: option }), {
+    key: "Enter",
+  });
+}
+
 test.each([
-  [false, "after-acceptance", true],
-  [true, "in-cart", false],
+  [false, "After accepting the result", "after-acceptance", true],
+  [true, "At checkout", "in-cart", false],
 ] as const)(
   "updates a service offer's payment timing (initial acceptance setting %s)",
-  async (initial, timing, expected) => {
+  async (initial, option, timing, expected) => {
     const offer = {
       ...context.offers[0],
       productId: "delivery-product",
       settings: { requiresResultAcceptance: initial },
     };
     openEditor({ ...context, offers: [offer] });
-    const input = screen.getByRole("combobox", {
-      name: /When the customer pays/,
-    }) as HTMLSelectElement;
-    expect(input.value).toBe(initial ? "after-acceptance" : "in-cart");
-    fireEvent.change(input, { target: { value: timing } });
-    fireEvent.submit(input.form!);
+    const trigger = screen.getByRole("combobox", {
+      name: "When the customer pays",
+    });
+    const form = trigger.closest("form")!;
+    expect(new FormData(form).get("paymentTiming")).toBe(
+      initial ? "after-acceptance" : "in-cart",
+    );
+    chooseOption("When the customer pays", option);
+    expect(new FormData(form).get("paymentTiming")).toBe(timing);
+    fireEvent.submit(form);
     await waitFor(() =>
       expect(updateOffer).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -303,14 +326,79 @@ test("unlimited stock removes the stock attribute while archiving only changes a
 
 test("a store selling another owner's product cannot edit its delivery and add-on links", () => {
   openEditor();
-  expect(
-    (
-      screen.getByRole("option", {
-        name: "Shared Product · owner only",
-      }) as HTMLOptionElement
-    ).disabled,
-  ).toBe(true);
   expect(screen.queryByRole("button", { name: "Add service link" })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Owner" }), {
+    key: "Enter",
+  });
+  expect(
+    screen.getByRole("option", { name: "Shared Product · owner only" }),
+  ).toHaveAttribute("aria-disabled", "true");
+});
+
+test("saved rates and custom keys keep currency validation and the tariff payload", async () => {
+  openEditor({
+    ...context,
+    attributes: [
+      ...context.attributes,
+      {
+        id: "handling",
+        relationId: "handling-link",
+        owner: { type: "store", id: "store" },
+        key: "handling",
+        type: "feature",
+        field: "number",
+        number: "30",
+        text: "",
+        formula: null,
+        currencyId: "rub",
+      },
+    ],
+  });
+  const save = screen.getByRole("button", { name: "Save rate or formula" });
+  const form = save.closest("form")!;
+  expect(
+    screen.getByRole("combobox", { name: "Attribute key" }),
+  ).toHaveTextContent("dispatch_fee");
+  chooseOption("Attribute key", "handling");
+  expect(screen.getByRole("textbox", { name: "Value" })).toHaveValue("30");
+  expect(new FormData(form).get("currency")).toBe("rub");
+
+  chooseOption("Currency", "No currency · percentage");
+  expect(new FormData(form).get("currency")).toBe("");
+  fireEvent.click(save);
+  expect(setAttribute).not.toHaveBeenCalled();
+  const currency = screen.getByRole("combobox", { name: "Currency" });
+  expect(currency).toHaveFocus();
+  expect(currency).toHaveAttribute("aria-invalid", "true");
+  expect(currency).toHaveAccessibleDescription(
+    "Choose a currency for this rate.",
+  );
+  chooseOption("Currency", "RUB");
+  expect(currency).not.toHaveAttribute("aria-invalid");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(new FormData(form).get("currency")).toBe("rub");
+  expect(form.checkValidity()).toBe(true);
+
+  chooseOption("Attribute key", "Other rate key…");
+  const customKey = screen.getByRole("textbox", { name: "Rate key" });
+  expect(customKey).toBeRequired();
+  expect(customKey).toHaveAttribute("pattern", "[a-z][a-z0-9_\\-]*");
+  fireEvent.change(customKey, { target: { value: "handling_percent" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Value" }), {
+    target: { value: "10" },
+  });
+  expect(form.checkValidity()).toBe(true);
+  fireEvent.click(save);
+  await screen.findByText("Catalogue attribute saved.");
+  expect(setAttribute).toHaveBeenCalledWith({
+    id: "owner",
+    data: expect.objectContaining({
+      owner: { type: "store", id: "store" },
+      key: "handling_percent",
+      number: "10",
+      currencyId: undefined,
+    }),
+  });
 });
 
 test("the product owner can link a contractor's offer to the product", async () => {

@@ -96,31 +96,41 @@ jest.mock("@sps/ui-adapter", () => ({
   Select: ({
     id,
     ui,
+    name,
     disabled,
     value,
+    defaultValue,
     options,
     onValueChange,
     "aria-label": label,
   }: {
     id: string;
     ui: string;
+    name?: string;
     disabled: boolean;
-    value: string;
-    options: { label: string; value: string }[];
-    onValueChange: (value: string) => void;
+    value?: string;
+    defaultValue?: string;
+    options: { label: string; value: string; disabled?: boolean }[];
+    onValueChange?: (value: string) => void;
     "aria-label": string;
   }) => (
     <select
       id={id}
+      name={name}
       aria-label={label}
       data-ui={ui}
       disabled={disabled}
       value={value}
-      onChange={(event) => onValueChange(event.currentTarget.value)}
+      defaultValue={defaultValue}
+      onChange={(event) => onValueChange?.(event.currentTarget.value)}
     >
       <option value="" />
       {options.map((option) => (
-        <option key={option.value} value={option.value}>
+        <option
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+        >
           {option.label}
         </option>
       ))}

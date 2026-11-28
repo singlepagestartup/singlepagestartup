@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
+import { Select } from "@sps/ui-adapter";
 import {
   getPriceFormulaParameter,
   getPriceFormulaEditorParameters,
@@ -16,8 +17,75 @@ interface IProps extends IEditorProps {
   startWithFormula?: boolean;
 }
 
+const customRate = "__custom_rate__";
+const noCurrency = "__no_currency__";
+
+interface IRateCurrencyProps {
+  currencies: IProps["context"]["currencies"];
+  defaultCurrencyId?: string;
+  required: boolean;
+  ru: boolean;
+}
+
+function RateCurrency({
+  currencies,
+  defaultCurrencyId,
+  required,
+  ru,
+}: IRateCurrencyProps) {
+  const id = useId();
+  const errorId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [currencyId, setCurrencyId] = useState(defaultCurrencyId ?? "");
+  const [showRequiredError, setShowRequiredError] = useState(false);
+  const noCurrencyLabel = ru
+    ? "Без валюты · проценты"
+    : "No currency · percentage";
+  return (
+    <div
+      className={settingsFormStyles.label}
+      onInvalid={(event) => {
+        event.preventDefault();
+        setShowRequiredError(true);
+        trigger.current?.focus();
+      }}
+    >
+      <label htmlFor={id}>{ru ? "Валюта" : "Currency"}</label>
+      <Select
+        ref={trigger}
+        id={id}
+        ui="shadcn"
+        name="currency"
+        className={settingsFormStyles.field}
+        required={required}
+        aria-invalid={showRequiredError || undefined}
+        aria-describedby={showRequiredError ? errorId : undefined}
+        value={currencies.some(({ id }) => id === currencyId) ? currencyId : ""}
+        placeholder={noCurrencyLabel}
+        onValueChange={(value) => {
+          setCurrencyId(value === noCurrency ? "" : value);
+          if (value !== noCurrency) setShowRequiredError(false);
+        }}
+        options={[
+          { value: noCurrency, label: noCurrencyLabel },
+          ...currencies.map((currency) => ({
+            value: currency.id,
+            label: currency.title,
+          })),
+        ]}
+      />
+      {showRequiredError && (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {ru ? "Выберите валюту ставки." : "Choose a currency for this rate."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ScopedAttributeForm(props: IProps) {
-  const rateKeys = useId();
+  const ownerFieldId = useId();
+  const keyFieldId = useId();
   const language = props.language ?? "en";
   const ru = language === "ru";
   const mutation = subjectApi.ecommerceModuleCatalogAttributeSet();
@@ -42,6 +110,7 @@ export function ScopedAttributeForm(props: IProps) {
     initialProduct ? "product" : "store",
   );
   const [key, setKey] = useState(initialProduct ? "price_formula" : firstRate);
+  const [customRateKey, setCustomRateKey] = useState(false);
   const ownerId = scope === "store" ? props.storeId : props.productId;
   const attributes = props.context.attributes.filter(
     (attribute) =>
@@ -93,53 +162,97 @@ export function ScopedAttributeForm(props: IProps) {
           : "Store rates and shared Product formula"}
       </h3>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-        <label className={settingsFormStyles.label}>
-          {ru ? "Где хранится настройка" : "Owner"}
-          <select
+        <div className={settingsFormStyles.label}>
+          <label htmlFor={ownerFieldId}>
+            {ru ? "Где хранится настройка" : "Owner"}
+          </label>
+          <Select
+            id={ownerFieldId}
+            ui="shadcn"
             className={settingsFormStyles.field}
             value={scope}
-            onChange={(event) => {
-              const next = event.target.value as "store" | "product";
+            onValueChange={(value) => {
+              const next = value as typeof scope;
               setScope(next);
               setKey(next === "product" ? "price_formula" : firstRate);
+              setCustomRateKey(false);
             }}
-          >
-            <option value="store">
-              {ru ? "Ставки этого магазина" : "This store’s rates"}
-            </option>
-            <option value="product" disabled={!ownsProduct}>
-              {ru
-                ? "Формула товара · доступна владельцу"
-                : "Shared Product · owner only"}
-            </option>
-          </select>
-        </label>
-        <label className={settingsFormStyles.label}>
-          {ru ? "Параметр" : "Attribute key"}
+            options={[
+              {
+                value: "store",
+                label: ru ? "Ставки этого магазина" : "This store’s rates",
+              },
+              {
+                value: "product",
+                label: ru
+                  ? "Формула товара · доступна владельцу"
+                  : "Shared Product · owner only",
+                disabled: !ownsProduct,
+              },
+            ]}
+          />
+        </div>
+        <div className={settingsFormStyles.label}>
+          <label htmlFor={keyFieldId}>
+            {ru ? "Параметр" : "Attribute key"}
+          </label>
           {scope === "product" ? (
-            <select
+            <Select
+              id={keyFieldId}
+              ui="shadcn"
               className={settingsFormStyles.field}
               value={key}
-              onChange={(event) => setKey(event.target.value)}
-            >
-              <option value="price_formula">
-                {ru ? "Формула расчёта цены" : "Price formula"}
-              </option>
-              <option value="formula_version">
-                {ru ? "Версия формулы" : "Formula version"}
-              </option>
-            </select>
+              onValueChange={setKey}
+              options={[
+                {
+                  value: "price_formula",
+                  label: ru ? "Формула расчёта цены" : "Price formula",
+                },
+                {
+                  value: "formula_version",
+                  label: ru ? "Версия формулы" : "Formula version",
+                },
+              ]}
+            />
           ) : (
-            <input
+            <Select
+              id={keyFieldId}
+              ui="shadcn"
               className={settingsFormStyles.field}
-              required
-              list={rateKeys}
-              pattern="[a-z][a-z0-9_\-]*"
-              value={key}
-              onChange={(event) => setKey(event.target.value)}
+              value={customRateKey ? customRate : key}
+              onValueChange={(value) => {
+                setCustomRateKey(value === customRate);
+                setKey(value === customRate ? "" : value);
+              }}
+              options={[
+                ...Array.from(
+                  new Set([
+                    firstRate,
+                    ...attributes.map((attribute) => attribute.key),
+                    ...(customRateKey ? [] : [key]),
+                  ]),
+                  (rateKey) => ({ value: rateKey, label: rateKey }),
+                ),
+                {
+                  value: customRate,
+                  label: ru ? "Другой параметр…" : "Other rate key…",
+                },
+              ]}
             />
           )}
-        </label>
+          {scope === "store" && customRateKey && (
+            <label className={settingsFormStyles.label}>
+              {ru ? "Ключ ставки" : "Rate key"}
+              <input
+                className={settingsFormStyles.field}
+                required
+                pattern="[a-z][a-z0-9_\-]*"
+                value={key}
+                onChange={(event) => setKey(event.target.value)}
+              />
+            </label>
+          )}
+        </div>
         {isFormula ? (
           <FormulaEditor
             key={props.productId}
@@ -175,34 +288,13 @@ export function ScopedAttributeForm(props: IProps) {
           </label>
         )}
         {scope === "store" && (
-          <label className={settingsFormStyles.label}>
-            {ru ? "Валюта" : "Currency"}
-            <select
-              key={key}
-              name="currency"
-              className={settingsFormStyles.field}
-              required={!key.endsWith("_percent")}
-              defaultValue={current?.currencyId ?? ""}
-            >
-              <option value="">
-                {ru ? "Без валюты · проценты" : "No currency · percentage"}
-              </option>
-              {props.context.currencies.map((currency) => (
-                <option key={currency.id} value={currency.id}>
-                  {currency.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {scope === "store" && (
-          <datalist id={rateKeys}>
-            {Array.from(
-              new Set(attributes.map((attribute) => attribute.key)),
-            ).map((rateKey) => (
-              <option key={rateKey} value={rateKey} />
-            ))}
-          </datalist>
+          <RateCurrency
+            key={key}
+            currencies={props.context.currencies}
+            defaultCurrencyId={current?.currencyId}
+            required={!key.endsWith("_percent")}
+            ru={ru}
+          />
         )}
         <button
           type="submit"
