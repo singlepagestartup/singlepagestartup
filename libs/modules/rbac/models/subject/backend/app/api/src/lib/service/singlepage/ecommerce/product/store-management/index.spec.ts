@@ -57,6 +57,18 @@ function fixture() {
   const findOwners = jest.fn().mockResolvedValue([]);
   const assertOwner = jest.fn().mockResolvedValue(undefined);
   const createScopedPrice = jest.fn().mockResolvedValue(undefined);
+  const offerPriceTitles = jest.fn(
+    async (_scope, prices) =>
+      new Map<string, string>(
+        prices.map(
+          ({ currencyId, amount }: { currencyId: string; amount: string }) => [
+            currencyId,
+            `Store | Product | ${amount} ${currencyId === price.currencyIds[0] ? "USD" : "EUR"}`,
+          ],
+        ),
+      ),
+  );
+  const validateWorkOffer = jest.fn().mockResolvedValue(undefined);
   const storePublicImage = jest.fn();
   const createImageLink = jest.fn();
   const patchProduct = jest.fn().mockResolvedValue(product);
@@ -64,6 +76,7 @@ function fixture() {
   const patchAttribute = jest.fn().mockResolvedValue(price);
   const createAttribute = jest.fn().mockResolvedValue({ id: copyId });
   const patchLink = jest.fn().mockResolvedValue({ id: linkId });
+  const unlinkPrice = jest.fn().mockResolvedValue({ id: linkId });
   const createKeyLink = jest.fn();
   const createCurrencyLink = jest.fn();
   const findOrders = jest.fn().mockResolvedValue([
@@ -86,6 +99,8 @@ function fixture() {
     ecommerceCatalog: {
       assertOwner,
       createScopedPrice,
+      offerPriceTitles,
+      validateWorkOffer,
       dependencies: { stock: { withOfferLocks } },
     },
     module: { subjectsToEcommerceModuleProducts: { find: findOwners } },
@@ -124,6 +139,7 @@ function fixture() {
             { id: randomUUID(), storesToProductsId: otherOfferId, attributeId },
           ]),
           update: patchLink,
+          delete: unlinkPrice,
         },
         productsToAttributes: { find: jest.fn().mockResolvedValue([]) },
         storesToAttributes: { find: jest.fn().mockResolvedValue([]) },
@@ -191,9 +207,12 @@ function fixture() {
     patchAttribute,
     createAttribute,
     createScopedPrice,
+    offerPriceTitles,
+    validateWorkOffer,
     storePublicImage,
     createImageLink,
     patchLink,
+    unlinkPrice,
     createKeyLink,
     createCurrencyLink,
     withCatalogLock,
@@ -238,6 +257,23 @@ it("returns orders for the exact scoped product and keeps another store's prices
     { ...f.scope, offerIds: [f.offerId] },
   );
   expect(f.findTasks).not.toHaveBeenCalled();
+});
+
+it("labels a read-only offer's billing mode without returning other offer settings", async () => {
+  const f = fixture();
+  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  f.findOffers.mockResolvedValue([
+    {
+      ...f.offer,
+      settings: {
+        workTokenPricing: { currencyId: f.currencyId },
+        closedForNewOrders: true,
+      },
+    },
+  ]);
+  const [offer] = (await f.service.detail(f.actorId, f.scope)).offers;
+  expect(offer).toMatchObject({ billingMode: "formula", editable: false });
+  expect(offer).not.toHaveProperty("settings");
 });
 
 it("merges localized fields for a legacy single-store product and refuses a stale revision", async () => {
@@ -297,7 +333,9 @@ it("rejects shared product edits and isolates the selected offer's shared price"
     { offerIds: [f.offerId] },
     expect.any(Function),
   );
-  expect(f.createAttribute).toHaveBeenCalledWith({ data: { number: "12.50" } });
+  expect(f.createAttribute).toHaveBeenCalledWith({
+    data: { number: "12.50", adminTitle: "Store | Product | 12.50 USD" },
+  });
   expect(f.createKeyLink).toHaveBeenCalledWith({
     data: { attributeId: f.copyId, attributeKeyId: f.keyId },
   });
@@ -433,6 +471,7 @@ it("adds a currency only to the selected offer and requires one price to remain"
   expect(f.createScopedPrice).toHaveBeenCalledWith(
     { type: "offer", id: f.offerId },
     newPrice,
+    "Store | Product | 12.00 EUR",
   );
   await expect(
     f.service.update(f.actorId, f.scope, {
@@ -454,6 +493,70 @@ it("adds a currency only to the selected offer and requires one price to remain"
       },
     }),
   ).rejects.toThrow("Retain at least one price");
+});
+
+it("adds a new currency before unlinking the previous one in a single offer update", async () => {
+  const f = fixture();
+  const newPrice = { currencyId: randomUUID(), amount: "15" };
+  const removedPrice = {
+    attributeId: f.attributeId,
+    currencyId: f.currencyId,
+    expectedAmount: "10.00",
+  };
+  await f.service.update(f.actorId, f.scope, {
+    language: "en",
+    offer: {
+      id: f.offerId,
+      newPrices: [newPrice],
+      removedPrices: [removedPrice],
+    },
+  });
+  expect(f.offerPriceTitles).toHaveBeenCalledWith(
+    { ...f.scope, language: "en" },
+    [newPrice],
+  );
+  expect(f.createScopedPrice.mock.invocationCallOrder[0]).toBeLessThan(
+    f.unlinkPrice.mock.invocationCallOrder[0],
+  );
+  expect(f.unlinkPrice).toHaveBeenCalledTimes(1);
+  expect(f.unlinkPrice).toHaveBeenCalledWith({ id: f.linkId });
+  expect(f.createAttribute).not.toHaveBeenCalled();
+  expect(f.patchAttribute).not.toHaveBeenCalled();
+});
+
+it("validates the final Token price before committing a formula offer update", async () => {
+  const f = fixture();
+  f.findOffers.mockResolvedValue([
+    {
+      ...f.offer,
+      settings: {
+        workTokenPricing: { currencyId: f.currencyId },
+      },
+    },
+  ]);
+  f.validateWorkOffer.mockRejectedValue(
+    new Error("Metered work requires a service and a zero Token offer price"),
+  );
+  const newPrice = { currencyId: randomUUID(), amount: "5" };
+  await expect(
+    f.service.update(f.actorId, f.scope, {
+      offer: {
+        id: f.offerId,
+        newPrices: [newPrice],
+        removedPrices: [
+          {
+            attributeId: f.attributeId,
+            currencyId: f.currencyId,
+            expectedAmount: "10.00",
+          },
+        ],
+      },
+    }),
+  ).rejects.toThrow("zero Token offer price");
+  expect(f.validateWorkOffer).toHaveBeenCalledWith(f.offerId);
+  expect(f.unlinkPrice.mock.invocationCallOrder[0]).toBeLessThan(
+    f.validateWorkOffer.mock.invocationCallOrder[0],
+  );
 });
 
 it("rejects uploads to a shared Product before writing bytes", async () => {

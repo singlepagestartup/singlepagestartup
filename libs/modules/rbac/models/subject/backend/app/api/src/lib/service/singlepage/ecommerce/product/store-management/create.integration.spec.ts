@@ -45,7 +45,9 @@ it("creates a multipart store product, isolates its feature edit and removes its
   let path = "";
   const db = getDrizzle({});
   const result = withConsistencyTransaction(db, async () => {
-    const store = await ecommerce.store.create({ data: {} });
+    const store = await ecommerce.store.create({
+      data: { title: { en: "Integration store" } },
+    });
     const owner = await subject.create({ data: {} });
     const identity = await subject.module.identity.create({
       data: { email: randomUUID() + "@example.test" },
@@ -87,6 +89,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
       "data",
       JSON.stringify({
         storeId: store.id,
+        language: "en",
         product: {
           title: { en: "Integration desk" },
           kind: "physical",
@@ -139,6 +142,18 @@ it("creates a multipart store product, isolates its feature edit and removes its
         [second.id, 3.5],
       ]),
     );
+    const firstPrice = detail.offers[0].prices.find(
+      ({ currencyId }) => currencyId === first.id,
+    )!;
+    const secondPrice = detail.offers[0].prices.find(
+      ({ currencyId }) => currencyId === second.id,
+    )!;
+    const storedPrice = await ecommerce.attribute.findById({
+      id: firstPrice.attributeId,
+    });
+    expect(storedPrice?.adminTitle).toBe(
+      "Integration store | Integration desk | 2.25 First test currency",
+    );
     expect(detail.relations?.categories.map((row) => row.categoryId)).toEqual([
       category.id,
     ]);
@@ -179,6 +194,76 @@ it("creates a multipart store product, isolates its feature edit and removes its
     const legacy = await ecommerce.productsToAttributes.create({
       data: { productId, attributeId: attribute.id },
     });
+    await ecommerce.productsToAttributes.create({
+      data: { productId, attributeId: firstPrice.attributeId },
+    });
+    const third = await currencies.create({
+      data: { slug: randomUUID(), title: "Third test currency", symbol: "Z" },
+    });
+    const priceUpdate = await subject.storeProducts.update(owner.id, scope, {
+      language: "en",
+      offer: {
+        id: offerId,
+        prices: [
+          {
+            attributeId: firstPrice.attributeId,
+            currencyId: first.id,
+            amount: "5.25",
+            expectedAmount: firstPrice.amount,
+          },
+        ],
+        removedPrices: [
+          {
+            attributeId: secondPrice.attributeId,
+            currencyId: second.id,
+            expectedAmount: secondPrice.amount,
+          },
+        ],
+        newPrices: [{ currencyId: third.id, amount: "4.75" }],
+      },
+    });
+    const editedOffer = priceUpdate.offers.find(({ id }) => id === offerId)!;
+    expect(
+      editedOffer.prices.map(({ currencyId, amount }) => [
+        currencyId,
+        Number(amount),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [first.id, 5.25],
+        [third.id, 4.75],
+      ]),
+    );
+    expect(editedOffer.prices).toHaveLength(2);
+    const editedPrices = await Promise.all(
+      editedOffer.prices.map(({ attributeId }) =>
+        ecommerce.attribute.findById({ id: attributeId }),
+      ),
+    );
+    expect(editedPrices.map((price) => price?.adminTitle)).toEqual(
+      expect.arrayContaining([
+        "Integration store | Integration desk | 5.25 First test currency",
+        "Integration store | Integration desk | 4.75 Third test currency",
+      ]),
+    );
+    expect(priceUpdate.productPrices).toContainEqual(
+      expect.objectContaining({
+        attributeId: firstPrice.attributeId,
+        amount: firstPrice.amount,
+      }),
+    );
+    expect(
+      await ecommerce.attribute.findById({ id: firstPrice.attributeId }),
+    ).toMatchObject({
+      adminTitle: storedPrice?.adminTitle,
+      number: firstPrice.amount,
+    });
+    expect(
+      await ecommerce.attribute.findById({ id: secondPrice.attributeId }),
+    ).toBeTruthy();
+    expect(
+      priceUpdate.offers.find(({ id }) => id === secondOffer.offer.id)?.prices,
+    ).toHaveLength(2);
     const attach = {
       kind: "attach-attribute" as const,
       offerId: secondOffer.offer.id,

@@ -109,9 +109,16 @@ function setup(onCommit?: () => void) {
       },
     };
   }
-  tables.stores.push({ id: storeId }, { id: otherStoreId });
+  tables.stores.push(
+    { id: storeId, title: { en: "Main Store", ru: "Основной магазин" } },
+    { id: otherStoreId, adminTitle: "Outlet" },
+  );
   tables.products.push({ id: productId, title: { en: "Wardrobe" } });
-  tables.currencies.push({ id: currencyId });
+  tables.currencies.push({
+    id: currencyId,
+    slug: "rub",
+    title: "Russian Ruble",
+  });
   tables["subjects-to-ecommerce-module-stores"].push(
     {
       id: randomUUID(),
@@ -172,7 +179,7 @@ function newStoreProduct(onCommit?: () => void) {
   const secondCurrency = randomUUID();
   const categoryId = randomUUID();
   const attributeId = randomUUID();
-  tables.currencies.push({ id: secondCurrency });
+  tables.currencies.push({ id: secondCurrency, slug: "token", title: "Token" });
   tables.categories.push({ id: categoryId, variant: "default" });
   tables.attributes.push({ id: attributeId, string: { en: "Blue" } });
   const findAttributes = jest.fn().mockResolvedValue([{ id: attributeId }]);
@@ -281,6 +288,16 @@ describe("seller catalogue ownership and atomic writes", () => {
         (row) => row.billingModuleCurrencyId,
       ),
     ).toEqual(f.data.prices.map((price) => price.currencyId));
+    expect(f.tables.attributes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          adminTitle: "Основной магазин | Desk | 90.25 RUB",
+        }),
+        expect.objectContaining({
+          adminTitle: "Основной магазин | Desk | 100 Token",
+        }),
+      ]),
+    );
     expect(f.findAttributes).toHaveBeenCalledWith(
       storeId,
       f.data.attributeIds,
@@ -310,6 +327,30 @@ describe("seller catalogue ownership and atomic writes", () => {
       ["second.png", 1],
     ]);
     expect(f.discarded).toEqual([]);
+  });
+
+  test("names a reused product's offer price from its localized title and the store's admin title", async () => {
+    const { service, tables } = setup();
+    tables.products[0].title = { en: "Wardrobe", de: "Kleiderschrank" };
+    const { offer } = await service.createOffer({
+      subjectId: other,
+      data: {
+        storeId: otherStoreId,
+        productId,
+        language: "de",
+        prices: [{ currencyId, amount: "1250" }],
+      },
+    });
+    const link = tables["stores-to-products-to-attributes"].find(
+      ({ storesToProductsId }) => storesToProductsId === offer.id,
+    );
+    expect(tables.attributes).toContainEqual(
+      expect.objectContaining({
+        id: link?.attributeId,
+        number: "1250",
+        adminTitle: "Outlet | Kleiderschrank | 1250 RUB",
+      }),
+    );
   });
 
   test("rolls back the offer and directory links and discards stored bytes if the next photo fails", async () => {

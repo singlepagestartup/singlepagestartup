@@ -66,7 +66,7 @@ export function ProductOfferPayment({
       className="mb-5 grid gap-3 border-b border-border pb-5"
     >
       <h3 className="font-semibold">
-        {ru ? "Предложение магазина" : "Store offer"} · {offer.sku}
+        {ru ? "Условия оплаты" : "Payment terms"}
       </h3>
       <PaymentTiming
         settings={offer.settings}

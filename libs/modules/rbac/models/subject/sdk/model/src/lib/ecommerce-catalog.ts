@@ -62,6 +62,10 @@ const money = z
   .string()
   .max(100)
   .regex(/^(0|[1-9]\d*)(\.\d{1,8})?$/);
+const priceCurrencyId = z.uuid().transform((id) => id.toLowerCase());
+const newPriceSchema = z
+  .object({ currencyId: priceCurrencyId, amount: money })
+  .strict();
 const localized = z.record(z.string(), z.string().max(100000));
 const pricingFormula = z.string().trim().min(1).max(1024);
 
@@ -84,11 +88,12 @@ export const storeProductDetailSchema = z.object({
 const storePriceUpdateSchema = z
   .object({
     attributeId: z.uuid(),
-    currencyId: z.uuid(),
+    currencyId: priceCurrencyId,
     expectedAmount: money,
     amount: money,
   })
   .strict();
+const storePriceRemovalSchema = storePriceUpdateSchema.omit({ amount: true });
 const priceUpdates = z
   .array(storePriceUpdateSchema)
   .max(20)
@@ -99,8 +104,18 @@ const priceUpdates = z
   )
   .default([]);
 
+const removedPrices = z
+  .array(storePriceRemovalSchema)
+  .max(20)
+  .refine(
+    (prices) =>
+      new Set(prices.map(({ currencyId }) => currencyId)).size ===
+      prices.length,
+  )
+  .default([]);
+
 const newPrices = z
-  .array(z.object({ currencyId: z.uuid(), amount: money }).strict())
+  .array(newPriceSchema)
   .max(20)
   .refine(
     (prices) =>
@@ -132,6 +147,7 @@ const translationsSchema = z
 
 export const storeProductUpdateSchema = z
   .object({
+    language: storeProductLocaleSchema.optional(),
     product: z
       .object({
         expectedUpdatedAt: z.iso.datetime(),
@@ -158,11 +174,15 @@ export const storeProductUpdateSchema = z
           .optional(),
         prices: priceUpdates,
         newPrices,
+        removedPrices,
       })
       .strict()
       .refine(
-        ({ sku, prices, newPrices }) =>
-          Boolean(sku) || prices.length > 0 || newPrices.length > 0,
+        ({ sku, prices, newPrices, removedPrices }) =>
+          Boolean(sku) ||
+          prices.length > 0 ||
+          newPrices.length > 0 ||
+          removedPrices.length > 0,
       )
       .optional(),
   })
@@ -203,6 +223,8 @@ export interface IStoreProductOffer {
   sku: string;
   variant: IOffer["variant"];
   configurationKey: string;
+  billingMode?: "fixed" | "formula" | "legacy-tokens";
+  settings?: IOffer["settings"];
   editable: boolean;
   prices: IStoreProductPrice[];
 }
@@ -249,6 +271,7 @@ export const catalogCreateOfferSchema = z
   .object({
     storeId: z.uuid().optional(),
     productId: z.uuid().optional(),
+    language: storeProductLocaleSchema.optional(),
     product: z
       .object({
         title: localized.refine((value) =>
@@ -270,10 +293,7 @@ export const catalogCreateOfferSchema = z
       })
       .strict()
       .optional(),
-    prices: z
-      .array(z.object({ currencyId: z.uuid(), amount: money }).strict())
-      .min(1)
-      .max(20),
+    prices: z.array(newPriceSchema).min(1).max(20),
     stockQuantity: z
       .union([
         z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),

@@ -16,7 +16,6 @@ import {
   type IStoreProductOrder,
   type IStoreProductPrice,
   type IStoreProductUpdate,
-  type TStoreProductRelation,
 } from "@sps/rbac/models/subject/sdk/model";
 import { STORE_PRODUCT_CREATE_MAX_IMAGES } from "@sps/shared-utils";
 import { consistencyContext } from "@sps/shared-backend-api";
@@ -36,7 +35,15 @@ interface IPriceOwner {
   id: string;
 }
 
-type TAttributeValue = Partial<Pick<IAttribute, "number" | "string">>;
+type TAttributeValue = Partial<
+  Pick<IAttribute, "number" | "string" | "adminTitle">
+>;
+
+interface IPriceRemoval {
+  attributeId: string;
+  currencyId: string;
+  expectedAmount: string;
+}
 
 export class Service {
   constructor(private readonly subject: Subject) {}
@@ -159,15 +166,38 @@ export class Service {
     const currencies = new Map(
       catalog.currencies.map((currency) => [currency.id, currency]),
     );
-    for (const { id, sku, variant, configurationKey, productId } of offers) {
+    for (const {
+      id,
+      sku,
+      variant,
+      configurationKey,
+      productId,
+      settings,
+    } of offers) {
       const editable = editableOffers.has(id);
       const prices = this.prices(
         catalog.offerAttributes.get(id) ?? [],
         currencies,
         editable,
       );
+      let billingMode: IStoreProductOffer["billingMode"] = "fixed";
+      if (settings?.workTokenPricing) {
+        billingMode =
+          settings.workTokenPricing.multiplier === undefined
+            ? "formula"
+            : "legacy-tokens";
+      }
       const summaries = grouped.get(productId) ?? [];
-      summaries.push({ id, sku, variant, configurationKey, editable, prices });
+      summaries.push({
+        id,
+        sku,
+        variant,
+        configurationKey,
+        billingMode,
+        ...(editable && { settings }),
+        editable,
+        prices,
+      });
       grouped.set(productId, summaries);
       if (!productPrices.has(productId)) {
         productPrices.set(
@@ -435,6 +465,7 @@ export class Service {
     owner: IPriceOwner,
     offers: IStoreProductOffer[],
     prices: { currencyId: string; amount: string }[],
+    adminTitles?: Map<string, string>,
   ) {
     if (!prices.length) {
       return;
@@ -458,25 +489,47 @@ export class Service {
           "Conflict error. A price already exists in that currency",
         );
       }
-      await this.subject.ecommerceCatalog.createScopedPrice(owner, price);
+      await this.subject.ecommerceCatalog.createScopedPrice(
+        owner,
+        price,
+        adminTitles?.get(price.currencyId),
+      );
     }
   }
 
-  private async removePrice(
+  private async removePrices(
     owner: IPriceOwner,
     prices: IStoreProductPrice[],
-    change: Extract<TStoreProductRelation, { kind: "remove-price" }>,
+    changes: IPriceRemoval[],
+    newPriceCount = 0,
   ) {
-    const price = prices.find(
-      ({ attributeId, currencyId }) =>
-        attributeId === change.attributeId && currencyId === change.currencyId,
-    );
-    if (!price?.editable || price.amount !== change.expectedAmount) {
-      throw new Error(
-        "Conflict error. The price changed. Reload it before saving",
-      );
+    if (!changes.length) {
+      return;
     }
-    if (!prices.some((entry) => entry !== price && entry.editable)) {
+    const removed = new Set<string>();
+    for (const change of changes) {
+      const price = prices.find(
+        ({ attributeId, currencyId }) =>
+          attributeId === change.attributeId &&
+          currencyId === change.currencyId,
+      );
+      if (
+        !price?.editable ||
+        price.amount !== change.expectedAmount ||
+        removed.has(price.attributeId)
+      ) {
+        throw new Error(
+          "Conflict error. The price changed. Reload it before saving",
+        );
+      }
+      removed.add(price.attributeId);
+    }
+    if (
+      !newPriceCount &&
+      !prices.some(
+        ({ attributeId, editable }) => editable && !removed.has(attributeId),
+      )
+    ) {
       throw new Error("Validation error. Retain at least one price");
     }
     const ecommerce = this.subject.modules.ecommerce;
@@ -486,15 +539,44 @@ export class Service {
         : ecommerce.productsToAttributes;
     const ownerColumn =
       owner.type === "offer" ? "storesToProductsId" : "productId";
-    const [link] = await association.find(
-      criteria({ [ownerColumn]: owner.id, attributeId: price.attributeId }),
+    for (const attributeId of removed) {
+      const [link] = await association.find(
+        criteria({ [ownerColumn]: owner.id, attributeId }),
+      );
+      if (!link) {
+        throw new Error(
+          "Conflict error. The price changed. Reload it before saving",
+        );
+      }
+      await association.delete({ id: link.id });
+    }
+  }
+
+  private async validateMeteredOfferPrices(
+    offer: IStoreProductOffer,
+    changed: { currencyId: string }[],
+    removed: IPriceRemoval[],
+  ) {
+    const pricing = offer.settings?.workTokenPricing;
+    if (!pricing) {
+      return;
+    }
+    const { currencyId, multiplier } = pricing;
+    const removedToken = removed.some(
+      (price) => price.currencyId === currencyId,
     );
-    if (!link) {
+    if (multiplier === undefined) {
+      if (
+        removedToken ||
+        changed.some((price) => price.currencyId === currencyId)
+      ) {
+        await this.subject.ecommerceCatalog.validateWorkOffer(offer.id);
+      }
+    } else if (removedToken) {
       throw new Error(
-        "Conflict error. The price changed. Reload it before saving",
+        "Validation error. Retain the Token price for this offer",
       );
     }
-    await association.delete({ id: link.id });
   }
 
   private async updateTranslations(
@@ -754,8 +836,23 @@ export class Service {
             changes.productNewPrices,
           );
           if (changes.offer && offer) {
-            const { sku, prices, newPrices } = changes.offer;
+            const { sku, prices, newPrices, removedPrices } = changes.offer;
             const offerOwner: IPriceOwner = { type: "offer", id: offer.id };
+            const removals = [...removedPrices];
+            if (
+              relation?.kind === "remove-price" &&
+              relationOffer?.id === offer.id
+            ) {
+              removals.push(relation);
+            }
+            const priceTitles =
+              await this.subject.ecommerceCatalog.offerPriceTitles(
+                {
+                  ...scope,
+                  language: changes.language ?? changes.product?.language,
+                },
+                [...prices, ...newPrices],
+              );
             if (sku) {
               if (sku.expected !== offer.sku) {
                 throw new Error(
@@ -793,23 +890,43 @@ export class Service {
               await this.updateAttributeValue(
                 offerOwner,
                 existing.attributeId,
-                { number: price.amount },
+                {
+                  number: price.amount,
+                  adminTitle: priceTitles.get(price.currencyId),
+                },
               );
             }
-            await this.addPrices(offerOwner, [offer], newPrices);
+            await this.addPrices(offerOwner, [offer], newPrices, priceTitles);
+            await this.removePrices(
+              offerOwner,
+              offer.prices,
+              removals,
+              newPrices.length,
+            );
+            await this.validateMeteredOfferPrices(
+              offer,
+              [...prices, ...newPrices],
+              removals,
+            );
           }
           if (relation?.kind === "remove-price") {
-            if (relationOffer) {
-              await this.removePrice(
+            if (relationOffer && relationOffer.id !== offer?.id) {
+              await this.removePrices(
                 { type: "offer", id: relationOffer.id },
                 relationOffer.prices,
-                relation,
+                [relation],
               );
-            } else {
-              await this.removePrice(
+              await this.validateMeteredOfferPrices(
+                relationOffer,
+                [],
+                [relation],
+              );
+            } else if (!relationOffer) {
+              await this.removePrices(
                 productOwner,
                 current.productPrices,
-                relation,
+                [relation],
+                changes.productNewPrices.length,
               );
             }
           } else if (relation?.kind === "attach-attribute") {

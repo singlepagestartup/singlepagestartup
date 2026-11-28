@@ -125,10 +125,11 @@ it("submits the translations, currency prices, selected catalogue entries and ph
   fireEvent.change(screen.getByRole("textbox", { name: "Price · USD" }), {
     target: { value: "2.50" },
   });
-  fireEvent.change(
-    screen.getByRole("combobox", { name: "Prices: add price" }),
-    { target: { value: "rub" } },
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Add another currency" }));
+  expect(screen.getByRole("button", { name: "Save product" })).toBeDisabled();
+  fireEvent.change(screen.getAllByRole("combobox", { name: "Currency" })[1], {
+    target: { value: "rub" },
+  });
   fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
     target: { value: "199,99" },
   });
@@ -177,6 +178,7 @@ it("submits the translations, currency prices, selected catalogue entries and ph
     images: [spine, photo],
     data: expect.objectContaining({
       storeId: "store",
+      language: "en",
       categoryIds: ["books"],
       attributeIds: ["red"],
       product: expect.objectContaining({
@@ -190,6 +192,7 @@ it("submits the translations, currency prices, selected catalogue entries and ph
       ],
     }),
   });
+  expect(mockCreate.mock.calls[0][0].data).not.toHaveProperty("sku");
 });
 
 it("keeps the draft on failure and retries the same creation in the Russian interface", async () => {

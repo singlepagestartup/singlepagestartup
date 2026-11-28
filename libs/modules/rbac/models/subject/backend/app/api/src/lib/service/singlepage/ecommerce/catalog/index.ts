@@ -2,6 +2,8 @@ import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-produc
 import { randomUUID } from "node:crypto";
 import { compileTariffFormula } from "@sps/backend-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
+import { internationalization } from "@sps/shared-configuration";
+import { getLocalizedText } from "@sps/shared-utils/localized-text";
 import {
   catalogCreateOfferSchema,
   catalogMutationSchema,
@@ -52,6 +54,17 @@ export interface IMutation {
   id?: string;
   method: string;
   data: Record<string, unknown>;
+}
+
+interface IPriceInput {
+  currencyId: string;
+  amount: string;
+}
+
+interface IOfferPriceScope {
+  storeId: string;
+  productId: string;
+  language?: string;
 }
 
 export class Service {
@@ -404,7 +417,7 @@ export class Service {
     }
   }
 
-  private async validateWorkOffer(offerId: string, expression?: string) {
+  async validateWorkOffer(offerId: string, expression?: string) {
     try {
       await this.dependencies.validateWorkTariff(offerId, expression);
     } catch (error) {
@@ -1404,6 +1417,7 @@ export class Service {
     type: string,
     value: string,
     currencyId?: string,
+    adminTitle = slug,
   ) {
     const key = await this.key(slug, field, type);
     if (currencyId) {
@@ -1412,7 +1426,7 @@ export class Service {
     const attribute = await this.entity("attributes").create({
       data: {
         [field]: field === "string" ? { en: value } : value,
-        adminTitle: slug,
+        adminTitle,
       },
     });
     await this.entity("attribute-keys-to-attributes").create({
@@ -1440,7 +1454,8 @@ export class Service {
 
   createScopedPrice(
     owner: { type: "product" | "offer"; id: string },
-    price: { currencyId: string; amount: string },
+    price: IPriceInput,
+    adminTitle?: string,
   ) {
     return this.createAttribute(
       owner,
@@ -1449,7 +1464,64 @@ export class Service {
       "price",
       price.amount,
       price.currencyId,
+      adminTitle,
     );
+  }
+
+  private catalogName(record: IRecord, language: string) {
+    const { title, adminTitle, slug, id } = record;
+    const translations =
+      title && typeof title === "object"
+        ? (title as Record<string, string | undefined>)
+        : undefined;
+    const fallback = [
+      ...Object.values(translations ?? {}),
+      adminTitle,
+      slug,
+    ].find(
+      (value): value is string => typeof value === "string" && !!value.trim(),
+    );
+    const localizedTitle = translations?.[language];
+    return (
+      (typeof localizedTitle === "string" && localizedTitle.trim()) ||
+      getLocalizedText(title, language, fallback?.trim() || id)
+    );
+  }
+
+  async offerPriceTitles(
+    {
+      storeId,
+      productId,
+      language = internationalization.defaultLanguage.code,
+    }: IOfferPriceScope,
+    prices: IPriceInput[],
+  ) {
+    const titles = new Map<string, string>();
+    if (!prices.length) {
+      return titles;
+    }
+    const [store, product, currencies] = await Promise.all([
+      this.record("stores", storeId),
+      this.record("products", productId),
+      Promise.all(
+        prices.map(({ currencyId }) => this.record("currencies", currencyId)),
+      ),
+    ]);
+    const storeName = this.catalogName(store, language);
+    const productName = this.catalogName(product, language);
+    for (const [index, { amount, currencyId }] of prices.entries()) {
+      const currency = currencies[index];
+      const { slug } = currency;
+      const currencyName =
+        typeof slug === "string" && /^[a-z]{3}$/i.test(slug)
+          ? slug.toUpperCase()
+          : this.catalogName(currency, language);
+      titles.set(
+        currencyId,
+        `${storeName} | ${productName} | ${amount} ${currencyName}`,
+      );
+    }
+    return titles;
   }
 
   async mutation(props: { subjectId: string; data: ICatalogMutationInput }) {
@@ -1585,14 +1657,15 @@ export class Service {
             sku: randomUUID(),
           },
         });
+        const priceTitles = await this.offerPriceTitles(
+          { storeId, productId: product.id, language: input.language },
+          input.prices,
+        );
         for (const price of input.prices) {
-          await this.createAttribute(
+          await this.createScopedPrice(
             { type: "offer", id: offer.id },
-            "price",
-            "number",
-            "price",
-            price.amount,
-            price.currencyId,
+            price,
+            priceTitles.get(price.currencyId),
           );
         }
         if (input.stockQuantity != null) {

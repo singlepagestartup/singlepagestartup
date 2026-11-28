@@ -193,6 +193,7 @@ interface IProps {
   subjectId: string;
   storeId: string;
   offers: IStoreProductOffer[];
+  offerOptions: { value: string; label: string }[];
   selectedOfferId?: string;
   onOfferChange: (id: string) => void;
   offerLocked: boolean;
@@ -209,6 +210,7 @@ export function Attributes({
   subjectId,
   storeId,
   offers,
+  offerOptions,
   selectedOfferId,
   onOfferChange,
   offerLocked,
@@ -280,31 +282,24 @@ export function Attributes({
           </ul>
         </div>
       )}
-      {offer && (
+      {offer && offers.length > 1 && (
         <label className={settingsFormStyles.label}>
           {ru ? "Предложение магазина" : "Store offer"}
-          {offers.length > 1 ? (
-            <Select
-              ui="shadcn"
-              className={settingsFormStyles.field}
-              aria-label={
-                ru ? "Предложение для характеристик" : "Offer for attributes"
-              }
-              value={offer.id}
-              disabled={offerLocked || Boolean(draft)}
-              onValueChange={(id) => {
-                setKeyId("");
-                setDraft("");
-                onOfferChange(id);
-              }}
-              options={offers.map(({ id, sku, configurationKey }) => ({
-                value: id,
-                label: configurationKey ? `${configurationKey} · ${sku}` : sku,
-              }))}
-            />
-          ) : (
-            <span>{offer.sku}</span>
-          )}
+          <Select
+            ui="shadcn"
+            className={settingsFormStyles.field}
+            aria-label={
+              ru ? "Предложение для характеристик" : "Offer for attributes"
+            }
+            value={offer.id}
+            disabled={offerLocked || Boolean(draft)}
+            onValueChange={(id) => {
+              setKeyId("");
+              setDraft("");
+              onOfferChange(id);
+            }}
+            options={offerOptions}
+          />
         </label>
       )}
       {scoped.length ? (
