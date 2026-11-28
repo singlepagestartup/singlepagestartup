@@ -28,7 +28,7 @@ const pureEntries = new Map([
     "@sps/shared-ui-shadcn/form/styles",
     "libs/shared/ui/shadcn/src/lib/form/styles.ts",
   ],
-  ...["button", "dropdown-menu", "input", "popover"].map(
+  ...["button", "dropdown-menu", "formula-editor", "input", "popover"].map(
     (control) =>
       [
         `@sps/shared-ui-shadcn/${control}`,

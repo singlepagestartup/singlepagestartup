@@ -28,11 +28,39 @@ For a commissioned service, the seller can choose **After accepting the result**
 
 RBAC Subject captures the formula and its store coefficients for the order. The per-token rates shown before ordering and the charge for a run use the same evaluator. The Agent records provider usage and its cost in USD. The reference wallet top-up supplies the Token/USD exchange rate. Input, output and supported cache operations have separate rates.
 
+Use a decimal point in numeric literals. In a usage formula,
+`provider_usd * topup_tokens / topup_usd` gives the provider cost in Tokens.
+Appending `* 2` charges twice that amount, `* 0.2` charges 20% of it, and
+`* 1.2` adds 20%. The work charge must be proportional to `provider_usd` and
+equal zero when the provider cost is zero.
+
 Orders that already use a published approval or postpayment workflow keep their recorded terms. An offer marked `settings.closedForNewOrders` remains accessible through its existing orders. The optional `settings.fullTextDraftPreview` flag lets those buyers read a generated text draft while the original follows the order’s settlement terms.
 
 The relation service assembles quote and address-suggestion data through injected CRUD readers. The reservation service supplies held quantities. Catalog traversal, attribute grouping and quote rules belong to services; the repository provides ordinary persistence. The bootstrap composes these services without initializing their REST apps.
 
 The offer owns its currency prices through `stores-to-products-to-attributes`. Use the `price` key and link the attribute to exactly one Billing currency. Each Product declares `price_formula` and `formula_version` through `products-to-attributes`. In the classic admin panel, open the associated Ecommerce Attribute and enter the expression once in **Formula**. The `price_formula` key selects that field for every language. The separate version attribute identifies the revision used in order quotes. Store attributes supply named tariff coefficients. A basic item uses `unit_price * quantity`. A road delivery can use `dispatch_fee + rate_per_km * distance_km`. An assembly service can charge for `serviced_qty` or a percentage of `serviced_subtotal`.
+
+### Formula parameters
+
+| Parameters                                                                                                   | Source and units                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit_price`, `quantity`                                                                                     | Offer price per unit in the selected currency and the main product quantity from the cart. Metered work uses `0` and `1`.               |
+| `serviced_qty`, `serviced_subtotal`                                                                          | Number of main-product units covered by the selected service and their share of the main product charge in the selected currency.       |
+| `distance_km`                                                                                                | Road distance from the configured shipping origin to the buyer’s address, in kilometres.                                                |
+| `length_cm`, `width_cm`, `height_cm`, `weight_kg`                                                            | Outside dimensions and gross weight from the main offer when it has one package type.                                                   |
+| `package_1_length_cm`, `package_1_width_cm`, `package_1_height_cm`, `package_1_weight_kg`, `package_1_count` | Values for a specific package type in the main offer. Number package types from 1. The count is per unit of the main product.           |
+| `total_weight_kg`, `total_volume_cm3`                                                                        | Gross weight and total outside volume for all packages across the ordered quantity.                                                     |
+| `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                         |
+| `topup_tokens`, `topup_usd`                                                                                  | Token amount and USD price from the reference wallet top-up. The operator can select its Product with `AI_WORK_TOKEN_TOPUP_PRODUCT_ID`. |
+
+Create named rates in **Pricing formula → This store’s rates**. Use a key
+that starts with a lowercase letter and contains only lowercase letters, digits
+and underscores. Save the numerical rate for the currency used by the formula.
+For a key ending in `_percent`, you can save a rate without a currency. A rate
+for the selected currency takes precedence. Divide a percentage rate by
+`100` when using it as a multiplier.
+
+### Delivery and inventory
 
 Delivery and add-on options belong to the Product. The quote reads links attached to any offer for the same Product, including archived source offers, and returns the same contractor choices across sellers. Active service targets remain subject to their stock, currency, provider and region rules. Offers with the same contractor, service configuration and tariff share one option with `compatibleOfferIds`. Distinct contractors, configurations or tariffs give the buyer separate choices. Existing selections keep their exact accepted service offer IDs when the main seller changes.
 

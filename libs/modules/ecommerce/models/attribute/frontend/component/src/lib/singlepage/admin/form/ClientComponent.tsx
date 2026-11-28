@@ -2,8 +2,15 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { api } from "@sps/ecommerce/models/attribute/sdk/client";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
+import { useParams } from "next/navigation";
 import { FormField } from "@sps/ui-adapter";
+import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
+import {
+  getPriceFormulaParameter,
+  getPriceFormulaEditorParameters,
+  getStorePriceFormulaParameter,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/price-formula-parameters";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -17,6 +24,9 @@ import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { randomWordsGenerator } from "@sps/shared-utils";
 
 export function Component(props: IComponentPropsExtended) {
+  const language =
+    useParams<{ language: string }>()?.language ??
+    internationalization.defaultLanguage.code;
   const updateEntity = api.update();
   const createEntity = api.create();
 
@@ -84,14 +94,26 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Type admin title"
         />
 
-        <FormField
-          ui="shadcn"
-          type="textarea"
+        <Controller
           name="formula"
-          label="Formula"
-          form={form}
-          rows={3}
-          inputClassName="font-mono"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <FormulaEditor
+              label="Formula"
+              language={language}
+              name={field.name}
+              value={field.value ?? ""}
+              inputRef={field.ref}
+              onValueChange={field.onChange}
+              onBlur={field.onBlur}
+              error={fieldState.error?.message}
+              parameters={getPriceFormulaEditorParameters(language)}
+              resolveParameter={(name) =>
+                getPriceFormulaParameter(name, language) ??
+                getStorePriceFormulaParameter(name, language)
+              }
+            />
+          )}
         />
 
         <AgregatedInput title="String">

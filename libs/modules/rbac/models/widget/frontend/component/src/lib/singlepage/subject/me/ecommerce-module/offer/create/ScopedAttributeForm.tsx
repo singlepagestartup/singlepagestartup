@@ -3,6 +3,12 @@
 import { useId, useState, type FormEvent } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
+import {
+  getPriceFormulaParameter,
+  getPriceFormulaEditorParameters,
+  getStorePriceFormulaParameter,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/price-formula-parameters";
 import type { IEditorProps } from "./interface";
 
 interface IProps extends IEditorProps {
@@ -12,7 +18,8 @@ interface IProps extends IEditorProps {
 
 export function ScopedAttributeForm(props: IProps) {
   const rateKeys = useId();
-  const ru = props.language === "ru";
+  const language = props.language ?? "en";
+  const ru = language === "ru";
   const mutation = subjectApi.ecommerceModuleCatalogAttributeSet();
   const [feedback, setFeedback] = useState("");
   const ownsProduct = props.context.ownedProductIds.includes(props.productId);
@@ -134,18 +141,25 @@ export function ScopedAttributeForm(props: IProps) {
           )}
         </label>
         {isFormula ? (
-          <label className={`${settingsFormStyles.label} sm:col-span-2`}>
-            {ru ? "Формула расчёта цены" : "Price formula"}
-            <textarea
-              key={`${scope}-${key}`}
-              name="value"
-              className={`${settingsFormStyles.field} h-auto py-2 font-mono`}
-              rows={3}
-              spellCheck={false}
-              required
-              defaultValue={current?.formula ?? ""}
-            />
-          </label>
+          <FormulaEditor
+            key={props.productId}
+            label={ru ? "Формула расчёта цены" : "Price formula"}
+            language={language}
+            name="value"
+            className="sm:col-span-2"
+            required
+            defaultValue={current?.formula ?? ""}
+            parameters={getPriceFormulaEditorParameters(
+              language,
+              props.context.attributes,
+              props.storeId,
+              props.context.currencies,
+            )}
+            resolveParameter={(name) =>
+              getPriceFormulaParameter(name, language) ??
+              getStorePriceFormulaParameter(name, language)
+            }
+          />
         ) : (
           <label className={settingsFormStyles.label}>
             {ru ? "Значение" : "Value"}
@@ -203,15 +217,13 @@ export function ScopedAttributeForm(props: IProps) {
               ? "Сохранить тариф"
               : "Save rate or formula"}
         </button>
-        <p className="text-xs text-muted-foreground sm:col-span-2">
-          {scope === "store"
-            ? ru
+        {scope === "store" && (
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            {ru
               ? "Укажите ключ ставки, используемый в формуле товара. Процентные ставки имеют окончание _percent и задаются без валюты."
-              : "Use the rate key from the product formula. Percentage keys end in _percent and have no currency."
-            : ru
-              ? "unit_price — цена за штуку, quantity — количество. Для работы агента provider_usd — измеренная стоимость вызова в долларах, topup_tokens / topup_usd — курс пополнения кошелька. Ставка work_markup_percent / 100 берётся из магазина. Значение 200 удваивает стоимость работы."
-              : "unit_price is the offer price per item and quantity is the item count. For agent work, provider_usd is the measured call cost in dollars and topup_tokens / topup_usd is the wallet exchange rate. Use work_markup_percent / 100 for the store rate. A value of 200 doubles the cost."}
-        </p>
+              : "Use the rate key from the product formula. Percentage keys end in _percent and have no currency."}
+          </p>
+        )}
       </form>
       <dl className="space-y-1 text-xs text-muted-foreground">
         {attributes.map((attribute) => (

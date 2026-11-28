@@ -2,6 +2,12 @@
 import { useState, type FormEvent } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { catalogCreateOfferSchema } from "@sps/rbac/models/subject/sdk/model";
+import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
+import {
+  getPriceFormulaParameter,
+  getPriceFormulaEditorParameters,
+  getStorePriceFormulaParameter,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/price-formula-parameters";
 import type { IComponentPropsExtended } from "./interface";
 import { Editor } from "./Editor";
 import { PaymentTiming, offerPaymentSettings } from "./PaymentTiming";
@@ -13,6 +19,7 @@ const button =
   "min-h-11 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50";
 
 export function Component(props: IComponentPropsExtended) {
+  const language = props.language ?? "en";
   const context = subjectApi.ecommerceModuleCatalogContext({
     id: props.subjectId,
   });
@@ -268,19 +275,24 @@ export function Component(props: IComponentPropsExtended) {
                 <input name="singleUnitPerOrder" type="checkbox" />
                 Limit to one unit per order
               </label>
-              <label className={`${label} sm:col-span-2`}>
-                Product formula
-                <input
-                  name="formula"
-                  className={`${field} font-mono`}
-                  defaultValue="unit_price * quantity"
-                  required
-                />
-                <span className="text-xs font-normal text-muted-foreground">
-                  Version 1. Unit price comes from this offer; quantity comes
-                  from the order.
-                </span>
-              </label>
+              <FormulaEditor
+                name="formula"
+                label={language === "ru" ? "Формула товара" : "Product formula"}
+                language={language}
+                className="sm:col-span-2"
+                defaultValue="unit_price * quantity"
+                required
+                parameters={getPriceFormulaEditorParameters(
+                  language,
+                  context.data.attributes,
+                  storeId,
+                  context.data.currencies,
+                )}
+                resolveParameter={(name) =>
+                  getPriceFormulaParameter(name, language) ??
+                  getStorePriceFormulaParameter(name, language)
+                }
+              />
             </div>
           )}
           {selectedProduct?.kind === "service" &&

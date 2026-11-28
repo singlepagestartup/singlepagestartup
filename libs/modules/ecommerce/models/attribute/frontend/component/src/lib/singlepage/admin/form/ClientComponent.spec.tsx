@@ -119,9 +119,12 @@ describe.each([
   ],
 ] as const)("%s attribute form", (_, form) => {
   it("edits the formula in one field and preserves translations", async () => {
-    render(form(attribute));
+    const { container } = render(form(attribute));
     const formula = screen.getByRole("textbox", { name: "Formula" });
     expect((formula as HTMLTextAreaElement).value).toBe(attribute.formula);
+    expect(container.querySelectorAll("[data-formula-parameter]")).toHaveLength(
+      2,
+    );
     const expression = "unit_price * quantity + 2";
     fireEvent.change(formula, { target: { value: expression } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

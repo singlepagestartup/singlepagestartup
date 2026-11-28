@@ -237,6 +237,38 @@ function newStoreProduct(onCommit?: () => void) {
 }
 
 describe("seller catalogue ownership and atomic writes", () => {
+  test("projects complete Store rate currencies without selecting one from multiple links", async () => {
+    const { service, tables } = setup();
+    const rate = await service.setAttribute({
+      subjectId: owner,
+      data: {
+        owner: { type: "store", id: storeId },
+        key: "dispatch_fee",
+        field: "number",
+        number: "20",
+        currencyId,
+      },
+    });
+    expect((await service.context(owner)).attributes).toMatchObject([
+      { key: "dispatch_fee", currencyId, currencyIds: [currencyId] },
+    ]);
+
+    const secondCurrency = randomUUID();
+    tables.currencies.push({ id: secondCurrency });
+    tables["attributes-to-billing-module-currencies"].push({
+      id: randomUUID(),
+      attributeId: rate.id,
+      billingModuleCurrencyId: secondCurrency,
+    });
+    expect((await service.context(owner)).attributes).toMatchObject([
+      {
+        key: "dispatch_fee",
+        currencyId: undefined,
+        currencyIds: [currencyId, secondCurrency],
+      },
+    ]);
+  });
+
   test("creates two currency prices and links the selected category, existing attribute and ordered photos", async () => {
     const f = newStoreProduct();
     const { product, offer } = await f.storeProducts.createOffer(

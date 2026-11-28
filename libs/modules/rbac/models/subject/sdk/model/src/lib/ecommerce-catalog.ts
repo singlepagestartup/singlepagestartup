@@ -45,6 +45,7 @@ export interface ICatalogAttributeValue {
   text: string;
   formula: string | null;
   currencyId?: string;
+  currencyIds?: readonly string[];
 }
 
 export interface ICatalogContext {

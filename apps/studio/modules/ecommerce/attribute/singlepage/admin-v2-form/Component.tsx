@@ -20,7 +20,12 @@ import { twMerge, twMerge as twMergePresentation } from "tailwind-merge";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Component as WebsiteBuilderModuleButton } from "../../../../website-builder/button/index";
 import type IconGlyphs from "../../../../shared/icon/singlepage/phosphor/icons.json";
-import { studioAttributes, type IStudioAttribute } from "../../shared";
+import {
+  studioAttributes,
+  studioFormulaParameters,
+  type IStudioAttribute,
+} from "../../shared";
+import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
 interface IRecordFormProps {
   children: ReactNode;
   footer: ReactNode;
@@ -177,19 +182,15 @@ export function EcommerceAttributeAdminV2Form({
               />
             </label>
           </div>
-          <label className="grid min-w-0 gap-2 text-sm">
-            <span className={kit.label}>Formula</span>
-            <textarea
-              className={`${kit.field} font-mono`}
-              rows={3}
-              spellCheck={false}
-              value={draft.formula ?? ""}
-              onChange={(event) => {
-                const formula = event.currentTarget.value;
-                setDraft({ ...draft, formula: formula || null });
-              }}
-            />
-          </label>
+          <FormulaEditor
+            label="Formula"
+            name="formula"
+            value={draft.formula ?? ""}
+            onValueChange={(formula) =>
+              setDraft({ ...draft, formula: formula || null })
+            }
+            parameters={studioFormulaParameters}
+          />
           <fieldset className="grid min-w-0 gap-4 rounded-2xl border border-border p-4 sm:p-5">
             <legend className="px-1 text-sm font-semibold">String</legend>
             <label className="grid max-w-xs gap-2 text-sm">

@@ -177,6 +177,13 @@ export class Service {
         this.entity("attribute-keys").find(),
         this.entity("offers-to-offers").find(),
       ]);
+    const currenciesByAttribute = new Map<string, string[]>();
+    for (const link of currencyLinks) {
+      const attributeId = String(link.attributeId);
+      const linkedCurrencies = currenciesByAttribute.get(attributeId) ?? [];
+      linkedCurrencies.push(String(link.billingModuleCurrencyId));
+      currenciesByAttribute.set(attributeId, linkedCurrencies);
+    }
     const attributes = references.flatMap((reference) => {
       const attribute = attributeRows.find(
         (row) => row.id === reference.attributeId,
@@ -184,6 +191,10 @@ export class Service {
       if (!attribute) {
         return [];
       }
+      const storeAttribute = reference.owner.type === "store";
+      const currencyIds = currenciesByAttribute.get(attribute.id) ?? [];
+      const currencyId =
+        storeAttribute && currencyIds.length > 1 ? undefined : currencyIds[0];
       return keyLinks
         .filter((link) => link.attributeId === attribute.id)
         .flatMap((link) => {
@@ -191,9 +202,6 @@ export class Service {
           if (!key) {
             return [];
           }
-          const currency = currencyLinks.find(
-            (link) => link.attributeId === attribute.id,
-          );
           return [
             {
               id: attribute.id,
@@ -215,9 +223,8 @@ export class Service {
                 key.field === "formula" && typeof attribute.formula === "string"
                   ? attribute.formula
                   : null,
-              currencyId: currency
-                ? String(currency.billingModuleCurrencyId)
-                : undefined,
+              currencyId,
+              ...(storeAttribute && { currencyIds }),
             },
           ];
         });

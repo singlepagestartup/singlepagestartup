@@ -1,3 +1,5 @@
+import type { IFormulaEditorParameter } from "@sps/shared-ui-shadcn/formula-editor";
+
 export interface IStudioAttribute {
   id: string;
   adminTitle: string;
@@ -10,6 +12,24 @@ export interface IStudioAttribute {
   date?: string | null;
   datetime?: string | null;
 }
+
+export const studioFormulaParameters: IFormulaEditorParameter[] = [
+  {
+    name: "unit_price",
+    label: "Price per item",
+    unit: "Checkout currency",
+    source: "Store offer",
+    description: "The offer price of one item in the checkout currency.",
+  },
+  {
+    name: "quantity",
+    label: "Order quantity",
+    unit: "Items",
+    source: "Cart",
+    description: "The number of items of the main product in the cart.",
+  },
+];
+
 export const studioAttributes: IStudioAttribute[] = [
   {
     id: "attribute_delivery",

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@sps/shared-frontend-client-utils";
+import { cn } from "@sps/shared-frontend-client-utils/cn";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 dayjs.extend(customParseFormat);
@@ -79,7 +79,7 @@ export function DateTimePicker(props: IDateTimePickerProps) {
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 border border-input rounded-md p-2",
+        "@container/datetime flex min-w-0 flex-col gap-2 rounded-md border border-input p-2",
         className,
       )}
     >
@@ -90,40 +90,52 @@ export function DateTimePicker(props: IDateTimePickerProps) {
         type="text"
         className="mb-2"
       />
-      <div className="w-full flex gap-2">
-        <div className="w-1/3 px-2">
-          <Calendar mode="single" selected={date} onSelect={handleDateSelect} />
-        </div>
-        <div className="w-1/3 p-2 flex flex-col gap-2">
+      <div className="grid min-w-0 grid-cols-1 gap-3 @min-[15rem]/datetime:grid-cols-2 @min-[36rem]/datetime:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
+        <Calendar
+          className="@min-[15rem]/datetime:col-span-2 @min-[36rem]/datetime:col-span-1"
+          defaultMonth={dayjs(date).isValid() ? date : undefined}
+          mode="single"
+          selected={date}
+          onSelect={handleDateSelect}
+        />
+        <div className="flex min-w-0 flex-col gap-2">
           <p className="text-sm font-medium">Hours</p>
-          <div className="grid grid-cols-4 gap-2">
-            {hours.map((hour) => (
-              <Button
-                key={hour}
-                variant={date && date.getHours() === hour ? "default" : "ghost"}
-                className="w-full h-full border border-input"
-                onClick={() => handleTimeChange("hour", hour.toString())}
-              >
-                {hour.toString().padStart(2, "0")}
-              </Button>
-            ))}
+          <div className="grid grid-cols-4 gap-1">
+            {hours.map((hour) => {
+              const selected = date?.getHours() === hour;
+              return (
+                <Button
+                  key={hour}
+                  type="button"
+                  aria-pressed={selected}
+                  variant={selected ? "default" : "ghost"}
+                  className="h-8 min-w-0 border border-input p-0 tabular-nums focus-visible:ring-inset"
+                  onClick={() => handleTimeChange("hour", hour.toString())}
+                >
+                  {hour.toString().padStart(2, "0")}
+                </Button>
+              );
+            })}
           </div>
         </div>
-        <div className="w-1/3 p-2 flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <p className="text-sm font-medium">Minutes</p>
-          <div className="grid grid-cols-4 gap-2">
-            {minutes.map((minute) => (
-              <Button
-                key={minute}
-                variant={
-                  date && date.getMinutes() === minute ? "default" : "ghost"
-                }
-                className="w-full h-full border border-input"
-                onClick={() => handleTimeChange("minute", minute.toString())}
-              >
-                {minute.toString().padStart(2, "0")}
-              </Button>
-            ))}
+          <div className="grid grid-cols-4 gap-1">
+            {minutes.map((minute) => {
+              const selected = date?.getMinutes() === minute;
+              return (
+                <Button
+                  key={minute}
+                  type="button"
+                  aria-pressed={selected}
+                  variant={selected ? "default" : "ghost"}
+                  className="h-8 min-w-0 border border-input p-0 tabular-nums focus-visible:ring-inset"
+                  onClick={() => handleTimeChange("minute", minute.toString())}
+                >
+                  {minute.toString().padStart(2, "0")}
+                </Button>
+              );
+            })}
           </div>
         </div>
       </div>

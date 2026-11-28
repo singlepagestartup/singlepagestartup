@@ -8,6 +8,28 @@ describe("tariff formula", () => {
       "1.9",
     );
   });
+  it("applies literal factors to Token charges and reads existing percent-based tariffs", () => {
+    const base = "provider_usd * topup_tokens / topup_usd";
+    const inputs = {
+      provider_usd: "0.08",
+      topup_tokens: "1000",
+      topup_usd: "2",
+      work_markup_percent: "200",
+    };
+    for (const [factor, expected] of [
+      ["2", "80"],
+      ["0.2", "8"],
+      ["1.2", "48"],
+      ["work_markup_percent / 100", "80"],
+    ]) {
+      const formula = compileTariffFormula(`${base} * ${factor}`);
+      expect(formula.isLinearIn("provider_usd")).toBe(true);
+      expect(formula.evaluate({ ...inputs, provider_usd: "0" }).toFixed()).toBe(
+        "0",
+      );
+      expect(formula.evaluate(inputs).toFixed()).toBe(expected);
+    }
+  });
   it.each(["", "4 +", "(x", "x()", "a b", "1.2.3", "a;b", "1 neg 2"])(
     "rejects invalid arithmetic: %s",
     (source) => {
