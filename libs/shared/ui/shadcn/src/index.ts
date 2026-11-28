@@ -19,6 +19,7 @@ export * from "./lib/collapsible";
 export * from "./lib/slider";
 export * from "./lib/carousel";
 export * from "./lib/calendar";
+export * from "./lib/date";
 export * from "./lib/datetime";
 export * from "./lib/file-input";
 export * from "./lib/file-input/ImageUploadField";

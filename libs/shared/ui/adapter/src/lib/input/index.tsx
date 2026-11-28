@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  DatePicker,
   DateTimePicker,
   FormControl,
   Input,
@@ -152,6 +153,19 @@ export const Component = (props: IComponentProps) => {
     );
   }
 
+  if (props.type === "date") {
+    return (
+      <FormControl>
+        <DatePicker
+          {...props.field}
+          placeholder={props.placeholder}
+          disabled={props.disabled ?? props.field.disabled}
+          className={props.className}
+        />
+      </FormControl>
+    );
+  }
+
   if (props.type === "datetime") {
     return (
       <FormControl>
@@ -159,7 +173,9 @@ export const Component = (props: IComponentProps) => {
           {...props.field}
           placeholder={props.placeholder}
           value={props.field.value}
-          onChange={props.field.onChange}
+          onChange={(value) => props.field.onChange(new Date(value))}
+          onClear={() => props.field.onChange(null)}
+          onInvalid={() => props.field.onChange(new Date(NaN))}
           className={props.className}
         />
       </FormControl>

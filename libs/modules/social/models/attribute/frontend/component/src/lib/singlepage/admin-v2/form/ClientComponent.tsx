@@ -202,7 +202,7 @@ export function Component(props: IComponentPropsExtended) {
 
             <FormField
               ui="shadcn"
-              type="datetime"
+              type="date"
               name="date"
               label="Date"
               form={form}

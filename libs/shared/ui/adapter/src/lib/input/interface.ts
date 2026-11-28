@@ -55,7 +55,7 @@ export type TTypedProps =
       step?: number;
     }
   | {
-      type: "datetime";
+      type: "date" | "datetime";
     }
   | {
       type: "checkbox";
