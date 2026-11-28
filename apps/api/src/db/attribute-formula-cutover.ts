@@ -24,6 +24,7 @@ export async function cutoverAttributeFormulas(
     await tx`LOCK TABLE sps_ee_ae_ky, sps_ee_ae_ks_to_as_v3g, sps_ee_attribute
       IN SHARE ROW EXCLUSIVE MODE`;
 
+    // A one-millisecond increment skips identical seed replays and keeps later dumps eligible.
     const conflicts = await tx<IConflictingAttribute[]>`
       WITH legacy AS (
         SELECT a.id, a.slug, a.formula, a.string,
