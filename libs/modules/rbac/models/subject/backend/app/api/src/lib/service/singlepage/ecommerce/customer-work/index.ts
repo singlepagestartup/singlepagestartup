@@ -761,29 +761,7 @@ export class Service {
     customerId: string,
     command: Extract<TOpenCustomerWork, { operation: "add" }>,
   ) {
-    return this.open(customerId, command, undefined, customerId, true);
-  }
-
-  private async activeStorefrontOrder(
-    customerId: string,
-    scope: ICustomerWorkOfferScope,
-  ) {
-    const tasks = await this.crm.task.find({
-      params: {
-        filters: {
-          and: [
-            ...criteria({ customerId, ...scope }).params.filters.and,
-            {
-              column: "status",
-              method: "inArray",
-              value: ["active", "waiting"],
-            },
-          ],
-        },
-        orderBy: { and: [{ column: "createdAt", method: "desc" }] },
-      },
-    });
-    return tasks.find((task) => task.orderId && !isStoreTest(task.openingKey));
+    return this.open(customerId, command);
   }
 
   private async convertStorefrontConsultation(
@@ -1929,7 +1907,6 @@ export class Service {
     input: TOpenCustomerWork,
     proposal?: IStoredProposal,
     actorId = customerId,
-    reuseStorefrontOrder = false,
   ) {
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId },
@@ -1965,12 +1942,9 @@ export class Service {
               storeId: task.storeId,
               customerId,
             });
-            const recommendationSource =
-              reuseStorefrontOrder && input.operation === "add"
-                ? input.consultationTaskId
-                : undefined;
-            const consultationTaskId =
-              recommendationSource ?? result.consultationTaskId;
+            // A cart discussion may already exist. Its opening event identifies
+            // the consultation that can record the sale.
+            const { consultationTaskId } = result;
             if (consultationTaskId) {
               const lead = await this.taskForCustomer(customerId, {
                 storeId: task.storeId,
@@ -2036,16 +2010,6 @@ export class Service {
           );
           if (funnel && storefront?.id === funnel.id) {
             return this.openStorefrontConsultation(customerId, input);
-          }
-        }
-        if (reuseStorefrontOrder && input.operation === "add") {
-          const current = await this.activeStorefrontOrder(customerId, {
-            storeId: input.storeId,
-            productId: input.productId,
-            offerId: input.offerId,
-          });
-          if (current) {
-            return openDiscussion(current);
           }
         }
         const isCustomService = product.kind === "service";
@@ -2129,27 +2093,12 @@ export class Service {
               );
             }
             consultationTaskId = consultation.id;
-            if (isCustomService) {
-              const existing = await this.cartTaskForConsultation(
-                consultation,
-                input.offerId,
-              );
-              if (existing) {
-                if (existing.orderId) {
-                  await this.assertExistingProductQuantity(
-                    existing.orderId,
-                    product,
-                  );
-                }
-                return openDiscussion(existing);
-              }
-            }
           }
           orderId = await this.orderForSelection(
             customerId,
             input,
-            isCustomService,
             product,
+            proposal,
           );
           const existing = await this.crm.task.list({
             storeId: input.storeId,
@@ -2206,6 +2155,7 @@ export class Service {
     customerId: string,
     input: TOpenCartDiscussion,
     product: IProduct,
+    requireDraft = false,
   ) {
     const { ecommerce } = this.subject.modules;
     const { orderId, offerId, productId, storeId } = input;
@@ -2223,6 +2173,10 @@ export class Service {
       );
     }
     const order = await ecommerce.order.findById({ id: orderId });
+    // A checkout can finish between the cart lookup and the lifecycle lock.
+    if (requireDraft && (order?.type !== "cart" || order.status !== "new")) {
+      return undefined;
+    }
     const existingDiscussion = await this.cartDiscussionTask(customerId, input);
     const alreadyInHistory = order?.type === "history" && existingDiscussion;
     if (
@@ -2288,37 +2242,6 @@ export class Service {
       );
     }
     return task;
-  }
-
-  private async cartTaskForConsultation(
-    consultation: CrmTask,
-    offerId: string,
-  ) {
-    const links = await this.social.chatsToCrmModuleTasks.find(
-      criteria({ consultationTaskId: consultation.id }),
-    );
-    for (const { crmModuleTaskId } of links) {
-      const task = await this.crm.task.findById({ id: crmModuleTaskId });
-      if (
-        task?.storeId !== consultation.storeId ||
-        task.customerId !== consultation.customerId ||
-        task.offerId !== offerId ||
-        !task.orderId ||
-        task.status === "closed"
-      ) {
-        continue;
-      }
-      const order = await this.subject.modules.ecommerce.order.findById({
-        id: task.orderId,
-      });
-      if (
-        (order?.type === "cart" && order.status === "new") ||
-        (order?.type === "history" && order.status === "delivering")
-      ) {
-        return task;
-      }
-    }
-    return null;
   }
 
   private async assignDefault(task: CrmTask, assistantId?: string) {
@@ -2609,35 +2532,10 @@ export class Service {
   private async addProposedOrder(
     task: CrmTask,
     proposal: IStoredProposal,
-    separateService: boolean,
+    serviceProduct: boolean,
   ) {
     const { productId, offerId, storeId, quantity, currencyId, quoteVersion } =
       proposal;
-    if (!separateService) {
-      const orderId =
-        await this.subject.ecommerceModuleFindOpenCartOrderWithProduct({
-          subjectId: task.customerId,
-          productId,
-          offerId,
-        });
-      if (orderId) {
-        const details =
-          await this.subject.modules.ecommerce.order.findByIdCartDetails({
-            id: orderId,
-          });
-        const [line] = details.lines;
-        if (
-          details.lines.length !== 1 ||
-          line.quantity !== quantity ||
-          details.billingModuleCurrencyId !== currencyId
-        ) {
-          throw new Error(
-            "Conflict error. The cart already contains a different selection for this offer",
-          );
-        }
-        return orderId;
-      }
-    }
     const selection = {
       quantity,
       billingModuleCurrencyId: currencyId,
@@ -2645,6 +2543,19 @@ export class Service {
     };
     const scope = { productId, offerId, storeId };
     const intake = await this.availability(scope, { includeTariff: false });
+    if (!intake.order || !serviceProduct) {
+      const existing =
+        await this.subject.ecommerceModuleFindOpenCartOrderWithProduct({
+          subjectId: task.customerId,
+          productId,
+          offerId,
+          primaryOnly: serviceProduct,
+        });
+      if (existing) {
+        await this.assertCartProposalSelection(existing, proposal);
+        return existing;
+      }
+    }
     if (intake.order) {
       const funnel = await this.crm.task.getFunnel({
         taskId: task.id,
@@ -2673,26 +2584,60 @@ export class Service {
       ...scope,
       ...selection,
       subjectId: task.customerId,
-      separateService,
+      primaryOnly: serviceProduct,
     });
     return created.orderId;
+  }
+
+  private async assertCartProposalSelection(
+    orderId: string,
+    proposal: IStoredProposal,
+  ) {
+    const details =
+      await this.subject.modules.ecommerce.order.findByIdCartDetails({
+        id: orderId,
+      });
+    const [line] = details.lines;
+    if (
+      details.lines.length !== 1 ||
+      line.quantity !== proposal.quantity ||
+      details.billingModuleCurrencyId !== proposal.currencyId
+    ) {
+      throw new Error(
+        "Conflict error. The cart already contains a different selection for this offer",
+      );
+    }
   }
 
   private async orderForSelection(
     customerId: string,
     input: Extract<TOpenCustomerWork, { operation: "add" }>,
-    separateService: boolean,
     product: IProduct,
+    proposal?: IStoredProposal,
   ) {
-    if (!separateService) {
-      const existing =
-        await this.subject.ecommerceModuleFindOpenCartOrderWithProduct({
-          subjectId: customerId,
-          productId: input.productId,
-          offerId: input.offerId,
-        });
-      if (existing) {
+    const serviceProduct = product.kind === "service";
+    const existing =
+      await this.subject.ecommerceModuleFindOpenCartOrderWithProduct({
+        subjectId: customerId,
+        productId: input.productId,
+        offerId: input.offerId,
+        primaryOnly: serviceProduct,
+      });
+    if (existing) {
+      if (!serviceProduct) {
         await this.assertExistingProductQuantity(existing, product);
+        return existing;
+      }
+      const draft = await this.resolveCartDiscussion(
+        customerId,
+        { ...input, operation: "open-cart-discussion", orderId: existing },
+        product,
+        true,
+      );
+      if (draft !== undefined) {
+        if (proposal) {
+          await this.assertCartProposalSelection(existing, proposal);
+        }
         return existing;
       }
     }
@@ -2706,7 +2651,7 @@ export class Service {
       billingModuleCurrencyId:
         input.selection.billingModule?.currency?.id ??
         input.selection.billingModuleCurrencyId,
-      separateService,
+      primaryOnly: serviceProduct,
     });
     return created.orderId;
   }

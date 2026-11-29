@@ -559,7 +559,7 @@ export class Service {
       },
       source.id,
     );
-    // Remember the actual order even when the catalog reused an existing discussion.
+    // A second click on this recommendation opens the same order.
     await social.message.updateWorkReplyActions(
       messageId,
       message.workReplyKey,

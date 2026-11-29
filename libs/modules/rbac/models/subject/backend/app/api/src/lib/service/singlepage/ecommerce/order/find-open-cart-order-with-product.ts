@@ -6,6 +6,7 @@ export interface IExecuteProps {
   subjectId: string;
   productId: string;
   offerId?: string;
+  primaryOnly?: boolean;
 }
 
 interface IConstructorProps {
@@ -61,6 +62,15 @@ export class Service {
               method: "eq",
               value: props.productId,
             },
+            ...(props.primaryOnly
+              ? [
+                  {
+                    column: "parentLineId",
+                    method: "isNull" as const,
+                    value: null,
+                  },
+                ]
+              : []),
             ...(props.offerId
               ? [
                   {

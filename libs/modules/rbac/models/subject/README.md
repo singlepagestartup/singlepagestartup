@@ -41,6 +41,11 @@ checks the buyer and store, resolves the active task and thread, and saves the
 reply and its buttons as a Social message. Catalog browsing and order status
 use store records. Product advice uses the store consultant's knowledge.
 
+An order button uses the buyer's open cart for that offer. Starting work moves
+the order to history. Another recommendation can then open a separate order
+and thread for the same service while the first project is still running.
+Clicking the original button again opens the order saved against that message.
+
 Each messenger adapter identifies the sender, resolves its external reply IDs
 to Social message IDs and supplies its delivery binding. Selection is stored
 per buyer, store and channel. The order, its message history and the support

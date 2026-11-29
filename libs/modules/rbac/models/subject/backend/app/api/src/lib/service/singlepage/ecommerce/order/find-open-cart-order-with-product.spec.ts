@@ -64,6 +64,26 @@ function createTestContext(props?: {
 }
 
 describe("Given: a subject and a product the add-to-cart flow is about to write", () => {
+  it("requires the primary line of the selected offer when starting a service project", async () => {
+    const { service, dependencies } = createTestContext();
+    await service.execute({
+      subjectId: SUBJECT_ID,
+      productId: PRODUCT_ID,
+      offerId: "service-offer",
+      primaryOnly: true,
+    });
+    expect(dependencies.ordersToProducts.find).toHaveBeenCalledWith({
+      params: {
+        filters: {
+          and: expect.arrayContaining([
+            { column: "parentLineId", method: "isNull", value: null },
+            { column: "offerId", method: "eq", value: "service-offer" },
+          ]),
+        },
+      },
+    });
+  });
+
   /**
    * BDD Scenario: the product already sits in an open cart.
    *

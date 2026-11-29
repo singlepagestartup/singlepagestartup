@@ -13,7 +13,7 @@ export interface IExecuteProps {
   services?: IEcommerceCartSelection["services"];
   comment?: string;
   expectedQuoteVersion?: string;
-  separateService?: boolean;
+  primaryOnly?: boolean;
 }
 
 interface IConstructorProps {
@@ -105,16 +105,15 @@ export class Service {
     return repository.withSubjectLock(
       { subjectId: props.subjectId },
       async () => {
-        if (!props.separateService) {
-          const existingOrderId =
-            await service.ecommerceModuleFindOpenCartOrderWithProduct({
-              subjectId: props.subjectId,
-              productId: props.productId,
-              offerId: offer.id,
-            });
-          if (existingOrderId) {
-            throw new Error("Conflict error. Product is already in the cart");
-          }
+        const existingOrderId =
+          await service.ecommerceModuleFindOpenCartOrderWithProduct({
+            subjectId: props.subjectId,
+            productId: props.productId,
+            offerId: offer.id,
+            ...(props.primaryOnly && { primaryOnly: true }),
+          });
+        if (existingOrderId) {
+          throw new Error("Conflict error. Product is already in the cart");
         }
         await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.lockOffers(
           {
