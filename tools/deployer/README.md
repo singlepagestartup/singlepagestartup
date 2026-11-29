@@ -532,7 +532,7 @@ as part of the same rollout so their request format and credential match.
    An image release alone does not add the variable to existing services.
 
 In an existing developer checkout, set the same value in `apps/api/.env`
-and `apps/host/.env.local`, then restart both services.
+and `apps/host/.env.development.local`, then restart both services.
 
 ### Traefik log level
 

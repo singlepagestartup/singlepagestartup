@@ -94,6 +94,20 @@ export function installTelegramStorefront(
   const pending = new Map<number, Promise<void>>();
   const privateChat = bot.chatType("private").filter(isStorefrontUpdate);
 
+  privateChat.on(
+    [
+      "message:forum_topic_created",
+      "message:forum_topic_edited",
+      "message:forum_topic_closed",
+      "message:forum_topic_reopened",
+      "message:general_forum_topic_hidden",
+      "message:general_forum_topic_unhidden",
+    ],
+    () => {
+      // Telegram topic events do not change the buyer's active SPS discussion.
+    },
+  );
+
   privateChat.use(async (ctx, next) => {
     const chatId = ctx.chat.id;
     const previous = pending.get(chatId);
@@ -172,7 +186,14 @@ export function installTelegramStorefront(
         ({ command }) => ctx.hasCommand(command) && !ctx.match,
       );
       const original = ctx.message.reply_to_message;
-      const originalId = original && String(original.message_id);
+      // Telegram supplies the topic root as an implicit reply for ordinary posts.
+      const topicRoot =
+        ctx.message.is_topic_message &&
+        original?.message_id === ctx.message.message_thread_id;
+      const originalId =
+        original && !topicRoot && !original.forum_topic_created
+          ? String(original.message_id)
+          : undefined;
       const fromSelf = original?.from?.id === ctx.from.id;
       isReply = Boolean(originalId);
       const result = await subjectApi.telegramStorefront({

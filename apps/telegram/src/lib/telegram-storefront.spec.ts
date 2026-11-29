@@ -133,6 +133,71 @@ it("passes start, multiline input, attachments, and exit to one shared chat with
   expect(reply).not.toHaveBeenCalled();
 });
 
+it("ignores native topic events and only forwards replies to actual messages", async () => {
+  const { bot, reply, messageData } = fixture();
+  const topic = {
+    message_id: 51,
+    date: 1,
+    chat,
+    from: user,
+    message_thread_id: 51,
+    is_topic_message: true,
+    forum_topic_created: { name: "/start", icon_color: 0 },
+    reply_to_message: undefined,
+  };
+  await bot.handleUpdate({ update_id: 51, message: topic });
+  const start = message(52, "/start").message!;
+  const catalog = message(53, "/catalog").message!;
+  const inTopic = { message_thread_id: 51, is_topic_message: true };
+  await bot.handleUpdate({
+    update_id: 52,
+    message: { ...start, ...inTopic, reply_to_message: topic },
+  });
+  await bot.handleUpdate({
+    update_id: 53,
+    message: { ...catalog, ...inTopic, reply_to_message: topic },
+  });
+  await bot.handleUpdate({
+    update_id: 54,
+    message: {
+      message_id: 54,
+      date: 1,
+      chat,
+      from: user,
+      ...inTopic,
+      forum_topic_closed: {},
+    },
+  });
+  for (const [id, sender] of [
+    [55, user],
+    [56, botInfo],
+  ] as const) {
+    await bot.handleUpdate({
+      update_id: id,
+      message: {
+        ...message(id, "Уточнение").message!,
+        ...inTopic,
+        reply_to_message: {
+          ...catalog,
+          from: sender,
+          reply_to_message: undefined,
+        },
+      },
+    });
+  }
+  const turns = mockRequest.mock.calls.map(([{ turn }]) => turn);
+  expect(turns).toHaveLength(4);
+  expect(turns[1]).toMatchObject({
+    text: "/catalog",
+    replyToMessageId: undefined,
+    replyToCustomerMessageId: undefined,
+  });
+  expect(turns[2].replyToCustomerMessageId).toBe("53");
+  expect(turns[3].replyToMessageId).toBe("53");
+  expect(messageData).toHaveBeenCalledTimes(3);
+  expect(reply).not.toHaveBeenCalled();
+});
+
 it("routes both persisted callback namespaces and preserves the operation key on a retried update", async () => {
   const { bot, answer, reply } = fixture();
   const navigation = callback(10, "sf:catalog");

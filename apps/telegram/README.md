@@ -69,6 +69,11 @@ Set `TELEGRAM_SERVICE_STORE_SLUG` to the same Ecommerce store slug in
 `apps/api/.env` and `apps/telegram/.env`. For a deployment, set the deployment
 variable and apply the API and Telegram service configuration.
 
+For a single conversation in Telegram, turn off **Threaded Mode** for the
+storefront bot in BotFather. The consultant, orders and support share the
+private chat. SPS keeps the selected Social thread as the buyer switches
+through inline buttons or commands.
+
 In a private chat, `/start` opens the current discussion or greets the buyer
 as the store consultant. Ask which services the store offers. Each service has
 an inline button that opens its description, price and order action. Placing
