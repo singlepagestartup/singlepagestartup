@@ -191,6 +191,75 @@ it.each([undefined, "finish"])(
   },
 );
 
+it.each([
+  { scenario: "a clarification", artifactText: null },
+  { scenario: "a failed PDF conversion", artifactText: "Private PDF content" },
+])("records the customer reply for $scenario", async ({ artifactText }) => {
+  const question = [
+    "1. What is your budget for this period?",
+    "2. Which channels are included? " + "Additional context. ".repeat(30),
+    "3. Does the total include both channels?",
+  ].join("\n");
+  const service = new Service({} as never);
+  const internals = service as unknown as {
+    execute: Service["execute"];
+    prepare: Service["prepare"];
+    recordReply: Service["recordReply"];
+    finish: Service["finish"];
+  };
+  jest.spyOn(internals, "prepare").mockResolvedValue({
+    attempt: { id: "attempt" },
+    outgoing: {
+      secret: "test-credential",
+      request: {
+        capability: "text",
+        provider: "openai",
+        artifact: "pdf",
+        messages: [],
+        stageClarification: "Please clarify.",
+        inputUsdPerMillion: "1",
+        outputUsdPerMillion: "1",
+      },
+    },
+  } as never);
+  const preparePdfResult = jest
+    .fn()
+    .mockRejectedValue(new Error("conversion failed"));
+  jest.spyOn(service, "modules", "get").mockReturnValue({
+    rbac: { subject: { orderWork: { preparePdfResult } } },
+  } as never);
+  const record = jest
+    .spyOn(internals, "recordReply")
+    .mockResolvedValue({} as never);
+  jest
+    .spyOn(internals, "finish")
+    .mockResolvedValue({ id: "attempt", state: "delivered" });
+  const network = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({
+      id: "completion",
+      usage: { prompt_tokens: 10, completion_tokens: 200 },
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              reply: artifactText ?? "",
+              clarification: question,
+              artifactText,
+            }),
+          },
+        },
+      ],
+    }),
+  );
+  try {
+    await internals.execute({} as never);
+    expect(record.mock.calls[0][1].text).toBe(artifactText ? "" : question);
+    expect(preparePdfResult).toHaveBeenCalledTimes(artifactText ? 1 : 0);
+  } finally {
+    network.mockRestore();
+  }
+});
+
 async function prepareStageReply(
   provider: "openai" | "openrouter",
   hasKnowledge: boolean,

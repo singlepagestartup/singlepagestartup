@@ -1780,7 +1780,7 @@ export class Service extends CRUDService<IModel> {
         reply.text =
           artifactText && !outgoing.briefAwaitingReview
             ? ""
-            : reply.text.trim().slice(0, 600);
+            : reply.text.trim();
       }
       return this.finish(await this.recordReply(attempt, reply));
     }
