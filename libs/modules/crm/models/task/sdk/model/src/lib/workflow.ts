@@ -51,6 +51,11 @@ export const taskEvidenceSchema = z.discriminatedUnion("kind", [
     stage: z.enum(["preparing", "in-transit", "delivered"]).optional(),
   }),
   z.object({
+    kind: z.literal("order-created"),
+    orderTaskId: z.uuid(),
+    orderId: z.uuid(),
+  }),
+  z.object({
     kind: z.literal("file-access"),
     orderId: z.uuid(),
     grantId: referenceSchema,
@@ -111,6 +116,11 @@ export const customerTaskActivitySchema = z.discriminatedUnion("kind", [
     kind: z.enum(["customer-message", "staff-message"]),
     messageId: z.uuid(),
     coverAttachmentRole: coverAttachmentRoleSchema.optional(),
+  }),
+  changeSchema.extend({
+    kind: z.literal("customer-service-selected"),
+    productId: z.uuid(),
+    offerId: z.uuid(),
   }),
   changeSchema.extend({ kind: z.literal("customer-handoff-requested") }),
   changeSchema.extend({

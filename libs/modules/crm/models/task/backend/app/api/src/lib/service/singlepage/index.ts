@@ -56,6 +56,7 @@ import {
   type ITransferTaskCustomer,
   type ITransitionTask,
   type TCustomerTaskActivity,
+  type TTaskEvidence,
 } from "@sps/crm/models/task/sdk/model";
 import { createModule } from "../module";
 import type { Repository } from "../../repository";
@@ -1009,6 +1010,47 @@ export class Service extends CRUDService<TTask> {
     return prerequisite?.id ?? requested;
   }
 
+  private async assertOrderCreatedEvidence(
+    task: TTask,
+    evidence: TTaskEvidence,
+  ) {
+    if (evidence.kind !== "order-created") {
+      return;
+    }
+    const { orderTaskId, orderId } = evidence;
+    const [funnel, orderTask, order] = await Promise.all([
+      this.funnel(task),
+      this.findById({ id: orderTaskId }),
+      this.modules.ecommerce.order.findById({ id: orderId }),
+    ]);
+    if (
+      funnel.kind !== "consultation" ||
+      task.orderId ||
+      !order ||
+      !orderTask ||
+      orderTask.orderId !== orderId ||
+      orderTask.storeId !== task.storeId ||
+      orderTask.customerId !== task.customerId
+    ) {
+      throw new Error(
+        "Forbidden error. The order does not belong to this consultation",
+      );
+    }
+    const opened = await this.module.tasksToStages.byOperation(
+      orderTask.id,
+      orderTask.openingKey,
+    );
+    if (
+      opened?.kind !== "opened" ||
+      opened.causeId !== task.id ||
+      opened.detail.orderId !== orderId
+    ) {
+      throw new Error(
+        "Forbidden error. The order does not belong to this consultation",
+      );
+    }
+  }
+
   async transition(input: ITransitionTask) {
     const data = transitionTaskSchema.parse(input);
     return this.change(data, "transitioned", async (task, now) => {
@@ -1023,10 +1065,12 @@ export class Service extends CRUDService<TTask> {
         data.evidence,
         now,
       );
+      await this.assertOrderCreatedEvidence(task, data.evidence);
       if (
         task.status === "waiting" &&
         task.expectedEvent !== data.evidence.kind &&
-        data.evidence.kind !== "manual"
+        data.evidence.kind !== "manual" &&
+        data.evidence.kind !== "order-created"
       ) {
         throw new Error(
           "Conflict error. The task is waiting for a different event",
@@ -1124,6 +1168,7 @@ export class Service extends CRUDService<TTask> {
         data.evidence,
         now,
       );
+      await this.assertOrderCreatedEvidence(task, data.evidence);
       const funnel = await this.funnel(task);
       const stage = getStage(funnel.definition, task.stageId);
       if (task.expectedEvent === data.evidence.kind) {
@@ -1472,6 +1517,24 @@ export class Service extends CRUDService<TTask> {
             budgetRates: data.rates,
             approvedMaximum: data.approvedMaximum,
           },
+          actorKind: "human",
+        };
+      }
+      if (data.kind === "customer-service-selected") {
+        const funnel = await this.funnel(current);
+        if (funnel.kind !== "consultation" || current.orderId) {
+          throw new Error(
+            "Forbidden error. Service selection requires a consultation",
+          );
+        }
+        const selection = await this.module.funnel.resolveSelection({
+          storeId: current.storeId,
+          productId: data.productId,
+          offerId: data.offerId,
+        });
+        return {
+          patch: {},
+          detail: selection,
           actorKind: "human",
         };
       }

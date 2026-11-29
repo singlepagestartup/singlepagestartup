@@ -19,6 +19,7 @@ import {
   knowledgeMentionOption,
   shouldShowKnowledgeMentionOption,
 } from "../utils";
+import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
 import { Form } from "@sps/shared-ui-shadcn";
 import { ModelPicker } from "@sps/ui-adapter";
 import { Paperclip, Send } from "lucide-react";
@@ -34,6 +35,8 @@ import {
 } from "react";
 
 interface ComposerProps {
+  messageInput?: ICustomerWorkView["messageInput"];
+  loadingMessageInput?: boolean;
   isEmployeeChat?: boolean;
   onEmployeeMessageSaved?: () => void;
   isCustomerWork: boolean;
@@ -74,6 +77,8 @@ interface ComposerProps {
 export function Composer(props: ComposerProps) {
   const typing = useChatTyping(props);
   const ru = props.language === "ru";
+  const allowAttachments =
+    !props.loadingMessageInput && props.messageInput?.attachments !== false;
   const keyboardHintId = useId();
   const keyboardHint = ru
     ? "Enter — отправить. Shift+Enter — новая строка."
@@ -516,6 +521,7 @@ export function Composer(props: ComposerProps) {
           />
         ) : null}
         <input
+          disabled={!allowAttachments}
           ref={composer.fileInputRef}
           type="file"
           multiple
@@ -571,6 +577,7 @@ export function Composer(props: ComposerProps) {
                 aria-label={ru ? "Сообщение" : "Message"}
                 aria-describedby={keyboardHintId}
                 placeholder={keyboardHint}
+                maxLength={props.messageInput?.maxTextLength}
                 rows={4}
                 className="field-sizing-content min-h-[min(8rem,50dvh)] max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-sm leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 onChange={(event) => {
@@ -586,14 +593,16 @@ export function Composer(props: ComposerProps) {
             )}
           />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              onClick={() => composer.fileInputRef.current?.click()}
-            >
-              <Paperclip className="size-4" aria-hidden="true" />
-              {ru ? "Прикрепить файлы" : "Attach files"}
-            </button>
+            {allowAttachments && (
+              <button
+                type="button"
+                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                onClick={() => composer.fileInputRef.current?.click()}
+              >
+                <Paperclip className="size-4" aria-hidden="true" />
+                {ru ? "Прикрепить файлы" : "Attach files"}
+              </button>
+            )}
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
               {modelControls?.fixedModelLabel && (
                 <span className="text-xs text-muted-foreground opacity-75">

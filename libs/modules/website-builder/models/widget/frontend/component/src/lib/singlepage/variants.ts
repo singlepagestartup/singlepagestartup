@@ -1,5 +1,6 @@
 import { Component as ContentServiceList } from "./content-service-list";
 import { Component as ContentServiceDetail } from "./content-service-detail";
+import { Component as ContentConsultant } from "./content-consultant";
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
 import { Component as ContentRich } from "./content-rich";
 import { Component as ContentCta } from "./content-cta";
@@ -46,6 +47,7 @@ import { Component as ContentFeatureFindRow } from "./content-feature-find-row";
 export const variants = {
   "content-service-list": ContentServiceList,
   "content-service-detail": ContentServiceDetail,
+  "content-consultant": ContentConsultant,
   hidden: Hidden,
   "content-rich": ContentRich,
   "content-cta": ContentCta,

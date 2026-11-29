@@ -1,5 +1,7 @@
 export const TELEGRAM_SERVICE_BOT_TOKEN =
   process.env["TELEGRAM_SERVICE_BOT_TOKEN"];
+export const TELEGRAM_SERVICE_STORE_SLUG =
+  process.env["TELEGRAM_SERVICE_STORE_SLUG"]?.trim() || undefined;
 export const TELEGRAM_SERVICE_BOT_USERNAME =
   process.env["TELEGRAM_SERVICE_BOT_USERNAME"];
 // Shared with Telegram through setWebhook and returned on every delivery as

@@ -17,6 +17,11 @@ export const fields = {
    * not. Empty until the subject logs out for the first time.
    */
   tokensValidAfter: pgCore.timestamp("tokens_valid_after", { mode: "date" }),
+  agentServicesSelections: pgCore
+    .jsonb("agent_services_selections")
+    .$type<Partial<Record<`${string}/${"web" | "telegram"}`, string>>>()
+    .notNull()
+    .default({}),
   socialThreadReadsSince: pgCore
     .timestamp("social_thread_reads_since")
     .notNull()

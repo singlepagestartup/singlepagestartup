@@ -350,6 +350,7 @@ export interface ICustomerWorkView {
   assignment: "assistant" | "manager" | "unassigned";
   status: "active" | "waiting" | "closed";
   discussionOnly?: boolean;
+  messageInput?: { attachments: boolean; maxTextLength: number };
   storeTest?: { storeSlug: string; funnelId: string; funnelSlug: string };
   customerPays: boolean;
   requiredMaximum?: string;

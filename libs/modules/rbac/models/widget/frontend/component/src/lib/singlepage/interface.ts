@@ -1,5 +1,6 @@
 import type { IComponentProps as IFrameworkServiceListProps } from "./subject/ecommerce-module/service/list/interface";
 import type { IComponentProps as IFrameworkServiceDetailProps } from "./subject/ecommerce-module/service/detail/interface";
+import type { IComponentProps as IFrameworkServiceConsultantProps } from "./subject/ecommerce-module/service/consultant/interface";
 import type { IComponentProps as ISubjectMeCustomerOrderProps } from "./subject/me/ecommerce-module/order/detail/interface";
 import type { IComponentProps as ISubjectMeCustomerOrdersProps } from "./subject/me/ecommerce-module/order/list/interface";
 import type { IComponentProps as IStoreCustomers } from "./subject/me/ecommerce-module/store/customers/interface";
@@ -70,6 +71,7 @@ export type IComponentProps =
   | ISubjectMeCustomerOrdersProps
   | IFrameworkServiceListProps
   | IFrameworkServiceDetailProps
+  | IFrameworkServiceConsultantProps
   | ISubjectMeTaskDetail
   | ISubjectMeTaskCreate
   | ISubjectMeStoreEmployeeDetail

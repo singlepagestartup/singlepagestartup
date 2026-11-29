@@ -251,9 +251,131 @@ async function publishBriefFunnel(
   });
 }
 
+async function prepareConsultant(
+  subject: ReturnType<typeof createService>,
+  storeId: string,
+  ownerId: string,
+  currencyId: string,
+) {
+  const { ecommerce, crm } = subject.modules;
+  const sections = [
+    {
+      slug: "framework-business",
+      ru: "Бизнес и предложение",
+      en: "Business and offer",
+      services: ["business-brief", "offer-analysis"],
+    },
+    {
+      slug: "framework-marketing",
+      ru: "Исследования и продвижение",
+      en: "Research and marketing",
+      services: ["competitor-study", "search-demand", "promotion-strategy"],
+    },
+    {
+      slug: "framework-brand",
+      ru: "Бренд и дизайн",
+      en: "Brand and design",
+      services: ["brand-voice", "visual-identity", "campaign-creative"],
+    },
+  ];
+  for (const section of sections) {
+    let [category] = await ecommerce.category.find(by("slug", section.slug));
+    if (!category) {
+      category = await ecommerce.category.create({
+        data: {
+          id: funnelIdFromKey(section.slug, storeId),
+          slug: section.slug,
+          adminTitle: section.ru,
+          title: { ru: section.ru, en: section.en },
+        },
+      });
+    }
+    for (const slug of section.services) {
+      const [product] = await ecommerce.product.find(
+        by("slug", "framework-" + slug),
+      );
+      if (!product) {
+        throw new Error("Missing service: " + slug);
+      }
+      const relations = await ecommerce.categoriesToProducts.find(
+        by("productId", product.id),
+      );
+      if (!relations.some((row) => row.categoryId === category.id)) {
+        await ecommerce.categoriesToProducts.create({
+          data: {
+            id: funnelIdFromKey(product.id, category.id),
+            categoryId: category.id,
+            productId: product.id,
+          },
+        });
+      }
+    }
+  }
+
+  const name = "Консультант магазина";
+  const employee = await subject.crmWorkspace.execute(ownerId, {
+    kind: "create-employee",
+    employee: {
+      storeId,
+      name,
+      operationKey: funnelIdFromKey("framework-store-consultant", storeId),
+    },
+  });
+  if (employee.kind !== "create-employee") {
+    throw new Error("Expected the store consultant");
+  }
+  const funnel = await crm.funnel.save({
+    operationKey: "framework-store-consultation",
+    storeId,
+    name: "Подбор услуги",
+    kind: "consultation",
+    bindings: {},
+    definition: {
+      initialStageId: "consult",
+      goal: "Помочь клиенту подобрать услугу магазина или выяснить, что подходящей услуги нет.",
+      stages: [
+        {
+          id: "consult",
+          name: "Консультация по каталогу",
+          instruction: [
+            "Ты консультант магазина. Используй переданный актуальный каталог. Объясняй состав услуги, её результат и отличия от соседних предложений.",
+            "Задай один вопрос, если цель клиента неясна. Предложи до двух подходящих услуг по их названиям и подскажи, как выбрать их в каталоге.",
+            "Если в каталоге нет подходящей услуги, скажи об этом. При постороннем запросе коротко обозначь свою роль. Отличай собственные возможности от услуг других специалистов магазина.",
+            "Не выполняй заказ вместо специалиста, не пиши код, не создавай документы или изображения, не обещай сроки, цены или оформление без подтверждения клиента.",
+          ].join(" "),
+          defaultAssigneeSubjectId: employee.data.id,
+          workFunding: {
+            payerSubjectId: ownerId,
+            currencyId,
+            maxRunAmount: "15",
+            maxStageAmount: "150",
+          },
+          provider: { modelId: "gpt-4.1-mini" },
+          output: "chat",
+          actions: [
+            {
+              id: "service-ordered",
+              name: "Услуга заказана",
+              actors: ["system"],
+              evidence: ["order-created"],
+              outcome: "completed",
+            },
+          ],
+        },
+      ],
+    },
+  });
+  return { employeeId: employee.data.id, funnelId: funnel.id };
+}
+
 async function setup(
   ownerId: string,
-  options: { briefOnly: boolean; skipIndex: boolean; moveTaskId?: string },
+  options: {
+    briefOnly: boolean;
+    consultantOnly: boolean;
+    skipIndex: boolean;
+    moveTaskId?: string;
+  },
 ) {
   const assembly = createAppAssembly();
   const subject = createService(assembly);
@@ -311,6 +433,12 @@ async function setup(
       });
     }
   });
+  const consultant = !options.briefOnly
+    ? await prepareConsultant(subject, store.id, ownerId, token.id)
+    : undefined;
+  if (options.consultantOnly) {
+    return { storeId: store.id, consultant };
+  }
   const records: IPreparedService[] = [];
   for (const { service, product, offer } of catalog) {
     const productSlug = product.slug;
@@ -579,13 +707,13 @@ async function setup(
       funnelId: funnel.id,
     });
   }
-  return { storeId: store.id, services: records };
+  return { storeId: store.id, consultant, services: records };
 }
 
 const ownerId = process.argv[2];
 if (!ownerId)
   throw new Error(
-    "Usage: bun --tsconfig-override ./tsconfig.json --env-file=.env ../../tools/testing/framework-agent-services.ts SELLER_SUBJECT_ID [--brief-only] [--skip-index] [--move-unstarted-brief-task=TASK_ID] (from apps/api)",
+    "Usage: bun --tsconfig-override ./tsconfig.json --env-file=.env ../../tools/testing/framework-agent-services.ts SELLER_SUBJECT_ID [--brief-only | --consultant-only] [--skip-index] [--move-unstarted-brief-task=TASK_ID] (from apps/api)",
   );
 const flags = process.argv.slice(3);
 const moveTaskFlag = "--move-unstarted-brief-task";
@@ -599,6 +727,7 @@ console.log(
   JSON.stringify(
     await setup(ownerId, {
       briefOnly: flags.includes("--brief-only"),
+      consultantOnly: flags.includes("--consultant-only"),
       skipIndex: flags.includes("--skip-index"),
       moveTaskId,
     }),

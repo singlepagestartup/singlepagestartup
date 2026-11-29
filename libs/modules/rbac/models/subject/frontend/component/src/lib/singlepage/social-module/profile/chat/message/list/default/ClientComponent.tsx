@@ -443,6 +443,10 @@ export function Component(props: IComponentPropsExtended) {
             </p>
           ) : (
             <Composer
+              messageInput={work?.messageInput}
+              loadingMessageInput={
+                isCustomerWork && !staffView && workResult.isPending
+              }
               isCustomerWork={isCustomerWork}
               isEmployeeChat={isEmployeeChat}
               onEmployeeMessageSaved={

@@ -126,7 +126,8 @@ export function validateFunnelDefinition(
             kind === "payment" ||
             kind === "delivery" ||
             kind === "file-access" ||
-            kind === "result-accepted",
+            kind === "result-accepted" ||
+            kind === "order-created",
         ) &&
         !action.actors.includes("system")
       ) {

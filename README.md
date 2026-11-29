@@ -608,8 +608,17 @@ Redis and the Knowledge embedding provider configured, run the following from
 ```
 
 This prepares each expert's profile, knowledge, skill and CRM funnel for the
-seeded store. Use the same seller ID on repeat runs. Add `--brief-only` to
-prepare only the business brief. Use `--skip-index` when reusing an already
+seeded store. It also configures the store consultant and three catalog categories.
+Use the same seller ID on repeat runs. Add `--consultant-only` to prepare the
+consultant on an installation that already has the service offers. The consultant
+uses the API server’s OpenAI text connection and the seller’s Token balance. Its
+initial stage limits spending to 15 wallet tokens per reply and 150 per consultation.
+The consultant uses one CRM task for the conversation. Opening an order from that
+consultation records the order against the lead. Set `TELEGRAM_SERVICE_STORE_SLUG`
+to `framework-agent-services` on both the API and Telegram services to use the
+same catalog and consultations in the bot.
+
+Add `--brief-only` to prepare only the business brief. Use `--skip-index` when reusing an already
 indexed local expert profile. The brief uses GPT-6.2 Astra with medium reasoning.
 Existing orders keep their published workflow and agreed terms. Running the
 installer updates the offer binding for future orders.

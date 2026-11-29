@@ -4,6 +4,7 @@ import { Handler as OrderPaymentCheck } from "./ecommerce-module/order/payment-i
 import { Handler as OrderPaymentWebhook } from "./ecommerce-module/order/payment-intent/provider-webhook";
 import { Handler as ProviderConnections } from "./provider-connections";
 import { Handler as CustomerWork } from "./ecommerce-module/customer-work";
+import { Handler as AgentServices } from "./ecommerce-module/agent-services";
 import { Handler as EcommerceCatalog } from "./ecommerce-module/catalog";
 import { Handler as StoreCatalogDirectories } from "./ecommerce-module/catalog/directories";
 import { Handler as StoreProducts } from "./ecommerce-module/product/store-management";
@@ -20,7 +21,10 @@ import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
-import { customerWorkTelegramRatePath } from "@sps/rbac/models/subject/sdk/model";
+import {
+  agentServicesCatalogPath,
+  customerWorkTelegramRatePath,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   customerWorkTelegramCheckoutPath,
   customerWorkTelegramFileReviewPath,
@@ -141,6 +145,7 @@ import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowle
 import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdUpdate } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/update";
 import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdReindex } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/reindex";
 import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/delete";
+import { Handler as TelegramStorefront } from "./telegram/storefront";
 import { Handler as TelegramBootstrap } from "./telegram/bootstrap";
 import { Handler as TelegramSyncMembership } from "./telegram/sync-membership";
 import { Handler as TelegramCheckoutFreeSubscription } from "./telegram/checkout-free-subscription";
@@ -362,6 +367,29 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           }),
         ],
       },
+      {
+        method: "GET",
+        path: agentServicesCatalogPath,
+        handler: (c: Context) =>
+          new AgentServices(this.service.agentServices).catalog(c),
+      },
+      ...(["GET", "POST"] as const).map((method) => ({
+        method,
+        path: "/:id/agent-services/conversations",
+        handler: (c: Context) =>
+          new AgentServices(this.service.agentServices).execute(c),
+        middlewares: [
+          new RequestSignedInSubject().init({
+            getSubjectId: (token) =>
+              this.service.isAuthorizedService.getSubjectId(token),
+            isAuthenticated: async (id) =>
+              Boolean(
+                (await this.service.authenticationMe({ subjectId: id }))
+                  ?.authenticated,
+              ),
+          }),
+        ],
+      })),
       ...(["GET", "POST"] as const).map((method) => ({
         method,
         path: "/:id/stores/:storeId/customer-work",
@@ -706,6 +734,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/telegram/bootstrap",
         handler: this.telegramBootstrap,
+        middlewares: [new RequestOperatorSecret().init()],
+      },
+      {
+        method: "POST",
+        path: "/telegram/storefront",
+        handler: (c: Context) =>
+          new TelegramStorefront(this.service).execute(c),
+        middlewares: [new RequestOperatorSecret().init()],
       },
       {
         method: "POST",

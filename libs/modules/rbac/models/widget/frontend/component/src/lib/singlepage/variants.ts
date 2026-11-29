@@ -1,5 +1,6 @@
 import { Component as FrameworkServiceList } from "./subject/ecommerce-module/service/list";
 import { Component as FrameworkServiceDetail } from "./subject/ecommerce-module/service/detail";
+import { Component as FrameworkServiceConsultant } from "./subject/ecommerce-module/service/consultant";
 import { Component as SubjectMeCustomerOrder } from "./subject/me/ecommerce-module/order/detail";
 import { Component as SubjectMeCustomerOrders } from "./subject/me/ecommerce-module/order/list";
 import { Component as StoreCustomers } from "./subject/me/ecommerce-module/store/customers";
@@ -68,6 +69,7 @@ import { Component as SubjectListDefault } from "./subject/list/default";
 export const variants = {
   "framework-service-list": FrameworkServiceList,
   "framework-service-detail": FrameworkServiceDetail,
+  "framework-service-consultant": FrameworkServiceConsultant,
   "subject-me-customer-order": SubjectMeCustomerOrder,
   "subject-me-customer-orders": SubjectMeCustomerOrders,
   "subject-me-ecommerce-module-store-customers": StoreCustomers,

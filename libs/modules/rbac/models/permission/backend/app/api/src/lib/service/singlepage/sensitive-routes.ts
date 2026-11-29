@@ -28,6 +28,11 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/agent-services\/conversations\/?$/i,
+    methods: ["GET", "POST"],
+  },
+  {
+    regexPath:
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/stores\/[0-9a-f-]+\/customer-work\/?$/i,
     methods: ["GET", "POST"],
   },
@@ -160,6 +165,10 @@ const catalogueWriteRoutes: IRouteRule[] = [
 
 /** End-user permissions cannot grant these infrastructure operations. */
 export const operatorOnlyRoutes: IRouteRule[] = [
+  {
+    regexPath: /^\/api\/rbac\/subjects\/telegram\/(?:bootstrap|storefront)\/?$/,
+    methods: ["POST"],
+  },
   {
     // Chat edits from a Subject use the owner-checked Social operations.
     regexPath:

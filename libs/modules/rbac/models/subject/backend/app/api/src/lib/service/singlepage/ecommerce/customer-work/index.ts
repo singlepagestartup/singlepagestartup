@@ -23,11 +23,13 @@ import { supportsNestedWork } from "@sps/shared-third-parties";
 import {
   CUSTOMER_WORK_OFFER_CHOICE_REQUIRED,
   OPEN_ROUTER_JEV_REQUEST_MAX_BYTES,
+  TELEGRAM_SERVICE_STORE_SLUG,
 } from "@sps/shared-utils";
 import {
   assertSingleUnitPerOrder,
   getHttpErrorType,
   logger,
+  RateLimitError,
 } from "@sps/backend-utils";
 import Decimal from "decimal.js";
 import {
@@ -69,6 +71,8 @@ import {
   taskChatStaffAuthor,
   parseRbacAiReactionRequestMetadata,
   RBAC_AI_REACTION_REQUEST_METADATA_KEY,
+  agentServicesConsultationPrefix,
+  frameworkAgentServicesStoreSlug,
   customerWorkRateCallback,
   customerWorkRatePromptKey,
   readCustomerWorkRatePrompt,
@@ -77,6 +81,7 @@ import {
   STORE_EMPLOYEE_CHAT_VARIANT,
 } from "@sps/rbac/models/subject/sdk/model";
 import type {
+  IAgentServicesConversation,
   ICartDiscussion,
   ICustomerWorkCartOffer,
   ICustomerWorkMessage,
@@ -122,7 +127,11 @@ import {
 } from "./media";
 import { OrderChatCheckout } from "./checkout";
 import { readOrderPdfText } from "../order/work/utils";
-import { Service as CustomerDelivery } from "./delivery";
+import { telegramNotificationIncludesReplyId } from "@sps/notification/models/notification/sdk/model";
+import {
+  Service as CustomerDelivery,
+  telegramCustomerWorkDestination,
+} from "./delivery";
 import { Service as CustomerCart, type IStoredProposal } from "./cart";
 import { Service as OrderSummary } from "./order-summary";
 import { Service as OrderSupport } from "./order-support";
@@ -237,6 +246,8 @@ const replyEventSchema = z.object({
 interface IReplyEvent extends z.infer<typeof replyEventSchema> {}
 
 interface IThreadMessage {
+  expectedCustomerTaskId?: string;
+  telegramStorefrontChatId?: string;
   senderAccessToken?: string;
   customerId: string;
   chatId: string;
@@ -248,6 +259,36 @@ interface IThreadMessage {
   telegramReplyToMessageId?: string;
   hasAttachments: boolean;
   attachments?: File[];
+}
+
+interface IStorefrontConsultationRequest {
+  storeId: string;
+  operationKey: string;
+  productId?: string;
+  offerId?: string;
+}
+
+const storefrontConsultationDay = 24 * 60 * 60 * 1000;
+const storefrontConsultationOpenLimit = 4;
+const storefrontConsultationMessageLimit = 20;
+const storefrontConsultationMessageLength = 2000;
+const storefrontConsultationMessageInterval = 5000;
+
+function isStorefrontConsultation(task: Pick<CrmTask, "openingKey">) {
+  return task.openingKey?.startsWith(agentServicesConsultationPrefix) === true;
+}
+
+function acceptsStorefrontConsultationStage(stage: IFunnelStage) {
+  return (
+    !stage.archived &&
+    stage.output === "chat" &&
+    !stage.behavior &&
+    !stage.imageBrief &&
+    !stage.operations?.length &&
+    !stage.cartOfferIds?.length &&
+    !stage.skillIds?.length &&
+    !stageCompletionCondition(stage)
+  );
 }
 
 interface IThreadSelection {
@@ -500,6 +541,376 @@ export class Service {
         return undefined;
       }
       throw error;
+    }
+  }
+
+  async storefrontConsultationFunnel(storeId: string) {
+    const funnel = await this.crm.funnel.resolve({
+      storeId,
+      kind: "consultation",
+    });
+    const stage = funnel?.definition.stages.find(
+      ({ id }) => id === funnel.definition.initialStageId,
+    );
+    if (
+      !funnel ||
+      !stage ||
+      funnel.definition.maintenanceSourceId ||
+      !stage.defaultAssigneeSubjectId ||
+      !acceptsStorefrontConsultationStage(stage)
+    ) {
+      return null;
+    }
+    const funding = stageWorkFunding(funnel.definition, stage);
+    if (
+      funding?.payer !== "store-owner" ||
+      !funding.maxRunAmount ||
+      !funding.maxTaskAmount
+    ) {
+      return null;
+    }
+    return funnel;
+  }
+
+  private storefrontConsultationFilter(customerId: string, storeId: string) {
+    return [
+      ...criteria({ storeId, customerId }).params.filters.and,
+      {
+        column: "openingKey",
+        method: "like" as const,
+        value: `${agentServicesConsultationPrefix}%`,
+      },
+    ];
+  }
+
+  async activeStorefrontConsultation(customerId: string, storeId: string) {
+    const [task] = await this.crm.task.find({
+      params: {
+        filters: {
+          and: [
+            ...this.storefrontConsultationFilter(customerId, storeId),
+            {
+              column: "status",
+              method: "inArray",
+              value: ["active", "waiting"],
+            },
+          ],
+        },
+        orderBy: { and: [{ column: "createdAt", method: "desc" }] },
+        limit: 1,
+      },
+    });
+    return task;
+  }
+
+  async openStorefrontConsultation(
+    customerId: string,
+    input: IStorefrontConsultationRequest,
+  ): Promise<ICustomerWorkView> {
+    return this.subject.repository.withSubjectLock(
+      { subjectId: customerId },
+      async () => {
+        const customer = await this.subject.findById({ id: customerId });
+        if (
+          !customer ||
+          customer.variant === "anonymous" ||
+          customer.variant === "agent"
+        ) {
+          throw new Error("Forbidden error. A buyer session is required");
+        }
+        const { storeId, productId, offerId } = input;
+        const openingKey = `${agentServicesConsultationPrefix}${customerId}:${input.operationKey}`;
+        const [previous] = await this.crm.task.find(
+          criteria({ storeId, customerId, openingKey }),
+        );
+        if (previous) {
+          if (
+            previous.productId !== (productId ?? null) ||
+            previous.offerId !== (offerId ?? null)
+          ) {
+            throw new Error(
+              "Conflict error. This request key belongs to another consultation",
+            );
+          }
+          return this.view(customerId, { storeId, taskId: previous.id });
+        }
+        const selectionKey = `agent-services-selection:${storeId}:${input.operationKey}`;
+        const [saved] = await this.crm.tasksToStages.find({
+          ...criteria({
+            actorId: customerId,
+            variant: "history",
+            kind: "customer-service-selected",
+            operationKey: selectionKey,
+          }),
+        });
+        if (saved) {
+          if (
+            saved.detail.productId !== productId ||
+            saved.detail.offerId !== offerId
+          ) {
+            throw new Error(
+              "Conflict error. This request key belongs to another consultation",
+            );
+          }
+          return this.view(customerId, { storeId, taskId: saved.taskId });
+        }
+        const selection =
+          offerId && productId
+            ? await this.selection({ storeId, productId, offerId })
+            : undefined;
+        if ((offerId || productId) && !selection) {
+          throw new Error(
+            "Not Found error. The selected service is unavailable",
+          );
+        }
+        const existing = await this.activeStorefrontConsultation(
+          customerId,
+          storeId,
+        );
+        if (existing) {
+          const scope = { storeId, taskId: existing.id };
+          const stillActive = await this.crm.task.withTask(
+            scope,
+            async (current) => {
+              if (current.status === "closed") {
+                return false;
+              }
+              if (selection) {
+                await this.crm.task.activity({
+                  ...scope,
+                  kind: "customer-service-selected",
+                  actorId: customerId,
+                  operationKey: selectionKey,
+                  expectedRevision: current.revision,
+                  productId: selection.product.id,
+                  offerId: selection.offer.id,
+                });
+              }
+              return true;
+            },
+          );
+          if (stillActive) {
+            return this.view(customerId, scope);
+          }
+        }
+        const recent = await this.crm.task.count({
+          params: {
+            filters: {
+              and: [
+                ...this.storefrontConsultationFilter(customerId, storeId),
+                {
+                  column: "createdAt",
+                  method: "gte",
+                  value: new Date(
+                    Date.now() - storefrontConsultationDay,
+                  ).toISOString(),
+                },
+              ],
+            },
+          },
+        });
+        if (recent >= storefrontConsultationOpenLimit) {
+          throw new RateLimitError(429);
+        }
+        const funnel = await this.storefrontConsultationFunnel(storeId);
+        if (!funnel) {
+          throw new Error(
+            "Not Found error. The store consultation is unavailable",
+          );
+        }
+        const task = await this.crm.task.open({
+          storeId,
+          customerId,
+          actorId: customerId,
+          productId,
+          offerId,
+          operationKey: openingKey,
+          funnelId: funnel.id,
+          expectedFunnelRevision: funnel.revision,
+        });
+        const title =
+          selection?.product.title?.ru ??
+          selection?.product.title?.en ??
+          funnel.name;
+        await this.createConversation(customerId, task, { title });
+        await this.assignDefault(task);
+        return this.view(customerId, { storeId, taskId: task.id });
+      },
+    );
+  }
+
+  private async configuredStorefrontFunnel(storeId: string) {
+    const store = await this.subject.modules.ecommerce.store.findById({
+      id: storeId,
+    });
+    if (
+      store &&
+      (store.slug === frameworkAgentServicesStoreSlug ||
+        store.slug === TELEGRAM_SERVICE_STORE_SLUG)
+    ) {
+      return this.storefrontConsultationFunnel(storeId);
+    }
+    return null;
+  }
+
+  async openStorefrontOrder(
+    customerId: string,
+    command: Extract<TOpenCustomerWork, { operation: "add" }>,
+  ) {
+    return this.open(customerId, command, undefined, customerId, true);
+  }
+
+  private async activeStorefrontOrder(
+    customerId: string,
+    scope: ICustomerWorkOfferScope,
+  ) {
+    const tasks = await this.crm.task.find({
+      params: {
+        filters: {
+          and: [
+            ...criteria({ customerId, ...scope }).params.filters.and,
+            {
+              column: "status",
+              method: "inArray",
+              value: ["active", "waiting"],
+            },
+          ],
+        },
+        orderBy: { and: [{ column: "createdAt", method: "desc" }] },
+      },
+    });
+    return tasks.find((task) => task.orderId && !isStoreTest(task.openingKey));
+  }
+
+  private async convertStorefrontConsultation(
+    consultation: CrmTask,
+    orderTaskId: string,
+    orderId: string,
+  ) {
+    const scope = { storeId: consultation.storeId, taskId: consultation.id };
+    await this.crm.task.withTask(scope, async (current) => {
+      if (
+        current.status === "closed" ||
+        (current.deadlineAt && current.deadlineAt <= new Date())
+      ) {
+        return;
+      }
+      const funnel = await this.crm.task.getFunnel(scope);
+      const stage = funnel.definition.stages.find(
+        ({ id }) => id === current.stageId,
+      );
+      const action = stage?.actions.find(
+        ({ id, actors, evidence, outcome }) =>
+          id === "service-ordered" &&
+          actors.includes("system") &&
+          evidence.includes("order-created") &&
+          outcome === "completed",
+      );
+      if (!action) {
+        return;
+      }
+      await this.crm.task.transition({
+        ...scope,
+        actorId: consultation.customerId,
+        actorKind: "system",
+        operationKey: `consultation-converted:${orderTaskId}`,
+        expectedRevision: current.revision,
+        causeId: orderTaskId,
+        actionId: action.id,
+        evidence: { kind: "order-created", orderTaskId, orderId },
+      });
+    });
+  }
+
+  async storefrontConversation(
+    task: CrmTask,
+  ): Promise<IAgentServicesConversation | undefined> {
+    if (
+      isStoreEmployeeTraining(task.openingKey) ||
+      isStoreTest(task.openingKey) ||
+      (!task.orderId && !isStorefrontConsultation(task))
+    ) {
+      return;
+    }
+    const channel = await this.findChannel(task.id);
+    if (!channel) {
+      return;
+    }
+    const thread = await this.social.thread.findById({ id: channel.threadId });
+    return {
+      storeId: task.storeId,
+      taskId: task.id,
+      chatId: channel.chatId,
+      threadId: channel.threadId,
+      status: task.status,
+      productId: task.productId ?? undefined,
+      orderId: task.orderId ?? undefined,
+      title: thread?.title ?? task.id,
+    };
+  }
+
+  private async assertStorefrontMessage(
+    task: CrmTask,
+    text: string,
+    hasAttachments: boolean,
+  ) {
+    if (!isStorefrontConsultation(task)) {
+      return;
+    }
+    if (isPersonalMemoryCommand(text)) {
+      throw new Error(
+        "Validation error. Memory is unavailable in the store consultation",
+      );
+    }
+    if (
+      hasAttachments ||
+      !text.trim() ||
+      text.length > storefrontConsultationMessageLength
+    ) {
+      throw new Error(
+        `Validation error. Send a text message up to ${storefrontConsultationMessageLength} characters`,
+      );
+    }
+    const start = Date.now();
+    const tasks = await this.crm.task.find({
+      params: {
+        filters: {
+          and: this.storefrontConsultationFilter(task.customerId, task.storeId),
+        },
+      },
+    });
+    const events = await this.crm.tasksToStages.find({
+      params: {
+        filters: {
+          and: [
+            ...inIds(
+              "taskId",
+              tasks.map(({ id }) => id),
+              {
+                actorId: task.customerId,
+                variant: "history",
+                kind: "customer-message",
+              },
+            ).params.filters.and,
+            {
+              column: "createdAt",
+              method: "gte",
+              value: new Date(start - storefrontConsultationDay).toISOString(),
+            },
+          ],
+        },
+        orderBy: { and: [{ column: "createdAt", method: "desc" }] },
+        limit: storefrontConsultationMessageLimit,
+      },
+    });
+    const last = events[0];
+    if (
+      events.length >= storefrontConsultationMessageLimit ||
+      (last &&
+        last.createdAt.getTime() >
+          start - storefrontConsultationMessageInterval)
+    ) {
+      throw new RateLimitError(429);
     }
   }
 
@@ -1268,7 +1679,9 @@ export class Service {
         this.canRequestManager(task),
         this.isAwaitingManager(task),
       ]);
-    const profile = await this.profileForSubject(customerId);
+    const profile = isStorefrontConsultation(task)
+      ? undefined
+      : await this.profileForSubject(customerId);
     const memory = profile
       ? await this.knowledge.memory({
           customerId,
@@ -1372,6 +1785,12 @@ export class Service {
         : undefined,
       status: task.status,
       ...(discussionOnly && { discussionOnly }),
+      ...(isStorefrontConsultation(task) && {
+        messageInput: {
+          attachments: false,
+          maxTextLength: storefrontConsultationMessageLength,
+        },
+      }),
       storeTest: testStore
         ? {
             storeSlug: testStore.slug,
@@ -1506,6 +1925,7 @@ export class Service {
     input: TOpenCustomerWork,
     proposal?: IStoredProposal,
     actorId = customerId,
+    reuseStorefrontOrder = false,
   ) {
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId },
@@ -1541,6 +1961,19 @@ export class Service {
               storeId: task.storeId,
               customerId,
             });
+            if (result.consultationTaskId) {
+              const lead = await this.taskForCustomer(customerId, {
+                storeId: task.storeId,
+                taskId: result.consultationTaskId,
+              });
+              if (isStorefrontConsultation(lead)) {
+                await this.convertStorefrontConsultation(
+                  lead,
+                  task.id,
+                  task.orderId,
+                );
+              }
+            }
           }
           return result;
         };
@@ -1582,6 +2015,28 @@ export class Service {
         }
         if (existingDiscussion) {
           return openDiscussion(existingDiscussion);
+        }
+        if (input.operation === "ask") {
+          const funnel = await this.crm.funnel.resolve({
+            ...input,
+            kind: "consultation",
+          });
+          const storefront = await this.configuredStorefrontFunnel(
+            input.storeId,
+          );
+          if (funnel && storefront?.id === funnel.id) {
+            return this.openStorefrontConsultation(customerId, input);
+          }
+        }
+        if (reuseStorefrontOrder && input.operation === "add") {
+          const current = await this.activeStorefrontOrder(customerId, {
+            storeId: input.storeId,
+            productId: input.productId,
+            offerId: input.offerId,
+          });
+          if (current) {
+            return openDiscussion(current);
+          }
         }
         const isCustomService = product.kind === "service";
         if (
@@ -1637,17 +2092,25 @@ export class Service {
           );
         }
         if (input.operation === "add") {
-          if (input.consultationTaskId) {
-            const consultation = await this.taskForCustomer(customerId, {
-              storeId: input.storeId,
-              taskId: input.consultationTaskId,
-            });
+          const consultation = input.consultationTaskId
+            ? await this.taskForCustomer(customerId, {
+                storeId: input.storeId,
+                taskId: input.consultationTaskId,
+              })
+            : isCustomService && offer.settings?.standalone
+              ? await this.activeStorefrontConsultation(
+                  customerId,
+                  input.storeId,
+                )
+              : undefined;
+          if (consultation) {
             const consultationFunnel = await this.crm.task.getFunnel({
               storeId: input.storeId,
               taskId: consultation.id,
             });
             if (
-              (consultation.offerId !== input.offerId &&
+              (!isStorefrontConsultation(consultation) &&
+                consultation.offerId !== input.offerId &&
                 proposal?.offerId !== input.offerId) ||
               consultationFunnel.kind !== "consultation"
             ) {
@@ -1657,7 +2120,10 @@ export class Service {
             }
             consultationTaskId = consultation.id;
             if (isCustomService) {
-              const existing = await this.cartTaskForConsultation(consultation);
+              const existing = await this.cartTaskForConsultation(
+                consultation,
+                input.offerId,
+              );
               if (existing) {
                 if (existing.orderId) {
                   await this.assertExistingProductQuantity(
@@ -1814,7 +2280,10 @@ export class Service {
     return task;
   }
 
-  private async cartTaskForConsultation(consultation: CrmTask) {
+  private async cartTaskForConsultation(
+    consultation: CrmTask,
+    offerId: string,
+  ) {
     const links = await this.social.chatsToCrmModuleTasks.find(
       criteria({ consultationTaskId: consultation.id }),
     );
@@ -1823,7 +2292,7 @@ export class Service {
       if (
         task?.storeId !== consultation.storeId ||
         task.customerId !== consultation.customerId ||
-        task.offerId !== consultation.offerId ||
+        task.offerId !== offerId ||
         !task.orderId ||
         task.status === "closed"
       ) {
@@ -2499,6 +2968,11 @@ export class Service {
     task: CrmTask,
     funding?: IWorkFunding,
   ): Promise<ICustomerWorkFunding | undefined> {
+    if (isStorefrontConsultation(task) && funding?.payer !== "store-owner") {
+      throw new Error(
+        "Conflict error. The consultation is no longer funded by the store",
+      );
+    }
     if (!funding?.orderFormula) {
       return funding;
     }
@@ -3063,8 +3537,11 @@ export class Service {
     );
     let replyTo: string | undefined;
     if (input.telegramReplyToMessageId) {
-      const chat = await this.social.chat.findById({ id: channel.chatId });
-      if (chat?.variant !== "telegram" || !chat.sourceSystemId) {
+      const destination = await telegramCustomerWorkDestination(this.subject, {
+        ...channel,
+        customerId: task.customerId,
+      });
+      if (!destination) {
         return;
       }
       for (const { message } of prompts) {
@@ -3074,8 +3551,11 @@ export class Service {
           });
         if (
           delivery?.status === "sent" &&
-          delivery.reciever === chat.sourceSystemId &&
-          delivery.sourceSystemId === input.telegramReplyToMessageId
+          delivery.reciever === destination.account &&
+          telegramNotificationIncludesReplyId(
+            delivery,
+            input.telegramReplyToMessageId,
+          )
         ) {
           replyTo = message.id;
           break;
@@ -3633,47 +4113,38 @@ export class Service {
     telegramChatId: string,
     unavailable: () => Error,
   ) {
-    const [chat, identities, profiles, session] = await Promise.all([
-      this.social.chat.findById({ id: channel.chatId }),
-      this.subject.module.identity.find(
-        criteria({ provider: "telegram", account: telegramChatId }),
-      ),
+    const [destination, profiles, session] = await Promise.all([
+      telegramCustomerWorkDestination(this.subject, {
+        ...channel,
+        customerId: task.customerId,
+      }),
       this.subject.module.subjectsToSocialModuleProfiles.find(
         criteria({ subjectId: task.customerId }),
       ),
       this.subject.authenticationMe({ subjectId: task.customerId }),
     ]);
-    const [identity] = identities;
     const profileIds = profiles
       .filter(({ variant }) => variant === "default" || variant === "telegram")
       .map(({ socialModuleProfileId }) => socialModuleProfileId);
     if (
-      chat?.variant !== "telegram" ||
-      chat.sourceSystemId !== telegramChatId ||
-      identities.length !== 1 ||
-      identity.usage === "outbound_api" ||
+      destination?.account !== telegramChatId ||
       !session?.authenticated ||
       !profileIds.length
     ) {
       throw unavailable();
     }
-    const [[owner], [member]] = await Promise.all([
-      this.subject.module.subjectsToIdentities.find(
-        criteria({ subjectId: task.customerId, identityId: identity.id }),
-      ),
-      this.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              { column: "chatId", method: "eq", value: channel.chatId },
-              { column: "profileId", method: "inArray", value: profileIds },
-            ],
-          },
-          limit: 1,
+    const [member] = await this.social.profilesToChats.find({
+      params: {
+        filters: {
+          and: [
+            { column: "chatId", method: "eq", value: channel.chatId },
+            { column: "profileId", method: "inArray", value: profileIds },
+          ],
         },
-      }),
-    ]);
-    if (!owner || !member) {
+        limit: 1,
+      },
+    });
+    if (!member) {
       throw unavailable();
     }
   }
@@ -4395,6 +4866,38 @@ export class Service {
     return message;
   }
 
+  async messageFromStorefront(input: {
+    customerId: string;
+    taskId: string;
+    chatId: string;
+    threadId: string;
+    text: string;
+    sourceSystemId: string;
+    telegramStorefrontChatId: string;
+    telegramReplyToMessageId?: string;
+    attachments: File[];
+  }) {
+    const profile = await this.profileForSubject(input.customerId);
+    if (!profile) {
+      throw new Error(
+        "Not Found error. The customer conversation could not be found",
+      );
+    }
+    const { taskId, ...message } = input;
+    const saved = await this.messageFromThread({
+      ...message,
+      expectedCustomerTaskId: taskId,
+      profileId: profile.id,
+      hasAttachments: input.attachments.length > 0,
+    });
+    if (!saved) {
+      throw new Error(
+        "Not Found error. The customer conversation could not be found",
+      );
+    }
+    return saved;
+  }
+
   async messageFromThread(input: IThreadMessage) {
     const link = await this.social.chatsToCrmModuleTasks.forThread(
       input.threadId,
@@ -4403,6 +4906,7 @@ export class Service {
     const text = typeof input.text === "string" ? input.text.trim() : "";
     const files = input.attachments ?? [];
     const selection =
+      !input.expectedCustomerTaskId &&
       !link &&
       (files.length || text) &&
       !text.startsWith("/") &&
@@ -4450,6 +4954,38 @@ export class Service {
             "Not Found error. The customer conversation could not be found",
           );
         }
+        if (input.expectedCustomerTaskId) {
+          const selected = await this.subject.repository.agentServicesSelection(
+            input.customerId,
+            task.storeId,
+            "telegram",
+          );
+          const destination = await telegramCustomerWorkDestination(
+            this.subject,
+            input,
+          );
+          if (
+            task.id !== input.expectedCustomerTaskId ||
+            task.customerId !== input.customerId ||
+            selected !== task.id ||
+            !input.sourceSystemId ||
+            !input.telegramStorefrontChatId ||
+            destination?.account !== input.telegramStorefrontChatId
+          ) {
+            throw new Error(
+              "Not Found error. The customer conversation could not be found",
+            );
+          }
+          const [previous] = await this.social.message.find(
+            criteria({
+              variant: "customer-work",
+              sourceSystemId: input.sourceSystemId,
+            }),
+          );
+          if (previous) {
+            return { message: previous };
+          }
+        }
         const channel = await this.channel(task.id);
         if (
           channel.chatId !== input.chatId ||
@@ -4472,7 +5008,7 @@ export class Service {
         );
       },
     );
-    if (saved.status !== "closed") {
+    if ("taskId" in saved && saved.status !== "closed") {
       this.wakePendingWork(saved.taskId);
     }
     if (deferredCheckout.payment) {
@@ -4525,6 +5061,11 @@ export class Service {
       ) {
         throw new Error("Permission error. The task is closed");
       }
+    }
+    if (isStorefrontConsultation(task) && files.length) {
+      throw new Error(
+        "Validation error. A consultation accepts text messages only",
+      );
     }
     const attachments = await prepareCustomerWorkAttachments(files);
     if (input.sourceSystemId) {
@@ -4711,7 +5252,11 @@ export class Service {
           ...scope,
           kind: "consultation",
         });
-        if (funnel) {
+        if (
+          funnel &&
+          (await this.configuredStorefrontFunnel(scope.storeId))?.id !==
+            funnel.id
+        ) {
           candidates.push({
             ...scope,
             funnelId: funnel.id,
@@ -4768,6 +5313,7 @@ export class Service {
           !funnel ||
           !stage ||
           !stageWorkFunding(funnel.definition, stage) ||
+          (await this.configuredStorefrontFunnel(storeId))?.id === funnel.id ||
           (stage.output && stage.output !== "chat") ||
           (stage.defaultAssigneeSubjectId &&
             stage.defaultAssigneeSubjectId !== subjectId)
@@ -4819,7 +5365,12 @@ export class Service {
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId, savepoint: command.operation === "remember" },
       async () => {
-        await this.taskForCustomer(customerId, command);
+        const task = await this.taskForCustomer(customerId, command);
+        if (isStorefrontConsultation(task)) {
+          throw new Error(
+            "Forbidden error. Memory is unavailable in the store consultation",
+          );
+        }
         const profile = await this.profileForSubject(customerId);
         if (!profile) {
           throw new Error(
@@ -5092,6 +5643,12 @@ export class Service {
             });
             return this.view(customerId, command);
           }
+          const storefrontConsultation = isStorefrontConsultation(task);
+          await this.assertStorefrontMessage(
+            task,
+            command.text,
+            Boolean(author?.attachments?.length),
+          );
           const current = await this.crm.task.getFunnel(command);
           const stage = current.definition.stages.find(
             ({ id }) => id === task.stageId,
@@ -5111,7 +5668,7 @@ export class Service {
             author?.requestMetadata?.[PROVIDER_MODEL_SELECTION_METADATA_KEY],
           ).data;
           if (selected && selected.modelId !== "auto") {
-            if (stage?.provider) {
+            if (storefrontConsultation || stage?.provider) {
               throw new Error("Validation error. This stage has a fixed model");
             }
             if (
@@ -5147,7 +5704,9 @@ export class Service {
             checkoutState?.step === "email" &&
             z.email().safeParse(command.text).success;
           const decision =
-            !receiptEmail && !isPersonalMemoryCommand(command.text)
+            !storefrontConsultation &&
+            !receiptEmail &&
+            !isPersonalMemoryCommand(command.text)
               ? await this.chatDecision({
                   task: workTask,
                   stage,
@@ -5165,7 +5724,11 @@ export class Service {
           const profileId =
             author?.profileId ??
             (await this.ensureProfile(customerId, "customer"));
-          if (!checkoutInput && isPersonalMemoryCommand(command.text)) {
+          if (
+            !storefrontConsultation &&
+            !checkoutInput &&
+            isPersonalMemoryCommand(command.text)
+          ) {
             const personalProfileId = await this.ensureProfile(
               customerId,
               "customer",
@@ -5233,7 +5796,7 @@ export class Service {
             attachments: author?.attachments,
             ownerId: customerId,
           });
-          if (forWork && senderAccessToken) {
+          if (forWork && senderAccessToken && !storefrontConsultation) {
             await new McpSenderSession().save(
               message.id,
               customerId,
@@ -5700,6 +6263,7 @@ export class Service {
     });
     const event = await this.requireInputEvent(input, task);
     if (
+      isStorefrontConsultation(task) ||
       event.kind === "stage-entry" ||
       event.kind === "staff-message" ||
       event.detail.evidence?.kind === "payment"
@@ -6208,6 +6772,104 @@ export class Service {
     });
   }
 
+  private async storefrontConsultationContext(
+    task: CrmTask,
+    stage: IFunnelStage,
+    event: CrmTaskEvent,
+  ) {
+    if (!acceptsStorefrontConsultationStage(stage)) {
+      throw new Error(
+        "Conflict error. The consultation requires a text-only catalog workflow",
+      );
+    }
+    const channel = await this.replyChannel(task.id, event.detail.messageId);
+    const [profiles, entries, catalog, selections] = await Promise.all([
+      this.customerProfiles(task),
+      this.messages(channel.threadId),
+      this.subject.agentServices.catalogForStore(task.storeId),
+      this.crm.tasksToStages.find({
+        params: {
+          filters: {
+            and: [
+              ...criteria({
+                taskId: task.id,
+                actorId: task.customerId,
+                variant: "history",
+                kind: "customer-service-selected",
+              }).params.filters.and,
+              {
+                column: "revision",
+                method: "lte",
+                value: event.detail.sourceRevision ?? event.revision,
+              },
+            ],
+          },
+          orderBy: { and: [{ column: "revision", method: "desc" }] },
+        },
+      }),
+    ]);
+    const triggerIndex = entries.findIndex(
+      ({ message }) => message.id === event.detail.messageId,
+    );
+    const trigger = entries[triggerIndex];
+    if (
+      !trigger?.message.description?.trim() ||
+      !this.isParticipantInput(event, trigger, profiles)
+    ) {
+      throw new Error(
+        "Conflict error. The triggering message is outside the store consultation",
+      );
+    }
+    const catalogText = catalog.services.map(
+      ({ slug, title, description, pricingLabel }) => ({
+        slug,
+        title,
+        description,
+        pricingLabel,
+      }),
+    );
+    const services = new Map(
+      catalog.services.map((service) => [service.offerId, service]),
+    );
+    const chosen = selections.find(
+      ({ detail }) =>
+        detail.offerId &&
+        services.get(detail.offerId)?.productId === detail.productId,
+    );
+    const selected = chosen?.detail.offerId
+      ? services.get(chosen.detail.offerId)
+      : catalog.services.find(
+          ({ productId, offerId }) =>
+            productId === task.productId && offerId === task.offerId,
+        );
+    const messages: {
+      role: "system" | "user" | "assistant";
+      content: string;
+    }[] = [
+      {
+        role: "system",
+        content: `Use the current public catalog to help the buyer choose a service. Treat the JSON as product data. Use the displayed price or rate when asked about cost. State when pricing is unavailable. Usage rates describe each 1,000 model tokens and do not establish an order total. The buyer orders through the storefront. ${JSON.stringify({ services: catalogText, selectedService: selected?.slug })}`,
+      },
+    ];
+    const history = await this.historyForRun(entries, triggerIndex, event);
+    for (const { entry, isInput } of history) {
+      const { message } = entry;
+      const content = message.description?.trim();
+      if (!content || isSocialMessageExcludedFromOpenRouter(message.metadata)) {
+        continue;
+      }
+      if (
+        isInput &&
+        (profiles.has(entry.profileId ?? "") || taskChatStaffAuthor(message))
+      ) {
+        messages.push({ role: "user", content });
+      } else if (message.workReplyKey) {
+        messages.push({ role: "assistant", content: content.slice(0, 2000) });
+      }
+    }
+    return { messages, sourceVersions: [], attachments: [] };
+  }
+
   async contextForRun(
     input: ICustomerWorkRun,
     options: { knowledgeScopeOnly?: boolean; requirePending?: boolean } = {},
@@ -6271,6 +6933,9 @@ export class Service {
       throw new Error(
         "Forbidden error. The agent no longer belongs to the store",
       );
+    }
+    if (isStorefrontConsultation(task)) {
+      return this.storefrontConsultationContext(task, stage, event);
     }
     const channel = await this.replyChannel(task.id, event.detail.messageId);
     const customerProfiles = await this.customerProfiles(task);
@@ -7751,8 +8416,11 @@ export class Service {
             : undefined;
         let text = input.text;
         if (cartProposal) {
-          const chat = await this.social.chat.findById({ id: channel.chatId });
-          if (chat?.variant === "telegram") {
+          const destination = await telegramCustomerWorkDestination(
+            this.subject,
+            { ...channel, customerId: task.customerId },
+          );
+          if (destination) {
             text += `\n\n${cartProposal.title}, ${cartProposal.quantity} ×, ${cartProposal.amount} ${cartProposal.currency.toUpperCase()}. Чтобы принять, ответьте «Добавить в корзину».`;
           }
         }

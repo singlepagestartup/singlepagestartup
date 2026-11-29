@@ -12,6 +12,7 @@ export type TTaskEventKind =
   | "transitioned"
   | "evidence-recorded"
   | "customer-message"
+  | "customer-service-selected"
   | "staff-message"
   | "stage-entry"
   | "stage-check"

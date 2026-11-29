@@ -123,6 +123,69 @@ export function workTokenTariff(
   return { rates: Array.from(distinct.values()) };
 }
 
+function catalogNumber(amount: Decimal, language: "en" | "ru") {
+  const text = amount.toFixed();
+  if (language === "ru") {
+    return text.replace(".", ",");
+  }
+  return text;
+}
+
+export function catalogFixedPriceLabel(
+  quotes: {
+    quote: { amount: string | null; issues: readonly unknown[] };
+    currency: { symbol: string; title: string };
+  }[],
+) {
+  const ru: string[] = [];
+  const en: string[] = [];
+  for (const { quote, currency } of quotes) {
+    if (quote.amount === null || quote.issues.length) {
+      continue;
+    }
+    const amount = new Decimal(quote.amount);
+    const symbol = currency.symbol || currency.title;
+    ru.push(`${catalogNumber(amount, "ru")} ${symbol}`);
+    en.push(`${catalogNumber(amount, "en")} ${symbol}`);
+  }
+  if (!en.length) {
+    return;
+  }
+  return { ru: ru.join(" / "), en: en.join(" / ") };
+}
+
+export function catalogUsagePriceLabel(tariff?: ICustomerWorkTokenTariff) {
+  const rates = tariff?.rates.filter(
+    ({ capability }) => capability === "text" || capability === "image",
+  );
+  if (!rates?.length) {
+    return {
+      ru: "Оплата по расходу токенов. Текущая ставка недоступна.",
+      en: "Usage-based. Current rates are unavailable.",
+    };
+  }
+  const input = rates.map(({ input }) => new Decimal(input).times(1000));
+  const output = rates.flatMap(({ output }) =>
+    output === undefined ? [] : [new Decimal(output).times(1000)],
+  );
+  const range = (values: Decimal[], language: "en" | "ru") => {
+    const min = Decimal.min(...values);
+    const max = Decimal.max(...values);
+    if (min.eq(max)) {
+      return catalogNumber(min, language);
+    }
+    return `${catalogNumber(min, language)}–${catalogNumber(max, language)}`;
+  };
+  const outputRu = output.length ? `, ответ — ${range(output, "ru")} SPS` : "";
+  const outputEn = output.length
+    ? ` and ${range(output, "en")} SPS for output`
+    : "";
+  return {
+    ru: `По расходу. За 1 000 токенов модели запрос стоит ${range(input, "ru")} SPS${outputRu}. Для кэша и дополнительных операций действуют свои ставки.`,
+    en: `Usage-based. Per 1,000 model tokens, ${range(input, "en")} SPS for input${outputEn}. Cache and additional operations have their own rates.`,
+  };
+}
+
 export function customerWorkRateNotice(input: {
   stage: IFunnelStage;
   initial: boolean;

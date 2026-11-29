@@ -1,0 +1,15 @@
+{
+  "id": "837a2afa-55d3-4b9d-9bd0-74fc782327e9",
+  "className": null,
+  "createdAt": "2026-11-29T01:06:09.534Z",
+  "updatedAt": "2026-11-29T01:06:09.534Z",
+  "variant": "default",
+  "adminTitle": "Бизнес и предложение",
+  "slug": "framework-business",
+  "title": {
+    "en": "Business and offer",
+    "ru": "Бизнес и предложение"
+  },
+  "subtitle": {},
+  "description": {}
+}

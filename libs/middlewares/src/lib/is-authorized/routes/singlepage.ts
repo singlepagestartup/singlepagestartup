@@ -19,6 +19,10 @@ export { controllerGuardedRoutes };
 export const allowedRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
   {
+    regexPath: /^\/api\/rbac\/subjects\/agent-services\/catalog\/?$/,
+    methods: ["GET"],
+  },
+  {
     regexPath: /^\/favicon\.ico$/,
     methods: ["GET"],
   },

@@ -551,6 +551,97 @@ describe("notification send service", () => {
     },
   );
 
+  it("binds multiple private files to the Telegram message with the decision button", async () => {
+    const notification = createNotification({ reciever: "132" });
+    const service = Object.assign(Object.create(Service.prototype), {
+      findById: jest.fn().mockResolvedValue(notification),
+      update: jest.fn().mockResolvedValue(notification),
+    }) as Service;
+    const read = jest.fn((input: { id: string }) =>
+      Promise.resolve({ bytes: Buffer.from("file"), name: input.id + ".pdf" }),
+    );
+    Object.defineProperty(service, "modules", {
+      value: {
+        fileStorage: { file: { privateContent: { findById: read } } },
+      },
+    });
+    notification.attachments = ["first", "second"].map((id) =>
+      service.telegramDocument(notification.id, notification.reciever, id),
+    );
+    const keyboard = {
+      inline_keyboard: [[{ text: "Approve", callback_data: "approve" }]],
+    };
+    (templateApi.render as jest.Mock).mockResolvedValue(
+      JSON.stringify({
+        method: "sendMessage",
+        props: ["Files attached", { reply_markup: keyboard }],
+      }),
+    );
+    mockTelegramSendDocument
+      .mockResolvedValueOnce({ message_id: 10 })
+      .mockResolvedValueOnce({ message_id: 11 });
+
+    await service.provider({
+      method: "telegram",
+      provider: "Telegram",
+      id: notification.id,
+      template: { id: "template" } as any,
+    });
+
+    expect(mockTelegramSendDocument).toHaveBeenCalledTimes(2);
+    expect(mockTelegramSendDocument).toHaveBeenLastCalledWith(
+      "132",
+      expect.anything(),
+      expect.objectContaining({ reply_markup: keyboard }),
+    );
+    expect(service.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sourceSystemId: "11",
+          data: expect.objectContaining({
+            telegramReplyMessageIds: ["10", "11"],
+          }),
+        }),
+      }),
+    );
+  });
+
+  it("keeps the Telegram IDs of each chunk of the reply text", async () => {
+    const notification = createNotification({ reciever: "132" });
+    const service = Object.assign(Object.create(Service.prototype), {
+      findById: jest.fn().mockResolvedValue(notification),
+      update: jest.fn().mockResolvedValue(notification),
+    }) as Service;
+    (templateApi.render as jest.Mock).mockResolvedValue(
+      JSON.stringify({
+        method: "sendMessage",
+        props: ["reply ".repeat(800)],
+      }),
+    );
+    mockTelegramSendMessage
+      .mockResolvedValueOnce({ message_id: 20 })
+      .mockResolvedValueOnce({ message_id: 21 });
+
+    await service.provider({
+      method: "telegram",
+      provider: "Telegram",
+      id: notification.id,
+      template: { id: "template" } as any,
+    });
+
+    expect(mockTelegramSendMessage).toHaveBeenCalledTimes(2);
+    expect(service.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sourceSystemId: "21",
+          data: expect.objectContaining({
+            telegramReplyMessageIds: ["20", "21"],
+          }),
+        }),
+      }),
+    );
+  });
+
   it("sends one TXT attachment as a Telegram document", async () => {
     const notification = createNotification({
       reciever: "-100123",

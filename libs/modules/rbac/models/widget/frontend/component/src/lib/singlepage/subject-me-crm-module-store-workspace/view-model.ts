@@ -71,6 +71,7 @@ export const evidenceLabels: Record<TEvidenceKind, string> = {
   payment: "Платёж подтверждён",
   delivery: "Доставка подтверждена",
   "file-access": "Доступ к файлу открыт",
+  "order-created": "Заказ создан",
 };
 
 export function assigneeOptionGroups(people: ICrmWorkspaceParticipant[]) {

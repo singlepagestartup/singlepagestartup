@@ -45,6 +45,7 @@ jest.mock("@sps/shared-utils", () => {
     RBAC_SECRET_KEY: "rbac-secret",
     TELEGRAM_SERVICE_BOT_TOKEN: "telegram-token",
     TELEGRAM_SERVICE_BOT_USERNAME: "singlepagestartup_bot",
+    TELEGRAM_SERVICE_STORE_SLUG: undefined,
     // A getter so a scenario can withdraw the configured secret; the transport
     // reads this value when it constructs and when it registers, never at
     // module scope.

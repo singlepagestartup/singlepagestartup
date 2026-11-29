@@ -506,6 +506,11 @@ function ordinaryChat() {
       },
     },
     modules: {
+      ecommerce: {
+        store: {
+          findById: jest.fn().mockResolvedValue({ slug: "ordinary-store" }),
+        },
+      },
       social: {
         threadsToEcommerceModuleProducts: {
           find: jest.fn().mockResolvedValue([]),
@@ -1036,4 +1041,125 @@ it("accepts buyer handoffs only while a store manager can take an AI-owned task"
     }),
   ).resolves.toEqual({});
   expect(activity).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the selected service at each message revision despite replays and a second buyer", async () => {
+  const storeId = randomUUID();
+  const buyer = randomUUID();
+  const otherBuyer = randomUUID();
+  const tasks = new Map(
+    [buyer, otherBuyer].map((customerId) => [
+      customerId,
+      { id: randomUUID(), customerId, status: "active", storeId, revision: 1 },
+    ]),
+  );
+  const records: {
+    actorId: string;
+    kind: string;
+    operationKey: string;
+    taskId: string;
+    variant: string;
+    revision: number;
+    detail: { productId: string; offerId: string };
+  }[] = [];
+  const services = ["a", "b"].map((slug) => ({
+    productId: randomUUID(),
+    offerId: randomUUID(),
+    slug,
+  }));
+  const service = new Service({
+    repository: { withSubjectLock: jest.fn(async (_, callback) => callback()) },
+    findById: jest.fn(async () => ({ variant: "default" })),
+    agentServices: { catalogForStore: jest.fn(async () => ({ services })) },
+    modules: {
+      crm: {
+        task: {
+          find: jest.fn(async () => []),
+          withTask: jest.fn(async ({ taskId }, callback) => {
+            const task = [...tasks.values()].find(({ id }) => id === taskId);
+            return callback(task);
+          }),
+          activity: jest.fn(async ({ productId, offerId, ...record }) => {
+            const task = tasks.get(record.actorId)!;
+            records.push({
+              ...record,
+              variant: "history",
+              revision: ++task.revision,
+              detail: { productId, offerId },
+            });
+          }),
+        },
+        tasksToStages: {
+          find: jest.fn(async ({ params: { filters } }) =>
+            records
+              .filter((record) =>
+                filters.and.every(({ column, method, value }) => {
+                  if (method === "lte") {
+                    return record.revision <= value;
+                  }
+                  return record[column] === value;
+                }),
+              )
+              .sort((a, b) => b.revision - a.revision),
+          ),
+        },
+      },
+    },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  const internals = service as unknown as {
+    storefrontConsultationContext(
+      task: typeof tasks extends Map<string, infer Task> ? Task : never,
+      stage: { output: "chat"; actions: [] },
+      event: { revision: number; detail: { messageId: string } },
+    ): Promise<{ messages: { content: string }[] }>;
+  };
+  const messageId = randomUUID();
+  Object.assign(internals, {
+    activeStorefrontConsultation: jest.fn(async (customerId: string) =>
+      tasks.get(customerId),
+    ),
+    view: jest.fn(async (_, scope) => scope),
+    selection: jest.fn(async ({ productId, offerId }) => ({
+      product: { id: productId },
+      offer: { id: offerId },
+    })),
+    replyChannel: jest.fn(async () => ({ threadId: randomUUID() })),
+    customerProfiles: jest.fn(async () => new Set()),
+    messages: jest.fn(async () => [
+      {
+        message: { id: messageId, description: "Which service did I select?" },
+      },
+    ]),
+    isParticipantInput: jest.fn(() => true),
+    historyForRun: jest.fn(async () => []),
+  });
+  const choose = (customerId: string, index: number, operationKey: string) =>
+    service.openStorefrontConsultation(customerId, {
+      storeId,
+      operationKey,
+      productId: services[index].productId,
+      offerId: services[index].offerId,
+    });
+  const firstKey = randomUUID();
+  await choose(buyer, 0, firstKey);
+  const first = tasks.get(buyer)!;
+  const earlier = first.revision;
+  await choose(buyer, 1, randomUUID());
+  await choose(otherBuyer, 0, randomUUID());
+  await choose(buyer, 0, firstKey);
+  expect(records).toHaveLength(3);
+
+  const selected = async (revision: number) => {
+    const { messages } = await internals.storefrontConsultationContext(
+      first,
+      { output: "chat", actions: [] },
+      { revision, detail: { messageId } },
+    );
+    const instruction = messages[0].content;
+    return JSON.parse(instruction.slice(instruction.indexOf("{")))
+      .selectedService;
+  };
+  await expect(selected(1)).resolves.toBeUndefined();
+  await expect(selected(earlier)).resolves.toBe("a");
+  await expect(selected(first.revision)).resolves.toBe("b");
 });

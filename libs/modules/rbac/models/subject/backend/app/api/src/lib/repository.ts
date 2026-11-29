@@ -1229,6 +1229,35 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
   }
 
+  async agentServicesSelection(
+    subjectId: string,
+    storeId: string,
+    channel: "web" | "telegram",
+  ) {
+    const [subject] = await this.db
+      .select({ selections: Table.agentServicesSelections })
+      .from(Table)
+      .where(eq(Table.id, subjectId));
+    return subject?.selections[`${storeId}/${channel}`];
+  }
+
+  async selectAgentServicesConversation(
+    subjectId: string,
+    storeId: string,
+    channel: "web" | "telegram",
+    taskId?: string,
+  ) {
+    const selections = Table.agentServicesSelections;
+    const key = `${storeId}/${channel}`;
+    const next = taskId
+      ? sql`jsonb_set(${selections}, ARRAY[${key}]::text[], to_jsonb(${taskId}::text))`
+      : sql`${selections} - ${key}`;
+    await this.db
+      .update(Table)
+      .set({ agentServicesSelections: next })
+      .where(eq(Table.id, subjectId));
+  }
+
   withCatalogLock<T>(keys: string[], operation: () => Promise<T>): Promise<T> {
     return this.withScopedLocks("rbac.catalog", keys, operation);
   }

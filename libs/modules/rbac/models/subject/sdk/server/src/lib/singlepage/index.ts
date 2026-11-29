@@ -9,6 +9,11 @@ import {
   customerWorkAttachment,
   changeCustomerWork,
 } from "./ecommerce-module/customer-work";
+import {
+  agentServicesCatalog,
+  agentServicesConversations,
+  changeAgentServices,
+} from "./ecommerce-module/agent-services";
 import { socialModuleProfileChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
 import { protectedFileContent } from "./protected-file";
 import { orderWork } from "./ecommerce-module/order/work";
@@ -127,6 +132,7 @@ import {
   type IProps as IDeleteAnonymousProps,
   type IResult as IDeleteAnonymousResult,
 } from "./delete-anonymous";
+import { telegramStorefront } from "./telegram/storefront";
 import {
   action as telegramBootstrap,
   type IProps as ITelegramBootstrapProps,
@@ -778,6 +784,9 @@ export const api = {
   customerWorkForThread,
   customerWorkAttachment,
   changeCustomerWork,
+  agentServicesCatalog,
+  agentServicesConversations,
+  changeAgentServices,
   orderWork,
   protectedFileContent,
   socialModuleProfileChatCoverContent,
@@ -809,6 +818,7 @@ export const api = {
   notify,
   check,
   deleteAnonymous,
+  telegramStorefront,
   telegramBootstrap,
   telegramSyncMembership,
   telegramCheckoutFreeSubscription,

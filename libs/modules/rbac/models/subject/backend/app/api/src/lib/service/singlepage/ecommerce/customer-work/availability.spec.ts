@@ -1,3 +1,4 @@
+import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
 /**
  * BDD Suite: visible work rates for a retail service.
  * Given: an offer, its published workflow and a reference wallet top-up pack.
@@ -225,4 +226,31 @@ it("withholds the rate when the offer, workflow or reference pack cannot be used
     order: true,
     payAfterAcceptance: true,
   });
+});
+
+it("describes only complete quotes and actual per-token rates in the storefront", () => {
+  const ruble = { symbol: "₽", title: "Russian ruble" };
+  expect(
+    catalogFixedPriceLabel([
+      { currency: ruble, quote: { amount: "19.50", issues: [] } },
+      {
+        currency: ruble,
+        quote: { amount: "2000", issues: ["Incomplete quote"] },
+      },
+      { currency: ruble, quote: { amount: null, issues: [] } },
+    ]),
+  ).toEqual({ ru: "19,5 ₽", en: "19.5 ₽" });
+  const rate = catalogUsagePriceLabel({
+    rates: [
+      {
+        capability: "text",
+        model: "configured-model",
+        input: "0.0125",
+        output: "0.0625",
+      },
+    ],
+  });
+  expect(rate.ru).toContain("12,5 SPS");
+  expect(rate.en).toContain("62.5 SPS for output");
+  expect(catalogUsagePriceLabel().en).toContain("rates are unavailable");
 });

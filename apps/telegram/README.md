@@ -63,6 +63,25 @@ channel membership. `API_CORS_ALLOWED_ORIGINS` optionally limits the browser
 origins the service answers for cross-origin requests, as in the API
 (`apps/api/README.md`).
 
+## Private storefront
+
+Set `TELEGRAM_SERVICE_STORE_SLUG` to the same Ecommerce store slug in
+`apps/api/.env` and `apps/telegram/.env`. For a deployment, set the deployment
+variable and apply the API and Telegram service configuration.
+
+In a private chat, `/start` shows the consultant, catalog, orders and question
+button. A text message opens a store consultation when there is no active
+selection. Customers can resume their orders and consultations from the menu.
+`/exit` clears the active Telegram selection. The order or consultation stays
+available in the menu.
+
+grammY handles menus and routes messages to the operator-authenticated RBAC
+storefront endpoint. The API resolves the Telegram identity and uses the shared
+customer-work discussion for the selected order or consultation. Bound
+discussions send replies, files and payment buttons through Notification to the
+private chat. Each order reply carries the same short reference as its menu
+entry. Group bot commands use the Agent command catalog.
+
 ## Webhook and control route authentication
 
 `TELEGRAM_SERVICE_WEBHOOK_SECRET` is the shared secret that makes an incoming
@@ -132,9 +151,8 @@ Allowed responsibilities in `apps/telegram`:
   not choose an AI reply profile; Agent dispatches every automatic profile
   connected to the chat.
 - Forward `/assistant`, `/cancel`, `/exit`, `/stop`, editor text, and persisted
-  image attachments through that same ingestion path. `apps/telegram` does not
-  install `@grammyjs/conversations`, hold session state, or interpret assistant
-  callbacks; the Agent service owns the in-memory conversation state machine.
+  image attachments through that ingestion path in Agent mode. Agent owns the
+  assistant's state machine and callbacks.
 - Call RBAC/billing APIs only for transport-bound flows such as bootstrap,
   membership sync, checkout/payment webhook forwarding, and incoming message
   ingestion.
@@ -152,8 +170,8 @@ messages.
 ## Module Boundaries
 
 - `rbac.subject` owns authentication, subject/profile/chat bootstrap, and
-  subject-scoped API access. On the first Telegram interaction it provisions
-  one owner-specific `rbac.subject.variant="agent"` and one empty
+  subject-scoped API access. On the first Telegram interaction in Agent mode
+  it provisions one owner-specific `rbac.subject.variant="agent"` and one empty
   `social.profile.variant="artificial-intelligence"`; later interactions reuse
   those records.
 - `social` owns chats, profiles, messages, actions, threads, and relations.

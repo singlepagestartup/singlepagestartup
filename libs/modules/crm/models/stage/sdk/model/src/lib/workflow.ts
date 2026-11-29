@@ -17,6 +17,7 @@ export const evidenceKindSchema = z.enum([
   "payment",
   "delivery",
   "file-access",
+  "order-created",
 ]);
 
 export const actorKindSchema = z.enum(["manager", "human", "ai", "system"]);
@@ -38,7 +39,7 @@ const waitingSchema = z.object({
   expectedEvent: evidenceKindSchema.exclude(["manual", "model-result"]),
   deadlineSeconds: z.number().int().positive().max(31_536_000),
   reminderSeconds: z.array(z.number().int().positive()).max(20).default([]),
-  completionEvidence: z.array(evidenceKindSchema).max(7).default([]),
+  completionEvidence: z.array(evidenceKindSchema).max(8).default([]),
   silenceOutcome: outcomeSchema
     .optional()
     .transform((value) =>
