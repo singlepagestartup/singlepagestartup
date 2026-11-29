@@ -8,7 +8,6 @@ import {
 } from "./telegram-storefront";
 
 const mockRequest = jest.fn();
-const recommendedProductId = "7f209afe-fac2-4463-900b-4ae31473298c";
 
 jest.mock("@sps/shared-utils", () => ({ RBAC_SECRET_KEY: "operator-key" }));
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
@@ -42,69 +41,8 @@ const botInfo = {
   allows_users_to_create_topics: false,
 };
 
-it("opens the storefront, enters consultation with its menu, forwards a message once and exits", async () => {
-  const bot = new Bot<TelegramStorefrontContext>("42:test", { botInfo });
-  const replies: Array<{
-    text: string;
-    reply_markup?: {
-      inline_keyboard: Array<
-        Array<{
-          text: string;
-          callback_data: string;
-        }>
-      >;
-    };
-  }> = [];
-  bot.api.config.use(async (_previous, method, payload) => {
-    if (method === "sendMessage") {
-      replies.push(payload as (typeof replies)[number]);
-      return {
-        ok: true,
-        result: { message_id: replies.length + 100, date: 1, chat, ...payload },
-      } as never;
-    }
-    return { ok: true, result: true } as never;
-  });
-  const logError = jest.fn();
-  installTelegramStorefront(bot, {
-    logError,
-    messageData: async (ctx) => ({
-      sourceSystemId: String(ctx.message?.message_id),
-      description: ctx.message?.text ?? "",
-    }),
-  });
-
-  const selected = {
-    taskId: "consultation",
-    status: "active",
-    title: "Консультация",
-  };
-  let active = false;
-  mockRequest.mockImplementation(async ({ operation }) => {
-    if (operation.action === "catalog") {
-      return { consultation: true, categories: [], services: [] };
-    }
-    if (operation.action === "conversations") {
-      return active
-        ? { items: [selected], selectedTaskId: selected.taskId }
-        : { items: [] };
-    }
-    if (operation.action === "command") {
-      active = operation.command.operation !== "exit";
-      return active
-        ? {
-            view: {
-              status: "active",
-              taskId: selected.taskId,
-              workflow: { title: "Консультация" },
-            },
-          }
-        : {};
-    }
-    return { selected };
-  });
-
-  const message = (update_id: number, text: string): Update => ({
+function message(update_id: number, text: string): Update {
+  return {
     update_id,
     message: {
       message_id: update_id,
@@ -116,166 +54,37 @@ it("opens the storefront, enters consultation with its menu, forwards a message 
         entities: [{ offset: 0, length: text.length, type: "bot_command" }],
       }),
     },
-  });
+  };
+}
 
-  await bot.handleUpdate(message(1, "/start"));
-  const home = replies[0];
-  expect(home.text).toContain("Я консультант магазина");
-  const buttons = home.reply_markup?.inline_keyboard.flat() ?? [];
-  expect(buttons.map(({ text }) => text)).toEqual([
-    "Каталог",
-    "Мои заказы",
-    "Задать вопрос",
-  ]);
-  const ask = buttons.find(({ text }) => text === "Задать вопрос");
-  if (!ask) {
-    throw new Error("The storefront consultation button is missing");
-  }
-  await bot.handleUpdate({
-    update_id: 2,
+function callback(
+  update_id: number,
+  data: string,
+): Update & { callback_query: NonNullable<Update["callback_query"]> } {
+  return {
+    update_id,
     callback_query: {
-      id: "ask",
+      id: "callback-" + update_id,
       from: user,
       chat_instance: "private",
-      data: ask.callback_data,
-      message: { message_id: 101, date: 1, chat },
+      data,
+      message: { message_id: 88, date: 1, chat, from: botInfo },
+    },
+  };
+}
+
+function fixture() {
+  mockRequest
+    .mockReset()
+    .mockResolvedValue({ conversation: { threadId: "consultation" } });
+  const bot = new Bot<TelegramStorefrontContext>("42:test", {
+    botInfo,
+    client: {
+      fetch: async () => {
+        throw new Error("Unexpected Telegram network call");
+      },
     },
   });
-  expect(replies[1].text).toContain("Напишите сообщение.");
-  await bot.handleUpdate(message(3, "Что вы предлагаете?"));
-  await bot.handleUpdate(message(4, "/exit"));
-  expect(replies[2].text).toContain("Вы вышли из диалога");
-  expect(logError).not.toHaveBeenCalled();
-  expect(mockRequest.mock.calls.map(([{ operation }]) => operation)).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        action: "message",
-        text: "Что вы предлагаете?",
-      }),
-      { action: "command", command: { operation: "exit" } },
-    ]),
-  );
-  expect(
-    mockRequest.mock.calls.filter(
-      ([{ operation }]) => operation.action === "message",
-    ),
-  ).toHaveLength(1);
-});
-
-it.each([
-  { acknowledgement: "succeeds", error: undefined },
-  {
-    acknowledgement: "expires",
-    error: new Error("Telegram callback query expired"),
-  },
-])(
-  "opens the recommended order when the Telegram acknowledgement $acknowledgement",
-  async ({ error }) => {
-    mockRequest.mockReset();
-    const bot = new Bot<TelegramStorefrontContext>("42:test", { botInfo });
-    const reply = jest.fn();
-    const answer = jest.fn();
-    if (error) {
-      answer.mockImplementationOnce(() => {
-        throw error;
-      });
-    }
-    bot.api.config.use(async (_previous, method, payload) => {
-      if (method === "sendMessage") {
-        reply(payload);
-        return {
-          ok: true,
-          result: { message_id: 100, date: 1, chat, ...payload },
-        } as never;
-      }
-      if (method === "answerCallbackQuery") {
-        answer(payload);
-      }
-      return { ok: true, result: true } as never;
-    });
-    const logError = jest.fn();
-    installTelegramStorefront(bot, {
-      logError,
-      messageData: async (ctx) => ({
-        sourceSystemId: String(ctx.message?.message_id),
-        description: ctx.message?.text ?? "",
-      }),
-    });
-    const order = {
-      taskId: "order-task",
-      orderId: "order-reference",
-      productTitle: { ru: "Бриф бизнеса" },
-      status: "active",
-    };
-    mockRequest.mockImplementation(async ({ operation }) => {
-      if (operation.action === "order-recommendation") {
-        return { view: order };
-      }
-      return { selected: order };
-    });
-    const recommendation = {
-      id: "service-order",
-      from: user,
-      chat_instance: "private",
-      data: `svc:order:${recommendedProductId}`,
-      message: { message_id: 88, date: 1, chat, from: botInfo },
-    };
-
-    await bot.handleUpdate({ update_id: 10, callback_query: recommendation });
-    await bot.handleUpdate({
-      update_id: 11,
-      callback_query: { ...recommendation, id: "service-order-retry" },
-    });
-    await bot.handleUpdate({
-      update_id: 12,
-      message: {
-        message_id: 89,
-        from: user,
-        chat,
-        date: 1,
-        text: "Материалы для брифа",
-      },
-    });
-
-    expect(mockRequest.mock.calls.map(([{ operation }]) => operation)).toEqual([
-      {
-        action: "order-recommendation",
-        productId: recommendedProductId,
-        telegramMessageId: "88",
-      },
-      {
-        action: "order-recommendation",
-        productId: recommendedProductId,
-        telegramMessageId: "88",
-      },
-      {
-        action: "message",
-        messageId: "89",
-        text: "Материалы для брифа",
-      },
-    ]);
-    expect(answer).toHaveBeenCalledTimes(2);
-    expect(reply).toHaveBeenCalledTimes(2);
-    expect(reply).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        text: expect.stringContaining("Бриф бизнеса"),
-      }),
-    );
-    expect(reply).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        text: expect.stringContaining("Бриф бизнеса"),
-      }),
-    );
-    expect(logError.mock.calls).toEqual(error ? [[error]] : []);
-  },
-);
-
-it("rejects forged recommendations and reports an unavailable order", async () => {
-  const failure = new Error("Recommendation unavailable");
-  mockRequest.mockReset().mockRejectedValue(failure);
-  const bot = new Bot<TelegramStorefrontContext>("42:test", { botInfo });
   const answer = jest.fn();
   const reply = jest.fn();
   bot.api.config.use(async (_previous, method, payload) => {
@@ -283,47 +92,135 @@ it("rejects forged recommendations and reports an unavailable order", async () =
       answer(payload);
     } else if (method === "sendMessage") {
       reply(payload);
+      return {
+        ok: true,
+        result: { message_id: 100, date: 1, chat, ...payload },
+      } as never;
     }
     return { ok: true, result: true } as never;
   });
   const logError = jest.fn();
-  installTelegramStorefront(bot, { logError, messageData: jest.fn() });
+  const files = [new File(["question"], "brief.txt")];
+  const messageData = jest.fn(async (ctx) => ({
+    description: ctx.message?.text ?? "",
+    files: ctx.message?.message_id === 3 ? files : undefined,
+  }));
+  installTelegramStorefront(bot, { messageData, logError });
+  return { bot, reply, answer, logError, messageData, files };
+}
 
-  const template = {
-    from: user,
-    chat_instance: "private",
-    data: `svc:order:${recommendedProductId}`,
-    message: { message_id: 88, date: 1, chat, from: botInfo },
-  };
-  await bot.handleUpdate({
-    update_id: 20,
-    callback_query: {
-      ...template,
-      id: "malformed",
-      data: "svc:order:unknown",
-    },
-  });
-  await bot.handleUpdate({
-    update_id: 21,
-    callback_query: {
-      ...template,
-      id: "foreign-message",
-      message: { ...template.message, from: { ...botInfo, id: 8800 } },
-    },
-  });
-  await bot.handleUpdate({
-    update_id: 22,
-    callback_query: { ...template, id: "expired" },
-  });
+it("passes start, multiline input, attachments, and exit to one shared chat without echoing navigation", async () => {
+  const { bot, reply, messageData, files } = fixture();
+  await bot.handleUpdate(message(1, "/start"));
+  await bot.handleUpdate(
+    message(2, "Нужна стратегия.\nБюджет уже согласован."),
+  );
+  await bot.handleUpdate(message(3, ""));
+  await bot.handleUpdate(message(4, "/exit@store_bot"));
 
-  expect(mockRequest).toHaveBeenCalledTimes(1);
+  expect(mockRequest.mock.calls.map(([{ turn }]) => turn)).toEqual([
+    { kind: "start", language: "ru", operationKey: expect.any(String) },
+    expect.objectContaining({
+      kind: "text",
+      text: "Нужна стратегия.\nБюджет уже согласован.",
+      telegramMessageId: "2",
+      language: "ru",
+    }),
+    expect.objectContaining({ kind: "text", text: "", files }),
+    expect.objectContaining({ kind: "text", text: "/exit" }),
+  ]);
+  expect(messageData).toHaveBeenCalledTimes(3);
+  expect(reply).not.toHaveBeenCalled();
+});
+
+it("routes both persisted callback namespaces and preserves the operation key on a retried update", async () => {
+  const { bot, answer, reply } = fixture();
+  const navigation = callback(10, "sf:catalog");
+  await bot.handleUpdate(navigation);
+  await bot.handleUpdate(navigation);
+  await bot.handleUpdate(
+    callback(11, "svc:order:7f209afe-fac2-4463-900b-4ae31473298c"),
+  );
+  const [first, duplicate, order] = mockRequest.mock.calls.map(
+    ([{ turn }]) => turn,
+  );
+
+  expect(first).toMatchObject({
+    kind: "button",
+    language: "ru",
+    value: "sf:catalog",
+    telegramMessageId: "88",
+  });
+  expect(duplicate).toEqual(first);
+  expect(order).toMatchObject({
+    kind: "button",
+    value: "svc:order:7f209afe-fac2-4463-900b-4ae31473298c",
+  });
+  expect(order.operationKey).not.toBe(first.operationKey);
   expect(answer).toHaveBeenCalledTimes(3);
-  expect(answer).toHaveBeenLastCalledWith(
+  expect(reply).not.toHaveBeenCalled();
+});
+
+it("rejects foreign callback messages and retains a successful turn if Telegram cannot acknowledge it", async () => {
+  const { bot, answer, reply, logError } = fixture();
+  const foreign = callback(20, "sf:catalog");
+  foreign.callback_query.message = {
+    message_id: 88,
+    date: 1,
+    chat,
+    from: user,
+  };
+  await bot.handleUpdate(foreign);
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(answer).toHaveBeenCalledWith(
     expect.objectContaining({
       show_alert: true,
-      text: expect.stringContaining("/catalog"),
+      text: expect.stringContaining("/start"),
     }),
   );
+  const error = new Error("Telegram callback query expired");
+  answer.mockImplementationOnce(() => {
+    throw error;
+  });
+  await bot.handleUpdate(callback(21, "sf:catalog"));
+  await bot.handleUpdate(message(22, "Как оформить заказ?"));
+
+  expect(mockRequest).toHaveBeenCalledTimes(2);
+  expect(logError).toHaveBeenCalledWith(error);
   expect(reply).not.toHaveBeenCalled();
-  expect(logError).toHaveBeenCalledWith(failure);
+});
+
+it("leaves unrelated payment callbacks and updates to the downstream handlers", async () => {
+  const { bot } = fixture();
+  const downstream = jest.fn();
+  bot.on("callback_query:data", downstream);
+  await bot.handleUpdate(message(30, "/start"));
+  await bot.handleUpdate(callback(31, "rate:approve"));
+  await bot.handleUpdate(message(32, "Вопрос"));
+
+  expect(downstream).toHaveBeenCalledTimes(1);
+  expect(mockRequest).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a selected discussion across updates and resumes on the new thread after a switch", async () => {
+  const { bot, reply } = fixture();
+  mockRequest
+    .mockResolvedValueOnce({ conversation: { threadId: "consultation" } })
+    .mockResolvedValueOnce({ conversation: { threadId: "order" } })
+    .mockResolvedValueOnce({ conversation: { threadId: "order" } });
+  await bot.handleUpdate(message(40, "/start"));
+  await bot.handleUpdate(
+    callback(41, "sf:order:7f209afe-fac2-4463-900b-4ae31473298c"),
+  );
+  await bot.handleUpdate(message(42, "Кому отправить материалы?"));
+  await bot.handleUpdate(message(43, "/exit"));
+  await bot.handleUpdate(message(44, "Мои заказы"));
+  expect(mockRequest.mock.calls.map(([request]) => request.turn.kind)).toEqual([
+    "start",
+    "button",
+    "text",
+    "text",
+    "text",
+  ]);
+  expect(reply).not.toHaveBeenCalled();
 });

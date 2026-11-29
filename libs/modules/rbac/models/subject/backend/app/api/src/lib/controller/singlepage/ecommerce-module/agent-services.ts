@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { getHttpErrorType } from "@sps/backend-utils";
+import { authorization, getHttpErrorType } from "@sps/backend-utils";
 import { agentServicesCommandSchema } from "@sps/rbac/models/subject/sdk/model";
 import type { Service } from "../../../service/singlepage/ecommerce/customer-work/agent-services";
 
@@ -31,14 +31,43 @@ export class Handler {
         });
         return c.json({ data });
       }
-      const command = agentServicesCommandSchema.safeParse(
-        await c.req.json().catch(() => null),
-      );
+      const files: File[] = [];
+      let input: unknown;
+      if (c.req.header("content-type")?.startsWith("multipart/form-data")) {
+        const form = await c.req.formData();
+        const raw = form.get("data");
+        if (typeof raw !== "string") {
+          throw new Error("Validation error. Invalid storefront action");
+        }
+        try {
+          input = JSON.parse(raw);
+        } catch {
+          throw new Error("Validation error. Invalid storefront action");
+        }
+        for (const file of form.getAll("files")) {
+          if (!(file instanceof File)) {
+            throw new Error("Validation error. Invalid attachment");
+          }
+          files.push(file);
+        }
+      } else {
+        input = await c.req.json().catch(() => null);
+      }
+      const command = agentServicesCommandSchema.safeParse(input);
       if (!command.success) {
         throw new Error("Validation error. Invalid storefront action");
       }
+      if (
+        files.length &&
+        (command.data.operation !== "dialog" ||
+          command.data.turn.kind !== "text")
+      ) {
+        throw new Error("Validation error. Only messages accept attachments");
+      }
       const data = await this.storefront.execute(customerId, command.data, {
         channel: "web",
+        senderAccessToken: authorization(c),
+        files,
       });
       c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
       return c.json({ data });

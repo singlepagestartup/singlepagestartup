@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import Component from "./client";
-import type { IOrderThreadOpen } from "./interface";
+import type { IChatDialog, IOrderThreadOpen } from "./interface";
 import type { OpenRouterReasoningValue } from "./types";
 
 export const mockMessageCreateMutate = jest.fn();
@@ -731,6 +731,7 @@ interface RenderComponentOptions {
   socialModuleThread?: any;
   supportHref?: string;
   onOrderThreadOpen?: IOrderThreadOpen;
+  dialog?: IChatDialog;
   staffView?: boolean;
 }
 
@@ -802,6 +803,7 @@ export function renderComponent(
       socialModuleThreadId={activeThread.id}
       supportHref={options.supportHref}
       onOrderThreadOpen={options.onOrderThreadOpen}
+      dialog={options.dialog}
     />
   );
   const result = render(view(thread));

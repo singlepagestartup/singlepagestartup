@@ -105,10 +105,27 @@ export function changeAgentServices() {
           headers: saturateHeaders(props.options?.headers),
         },
       }),
-    onSuccess: async (result, { id }) => {
+    onSuccess: async (result, { id, data }) => {
       const paths = [agentServicesConversationsPath(id)];
-      if (result.view?.orderId) {
+      if (result.view?.orderId || result.conversation?.orderId) {
         paths.push(`${route}/${id}/ecommerce-module/orders`);
+      }
+      if (data.operation === "dialog" && result.conversation) {
+        const threads = new Set([result.conversation.threadId]);
+        if (data.turn.kind !== "start" && data.turn.threadId) {
+          threads.add(data.turn.threadId);
+        }
+        const subjectPrefix = `${route}/${id}/social-module/profiles/`;
+        const suffixes = Array.from(
+          threads,
+          (threadId) => `/threads/${threadId}/messages`,
+        );
+        await queryClient.invalidateQueries({
+          predicate: ({ queryKey: [path] }) =>
+            typeof path === "string" &&
+            path.startsWith(subjectPrefix) &&
+            suffixes.some((suffix) => path.endsWith(suffix)),
+        });
       }
       await Promise.all(
         paths.map((path) => invalidateRouteQueries(queryClient, path)),

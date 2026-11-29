@@ -33,6 +33,7 @@ import {
 } from "@sps/backend-utils";
 import Decimal from "decimal.js";
 import {
+  SOCIAL_MESSAGE_SYSTEM_METADATA_KEY,
   isSocialMessageExcludedFromOpenRouter,
   withSocialMessageSystemMetadata,
   type IModel as SocialMessage,
@@ -129,7 +130,7 @@ import {
 } from "./media";
 import { OrderChatCheckout } from "./checkout";
 import { readOrderPdfText } from "../order/work/utils";
-import { telegramNotificationIncludesReplyId } from "@sps/notification/models/notification/sdk/model";
+import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import {
   Service as CustomerDelivery,
   telegramCustomerWorkDestination,
@@ -251,8 +252,6 @@ const replyEventSchema = z.object({
 interface IReplyEvent extends z.infer<typeof replyEventSchema> {}
 
 interface IThreadMessage {
-  expectedCustomerTaskId?: string;
-  telegramStorefrontChatId?: string;
   senderAccessToken?: string;
   customerId: string;
   chatId: string;
@@ -261,7 +260,9 @@ interface IThreadMessage {
   text: unknown;
   metadata?: SocialMessage["metadata"];
   sourceSystemId?: string;
-  telegramReplyToMessageId?: string;
+  // An unresolved explicit quote excludes implicit decisions.
+  replyToMessageId?: string | null;
+  storefrontInputMetadata?: Record<string, unknown>;
   hasAttachments: boolean;
   attachments?: File[];
 }
@@ -3528,16 +3529,25 @@ export class Service {
     funding?: IWorkFunding;
     channel: IWorkChannel;
     text: string;
-    telegramReplyToMessageId?: string;
+    replyToMessageId?: string | null;
     checkoutState?: IOrderPaymentConversation;
     mayDispatchCheckout: boolean;
     mayConfirmCart?: boolean;
     hasAttachments?: boolean;
   }): Promise<TChatDecision | undefined> {
-    const { task, stage, funding, channel, text, checkoutState } = input;
+    const {
+      task,
+      stage,
+      funding,
+      channel,
+      text,
+      checkoutState,
+      replyToMessageId: replyTo,
+    } = input;
     const mayApproveRate = customerPaysForWork(funding);
     if (
       !this.hasActiveAgentAssignment(task) ||
+      replyTo === null ||
       !text ||
       text.length > 4000 ||
       text.startsWith("/")
@@ -3567,36 +3577,6 @@ export class Service {
       revisionKey,
       checkoutState?.promptId,
     );
-    let replyTo: string | undefined;
-    if (input.telegramReplyToMessageId) {
-      const destination = await telegramCustomerWorkDestination(this.subject, {
-        ...channel,
-        customerId: task.customerId,
-      });
-      if (!destination) {
-        return;
-      }
-      for (const { message } of prompts) {
-        const delivery =
-          await this.subject.modules.notification.notification.findById({
-            id: message.id,
-          });
-        if (
-          delivery?.status === "sent" &&
-          delivery.reciever === destination.account &&
-          telegramNotificationIncludesReplyId(
-            delivery,
-            input.telegramReplyToMessageId,
-          )
-        ) {
-          replyTo = message.id;
-          break;
-        }
-      }
-      if (!replyTo) {
-        return;
-      }
-    }
     const candidates = new Map<string, IChatDecisionCandidate>();
     for (const prompt of prompts) {
       if (replyTo && prompt.message.id !== replyTo) {
@@ -4783,7 +4763,14 @@ export class Service {
       const [profileLink] = await this.social.profilesToMessages.find(
         criteria({ messageId: message.id }),
       );
-      if (!profileLink && !readOrderPaymentNotice(message)) {
+      if (
+        !profileLink &&
+        !readOrderPaymentNotice(message) &&
+        !(
+          message.metadata?.storefrontDialog === true &&
+          message.workReplyKey?.startsWith("storefront-dialog:")
+        )
+      ) {
         continue;
       }
       const profile = profileLink
@@ -4898,36 +4885,249 @@ export class Service {
     return message;
   }
 
-  async messageFromStorefront(input: {
+  async postStorefrontDialogInput(input: {
     customerId: string;
-    taskId: string;
-    chatId: string;
-    threadId: string;
+    conversation: IAgentServicesConversation;
     text: string;
     sourceSystemId: string;
-    telegramStorefrontChatId: string;
-    telegramReplyToMessageId?: string;
     attachments: File[];
+    replyToMessageId?: string;
+    senderAccessToken?: string;
+    afterCommit: (work: () => Promise<void>) => void;
+    storefrontInputMetadata: Record<string, unknown>;
+    navigation?: boolean;
   }) {
-    const profile = await this.profileForSubject(input.customerId);
+    const { customerId, conversation, attachments, text, sourceSystemId } =
+      input;
+    const task = await this.taskForCustomer(customerId, conversation);
+    const profile = await this.profileForSubject(customerId);
     if (!profile) {
       throw new Error(
-        "Not Found error. The customer conversation could not be found",
+        "Not Found error. The customer conversation is unavailable",
       );
     }
-    const { taskId, ...message } = input;
-    const saved = await this.messageFromThread({
-      ...message,
-      expectedCustomerTaskId: taskId,
-      profileId: profile.id,
-      hasAttachments: input.attachments.length > 0,
-    });
-    if (!saved) {
+    const channel = await this.channel(task.id);
+    if (channel.chatId !== conversation.chatId) {
       throw new Error(
-        "Not Found error. The customer conversation could not be found",
+        "Not Found error. The customer conversation is unavailable",
       );
+    }
+    const message = {
+      customerId,
+      chatId: channel.chatId,
+      threadId: conversation.threadId,
+      profileId: profile.id,
+      text,
+      sourceSystemId,
+      attachments,
+      hasAttachments: attachments.length > 0,
+      replyToMessageId: input.replyToMessageId,
+      senderAccessToken: input.senderAccessToken,
+      storefrontInputMetadata: input.storefrontInputMetadata,
+    };
+    if (conversation.threadVariant === "support") {
+      const support = await this.orderSupport.taskForThread(
+        conversation.threadId,
+        channel.chatId,
+      );
+      if (support?.task.id !== task.id) {
+        throw new Error("Not Found error. Order support is unavailable");
+      }
+      const saved = await this.orderSupport.send(message);
+      if (!saved) {
+        throw new Error("Not Found error. Order support is unavailable");
+      }
+      return saved;
+    }
+    const placement = await this.social.chatsToCrmModuleTasks.forThread(
+      conversation.threadId,
+      channel.chatId,
+    );
+    if (placement?.crmModuleTaskId !== task.id) {
+      throw new Error(
+        "Not Found error. The customer conversation is unavailable",
+      );
+    }
+    const checkout: IDeferredCheckout = {};
+    const saved = await this.crm.task.withTask(conversation, async (locked) => {
+      if (
+        input.navigation ||
+        (isStorefrontConsultation(locked) && attachments.length)
+      ) {
+        const prepared = await prepareCustomerWorkAttachments(attachments);
+        const [previous] = await this.social.message.find(
+          criteria({ variant: "customer-work", sourceSystemId }),
+        );
+        if (previous) {
+          const [author] = await this.social.profilesToMessages.find(
+            criteria({ profileId: profile.id, messageId: previous.id }),
+          );
+          const [link] = await this.social.threadsToMessages.find(
+            criteria({
+              threadId: conversation.threadId,
+              messageId: previous.id,
+            }),
+          );
+          const stored = customerWorkAttachments(previous);
+          if (
+            !author ||
+            !link ||
+            previous.description !== text ||
+            prepared.length !== stored.length ||
+            prepared.some(
+              (file, index) =>
+                file.name !== stored[index].name ||
+                customerWorkAttachmentDigest(file) !== stored[index].digest,
+            )
+          ) {
+            throw new Error(
+              "Conflict error. This request key belongs to another message",
+            );
+          }
+          return previous;
+        }
+        if (
+          locked.status === "closed" ||
+          text.length > storefrontConsultationMessageLength
+        ) {
+          throw new Error(
+            "Conflict error. The store consultation is unavailable",
+          );
+        }
+        return this.writeMessage({
+          ...message,
+          ownerId: customerId,
+          attachments: prepared,
+          requestMetadata: withSocialMessageSystemMetadata({
+            source: input.navigation
+              ? "storefront-dialog-input"
+              : "storefront-consultation-attachment",
+            metadata: input.storefrontInputMetadata,
+          }),
+        });
+      }
+      return this.postTaskMessage(locked, message, checkout);
+    });
+    const payment = checkout.payment;
+    if (payment) {
+      input.afterCommit(async () => {
+        await this.checkout.execute(customerId, payment);
+      });
+    }
+    if (
+      !input.navigation &&
+      task.status !== "closed" &&
+      (!attachments.length || !isStorefrontConsultation(task))
+    ) {
+      input.afterCommit(async () => {
+        this.wakePendingWork(task.id);
+      });
     }
     return saved;
+  }
+
+  async recentStorefrontOrderMessages(
+    customerId: string,
+    conversation: IAgentServicesConversation,
+  ) {
+    const task = await this.taskForCustomer(customerId, conversation);
+    if (!task.orderId || task.orderId !== conversation.orderId) {
+      throw new Error("Not Found error. The order is unavailable");
+    }
+    const primary = await this.channel(task.id);
+    if (primary.chatId !== conversation.chatId) {
+      throw new Error("Not Found error. The order discussion is unavailable");
+    }
+    if (conversation.threadId !== primary.threadId) {
+      const support = await this.orderSupport.taskForThread(
+        conversation.threadId,
+        primary.chatId,
+      );
+      if (support?.task.id !== task.id) {
+        throw new Error("Not Found error. The order discussion is unavailable");
+      }
+    }
+    const limit = 25;
+    const threads = new Set([conversation.threadId, primary.threadId]);
+    const recent: { text?: string }[] = [];
+    for (const threadId of threads) {
+      let offset = 0;
+      let hasNextPage = false;
+      do {
+        const page = await this.messagePage(threadId, { limit, offset });
+        for (const { message } of page.entries.toReversed()) {
+          if (
+            message.metadata?.storefrontDialog === true ||
+            message.metadata?.storefrontDialogNavigation === true ||
+            (isSocialMessageExcludedFromOpenRouter(message.metadata) &&
+              message.metadata?.[SOCIAL_MESSAGE_SYSTEM_METADATA_KEY]?.source !==
+                ORDER_SUPPORT_THREAD_VARIANT)
+          ) {
+            continue;
+          }
+          const text = message.description?.trim();
+          if (text || customerWorkAttachments(message).length) {
+            recent.push({ text });
+            if (recent.length === 3) {
+              return recent;
+            }
+          }
+        }
+        offset += limit;
+        hasNextPage = page.hasNextPage;
+      } while (hasNextPage);
+    }
+    return recent;
+  }
+
+  async publishStorefrontDialogReply(input: {
+    customerId: string;
+    conversation: IAgentServicesConversation;
+    workReplyKey: string;
+    turnDigest: string;
+    text: string;
+    interaction: NonNullable<SocialMessage["interaction"]>;
+  }) {
+    const { conversation, workReplyKey, turnDigest } = input;
+    const task = await this.taskForCustomer(input.customerId, conversation);
+    const { chatId, threadId } = conversation;
+    const channel = await this.channel(task.id);
+    const placement = await this.social.chatsToCrmModuleTasks.forThread(
+      threadId,
+      chatId,
+    );
+    const support =
+      conversation.threadVariant === "support"
+        ? await this.orderSupport.taskForThread(threadId, chatId)
+        : undefined;
+    if (
+      channel.chatId !== chatId ||
+      (placement?.crmModuleTaskId !== task.id && support?.task.id !== task.id)
+    ) {
+      throw new Error(
+        "Not Found error. The customer conversation is unavailable",
+      );
+    }
+    const profile = isStorefrontConsultation(task)
+      ? await this.assignedAgentProfile(task, chatId)
+      : undefined;
+    const message = await this.writeMessage({
+      chatId,
+      threadId,
+      profileId: profile?.id,
+      text: input.text,
+      interaction: input.interaction,
+      requestMetadata: withSocialMessageSystemMetadata({
+        source: "storefront-dialog",
+        metadata: {
+          storefrontDialog: true,
+          storefrontDialogThreadId: threadId,
+          storefrontDialogTurn: { taskId: task.id, turnDigest },
+        },
+      }),
+    });
+    await this.social.message.bindWorkReply(message.id, workReplyKey);
+    return { ...message, workReplyKey };
   }
 
   async messageFromThread(input: IThreadMessage) {
@@ -4938,7 +5138,6 @@ export class Service {
     const text = typeof input.text === "string" ? input.text.trim() : "";
     const files = input.attachments ?? [];
     const selection =
-      !input.expectedCustomerTaskId &&
       !link &&
       (files.length || text) &&
       !text.startsWith("/") &&
@@ -4985,38 +5184,6 @@ export class Service {
           throw new Error(
             "Not Found error. The customer conversation could not be found",
           );
-        }
-        if (input.expectedCustomerTaskId) {
-          const selected = await this.subject.repository.agentServicesSelection(
-            input.customerId,
-            task.storeId,
-            "telegram",
-          );
-          const destination = await telegramCustomerWorkDestination(
-            this.subject,
-            input,
-          );
-          if (
-            task.id !== input.expectedCustomerTaskId ||
-            task.customerId !== input.customerId ||
-            selected !== task.id ||
-            !input.sourceSystemId ||
-            !input.telegramStorefrontChatId ||
-            destination?.account !== input.telegramStorefrontChatId
-          ) {
-            throw new Error(
-              "Not Found error. The customer conversation could not be found",
-            );
-          }
-          const [previous] = await this.social.message.find(
-            criteria({
-              variant: "customer-work",
-              sourceSystemId: input.sourceSystemId,
-            }),
-          );
-          if (previous) {
-            return { message: previous };
-          }
         }
         const channel = await this.channel(task.id);
         if (
@@ -5152,7 +5319,9 @@ export class Service {
     if (staff) {
       return this.sendStaffMessage(task, input, text, attachments);
     }
-    const requestMetadata: Record<string, unknown> = {};
+    const requestMetadata: Record<string, unknown> = {
+      ...input.storefrontInputMetadata,
+    };
     const legacyRequest = parseRbacAiReactionRequestMetadata(input.metadata);
     if (legacyRequest) {
       requestMetadata[RBAC_AI_REACTION_REQUEST_METADATA_KEY] = legacyRequest;
@@ -5188,7 +5357,7 @@ export class Service {
         requestMetadata: Object.keys(requestMetadata).length
           ? requestMetadata
           : undefined,
-        telegramReplyToMessageId: input.telegramReplyToMessageId,
+        replyToMessageId: input.replyToMessageId,
         attachments,
       },
       input.senderAccessToken,
@@ -5429,7 +5598,7 @@ export class Service {
       profileId: string;
       threadId?: string;
       sourceSystemId?: string;
-      telegramReplyToMessageId?: string;
+      replyToMessageId?: string | null;
       requestMetadata?: Record<string, unknown>;
       attachments?: IPreparedAttachment[];
     },
@@ -5745,7 +5914,7 @@ export class Service {
                   funding,
                   channel,
                   text: command.text,
-                  telegramReplyToMessageId: author?.telegramReplyToMessageId,
+                  replyToMessageId: author?.replyToMessageId,
                   checkoutState,
                   mayDispatchCheckout: Boolean(deferredCheckout),
                   mayConfirmCart: channel.threadId === primary.threadId,

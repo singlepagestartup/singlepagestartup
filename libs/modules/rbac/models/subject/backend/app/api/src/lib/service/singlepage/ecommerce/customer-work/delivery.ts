@@ -1,10 +1,33 @@
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
+import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
 import { orderCheckoutTelegramInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as SubjectService } from "../../index";
-import { criteria } from "./utils";
+import { criteria, inIds } from "./utils";
 import { customerWorkAttachments } from "./media";
 
 const telegramStorefrontChatIdKey = "telegramStorefrontChatId";
+
+async function taskForDelivery(
+  subject: SubjectService,
+  scope: { chatId: string; threadId: string },
+  variant: string,
+) {
+  if (variant === SUPPORT_THREAD_VARIANT) {
+    const support = await subject.customerWork.orderSupport.taskForThread(
+      scope.threadId,
+      scope.chatId,
+    );
+    return support?.task;
+  }
+  const link = await subject.modules.social.chatsToCrmModuleTasks.forThread(
+    scope.threadId,
+    scope.chatId,
+  );
+  if (link) {
+    return subject.modules.crm.task.findById({ id: link.crmModuleTaskId });
+  }
+  return undefined;
+}
 
 async function ownsTelegramAccount(
   subject: SubjectService,
@@ -37,15 +60,11 @@ export async function bindTelegramCustomerWorkThread(
   },
 ) {
   const { social } = subject.modules;
-  const placement = await social.chatsToCrmModuleTasks.forThread(
-    input.threadId,
-    input.chatId,
-  );
-  const task =
-    placement &&
-    (await subject.modules.crm.task.findById({
-      id: placement.crmModuleTaskId,
-    }));
+  const thread = await social.thread.findById({ id: input.threadId });
+  if (!thread) {
+    throw new Error("Not Found error. Telegram conversation is unavailable");
+  }
+  const task = await taskForDelivery(subject, input, thread.variant);
   if (
     task?.customerId !== input.customerId ||
     !(await ownsTelegramAccount(
@@ -55,10 +74,6 @@ export async function bindTelegramCustomerWorkThread(
     ))
   ) {
     throw new Error("Forbidden error. Telegram conversation is unavailable");
-  }
-  const thread = await social.thread.findById({ id: input.threadId });
-  if (!thread) {
-    throw new Error("Not Found error. Telegram conversation is unavailable");
   }
   const metadata = thread.metadata ?? {};
   if (metadata[telegramStorefrontChatIdKey] === input.telegramChatId) {
@@ -96,21 +111,41 @@ export async function telegramCustomerWorkDestination(
   }
 
   const thread = await social.thread.findById({ id: input.threadId });
-  const account: unknown = thread?.metadata?.[telegramStorefrontChatIdKey];
-  if (typeof account !== "string") {
+  if (!thread) {
     return;
   }
-  const placement = await social.chatsToCrmModuleTasks.forThread(
-    input.threadId,
-    input.chatId,
-  );
-  const task =
-    placement &&
-    (await subject.modules.crm.task.findById({
-      id: placement.crmModuleTaskId,
-    }));
+  let account: unknown = thread.metadata?.[telegramStorefrontChatIdKey];
+  const support = thread.variant === SUPPORT_THREAD_VARIANT;
+  if (!support && typeof account !== "string") {
+    return;
+  }
+  const task = await taskForDelivery(subject, input, thread.variant);
+  if (task?.customerId !== input.customerId) {
+    return;
+  }
+  if (support && !account) {
+    const placements = await social.chatsToCrmModuleTasks.channels({
+      chatId: input.chatId,
+      taskId: task.id,
+    });
+    const primary = await social.thread.find(
+      inIds(
+        "id",
+        placements.map(({ threadId }) => threadId),
+      ),
+    );
+    const accounts = new Set(
+      primary
+        .map(({ metadata }) => metadata?.[telegramStorefrontChatIdKey])
+        .filter(Boolean),
+    );
+    if (accounts.size !== 1) {
+      return;
+    }
+    [account] = accounts;
+  }
   if (
-    task?.customerId === input.customerId &&
+    typeof account === "string" &&
     (await ownsTelegramAccount(subject, input.customerId, account))
   ) {
     const title = thread?.title?.trim() || chat.title?.trim();
@@ -144,63 +179,23 @@ export class Service {
     if (!destination) {
       return;
     }
-    const [templates, topics] = await Promise.all([
-      notification.template.find(
-        criteria({
-          variant: "generate-telegram-social-module-message-created",
-        }),
-      ),
-      notification.topic.find(criteria({ slug: "information" })),
-    ]);
-    if (!templates[0] || !topics[0]) {
-      return;
-    }
     const thread = destination.nativeTopic
       ? await social.thread.findById({ id: input.threadId })
       : undefined;
-    const description = destination.nativeTopic
-      ? input.message.description
-      : [destination.label, input.message.description]
-          .filter(Boolean)
-          .join("\n\n");
-    const notificationId = input.message.id;
     const fileIds = customerWorkAttachments(input.message).map(({ id }) => id);
     if (input.documentId) {
       fileIds.unshift(input.documentId);
     }
-    const attachments = [...new Set(fileIds)].map((id) =>
-      notification.notification.telegramDocument(
-        notificationId,
-        destination.account,
-        id,
-      ),
-    );
-    const queued = await notification.notification.createDelivery({
-      id: notificationId,
-      reciever: destination.account,
-      attachments,
-      data: {
-        socialModule: {
-          message: {
-            description,
-            interaction:
-              orderCheckoutTelegramInteraction(input.message) ??
-              input.message.interaction,
-          },
-          thread,
-        },
-      },
-    });
-    if (!queued) {
-      throw new Error(
-        "Conflict error. The chat notification could not be queued",
-      );
-    }
-    await notification.notificationsToTemplates.findOrCreate({
-      data: { notificationId: queued.id, templateId: templates[0].id },
-    });
-    await notification.topicsToNotifications.findOrCreate({
-      data: { notificationId: queued.id, topicId: topics[0].id },
+    await notification.topic.queueConversationReply({
+      messageId: input.message.id,
+      destination: { provider: "telegram", account: destination.account },
+      label: destination.nativeTopic ? undefined : destination.label,
+      description: input.message.description,
+      interaction:
+        orderCheckoutTelegramInteraction(input.message) ??
+        input.message.interaction,
+      thread: thread ?? undefined,
+      fileIds,
     });
   }
 }

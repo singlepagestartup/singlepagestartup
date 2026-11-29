@@ -1,19 +1,35 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { Component as ClientReader } from "./client";
-import type { IContentProps, TConsultantScreen } from "./interface";
+import { Component as Consultant } from "./client";
+import type { IContentProps } from "./interface";
+
+function SignIn({ language }: IContentProps) {
+  const pathname = usePathname();
+  const [mode, setMode] = useState<
+    "authentication" | "registration" | "forgot-password"
+  >("authentication");
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <Subject
+        key={mode}
+        isServer={false}
+        variant="authentication-email-and-password-form-default"
+        mode={mode}
+        onModeChange={setMode}
+        language={language}
+        successHref={pathname}
+        className="p-4 sm:p-5"
+      />
+    </div>
+  );
+}
 
 export function Component({ language }: IContentProps) {
-  const [screen, setScreen] = useState<TConsultantScreen | null>(null);
-  const fallback = (
-    <ClientReader
-      language={language}
-      screen={screen}
-      onScreenChange={setScreen}
-    />
-  );
+  const fallback = <SignIn language={language} />;
   return (
     <Subject
       isServer={false}
@@ -25,14 +41,13 @@ export function Component({ language }: IContentProps) {
         </p>
       }
     >
-      {({ data, authenticated }) => (
-        <ClientReader
-          language={language}
-          subject={authenticated ? data : undefined}
-          screen={screen}
-          onScreenChange={setScreen}
-        />
-      )}
+      {({ data, authenticated }) =>
+        authenticated && data ? (
+          <Consultant key={data.id} language={language} subject={data} />
+        ) : (
+          fallback
+        )
+      }
     </Subject>
   );
 }

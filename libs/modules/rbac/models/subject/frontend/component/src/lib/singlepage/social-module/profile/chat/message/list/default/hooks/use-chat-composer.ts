@@ -1,6 +1,7 @@
 "use client";
 
 import { ChatMessageFormValues, chatMessageFormSchema } from "../schemas";
+import type { IChatDialog } from "../interface";
 import { OpenRouterReasoningValue, SocialSkill } from "../types";
 import { hasKnowledgeMention } from "../utils";
 import { ThreadMessagesCache } from "./use-thread-messages-refetch";
@@ -27,6 +28,7 @@ interface UseChatComposerProps {
   socialModuleThreadId: string;
   subjectId: string;
   threadMessagesCache?: ThreadMessagesCache;
+  onSendMessage?: IChatDialog["onSendMessage"];
 }
 
 export function useChatComposer(props: UseChatComposerProps) {
@@ -72,6 +74,15 @@ export function useChatComposer(props: UseChatComposerProps) {
 
   async function onSubmit(data: ChatMessageFormValues) {
     props.markShouldScrollToBottom();
+    if (props.onSendMessage) {
+      const files =
+        data.files?.filter((file): file is File => typeof file !== "string") ??
+        [];
+      if (await props.onSendMessage(data.description, files)) {
+        resetComposer();
+      }
+      return;
+    }
     const appliedSkillIds = [...props.selectedSkillIds];
     const isKnowledgeSearchSelected =
       !props.isCustomerWork && hasKnowledgeMention(data.description);

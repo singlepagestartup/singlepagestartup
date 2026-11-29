@@ -1,10 +1,7 @@
 import { route, serverHost } from "@sps/rbac/models/subject/sdk/model";
 import type {
-  IAgentServicesCatalog,
-  IAgentServicesConversation,
-  IAgentServicesConversations,
   IAgentServicesResult,
-  TAgentServicesCommand,
+  TStorefrontDialogTurn,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
 import {
   prepareFormDataToSend,
@@ -12,56 +9,29 @@ import {
   transformResponseItem,
 } from "@sps/shared-utils";
 
-type TOperation = keyof IOperations;
+export type TTelegramStorefrontTurn =
+  | Extract<TStorefrontDialogTurn, { kind: "start" }>
+  | (Omit<Extract<TStorefrontDialogTurn, { kind: "text" }>, "threadId"> & {
+      telegramMessageId: string;
+      replyToMessageId?: string;
+      replyToCustomerMessageId?: string;
+      files?: File[];
+    })
+  | (Omit<
+      Extract<TStorefrontDialogTurn, { kind: "button" }>,
+      "threadId" | "messageId"
+    > & { telegramMessageId: string });
 
-interface IOperations {
-  catalog: { action: "catalog" };
-  conversations: { action: "conversations" };
-  command: {
-    action: "command";
-    command: Exclude<
-      TAgentServicesCommand,
-      { operation: "order-recommendation" }
-    >;
-  };
-  "order-recommendation": {
-    action: "order-recommendation";
-    productId: string;
-    telegramMessageId: string;
-  };
-  message: {
-    action: "message";
-    text: string;
-    messageId: string;
-    replyToMessageId?: string;
-    replyToCustomerMessageId?: string;
-    files?: File[];
-  };
-}
-
-interface IResults {
-  catalog: IAgentServicesCatalog;
-  conversations: IAgentServicesConversations;
-  command: IAgentServicesResult;
-  "order-recommendation": IAgentServicesResult;
-  message: {
-    selected?: IAgentServicesConversation;
-    staleReply?: boolean;
-    duplicate?: boolean;
-    consultationTextOnly?: boolean;
-  };
-}
-
-export async function telegramStorefront<T extends TOperation>(input: {
+export async function telegramStorefront(input: {
   fromId: number;
   chatId: number;
   secret: string;
-  operation: IOperations[T] & { action: T };
+  turn: TTelegramStorefrontTurn;
   host?: string;
-}): Promise<IResults[T]> {
-  const { fromId, chatId, secret, operation, host = serverHost } = input;
+}): Promise<IAgentServicesResult> {
+  const { fromId, chatId, secret, turn, host = serverHost } = input;
   const body = prepareFormDataToSend({
-    data: { ...operation, fromId: String(fromId), chatId: String(chatId) },
+    data: { ...turn, fromId: String(fromId), chatId: String(chatId) },
   });
   const response = await fetch(host + route + "/telegram/storefront", {
     method: "POST",
@@ -69,6 +39,8 @@ export async function telegramStorefront<T extends TOperation>(input: {
     cache: "no-store",
     headers: { "X-RBAC-SECRET-KEY": secret },
   });
-  const json = await responsePipe<{ data: IResults[T] }>({ res: response });
-  return transformResponseItem<IResults[T]>(json);
+  const json = await responsePipe<{ data: IAgentServicesResult }>({
+    res: response,
+  });
+  return transformResponseItem<IAgentServicesResult>(json);
 }

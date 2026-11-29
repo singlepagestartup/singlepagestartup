@@ -48,6 +48,7 @@ interface MessageTimelineSectionProps {
   markShouldScrollToBottomRef: MutableRefObject<() => void>;
   onProfileOpen?: IChatProfileOpen;
   onOrderThreadOpen?: IOrderThreadOpen;
+  onDialogButton?: (messageId: string, value: string) => Promise<void>;
   socialModuleChatId: string;
   socialModuleProfileId: string;
   socialModuleThreadId: string;
@@ -340,6 +341,7 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
           onMessageEdit={messageActions.onMessageRowEdit}
           onProfileOpen={props.onProfileOpen}
           onOrderThreadOpen={props.onOrderThreadOpen}
+          onDialogButton={props.onDialogButton}
         />
         {!review && orderStage}
         <div

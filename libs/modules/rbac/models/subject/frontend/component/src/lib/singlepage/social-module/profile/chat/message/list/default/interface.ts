@@ -25,10 +25,17 @@ export interface IComponentProps extends ISpsComponentBase {
   socialModuleThreadId: string;
   supportHref?: string;
   navigation?: ReactNode;
+  dialog?: IChatDialog;
   onOrderThreadOpen?: IOrderThreadOpen;
   profileOpenRef?: Ref<IChatProfileOpen>;
   variant: typeof variant;
   className?: string;
+}
+
+export interface IChatDialog {
+  onSendMessage: (text: string, files: File[]) => Promise<boolean>;
+  onButtonSelect: (messageId: string, value: string) => Promise<boolean>;
+  isSending: boolean;
 }
 
 export interface IOrderThreadOpen {

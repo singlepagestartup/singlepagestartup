@@ -69,18 +69,21 @@ Set `TELEGRAM_SERVICE_STORE_SLUG` to the same Ecommerce store slug in
 `apps/api/.env` and `apps/telegram/.env`. For a deployment, set the deployment
 variable and apply the API and Telegram service configuration.
 
-In a private chat, `/start` shows the consultant, catalog, orders and question
-button. A text message opens a store consultation when there is no active
-selection. Customers can resume their orders and consultations from the menu.
-`/exit` clears the active Telegram selection. The order or consultation stays
-available in the menu.
+In a private chat, `/start` opens the current discussion or greets the buyer
+as the store consultant. Ask which services the store offers. Each service has
+an inline button that opens its description, price and order action. Placing
+an order opens its Social thread. Type `exit`, `/exit` or `выйти` to return
+to the consultant. Ask for your orders to see their statuses. Opening an order
+restores its discussion and shows the latest message. Completed orders use
+their store support thread.
 
-grammY handles menus and routes messages to the operator-authenticated RBAC
-storefront endpoint. The API resolves the Telegram identity and uses the shared
-customer-work discussion for the selected order or consultation. Bound
-discussions send replies, files and payment buttons through Notification to the
-private chat. Each order reply carries the same short reference as its menu
-entry. Group bot commands use the Agent command catalog.
+grammY waits for private messages, files and button callbacks in the selected
+discussion. A thread switch ends that grammY conversation. Each turn uses
+`conversation.external` and a stable operation key, so replaying an update
+cannot place a second order. RBAC resolves the buyer, verifies the thread and applies the same
+dialog operation as the web consultant. Notification delivers the stored reply,
+keyboard and attachments to the bound private chat. Group bot commands use the
+Agent command catalog.
 
 ## Webhook and control route authentication
 

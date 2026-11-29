@@ -5,6 +5,7 @@ import {
 } from "@sps/social/models/thread/sdk/model";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import type { IModel as CrmTask } from "@sps/crm/models/task/sdk/model";
+import { Service as Delivery } from "./delivery";
 import { Service } from "./order-support";
 
 function fixture() {
@@ -63,7 +64,16 @@ function fixture() {
       },
       subjectsToSocialModuleProfiles: {
         find: async ({ params }) => {
-          const profileId = params.filters.and[0].value;
+          const [filter] = params.filters.and;
+          if (filter.column === "subjectId") {
+            return [
+              {
+                socialModuleProfileId: filter.value + "-profile",
+                variant: "default",
+              },
+            ];
+          }
+          const profileId = filter.value;
           return [{ subjectId: profileId.split("-")[0], variant: "default" }];
         },
       },
@@ -106,12 +116,19 @@ function fixture() {
           createWorkMessage,
           find: async ({ params }) =>
             messages.filter(({ sourceSystemId }) =>
-              params.filters.and.some(({ value }) => value === sourceSystemId),
+              params.filters.and.some(({ value }) =>
+                Array.isArray(value)
+                  ? value.includes(sourceSystemId)
+                  : value === sourceSystemId,
+              ),
             ),
         },
         profilesToMessages: { create: createAuthor },
         chatsToMessages: { create: jest.fn() },
-        threadsToMessages: { create: jest.fn() },
+        threadsToMessages: {
+          create: jest.fn(),
+          find: jest.fn().mockResolvedValue([{ id: "placement" }]),
+        },
       },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
@@ -196,6 +213,20 @@ it("accepts and de-duplicates buyer and owner replies with no provider metadata"
   const message = await f.service.send(buyer);
   await expect(f.service.send(buyer)).resolves.toBe(message);
   await expect(
+    f.service.matchesCustomerSource({
+      customerId: "buyer",
+      threadId: "support",
+      sourceSystemId: input.sourceSystemId,
+    }),
+  ).resolves.toBe(true);
+  await expect(
+    f.service.matchesCustomerSource({
+      customerId: "owner",
+      threadId: "support",
+      sourceSystemId: input.sourceSystemId,
+    }),
+  ).resolves.toBe(false);
+  await expect(
     f.service.send({ ...buyer, text: "Другой текст" }),
   ).rejects.toThrow("another message");
   await expect(
@@ -212,12 +243,28 @@ it("accepts and de-duplicates buyer and owner replies with no provider metadata"
       profileId: "buyer-profile",
     }),
   ).rejects.toThrow("Order support is unavailable");
-  await f.service.send({
-    ...input,
-    customerId: "owner",
-    profileId: "owner-profile",
-    text: "Ответ владельца",
-  });
+  const queue = jest
+    .spyOn(Delivery.prototype, "queue")
+    .mockResolvedValue(undefined);
+  try {
+    const owner = {
+      ...input,
+      customerId: "owner",
+      profileId: "owner-profile",
+      text: "Ответ владельца",
+    };
+    const response = await f.service.send(owner);
+    await expect(f.service.send(owner)).resolves.toBe(response);
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(queue).toHaveBeenCalledWith({
+      customerId: "buyer",
+      chatId: "chat",
+      threadId: "support",
+      message: response,
+    });
+  } finally {
+    queue.mockRestore();
+  }
   expect(f.createWorkMessage).toHaveBeenCalledTimes(3);
   for (const [message] of f.createWorkMessage.mock.calls) {
     expect(isSocialMessageExcludedFromOpenRouter(message.metadata)).toBe(true);

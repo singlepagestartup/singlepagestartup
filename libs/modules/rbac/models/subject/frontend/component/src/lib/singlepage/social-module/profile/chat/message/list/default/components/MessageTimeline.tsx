@@ -8,6 +8,7 @@ import { areActionRowPropsEqual } from "./action-row-memo";
 import { MessageProfileLoader } from "./MessageProfileLoader";
 import { PrivateMessageAttachments } from "./PrivateMessageAttachments";
 import { CustomerWorkResult } from "./CustomerWorkResult";
+import { DialogMessageKeyboard } from "./DialogMessageKeyboard";
 import { RecommendedServiceOrderButtons } from "./RecommendedServiceOrderButtons";
 import { Component as SocialModuleAction } from "@sps/social/models/action/frontend/component";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
@@ -22,6 +23,7 @@ import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/
 import {
   AI_EXECUTION_ACTION_VARIANT,
   readCustomerWorkRatePrompt,
+  readStorefrontDialogButtons,
   readStorefrontOrderButtons,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
@@ -50,6 +52,7 @@ interface MessageTimelineProps {
   onMessageEdit?: (message: ISocialModuleMessage) => void;
   onProfileOpen?: IChatProfileOpen;
   onOrderThreadOpen?: IOrderThreadOpen;
+  onDialogButton?: (messageId: string, value: string) => Promise<void>;
   onAttachmentDownload?: IChatAttachmentDownload;
 }
 
@@ -66,6 +69,7 @@ interface MessageRowProps {
   onMessageEdit?: (message: ISocialModuleMessage) => void;
   onProfileOpen?: IChatProfileOpen;
   onOrderThreadOpen?: IOrderThreadOpen;
+  onDialogButton?: MessageTimelineProps["onDialogButton"];
   onAttachmentDownload?: IChatAttachmentDownload;
 }
 
@@ -79,6 +83,16 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
 ) {
   const privateAttachments = props.message.privateAttachments;
   const serviceOrderButtons = readStorefrontOrderButtons(props.message);
+  const dialogButtons =
+    readStorefrontDialogButtons(props.message) ?? serviceOrderButtons;
+  const dialogSlot = dialogButtons && props.onDialogButton && (
+    <DialogMessageKeyboard
+      language={props.language}
+      messageId={props.message.id}
+      rows={dialogButtons}
+      onSelect={props.onDialogButton}
+    />
+  );
   const serviceOrderSlot =
     serviceOrderButtons &&
     (props.onOrderThreadOpen ? (
@@ -138,8 +152,10 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
             }
             interactionSlot={
               props.interactionSlot ??
+              dialogSlot ??
               serviceOrderSlot ??
-              (readOrderFileReview(props.message) ||
+              (dialogButtons ||
+              readOrderFileReview(props.message) ||
               readOrderCheckoutButtons(props.message) ||
               readCustomerWorkRatePrompt(props.message)
                 ? false
@@ -266,6 +282,7 @@ export function MessageTimeline(props: MessageTimelineProps) {
               onMessageEdit={props.onMessageEdit}
               onProfileOpen={props.onProfileOpen}
               onOrderThreadOpen={props.onOrderThreadOpen}
+              onDialogButton={props.onDialogButton}
               onAttachmentDownload={props.onAttachmentDownload}
             />
           );

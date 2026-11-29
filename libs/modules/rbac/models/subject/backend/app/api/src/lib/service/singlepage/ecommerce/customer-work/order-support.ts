@@ -9,6 +9,7 @@ import {
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import type { Service as Subject } from "../../index";
 import { Service as AssignmentCandidates } from "../../crm/workspace/assignment-candidates";
+import { Service as CustomerDelivery } from "./delivery";
 import {
   customerWorkAttachmentDigest,
   customerWorkAttachments,
@@ -28,6 +29,7 @@ interface IMessageInput extends IThreadScope {
   text: unknown;
   sourceSystemId?: string;
   attachments?: File[];
+  storefrontInputMetadata?: Record<string, unknown>;
 }
 
 export class Service {
@@ -238,6 +240,53 @@ export class Service {
     return supportByTask;
   }
 
+  private sourceForMessage(
+    threadId: string,
+    profileId: string,
+    sourceSystemId: string,
+  ) {
+    const key = createHash("sha256")
+      .update(JSON.stringify([threadId, profileId, sourceSystemId]))
+      .digest("hex");
+    return `order-support:${key}`;
+  }
+
+  async matchesCustomerSource(input: {
+    customerId: string;
+    threadId: string;
+    sourceSystemId: string;
+  }) {
+    const links = await this.subject.module.subjectsToSocialModuleProfiles.find(
+      criteria({ subjectId: input.customerId }),
+    );
+    const sources = links
+      .filter(({ variant }) => variant === "default" || variant === "telegram")
+      .map(({ socialModuleProfileId }) =>
+        this.sourceForMessage(
+          input.threadId,
+          socialModuleProfileId,
+          input.sourceSystemId,
+        ),
+      );
+    if (!sources.length) {
+      return false;
+    }
+    const messages = await this.social.message.find(
+      inIds("sourceSystemId", sources, { variant: "customer-work" }),
+    );
+    if (!messages.length) {
+      return false;
+    }
+    const [placement] = await this.social.threadsToMessages.find(
+      inIds(
+        "messageId",
+        messages.map(({ id }) => id),
+        { threadId: input.threadId },
+      ),
+    );
+    return Boolean(placement);
+  }
+
   async send(input: IMessageInput) {
     const scope = await this.taskForThread(input.threadId, input.chatId);
     if (!scope) {
@@ -283,16 +332,11 @@ export class Service {
         }
         let sourceSystemId;
         if (input.sourceSystemId) {
-          const key = createHash("sha256")
-            .update(
-              JSON.stringify([
-                input.threadId,
-                input.profileId,
-                input.sourceSystemId,
-              ]),
-            )
-            .digest("hex");
-          sourceSystemId = `order-support:${key}`;
+          sourceSystemId = this.sourceForMessage(
+            input.threadId,
+            input.profileId,
+            input.sourceSystemId,
+          );
           const [previous] = await this.social.message.find(
             criteria({ sourceSystemId, variant: "customer-work" }),
           );
@@ -319,7 +363,21 @@ export class Service {
           attachments,
           input.customerId,
         );
-        return this.write({ ...input, text, sourceSystemId, files });
+        const message = await this.write({
+          ...input,
+          text,
+          sourceSystemId,
+          files,
+        });
+        if (input.customerId !== locked.customerId) {
+          await new CustomerDelivery(this.subject).queue({
+            customerId: locked.customerId,
+            chatId: input.chatId,
+            threadId: input.threadId,
+            message,
+          });
+        }
+        return message;
       },
     );
   }
@@ -330,6 +388,7 @@ export class Service {
       text: string;
       sourceSystemId?: string;
       files?: Awaited<ReturnType<typeof storeCustomerWorkAttachments>>;
+      storefrontInputMetadata?: Record<string, unknown>;
     },
   ) {
     const message = await this.social.message.createWorkMessage({
@@ -337,9 +396,10 @@ export class Service {
       sourceSystemId: input.sourceSystemId,
       metadata: withSocialMessageSystemMetadata({
         source: ORDER_SUPPORT_THREAD_VARIANT,
-        metadata: input.files?.length
-          ? { customerWorkAttachments: input.files }
-          : {},
+        metadata: {
+          ...input.storefrontInputMetadata,
+          ...(input.files?.length && { customerWorkAttachments: input.files }),
+        },
       }),
     });
     await this.social.profilesToMessages.create({

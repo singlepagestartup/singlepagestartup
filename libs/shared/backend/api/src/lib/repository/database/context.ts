@@ -20,6 +20,7 @@ export interface IConsistencyReadContext {
   complete: boolean;
   database?: any;
   rollbackEffects?: Array<() => Promise<void>>;
+  commitEffects?: Array<() => Promise<void>>;
   isCovered: (resource: string) => Promise<boolean>;
 }
 
@@ -299,6 +300,7 @@ export async function withConsistencyDatabase<T>(
   database: any,
   operation: () => Promise<T>,
   managedEffects?: Array<() => Promise<void>>,
+  commitEffects?: Array<() => Promise<void>>,
 ): Promise<T> {
   const previous = consistencyContext.getStore();
   if (previous?.database === database) {
@@ -316,6 +318,7 @@ export async function withConsistencyDatabase<T>(
     }),
     database,
     rollbackEffects: managedEffects ?? [],
+    commitEffects,
   };
   try {
     return await consistencyContext.run(scope, operation);
@@ -338,10 +341,11 @@ export async function withConsistencyTransaction<T>(
 ): Promise<T> {
   const previous = consistencyContext.getStore();
   const effects: Array<() => Promise<void>> = [];
+  const commitEffects: Array<() => Promise<void>> = [];
   let value: T;
   try {
     value = await database.transaction((tx) =>
-      withConsistencyDatabase(tx, operation, effects),
+      withConsistencyDatabase(tx, operation, effects, commitEffects),
     );
   } catch (error) {
     await undoEffects(effects, error);
@@ -349,6 +353,11 @@ export async function withConsistencyTransaction<T>(
   }
   if (previous?.database === database) {
     previous.rollbackEffects?.push(...effects);
+    previous.commitEffects?.push(...commitEffects);
+  } else {
+    for (const effect of commitEffects) {
+      await effect();
+    }
   }
   return value;
 }

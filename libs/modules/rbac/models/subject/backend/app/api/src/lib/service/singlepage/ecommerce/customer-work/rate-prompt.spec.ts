@@ -114,7 +114,7 @@ function chatDecisionFixture() {
       task: object;
       channel: object;
       funding: object;
-      telegramReplyToMessageId?: string;
+      replyToMessageId?: string | null;
       checkoutState?: IOrderPaymentConversation;
       mayDispatchCheckout: boolean;
       hasAttachments?: boolean;
@@ -166,7 +166,7 @@ function chatDecisionFixture() {
     .mockResolvedValue({ entries: [rate, status], hasNextPage: false });
   const classify = (
     text: string,
-    telegramReplyToMessageId?: string,
+    replyToMessageId?: string | null,
     checkoutState?: IOrderPaymentConversation,
     hasAttachments?: boolean,
   ) =>
@@ -183,7 +183,7 @@ function chatDecisionFixture() {
       channel: f.channel,
       funding: { payer: "customer" },
       text,
-      telegramReplyToMessageId,
+      replyToMessageId,
       checkoutState,
       mayDispatchCheckout: true,
       hasAttachments,
@@ -229,7 +229,7 @@ it.each([
   },
 );
 
-it("does not infer authorization from a question, invented evidence, or a reply to an older Telegram message", async () => {
+it("does not infer authorization from a question, invented evidence, or an unresolved quote", async () => {
   const f = chatDecisionFixture();
   f.decideCustomerWorkAction.mockResolvedValue({
     actionId: "approve-budget",
@@ -239,7 +239,7 @@ it("does not infer authorization from a question, invented evidence, or a reply 
     operation: "clarify",
     choices: ["Подтвердить тариф"],
   });
-  await expect(f.classify("Подтверждаю", "9012")).resolves.toBeUndefined();
+  await expect(f.classify("Подтверждаю", null)).resolves.toBeUndefined();
   expect(f.decideCustomerWorkAction).not.toHaveBeenCalled();
   await expect(f.classify("Я ещё думаю")).resolves.toMatchObject({
     operation: "clarify",
@@ -252,6 +252,21 @@ it("does not infer authorization from a question, invented evidence, or a reply 
     operation: "clarify",
   });
   expect(f.decideCustomerWorkAction).toHaveBeenCalledTimes(2);
+});
+
+it("limits a normalized Social reply to the quoted native work prompt", async () => {
+  const f = chatDecisionFixture();
+  f.decideCustomerWorkAction.mockResolvedValue({
+    actionId: "approve-budget",
+    evidence: "Подтверждаю",
+  });
+  const quote = (messageId: string) => f.classify("Подтверждаю", messageId);
+  await expect(quote(randomUUID())).resolves.toBeUndefined();
+  expect(f.decideCustomerWorkAction).not.toHaveBeenCalled();
+  await expect(quote(f.message.id)).resolves.toMatchObject({
+    operation: "approve-budget",
+    messageId: f.message.id,
+  });
 });
 
 function checkoutReply(

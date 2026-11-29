@@ -189,6 +189,106 @@ describe("Service recommendations in Social chat", () => {
     });
     expect(screen.queryByRole("button", { name: "Order a brief" })).toBeNull();
   });
+
+  it("uses the dialog composer and inline keyboard in the compact chat", async () => {
+    const onSendMessage = jest.fn().mockResolvedValue(true);
+    const onButtonSelect = jest.fn().mockResolvedValue(true);
+    const prompt = {
+      type: "message",
+      data: {
+        id: messageId,
+        variant: "customer-work",
+        description: "What do you need?",
+        metadata: { storefrontDialog: true },
+        workReplyKey: "storefront-dialog:prompt",
+        interaction: {
+          inline_keyboard: [
+            [{ text: "Services", callback_data: "sf:catalog" }],
+          ],
+        },
+      },
+    };
+    const { container } = renderComponent("customer-work", {
+      dialog: { onSendMessage, onButtonSelect, isSending: false },
+      socialModuleMessagesAndActionsQuery: [prompt],
+    });
+
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.getByRole("button", { name: "Attach files" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Services" }));
+    await waitFor(() =>
+      expect(onButtonSelect).toHaveBeenCalledWith(messageId, "sf:catalog"),
+    );
+
+    const attachment = new File(["details"], "brief.txt", {
+      type: "text/plain",
+    });
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [attachment] },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "First line\nSecond line" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(onSendMessage).toHaveBeenCalledWith("First line\nSecond line", [
+        attachment,
+      ]),
+    );
+    expect(mockMessageCreateMutate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the compact composer active after the order closes", async () => {
+    const onSendMessage = jest.fn().mockResolvedValue(true);
+    renderComponent("customer-work", {
+      dialog: { onSendMessage, onButtonSelect: jest.fn(), isSending: false },
+      socialModuleThread: {
+        id: "thread-1",
+        variant: "closed",
+        title: "Closed order",
+      },
+    });
+    expect(screen.queryByRole("button", { name: "Attach files" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "exit" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(onSendMessage).toHaveBeenCalledWith("exit", []));
+  });
+
+  it("submits a file without text in the compact consultation", async () => {
+    mockCustomerWork.mockReturnValue({
+      data: {
+        chatId: "chat-1",
+        threadId: "thread-1",
+        messageInput: { attachments: false, maxTextLength: 2000 },
+      },
+    });
+    const fullChat = renderComponent("customer-work");
+    expect(screen.queryByRole("button", { name: "Attach files" })).toBeNull();
+    fullChat.unmount();
+
+    const onSendMessage = jest.fn().mockResolvedValue(true);
+    const { container } = renderComponent("customer-work", {
+      dialog: { onSendMessage, onButtonSelect: jest.fn(), isSending: false },
+    });
+    expect(screen.getByRole("button", { name: "Attach files" })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("textbox", { name: "Message" })
+        .getAttribute("maxlength"),
+    ).toBe("2000");
+
+    const attachment = new File(["brief"], "brief.txt", { type: "text/plain" });
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [attachment] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(onSendMessage).toHaveBeenCalledWith("", [attachment]),
+    );
+    expect(mockMessageCreateMutate).not.toHaveBeenCalled();
+  });
 });
 
 describe("Social thread context", () => {

@@ -2,6 +2,7 @@
 
 import { toast } from "sonner";
 import { Composer } from "./components/Composer";
+import { CompactChat } from "./components/CompactChat";
 import { KnowledgeSourceDialog } from "./components/KnowledgeSourceDialog";
 import { McpServersDialog } from "./components/McpServersDialog";
 import { MessageTimelineSection } from "./components/MessageTimelineSection";
@@ -46,6 +47,23 @@ interface SkillDialogTarget {
  * ThreadMessagesCache API.
  */
 export function Component(props: IComponentPropsExtended) {
+  if (props.dialog) {
+    return (
+      <CompactChat
+        dialog={props.dialog}
+        language={props.language}
+        socialModuleChat={props.socialModuleChat}
+        socialModuleProfile={props.socialModuleProfile}
+        socialModuleThread={props.socialModuleThread}
+        socialModuleThreadId={props.socialModuleThreadId}
+        subjectId={props.data.id}
+      />
+    );
+  }
+  return <FullChat {...props} />;
+}
+
+function FullChat(props: IComponentPropsExtended) {
   const threadId = props.socialModuleThreadId;
   const ru = props.language === "ru";
   const [isSkillDialogOpen, setIsSkillDialogOpen] = useState(false);

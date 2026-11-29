@@ -1,8 +1,15 @@
-import { v5 as uuidV5 } from "uuid";
-import type { TAgentServicesCommand } from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
+import type {
+  IAgentServicesConversation,
+  TStorefrontDialogTurn,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
 import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
+import type { TTelegramStorefrontTurn } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/telegram/storefront";
 import type { Service as Subject } from "../../index";
-import { Service as CustomerDelivery } from "../ecommerce/customer-work/delivery";
+import {
+  bindTelegramCustomerWorkThread,
+  Service as CustomerDelivery,
+  telegramCustomerWorkDestination,
+} from "../ecommerce/customer-work/delivery";
 import { criteria } from "../ecommerce/customer-work/utils";
 
 export class Service {
@@ -12,132 +19,91 @@ export class Service {
     private readonly telegramChatId: string,
   ) {}
 
-  private get options() {
-    return {
-      channel: "telegram" as const,
-      storeSlug: this.storeSlug,
-      telegramChatId: this.telegramChatId,
-    };
-  }
-
-  async catalog() {
-    return this.subject.agentServices.catalog(this.storeSlug);
-  }
-
-  async conversations(customerId: string) {
-    return this.subject.agentServices.conversations(customerId, this.options);
-  }
-
-  async command(customerId: string, command: TAgentServicesCommand) {
-    const result = await this.subject.agentServices.execute(
-      customerId,
-      command,
-      this.options,
-    );
-    if (result.view) {
-      await this.queuePrompts(customerId, result.view);
-    }
-    return result;
-  }
-
-  async orderRecommendation(
+  async turn(
     customerId: string,
-    input: { productId: string; telegramMessageId: string },
+    input: TTelegramStorefrontTurn,
+    files: File[],
   ) {
-    const { notification } = this.subject.modules;
-    const delivery = await notification.notification.findTelegramReplyDelivery({
-      recipient: this.telegramChatId,
-      messageId: input.telegramMessageId,
-    });
-    if (
-      delivery?.status !== "sent" ||
-      delivery.reciever !== this.telegramChatId ||
-      delivery.sourceSystemId !== input.telegramMessageId
-    ) {
-      throw new Error(
-        "Not Found error. The delivered recommendation is unavailable",
-      );
-    }
-    return this.command(customerId, {
-      operation: "order-recommendation",
-      messageId: delivery.id,
-      productId: input.productId,
-    });
-  }
-
-  async message(
-    customerId: string,
-    input: {
-      text: string;
-      messageId: string;
-      replyToMessageId?: string;
-      replyToCustomerMessageId?: string;
-      files: File[];
-    },
-  ) {
-    const sourceSystemId = this.sourceForMessage(input.messageId);
-    const [previous] = await this.findConversationMessage(input.messageId);
-    if (previous) {
-      return { duplicate: true };
-    }
-    let selected = await this.subject.agentServices.selected(
-      customerId,
-      this.options,
-    );
-    if (
-      input.replyToMessageId &&
-      (!selected ||
-        !(await this.isReplyInThread(
-          selected.threadId,
-          input.replyToMessageId,
-        )))
-    ) {
-      return { staleReply: true };
-    }
-
-    if (input.replyToCustomerMessageId) {
-      const [original] = await this.findConversationMessage(
-        input.replyToCustomerMessageId,
-      );
-      if (
-        !selected ||
-        !original ||
-        !(await this.isMessageInThread(selected.threadId, original.id))
-      ) {
-        return { staleReply: true };
+    const { kind, operationKey, language } = input;
+    const common = { operationKey, language };
+    let turn: TStorefrontDialogTurn = { ...common, kind: "start" };
+    let sourceSystemId: string | undefined;
+    let replyToMessageId: string | undefined;
+    let verifyThread:
+      ((conversation: IAgentServicesConversation) => Promise<void>) | undefined;
+    if (kind === "button") {
+      const delivered = await this.delivery(input.telegramMessageId);
+      if (delivered?.sourceSystemId !== input.telegramMessageId) {
+        throw new Error("Not Found error. This Telegram button is unavailable");
+      }
+      turn = { ...common, kind, messageId: delivered.id, value: input.value };
+      verifyThread = (conversation) =>
+        this.verifyDestination(customerId, conversation);
+    } else if (kind === "text") {
+      turn = { ...common, kind, text: input.text };
+      sourceSystemId = this.sourceForMessage(input.telegramMessageId);
+      if (input.replyToMessageId) {
+        const original = await this.delivery(input.replyToMessageId);
+        if (!original) {
+          throw new Error(
+            "Conflict error. Reply from the matching Telegram conversation",
+          );
+        }
+        replyToMessageId = original.id;
+      }
+      if (input.replyToMessageId || input.replyToCustomerMessageId) {
+        verifyThread = (conversation) =>
+          this.verifyReply(customerId, conversation, {
+            ownReplyId: input.replyToCustomerMessageId,
+            deliveredReplyId: replyToMessageId,
+          });
       }
     }
-    if (!selected && input.text.trim() && !input.files.length) {
-      await this.command(customerId, {
-        operation: "open-consultation",
-        operationKey: uuidV5(
-          `telegram-storefront:${this.storeSlug}:${this.telegramChatId}:${input.messageId}`,
-          uuidV5.URL,
-        ),
-      });
-      selected = await this.subject.agentServices.selected(
-        customerId,
-        this.options,
-      );
-    }
-    if (!selected) {
-      return {};
-    }
-    if (input.files.length && !selected.orderId) {
-      return { selected, consultationTextOnly: true };
-    }
-    await this.subject.customerWork.messageFromStorefront({
-      customerId,
-      taskId: selected.taskId,
-      chatId: selected.chatId,
-      threadId: selected.threadId,
-      text: input.text,
+
+    return this.subject.agentServices.dialog(customerId, turn, {
+      scope: "telegram",
+      storeSlug: this.storeSlug,
+      files,
       sourceSystemId,
-      telegramStorefrontChatId: this.telegramChatId,
-      telegramReplyToMessageId: input.replyToMessageId,
-      attachments: input.files,
+      replyToMessageId,
+      onReply: async ({ chatId, threadId }, message) => {
+        await new CustomerDelivery(this.subject).queue({
+          customerId,
+          chatId,
+          threadId,
+          message,
+        });
+      },
+      onSelect: async ({
+        chatId,
+        threadId,
+        orderId,
+        storeId,
+        taskId,
+        status,
+        threadVariant,
+      }) => {
+        await bindTelegramCustomerWorkThread(this.subject, {
+          customerId,
+          chatId,
+          threadId,
+          telegramChatId: this.telegramChatId,
+        });
+        if (
+          kind !== "text" &&
+          orderId &&
+          status !== "closed" &&
+          threadVariant !== "support"
+        ) {
+          const view = await this.subject.customerWork.view(customerId, {
+            storeId,
+            taskId,
+          });
+          await this.queuePrompts(customerId, view);
+        }
+      },
+      verifyThread,
     });
-    return { selected };
   }
 
   private async queuePrompts(customerId: string, view: ICustomerWorkView) {
@@ -147,7 +113,6 @@ export class Service {
         (id): id is string => Boolean(id),
       ),
     );
-
     for (const id of pending) {
       const [existing, [placement], message] = await Promise.all([
         notification.notification.findById({ id }),
@@ -171,32 +136,77 @@ export class Service {
     return `telegram-storefront:${this.telegramChatId}:${messageId}`;
   }
 
-  private findConversationMessage(messageId: string) {
-    return this.subject.modules.social.message.find(
-      criteria({
-        variant: "customer-work",
-        sourceSystemId: this.sourceForMessage(messageId),
-      }),
-    );
-  }
-
-  private async isMessageInThread(threadId: string, messageId: string) {
-    const [placement] =
-      await this.subject.modules.social.threadsToMessages.find(
-        criteria({ threadId, messageId }),
-      );
-    return Boolean(placement);
-  }
-
-  private async isReplyInThread(threadId: string, replyToMessageId: string) {
+  private async delivery(messageId: string) {
     const { notification } = this.subject.modules;
     const delivery = await notification.notification.findTelegramReplyDelivery({
       recipient: this.telegramChatId,
-      messageId: replyToMessageId,
+      messageId,
     });
-    if (!delivery) {
-      return false;
+    if (
+      delivery?.status === "sent" &&
+      delivery.reciever === this.telegramChatId
+    ) {
+      return delivery;
     }
-    return this.isMessageInThread(threadId, delivery.id);
+    return undefined;
+  }
+
+  private async verifyReply(
+    customerId: string,
+    conversation: IAgentServicesConversation,
+    input: { ownReplyId?: string; deliveredReplyId?: string },
+  ) {
+    const { threadId } = conversation;
+    const { social } = this.subject.modules;
+    const checkPlacement = async (messageId: string | undefined) => {
+      if (!messageId) {
+        return false;
+      }
+      const [placement] = await social.threadsToMessages.find(
+        criteria({ threadId, messageId }),
+      );
+      return Boolean(placement);
+    };
+    let ownReplyMatches = true;
+    if (input.ownReplyId) {
+      const sourceSystemId = this.sourceForMessage(input.ownReplyId);
+      const [original] = await social.message.find(
+        criteria({ variant: "customer-work", sourceSystemId }),
+      );
+      ownReplyMatches = await checkPlacement(original?.id);
+      if (!ownReplyMatches && conversation.threadVariant === "support") {
+        ownReplyMatches =
+          await this.subject.customerWork.orderSupport.matchesCustomerSource({
+            customerId,
+            ...conversation,
+            sourceSystemId,
+          });
+      }
+    }
+    let deliveredReplyMatches = true;
+    if (input.deliveredReplyId) {
+      deliveredReplyMatches = await checkPlacement(input.deliveredReplyId);
+    }
+    if (!ownReplyMatches || !deliveredReplyMatches) {
+      throw new Error(
+        "Conflict error. Reply from the matching Telegram conversation",
+      );
+    }
+    await this.verifyDestination(customerId, conversation);
+  }
+
+  private async verifyDestination(
+    customerId: string,
+    conversation: IAgentServicesConversation,
+  ) {
+    const destination = await telegramCustomerWorkDestination(this.subject, {
+      customerId,
+      ...conversation,
+    });
+    if (destination?.account !== this.telegramChatId) {
+      throw new Error(
+        "Not Found error. This Telegram conversation is unavailable",
+      );
+    }
   }
 }

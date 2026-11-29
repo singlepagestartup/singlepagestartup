@@ -25,7 +25,6 @@ import {
   isCustomerWorkRateCallback,
   type IModel as IRbacSubject,
 } from "@sps/rbac/models/subject/sdk/model";
-import { storefrontOrderCallbackPrefix } from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
 import {
   isOrderCheckoutTelegramCallback,
   isOrderFileReviewCallback,
@@ -50,6 +49,7 @@ import {
 
 import {
   installTelegramStorefront,
+  isTelegramStorefrontCallback,
   telegramStorefrontCommands,
   type TelegramStorefrontContext,
 } from "./telegram-storefront";
@@ -872,7 +872,6 @@ export class TelegarmBot {
             const file = await this.downloadTelegramVoiceFile({ ctx, voice });
             return {
               description: ctx.message?.caption || "",
-              sourceSystemId: voice.sourceSystemId,
               files: [file],
             };
           }
@@ -898,11 +897,11 @@ export class TelegarmBot {
 
     this.instance.on("callback_query:data", async (ctx) => {
       const callback = ctx.callbackQuery;
-      if (callback.data.startsWith(storefrontOrderCallbackPrefix)) {
+      if (isTelegramStorefrontCallback(callback.data)) {
         await ctx.answerCallbackQuery({
           text: callback.from.language_code?.startsWith("ru")
-            ? "Эта кнопка заказа недоступна."
-            : "This order button is unavailable.",
+            ? "Эта кнопка недоступна."
+            : "This button is unavailable.",
           show_alert: true,
         });
         return;
@@ -972,8 +971,8 @@ export class TelegarmBot {
       if (TELEGRAM_SERVICE_STORE_SLUG && ctx.chat?.type === "private") {
         await ctx.answerCallbackQuery({
           text: ctx.from?.language_code?.startsWith("ru")
-            ? "Откройте меню командой /start."
-            : "Open the menu with /start.",
+            ? "Откройте чат магазина командой /start."
+            : "Open the store chat with /start.",
         });
         return;
       }

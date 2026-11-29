@@ -1,5 +1,8 @@
 import { v5 as uuidV5 } from "uuid";
+import { consistencyContext } from "@sps/shared-backend-api";
 import {
+  canDiscussCompletedOrder,
+  readStorefrontDialogButtons,
   readStorefrontOrderButtons,
   frameworkAgentServicesStoreSlug,
   type IAgentServicesCatalog,
@@ -9,7 +12,7 @@ import {
   type IAgentServicesService,
   type ICustomerWorkOfferAvailability,
   type TAgentServicesTitle,
-  type TAgentServicesChannel,
+  type TStorefrontDialogTurn,
   type TAgentServicesCommand,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as Product } from "@sps/ecommerce/models/product/sdk/model";
@@ -19,9 +22,9 @@ import {
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as SubjectService } from "../../index";
 import {
-  bindTelegramCustomerWorkThread,
-  telegramCustomerWorkDestination,
-} from "./delivery";
+  Service as StorefrontDialog,
+  type IStorefrontDialogContext,
+} from "./storefront-dialog";
 import {
   catalogFixedPriceLabel,
   catalogUsagePriceLabel,
@@ -36,9 +39,23 @@ interface IServiceSelection {
 }
 
 interface IChannelOptions {
-  channel: TAgentServicesChannel;
+  senderAccessToken?: string;
+  channel: string;
   storeSlug?: string;
-  telegramChatId?: string;
+  files?: File[];
+}
+
+interface IDialogOptions {
+  senderAccessToken?: string;
+  onReply?: IStorefrontDialogContext["onReply"];
+  quietReopen?: boolean;
+  scope: string;
+  storeSlug?: string;
+  files?: File[];
+  sourceSystemId?: string;
+  replyToMessageId?: string;
+  onSelect?: (conversation: IAgentServicesConversation) => Promise<void>;
+  verifyThread?: (conversation: IAgentServicesConversation) => Promise<void>;
 }
 
 export class Service {
@@ -221,7 +238,7 @@ export class Service {
   private async selectedForStore(
     customerId: string,
     storeId: string,
-    channel: TAgentServicesChannel,
+    channel: string,
   ) {
     const taskId = await this.subject.repository.agentServicesSelection(
       customerId,
@@ -236,6 +253,119 @@ export class Service {
       return;
     }
     return this.subject.customerWork.storefrontConversation(task);
+  }
+
+  private async dialogTarget(
+    customerId: string,
+    storeId: string,
+    taskId: string,
+  ) {
+    const task = await this.subject.modules.crm.task.get({ storeId, taskId });
+    if (task.customerId !== customerId || task.storeId !== storeId) {
+      throw new Error("Not Found error. Conversation unavailable");
+    }
+    const conversation =
+      await this.subject.customerWork.storefrontConversation(task);
+    if (!conversation) {
+      throw new Error("Not Found error. Conversation unavailable");
+    }
+    if (task.orderId) {
+      await this.subject.ecommerceModuleOrderAssertAccess({
+        subjectId: customerId,
+        orderId: task.orderId,
+      });
+    }
+    if (canDiscussCompletedOrder(task)) {
+      const threadId =
+        await this.subject.customerWork.orderSupport.ensure(task);
+      if (threadId) {
+        return { ...conversation, threadId, threadVariant: "support" as const };
+      }
+    }
+    return conversation;
+  }
+
+  async dialog(
+    customerId: string,
+    turn: TStorefrontDialogTurn,
+    options: IDialogOptions,
+  ) {
+    await this.assertBuyer(customerId);
+    const afterCommit: Array<() => Promise<void>> = [];
+    const result = await this.subject.repository.withSubjectLock(
+      { subjectId: customerId },
+      async () => {
+        const { id: storeId } = await this.store(options.storeSlug);
+        const target = (taskId: string) =>
+          this.dialogTarget(customerId, storeId, taskId);
+        const select = async (conversation: IAgentServicesConversation) => {
+          await this.subject.repository.selectAgentServicesConversation(
+            customerId,
+            storeId,
+            options.scope,
+            conversation.taskId,
+          );
+          await options.onSelect?.(conversation);
+        };
+        const current = async () => {
+          const selected = await this.selectedForStore(
+            customerId,
+            storeId,
+            options.scope,
+          );
+          if (!selected) {
+            return undefined;
+          }
+          return target(selected.taskId);
+        };
+        return new StorefrontDialog(this.subject).turn(customerId, turn, {
+          storeId,
+          files: options.files ?? [],
+          quietReopen: options.quietReopen,
+          onReply: options.onReply,
+          senderAccessToken: options.senderAccessToken,
+          sourceSystemId: options.sourceSystemId,
+          replyToMessageId: options.replyToMessageId,
+          select,
+          current,
+          afterCommit: (work) => {
+            const effects =
+              consistencyContext.getStore()?.commitEffects ?? afterCommit;
+            effects.push(work);
+          },
+          verifyThread: options.verifyThread,
+          orders: async () =>
+            (await this.conversationsForStore(customerId, storeId)).filter(
+              (item) => Boolean(item.orderId),
+            ),
+          resume: target,
+          openConsultation: async () => {
+            const view = await this.open(customerId, storeId, {
+              operation: "open-consultation",
+              operationKey: turn.operationKey,
+            });
+            return target(view.taskId);
+          },
+          order: async (
+            productId: string,
+            sourceTaskId: string,
+            messageId: string,
+          ) => {
+            const view = await this.orderRecommendation(
+              customerId,
+              storeId,
+              { operation: "order-recommendation", productId, messageId },
+              sourceTaskId,
+            );
+            return target(view.taskId);
+          },
+        });
+      },
+    );
+    for (const work of afterCommit) {
+      await work();
+    }
+    return result;
   }
 
   async selected(customerId: string, options: IChannelOptions) {
@@ -290,6 +420,15 @@ export class Service {
     command: TAgentServicesCommand,
     options: IChannelOptions,
   ): Promise<IAgentServicesResult> {
+    if (command.operation === "dialog") {
+      return this.dialog(customerId, command.turn, {
+        scope: options.channel,
+        quietReopen: true,
+        senderAccessToken: options.senderAccessToken,
+        storeSlug: options.storeSlug,
+        files: options.files,
+      });
+    }
     await this.assertBuyer(customerId);
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId },
@@ -309,22 +448,9 @@ export class Service {
         } else if (command.operation === "order-service") {
           view = await this.order(customerId, store.id, command);
         } else if (command.operation === "order-recommendation") {
-          view = await this.orderRecommendation(
-            customerId,
-            store.id,
-            command,
-            options,
-          );
+          view = await this.orderRecommendation(customerId, store.id, command);
         } else {
           view = await this.resume(customerId, store.id, command.taskId);
-        }
-        if (options.channel === "telegram" && options.telegramChatId) {
-          await bindTelegramCustomerWorkThread(this.subject, {
-            customerId,
-            chatId: view.chatId,
-            threadId: view.threadId,
-            telegramChatId: options.telegramChatId,
-          });
         }
         await this.subject.repository.selectAgentServicesConversation(
           customerId,
@@ -368,7 +494,7 @@ export class Service {
       TAgentServicesCommand,
       { operation: "order-recommendation" }
     >,
-    options: IChannelOptions,
+    expectedSourceTaskId?: string,
   ) {
     const { messageId, productId } = command;
     const { social, crm } = this.subject.modules;
@@ -381,9 +507,18 @@ export class Service {
     if (
       !message?.workReplyKey ||
       placements.length !== 1 ||
-      !readStorefrontOrderButtons(message)
-        ?.flat()
-        .some((button) => button.productId === productId)
+      !(
+        readStorefrontOrderButtons(message)
+          ?.flat()
+          .some((button) => button.productId === productId) ||
+        readStorefrontDialogButtons(message)
+          ?.flat()
+          .some(
+            ({ callback_data }) =>
+              callback_data === `sf:order:${productId}` ||
+              callback_data === `svc:order:${productId}`,
+          )
+      )
     ) {
       throw new Error(unavailable);
     }
@@ -398,31 +533,13 @@ export class Service {
       !source ||
       source.storeId !== storeId ||
       source.customerId !== customerId ||
-      source.orderId
+      source.orderId ||
+      (expectedSourceTaskId && expectedSourceTaskId !== source.id)
     ) {
       throw new Error(unavailable);
     }
 
     const receipt = message.metadata?.storefrontOrderTasks?.[productId];
-    if (options.channel === "telegram") {
-      const destination = await telegramCustomerWorkDestination(this.subject, {
-        customerId,
-        chatId: channel.chatId,
-        threadId: channel.threadId,
-      });
-      const selected = await this.subject.repository.agentServicesSelection(
-        customerId,
-        storeId,
-        options.channel,
-      );
-      if (
-        !options.telegramChatId ||
-        destination?.account !== options.telegramChatId ||
-        (selected !== source.id && !(receipt && selected === receipt))
-      ) {
-        throw new Error(unavailable);
-      }
-    }
     if (typeof receipt === "string") {
       return this.resume(customerId, storeId, receipt, productId);
     }

@@ -1232,7 +1232,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async agentServicesSelection(
     subjectId: string,
     storeId: string,
-    channel: "web" | "telegram",
+    channel: string,
   ) {
     const [subject] = await this.db
       .select({ selections: Table.agentServicesSelections })
@@ -1244,7 +1244,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async selectAgentServicesConversation(
     subjectId: string,
     storeId: string,
-    channel: "web" | "telegram",
+    channel: string,
     taskId?: string,
   ) {
     const selections = Table.agentServicesSelections;

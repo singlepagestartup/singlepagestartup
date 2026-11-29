@@ -7,7 +7,11 @@ import {
   type IAgentServicesResult,
   type TAgentServicesCommand,
 } from "@sps/rbac/models/subject/sdk/model";
-import { responsePipe, type NextRequestOptions } from "@sps/shared-utils";
+import {
+  prepareFormDataToSend,
+  responsePipe,
+  type NextRequestOptions,
+} from "@sps/shared-utils";
 
 export interface IAgentServicesRequest {
   host?: string;
@@ -20,6 +24,7 @@ export interface IAgentServicesCustomerRequest extends IAgentServicesRequest {
 
 export interface IAgentServicesCommandProps extends IAgentServicesCustomerRequest {
   data: TAgentServicesCommand;
+  files?: File[];
 }
 
 export function agentServicesConversationsPath(id: string) {
@@ -30,10 +35,16 @@ async function request<T>(
   path: string,
   { host = serverHost, options }: IAgentServicesRequest,
   data?: TAgentServicesCommand,
+  files?: File[],
 ): Promise<T> {
   const headers = new Headers(options?.headers);
-  if (data) {
+  let body: FormData | string | undefined;
+  if (data && files?.length) {
+    headers.delete("content-type");
+    body = prepareFormDataToSend({ data: { ...data, files } });
+  } else if (data) {
     headers.set("content-type", "application/json");
+    body = JSON.stringify(data);
   }
   const res = await fetch(`${host}${path}`, {
     credentials: "include",
@@ -41,7 +52,7 @@ async function request<T>(
     headers,
     cache: "no-store",
     method: data ? "POST" : "GET",
-    body: data ? JSON.stringify(data) : undefined,
+    body,
   });
   const json = await responsePipe<{ data: T }>({ res });
   if (!json?.data) {
@@ -71,5 +82,6 @@ export function changeAgentServices(props: IAgentServicesCommandProps) {
     agentServicesConversationsPath(props.id),
     props,
     props.data,
+    props.files,
   );
 }

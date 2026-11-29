@@ -1,12 +1,18 @@
 /// <reference types="jest" />
 
-import { Service as Delivery } from "../ecommerce/customer-work/delivery";
+import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
+import {
+  Service as Delivery,
+  telegramCustomerWorkDestination,
+} from "../ecommerce/customer-work/delivery";
 import { Service } from "./storefront";
 
+const operationKey = "9f5bd751-6022-4595-9a9c-17c176a6bdbe";
 const recommendation = {
   id: "ca0617ff-b241-4203-b786-e84d6f378bd8",
   productId: "7f209afe-fac2-4463-900b-4ae31473298c",
 };
+const common = { language: "ru" as const, operationKey };
 
 function fixture() {
   const conversation = {
@@ -18,179 +24,288 @@ function fixture() {
     status: "active",
     title: "Active order",
   };
+  const task = {
+    id: conversation.taskId,
+    customerId: "buyer",
+    orderId: "order",
+  };
+  const thread = {
+    id: conversation.threadId,
+    variant: "default",
+    metadata: { telegramStorefrontChatId: "23" },
+  };
+  const delivery = {
+    id: recommendation.id,
+    status: "sent",
+    reciever: "23",
+    sourceSystemId: "91",
+    data: { telegramReplyMessageIds: ["90", "91"] },
+  };
   const dependencies = {
-    agentServices: { selected: jest.fn(), execute: jest.fn() },
-    customerWork: { messageFromStorefront: jest.fn() },
+    agentServices: {
+      dialog: jest.fn(async (_, _turn, options) => {
+        await options.verifyThread?.(conversation);
+        await options.onSelect(conversation);
+        return { conversation };
+      }),
+    },
+    customerWork: {
+      view: jest.fn().mockResolvedValue(conversation),
+      orderSupport: {
+        taskForThread: jest
+          .fn()
+          .mockResolvedValue({ task, chatId: conversation.chatId }),
+        matchesCustomerSource: jest.fn().mockResolvedValue(false),
+      },
+    },
+    module: {
+      identity: { find: jest.fn().mockResolvedValue([{ id: "identity" }]) },
+      subjectsToIdentities: {
+        find: jest.fn().mockResolvedValue([{ id: "owner" }]),
+      },
+    },
     modules: {
+      crm: { task: { findById: jest.fn().mockResolvedValue(task) } },
       notification: {
         notification: {
-          findTelegramReplyDelivery: jest.fn(),
+          findTelegramReplyDelivery: jest.fn().mockResolvedValue(delivery),
           findById: jest.fn(),
         },
+        topic: { queueConversationReply: jest.fn() },
       },
       social: {
+        chat: {
+          findById: jest.fn().mockResolvedValue({ variant: "customer-work" }),
+        },
+        chatsToCrmModuleTasks: {
+          channels: jest.fn(),
+          forThread: jest.fn().mockResolvedValue({ crmModuleTaskId: task.id }),
+        },
         message: { find: jest.fn().mockResolvedValue([]), findById: jest.fn() },
-        threadsToMessages: { find: jest.fn() },
+        thread: {
+          find: jest.fn(),
+          findById: jest.fn().mockResolvedValue(thread),
+          update: jest.fn(),
+        },
+        threadsToMessages: {
+          find: jest.fn().mockResolvedValue([{ id: "placement" }]),
+        },
       },
     },
   };
-  dependencies.agentServices.selected.mockResolvedValue(conversation);
   const service = new Service(dependencies as never, "store-slug", "23");
-  return { service, dependencies, conversation };
+  return { service, dependencies, conversation, thread, delivery };
 }
 
-it("leaves a reply to an older order out of the active order", async () => {
-  const { service, dependencies } = fixture();
-  dependencies.modules.notification.notification.findTelegramReplyDelivery.mockResolvedValue(
-    { id: "older-order-message" },
+it("binds a selected support thread to the buyer before the shared response is published", async () => {
+  const { service, dependencies, conversation, thread } = fixture();
+  const update = dependencies.modules.social.thread.update;
+  thread.variant = SUPPORT_THREAD_VARIANT;
+  thread.metadata.telegramStorefrontChatId = "";
+  dependencies.agentServices.dialog.mockImplementationOnce(
+    async (_, _turn, options) => {
+      await options.onSelect({ ...conversation, threadVariant: "support" });
+      expect(update).toHaveBeenCalledWith({
+        id: conversation.threadId,
+        data: { metadata: { telegramStorefrontChatId: "23" } },
+      });
+      return { conversation };
+    },
   );
-  dependencies.modules.social.threadsToMessages.find.mockResolvedValue([]);
 
-  const result = await service.message("customer", {
-    text: "Измените срок",
-    messageId: "72",
-    replyToMessageId: "60",
-    files: [],
-  });
-
-  expect(result).toEqual({ staleReply: true });
+  await service.turn("buyer", { ...common, kind: "start" }, []);
   expect(
-    dependencies.customerWork.messageFromStorefront,
+    dependencies.customerWork.orderSupport.taskForThread,
+  ).toHaveBeenCalledWith(conversation.threadId, conversation.chatId);
+  expect(
+    dependencies.modules.social.chatsToCrmModuleTasks.forThread,
   ).not.toHaveBeenCalled();
 });
 
-it("accepts a reply to a secondary document from the active order", async () => {
-  const { service, dependencies, conversation } = fixture();
+it.each(["sf:catalog", `svc:order:${recommendation.productId}`])(
+  "passes the delivered Social message and unchanged keyboard value %s to the shared chat",
+  async (value) => {
+    const { service, dependencies, conversation } = fixture();
+    await expect(
+      service.turn(
+        "buyer",
+        {
+          ...common,
+          kind: "button",
+          telegramMessageId: "91",
+          value,
+        },
+        [],
+      ),
+    ).resolves.toEqual({ conversation });
+    expect(dependencies.agentServices.dialog).toHaveBeenCalledWith(
+      "buyer",
+      { ...common, kind: "button", messageId: recommendation.id, value },
+      expect.objectContaining({
+        scope: "telegram",
+        storeSlug: "store-slug",
+        verifyThread: expect.any(Function),
+      }),
+    );
+  },
+);
+
+it.each([
+  undefined,
+  { status: "sent", reciever: "24", sourceSystemId: "91" },
+  { status: "sent", reciever: "23", sourceSystemId: "92" },
+  { status: "pending", reciever: "23", sourceSystemId: "91" },
+])("rejects an invalid button delivery: %j", async (delivery) => {
+  const { service, dependencies } = fixture();
   dependencies.modules.notification.notification.findTelegramReplyDelivery.mockResolvedValue(
-    {
-      id: "active-order-notification",
-      sourceSystemId: "60",
-      data: { telegramReplyMessageIds: ["58", "60"] },
-    },
+    delivery,
   );
-  dependencies.modules.social.threadsToMessages.find.mockResolvedValue([
-    { id: "placement" },
-  ]);
+  await expect(
+    service.turn(
+      "buyer",
+      {
+        ...common,
+        kind: "button",
+        telegramMessageId: "91",
+        value: "sf:catalog",
+      },
+      [],
+    ),
+  ).rejects.toThrow("This Telegram button is unavailable");
+  expect(dependencies.agentServices.dialog).not.toHaveBeenCalled();
+});
 
-  const result = await service.message("customer", {
-    text: "Уточните срок",
-    messageId: "72",
-    replyToMessageId: "58",
-    files: [],
-  });
+it("rejects a delivered button after the original Telegram binding changes", async () => {
+  const { service, thread } = fixture();
+  thread.metadata.telegramStorefrontChatId = "24";
+  await expect(
+    service.turn(
+      "buyer",
+      {
+        ...common,
+        kind: "button",
+        telegramMessageId: "91",
+        value: "sf:catalog",
+      },
+      [],
+    ),
+  ).rejects.toThrow("This Telegram conversation is unavailable");
+});
 
-  expect(result).toEqual({ selected: conversation });
+it("translates a reply to a secondary Telegram document into a Social quote", async () => {
+  const { service, dependencies, conversation } = fixture();
+  await service.turn(
+    "buyer",
+    {
+      ...common,
+      kind: "text",
+      text: "Ответ",
+      telegramMessageId: "92",
+      replyToMessageId: "90",
+    },
+    [],
+  );
   expect(
     dependencies.modules.notification.notification.findTelegramReplyDelivery,
   ).toHaveBeenCalledWith({
     recipient: "23",
-    messageId: "58",
+    messageId: "90",
   });
-  expect(dependencies.customerWork.messageFromStorefront).toHaveBeenCalledWith(
+  expect(
+    dependencies.modules.social.threadsToMessages.find,
+  ).toHaveBeenCalledWith(
     expect.objectContaining({
-      taskId: conversation.taskId,
-      telegramReplyToMessageId: "58",
+      params: expect.objectContaining({
+        filters: {
+          and: expect.arrayContaining([
+            expect.objectContaining({
+              column: "threadId",
+              value: conversation.threadId,
+            }),
+            expect.objectContaining({
+              column: "messageId",
+              value: recommendation.id,
+            }),
+          ]),
+        },
+      }),
     }),
   );
+  expect(dependencies.agentServices.dialog.mock.calls[0][2]).toMatchObject({
+    sourceSystemId: "telegram-storefront:23:92",
+    replyToMessageId: recommendation.id,
+  });
 });
 
-it("leaves a reply to the customer's own message in its original order", async () => {
+it("rejects a stale Telegram reply under the shared dialog thread check", async () => {
   const { service, dependencies } = fixture();
-  dependencies.modules.social.message.find
-    .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([{ id: "older-order-input" }]);
   dependencies.modules.social.threadsToMessages.find.mockResolvedValue([]);
-
-  const result = await service.message("customer", {
-    text: "Ещё одно уточнение",
-    messageId: "73",
-    replyToCustomerMessageId: "57",
-    files: [],
-  });
-
-  expect(result).toEqual({ staleReply: true });
-  expect(
-    dependencies.customerWork.messageFromStorefront,
-  ).not.toHaveBeenCalled();
+  await expect(
+    service.turn(
+      "buyer",
+      {
+        ...common,
+        kind: "text",
+        text: "Ответ",
+        telegramMessageId: "92",
+        replyToMessageId: "90",
+      },
+      [],
+    ),
+  ).rejects.toThrow("Reply from the matching Telegram conversation");
 });
 
-it("opens a general consultation for the first text and forwards the same Telegram message", async () => {
-  const { service, dependencies, conversation } = fixture();
-  const consultation = {
-    ...conversation,
-    taskId: "consultation",
-    orderId: undefined,
-  };
-  dependencies.agentServices.selected
-    .mockResolvedValueOnce(undefined)
-    .mockResolvedValueOnce(consultation);
-  dependencies.agentServices.execute.mockResolvedValue({});
-
-  await expect(
-    service.message("customer", {
-      text: "Какую услугу выбрать?",
-      messageId: "72",
-      files: [],
-    }),
-  ).resolves.toEqual({ selected: consultation });
-
-  expect(dependencies.agentServices.execute).toHaveBeenCalledWith(
-    "customer",
-    { operation: "open-consultation", operationKey: expect.any(String) },
-    { channel: "telegram", telegramChatId: "23", storeSlug: "store-slug" },
+it("allows a buyer to reply to their earlier support message", async () => {
+  const { service, conversation, dependencies, thread } = fixture();
+  thread.variant = SUPPORT_THREAD_VARIANT;
+  const support = { ...conversation, threadVariant: "support" as const };
+  dependencies.agentServices.dialog.mockImplementationOnce(
+    async (_, _turn, options) => {
+      await options.verifyThread(support);
+      await options.onSelect(support);
+      return { conversation: support };
+    },
   );
-  expect(dependencies.customerWork.messageFromStorefront).toHaveBeenCalledWith(
+  const matches = dependencies.customerWork.orderSupport.matchesCustomerSource;
+  matches.mockResolvedValue(true);
+  await expect(
+    service.turn(
+      "buyer",
+      {
+        ...common,
+        kind: "text",
+        text: "Уточнение",
+        telegramMessageId: "93",
+        replyToCustomerMessageId: "92",
+      },
+      [],
+    ),
+  ).resolves.toEqual({ conversation: support });
+  expect(matches).toHaveBeenCalledWith(
     expect.objectContaining({
-      taskId: "consultation",
-      sourceSystemId: "telegram-storefront:23:72",
-      text: "Какую услугу выбрать?",
+      customerId: "buyer",
+      threadId: support.threadId,
+      sourceSystemId: "telegram-storefront:23:92",
     }),
   );
 });
 
-it("ignores an already saved delivery before opening or looking up another task", async () => {
-  const { service, dependencies } = fixture();
-  dependencies.modules.social.message.find.mockResolvedValue([{ id: "saved" }]);
-
-  await expect(
-    service.message("customer", {
-      text: "Измените срок",
-      messageId: "72",
-      files: [],
-    }),
-  ).resolves.toEqual({ duplicate: true });
-
-  expect(dependencies.agentServices.selected).not.toHaveBeenCalled();
-  expect(
-    dependencies.customerWork.messageFromStorefront,
-  ).not.toHaveBeenCalled();
-});
-
-it("queues the active rate prompt when the customer opens a previously selected web order", async () => {
+it("queues an order prompt after the shared chat selects an order", async () => {
   const { service, dependencies, conversation } = fixture();
-  const prompt = { id: "rate-prompt" };
+  const ratePromptMessageId = "rate-prompt";
+  const prompt = { id: ratePromptMessageId };
+  dependencies.modules.social.message.findById.mockResolvedValue(prompt);
+  dependencies.customerWork.view.mockResolvedValue({
+    ...conversation,
+    ratePromptMessageId,
+  });
   const queue = jest
     .spyOn(Delivery.prototype, "queue")
     .mockResolvedValue(undefined);
   try {
-    dependencies.agentServices.execute.mockResolvedValue({
-      view: { ...conversation, ratePromptMessageId: prompt.id },
-    });
-    dependencies.modules.notification.notification.findById.mockResolvedValue(
-      undefined,
-    );
-    dependencies.modules.social.message.findById.mockResolvedValue(prompt);
-    dependencies.modules.social.threadsToMessages.find.mockResolvedValue([
-      { id: "placement" },
-    ]);
-
-    await service.command("customer", {
-      operation: "resume",
-      taskId: conversation.taskId,
-    });
-
+    await service.turn("buyer", { ...common, kind: "start" }, []);
     expect(queue).toHaveBeenCalledWith({
-      customerId: "customer",
+      customerId: "buyer",
       chatId: conversation.chatId,
       threadId: conversation.threadId,
       message: prompt,
@@ -200,161 +315,60 @@ it("queues the active rate prompt when the customer opens a previously selected 
   }
 });
 
-it("passes the delivered Social message to the order command and queues its rate prompt", async () => {
-  const { service, dependencies, conversation } = fixture();
-  const view = { ...conversation, ratePromptMessageId: "rate-prompt" };
-  const prompt = { id: view.ratePromptMessageId };
-  const { notification, social } = dependencies.modules;
-  notification.notification.findTelegramReplyDelivery.mockResolvedValue({
-    id: recommendation.id,
-    status: "sent",
-    reciever: "23",
-    sourceSystemId: "91",
-  });
-  social.message.findById.mockResolvedValue(prompt);
-  social.threadsToMessages.find.mockResolvedValue([{ id: "placement" }]);
-  dependencies.agentServices.execute.mockResolvedValue({ view });
-
-  const queue = jest
-    .spyOn(Delivery.prototype, "queue")
-    .mockResolvedValue(undefined);
-  try {
-    await expect(
-      service.orderRecommendation("customer", {
-        productId: recommendation.productId,
-        telegramMessageId: "91",
-      }),
-    ).resolves.toEqual({ view });
-
-    expect(
-      notification.notification.findTelegramReplyDelivery,
-    ).toHaveBeenCalledWith({ recipient: "23", messageId: "91" });
-    expect(dependencies.agentServices.execute).toHaveBeenCalledWith(
-      "customer",
-      {
-        operation: "order-recommendation",
-        messageId: recommendation.id,
-        productId: recommendation.productId,
-      },
-      { channel: "telegram", telegramChatId: "23", storeSlug: "store-slug" },
-    );
-    expect(queue).toHaveBeenCalledWith({
-      customerId: "customer",
-      chatId: view.chatId,
-      threadId: view.threadId,
-      message: prompt,
-    });
-  } finally {
-    queue.mockRestore();
-  }
-});
-
-it.each([
-  ["an unknown delivery", undefined],
-  [
-    "another recipient",
-    { status: "sent", reciever: "24", sourceSystemId: "91" },
-  ],
-  [
-    "an earlier chunk",
-    { status: "sent", reciever: "23", sourceSystemId: "92" },
-  ],
-  [
-    "an unsent delivery",
-    { status: "pending", reciever: "23", sourceSystemId: "91" },
-  ],
-])(
-  "rejects a recommendation callback from %s",
-  async (_description, delivery) => {
-    const { service, dependencies } = fixture();
-    dependencies.modules.notification.notification.findTelegramReplyDelivery.mockResolvedValue(
-      delivery,
-    );
-
-    await expect(
-      service.orderRecommendation("customer", {
-        productId: recommendation.productId,
-        telegramMessageId: "91",
-      }),
-    ).rejects.toThrow("The delivered recommendation is unavailable");
-    expect(dependencies.agentServices.execute).not.toHaveBeenCalled();
-  },
-);
-
-it("queues the saved recommendation keyboard for the customer's bound private chat", async () => {
-  const createDelivery = jest.fn().mockResolvedValue({ id: recommendation.id });
-  const dependencies = {
-    module: {
-      identity: { find: async () => [{ id: "customer-telegram" }] },
-      subjectsToIdentities: { find: async () => [{ id: "ownership" }] },
-    },
-    modules: {
-      social: {
-        chat: { findById: async () => ({ variant: "customer-work" }) },
-        thread: {
-          findById: async () => ({
-            title: "Consultation",
-            metadata: { telegramStorefrontChatId: "23" },
-          }),
-        },
-        chatsToCrmModuleTasks: {
-          forThread: async () => ({ crmModuleTaskId: "consultation-task" }),
-        },
-      },
-      crm: {
-        task: {
-          findById: async () => ({
-            id: "consultation-task",
-            customerId: "customer",
-          }),
-        },
-      },
-      notification: {
-        notification: { createDelivery },
-        template: { find: async () => [{ id: "telegram-template" }] },
-        topic: { find: async () => [{ id: "information-topic" }] },
-        notificationsToTemplates: { findOrCreate: jest.fn() },
-        topicsToNotifications: { findOrCreate: jest.fn() },
-      },
-    },
-  };
+it("delivers a staff reply from the support thread to the bound buyer", async () => {
+  const { dependencies, conversation, thread } = fixture();
+  thread.variant = SUPPORT_THREAD_VARIANT;
   const interaction = {
-    inline_keyboard: [
-      [
-        {
-          text: "Order a business brief",
-          callback_data: `svc:order:${recommendation.productId}`,
-        },
-      ],
-    ],
+    inline_keyboard: [[{ text: "Мои заказы", callback_data: "sf:orders" }]],
   };
-
   await new Delivery(dependencies as never).queue({
-    customerId: "customer",
-    chatId: "consultation-chat",
-    threadId: "consultation-thread",
+    customerId: "buyer",
+    chatId: conversation.chatId,
+    threadId: conversation.threadId,
     message: {
       id: recommendation.id,
-      description: "You can order a business brief.",
+      description: "Уже проверяем вопрос.",
       interaction,
     } as never,
   });
+  expect(
+    dependencies.modules.notification.topic.queueConversationReply,
+  ).toHaveBeenCalledWith({
+    messageId: recommendation.id,
+    destination: { provider: "telegram", account: "23" },
+    label: expect.stringContaining("Order"),
+    description: "Уже проверяем вопрос.",
+    interaction,
+    thread: undefined,
+    fileIds: [],
+  });
+});
 
-  expect(createDelivery).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: recommendation.id,
-      reciever: "23",
-      data: {
-        socialModule: {
-          message: {
-            description: expect.stringContaining(
-              "You can order a business brief.",
-            ),
-            interaction,
-          },
-          thread: undefined,
-        },
-      },
-    }),
-  );
+it("delivers the first support reply to the buyer who opened the original order in Telegram", async () => {
+  const { dependencies, conversation, thread } = fixture();
+  thread.variant = SUPPORT_THREAD_VARIANT;
+  thread.metadata.telegramStorefrontChatId = "";
+  const social = dependencies.modules.social;
+  social.chatsToCrmModuleTasks.channels.mockResolvedValue([
+    { threadId: "primary" },
+  ]);
+  social.thread.find.mockResolvedValue([
+    { metadata: { telegramStorefrontChatId: "23" } },
+  ]);
+  const scope = {
+    customerId: "buyer",
+    threadId: conversation.threadId,
+    chatId: conversation.chatId,
+  };
+  await expect(
+    telegramCustomerWorkDestination(dependencies as never, scope),
+  ).resolves.toMatchObject({ account: "23" });
+  expect(social.chatsToCrmModuleTasks.channels).toHaveBeenCalledWith({
+    taskId: conversation.taskId,
+    chatId: scope.chatId,
+  });
+  dependencies.module.subjectsToIdentities.find.mockResolvedValueOnce([]);
+  await expect(
+    telegramCustomerWorkDestination(dependencies as never, scope),
+  ).resolves.toBeUndefined();
 });

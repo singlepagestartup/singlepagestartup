@@ -6,6 +6,7 @@ export const frameworkAgentServicesStoreSlug = "framework-agent-services";
 export const agentServicesCatalogPath = "/agent-services/catalog";
 export const agentServicesConsultationPrefix = "agent-services-consultation:";
 export const storefrontOrderCallbackPrefix = "svc:order:";
+export const storefrontDialogCallbackPrefix = "sf:";
 export const storefrontOrderButtonsMetadataKey = "storefrontOrderButtons";
 
 const storefrontOrderButtonLimit = 2;
@@ -66,6 +67,7 @@ export interface IAgentServicesConversation {
   taskId: string;
   chatId: string;
   threadId: string;
+  threadVariant?: "support";
   title: string;
   status: ICustomerWorkView["status"];
   orderId?: string;
@@ -77,7 +79,38 @@ export interface IAgentServicesConversations {
   selectedTaskId?: string;
 }
 
+const dialogInput = z.object({
+  operationKey: z.uuid(),
+  language: z.enum(["ru", "en"]),
+});
+
+export const storefrontDialogTurnSchema = z.discriminatedUnion("kind", [
+  dialogInput.extend({ kind: z.literal("start") }).strict(),
+  dialogInput
+    .extend({
+      kind: z.literal("text"),
+      text: z.string().max(8000),
+      threadId: z.uuid().optional(),
+    })
+    .strict(),
+  dialogInput
+    .extend({
+      kind: z.literal("button"),
+      messageId: z.uuid(),
+      value: z.string().min(1).max(64),
+      threadId: z.uuid().optional(),
+    })
+    .strict(),
+]);
+export type TStorefrontDialogTurn = z.infer<typeof storefrontDialogTurnSchema>;
+
 export const agentServicesCommandSchema = z.discriminatedUnion("operation", [
+  z
+    .object({
+      operation: z.literal("dialog"),
+      turn: storefrontDialogTurnSchema,
+    })
+    .strict(),
   z
     .object({
       operation: z.literal("open-consultation"),
@@ -111,6 +144,38 @@ export type TAgentServicesCommand = z.infer<typeof agentServicesCommandSchema>;
 
 export interface IAgentServicesResult {
   view?: ICustomerWorkView;
+  conversation?: IAgentServicesConversation;
+}
+
+const dialogKeyboard = z.object({
+  inline_keyboard: z
+    .array(
+      z
+        .array(
+          storefrontOrderCallbackButton.extend({
+            callback_data: z
+              .string()
+              .min(1)
+              .max(64)
+              .regex(/^(?:sf:|svc:order:)/),
+          }),
+        )
+        .min(1)
+        .max(8),
+    )
+    .min(1)
+    .max(16),
+});
+
+export function readStorefrontDialogButtons(message: IStorefrontOrderMessage) {
+  if (
+    message.variant !== "customer-work" ||
+    message.metadata?.storefrontDialog !== true ||
+    !message.workReplyKey?.startsWith("storefront-dialog:")
+  ) {
+    return undefined;
+  }
+  return dialogKeyboard.safeParse(message.interaction).data?.inline_keyboard;
 }
 
 export function readStorefrontOrderCallback(value: string) {

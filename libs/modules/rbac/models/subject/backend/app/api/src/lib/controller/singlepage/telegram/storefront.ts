@@ -3,35 +3,30 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { TELEGRAM_SERVICE_STORE_SLUG } from "@sps/shared-utils";
-import { agentServicesCommandSchema } from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
 import type { Service } from "../../../service";
 import { Service as Storefront } from "../../../service/singlepage/telegram/storefront";
 
 const telegramId = z.string().regex(/^[1-9]\d{0,15}$/);
-const caller = z.object({ fromId: telegramId, chatId: telegramId });
-const request = z.discriminatedUnion("action", [
-  caller.extend({ action: z.literal("catalog") }).strict(),
-  caller.extend({ action: z.literal("conversations") }).strict(),
+const caller = z.object({
+  fromId: telegramId,
+  chatId: telegramId,
+  operationKey: z.uuid(),
+  language: z.enum(["ru", "en"]),
+});
+const request = z.discriminatedUnion("kind", [
+  caller.extend({ kind: z.literal("start") }).strict(),
   caller
     .extend({
-      action: z.literal("command"),
-      command: agentServicesCommandSchema.refine(
-        ({ operation }) => operation !== "order-recommendation",
-      ),
-    })
-    .strict(),
-  caller
-    .extend({
-      action: z.literal("order-recommendation"),
-      productId: z.uuid(),
+      kind: z.literal("button"),
       telegramMessageId: telegramId,
+      value: z.string().min(1).max(64),
     })
     .strict(),
   caller
     .extend({
-      action: z.literal("message"),
+      kind: z.literal("text"),
       text: z.string().max(8000),
-      messageId: telegramId,
+      telegramMessageId: telegramId,
       replyToMessageId: telegramId.optional(),
       replyToCustomerMessageId: telegramId.optional(),
     })
@@ -53,8 +48,8 @@ export class Handler {
           message: "Invalid Telegram storefront request",
         });
       }
-      const input = request.parse(JSON.parse(rawData));
-      if (input.fromId !== input.chatId) {
+      const { fromId, chatId, ...turn } = request.parse(JSON.parse(rawData));
+      if (fromId !== chatId) {
         throw new HTTPException(403);
       }
       const rawFiles = body["files"];
@@ -62,36 +57,18 @@ export class Handler {
       const files = z
         .array(z.instanceof(File))
         .parse(rawFiles === undefined ? [] : fileParts);
-      if (input.action !== "message" && files.length) {
+      if (turn.kind !== "text" && files.length) {
         throw new HTTPException(400);
       }
       const storefront = new Storefront(
         this.subject,
         TELEGRAM_SERVICE_STORE_SLUG,
-        input.chatId,
+        chatId,
       );
       c.header("Cache-Control", "private, no-store");
       c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
-      if (input.action === "catalog") {
-        const data = await storefront.catalog();
-        return c.json({ data });
-      }
-      const customer = await this.subject.telegramStorefrontCustomer(
-        input.fromId,
-      );
-      if (input.action === "conversations") {
-        const data = await storefront.conversations(customer.id);
-        return c.json({ data });
-      }
-      if (input.action === "command") {
-        const data = await storefront.command(customer.id, input.command);
-        return c.json({ data });
-      }
-      if (input.action === "order-recommendation") {
-        const data = await storefront.orderRecommendation(customer.id, input);
-        return c.json({ data });
-      }
-      const data = await storefront.message(customer.id, { ...input, files });
+      const customer = await this.subject.telegramStorefrontCustomer(fromId);
+      const data = await storefront.turn(customer.id, turn, files);
       return c.json({ data });
     } catch (error) {
       if (error instanceof HTTPException) {

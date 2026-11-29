@@ -25,6 +25,7 @@ export function Component(props: IComponentPropsExtended) {
       socialModuleThreadId={props.socialModuleThreadId}
       supportHref={props.supportHref}
       navigation={props.navigation}
+      dialog={props.dialog}
       onOrderThreadOpen={props.onOrderThreadOpen}
       profileOpenRef={props.profileOpenRef}
     />

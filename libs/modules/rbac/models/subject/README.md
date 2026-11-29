@@ -32,6 +32,21 @@ passes its live Subject through this mode. Cart reads and mutations still use
 the client Subject SDK and the API's JWT/ownership checks. Guest sessions are
 supported; a supplied Subject does not establish API authorization.
 
+### Store consultant and order conversations
+
+The compact store chat sends a `dialog` command through the Subject SDK.
+A turn is a start, a buyer message with optional files, or a button from a
+specific Social message. A stable operation key identifies retries. RBAC
+checks the buyer and store, resolves the active task and thread, and saves the
+reply and its buttons as a Social message. Catalog browsing and order status
+use store records. Product advice uses the store consultant's knowledge.
+
+Each messenger adapter identifies the sender, resolves its external reply IDs
+to Social message IDs and supplies its delivery binding. Selection is stored
+per buyer, store and channel. The order, its message history and the support
+thread belong to the same records across channels. The full-size web order
+page can open those threads directly.
+
 ### Attachments in customer conversations
 
 The standard Social thread composer accepts files with or without a message.

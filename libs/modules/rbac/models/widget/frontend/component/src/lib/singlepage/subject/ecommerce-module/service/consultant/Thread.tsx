@@ -64,7 +64,7 @@ export function ConsultantThread(props: IConsultantThreadProps) {
       socialModuleChat={chat.data}
       socialModuleThread={thread}
       socialModuleThreadId={threadId}
-      onOrderThreadOpen={props.onOrderThreadOpen}
+      dialog={props.dialog}
     />
   );
 }

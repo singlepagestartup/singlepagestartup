@@ -10,6 +10,7 @@ import { useChatTyping } from "../hooks/use-chat-typing";
 import { useChatComposer } from "../hooks/use-chat-composer";
 import { ThreadMessagesCache } from "../hooks/use-thread-messages-refetch";
 import type { IChatModelControls, SocialSkill } from "../types";
+import type { IChatDialog } from "../interface";
 import {
   filterSkillMentionOptions,
   getKnowledgeCommandMatch,
@@ -21,6 +22,7 @@ import {
 } from "../utils";
 import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
 import { Form } from "@sps/shared-ui-shadcn";
+import { cn } from "@sps/shared-frontend-client-utils";
 import { ModelPicker } from "@sps/ui-adapter";
 import { Paperclip, Send } from "lucide-react";
 import { Controller, useWatch } from "react-hook-form";
@@ -35,7 +37,7 @@ import {
 } from "react";
 
 interface ComposerProps {
-  messageInput?: ICustomerWorkView["messageInput"];
+  messageInput?: Partial<NonNullable<ICustomerWorkView["messageInput"]>>;
   loadingMessageInput?: boolean;
   isEmployeeChat?: boolean;
   onEmployeeMessageSaved?: () => void;
@@ -65,6 +67,7 @@ interface ComposerProps {
   subjectId: string;
   syncSelectedSkillsToDescription: (description?: string | null) => void;
   threadMessagesCache?: ThreadMessagesCache;
+  dialog?: Pick<IChatDialog, "onSendMessage" | "isSending">;
 }
 
 /**
@@ -101,6 +104,7 @@ export function Composer(props: ComposerProps) {
     profileSkills: props.profileSkills,
     selectedSkillIds: props.selectedSkillIds,
     threadMessagesCache: props.threadMessagesCache,
+    onSendMessage: props.dialog?.onSendMessage,
   });
 
   const [activeKnowledgeCommandIndex, setActiveKnowledgeCommandIndex] =
@@ -172,10 +176,11 @@ export function Composer(props: ComposerProps) {
       };
     });
   }, [selectedFiles]);
+  const isSending = props.dialog?.isSending ?? composer.createMessage.isPending;
   const canSubmit =
     (Boolean(description?.trim()) || selectedFileItems.length > 0) &&
     !modelControls?.isSelectionUnavailable &&
-    !composer.createMessage.isPending;
+    !isSending;
 
   const knowledgeCommandMatch = getKnowledgeCommandMatch(description);
   const commandQuery = knowledgeCommandMatch?.query || "";
@@ -204,10 +209,12 @@ export function Composer(props: ComposerProps) {
       ? knowledgeMentionOption
       : null;
   const isKnowledgeSearchSelected =
+    !props.dialog &&
     !props.isEmployeeChat &&
     !props.isCustomerWork &&
     hasKnowledgeMention(description);
   const isSkillMentionPickerOpen =
+    !props.dialog &&
     !props.isEmployeeChat &&
     !props.isCustomerWork &&
     Boolean(getSkillMentionMatch(description)) &&
@@ -578,8 +585,11 @@ export function Composer(props: ComposerProps) {
                 aria-describedby={keyboardHintId}
                 placeholder={keyboardHint}
                 maxLength={props.messageInput?.maxTextLength}
-                rows={4}
-                className="field-sizing-content min-h-[min(8rem,50dvh)] max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-sm leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                rows={props.dialog ? 2 : 4}
+                className={cn(
+                  "field-sizing-content max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-sm leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  props.dialog ? "min-h-12" : "min-h-[min(8rem,50dvh)]",
+                )}
                 onChange={(event) => {
                   field.onChange(event);
                   typing.input(event.currentTarget.value);
@@ -657,7 +667,7 @@ export function Composer(props: ComposerProps) {
                 aria-label={ru ? "Отправить сообщение" : "Send message"}
               >
                 <Send className="size-4" aria-hidden="true" />
-                {composer.createMessage.isPending
+                {isSending
                   ? ru
                     ? "Отправляем…"
                     : "Sending…"

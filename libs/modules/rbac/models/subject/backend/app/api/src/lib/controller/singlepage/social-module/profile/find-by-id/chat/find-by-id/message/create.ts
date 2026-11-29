@@ -38,6 +38,7 @@ import {
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { projectCustomerWorkAttachments } from "../../../../../../../../service/singlepage/ecommerce/customer-work/media";
+import { resolveTelegramCustomerWorkReply } from "../../../../../../../../service/singlepage/telegram/customer-work-reply";
 
 export class Handler {
   service: Service;
@@ -241,6 +242,24 @@ export class Handler {
           return c.json({ data: existingMessage });
         }
       }
+      let replyToMessageId: string | null | undefined;
+      if (parsedBody.data && "telegramReplyToMessageId" in parsedBody.data) {
+        const telegramMessageId: unknown =
+          parsedBody.data.telegramReplyToMessageId;
+        delete parsedBody.data.telegramReplyToMessageId;
+        replyToMessageId = null;
+        if (chat?.variant === "telegram") {
+          replyToMessageId = await resolveTelegramCustomerWorkReply(
+            this.service,
+            {
+              customerId: id,
+              chatId: socialModuleChatId,
+              threadId: socialModuleThreadId,
+              telegramMessageId,
+            },
+          );
+        }
+      }
       const workMessage = await this.service.customerWork.messageFromThread({
         senderAccessToken: authorization(c),
         customerId: id,
@@ -248,11 +267,7 @@ export class Handler {
         threadId: socialModuleThreadId,
         profileId: socialModuleProfileId,
         text: parsedBody.data?.description,
-        telegramReplyToMessageId:
-          typeof parsedBody.data?.telegramReplyToMessageId === "string" &&
-          /^[1-9]\d{0,15}$/.test(parsedBody.data.telegramReplyToMessageId)
-            ? parsedBody.data.telegramReplyToMessageId
-            : undefined,
+        ...(replyToMessageId !== undefined && { replyToMessageId }),
         ...(requestMetadata ? { metadata: requestMetadata } : {}),
         sourceSystemId: sourceSystemId || undefined,
         hasAttachments: files.length > 0,
