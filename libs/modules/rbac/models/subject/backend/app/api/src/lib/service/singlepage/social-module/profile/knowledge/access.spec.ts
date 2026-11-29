@@ -40,6 +40,47 @@ function createMemoryService(prefix: string) {
   };
 }
 
+it("scopes the store employee grant to one manager and one staff chat", async () => {
+  const permission = {
+    ...createMemoryService("permission"),
+    invalidateRouteResolutionCache: jest.fn(),
+  };
+  const role = createMemoryService("role");
+  const rolesToPermissions = createMemoryService("role-to-permission");
+  const subjectsToRoles = createMemoryService("subject-to-role");
+  const service = new SocialProfileKnowledgeAccessService({
+    permission,
+    role,
+    rolesToPermissions,
+    subjectsToRoles,
+  } as never);
+  const input = {
+    ownerRbacSubjectId: "manager",
+    socialModuleProfileId: "employee",
+    employeeChat: { chatId: "staff-chat", actorProfileId: "manager-profile" },
+  };
+
+  const first = await service.ensure(input);
+  const replay = await service.ensure(input);
+
+  expect(replay).toEqual(first);
+  expect(role.rows.map(({ slug }) => slug)).toEqual([
+    "store-employee-chat-staff-chat-profile-manager",
+  ]);
+  expect(subjectsToRoles.rows).toEqual([
+    expect.objectContaining({ subjectId: input.ownerRbacSubjectId }),
+  ]);
+  expect(permission.rows).toHaveLength(16);
+  const staffPath =
+    "/api/rbac/subjects/manager/social-module/profiles/manager-profile/chats/staff-chat/profiles";
+  for (const { method, path } of permission.rows) {
+    if (method === "GET" && path === staffPath) {
+      continue;
+    }
+    expect(path.startsWith(`${staffPath}/employee`)).toBe(true);
+  }
+});
+
 describe("Given: a profile-specific Knowledge owner grant", () => {
   /**
    * BDD Scenario

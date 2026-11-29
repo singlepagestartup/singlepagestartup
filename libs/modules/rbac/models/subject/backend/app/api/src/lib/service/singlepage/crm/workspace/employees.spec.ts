@@ -72,6 +72,7 @@ function fixture() {
     async (_actor: string, work: () => Promise<unknown>) => work(),
   );
   const storeEmployees = jest.fn().mockResolvedValue({ items: [], total: 0 });
+  const ensureProfileKnowledgeAccess = jest.fn().mockResolvedValue({});
   const owners = new Map<string, string>();
   const chatOwnership = {
     create: async (actorId: string, data: Record<string, unknown>) => {
@@ -89,6 +90,7 @@ function fixture() {
     chatOwnership,
     ...subjects,
     isAdmin: jest.fn(async (actor: string) => actor === admin),
+    socialModuleProfileKnowledgeAccessEnsure: ensureProfileKnowledgeAccess,
     repository: { withStoreEmployeeLock, storeEmployees },
     modules: {
       social: { chat, thread, profile, profilesToChats, chatsToThreads },
@@ -121,6 +123,7 @@ function fixture() {
     chatsToThreads,
     grants,
     withStoreEmployeeLock,
+    ensureProfileKnowledgeAccess,
   };
 }
 
@@ -155,6 +158,14 @@ it("provisions one real employee and returns the same private thread on retries"
   ).resolves.toEqual(employee);
 
   expect(f.withStoreEmployeeLock).toHaveBeenCalledTimes(3);
+  expect(f.ensureProfileKnowledgeAccess).toHaveBeenLastCalledWith({
+    ownerRbacSubjectId: f.owner,
+    socialModuleProfileId: employee.profileId,
+    employeeChat: {
+      actorProfileId: expect.any(String),
+      chatId: employee.chatId,
+    },
+  });
   expect(f.subjects.records).toEqual([
     expect.objectContaining({ id: employee.id, variant: "agent" }),
   ]);

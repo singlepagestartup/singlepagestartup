@@ -331,7 +331,15 @@ export class Service {
     );
     const [existing] = await this.social.chat.find(criteria({ slug }));
     if (existing) {
-      const { chatId, threadId } = await this.scopeForChat(actorId, existing);
+      const { chatId, threadId, actorProfileId } = await this.scopeForChat(
+        actorId,
+        existing,
+      );
+      await this.ensureProfileManagement(actorId, {
+        chatId,
+        actorProfileId,
+        profileId: employee.profileId,
+      });
       return {
         id: employee.id,
         profileId: employee.profileId,
@@ -358,12 +366,37 @@ export class Service {
     await this.social.chatsToThreads.create({
       data: { chatId: chat.id, threadId: thread.id, variant: "default" },
     });
+    await this.ensureProfileManagement(actorId, {
+      chatId: chat.id,
+      actorProfileId,
+      profileId: employee.profileId,
+    });
     return {
       id: employee.id,
       profileId: employee.profileId,
       chatId: chat.id,
       threadId: thread.id,
     };
+  }
+
+  private async ensureProfileManagement(
+    actorId: string,
+    scope: Pick<
+      IStoreEmployeeTrainingScope,
+      "chatId" | "actorProfileId" | "profileId"
+    >,
+  ) {
+    if (await this.subject.isAdmin(actorId)) {
+      return;
+    }
+    await this.subject.socialModuleProfileKnowledgeAccessEnsure({
+      ownerRbacSubjectId: actorId,
+      socialModuleProfileId: scope.profileId,
+      employeeChat: {
+        chatId: scope.chatId,
+        actorProfileId: scope.actorProfileId,
+      },
+    });
   }
 
   async open(actorId: string, input: { storeId: string; subjectId: string }) {
