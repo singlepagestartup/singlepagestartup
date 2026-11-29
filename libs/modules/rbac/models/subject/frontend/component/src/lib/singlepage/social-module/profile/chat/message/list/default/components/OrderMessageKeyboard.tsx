@@ -10,6 +10,8 @@ interface IProps {
   onSelect: (value: string) => void;
   disabled?: boolean;
   error?: string;
+  fullWidth?: boolean;
+  pending?: { value: string; label: string };
 }
 
 export function OrderMessageKeyboard(props: IProps) {
@@ -17,8 +19,12 @@ export function OrderMessageKeyboard(props: IProps) {
     <div className="mt-3 grid gap-2">
       {props.rows.map((row) => (
         <div
-          key={row.map((button) => button.text).join("|")}
-          className="flex flex-wrap gap-2"
+          key={JSON.stringify(
+            row.map((button) =>
+              "url" in button ? button.url : button.callback_data,
+            ),
+          )}
+          className={props.fullWidth ? "grid gap-2" : "flex flex-wrap gap-2"}
         >
           {row.map((button) =>
             "url" in button ? (
@@ -30,10 +36,20 @@ export function OrderMessageKeyboard(props: IProps) {
                 key={button.callback_data}
                 type="button"
                 variant="outline"
+                className={
+                  props.fullWidth
+                    ? "h-auto min-h-9 w-full justify-start whitespace-normal text-left"
+                    : undefined
+                }
                 disabled={props.disabled}
+                aria-busy={
+                  props.pending?.value === button.callback_data || undefined
+                }
                 onClick={() => props.onSelect(button.callback_data)}
               >
-                {button.text}
+                {props.pending?.value === button.callback_data
+                  ? props.pending.label
+                  : button.text}
               </Button>
             ),
           )}

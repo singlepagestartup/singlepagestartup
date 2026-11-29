@@ -1,4 +1,6 @@
+import { v5 as uuidV5 } from "uuid";
 import {
+  readStorefrontOrderButtons,
   frameworkAgentServicesStoreSlug,
   type IAgentServicesCatalog,
   type IAgentServicesConversation,
@@ -16,12 +18,16 @@ import {
   type IModel as Offer,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as SubjectService } from "../../index";
-import { bindTelegramCustomerWorkThread } from "./delivery";
+import {
+  bindTelegramCustomerWorkThread,
+  telegramCustomerWorkDestination,
+} from "./delivery";
 import {
   catalogFixedPriceLabel,
   catalogUsagePriceLabel,
   criteria,
   inIds,
+  isStorefrontConsultation,
 } from "./utils";
 
 interface IServiceSelection {
@@ -302,6 +308,13 @@ export class Service {
           view = await this.open(customerId, store.id, command);
         } else if (command.operation === "order-service") {
           view = await this.order(customerId, store.id, command);
+        } else if (command.operation === "order-recommendation") {
+          view = await this.orderRecommendation(
+            customerId,
+            store.id,
+            command,
+            options,
+          );
         } else {
           view = await this.resume(customerId, store.id, command.taskId);
         }
@@ -348,10 +361,109 @@ export class Service {
     });
   }
 
+  private async orderRecommendation(
+    customerId: string,
+    storeId: string,
+    command: Extract<
+      TAgentServicesCommand,
+      { operation: "order-recommendation" }
+    >,
+    options: IChannelOptions,
+  ) {
+    const { messageId, productId } = command;
+    const { social, crm } = this.subject.modules;
+    const [message, placements] = await Promise.all([
+      social.message.findById({ id: messageId }),
+      social.threadsToMessages.find(criteria({ messageId })),
+    ]);
+    const unavailable =
+      "Not Found error. The recommended service is unavailable in this conversation";
+    if (
+      !message?.workReplyKey ||
+      placements.length !== 1 ||
+      !readStorefrontOrderButtons(message)
+        ?.flat()
+        .some((button) => button.productId === productId)
+    ) {
+      throw new Error(unavailable);
+    }
+    const channel = await social.chatsToCrmModuleTasks.forThread(
+      placements[0].threadId,
+    );
+    if (!channel || !isStorefrontConsultation(channel)) {
+      throw new Error(unavailable);
+    }
+    const source = await crm.task.findById({ id: channel.crmModuleTaskId });
+    if (
+      !source ||
+      source.storeId !== storeId ||
+      source.customerId !== customerId ||
+      source.orderId
+    ) {
+      throw new Error(unavailable);
+    }
+
+    const receipt = message.metadata?.storefrontOrderTasks?.[productId];
+    if (options.channel === "telegram") {
+      const destination = await telegramCustomerWorkDestination(this.subject, {
+        customerId,
+        chatId: channel.chatId,
+        threadId: channel.threadId,
+      });
+      const selected = await this.subject.repository.agentServicesSelection(
+        customerId,
+        storeId,
+        options.channel,
+      );
+      if (
+        !options.telegramChatId ||
+        destination?.account !== options.telegramChatId ||
+        (selected !== source.id && !(receipt && selected === receipt))
+      ) {
+        throw new Error(unavailable);
+      }
+    }
+    if (typeof receipt === "string") {
+      return this.resume(customerId, storeId, receipt, productId);
+    }
+    if (
+      source.status === "closed" ||
+      (source.deadlineAt && source.deadlineAt <= new Date())
+    ) {
+      throw new Error("Conflict error. This consultation has ended");
+    }
+    const view = await this.order(
+      customerId,
+      storeId,
+      {
+        operation: "order-service",
+        productId,
+        operationKey: uuidV5(productId, messageId),
+      },
+      source.id,
+    );
+    // Remember the actual order even when the catalog reused an existing discussion.
+    await social.message.updateWorkReplyActions(
+      messageId,
+      message.workReplyKey,
+      {
+        metadata: {
+          ...message.metadata,
+          storefrontOrderTasks: {
+            ...message.metadata?.storefrontOrderTasks,
+            [productId]: view.taskId,
+          },
+        },
+      },
+    );
+    return view;
+  }
+
   private async order(
     customerId: string,
     storeId: string,
     command: Extract<TAgentServicesCommand, { operation: "order-service" }>,
+    consultationTaskId?: string,
   ) {
     const [service] = await this.services(storeId, command.productId);
     if (!service?.order) {
@@ -366,13 +478,21 @@ export class Service {
       offerId: service.offerId,
       operationKey: command.operationKey,
       selection: { quantity: 1 },
+      consultationTaskId,
     });
   }
 
-  private async resume(customerId: string, storeId: string, taskId: string) {
+  private async resume(
+    customerId: string,
+    storeId: string,
+    taskId: string,
+    orderedProductId?: string,
+  ) {
     const task = await this.subject.modules.crm.task.get({ storeId, taskId });
     if (
       task.customerId !== customerId ||
+      (orderedProductId &&
+        (!task.orderId || task.productId !== orderedProductId)) ||
       !(await this.subject.customerWork.storefrontConversation(task))
     ) {
       throw new Error(

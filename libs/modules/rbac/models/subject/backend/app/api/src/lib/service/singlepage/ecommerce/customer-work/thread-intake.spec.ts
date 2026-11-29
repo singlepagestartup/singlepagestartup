@@ -1078,6 +1078,7 @@ it("keeps the selected service at each message revision despite replays and a se
     productId: randomUUID(),
     offerId: randomUUID(),
     slug,
+    order: slug === "a",
   }));
   const sourceId = randomUUID();
   const consultantId = randomUUID();
@@ -1236,6 +1237,18 @@ it("keeps the selected service at each message revision despite replays and a se
   ]);
   expect(context.sourceVersions).toEqual([]);
   expect(context.attachments).toEqual([]);
+  const catalogPrompt = context.messages.find(({ content }) =>
+    content.startsWith("Use the current public catalog"),
+  )!.content;
+  expect(
+    JSON.parse(catalogPrompt.slice(catalogPrompt.indexOf("{"))).services,
+  ).toEqual([
+    {
+      slug: "a",
+      orderReference: `[[storefront-order:${services[0].productId}]]`,
+    },
+    { slug: "b" },
+  ]);
   expect(context.messages.map(({ content }) => content).join("\n")).toContain(
     "Use the retrieved article link.",
   );
@@ -1268,4 +1281,61 @@ it("keeps the selected service at each message revision despite replays and a se
       event,
     ),
   ).rejects.toThrow("The consultation requires a text-only catalog workflow");
+});
+
+it("converts the recommending consultation when the buyer already has an open order for that service", async () => {
+  const customerId = randomUUID();
+  const storeId = randomUUID();
+  const productId = randomUUID();
+  const offerId = randomUUID();
+  const lead = {
+    id: randomUUID(),
+    openingKey: agentServicesConsultationPrefix + randomUUID(),
+  };
+  const order = { id: randomUUID(), storeId, orderId: randomUUID() };
+  const view = {
+    taskId: order.id,
+    orderId: order.orderId,
+    consultationTaskId: randomUUID(),
+  };
+  const service = new Service({
+    repository: { withSubjectLock: jest.fn(async (_, run) => run()) },
+    findById: jest.fn().mockResolvedValue({ variant: "default" }),
+    modules: {
+      ecommerce: { order: { work: { startServiceDiscussion: jest.fn() } } },
+      crm: { task: { find: jest.fn().mockResolvedValue([]) } },
+    },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  const taskForCustomer = jest.fn().mockResolvedValue(lead);
+  const convertStorefrontConsultation = jest.fn();
+  Object.assign(service, {
+    selection: jest.fn().mockResolvedValue({
+      product: { id: productId, kind: "service" },
+      offer: { id: offerId },
+    }),
+    activeStorefrontOrder: jest.fn().mockResolvedValue(order),
+    view: jest.fn().mockResolvedValue(view),
+    taskForCustomer,
+    convertStorefrontConsultation,
+  });
+  await expect(
+    service.openStorefrontOrder(customerId, {
+      operation: "add",
+      storeId,
+      productId,
+      offerId,
+      operationKey: randomUUID(),
+      selection: { quantity: 1 },
+      consultationTaskId: lead.id,
+    }),
+  ).resolves.toEqual(view);
+  expect(taskForCustomer).toHaveBeenCalledWith(customerId, {
+    storeId,
+    taskId: lead.id,
+  });
+  expect(convertStorefrontConsultation).toHaveBeenCalledWith(
+    lead,
+    order.id,
+    order.orderId,
+  );
 });

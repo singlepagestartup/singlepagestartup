@@ -234,6 +234,17 @@ beforeEach(() => {
   mockThreadsAccessError = undefined;
 });
 
+it("navigates from the full chat to the returned service order thread", () => {
+  renderChat(defaultThread.id);
+
+  const chat = mockThreadView.mock.lastCall?.[0];
+  chat.onOrderThreadOpen({ chatId: "order-chat", threadId: "order-thread" });
+
+  expect(mockPush).toHaveBeenCalledWith(
+    "/en/social/chats/order-chat/threads/order-thread",
+  );
+});
+
 it("keeps the order discussion selected on the chat URL and opens authorized support in the staff composition", () => {
   const support = {
     ...defaultThread,

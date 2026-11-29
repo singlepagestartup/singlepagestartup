@@ -17,7 +17,18 @@ type TOperation = keyof IOperations;
 interface IOperations {
   catalog: { action: "catalog" };
   conversations: { action: "conversations" };
-  command: { action: "command"; command: TAgentServicesCommand };
+  command: {
+    action: "command";
+    command: Exclude<
+      TAgentServicesCommand,
+      { operation: "order-recommendation" }
+    >;
+  };
+  "order-recommendation": {
+    action: "order-recommendation";
+    productId: string;
+    telegramMessageId: string;
+  };
   message: {
     action: "message";
     text: string;
@@ -32,6 +43,7 @@ interface IResults {
   catalog: IAgentServicesCatalog;
   conversations: IAgentServicesConversations;
   command: IAgentServicesResult;
+  "order-recommendation": IAgentServicesResult;
   message: {
     selected?: IAgentServicesConversation;
     staleReply?: boolean;

@@ -60,4 +60,7 @@ export interface IConsultantThreadProps extends IContentProps {
   subject: ISubject;
   chatId: string;
   threadId: string;
+  onOrderThreadOpen: (
+    order: Pick<ICustomerWorkView, "chatId" | "threadId">,
+  ) => void;
 }

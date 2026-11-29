@@ -1,0 +1,156 @@
+import { randomUUID } from "node:crypto";
+import { Service } from "./agent-services";
+import {
+  agentServicesConsultationPrefix,
+  storefrontOrderButtonsMetadataKey,
+  storefrontOrderCallbackPrefix,
+} from "@sps/rbac/models/subject/sdk/model";
+
+function recommendation() {
+  const customerId = randomUUID();
+  const storeId = randomUUID();
+  const productId = randomUUID();
+  const offerId = randomUUID();
+  const source = {
+    id: randomUUID(),
+    customerId,
+    storeId,
+    orderId: null,
+    status: "active",
+    openingKey: agentServicesConsultationPrefix + customerId,
+  };
+  const orderTask = {
+    id: randomUUID(),
+    customerId,
+    storeId,
+    productId,
+    orderId: randomUUID(),
+  };
+  const orderView = { taskId: orderTask.id, orderId: orderTask.orderId };
+  const message = {
+    id: randomUUID(),
+    variant: "customer-work",
+    workReplyKey: "attempt:" + randomUUID(),
+    metadata: { [storefrontOrderButtonsMetadataKey]: true },
+    interaction: {
+      inline_keyboard: [
+        [
+          {
+            text: "Order",
+            callback_data: storefrontOrderCallbackPrefix + productId,
+          },
+        ],
+      ],
+    },
+  };
+  const channel = {
+    threadId: randomUUID(),
+    chatId: randomUUID(),
+    crmModuleTaskId: source.id,
+    openingKey: source.openingKey,
+  };
+  const openStorefrontOrder = jest.fn(async () => {
+    source.status = "closed";
+    return orderView;
+  });
+  const select = jest.fn();
+  const subject = {
+    findById: jest.fn(async () => ({ variant: "default" })),
+    repository: {
+      withSubjectLock: jest.fn(async (_scope, run) => run()),
+      selectAgentServicesConversation: select,
+    },
+    modules: {
+      ecommerce: { store: { find: jest.fn(async () => [{ id: storeId }]) } },
+      social: {
+        message: {
+          findById: jest.fn(async () => message),
+          updateWorkReplyActions: jest.fn(async (_id, _key, data) =>
+            Object.assign(message, data),
+          ),
+        },
+        threadsToMessages: {
+          find: jest.fn(async () => [{ threadId: channel.threadId }]),
+        },
+        chatsToCrmModuleTasks: { forThread: jest.fn(async () => channel) },
+      },
+      crm: {
+        task: {
+          findById: jest.fn(async () => source),
+          get: jest.fn(async () => orderTask),
+        },
+      },
+    },
+    ecommerceModuleOrderAssertAccess: jest.fn(),
+    customerWork: {
+      openStorefrontOrder,
+      storefrontConversation: jest.fn(async () => orderView),
+      view: jest.fn(async () => orderView),
+    },
+  };
+  const service = new Service(subject as never);
+  const catalog = jest.fn();
+  Object.assign(service, { services: catalog });
+  catalog.mockResolvedValue([{ productId, offerId, order: true }]);
+  const click = (id = productId) =>
+    service.execute(
+      customerId,
+      {
+        operation: "order-recommendation",
+        messageId: message.id,
+        productId: id,
+      },
+      { channel: "web" },
+    );
+  return {
+    click,
+    storeId,
+    customerId,
+    source,
+    productId,
+    offerId,
+    orderTask,
+    orderView,
+    openStorefrontOrder,
+    catalog,
+    select,
+  };
+}
+
+it("orders from the verified source and resumes the same order if a post-conversion click is retried", async () => {
+  const f = recommendation();
+  await expect(f.click()).resolves.toEqual({ view: f.orderView });
+  expect(f.openStorefrontOrder).toHaveBeenCalledWith(
+    f.customerId,
+    expect.objectContaining({
+      productId: f.productId,
+      offerId: f.offerId,
+      consultationTaskId: f.source.id,
+      selection: { quantity: 1 },
+    }),
+  );
+  f.catalog.mockResolvedValue([]);
+  await expect(f.click()).resolves.toEqual({ view: f.orderView });
+  expect(f.openStorefrontOrder).toHaveBeenCalledTimes(1);
+  expect(f.select).toHaveBeenLastCalledWith(
+    f.customerId,
+    f.storeId,
+    "web",
+    f.orderTask.id,
+  );
+});
+
+it("checks the buyer, displayed action, open source and current catalog before creating an order", async () => {
+  const f = recommendation();
+  f.source.customerId = randomUUID();
+  await expect(f.click()).rejects.toThrow("unavailable");
+  f.source.customerId = f.customerId;
+  await expect(f.click(randomUUID())).rejects.toThrow("unavailable");
+  f.source.status = "closed";
+  await expect(f.click()).rejects.toThrow("ended");
+  f.source.status = "active";
+  f.catalog.mockResolvedValue([{ productId: f.productId, order: false }]);
+  await expect(f.click()).rejects.toThrow("cannot be ordered");
+  expect(f.openStorefrontOrder).not.toHaveBeenCalled();
+  expect(f.select).not.toHaveBeenCalled();
+});

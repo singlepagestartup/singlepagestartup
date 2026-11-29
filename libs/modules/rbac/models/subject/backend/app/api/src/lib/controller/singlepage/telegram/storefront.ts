@@ -15,7 +15,16 @@ const request = z.discriminatedUnion("action", [
   caller
     .extend({
       action: z.literal("command"),
-      command: agentServicesCommandSchema,
+      command: agentServicesCommandSchema.refine(
+        ({ operation }) => operation !== "order-recommendation",
+      ),
+    })
+    .strict(),
+  caller
+    .extend({
+      action: z.literal("order-recommendation"),
+      productId: z.uuid(),
+      telegramMessageId: telegramId,
     })
     .strict(),
   caller
@@ -76,6 +85,10 @@ export class Handler {
       }
       if (input.action === "command") {
         const data = await storefront.command(customer.id, input.command);
+        return c.json({ data });
+      }
+      if (input.action === "order-recommendation") {
+        const data = await storefront.orderRecommendation(customer.id, input);
         return c.json({ data });
       }
       const data = await storefront.message(customer.id, { ...input, files });

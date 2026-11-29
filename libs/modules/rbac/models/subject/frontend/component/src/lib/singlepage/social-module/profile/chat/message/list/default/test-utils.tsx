@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import Component from "./client";
+import type { IOrderThreadOpen } from "./interface";
 import type { OpenRouterReasoningValue } from "./types";
 
 export const mockMessageCreateMutate = jest.fn();
@@ -25,6 +26,7 @@ export const mockToastError = jest.fn();
 export const mockToastSuccess = jest.fn();
 export const mockCustomerWork = jest.fn();
 export const mockChangeCustomerWork = jest.fn();
+export const mockChangeAgentServices = jest.fn();
 export const mockOrderWorkRead = jest.fn();
 export const mockOrderWorkContent = jest.fn();
 
@@ -426,6 +428,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
         decision: jest.fn(() => ({})),
       },
       changeCustomerWork: () => ({ mutateAsync: mockChangeCustomerWork }),
+      changeAgentServices: () => ({ mutateAsync: mockChangeAgentServices }),
       socialModuleChatFindByIdThreadTyping: jest
         .fn()
         .mockResolvedValue({ active: true }),
@@ -727,6 +730,8 @@ interface RenderComponentOptions {
   socialModuleMessagesAndActionsQuery?: any[];
   socialModuleThread?: any;
   supportHref?: string;
+  onOrderThreadOpen?: IOrderThreadOpen;
+  staffView?: boolean;
 }
 
 export function renderComponent(
@@ -789,12 +794,14 @@ export function renderComponent(
           id: "chat-1",
           variant: chatVariant,
           canManageChat: options.canManageChat ?? true,
+          taskChatStaff: options.staffView,
           participants: mockChatComponentState.profiles,
         } as any
       }
       socialModuleThread={activeThread}
       socialModuleThreadId={activeThread.id}
       supportHref={options.supportHref}
+      onOrderThreadOpen={options.onOrderThreadOpen}
     />
   );
   const result = render(view(thread));

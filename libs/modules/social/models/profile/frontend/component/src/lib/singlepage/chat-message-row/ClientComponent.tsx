@@ -172,6 +172,11 @@ export function Component(props: IClientComponentProps) {
     props.data.id !== "unknown",
   );
   const isAssistant = props.profile?.variant === "artificial-intelligence";
+  const preserveLineBreaks =
+    !isAssistant &&
+    props.profile?.variant !== "agent" &&
+    !props.message.workReplyKey &&
+    (props.isOwnMessage || Boolean(props.profile));
   const avatar = (
     <Profile
       isServer={false}
@@ -312,9 +317,16 @@ export function Component(props: IClientComponentProps) {
         </div>
         <div className="grid min-w-0 gap-3">
           {props.message.description && (
-            <div className="prose min-w-0 max-w-none overflow-x-auto text-[0.9375rem] leading-[1.45] wrap-anywhere text-foreground [&_pre]:overflow-x-auto">
+            <div
+              className={cn(
+                "prose min-w-0 max-w-none overflow-x-auto text-[0.9375rem] leading-[1.45] wrap-anywhere text-foreground [&_pre]:overflow-x-auto",
+                preserveLineBreaks && "whitespace-pre-line",
+              )}
+            >
               <Markdown options={markdownOptions}>
-                {normalizeChatMessageMarkdown(props.message.description)}
+                {preserveLineBreaks
+                  ? props.message.description.replace(/\r\n?/g, "\n")
+                  : normalizeChatMessageMarkdown(props.message.description)}
               </Markdown>
             </div>
           )}

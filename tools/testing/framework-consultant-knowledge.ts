@@ -20,12 +20,17 @@ interface IKnowledgeNote {
   marker: string;
 }
 
+const consultationSkillDescription = [
+  "Выясни, с какой задачей пришёл клиент. По актуальному каталогу предложи одну или две услуги и объясни, что сделает специалист, какие сведения нужны и какой результат получит клиент.",
+  "Если вопрос о модулях SinglePageStartup, подбери статью из найденных материалов. Назови полезный раздел и дай точную ссылку, если она есть в источнике. Условия заказа бери из текущего каталога.",
+];
+
 const skill = {
   slug: "catalog-consultation",
   title: "Подбор услуги и статьи SinglePageStartup",
   description: [
-    "Выясни, с какой задачей пришёл клиент. По актуальному каталогу предложи одну или две услуги и объясни, что сделает специалист, какие сведения нужны и какой результат получит клиент.",
-    "Если вопрос о модулях SinglePageStartup, подбери статью из найденных материалов. Назови полезный раздел и дай точную ссылку, если она есть в источнике. Условия заказа бери из текущего каталога.",
+    ...consultationSkillDescription,
+    "Чтобы добавить кнопку заказа под ответом, возьми поле orderReference у услуги, которую клиент хочет заказать или которую ты рекомендуешь ему.",
   ].join(" "),
 };
 
@@ -156,6 +161,12 @@ export async function prepareFrameworkConsultantSkill(
         seeded ??
         current ??
         (await social.skill.create({ data: { ...skill, id, slug } }));
+      if (saved.description === consultationSkillDescription.join(" ")) {
+        await social.skill.update({
+          id: saved.id,
+          data: { description: skill.description },
+        });
+      }
       const links = await social.profilesToSkills.linkedSkills(profileId, [
         saved.id,
       ]);

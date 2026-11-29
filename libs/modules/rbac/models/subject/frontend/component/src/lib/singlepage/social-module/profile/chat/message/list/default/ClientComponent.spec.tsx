@@ -18,6 +18,8 @@ import {
 import {
   customerWorkRateCallback,
   customerWorkRatePromptKey,
+  storefrontOrderButtonsMetadataKey,
+  storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model";
 import { orderFileReviewInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import userEvent from "@testing-library/user-event";
@@ -25,6 +27,7 @@ import {
   mockChatComponentState,
   mockAttachKnowledgeFiles,
   mockCustomerWork,
+  mockChangeAgentServices,
   mockChangeCustomerWork,
   mockOrderWorkRead,
   mockOrderWorkContent,
@@ -76,6 +79,117 @@ function aiReactionRequest(
     ...overrides,
   };
 }
+
+describe("Service recommendations in Social chat", () => {
+  const messageId = "9d2123d3-f25a-4aad-9073-52471d9aab84";
+  const productId = "59ffd5b2-5c40-4617-adbd-218b1ab935d3";
+  const secondProductId = "bd3a86a3-1687-4944-97f7-ed6da5b91635";
+  const recommendation = {
+    type: "message" as const,
+    data: {
+      id: messageId,
+      variant: "customer-work",
+      description: "Two services could help.",
+      workReplyKey: "attempt:aa0edae4-698e-4282-b582-ce9dce1ccb58",
+      metadata: { [storefrontOrderButtonsMetadataKey]: true },
+      interaction: {
+        inline_keyboard: [
+          [
+            {
+              text: "Order a brief",
+              callback_data: storefrontOrderCallbackPrefix + productId,
+            },
+          ],
+          [
+            {
+              text: "Order an audit",
+              callback_data: storefrontOrderCallbackPrefix + secondProductId,
+            },
+          ],
+        ],
+      },
+    },
+  };
+
+  beforeEach(() => {
+    resetChatComponentMocks();
+    mockChangeAgentServices.mockReset();
+  });
+
+  it("renders full-width order buttons and opens the returned conversation after one click", async () => {
+    const order = {
+      orderId: "new-order",
+      chatId: "new-chat",
+      threadId: "new-thread",
+    };
+    let resolveOrder!: (result: { view: typeof order }) => void;
+    mockChangeAgentServices.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveOrder = resolve;
+        }),
+    );
+    const onOrderThreadOpen = jest.fn();
+    renderComponent("customer-work", {
+      onOrderThreadOpen,
+      socialModuleMessagesAndActionsQuery: [recommendation],
+    });
+
+    const button = screen.getByRole("button", { name: "Order a brief" });
+    const other = screen.getByRole("button", { name: "Order an audit" });
+    expect(button.classList.contains("w-full")).toBe(true);
+    expect(other.classList.contains("w-full")).toBe(true);
+    act(() => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(other.getAttribute("aria-busy")).toBeNull();
+    expect(mockChangeAgentServices).toHaveBeenCalledTimes(1);
+    expect(mockChangeAgentServices).toHaveBeenCalledWith({
+      id: "subject-1",
+      data: { operation: "order-recommendation", messageId, productId },
+    });
+    await act(async () => resolveOrder({ view: order }));
+    expect(onOrderThreadOpen).toHaveBeenCalledWith(order);
+  });
+
+  it("shows a recoverable error and retries using the same message and product", async () => {
+    const onOrderThreadOpen = jest.fn();
+    mockChangeAgentServices.mockRejectedValueOnce(new Error("Connection lost"));
+    mockChangeAgentServices.mockResolvedValueOnce({
+      view: {
+        orderId: "new-order",
+        chatId: "new-chat",
+        threadId: "new-thread",
+      },
+    });
+    renderComponent("customer-work", {
+      onOrderThreadOpen,
+      socialModuleMessagesAndActionsQuery: [recommendation],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Order a brief" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Could not open the order. Try again.",
+    );
+    expect(onOrderThreadOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Order a brief" }));
+    await waitFor(() => expect(onOrderThreadOpen).toHaveBeenCalledTimes(1));
+    expect(mockChangeAgentServices.mock.calls[1]).toEqual(
+      mockChangeAgentServices.mock.calls[0],
+    );
+  });
+
+  it("hides customer order buttons in the staff view", () => {
+    renderComponent("customer-work", {
+      onOrderThreadOpen: jest.fn(),
+      staffView: true,
+      socialModuleMessagesAndActionsQuery: [recommendation],
+    });
+    expect(screen.queryByRole("button", { name: "Order a brief" })).toBeNull();
+  });
+});
 
 describe("Social thread context", () => {
   beforeEach(() => resetChatComponentMocks());

@@ -350,8 +350,12 @@ async function prepareConsultant(
   const current = previous
     ? await crm.funnel.current(storeId, previous.id)
     : undefined;
-  const consultationRules = [
-    "Задай один вопрос, если цель клиента неясна. Предложи до двух подходящих услуг по их названиям и подскажи, как выбрать их в каталоге.",
+  const consultationTopics = [
+    "Помогай выбрать услугу магазина и найти опубликованные материалы сайта. Сверяй условия заказа и цену с текущим каталогом.",
+    "Для ответа об услуге используй найденную карточку знаний. Объясни, какой специалист ведёт заказ, какие материалы ему нужны и что получит покупатель.",
+    "Для вопроса о блоге найди подходящую статью в знаниях, поясни её содержание и дай сохранённую ссылку. Если источника нет, скажи, что подтвердить ответ пока не удалось.",
+  ];
+  const consultationLimits = [
     "Если в каталоге нет подходящей услуги, скажи об этом. При постороннем запросе коротко обозначь свою роль. Отличай собственные возможности от услуг других специалистов магазина.",
     "Не выполняй заказ вместо специалиста, не пиши код, не создавай документы или изображения, не обещай сроки, цены или оформление без подтверждения клиента.",
   ];
@@ -369,10 +373,9 @@ async function prepareConsultant(
           id: "consult",
           name: "Консультация по каталогу",
           instruction: [
-            "Помогай выбрать услугу магазина и найти опубликованные материалы сайта. Сверяй условия заказа и цену с текущим каталогом.",
-            "Для ответа об услуге используй найденную карточку знаний. Объясни, какой специалист ведёт заказ, какие материалы ему нужны и что получит покупатель.",
-            "Для вопроса о блоге найди подходящую статью в знаниях, поясни её содержание и дай сохранённую ссылку. Если источника нет, скажи, что подтвердить ответ пока не удалось.",
-            ...consultationRules,
+            ...consultationTopics,
+            "Задай один вопрос, если цель клиента неясна. Для конкретной услуги, которую клиент хочет заказать или которую ты рекомендуешь, возьми поле orderReference из каталога. Кнопки заказа появятся под ответом.",
+            ...consultationLimits,
           ].join(" "),
           defaultAssigneeSubjectId: employee.data.id,
           skillIds: [skillId],
@@ -406,10 +409,17 @@ async function prepareConsultant(
         return stage;
       }
       // An existing employee may already have a manager-edited prompt or skills.
-      const seedPrompt = [
-        "Ты консультант магазина. Используй переданный актуальный каталог. Объясняй состав услуги, её результат и отличия от соседних предложений.",
-        ...consultationRules,
-      ].join(" ");
+      const previousRules = [
+        "Задай один вопрос, если цель клиента неясна. Предложи до двух подходящих услуг по их названиям и подскажи, как выбрать их в каталоге.",
+        ...consultationLimits,
+      ];
+      const seedPrompts = [
+        [
+          "Ты консультант магазина. Используй переданный актуальный каталог. Объясняй состав услуги, её результат и отличия от соседних предложений.",
+          ...previousRules,
+        ].join(" "),
+        [...consultationTopics, ...previousRules].join(" "),
+      ];
       const oldModel = stage.provider?.modelId;
       const alreadyTrained =
         stage.operations?.includes("knowledge-search") &&
@@ -420,10 +430,9 @@ async function prepareConsultant(
           oldModel === OPEN_AI_STAGE_TEXT_DEFAULT.modelId);
       return {
         ...stage,
-        instruction:
-          stage.instruction === seedPrompt
-            ? initial.instruction
-            : stage.instruction,
+        instruction: seedPrompts.includes(stage.instruction)
+          ? initial.instruction
+          : stage.instruction,
         provider: keepModel ? stage.provider : initial.provider,
         operations: [
           ...new Set([

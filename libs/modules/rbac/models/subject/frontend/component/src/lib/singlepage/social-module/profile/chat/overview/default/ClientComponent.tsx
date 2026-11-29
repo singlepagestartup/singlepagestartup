@@ -2,7 +2,10 @@
 
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import type { IChatProfileOpen } from "../../message/list/default/interface";
+import type {
+  IChatProfileOpen,
+  IOrderThreadOpen,
+} from "../../message/list/default/interface";
 import { ChatParticipantButton } from "../../message/list/default/components/ChatParticipantButton";
 import { ChatCover } from "./ChatCover";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
@@ -276,6 +279,14 @@ export function Component(props: IComponentPropsExtended) {
 function ChatOverview(props: IComponentPropsExtended) {
   const router = useRouter();
   const ru = props.language === "ru";
+  const openOrderThread = useCallback<IOrderThreadOpen>(
+    ({ chatId, threadId }) => {
+      router.push(
+        `/${props.language}/social/chats/${chatId}/threads/${threadId}`,
+      );
+    },
+    [props.language, router],
+  );
   const chatHref = `/${props.language}/social/chats/${props.socialModuleChat.id}`;
   const embedded = Boolean(
     props.getThreadHref || props.socialModuleEmployeeProfileId,
@@ -1180,6 +1191,7 @@ function ChatOverview(props: IComponentPropsExtended) {
               variant="social-module-profile-chat-message-list-default"
               navigation={navigationTrigger}
               profileOpenRef={profileOpenRef}
+              onOrderThreadOpen={openOrderThread}
             />
           ) : socialModuleThreadsIsLoading ||
             (lookupRequestedThread && requestedThread.isLoading) ? (

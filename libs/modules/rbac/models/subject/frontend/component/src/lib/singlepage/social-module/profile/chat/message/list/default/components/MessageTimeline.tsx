@@ -8,11 +8,13 @@ import { areActionRowPropsEqual } from "./action-row-memo";
 import { MessageProfileLoader } from "./MessageProfileLoader";
 import { PrivateMessageAttachments } from "./PrivateMessageAttachments";
 import { CustomerWorkResult } from "./CustomerWorkResult";
+import { RecommendedServiceOrderButtons } from "./RecommendedServiceOrderButtons";
 import { Component as SocialModuleAction } from "@sps/social/models/action/frontend/component";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import type {
   IChatAttachmentDownload,
   IChatProfileOpen,
+  IOrderThreadOpen,
   ISocialModuleMessagesAndActionsQuery,
 } from "../interface";
 import type { IModel as ISocialModuleMessage } from "@sps/social/models/message/sdk/model";
@@ -20,6 +22,7 @@ import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/
 import {
   AI_EXECUTION_ACTION_VARIANT,
   readCustomerWorkRatePrompt,
+  readStorefrontOrderButtons,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   readOrderFileReview,
@@ -46,6 +49,7 @@ interface MessageTimelineProps {
   onMessageDelete?: (message: ISocialModuleMessage) => void;
   onMessageEdit?: (message: ISocialModuleMessage) => void;
   onProfileOpen?: IChatProfileOpen;
+  onOrderThreadOpen?: IOrderThreadOpen;
   onAttachmentDownload?: IChatAttachmentDownload;
 }
 
@@ -61,6 +65,7 @@ interface MessageRowProps {
   onMessageDelete?: (message: ISocialModuleMessage) => void;
   onMessageEdit?: (message: ISocialModuleMessage) => void;
   onProfileOpen?: IChatProfileOpen;
+  onOrderThreadOpen?: IOrderThreadOpen;
   onAttachmentDownload?: IChatAttachmentDownload;
 }
 
@@ -73,6 +78,20 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
   props: MessageRowProps,
 ) {
   const privateAttachments = props.message.privateAttachments;
+  const serviceOrderButtons = readStorefrontOrderButtons(props.message);
+  const serviceOrderSlot =
+    serviceOrderButtons &&
+    (props.onOrderThreadOpen ? (
+      <RecommendedServiceOrderButtons
+        subjectId={props.subjectId}
+        language={props.language}
+        messageId={props.message.id}
+        rows={serviceOrderButtons}
+        onOrderThreadOpen={props.onOrderThreadOpen}
+      />
+    ) : (
+      false
+    ));
   const resultFileId =
     props.message.variant === "customer-work"
       ? (props.message.metadata?.orderResultFileId ??
@@ -119,6 +138,7 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
             }
             interactionSlot={
               props.interactionSlot ??
+              serviceOrderSlot ??
               (readOrderFileReview(props.message) ||
               readOrderCheckoutButtons(props.message) ||
               readCustomerWorkRatePrompt(props.message)
@@ -245,6 +265,7 @@ export function MessageTimeline(props: MessageTimelineProps) {
               onMessageDelete={props.onMessageDelete}
               onMessageEdit={props.onMessageEdit}
               onProfileOpen={props.onProfileOpen}
+              onOrderThreadOpen={props.onOrderThreadOpen}
               onAttachmentDownload={props.onAttachmentDownload}
             />
           );

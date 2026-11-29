@@ -69,3 +69,82 @@ it.each([1, 2])(
     }
   },
 );
+
+it("opens a recommendation only through its Telegram delivery ID", async () => {
+  const productId = "7f209afe-fac2-4463-900b-4ae31473298c";
+  const messageId = "ca0617ff-b241-4203-b786-e84d6f378bd8";
+  const telegramStorefrontCustomer = jest
+    .fn()
+    .mockResolvedValue({ id: "buyer" });
+  const execute = jest
+    .fn()
+    .mockResolvedValue({ view: { taskId: "new-order" } });
+  const findTelegramReplyDelivery = jest.fn().mockResolvedValue({
+    id: messageId,
+    reciever: "23",
+    sourceSystemId: "91",
+    status: "sent",
+  });
+  const app = new Hono();
+  const handler = new Handler({
+    telegramStorefrontCustomer,
+    agentServices: { execute },
+    modules: { notification: { notification: { findTelegramReplyDelivery } } },
+  } as never);
+  app.post(route + "/telegram/storefront", (ctx) => handler.execute(ctx));
+
+  const body = new FormData();
+  body.set(
+    "data",
+    JSON.stringify({
+      action: "command",
+      fromId: "23",
+      chatId: "23",
+      command: {
+        operation: "order-recommendation",
+        messageId,
+        productId,
+      },
+    }),
+  );
+  const response = await app.request(route + "/telegram/storefront", {
+    method: "POST",
+    body,
+  });
+
+  expect(response.status).toBe(400);
+  expect(telegramStorefrontCustomer).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
+
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, init) =>
+      app.request(input as string, init),
+    );
+  try {
+    await expect(
+      api.telegramStorefront({
+        host: "http://api.test",
+        secret: "operator",
+        fromId: 23,
+        chatId: 23,
+        operation: {
+          action: "order-recommendation",
+          productId,
+          telegramMessageId: "91",
+        },
+      }),
+    ).resolves.toEqual({ view: { taskId: "new-order" } });
+    expect(findTelegramReplyDelivery).toHaveBeenCalledWith({
+      recipient: "23",
+      messageId: "91",
+    });
+    expect(execute).toHaveBeenCalledWith(
+      "buyer",
+      { operation: "order-recommendation", productId, messageId },
+      { channel: "telegram", telegramChatId: "23", storeSlug: "example-shop" },
+    );
+  } finally {
+    fetch.mockRestore();
+  }
+});

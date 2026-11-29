@@ -10,7 +10,11 @@ import {
   OPEN_AI_STAGE_TEXT_DEFAULT,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
 } from "@sps/shared-utils";
-import { agentServicesConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
+import {
+  agentServicesConsultationPrefix,
+  readStorefrontOrderCallback,
+  storefrontOrderCallbackPrefix,
+} from "@sps/rbac/models/subject/sdk/model";
 import type {
   ICustomerWorkRate,
   ICustomerWorkTokenRate,
@@ -24,6 +28,35 @@ import { TokenTopupRate } from "../../billing/token-topup-rate";
 
 export function isStorefrontConsultation(task: { openingKey?: string | null }) {
   return task.openingKey?.startsWith(agentServicesConsultationPrefix) === true;
+}
+
+export function storefrontOrderReference(productId: string) {
+  return `[[storefront-order:${productId}]]`;
+}
+
+export function readStorefrontOrderReply(reply: string) {
+  if (!reply.includes("[[storefront")) {
+    return { text: reply, productIds: [] };
+  }
+  const footer = reply.match(
+    /(?:^|\n)(?:[ \t]*\[\[storefront-order:[^\[\]\r\n]*\]\][ \t]*(?:\r?\n|$))+\s*$/u,
+  )?.[0];
+  const productIds = new Set<string>();
+  for (const [, value] of footer?.matchAll(
+    /\[\[storefront-order:([^\[\]\r\n]*)\]\]/gu,
+  ) ?? []) {
+    const id = readStorefrontOrderCallback(
+      `${storefrontOrderCallbackPrefix}${value}`,
+    );
+    if (id) {
+      productIds.add(id);
+    }
+  }
+  const text = reply
+    .replace(/`*\[\[storefront-order:[^\]\r\n]*(?:\]\]{1,2}`*|$)/gmu, "")
+    .replace(/`*\[\[storefront[-a-z]*:?$/gimu, "")
+    .trim();
+  return { text, productIds: [...productIds] };
 }
 
 export interface ICustomerWorkFunding extends IWorkFunding {

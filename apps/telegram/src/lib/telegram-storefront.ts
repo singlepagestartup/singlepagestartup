@@ -14,13 +14,21 @@ import {
 import { v5 as uuidV5 } from "uuid";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
-import type {
-  IAgentServicesCatalog,
-  IAgentServicesConversation,
-  IAgentServicesService,
-  TAgentServicesCommand,
-  TAgentServicesTitle,
+import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
+import {
+  readStorefrontOrderCallback,
+  storefrontOrderCallbackPrefix,
+  type IAgentServicesCatalog,
+  type IAgentServicesConversation,
+  type IAgentServicesService,
+  type TAgentServicesCommand,
+  type TAgentServicesTitle,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
+
+type TMenuCommand = Exclude<
+  TAgentServicesCommand,
+  { operation: "order-recommendation" }
+>;
 
 type TScreen =
   | { kind: "home"; consultation?: boolean }
@@ -105,6 +113,8 @@ const english = {
   staleReply:
     "That message is from another conversation. Open the matching order or consultation to reply.",
   textOnly: "Send your question as a text message.",
+  orderUnavailable:
+    "This order button is unavailable. Open /catalog to choose a service.",
   unavailable: "That action could not be completed. Try again in a moment.",
 };
 
@@ -137,6 +147,7 @@ const russian: typeof english = {
   staleReply:
     "Чтобы ответить на это сообщение, откройте его заказ или консультацию.",
   textOnly: "Отправьте вопрос текстовым сообщением.",
+  orderUnavailable: "Эта кнопка заказа недоступна. Выберите услугу в /catalog.",
   unavailable: "Не удалось выполнить действие. Попробуйте ещё раз чуть позже.",
 };
 
@@ -281,7 +292,9 @@ export function installTelegramStorefront(
         ctx.from?.id === ctx.chat.id &&
         !ctx.from.is_bot &&
         ((Boolean(ctx.message) && !ctx.message?.successful_payment) ||
-          ctx.callbackQuery?.data?.startsWith(menuId + "/") === true),
+          ctx.callbackQuery?.data?.startsWith(menuId + "/") === true ||
+          ctx.callbackQuery?.data?.startsWith(storefrontOrderCallbackPrefix) ===
+            true),
     );
 
   privateChat.use(async (ctx, next) => {
@@ -356,12 +369,19 @@ export function installTelegramStorefront(
 
   async function changeSelection(
     ctx: TelegramStorefrontContext,
-    command: TAgentServicesCommand,
+    command: TMenuCommand,
   ) {
     const { view } = await subjectApi.telegramStorefront({
       ...identity(ctx),
       operation: { action: "command", command },
     });
+    await showSelection(ctx, view);
+  }
+
+  async function showSelection(
+    ctx: TelegramStorefrontContext,
+    view?: ICustomerWorkView,
+  ) {
     await ctx.conversation.exit(conversationId);
     if (view) {
       const title =
@@ -643,6 +663,45 @@ export function installTelegramStorefront(
     await acceptUpdate(ctx);
   });
   privateChat.on("callback_query:data", async (ctx, next: NextFunction) => {
+    if (ctx.callbackQuery.data.startsWith(storefrontOrderCallbackPrefix)) {
+      const { data, message } = ctx.callbackQuery;
+      const productId = readStorefrontOrderCallback(data);
+      let view: ICustomerWorkView | undefined;
+      if (
+        productId &&
+        message?.date &&
+        "from" in message &&
+        message.from?.id === ctx.me.id
+      ) {
+        try {
+          const result = await subjectApi.telegramStorefront({
+            ...identity(ctx),
+            operation: {
+              action: "order-recommendation",
+              productId,
+              telegramMessageId: String(message.message_id),
+            },
+          });
+          view = result.view;
+        } catch (error) {
+          handlers.logError(error);
+        }
+      }
+      if (!view) {
+        await ctx.answerCallbackQuery({
+          text: labels(ctx).orderUnavailable,
+          show_alert: true,
+        });
+        return;
+      }
+      try {
+        await ctx.answerCallbackQuery();
+      } catch (error) {
+        handlers.logError(error);
+      }
+      await showSelection(ctx, view);
+      return;
+    }
     if (ctx.callbackQuery.data.startsWith(menuId + "/")) {
       await ctx.answerCallbackQuery();
       await start(ctx);

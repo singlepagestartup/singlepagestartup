@@ -40,6 +40,31 @@ export class Service {
     return result;
   }
 
+  async orderRecommendation(
+    customerId: string,
+    input: { productId: string; telegramMessageId: string },
+  ) {
+    const { notification } = this.subject.modules;
+    const delivery = await notification.notification.findTelegramReplyDelivery({
+      recipient: this.telegramChatId,
+      messageId: input.telegramMessageId,
+    });
+    if (
+      delivery?.status !== "sent" ||
+      delivery.reciever !== this.telegramChatId ||
+      delivery.sourceSystemId !== input.telegramMessageId
+    ) {
+      throw new Error(
+        "Not Found error. The delivered recommendation is unavailable",
+      );
+    }
+    return this.command(customerId, {
+      operation: "order-recommendation",
+      messageId: delivery.id,
+      productId: input.productId,
+    });
+  }
+
   async message(
     customerId: string,
     input: {

@@ -1,9 +1,37 @@
 import { z } from "zod";
+import { getLocalizedText } from "@sps/shared-utils/localized-text";
 import type { ICustomerWorkView } from "./customer-work";
 
 export const frameworkAgentServicesStoreSlug = "framework-agent-services";
 export const agentServicesCatalogPath = "/agent-services/catalog";
 export const agentServicesConsultationPrefix = "agent-services-consultation:";
+export const storefrontOrderCallbackPrefix = "svc:order:";
+export const storefrontOrderButtonsMetadataKey = "storefrontOrderButtons";
+
+const storefrontOrderButtonLimit = 2;
+const storefrontOrderCallbackButton = z.object({
+  text: z.string().trim().min(1),
+  callback_data: z.string(),
+});
+const storefrontOrderKeyboard = z.object({
+  inline_keyboard: z
+    .array(z.tuple([storefrontOrderCallbackButton]))
+    .min(1)
+    .max(storefrontOrderButtonLimit),
+});
+
+export interface IStorefrontOrderButton {
+  text: string;
+  callback_data: string;
+  productId: string;
+}
+
+interface IStorefrontOrderMessage {
+  variant: string;
+  workReplyKey?: string | null;
+  metadata?: Record<string, unknown> | null;
+  interaction?: unknown;
+}
 
 export type TAgentServicesChannel = "web" | "telegram";
 export type TAgentServicesTitle = Record<string, string | undefined>;
@@ -66,6 +94,13 @@ export const agentServicesCommandSchema = z.discriminatedUnion("operation", [
     .strict(),
   z
     .object({
+      operation: z.literal("order-recommendation"),
+      messageId: z.uuid(),
+      productId: z.uuid(),
+    })
+    .strict(),
+  z
+    .object({
       operation: z.literal("resume"),
       taskId: z.uuid(),
     })
@@ -76,4 +111,73 @@ export type TAgentServicesCommand = z.infer<typeof agentServicesCommandSchema>;
 
 export interface IAgentServicesResult {
   view?: ICustomerWorkView;
+}
+
+export function readStorefrontOrderCallback(value: string) {
+  if (!value.startsWith(storefrontOrderCallbackPrefix)) {
+    return;
+  }
+  return z
+    .uuid()
+    .safeParse(value.slice(storefrontOrderCallbackPrefix.length))
+    .data?.toLowerCase();
+}
+
+export function readStorefrontOrderButtons(
+  message: IStorefrontOrderMessage,
+): IStorefrontOrderButton[][] | undefined {
+  if (
+    message.variant !== "customer-work" ||
+    !message.workReplyKey?.startsWith("attempt:") ||
+    !z.uuid().safeParse(message.workReplyKey.slice("attempt:".length))
+      .success ||
+    message.metadata?.[storefrontOrderButtonsMetadataKey] !== true
+  ) {
+    return;
+  }
+  const keyboard = storefrontOrderKeyboard.safeParse(message.interaction).data;
+  if (!keyboard) {
+    return;
+  }
+  const seen = new Set<string>();
+  const rows: IStorefrontOrderButton[][] = [];
+  for (const [button] of keyboard.inline_keyboard) {
+    const productId = readStorefrontOrderCallback(button.callback_data);
+    if (!productId || seen.has(productId)) {
+      return;
+    }
+    seen.add(productId);
+    rows.push([{ ...button, productId }]);
+  }
+  return rows;
+}
+
+export function storefrontOrderInteraction(
+  services: IAgentServicesService[],
+  language: "ru" | "en",
+) {
+  const prefix = language === "ru" ? "Заказать" : "Order";
+  const seen = new Set<string>();
+  const rows: { text: string; callback_data: string }[][] = [];
+  for (const service of services) {
+    const { productId, slug, title, order } = service;
+    if (
+      !order ||
+      seen.has(productId) ||
+      !z.uuid().safeParse(productId).success
+    ) {
+      continue;
+    }
+    seen.add(productId);
+    rows.push([
+      {
+        text: `${prefix} · ${getLocalizedText(title, language, slug)}`,
+        callback_data: `${storefrontOrderCallbackPrefix}${productId}`,
+      },
+    ]);
+    if (rows.length === storefrontOrderButtonLimit) {
+      break;
+    }
+  }
+  return rows.length ? { inline_keyboard: rows } : undefined;
 }

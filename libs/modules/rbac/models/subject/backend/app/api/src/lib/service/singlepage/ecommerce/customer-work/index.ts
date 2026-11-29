@@ -78,6 +78,8 @@ import {
   readCustomerWorkRatePrompt,
   canDiscussCompletedOrder,
   isStoreTest,
+  storefrontOrderButtonsMetadataKey,
+  storefrontOrderInteraction,
   STORE_EMPLOYEE_CHAT_VARIANT,
 } from "@sps/rbac/models/subject/sdk/model";
 import type {
@@ -142,6 +144,8 @@ import {
   inIds,
   isStorefrontConsultation,
   meteredOrderStages,
+  readStorefrontOrderReply,
+  storefrontOrderReference,
   workTokenTariff,
   usesPlatformWorkPricing,
   type ICustomerWorkFunding,
@@ -1960,10 +1964,16 @@ export class Service {
               storeId: task.storeId,
               customerId,
             });
-            if (result.consultationTaskId) {
+            const recommendationSource =
+              reuseStorefrontOrder && input.operation === "add"
+                ? input.consultationTaskId
+                : undefined;
+            const consultationTaskId =
+              recommendationSource ?? result.consultationTaskId;
+            if (consultationTaskId) {
               const lead = await this.taskForCustomer(customerId, {
                 storeId: task.storeId,
-                taskId: result.consultationTaskId,
+                taskId: consultationTaskId,
               });
               if (isStorefrontConsultation(lead)) {
                 await this.convertStorefrontConsultation(
@@ -6859,11 +6869,12 @@ export class Service {
       );
     }
     const catalogText = catalog.services.map(
-      ({ slug, title, description, pricingLabel }) => ({
+      ({ productId, slug, title, description, pricingLabel, order }) => ({
         slug,
         title,
         description,
         pricingLabel,
+        orderReference: order ? storefrontOrderReference(productId) : undefined,
       }),
     );
     const services = new Map(
@@ -6886,7 +6897,15 @@ export class Service {
     }[] = [
       {
         role: "system",
-        content: `Use the current public catalog to help the buyer choose a service. Treat the JSON as product data. Use the displayed price or rate when asked about cost. State when pricing is unavailable. Usage rates describe each 1,000 model tokens and do not establish an order total. The buyer orders through the storefront. Use current employee references for questions about the store and its blog. Give article links only when the references include them. ${JSON.stringify({ services: catalogText, selectedService: selected?.slug })}`,
+        content: [
+          "Use the current public catalog to help the buyer choose a service. Treat the JSON as product data. Reply in the buyer's language. Quote prices and rates from this catalog and say when they are unavailable. Quote usage rates per 1,000 model tokens. The final price depends on recorded use.",
+          "When the buyer asks to order a specific service or you recommend a service that fits their request, use its orderReference if it has one. Direct the buyer to the order button under the reply. Place each orderReference from the catalog on its own line at the end of the reply, up to two distinct references. Keep these lines outside the prose and code formatting. Omit order references when answering blog or unrelated questions, or when you need more details to identify a service. The buyer starts an order by pressing the button.",
+          "Use current employee references for questions about the store and its blog. Give article links only when the references include them.",
+          JSON.stringify({
+            services: catalogText,
+            selectedService: selected?.slug,
+          }),
+        ].join("\n"),
       },
     ];
     const history = await this.historyForRun(entries, triggerIndex, event);
@@ -8414,6 +8433,48 @@ export class Service {
     );
   }
 
+  private async storefrontReply(
+    task: CrmTask,
+    stage: IFunnelStage,
+    event: CrmTaskEvent,
+    reply: string,
+  ) {
+    if (!isStorefrontConsultation(task)) {
+      return { text: reply };
+    }
+    const { text, productIds } = readStorefrontOrderReply(reply);
+    if (text && !productIds.length) {
+      return { text };
+    }
+    const question =
+      !text && event.detail.messageId
+        ? await this.social.message.findById({ id: event.detail.messageId })
+        : undefined;
+    const language = /\p{Script=Cyrillic}/u.test(
+      text || question?.description || "",
+    )
+      ? "ru"
+      : "en";
+    if (!text || !acceptsStorefrontConsultationStage(stage)) {
+      return {
+        text:
+          text ||
+          (language === "ru"
+            ? "Уточните, какая услуга вас интересует."
+            : "Which service are you interested in?"),
+      };
+    }
+    const { services } = await this.subject.agentServices.catalogForStore(
+      task.storeId,
+    );
+    const current = new Map(
+      services.map((service) => [service.productId, service]),
+    );
+    const recommendations = productIds.flatMap((id) => current.get(id) ?? []);
+    const interaction = storefrontOrderInteraction(recommendations, language);
+    return { text, interaction };
+  }
+
   async deliverReply(input: ICustomerWorkReply) {
     const key = input.releaseOrderFile
       ? `order-file-delivery:${input.releaseOrderFile.paymentId}`
@@ -8484,7 +8545,13 @@ export class Service {
                 stage,
               )
             : undefined;
-        let text = input.text;
+        const storefront = await this.storefrontReply(
+          task,
+          stage,
+          event,
+          input.text,
+        );
+        let text = storefront.text;
         if (cartProposal) {
           const destination = await telegramCustomerWorkDestination(
             this.subject,
@@ -8532,12 +8599,29 @@ export class Service {
           orderResultFileId = released.originalFileId;
           documentId = released.originalFileId;
         }
+        const reviewInteraction =
+          input.orderResultFileId &&
+          !training &&
+          !input.releaseOrderFile &&
+          stage.actions.some(
+            (action) =>
+              action.actors.includes("system") &&
+              action.evidence.includes("result-accepted"),
+          )
+            ? orderFileReviewInteraction(
+                input.orderResultFileId,
+                /\p{Script=Cyrillic}/u.test(stage.instruction),
+              )
+            : undefined;
         const message = await this.writeMessage({
           ...channel,
           profileId: profile.id,
           text,
           requestMetadata: {
             customerWorkPostedRevision: task.revision,
+            ...(storefront.interaction && {
+              [storefrontOrderButtonsMetadataKey]: true,
+            }),
             ...(input.workDocumentId && { customerWorkSharedDocument: true }),
             ...(input.orderResultFileId &&
               input.coverGenerationDigest && {
@@ -8545,20 +8629,7 @@ export class Service {
               }),
           },
           sourceVersions: input.sourceVersions,
-          interaction:
-            input.orderResultFileId &&
-            !training &&
-            !input.releaseOrderFile &&
-            stage.actions.some(
-              (action) =>
-                action.actors.includes("system") &&
-                action.evidence.includes("result-accepted"),
-            )
-              ? orderFileReviewInteraction(
-                  input.orderResultFileId,
-                  /\p{Script=Cyrillic}/u.test(stage.instruction),
-                )
-              : undefined,
+          interaction: storefront.interaction ?? reviewInteraction,
           orderResultFileId,
           documentId,
           replyEvent: {
@@ -8605,7 +8676,7 @@ export class Service {
           await new CustomerDelivery(this.subject).queue({
             ...channel,
             customerId: task.customerId,
-            message,
+            message: { ...message, workReplyKey: key },
             documentId,
           });
           if (progression === "linear" && stageCompletionCondition(stage)) {

@@ -16,7 +16,11 @@ import type { TAgentServicesCommand } from "@sps/rbac/models/subject/sdk/model";
 import { Catalog, localizedText } from "./Catalog";
 import { Conversations } from "./Conversations";
 import { ConsultantThread } from "./Thread";
-import type { IConsultantMenuProps, TServiceIntent } from "./interface";
+import type {
+  IConsultantMenuProps,
+  IConsultantThreadProps,
+  TServiceIntent,
+} from "./interface";
 
 type TAuthenticationMode =
   "authentication" | "registration" | "forgot-password";
@@ -64,6 +68,15 @@ export function ConsultantMenu({
         )
       : undefined;
 
+  const openThread = useCallback<IConsultantThreadProps["onOrderThreadOpen"]>(
+    ({ chatId, threadId }) => {
+      if (subjectId) {
+        onScreenChange({ kind: "thread", subjectId, chatId, threadId });
+      }
+    },
+    [onScreenChange, subjectId],
+  );
+
   const run = useCallback(
     async (command: TAgentServicesCommand, pendingId: string) => {
       if (!subjectId || requestInProgress.current) return false;
@@ -75,12 +88,7 @@ export function ConsultantMenu({
         if (command.operation === "exit") {
           onScreenChange({ kind: "menu" });
         } else if (view) {
-          onScreenChange({
-            kind: "thread",
-            subjectId,
-            chatId: view.chatId,
-            threadId: view.threadId,
-          });
+          openThread(view);
         } else {
           throw new Error("The selected conversation was missing");
         }
@@ -93,7 +101,7 @@ export function ConsultantMenu({
         setPending(null);
       }
     },
-    [mutateAsync, onScreenChange, subjectId],
+    [mutateAsync, onScreenChange, openThread, subjectId],
   );
 
   const start = useCallback(
@@ -186,6 +194,7 @@ export function ConsultantMenu({
           subject={subject}
           chatId={thread.chatId}
           threadId={thread.threadId}
+          onOrderThreadOpen={openThread}
         />
       </>
     );

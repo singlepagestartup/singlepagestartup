@@ -25,6 +25,7 @@ import {
   isCustomerWorkRateCallback,
   type IModel as IRbacSubject,
 } from "@sps/rbac/models/subject/sdk/model";
+import { storefrontOrderCallbackPrefix } from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
 import {
   isOrderCheckoutTelegramCallback,
   isOrderFileReviewCallback,
@@ -897,6 +898,15 @@ export class TelegarmBot {
 
     this.instance.on("callback_query:data", async (ctx) => {
       const callback = ctx.callbackQuery;
+      if (callback.data.startsWith(storefrontOrderCallbackPrefix)) {
+        await ctx.answerCallbackQuery({
+          text: callback.from.language_code?.startsWith("ru")
+            ? "Эта кнопка заказа недоступна."
+            : "This order button is unavailable.",
+          show_alert: true,
+        });
+        return;
+      }
       const rateCallback = isCustomerWorkRateCallback(callback.data);
       const checkoutCallback = isOrderCheckoutTelegramCallback(callback.data);
       if (

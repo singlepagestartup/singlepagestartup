@@ -302,6 +302,11 @@ export function Component(props: IComponentPropsExtended) {
               language={props.language}
               markShouldScrollToBottomRef={markShouldScrollToBottomRef}
               onProfileOpen={openProfile}
+              onOrderThreadOpen={
+                isCustomerWork && !staffView
+                  ? props.onOrderThreadOpen
+                  : undefined
+              }
               socialModuleChatId={props.socialModuleChat.id}
               socialModuleProfileId={props.socialModuleProfile.id}
               socialModuleThreadId={props.socialModuleThreadId}

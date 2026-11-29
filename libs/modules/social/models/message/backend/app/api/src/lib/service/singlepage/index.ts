@@ -23,6 +23,18 @@ export class Service extends CRUDService<Message> {
     return (this.repository as Repository).bindWorkReply(id, key, interaction);
   }
 
+  updateWorkReplyActions(
+    id: string,
+    key: string,
+    data: Pick<Message, "metadata"> & Partial<Pick<Message, "interaction">>,
+  ) {
+    return (this.repository as Repository).updateWorkReplyActions(
+      id,
+      key,
+      data,
+    );
+  }
+
   createWorkMessage(
     data: Pick<Message, "description"> & {
       metadata?: Message["metadata"];

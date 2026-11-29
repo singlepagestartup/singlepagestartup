@@ -1,6 +1,6 @@
 "use client";
 
-import type { IChatProfileOpen } from "../interface";
+import type { IChatProfileOpen, IOrderThreadOpen } from "../interface";
 
 import { MessageEditDialog } from "./MessageEditDialog";
 import { ThreadOrderStage } from "./ThreadCustomerWork";
@@ -47,6 +47,7 @@ interface MessageTimelineSectionProps {
    */
   markShouldScrollToBottomRef: MutableRefObject<() => void>;
   onProfileOpen?: IChatProfileOpen;
+  onOrderThreadOpen?: IOrderThreadOpen;
   socialModuleChatId: string;
   socialModuleProfileId: string;
   socialModuleThreadId: string;
@@ -338,6 +339,7 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
           onMessageDelete={messageActions.onMessageRowDelete}
           onMessageEdit={messageActions.onMessageRowEdit}
           onProfileOpen={props.onProfileOpen}
+          onOrderThreadOpen={props.onOrderThreadOpen}
         />
         {!review && orderStage}
         <div

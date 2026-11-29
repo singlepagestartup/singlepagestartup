@@ -195,6 +195,43 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
     expect(container.querySelector("[data-file-id]")).toBeNull();
   });
 
+  it.each([true, false])(
+    "preserves line breaks and Markdown emphasis in human messages (own: %s)",
+    (isOwnMessage) => {
+      const profile = {
+        id: "human",
+        title: {},
+        subtitle: {},
+        variant: "default",
+      } as any;
+      act(() => {
+        root.render(
+          <Component
+            isServer={false}
+            language="en"
+            data={profile}
+            profile={isOwnMessage ? undefined : profile}
+            isOwnMessage={isOwnMessage}
+            message={
+              {
+                id: "message",
+                description:
+                  "First **line**\r\nSecond line\r\n\r\nSecond paragraph",
+              } as any
+            }
+          />,
+        );
+      });
+
+      const prose = container.querySelector(".prose");
+      const paragraphs = prose?.querySelectorAll("p");
+      expect(prose?.classList.contains("whitespace-pre-line")).toBe(true);
+      expect(paragraphs?.[0].textContent).toBe("First line\nSecond line");
+      expect(paragraphs?.[0].querySelector("strong")?.textContent).toBe("line");
+      expect(paragraphs?.[1].textContent).toBe("Second paragraph");
+    },
+  );
+
   /**
    * BDD Scenario: compact list heading remains separated from body text.
    *
@@ -251,6 +288,11 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
     const orderedList = container.querySelector("ol");
     const strong = container.querySelector("strong");
 
+    expect(
+      container
+        .querySelector(".prose")
+        ?.classList.contains("whitespace-pre-line"),
+    ).toBe(false);
     expect(orderedList?.className).toContain("list-decimal");
     expect(strong?.textContent).toBe("Суть продукта");
     expect(container.textContent).toContain("Chat GPT 1");

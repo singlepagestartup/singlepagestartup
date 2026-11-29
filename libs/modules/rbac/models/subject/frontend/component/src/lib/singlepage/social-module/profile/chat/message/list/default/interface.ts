@@ -1,5 +1,8 @@
 export { type IModel } from "@sps/rbac/models/subject/sdk/model";
-import { IModel } from "@sps/rbac/models/subject/sdk/model";
+import type {
+  ICustomerWorkView,
+  IModel,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   IModel as ISocialModuleProfile,
   type IProfileAvatar,
@@ -22,9 +25,14 @@ export interface IComponentProps extends ISpsComponentBase {
   socialModuleThreadId: string;
   supportHref?: string;
   navigation?: ReactNode;
+  onOrderThreadOpen?: IOrderThreadOpen;
   profileOpenRef?: Ref<IChatProfileOpen>;
   variant: typeof variant;
   className?: string;
+}
+
+export interface IOrderThreadOpen {
+  (order: Pick<ICustomerWorkView, "chatId" | "threadId">): void;
 }
 
 /**
