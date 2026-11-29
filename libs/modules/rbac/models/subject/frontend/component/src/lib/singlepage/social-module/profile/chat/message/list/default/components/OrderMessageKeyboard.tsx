@@ -38,7 +38,7 @@ export function OrderMessageKeyboard(props: IProps) {
                 variant="outline"
                 className={
                   props.fullWidth
-                    ? "h-auto min-h-9 w-full justify-start whitespace-normal text-left"
+                    ? "h-auto min-h-9 w-full whitespace-normal text-center"
                     : undefined
                 }
                 disabled={props.disabled}
