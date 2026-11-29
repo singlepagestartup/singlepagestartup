@@ -319,7 +319,7 @@ export function Component(props: IClientComponentProps) {
           {props.message.description && (
             <div
               className={cn(
-                "prose min-w-0 max-w-none overflow-x-auto text-[0.9375rem] leading-[1.45] wrap-anywhere text-foreground [&_pre]:overflow-x-auto",
+                "prose min-w-0 max-w-none overflow-x-auto text-base/6 wrap-anywhere text-foreground [&_p]:[font:inherit] [&_pre]:overflow-x-auto",
                 preserveLineBreaks && "whitespace-pre-line",
               )}
             >
