@@ -18,7 +18,9 @@ import { isStoreTest } from "@sps/rbac/models/subject/sdk/model/src/lib/customer
 import {
   KNOWLEDGE_OPEN_AI_EMBEDDING_MODEL,
   OPEN_AI_STAGE_TEXT_DEFAULT,
-  OPEN_AI_STAGE_TEXT_MODEL_LABEL,
+  OPEN_AI_STAGE_TEXT_SOL,
+  providerModelDisplayName,
+  openAIStageTextModel,
   OPEN_AI_STAGE_TEXT_REASONING,
   providerModelFavoriteId,
 } from "@sps/shared-utils";
@@ -82,6 +84,14 @@ const astraText = {
   cacheWriteUsdPerMillion: "10",
   outputUsdPerMillion: "40",
 };
+// https://developers.openai.com/api/docs/models/gpt-6.2-sol
+const solText = {
+  model: OPEN_AI_STAGE_TEXT_SOL.modelId,
+  inputUsdPerMillion: "2",
+  cachedInputUsdPerMillion: "0.10",
+  cacheWriteUsdPerMillion: "2.50",
+  outputUsdPerMillion: "10",
+};
 const legacyText = {
   model: "gpt-5.4-mini-2026-03-17",
   inputUsdPerMillion: "0.75",
@@ -105,7 +115,7 @@ const serverTerms: IProviderTerms = {
   version: "2026-11-openai-store-work",
 };
 const serverModels = {
-  text: [astraText, legacyText, auxiliaryText],
+  text: [astraText, solText, legacyText, auxiliaryText],
   decision: [auxiliaryText],
   compression: [auxiliaryText],
   vision: [auxiliaryText],
@@ -290,11 +300,12 @@ export class ProviderConnections {
         }
         await this.assertStoreAgent(storeId, assigneeId);
         for (const model of serverModels[kind]) {
-          const storeText = model.model === astraText.model;
+          const storeText =
+            model.model === astraText.model || model.model === solText.model;
           models.set(`${model.model}:${kind}`, {
             id: model.model,
             canonicalId: providerModelFavoriteId(model.model),
-            name: storeText ? OPEN_AI_STAGE_TEXT_MODEL_LABEL : model.model,
+            name: providerModelDisplayName(model.model),
             storeText,
             description: "OpenAI API",
             contextLength: serverTerms.maxInputTokens,
@@ -347,7 +358,9 @@ export class ProviderConnections {
             if (reasoning && storeText) {
               reasoning = {
                 ...reasoning,
-                defaultEffort: OPEN_AI_STAGE_TEXT_DEFAULT.reasoning,
+                defaultEffort:
+                  openAIStageTextModel(model.id)?.reasoning ??
+                  reasoning.defaultEffort,
                 supportedEfforts: [...OPEN_AI_STAGE_TEXT_REASONING],
               };
             }
@@ -428,15 +441,11 @@ export class ProviderConnections {
       funding.payer === "customer" &&
       funding.multiplier === undefined &&
       !funding.workTokenTariff;
-    let fixedModel = stage.provider;
-    if (
-      kind === "text" &&
-      !customerPays &&
-      fixedModel?.modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId &&
-      !fixedModel.reasoning
-    ) {
-      fixedModel = OPEN_AI_STAGE_TEXT_DEFAULT;
-    }
+    const configured = stage.provider;
+    const fixedModel =
+      kind === "text" && !customerPays && !configured?.reasoning
+        ? (openAIStageTextModel(configured?.modelId) ?? configured)
+        : configured;
     return {
       storeId: task.storeId,
       assigneeId: task.assigneeId,
@@ -1025,7 +1034,8 @@ export class ProviderConnections {
         "Validation error. The selected model is unavailable for this stage",
       );
     }
-    const usesAstra = capability === "text" && chosen.model === astraText.model;
+    const stageModel =
+      capability === "text" ? openAIStageTextModel(chosen.model) : undefined;
     if (reasoning) {
       const options =
         explicit && capability === "text"
@@ -1033,7 +1043,7 @@ export class ProviderConnections {
           : undefined;
       if (
         !options?.supportedEfforts.includes(reasoning) ||
-        (usesAstra &&
+        (stageModel &&
           !OPEN_AI_STAGE_TEXT_REASONING.some((effort) => effort === reasoning))
       ) {
         throw new Error(
@@ -1045,9 +1055,7 @@ export class ProviderConnections {
     return {
       model,
       prices,
-      reasoning:
-        reasoning ??
-        (usesAstra ? OPEN_AI_STAGE_TEXT_DEFAULT.reasoning : undefined),
+      reasoning: reasoning ?? stageModel?.reasoning,
     };
   }
 

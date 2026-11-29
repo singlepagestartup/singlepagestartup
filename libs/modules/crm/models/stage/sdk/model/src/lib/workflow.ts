@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { z } from "zod";
 import {
-  OPEN_AI_STAGE_TEXT_DEFAULT,
+  openAIStageTextModel,
   OPEN_AI_STAGE_TEXT_REASONING,
   OPEN_AI_WORK_MODELS,
   openAIChatReasoning,
@@ -205,10 +205,9 @@ export const stageSchema = z
       });
     }
     if (provider.reasoning) {
-      const allowedEfforts =
-        provider.modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
-          ? OPEN_AI_STAGE_TEXT_REASONING
-          : openAIChatReasoning(provider.modelId)?.supportedEfforts;
+      const allowedEfforts = openAIStageTextModel(provider.modelId)
+        ? OPEN_AI_STAGE_TEXT_REASONING
+        : openAIChatReasoning(provider.modelId)?.supportedEfforts;
       if (
         kind !== "text" ||
         !allowedEfforts?.some((effort) => effort === provider.reasoning)
@@ -279,11 +278,12 @@ export function stageWorkModelSelection(
   if (!configured) {
     return requested;
   }
-  if (configured.modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId) {
+  const model = openAIStageTextModel(configured.modelId);
+  if (model) {
     return {
       ...configured,
       provider: "openai",
-      reasoning: configured.reasoning ?? OPEN_AI_STAGE_TEXT_DEFAULT.reasoning,
+      reasoning: configured.reasoning ?? model.reasoning,
     };
   }
   return { ...configured, provider: "openai" };

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
+import { agentServicesConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
 import { Service } from "./index";
 
 it("refuses new messages in the completed order thread without invoking work", async () => {
@@ -1047,10 +1049,20 @@ it("keeps the selected service at each message revision despite replays and a se
   const storeId = randomUUID();
   const buyer = randomUUID();
   const otherBuyer = randomUUID();
+  const assigneeId = randomUUID();
   const tasks = new Map(
     [buyer, otherBuyer].map((customerId) => [
       customerId,
-      { id: randomUUID(), customerId, status: "active", storeId, revision: 1 },
+      {
+        id: randomUUID(),
+        customerId,
+        assigneeId,
+        assigneeKind: "ai" as const,
+        status: "active",
+        storeId,
+        revision: 1,
+        openingKey: agentServicesConsultationPrefix + customerId,
+      },
     ]),
   );
   const records: {
@@ -1067,6 +1079,17 @@ it("keeps the selected service at each message revision despite replays and a se
     offerId: randomUUID(),
     slug,
   }));
+  const sourceId = randomUUID();
+  const consultantId = randomUUID();
+  const skillId = randomUUID();
+  const sources = jest.fn().mockResolvedValue([]);
+  const linkedSkills = jest.fn().mockResolvedValue([
+    {
+      id: skillId,
+      title: "Blog guidance",
+      description: "Use the retrieved article link.",
+    },
+  ]);
   const service = new Service({
     repository: { withSubjectLock: jest.fn(async (_, callback) => callback()) },
     findById: jest.fn(async () => ({ variant: "default" })),
@@ -1104,16 +1127,39 @@ it("keeps the selected service at each message revision despite replays and a se
           ),
         },
       },
+      social: {
+        profilesToKnowledgeModuleSources: { find: sources },
+        profilesToSkills: { linkedSkills },
+        skillsToKnowledgeModuleSources: {
+          find: jest.fn().mockResolvedValue([]),
+        },
+      },
+      knowledge: {
+        source: {
+          findSourcesByIds: jest.fn().mockResolvedValue([
+            {
+              id: sourceId,
+              variant: "default",
+              contentHash: "blog-revision",
+            },
+          ]),
+        },
+      },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   const internals = service as unknown as {
     storefrontConsultationContext(
       task: typeof tasks extends Map<string, infer Task> ? Task : never,
-      stage: { output: "chat"; actions: [] },
+      stage: IFunnelStage,
       event: { revision: number; detail: { messageId: string } },
-    ): Promise<{ messages: { content: string }[] }>;
+    ): ReturnType<Service["contextForRun"]>;
   };
   const messageId = randomUUID();
+  const buyerProfileId = randomUUID();
+  const entry = {
+    profileId: buyerProfileId,
+    message: { id: messageId, description: "Which service did I select?" },
+  };
   Object.assign(internals, {
     activeStorefrontConsultation: jest.fn(async (customerId: string) =>
       tasks.get(customerId),
@@ -1124,14 +1170,14 @@ it("keeps the selected service at each message revision despite replays and a se
       offer: { id: offerId },
     })),
     replyChannel: jest.fn(async () => ({ threadId: randomUUID() })),
-    customerProfiles: jest.fn(async () => new Set()),
-    messages: jest.fn(async () => [
-      {
-        message: { id: messageId, description: "Which service did I select?" },
-      },
-    ]),
+    assignedAgentProfile: jest.fn(async () => ({
+      id: consultantId,
+      description: { ru: "Сотрудник отвечает на вопросы о блоге." },
+    })),
+    customerProfiles: jest.fn(async () => new Set([buyerProfileId])),
+    messages: jest.fn(async () => [entry]),
     isParticipantInput: jest.fn(() => true),
-    historyForRun: jest.fn(async () => []),
+    historyForRun: jest.fn(async () => [{ entry, isInput: true }]),
   });
   const choose = (customerId: string, index: number, operationKey: string) =>
     service.openStorefrontConsultation(customerId, {
@@ -1149,17 +1195,77 @@ it("keeps the selected service at each message revision despite replays and a se
   await choose(buyer, 0, firstKey);
   expect(records).toHaveLength(3);
 
+  const stage: IFunnelStage = {
+    id: "consult",
+    name: "Consultation",
+    instruction: "Help the buyer find a service.",
+    output: "chat",
+    actions: [],
+    defaultAssigneeSubjectId: assigneeId,
+  };
   const selected = async (revision: number) => {
     const { messages } = await internals.storefrontConsultationContext(
       first,
-      { output: "chat", actions: [] },
+      stage,
       { revision, detail: { messageId } },
     );
-    const instruction = messages[0].content;
+    const instruction = messages.find(({ content }) =>
+      content.startsWith("Use the current public catalog"),
+    )!.content;
     return JSON.parse(instruction.slice(instruction.indexOf("{")))
       .selectedService;
   };
   await expect(selected(1)).resolves.toBeUndefined();
   await expect(selected(earlier)).resolves.toBe("a");
   await expect(selected(first.revision)).resolves.toBe("b");
+
+  sources
+    .mockClear()
+    .mockResolvedValue([
+      { variant: "default", knowledgeModuleSourceId: sourceId },
+    ]);
+  const event = { revision: first.revision, detail: { messageId } };
+  const context = await internals.storefrontConsultationContext(
+    first,
+    { ...stage, operations: ["knowledge-search"], skillIds: [skillId] },
+    event,
+  );
+  expect(context.knowledgeSourceIds).toEqual([sourceId]);
+  expect(context.knowledgeCandidateVersions).toEqual([
+    { id: sourceId, version: "blog-revision" },
+  ]);
+  expect(context.sourceVersions).toEqual([]);
+  expect(context.attachments).toEqual([]);
+  expect(context.messages.map(({ content }) => content).join("\n")).toContain(
+    "Use the retrieved article link.",
+  );
+  expect(context.messages.at(-1)).toEqual({
+    role: "user",
+    content: entry.message.description,
+  });
+  expect(sources).toHaveBeenCalledTimes(1);
+  expect(sources).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [{ column: "profileId", method: "eq", value: consultantId }],
+      },
+    },
+  });
+  expect(linkedSkills).toHaveBeenCalledWith(consultantId, [skillId]);
+  const catalogOnly = await internals.storefrontConsultationContext(
+    first,
+    stage,
+    event,
+  );
+  expect(catalogOnly.sourceVersions).toEqual([]);
+  expect(
+    catalogOnly.messages.map(({ content }) => content).join("\n"),
+  ).not.toContain("Employee or product reference");
+  await expect(
+    internals.storefrontConsultationContext(
+      first,
+      { ...stage, operations: ["request-routing"] },
+      event,
+    ),
+  ).rejects.toThrow("The consultation requires a text-only catalog workflow");
 });

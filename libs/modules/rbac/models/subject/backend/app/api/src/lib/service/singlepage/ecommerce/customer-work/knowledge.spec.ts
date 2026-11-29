@@ -1,4 +1,5 @@
 import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
+import { agentServicesConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
 import {
   customerWorkInputText,
   isMemoryOnlyMessage,
@@ -419,6 +420,90 @@ it("uses the actual assignee’s authorized source and the buyer’s selected st
     id: "specification",
     version: "version-b",
   });
+});
+
+it("limits storefront search to the assigned employee's store knowledge and selected skills", async () => {
+  const { service, task, scope, source, sourceLinks, docs, linkedSkills } =
+    fixture();
+  const addReference = (
+    id: string,
+    profileId: string,
+    variant = "default",
+    storeId = task.storeId,
+    offerId?: string,
+  ) => {
+    docs.push({
+      id,
+      variant,
+      slug: id,
+      title: id,
+      content: `Reference text for ${id}`,
+      contentHash: "current",
+      updatedAt: new Date(),
+    });
+    sourceLinks.push({
+      profileId,
+      knowledgeModuleSourceId: id,
+      variant: "default",
+      storeId,
+      offerId,
+      projectId: null,
+    });
+  };
+  addReference("blog", "assigned-profile");
+  addReference(
+    "internal-offer-brief",
+    "assigned-profile",
+    "default",
+    task.storeId,
+    task.offerId!,
+  );
+  addReference("another-store", "assigned-profile", "default", "store-2");
+  addReference("hidden-reference", "assigned-profile", "hidden");
+  addReference("buyer-private", "buyer-profile");
+  addReference("manager-private", "manager-profile");
+  const assignment = {
+    ...task,
+    openingKey: agentServicesConsultationPrefix + task.customerId,
+    assigneeKind: "ai" as const,
+    assigneeId: "consultant",
+  };
+  const referenceScope = {
+    agentProfileId: "assigned-profile",
+    senderProfileId: "manager-profile",
+    memory: scope,
+    stage: {
+      name: "Store consultation",
+      defaultAssigneeSubjectId: "consultant",
+      skillIds: ["selected"],
+    },
+  };
+  const candidates = await service.context(
+    assignment,
+    { ...referenceScope, knowledgeScopeOnly: true },
+    "Which articles cover this topic?",
+  );
+  expect(linkedSkills).toHaveBeenCalledWith("assigned-profile", ["selected"]);
+  expect(candidates.skillGuidance).toContain("Use an embossed linen texture.");
+  expect(source.findSourcesByIds).toHaveBeenCalledWith([
+    "blog",
+    "hidden-reference",
+  ]);
+  expect(candidates.knowledgeCandidateVersions).toEqual([
+    { id: "blog", version: "current" },
+  ]);
+  expect(candidates.personalKnowledgeSourceIds).toEqual([]);
+  expect(mockSearch).not.toHaveBeenCalled();
+  const result = await service.context(
+    assignment,
+    referenceScope,
+    "Which articles cover this topic?",
+  );
+  expect(mockSearch).toHaveBeenCalledWith(
+    expect.objectContaining({ sourceIds: ["blog"], personalSourceIds: [] }),
+  );
+  expect(result.content).toContain("Reference text for blog");
+  expect(result.sourceVersions).toEqual(candidates.knowledgeCandidateVersions);
 });
 
 it("retrieves profile-wide private notes only for the authenticated sending profile", async () => {

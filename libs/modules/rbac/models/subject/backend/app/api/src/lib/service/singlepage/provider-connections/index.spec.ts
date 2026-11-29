@@ -187,6 +187,7 @@ it.each(["store", "customer", "employee", "fixed-model"])(
       } else {
         expect(group.models.map(({ id }) => id)).toEqual([
           "gpt-6.2-astra",
+          "gpt-6.2-sol",
           "gpt-5.4-mini-2026-03-17",
           "gpt-4.1-mini",
         ]);
@@ -249,6 +250,20 @@ it("requires an explicit payer when owner grants are ambiguous and rejects a rev
       inputUsdPerMillion: "8",
       cachedInputUsdPerMillion: "0.40",
       outputUsdPerMillion: "40",
+    },
+  });
+  await expect(
+    service.resolveWork("store", "worker", "text", scope, {
+      modelId: "gpt-6.2-sol",
+    }),
+  ).resolves.toMatchObject({
+    ownerId: "owner-b",
+    model: "gpt-6.2-sol",
+    reasoning: "medium",
+    terms: {
+      inputUsdPerMillion: "2",
+      cachedInputUsdPerMillion: "0.10",
+      outputUsdPerMillion: "10",
     },
   });
   const { terms } = await service.resolveWork("store", "worker", "text", scope);

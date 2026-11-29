@@ -1,5 +1,8 @@
 import { KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
-import type { ICustomerWorkRun } from "@sps/rbac/models/subject/sdk/model";
+import {
+  agentServicesConsultationPrefix,
+  type ICustomerWorkRun,
+} from "@sps/rbac/models/subject/sdk/model";
 import { Operations } from "./operations";
 
 it.each([
@@ -45,12 +48,17 @@ const model = "text-embedding-3-large";
 const question = "The brief is for a catalogue studio.";
 const source = { id: "expert-reference", version: "indexed" };
 
-function entryWork(stageEntryKnowledgeQuery?: string) {
+function entryWork(stageEntryKnowledgeQuery?: string, storefront = false) {
   const contextForRun = jest.fn().mockResolvedValue({
-    messages: [
-      { role: "user", content: "A message whose authorship was not verified." },
-      { role: "system", content: "The assigned stage has just started." },
-    ],
+    messages: storefront
+      ? [{ role: "user", content: question }]
+      : [
+          {
+            role: "user",
+            content: "A message whose authorship was not verified.",
+          },
+          { role: "system", content: "The assigned stage has just started." },
+        ],
     stageEntryKnowledgeQuery,
     knowledgeSourceIds: [source.id],
     knowledgeCandidateVersions: [source],
@@ -59,6 +67,7 @@ function entryWork(stageEntryKnowledgeQuery?: string) {
     provider: "openai",
     model: capability === "embedding" ? model : "gpt-5.4-mini-2026-03-17",
   }));
+  const workScope = jest.fn();
   const work = new Operations({
     modules: {
       crm: {
@@ -68,21 +77,28 @@ function entryWork(stageEntryKnowledgeQuery?: string) {
               id: "task",
               storeId: "store",
               publicationId: "publication",
+              ...(storefront && {
+                openingKey: agentServicesConsultationPrefix + "buyer",
+              }),
             },
             stage: {
-              operations: [
-                "request-routing",
-                "tool-selection",
-                "knowledge-search",
-              ],
+              operations: storefront
+                ? ["knowledge-search"]
+                : ["request-routing", "tool-selection", "knowledge-search"],
             },
-            funding: { payer: "customer", multiplier: "2" },
+            funding: storefront
+              ? {
+                  payer: "store-owner",
+                  maxRunAmount: "15",
+                  maxTaskAmount: "150",
+                }
+              : { payer: "customer", multiplier: "2" },
           }),
         },
       },
       rbac: {
         subject: {
-          providerConnections: { resolveWork, workScope: jest.fn() },
+          providerConnections: { resolveWork, workScope },
           customerWork: { contextForRun },
         },
       },
@@ -90,7 +106,7 @@ function entryWork(stageEntryKnowledgeQuery?: string) {
     },
   } as unknown as ConstructorParameters<typeof Operations>[0]);
   const run = { assignmentRevision: 1 } as ICustomerWorkRun;
-  return { work, run, resolveWork, contextForRun };
+  return { work, run, resolveWork, contextForRun, workScope };
 }
 
 afterEach(() => jest.restoreAllMocks());
@@ -174,3 +190,68 @@ it.each(["delivered", "failed"])(
     }
   },
 );
+
+it("grounds the storefront reply in the employee's indexed article with one store-funded search", async () => {
+  const { work, run, workScope } = entryWork(undefined, true);
+  const perform = jest.fn().mockResolvedValue({
+    state: "delivered",
+    result: { embeddings: { model, dimensions: 2, values: [[1, 0]] } },
+  });
+  const article = "Как составить бриф — /ru/blog/catalogue-brief";
+  const indexed = {
+    id: "chunk",
+    text: article,
+    sourceId: source.id,
+    sourceVersion: source.version,
+    sourceTitle: "Blog",
+    chunkIndex: 0,
+    distance: 0,
+    similarity: 1,
+    retrievalRole: "seed" as const,
+    metadata: {},
+  };
+  const search = jest
+    .spyOn(KnowledgeService.prototype, "searchAuthorizedSources")
+    .mockImplementation(async ({ query, embedQuery }) => {
+      expect(
+        await embedQuery?.(query, { provider: "openai", model, dimensions: 2 }),
+      ).toEqual([1, 0]);
+      return [
+        indexed,
+        { ...indexed, text: "Stale article", sourceVersion: "obsolete" },
+        {
+          ...indexed,
+          text: "Private reference",
+          sourceId: "outside-the-scope",
+        },
+      ];
+    });
+  const plan = await work.plan(run, perform);
+  expect(workScope).toHaveBeenCalledWith(
+    expect.objectContaining({
+      openingKey: agentServicesConsultationPrefix + "buyer",
+    }),
+    expect.objectContaining({ operations: ["knowledge-search"] }),
+    expect.objectContaining({ payer: "store-owner" }),
+  );
+  expect(search).toHaveBeenCalledWith(
+    expect.objectContaining({ sourceIds: [source.id], query: question }),
+  );
+  expect(perform).toHaveBeenCalledTimes(1);
+  expect(perform).toHaveBeenCalledWith({
+    operation: "knowledge-search",
+    input: {
+      capability: "embedding",
+      inputs: [question],
+      dimensions: 2,
+      sourceIds: [source.id],
+    },
+  });
+  expect(plan.sourceVersions).toEqual([source]);
+  expect(plan.evidence?.map(({ content }) => content).join("\n")).toContain(
+    article,
+  );
+  expect(plan.evidence?.map(({ content }) => content).join("\n")).not.toMatch(
+    /Stale article|Private reference/,
+  );
+});

@@ -10,6 +10,7 @@ import {
   OPEN_AI_STAGE_TEXT_DEFAULT,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
 } from "@sps/shared-utils";
+import { agentServicesConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
 import type {
   ICustomerWorkRate,
   ICustomerWorkTokenRate,
@@ -20,6 +21,10 @@ import type { IWorkFunding } from "@sps/crm/models/funnel/sdk/model";
 import type { IOfferWorkTokenTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { TokenTopupRate } from "../../billing/token-topup-rate";
+
+export function isStorefrontConsultation(task: { openingKey?: string | null }) {
+  return task.openingKey?.startsWith(agentServicesConsultationPrefix) === true;
+}
 
 export interface ICustomerWorkFunding extends IWorkFunding {
   workTokenTariff?: IOfferWorkTokenTariff;

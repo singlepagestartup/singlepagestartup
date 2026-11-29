@@ -2,7 +2,11 @@
 import { createHash } from "node:crypto";
 import { v5 as funnelIdFromKey } from "uuid";
 import { z } from "zod";
-import { DATABASE_HOST, OPEN_AI_STAGE_TEXT_DEFAULT } from "@sps/shared-utils";
+import {
+  DATABASE_HOST,
+  OPEN_AI_STAGE_TEXT_DEFAULT,
+  OPEN_AI_STAGE_TEXT_SOL,
+} from "@sps/shared-utils";
 import { createAppAssembly } from "@sps/shared-backend-api";
 import { createService as createWorkAttempts } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
@@ -12,6 +16,10 @@ import type {
   ISaveFunnel,
 } from "@sps/crm/models/funnel/sdk/model";
 import { isSocialMessageExcludedFromOpenRouter } from "@sps/social/models/message/sdk/model";
+import {
+  prepareFrameworkConsultantKnowledge,
+  prepareFrameworkConsultantSkill,
+} from "./framework-consultant-knowledge";
 
 interface IPreparedService {
   slug: string;
@@ -256,6 +264,12 @@ async function prepareConsultant(
   storeId: string,
   ownerId: string,
   currencyId: string,
+  training?: {
+    managerId: string;
+    services: Parameters<
+      typeof prepareFrameworkConsultantKnowledge
+    >[1]["services"];
+  },
 ) {
   const { ecommerce, crm } = subject.modules;
   const sections = [
@@ -324,33 +338,52 @@ async function prepareConsultant(
   if (employee.kind !== "create-employee") {
     throw new Error("Expected the store consultant");
   }
-  const funnel = await crm.funnel.save({
-    operationKey: "framework-store-consultation",
+  const skillId = await prepareFrameworkConsultantSkill(
+    subject,
+    ownerId,
+    employee.data.profileId,
+  );
+  const operationKey = "framework-store-consultation";
+  const previous = await crm.funnel.findById({
+    id: funnelIdFromKey(operationKey, storeId),
+  });
+  const current = previous
+    ? await crm.funnel.current(storeId, previous.id)
+    : undefined;
+  const consultationRules = [
+    "Задай один вопрос, если цель клиента неясна. Предложи до двух подходящих услуг по их названиям и подскажи, как выбрать их в каталоге.",
+    "Если в каталоге нет подходящей услуги, скажи об этом. При постороннем запросе коротко обозначь свою роль. Отличай собственные возможности от услуг других специалистов магазина.",
+    "Не выполняй заказ вместо специалиста, не пиши код, не создавай документы или изображения, не обещай сроки, цены или оформление без подтверждения клиента.",
+  ];
+  const defaults: ISaveFunnel = {
+    operationKey,
     storeId,
     name: "Подбор услуги",
     kind: "consultation",
     bindings: {},
     definition: {
       initialStageId: "consult",
-      goal: "Помочь клиенту подобрать услугу магазина или выяснить, что подходящей услуги нет.",
+      goal: "Помочь клиенту подобрать услугу или найти материал в блоге SinglePageStartup.",
       stages: [
         {
           id: "consult",
           name: "Консультация по каталогу",
           instruction: [
-            "Ты консультант магазина. Используй переданный актуальный каталог. Объясняй состав услуги, её результат и отличия от соседних предложений.",
-            "Задай один вопрос, если цель клиента неясна. Предложи до двух подходящих услуг по их названиям и подскажи, как выбрать их в каталоге.",
-            "Если в каталоге нет подходящей услуги, скажи об этом. При постороннем запросе коротко обозначь свою роль. Отличай собственные возможности от услуг других специалистов магазина.",
-            "Не выполняй заказ вместо специалиста, не пиши код, не создавай документы или изображения, не обещай сроки, цены или оформление без подтверждения клиента.",
+            "Помогай выбрать услугу магазина и найти опубликованные материалы сайта. Сверяй условия заказа и цену с текущим каталогом.",
+            "Для ответа об услуге используй найденную карточку знаний. Объясни, какой специалист ведёт заказ, какие материалы ему нужны и что получит покупатель.",
+            "Для вопроса о блоге найди подходящую статью в знаниях, поясни её содержание и дай сохранённую ссылку. Если источника нет, скажи, что подтвердить ответ пока не удалось.",
+            ...consultationRules,
           ].join(" "),
           defaultAssigneeSubjectId: employee.data.id,
+          skillIds: [skillId],
           workFunding: {
             payerSubjectId: ownerId,
             currencyId,
             maxRunAmount: "15",
             maxStageAmount: "150",
           },
-          provider: { modelId: "gpt-4.1-mini" },
+          provider: OPEN_AI_STAGE_TEXT_SOL,
+          operations: ["knowledge-search"],
           output: "chat",
           actions: [
             {
@@ -364,8 +397,85 @@ async function prepareConsultant(
         },
       ],
     },
-  });
-  return { employeeId: employee.data.id, funnelId: funnel.id };
+  };
+  let configuration = defaults;
+  if (current) {
+    const initial = defaults.definition.stages[0];
+    const stages = current.definition.stages.map((stage) => {
+      if (stage.id !== current.definition.initialStageId) {
+        return stage;
+      }
+      // An existing employee may already have a manager-edited prompt or skills.
+      const seedPrompt = [
+        "Ты консультант магазина. Используй переданный актуальный каталог. Объясняй состав услуги, её результат и отличия от соседних предложений.",
+        ...consultationRules,
+      ].join(" ");
+      const oldModel = stage.provider?.modelId;
+      const alreadyTrained =
+        stage.operations?.includes("knowledge-search") &&
+        stage.skillIds?.includes(skillId);
+      const keepModel =
+        alreadyTrained &&
+        (oldModel === OPEN_AI_STAGE_TEXT_SOL.modelId ||
+          oldModel === OPEN_AI_STAGE_TEXT_DEFAULT.modelId);
+      return {
+        ...stage,
+        instruction:
+          stage.instruction === seedPrompt
+            ? initial.instruction
+            : stage.instruction,
+        provider: keepModel ? stage.provider : initial.provider,
+        operations: [
+          ...new Set([
+            ...(stage.operations ?? []),
+            "knowledge-search" as const,
+          ]),
+        ],
+        skillIds: [
+          ...new Set([...(stage.skillIds ?? []), ...(initial.skillIds ?? [])]),
+        ],
+      };
+    });
+    configuration = {
+      funnelId: current.id,
+      expectedRevision: current.revision,
+      storeId,
+      kind: current.kind,
+      name: current.name,
+      bindings: current.bindings,
+      definition: {
+        ...current.definition,
+        goal:
+          current.definition.goal ===
+          "Помочь клиенту подобрать услугу магазина или выяснить, что подходящей услуги нет."
+            ? defaults.definition.goal
+            : current.definition.goal,
+        stages,
+      },
+    };
+  }
+  const funnel = await crm.funnel.save(configuration);
+  const knowledge = training
+    ? await prepareFrameworkConsultantKnowledge(subject, {
+        ...training,
+        storeId,
+        employeeId: employee.data.id,
+      })
+    : undefined;
+  const chat =
+    knowledge ??
+    (await subject.crmWorkspace.employees.open(ownerId, {
+      storeId,
+      subjectId: employee.data.id,
+    }));
+  return {
+    employeeId: employee.data.id,
+    funnelId: funnel.id,
+    skillId,
+    chatId: chat.chatId,
+    threadId: chat.threadId,
+    knowledge,
+  };
 }
 
 async function setup(
@@ -375,6 +485,7 @@ async function setup(
     consultantOnly: boolean;
     skipIndex: boolean;
     moveTaskId?: string;
+    consultantManagerId?: string;
   },
 ) {
   const assembly = createAppAssembly();
@@ -434,7 +545,25 @@ async function setup(
     }
   });
   const consultant = !options.briefOnly
-    ? await prepareConsultant(subject, store.id, ownerId, token.id)
+    ? await prepareConsultant(
+        subject,
+        store.id,
+        ownerId,
+        token.id,
+        !options.skipIndex
+          ? {
+              managerId: options.consultantManagerId ?? ownerId,
+              services: catalog.map(({ service, product }) => ({
+                slug: product.slug,
+                title: product.title?.ru ?? service.title[0],
+                specialist: service.specialist[0],
+                shortDescription: product.shortDescription?.ru ?? undefined,
+                description: product.description?.ru ?? undefined,
+                method: service.method,
+              })),
+            }
+          : undefined,
+      )
     : undefined;
   if (options.consultantOnly) {
     return { storeId: store.id, consultant };
@@ -713,9 +842,24 @@ async function setup(
 const ownerId = process.argv[2];
 if (!ownerId)
   throw new Error(
-    "Usage: bun --tsconfig-override ./tsconfig.json --env-file=.env ../../tools/testing/framework-agent-services.ts SELLER_SUBJECT_ID [--brief-only | --consultant-only] [--skip-index] [--move-unstarted-brief-task=TASK_ID] (from apps/api)",
+    "Usage: bun --tsconfig-override ./tsconfig.json --env-file=.env ../../tools/testing/framework-agent-services.ts SELLER_SUBJECT_ID [--brief-only | --consultant-only] [--consultant-manager=MANAGER_SUBJECT_ID] [--skip-index] [--move-unstarted-brief-task=TASK_ID] (from apps/api)",
   );
 const flags = process.argv.slice(3);
+const managerFlag = "--consultant-manager";
+const managerOption = flags.find(
+  (flag) => flag === managerFlag || flag.startsWith(`${managerFlag}=`),
+);
+const consultantManagerId = managerOption
+  ? z.uuid().parse(managerOption.slice(managerFlag.length + 1))
+  : undefined;
+if (
+  consultantManagerId &&
+  (flags.includes("--brief-only") || flags.includes("--skip-index"))
+) {
+  throw new Error(
+    "Consultant training requires consultant setup and indexing.",
+  );
+}
 const moveTaskFlag = "--move-unstarted-brief-task";
 const moveTaskOption = flags.find(
   (flag) => flag === moveTaskFlag || flag.startsWith(`${moveTaskFlag}=`),
@@ -730,6 +874,7 @@ console.log(
       consultantOnly: flags.includes("--consultant-only"),
       skipIndex: flags.includes("--skip-index"),
       moveTaskId,
+      consultantManagerId,
     }),
     null,
     2,

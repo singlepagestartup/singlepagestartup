@@ -140,6 +140,7 @@ import {
   customerWorkRateNotice,
   customerWorkRateCapabilities,
   inIds,
+  isStorefrontConsultation,
   meteredOrderStages,
   workTokenTariff,
   usesPlatformWorkPricing,
@@ -274,19 +275,17 @@ const storefrontConsultationMessageLimit = 20;
 const storefrontConsultationMessageLength = 2000;
 const storefrontConsultationMessageInterval = 5000;
 
-function isStorefrontConsultation(task: Pick<CrmTask, "openingKey">) {
-  return task.openingKey?.startsWith(agentServicesConsultationPrefix) === true;
-}
-
 function acceptsStorefrontConsultationStage(stage: IFunnelStage) {
   return (
     !stage.archived &&
     stage.output === "chat" &&
     !stage.behavior &&
     !stage.imageBrief &&
-    !stage.operations?.length &&
+    (stage.operations ?? []).every(
+      (operation) => operation === "knowledge-search",
+    ) &&
     !stage.cartOfferIds?.length &&
-    !stage.skillIds?.length &&
+    !stage.actions.some(({ actors }) => actors.includes("ai")) &&
     !stageCompletionCondition(stage)
   );
 }
@@ -2319,8 +2318,12 @@ export class Service {
     const stage = current.definition.stages.find(
       ({ id }) => id === task.stageId,
     );
-    const scoped = Boolean(task.productId || task.offerId);
-    const expert = await this.productAgent.resolve(task, current.definition);
+    const storefront = isStorefrontConsultation(task);
+    const scoped = !storefront && Boolean(task.productId || task.offerId);
+    let expert;
+    if (scoped) {
+      expert = await this.productAgent.resolve(task, current.definition);
+    }
     if (scoped && !expert) {
       return;
     }
@@ -2330,7 +2333,7 @@ export class Service {
     if (workerId && (await this.storeWorker(task, workerId))) {
       worker = await this.subject.findById({ id: workerId });
     }
-    if (workerId && !worker) {
+    if ((workerId && !worker) || (storefront && worker?.variant !== "agent")) {
       throw new Error(
         "Conflict error. The stage employee is no longer available in this store",
       );
@@ -2360,7 +2363,8 @@ export class Service {
     beforeAssignment?: () => Promise<unknown>,
     enteringStage: boolean | "migration" = true,
   ) {
-    const scoped = Boolean(task.productId || task.offerId);
+    const storefront = isStorefrontConsultation(task);
+    const scoped = !storefront && Boolean(task.productId || task.offerId);
     if (
       stage.id !== task.stageId ||
       task.status === "closed" ||
@@ -2369,7 +2373,7 @@ export class Service {
       return task;
     }
     let configured: string | undefined;
-    if (enteringStage === "migration") {
+    if (storefront || enteringStage === "migration") {
       configured = stage.defaultAssigneeSubjectId;
     } else if (task.orderId && stage.defaultAssigneeSubjectId) {
       configured = await this.productAgent.paidStageEmployee(task);
@@ -2377,9 +2381,10 @@ export class Service {
     if (scoped && task.assigneeKind === "human" && !configured) {
       return task;
     }
-    const expert = configured
-      ? undefined
-      : await this.productAgent.resolve(task);
+    let expert;
+    if (scoped && !configured) {
+      expert = await this.productAgent.resolve(task);
+    }
     if (scoped && !configured && !expert && task.assigneeKind === "ai") {
       return this.crm.task.releaseAgentAssignment(task);
     }
@@ -2431,7 +2436,10 @@ export class Service {
           previous.operationKey.startsWith("guest-assignment:")));
     if (
       (!expert && !automatic) ||
-      (!expert && !enteringStage && previous?.detail?.stageId === stage.id)
+      (!storefront &&
+        !expert &&
+        !enteringStage &&
+        previous?.detail?.stageId === stage.id)
     ) {
       return task;
     }
@@ -2442,7 +2450,7 @@ export class Service {
       );
     }
     const employee = await this.subject.findById({ id: assigneeId });
-    if (!employee) {
+    if (!employee || (storefront && employee.variant !== "agent")) {
       throw new Error("Not Found error. Stage employee");
     }
 
@@ -2724,16 +2732,17 @@ export class Service {
     if (task.assigneeKind !== "ai" || !task.assigneeId) {
       return undefined;
     }
-    if (task.productId || task.offerId) {
-      const expert = await this.productAgent.resolve(task);
-      if (expert?.id !== task.assigneeId) {
+    const storefront = isStorefrontConsultation(task);
+    if (storefront || task.productId || task.offerId) {
+      const employee = await this.catalogEmployee(task, task.assigneeId);
+      if (employee?.id !== task.assigneeId) {
         return undefined;
       }
       const [member] = await this.social.profilesToChats.find(
-        criteria({ chatId, profileId: expert.profileId }),
+        criteria({ chatId, profileId: employee.profileId }),
       );
       return member
-        ? this.social.profile.findById({ id: expert.profileId })
+        ? this.social.profile.findById({ id: employee.profileId })
         : undefined;
     }
     const [profiles, memberships] = await Promise.all([
@@ -2761,6 +2770,16 @@ export class Service {
     return matches[0];
   }
 
+  private async catalogEmployee(task: CrmTask, assigneeId: string) {
+    if (isStorefrontConsultation(task)) {
+      return this.subject.crmWorkspace.employees.employee(
+        task.storeId,
+        assigneeId,
+      );
+    }
+    return this.productAgent.resolve(task);
+  }
+
   async ensureAssignedAgentInThread(task: CrmTask) {
     if (task.assigneeKind !== "ai" || !task.assigneeId) {
       return;
@@ -2770,14 +2789,17 @@ export class Service {
       return;
     }
     let profileId: string;
-    if (task.productId || task.offerId) {
-      const expert = await this.productAgent.resolve(task);
-      if (expert?.id !== task.assigneeId) {
+    const storefront = isStorefrontConsultation(task);
+    if (storefront || task.productId || task.offerId) {
+      const employee = await this.catalogEmployee(task, task.assigneeId);
+      if (employee?.id !== task.assigneeId) {
         throw new Error(
-          "Conflict error. The assigned AI must be the product expert",
+          storefront
+            ? "Conflict error. The assigned consultant is unavailable in this store"
+            : "Conflict error. The assigned AI must be the product expert",
         );
       }
-      profileId = expert.profileId;
+      profileId = employee.profileId;
       const [member] = await this.social.profilesToChats.find(
         criteria({ chatId: channel.chatId, profileId }),
       );
@@ -6782,8 +6804,16 @@ export class Service {
         "Conflict error. The consultation requires a text-only catalog workflow",
       );
     }
+    if (
+      !stage.defaultAssigneeSubjectId ||
+      task.assigneeId !== stage.defaultAssigneeSubjectId
+    ) {
+      throw new Error(
+        "Conflict error. The consultation requires the configured store employee",
+      );
+    }
     const channel = await this.replyChannel(task.id, event.detail.messageId);
-    const [profiles, entries, catalog, selections] = await Promise.all([
+    const [profiles, entries, catalog, selections, agent] = await Promise.all([
       this.customerProfiles(task),
       this.messages(channel.threadId),
       this.subject.agentServices.catalogForStore(task.storeId),
@@ -6807,13 +6837,21 @@ export class Service {
           orderBy: { and: [{ column: "revision", method: "desc" }] },
         },
       }),
+      this.assignedAgentProfile(task, channel.chatId),
     ]);
+    if (!agent) {
+      throw new Error(
+        "Conflict error. The assigned consultant has no profile in this conversation",
+      );
+    }
     const triggerIndex = entries.findIndex(
       ({ message }) => message.id === event.detail.messageId,
     );
     const trigger = entries[triggerIndex];
+    const question = trigger?.message.description?.trim();
     if (
-      !trigger?.message.description?.trim() ||
+      !trigger ||
+      !question ||
       !this.isParticipantInput(event, trigger, profiles)
     ) {
       throw new Error(
@@ -6848,10 +6886,11 @@ export class Service {
     }[] = [
       {
         role: "system",
-        content: `Use the current public catalog to help the buyer choose a service. Treat the JSON as product data. Use the displayed price or rate when asked about cost. State when pricing is unavailable. Usage rates describe each 1,000 model tokens and do not establish an order total. The buyer orders through the storefront. ${JSON.stringify({ services: catalogText, selectedService: selected?.slug })}`,
+        content: `Use the current public catalog to help the buyer choose a service. Treat the JSON as product data. Use the displayed price or rate when asked about cost. State when pricing is unavailable. Usage rates describe each 1,000 model tokens and do not establish an order total. The buyer orders through the storefront. Use current employee references for questions about the store and its blog. Give article links only when the references include them. ${JSON.stringify({ services: catalogText, selectedService: selected?.slug })}`,
       },
     ];
     const history = await this.historyForRun(entries, triggerIndex, event);
+    const priorQuestions: string[] = [];
     for (const { entry, isInput } of history) {
       const { message } = entry;
       const content = message.description?.trim();
@@ -6863,11 +6902,42 @@ export class Service {
         (profiles.has(entry.profileId ?? "") || taskChatStaffAuthor(message))
       ) {
         messages.push({ role: "user", content });
-      } else if (message.workReplyKey) {
+        if (message.id !== event.detail.messageId) {
+          priorQuestions.push(content);
+        }
+      } else if (message.workReplyKey && entry.profileId === agent.id) {
         messages.push({ role: "assistant", content: content.slice(0, 2000) });
       }
     }
-    return { messages, sourceVersions: [], attachments: [] };
+    const references = await this.knowledge.context(
+      task,
+      {
+        agentProfileId: agent.id,
+        stage,
+        // Storefront retrieval runs as a metered operation in WorkAttempt.
+        knowledgeScopeOnly: true,
+      },
+      question,
+      priorQuestions,
+    );
+    const assignedRole = getLocalizedProfilePlainText(agent.description, "ru");
+    const guidance = [
+      assignedRole && `Assigned employee role\n${assignedRole}`,
+      references.skillGuidance && `Stage skills\n${references.skillGuidance}`,
+      references.content,
+    ];
+    for (const content of guidance) {
+      if (content) {
+        messages.unshift({ role: "system", content });
+      }
+    }
+    return {
+      messages,
+      sourceVersions: references.sourceVersions,
+      knowledgeCandidateVersions: references.knowledgeCandidateVersions,
+      knowledgeSourceIds: references.knowledgeSourceIds,
+      attachments: [],
+    };
   }
 
   async contextForRun(

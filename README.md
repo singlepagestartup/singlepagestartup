@@ -609,10 +609,19 @@ Redis and the Knowledge embedding provider configured, run the following from
 
 This prepares each expert's profile, knowledge, skill and CRM funnel for the
 seeded store. It also configures the store consultant and three catalog categories.
-Use the same seller ID on repeat runs. Add `--consultant-only` to prepare the
-consultant on an installation that already has the service offers. The consultant
-uses the API server’s OpenAI text connection and the seller’s Token balance. Its
-initial stage limits spending to 15 wallet tokens per reply and 150 per consultation.
+Use the same seller ID on repeat runs. Add `--consultant-only` to configure the
+consultant on an installation that already has the service offers.
+The setup loads the example Knowledge cards through the seller’s staff chat.
+To use another authorized manager’s chat, add
+`--consultant-manager=MANAGER_SUBJECT_ID`. The sample includes a separate card
+for each service with its specialist and deliverable, and short summaries with
+links to the Russian blog. Managers can edit these sources in the employee
+profile or send a new note beginning with `Запомни:` in their staff chat.
+
+The consultation stage assigns GPT-6.2 Sol with medium reasoning, the
+consultation skill and Knowledge search. The seller pays for search and
+generation. The initial stage limits spending to 15 wallet tokens per request
+and 150 per consultation.
 The consultant uses one CRM task for the conversation. Opening an order from that
 consultation records the order against the lead. Set `TELEGRAM_SERVICE_STORE_SLUG`
 to `framework-agent-services` on both the API and Telegram services to use the
