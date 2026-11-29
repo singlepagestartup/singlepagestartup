@@ -498,7 +498,7 @@ export function Composer(props: ComposerProps) {
                 maxLength={props.messageInput?.maxTextLength}
                 rows={props.dialog ? 2 : 4}
                 className={cn(
-                  "field-sizing-content max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-sm leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "field-sizing-content max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   props.dialog ? "min-h-12" : "min-h-[min(8rem,50dvh)]",
                 )}
                 onChange={(event) => {
