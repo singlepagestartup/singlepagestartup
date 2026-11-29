@@ -66,8 +66,8 @@ function AccountAvatar(props: IAccountAvatarProps) {
 }
 
 function AccountTokenBalance({ balance, language }: IAccountTokenBalanceProps) {
-  const amount = balance?.amount;
-  const valid = !!amount?.trim() && Number.isFinite(Number(amount));
+  const amount = balance?.amount ?? "";
+  const valid = amount.trim() !== "" && Number.isFinite(Number(amount));
   const label = valid ? formatWalletTokens(amount, language) : "—";
   const plural = new Intl.PluralRules(language, {
     maximumFractionDigits: 0,
