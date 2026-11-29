@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatWalletTokens } from "@sps/shared-utils";
 import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
 import {
   isOrderPaymentStage,
@@ -190,12 +191,14 @@ export class OrderChatCheckout {
           "Conflict error. The accepted file currency is unavailable",
         );
       }
-      const price =
-        new Intl.NumberFormat(ctx.ru ? "ru" : "en", {
-          maximumFractionDigits: 12,
-        }).format(file.price as `${number}`) +
-        " " +
-        currency.symbol;
+      const language = ctx.ru ? "ru" : "en";
+      const amount =
+        currency.slug === "token"
+          ? formatWalletTokens(file.price, language, { approximate: true })
+          : new Intl.NumberFormat(language, {
+              maximumFractionDigits: 12,
+            }).format(file.price as `${number}`);
+      const price = `${amount} ${currency.symbol}`;
       await this.post(
         ctx.task,
         ctx.ru

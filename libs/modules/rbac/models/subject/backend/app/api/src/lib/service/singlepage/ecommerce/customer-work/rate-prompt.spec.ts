@@ -602,11 +602,12 @@ it("describes the model, rates and actual request cap in one Telegram-sized mess
       },
     ],
     currency: "SPS",
-    requestMaximum: "1200",
+    requestMaximum: "1199.1",
   });
   expect(notice.text).toMatch(/чем занимается ваш бизнес/);
-  expect(notice.text).toMatch(
-    /GPT-6\.2 Astra · medium — вход ≈ 0,012307692, выход ≈ 0,061538462/,
+  expect(notice.text).toContain("Тариф за 1 000 токенов модели в SPS");
+  expect(notice.text).toContain(
+    "GPT-6.2 Astra · medium — вход ≈ 12, выход ≈ 62",
   );
   expect(notice.text).toMatch(/до 1\s200 SPS/);
   expect(notice.text.length).toBeLessThan(4000);

@@ -22,6 +22,7 @@ import {
 import { supportsNestedWork } from "@sps/shared-third-parties";
 import {
   CUSTOMER_WORK_OFFER_CHOICE_REQUIRED,
+  formatWalletTokens,
   OPEN_ROUTER_JEV_REQUEST_MAX_BYTES,
   TELEGRAM_SERVICE_STORE_SLUG,
 } from "@sps/shared-utils";
@@ -4145,7 +4146,10 @@ export class Service {
       throw new Error("Conflict error. The paid order currency is unavailable");
     }
     const code = currency.slug.toUpperCase();
-    const amount = new Decimal(payment.price).toFixed().replace(".", ",");
+    const amount =
+      currency.slug === "token"
+        ? formatWalletTokens(payment.price, "ru", { approximate: true })
+        : new Decimal(payment.price).toFixed().replace(".", ",");
     return this.postOrderNotice(task, {
       key: orderPaymentMessageKey(payment.id),
       text: `Оплата заказа подтверждена. Получено ${amount} ${currency.symbol || code}.`,

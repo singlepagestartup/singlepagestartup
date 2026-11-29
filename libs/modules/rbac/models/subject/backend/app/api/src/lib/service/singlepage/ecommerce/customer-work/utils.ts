@@ -7,6 +7,7 @@ import {
   type IFunnelStage,
 } from "@sps/crm/models/funnel/sdk/model";
 import {
+  formatWalletTokens,
   OPEN_AI_STAGE_TEXT_DEFAULT,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
 } from "@sps/shared-utils";
@@ -172,7 +173,7 @@ function catalogNumber(amount: Decimal, language: "en" | "ru") {
 export function catalogFixedPriceLabel(
   quotes: {
     quote: { amount: string | null; issues: readonly unknown[] };
-    currency: { symbol: string; title: string };
+    currency: { slug: string; symbol: string; title: string };
   }[],
 ) {
   const ru: string[] = [];
@@ -183,8 +184,12 @@ export function catalogFixedPriceLabel(
     }
     const amount = new Decimal(quote.amount);
     const symbol = currency.symbol || currency.title;
-    ru.push(`${catalogNumber(amount, "ru")} ${symbol}`);
-    en.push(`${catalogNumber(amount, "en")} ${symbol}`);
+    const display = (language: "ru" | "en") =>
+      currency.slug === "token"
+        ? formatWalletTokens(amount, language, { approximate: true })
+        : catalogNumber(amount, language);
+    ru.push(`${display("ru")} ${symbol}`);
+    en.push(`${display("en")} ${symbol}`);
   }
   if (!en.length) {
     return;
@@ -207,12 +212,13 @@ export function catalogUsagePriceLabel(tariff?: ICustomerWorkTokenTariff) {
     output === undefined ? [] : [new Decimal(output).times(1000)],
   );
   const range = (values: Decimal[], language: "en" | "ru") => {
-    const min = Decimal.min(...values);
-    const max = Decimal.max(...values);
-    if (min.eq(max)) {
-      return catalogNumber(min, language);
-    }
-    return `${catalogNumber(min, language)}–${catalogNumber(max, language)}`;
+    const min = formatWalletTokens(Decimal.min(...values), language, {
+      approximate: true,
+    });
+    const max = formatWalletTokens(Decimal.max(...values), language, {
+      approximate: true,
+    });
+    return min === max ? min : `${min}–${max}`;
   };
   const outputRu = output.length ? `, ответ — ${range(output, "ru")} SPS` : "";
   const outputEn = output.length
@@ -255,6 +261,11 @@ export function customerWorkRateNotice(input: {
   };
   const unitRate = (value: string) => {
     const exact = new Decimal(value);
+    if (currency === "SPS") {
+      return formatWalletTokens(exact.times(1000), ru ? "ru" : "en", {
+        approximate: true,
+      });
+    }
     const rounded = exact.toSignificantDigits(8);
     return `${rounded.eq(exact) ? "" : "≈ "}${amount(rounded.toFixed())}`;
   };
@@ -288,18 +299,24 @@ export function customerWorkRateNotice(input: {
     : ru
       ? `Продолжаю работу. Следующий этап — «${stage.name}».`
       : `The next stage is “${stage.name}”.`;
+  const unitRu = currency === "SPS" ? "1 000 токенов модели" : "1 токен модели";
+  const unitEn = currency === "SPS" ? "1,000 model tokens" : "model token";
   const tariff = ru
-    ? `Тариф за 1 токен модели в ${currency}`
-    : `Rate per model token in ${currency}`;
+    ? `Тариф за ${unitRu} в ${currency}`
+    : `Rate per ${unitEn} in ${currency}`;
+  const limit = (value: string) =>
+    currency === "SPS"
+      ? formatWalletTokens(new Decimal(value).ceil(), ru ? "ru" : "en")
+      : amount(value);
   const cap = requestMaximum
     ? ru
-      ? `За одно обращение — до ${amount(requestMaximum)} ${currency}.`
-      : `Up to ${amount(requestMaximum)} ${currency} per request.`
+      ? `За одно обращение — до ${limit(requestMaximum)} ${currency}.`
+      : `Up to ${limit(requestMaximum)} ${currency} per request.`
     : "";
   const budget = taskMaximum
     ? ru
-      ? `За всю работу по задаче — до ${amount(taskMaximum)} ${currency}.`
-      : `Up to ${amount(taskMaximum)} ${currency} for the whole task.`
+      ? `За всю работу по задаче — до ${limit(taskMaximum)} ${currency}.`
+      : `Up to ${limit(taskMaximum)} ${currency} for the whole task.`
     : "";
   const consent = ru
     ? "Подтвердите тариф. С кошелька спишется стоимость токенов и операций, которые понадобятся для ответа."

@@ -20,6 +20,7 @@ import type {
 } from "./interface";
 import { Icon } from "@sps/ui-adapter";
 import { internationalization } from "@sps/shared-configuration";
+import { formatWalletTokens } from "@sps/shared-utils";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -65,16 +66,19 @@ function AccountAvatar(props: IAccountAvatarProps) {
 }
 
 function AccountTokenBalance({ balance, language }: IAccountTokenBalanceProps) {
-  const amount = Number(balance?.amount);
-  const label =
-    balance && Number.isFinite(amount)
-      ? new Intl.NumberFormat(language, { maximumFractionDigits: 6 }).format(
-          amount,
-        )
-      : "—";
+  const amount = balance?.amount;
+  const valid = !!amount?.trim() && Number.isFinite(Number(amount));
+  const label = valid ? formatWalletTokens(amount, language) : "—";
+  const plural = new Intl.PluralRules(language, {
+    maximumFractionDigits: 0,
+  }).select(valid ? Number(amount) : 0);
+  const units: Partial<Record<Intl.LDMLPluralRule, string>> =
+    language === "ru"
+      ? { one: "токен", few: "токена", other: "токенов" }
+      : { one: "token", other: "tokens" };
   return (
     <span className="block text-xs font-normal text-muted-foreground">
-      {label} {language === "ru" ? "токенов" : "tokens"}
+      {label} {units[plural] ?? units.other}
     </span>
   );
 }

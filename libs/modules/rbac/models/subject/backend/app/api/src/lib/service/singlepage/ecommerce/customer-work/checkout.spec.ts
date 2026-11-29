@@ -6,7 +6,10 @@ import type { IModel as Message } from "@sps/social/models/message/sdk/model";
 import type { Service as Subject } from "../../index";
 import { OrderChatCheckout } from "./checkout";
 
-function fixture() {
+function fixture(
+  currency = { slug: "rub", symbol: "₽" },
+  price = "500.00000000",
+) {
   const task = {
     id: randomUUID(),
     storeId: randomUUID(),
@@ -32,7 +35,7 @@ function fixture() {
     customerId: task.customerId,
     state: "awaiting-payment",
     acceptedFileId: fileId,
-    files: [{ id: fileId, currencyId: "rub", price: "500.00000000" }],
+    files: [{ id: fileId, currencyId: currency.slug, price }],
   } as IOrderWork;
   const messages = new Map<string, Message>();
   const saved: (string | null)[] = [];
@@ -67,7 +70,7 @@ function fixture() {
         },
       },
       billing: {
-        currency: { findById: async () => ({ symbol: "₽" }) },
+        currency: { findById: async () => currency },
         paymentIntent: {
           isProviderAllowed: ({ provider }: { provider: string }) =>
             ["stripe", "paykeeper"].includes(provider),
@@ -133,6 +136,16 @@ function fixture() {
   };
   return { run, click, answer, work, task, checkout, messages, saved, invoice };
 }
+
+it.each([
+  [{ slug: "token", symbol: "SPS" }, "≈ 3 SPS"],
+  [{ slug: "rub", symbol: "₽" }, "2,5 ₽"],
+] as const)("formats the checkout notice for %o", async (currency, display) => {
+  const f = fixture(currency, "2.5");
+  await f.run({ kind: "begin" });
+  expect(f.saved[0]).toBe(`Файл принят. К оплате ${display}.`);
+  expect(f.work.files[0].price).toBe("2.5");
+});
 
 it.each([true, false])(
   "accepts and prices once, validates email, supports back, and sends the exact order to checkout (skip comment: %s)",

@@ -229,7 +229,7 @@ it("withholds the rate when the offer, workflow or reference pack cannot be used
 });
 
 it("describes only complete quotes and actual per-token rates in the storefront", () => {
-  const ruble = { symbol: "₽", title: "Russian ruble" };
+  const ruble = { slug: "rub", symbol: "₽", title: "Russian ruble" };
   expect(
     catalogFixedPriceLabel([
       { currency: ruble, quote: { amount: "19.50", issues: [] } },
@@ -240,6 +240,14 @@ it("describes only complete quotes and actual per-token rates in the storefront"
       { currency: ruble, quote: { amount: null, issues: [] } },
     ]),
   ).toEqual({ ru: "19,5 ₽", en: "19.5 ₽" });
+  expect(
+    catalogFixedPriceLabel([
+      {
+        currency: { slug: "token", symbol: "SPS", title: "Token" },
+        quote: { amount: "19.50", issues: [] },
+      },
+    ]),
+  ).toEqual({ ru: "≈ 20 SPS", en: "≈ 20 SPS" });
   const rate = catalogUsagePriceLabel({
     rates: [
       {
@@ -250,7 +258,18 @@ it("describes only complete quotes and actual per-token rates in the storefront"
       },
     ],
   });
-  expect(rate.ru).toContain("12,5 SPS");
-  expect(rate.en).toContain("62.5 SPS for output");
+  expect(rate.ru).toContain("≈ 13 SPS");
+  expect(rate.en).toContain("≈ 63 SPS for output");
+  const small = catalogUsagePriceLabel({
+    rates: [
+      {
+        capability: "text",
+        model: "configured-model",
+        input: "0.0002",
+        output: "0",
+      },
+    ],
+  });
+  expect(small.en).toContain("< 1 SPS for input and 0 SPS for output");
   expect(catalogUsagePriceLabel().en).toContain("rates are unavailable");
 });

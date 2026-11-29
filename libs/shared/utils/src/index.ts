@@ -37,4 +37,5 @@ export * from "./lib/knowledge-content";
 export { consistencyRequestOptions } from "./lib/consistency-response/request-options";
 export * from "./lib/metadata";
 export * from "./lib/currency-precision";
+export * from "./lib/format-wallet-tokens";
 export * from "./lib/provider-models";

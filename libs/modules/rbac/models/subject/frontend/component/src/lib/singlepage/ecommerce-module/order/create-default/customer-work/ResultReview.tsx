@@ -10,6 +10,7 @@ import type {
 import { Button } from "@sps/shared-ui-shadcn";
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { formatWalletTokens } from "@sps/shared-utils";
 import { FilePreview } from "@sps/ui-adapter";
 
 import type { IOrderFileReview } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
@@ -138,6 +139,11 @@ function ResultReviewContent({
     },
   });
   const currency = currencies.data?.[0];
+  const priceLabel =
+    currentFile &&
+    (currency?.slug === "token"
+      ? formatWalletTokens(currentFile.price, language, { approximate: true })
+      : formatCurrencyAmount(currentFile.price, language));
   const choosing =
     !onReadArtifact &&
     work.state === "awaiting-result" &&
@@ -271,8 +277,7 @@ function ResultReviewContent({
           {!includedInWork &&
             (currency ? (
               <p className="text-sm">
-                {ru ? "Цена" : "Price"} ·{" "}
-                {formatCurrencyAmount(currentFile.price, language)}{" "}
+                {ru ? "Цена" : "Price"} · {priceLabel}{" "}
                 {currency.symbol || currency.title}
               </p>
             ) : (
@@ -368,8 +373,7 @@ function ResultReviewContent({
           <p role="status" className="text-sm font-medium">
             {ru ? "Файл принят" : "File accepted"}
             {" · "}
-            {formatCurrencyAmount(currentFile.price, language)}{" "}
-            {currency?.symbol}
+            {priceLabel} {currency?.symbol}
           </p>
         )}
       {canCheckout && (
