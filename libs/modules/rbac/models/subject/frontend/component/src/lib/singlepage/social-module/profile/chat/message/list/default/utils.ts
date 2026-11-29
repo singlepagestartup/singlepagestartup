@@ -178,7 +178,8 @@ export function filterSkillMentionOptions(
   profileSkills: SocialSkill[],
   description?: string | null,
 ) {
-  const skillMentionMatch = getKnowledgeCommandMatch(description);
+  const skillMentionMatch =
+    getKnowledgeCommandMatch(description) ?? getSkillMentionMatch(description);
 
   if (!skillMentionMatch) {
     return [];
@@ -218,7 +219,9 @@ export function hasKnowledgeMention(value?: string | null) {
 }
 
 export function getMentionedSkillSlugs(value?: string | null) {
-  const matches = (value || "").matchAll(/(^|\s)\/([a-zA-Z0-9._-]+)(?=\s|$)/g);
+  const matches = (value || "").matchAll(
+    /(^|\s)[@/]([a-zA-Z0-9._-]+)(?=\s|$)/g,
+  );
 
   return new Set(
     Array.from(matches)

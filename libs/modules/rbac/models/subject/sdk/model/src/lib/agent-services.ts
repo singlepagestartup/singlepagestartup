@@ -9,6 +9,75 @@ export const storefrontOrderCallbackPrefix = "svc:order:";
 export const storefrontDialogCallbackPrefix = "sf:";
 export const storefrontOrderButtonsMetadataKey = "storefrontOrderButtons";
 
+export const storefrontChatCommands = [
+  {
+    command: "exit",
+    ru: "Вернуться к консультанту",
+    en: "Return to the consultant",
+  },
+  { command: "catalog", ru: "Посмотреть услуги", en: "Browse services" },
+  { command: "orders", ru: "Показать мои заказы", en: "Show my orders" },
+  { command: "status", ru: "Узнать статус заказа", en: "Check order status" },
+] as const;
+
+function storefrontSlashCommand(text: string) {
+  const value = text.trim().toLowerCase();
+  return storefrontChatCommands.find(({ command }) => value === `/${command}`)
+    ?.command;
+}
+
+interface IDialogIntent {
+  kind: "catalog" | "orders" | "back" | "status";
+  reference?: string;
+}
+
+export function storefrontDialogIntent(
+  text: string,
+): IDialogIntent | undefined {
+  const command = storefrontSlashCommand(text);
+  if (command) {
+    return { kind: command === "exit" ? "back" : command };
+  }
+  const value = text
+    .trim()
+    .toLowerCase()
+    .replace(/^[\/]+|[.!?]+$/gu, "")
+    .replace(/\s+/gu, " ")
+    .replace(
+      /^(?:пожалуйста,?|please,?|can you|could you) |(?:,? пожалуйста|,? please)$/gu,
+      "",
+    );
+  if (
+    /^(?:каталог(?: услуг)?|(?:покажи(?:те)? |открой(?:те)? )(?:мне )?(?:каталог(?: услуг)?|услуги)|какие (?:у вас (?:есть )?услуги|услуги у вас есть|есть услуги)|catalog(?:ue)?|services|show (?:me )?(?:the )?(?:service )?(?:catalog(?:ue)?|services)|what services do you (?:have|offer))$/u.test(
+      value,
+    )
+  ) {
+    return { kind: "catalog" };
+  }
+  if (
+    /^(?:мои заказы|заказы|(?:покажи(?:те)? |открой(?:те)? )(?:мои )?заказы|какие у меня (?:есть )?заказы|какие заказы у меня есть|список заказов|orders|my orders|what orders do i have|(?:list|show) (?:me )?(?:my )?orders)$/u.test(
+      value,
+    )
+  ) {
+    return { kind: "orders" };
+  }
+  if (
+    /^(?:выйти(?: из заказа)?|к консультанту|назад к консультанту|главное меню|выход|exit(?: order)?|back to (?:the )?consultant|menu)$/u.test(
+      value,
+    )
+  ) {
+    return { kind: "back" };
+  }
+  const status =
+    /^(?:статус (?:моего )?заказа|что с (?:моим )?заказом|order status|(?:what(?:'s| is) the )?status of (?:my |the )?order|where is my order)(?:\s*[#№]?([\da-f-]{8,36}))?$/u.exec(
+      value,
+    );
+  if (status) {
+    return { kind: "status", reference: status[1] };
+  }
+  return undefined;
+}
+
 const storefrontOrderButtonLimit = 2;
 const storefrontOrderCallbackButton = z.object({
   text: z.string().trim().min(1),
@@ -109,6 +178,7 @@ export const agentServicesCommandSchema = z.discriminatedUnion("operation", [
     .object({
       operation: z.literal("dialog"),
       turn: storefrontDialogTurnSchema,
+      fromThread: z.literal(true).optional(),
     })
     .strict(),
   z

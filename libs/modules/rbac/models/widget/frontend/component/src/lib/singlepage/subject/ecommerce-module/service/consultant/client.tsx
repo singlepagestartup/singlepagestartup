@@ -1,82 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import type {
-  IAgentServicesConversation,
-  TStorefrontDialogTurn,
-} from "@sps/rbac/models/subject/sdk/model";
+import { useStorefrontDialog } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/social-module/profile/chat/message/list/default/hooks/use-storefront-dialog";
+import type { IAgentServicesConversation } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 import { ConsultantThread } from "./Thread";
 import type { IConsultantReaderProps } from "./interface";
 
-type TurnInput = {
-  [Kind in TStorefrontDialogTurn["kind"]]: Omit<
-    Extract<TStorefrontDialogTurn, { kind: Kind }>,
-    "language" | "operationKey"
-  >;
-}[TStorefrontDialogTurn["kind"]];
-
 export function Component({ language, subject }: IConsultantReaderProps) {
   const ru = language === "ru";
-  const { mutateAsync } = subjectApi.changeAgentServices();
   const [conversation, setConversation] =
     useState<IAgentServicesConversation>();
-  const [pending, setPending] = useState<TStorefrontDialogTurn["kind"] | null>(
-    null,
+  const { send, failed, pending } = useStorefrontDialog(
+    subject.id,
+    language,
+    setConversation,
   );
-  const [failed, setFailed] = useState(false);
-  const active = useRef(false);
   const started = useRef(false);
-  const retry = useRef<{
-    signature: string;
-    files: File[];
-    key: string;
-  } | null>(null);
-
-  const send = useCallback(
-    async (turn: TurnInput, files: File[] = []) => {
-      if (active.current) return false;
-      active.current = true;
-      setPending(turn.kind);
-      setFailed(false);
-      const signature = JSON.stringify(turn);
-      if (
-        retry.current?.signature !== signature ||
-        retry.current.files.length !== files.length ||
-        files.some((file, index) => file !== retry.current?.files[index])
-      ) {
-        retry.current = { signature, files, key: crypto.randomUUID() };
-      }
-      try {
-        const result = await mutateAsync({
-          id: subject.id,
-          data: {
-            operation: "dialog",
-            turn: {
-              ...turn,
-              language: ru ? "ru" : "en",
-              operationKey: retry.current.key,
-            },
-          },
-          ...(files.length ? { files } : {}),
-        });
-        if (!result.conversation)
-          throw new Error("The conversation was missing");
-        setConversation(result.conversation);
-        retry.current = null;
-        return true;
-      } catch {
-        setFailed(true);
-        return false;
-      } finally {
-        active.current = false;
-        setPending(null);
-      }
-    },
-    [mutateAsync, ru, subject.id],
-  );
-
   useEffect(() => {
     if (started.current) return;
     started.current = true;

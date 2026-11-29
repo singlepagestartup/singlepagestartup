@@ -8,6 +8,7 @@ import { v5 as uuidV5 } from "uuid";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import {
   storefrontDialogCallbackPrefix,
+  storefrontChatCommands,
   storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
@@ -31,7 +32,10 @@ const waitMilliseconds = 10 * 60 * 1000;
 
 export const telegramStorefrontCommands = [
   { command: "start", description: "Открыть чат магазина" },
-  { command: "exit", description: "Выйти из текущего диалога" },
+  ...storefrontChatCommands.map(({ command, ru }) => ({
+    command,
+    description: ru,
+  })),
 ];
 
 const english = {
@@ -164,6 +168,9 @@ export function installTelegramStorefront(
       if (!description.trim() && !files?.length) {
         return "unsupported";
       }
+      const command = storefrontChatCommands.find(
+        ({ command }) => ctx.hasCommand(command) && !ctx.match,
+      );
       const original = ctx.message.reply_to_message;
       const originalId = original && String(original.message_id);
       const fromSelf = original?.from?.id === ctx.from.id;
@@ -172,7 +179,7 @@ export function installTelegramStorefront(
         ...auth,
         turn: {
           kind: "text",
-          text: ctx.hasCommand("exit") ? "/exit" : description,
+          text: command ? `/${command.command}` : description,
           language: locale,
           operationKey: operationKey(ctx, "text"),
           telegramMessageId: String(ctx.message.message_id),

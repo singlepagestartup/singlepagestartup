@@ -258,6 +258,7 @@ function setup() {
 }
 
 it.each([
+  "/catalog",
   "Какие у вас услуги?",
   "Какие услуги у вас есть?",
   "Пожалуйста, покажите каталог.",
@@ -381,6 +382,22 @@ it("shows owned order status, opens its thread and records and deduplicates exit
     expect.objectContaining({ conversation: f.order, navigation: true }),
   ]);
   await expect(f.say("Каталог", key)).rejects.toThrow("request key belongs");
+});
+
+it("routes /status to the current order without posting a paid agent request", async () => {
+  const f = setup();
+  await f.say("/orders");
+  await f.click(f.navigation(), `sf:status:${f.order.taskId}`);
+  await f.click(f.navigation(), `sf:resume:${f.order.taskId}`);
+  await f.say("/status");
+  expect(f.navigation().description).toContain("В работе");
+  expect(f.post).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      text: "/status",
+      navigation: true,
+      conversation: f.order,
+    }),
+  );
 });
 
 it("keeps a completed order's text and attachment in its existing support thread", async () => {

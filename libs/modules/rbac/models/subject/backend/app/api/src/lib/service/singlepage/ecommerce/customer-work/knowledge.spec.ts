@@ -136,12 +136,14 @@ function fixture() {
   const skills = [
     {
       id: "selected",
+      slug: "studio-styling",
       profileId: "assigned-profile",
       title: "Studio styling",
       description: "Use an embossed linen texture.",
     },
     {
       id: "unused",
+      slug: "other-styling",
       profileId: "assigned-profile",
       title: "Other styling",
       description: "Use a concrete texture.",
@@ -340,6 +342,17 @@ it("uses only the skills selected for the current assignment and keeps attached 
   expect(scoped.skillGuidance).toBe(
     "Studio styling\nUse an embossed linen texture.",
   );
+  for (const prefix of ["@", "/"]) {
+    const requested = await service.context(
+      assignment,
+      { ...profiles, stage },
+      `${prefix}studio-styling ${prefix}other-styling please`,
+    );
+    expect(requested.skillGuidance).toContain(
+      "Requested skill: Studio styling",
+    );
+    expect(requested.skillGuidance).not.toContain("Other styling");
+  }
   expect(scoped.skillTitles).toEqual(["Studio styling"]);
   expect(scoped.content).toContain("selected-source");
   expect(scoped.content).toContain("sender-document");

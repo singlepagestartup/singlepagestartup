@@ -1211,11 +1211,15 @@ export class Service {
     }
   }
 
-  private async taskForThread(customerId: string, threadId: string) {
+  async taskForThread(customerId: string, threadId: string) {
     const link = await this.social.chatsToCrmModuleTasks.forThread(threadId);
-    const task = link
-      ? await this.crm.task.findById({ id: link.crmModuleTaskId })
-      : null;
+    let task;
+    if (link) {
+      task = await this.crm.task.findById({ id: link.crmModuleTaskId });
+    } else {
+      const support = await this.orderSupport.taskForThread(threadId);
+      task = support?.task;
+    }
     if (
       !task ||
       task.customerId !== customerId ||
@@ -1691,6 +1695,31 @@ export class Service {
       (confirmed?.detail.orderId || this.cart.active(task, proposal))
         ? this.cart.summary(proposal, confirmed?.detail.orderId)
         : undefined;
+    const isWorkingThread =
+      channel.threadId === primary.threadId && task.status !== "closed";
+    const isSupportThread =
+      discussionOnly && channel.threadId !== primary.threadId;
+    const storefrontNavigation =
+      (isWorkingThread || isSupportThread) &&
+      (isStorefrontConsultation(task) ||
+        (Boolean(task.orderId) &&
+          !isStoreTest(task.openingKey) &&
+          Boolean(await this.configuredStorefrontFunnel(task.storeId))));
+    let stageSkills: ICustomerWorkView["stageSkills"];
+    if (
+      isWorkingThread &&
+      stage?.skillIds?.length &&
+      task.assigneeKind === "ai"
+    ) {
+      const agent = await this.assignedAgentProfile(task, channel.chatId);
+      if (agent) {
+        const skills = await this.social.profilesToSkills.linkedSkills(
+          agent.id,
+          stage.skillIds,
+        );
+        stageSkills = skills.map(({ slug, title }) => ({ slug, title }));
+      }
+    }
     const assignee = task.assigneeId
       ? await this.profileForSubject(task.assigneeId)
       : undefined;
@@ -1756,6 +1785,8 @@ export class Service {
       productSlug: product?.slug,
       productTitle: product?.title,
       consultationTaskId: channel.consultationTaskId ?? undefined,
+      ...(storefrontNavigation && { storefrontNavigation }),
+      ...(stageSkills && { stageSkills }),
       workflow: stage
         ? {
             title: funnel.name,

@@ -7,7 +7,10 @@ import { hasKnowledgeMention } from "../utils";
 import { ThreadMessagesCache } from "./use-thread-messages-refetch";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { RBAC_AI_REACTION_REQUEST_METADATA_KEY } from "@sps/rbac/models/subject/sdk/model";
+import {
+  RBAC_AI_REACTION_REQUEST_METADATA_KEY,
+  storefrontDialogIntent,
+} from "@sps/rbac/models/subject/sdk/model";
 import { PROVIDER_MODEL_SELECTION_METADATA_KEY } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { useCallback, useRef } from "react";
 import { useForm } from "react-hook-form";
@@ -29,6 +32,7 @@ interface UseChatComposerProps {
   subjectId: string;
   threadMessagesCache?: ThreadMessagesCache;
   onSendMessage?: IChatDialog["onSendMessage"];
+  onStorefrontCommand?: (command: string) => Promise<boolean>;
 }
 
 export function useChatComposer(props: UseChatComposerProps) {
@@ -81,6 +85,15 @@ export function useChatComposer(props: UseChatComposerProps) {
       if (await props.onSendMessage(data.description, files)) {
         resetComposer();
       }
+      return;
+    }
+    if (
+      props.onStorefrontCommand &&
+      !data.files?.length &&
+      storefrontDialogIntent(data.description)
+    ) {
+      if (await props.onStorefrontCommand(data.description.trim()))
+        resetComposer();
       return;
     }
     const appliedSkillIds = [...props.selectedSkillIds];

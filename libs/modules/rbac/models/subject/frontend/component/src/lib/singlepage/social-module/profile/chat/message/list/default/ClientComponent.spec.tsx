@@ -190,6 +190,81 @@ describe("Service recommendations in Social chat", () => {
     expect(screen.queryByRole("button", { name: "Order a brief" })).toBeNull();
   });
 
+  it("completes /ex and routes it from the open order without submitting it to the agent", async () => {
+    mockCustomerWork.mockReturnValue({
+      data: {
+        chatId: "chat-1",
+        threadId: "thread-1",
+        storefrontNavigation: true,
+        stageSkills: [{ slug: "strategy", title: "Promotion strategy" }],
+      },
+    });
+    const open = jest.fn();
+    const conversation = {
+      chatId: "consultation",
+      threadId: "consultation-thread",
+    };
+    mockChangeAgentServices.mockResolvedValue({ conversation });
+    renderComponent("customer-work", { onOrderThreadOpen: open });
+    const message = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "Use @" } });
+    fireEvent.click(screen.getByText("@strategy"));
+    expect((message as HTMLTextAreaElement).value).toBe("Use @strategy ");
+    fireEvent.change(message, { target: { value: "/ex" } });
+    fireEvent.keyDown(message, { key: "Tab" });
+    expect((message as HTMLTextAreaElement).value).toBe("/exit ");
+    fireEvent.keyDown(message, { key: "Enter" });
+    await waitFor(() => expect(open).toHaveBeenCalledWith(conversation));
+    expect(mockChangeAgentServices).toHaveBeenCalledWith({
+      id: "subject-1",
+      data: {
+        operation: "dialog",
+        fromThread: true,
+        turn: {
+          kind: "text",
+          text: "/exit",
+          threadId: "thread-1",
+          language: "en",
+          operationKey: expect.any(String),
+        },
+      },
+    });
+    expect(mockMessageCreateMutate).not.toHaveBeenCalled();
+  });
+
+  it("offers store commands and the assigned stage's skills in the compact composer", async () => {
+    mockCustomerWork.mockReturnValue({
+      data: {
+        chatId: "chat-1",
+        threadId: "thread-1",
+        stageSkills: [{ slug: "strategy", title: "Promotion strategy" }],
+      },
+    });
+    const onSendMessage = jest.fn().mockResolvedValue(true);
+    renderComponent("customer-work", {
+      dialog: { onSendMessage, onButtonSelect: jest.fn(), isSending: false },
+    });
+    const message = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "/" } });
+    for (const value of [
+      "/exit",
+      "/catalog",
+      "/orders",
+      "/status",
+      "/strategy",
+    ]) {
+      expect(screen.getByText(value)).toBeTruthy();
+    }
+    fireEvent.change(message, { target: { value: "@" } });
+    expect(screen.queryByText("/exit")).toBeNull();
+    fireEvent.keyDown(message, { key: "Enter" });
+    expect((message as HTMLTextAreaElement).value).toBe("@strategy ");
+    fireEvent.keyDown(message, { key: "Enter" });
+    await waitFor(() =>
+      expect(onSendMessage).toHaveBeenCalledWith("@strategy ", []),
+    );
+  });
+
   it("uses the dialog composer and inline keyboard in the compact chat", async () => {
     const onSendMessage = jest.fn().mockResolvedValue(true);
     const onButtonSelect = jest.fn().mockResolvedValue(true);

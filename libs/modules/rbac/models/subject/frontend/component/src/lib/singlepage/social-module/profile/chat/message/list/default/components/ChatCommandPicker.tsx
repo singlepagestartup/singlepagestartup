@@ -12,7 +12,9 @@ import {
 } from "@sps/shared-ui-shadcn";
 import { BookOpenCheck } from "lucide-react";
 
-interface KnowledgeCommandPickerProps {
+interface ChatCommandPickerProps {
+  id: string;
+  prefix: "/" | "@";
   activeIndex: number;
   commands: KnowledgeChatCommand[];
   language: string;
@@ -21,14 +23,14 @@ interface KnowledgeCommandPickerProps {
   skills: SocialSkill[];
 }
 
-export function KnowledgeCommandPicker(props: KnowledgeCommandPickerProps) {
+export function ChatCommandPicker(props: ChatCommandPickerProps) {
   const hasOptions = props.commands.length > 0 || props.skills.length > 0;
   const skillOptionOffset = props.commands.length;
 
   return (
     <div className="mx-auto mb-2 w-full max-w-4xl rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
       <Command shouldFilter={false} className="bg-transparent">
-        <CommandList className="max-h-56">
+        <CommandList id={props.id} className="max-h-56">
           {hasOptions ? (
             <CommandGroup>
               {props.commands.map((command, commandIndex) => {
@@ -84,7 +86,7 @@ export function KnowledgeCommandPicker(props: KnowledgeCommandPickerProps) {
                       dataSource="props"
                       data={skill}
                       language={props.language}
-                      mentionPrefix="/"
+                      mentionPrefix={props.prefix}
                     />
                   </CommandItem>
                 );
@@ -92,7 +94,13 @@ export function KnowledgeCommandPicker(props: KnowledgeCommandPickerProps) {
             </CommandGroup>
           ) : (
             <CommandEmpty className="py-6 text-center text-xs text-slate-500">
-              No commands or skills found
+              {props.language === "ru"
+                ? props.prefix === "@"
+                  ? "Нет подходящих навыков"
+                  : "Нет подходящих команд"
+                : props.prefix === "@"
+                  ? "No matching skills"
+                  : "No matching commands"}
             </CommandEmpty>
           )}
         </CommandList>

@@ -10,7 +10,7 @@ export interface ProfileSummary {
 }
 
 export interface KnowledgeChatCommand {
-  description: string;
+  description?: string;
   insertValue?: string;
   title: string;
   value: string;

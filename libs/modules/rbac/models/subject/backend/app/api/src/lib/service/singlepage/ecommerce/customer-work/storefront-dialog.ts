@@ -6,6 +6,7 @@ import {
 } from "@sps/ecommerce/models/order/sdk/model";
 import {
   readStorefrontDialogButtons,
+  storefrontDialogIntent,
   readStorefrontOrderButtons,
   readStorefrontOrderCallback,
   type IAgentServicesConversation,
@@ -122,52 +123,6 @@ const labels = {
       "The files are saved in this chat. The consultant replies to text messages. Tell me what you'd like help with.",
   },
 } as const;
-
-interface IDialogIntent {
-  kind: "catalog" | "orders" | "back" | "status";
-  reference?: string;
-}
-
-function intent(text: string): IDialogIntent | undefined {
-  const value = text
-    .trim()
-    .toLowerCase()
-    .replace(/^[\/]+|[.!?]+$/gu, "")
-    .replace(/\s+/gu, " ")
-    .replace(
-      /^(?:пожалуйста,?|please,?|can you|could you) |(?:,? пожалуйста|,? please)$/gu,
-      "",
-    );
-  if (
-    /^(?:каталог(?: услуг)?|(?:покажи(?:те)? |открой(?:те)? )(?:мне )?(?:каталог(?: услуг)?|услуги)|какие (?:у вас (?:есть )?услуги|услуги у вас есть|есть услуги)|catalog(?:ue)?|services|show (?:me )?(?:the )?(?:service )?(?:catalog(?:ue)?|services)|what services do you (?:have|offer))$/u.test(
-      value,
-    )
-  ) {
-    return { kind: "catalog" };
-  }
-  if (
-    /^(?:мои заказы|заказы|(?:покажи(?:те)? |открой(?:те)? )(?:мои )?заказы|какие у меня (?:есть )?заказы|какие заказы у меня есть|список заказов|orders|my orders|what orders do i have|(?:list|show) (?:me )?(?:my )?orders)$/u.test(
-      value,
-    )
-  ) {
-    return { kind: "orders" };
-  }
-  if (
-    /^(?:выйти(?: из заказа)?|к консультанту|назад к консультанту|главное меню|выход|exit(?: order)?|back to (?:the )?consultant|menu)$/u.test(
-      value,
-    )
-  ) {
-    return { kind: "back" };
-  }
-  const status =
-    /^(?:статус (?:моего )?заказа|что с (?:моим )?заказом|order status|(?:what(?:'s| is) the )?status of (?:my |the )?order|where is my order)(?:\s*[#№]?([\da-f-]{8,36}))?$/u.exec(
-      value,
-    );
-  if (status) {
-    return { kind: "status", reference: status[1] };
-  }
-  return undefined;
-}
 
 function button(text: string, callback_data: string): IDialogButton {
   return { text, callback_data };
@@ -481,7 +436,9 @@ export class Service {
       await ctx.verifyThread?.(current);
     }
     const text = turn.text.trim();
-    const navigation = ctx.files.length ? undefined : intent(text);
+    const navigation = ctx.files.length
+      ? undefined
+      : storefrontDialogIntent(text);
     if (navigation) {
       const conversation =
         replyTarget ?? (await this.consultation(ctx, current));

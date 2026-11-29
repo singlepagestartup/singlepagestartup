@@ -92,6 +92,7 @@ export function CompactChat(props: IProps) {
       <Composer
         {...scope}
         dialog={props.dialog}
+        stageSkills={work?.stageSkills}
         messageInput={
           isClosed || allowsConsultationFiles
             ? { ...work?.messageInput, attachments: !isClosed }

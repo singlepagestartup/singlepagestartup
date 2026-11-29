@@ -492,9 +492,19 @@ export class Service {
     const skillTitles = skills.length
       ? skills.map(({ title }) => title)
       : undefined;
+    const mentions = new Set(
+      Array.from(
+        question.matchAll(/(?:^|\s)[@/]([\p{L}\p{N}._-]+)(?=\s|$)/gu),
+        ([, slug]) => slug.toLowerCase(),
+      ),
+    );
     const skillGuidance = skills.length
       ? skills
-          .map(({ title, description }) => `${title}\n${description}`)
+          .map(({ title, description, slug }) =>
+            mentions.has(slug?.toLowerCase())
+              ? `Requested skill: ${title}\n${description}`
+              : `${title}\n${description}`,
+          )
           .join("\n\n")
       : undefined;
 

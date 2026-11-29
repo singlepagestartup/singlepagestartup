@@ -139,6 +139,8 @@ export function customerWorkForThread(props: IThreadProps) {
         "social.chats-to-crm-module-tasks",
         "social.profiles-to-chats",
         "social.profiles",
+        "social.skills",
+        "social.profiles-to-skills",
         "rbac.subjects-to-ecommerce-module-stores",
         "rbac.subjects-to-social-module-profiles",
       ],

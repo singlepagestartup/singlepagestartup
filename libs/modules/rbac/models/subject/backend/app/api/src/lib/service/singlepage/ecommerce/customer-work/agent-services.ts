@@ -50,6 +50,7 @@ interface IDialogOptions {
   onReply?: IStorefrontDialogContext["onReply"];
   quietReopen?: boolean;
   scope: string;
+  sourceTaskId?: string;
   storeSlug?: string;
   files?: File[];
   sourceSystemId?: string;
@@ -308,6 +309,9 @@ export class Service {
           await options.onSelect?.(conversation);
         };
         const current = async () => {
+          if (options.sourceTaskId) {
+            return target(options.sourceTaskId);
+          }
           const selected = await this.selectedForStore(
             customerId,
             storeId,
@@ -421,11 +425,31 @@ export class Service {
     options: IChannelOptions,
   ): Promise<IAgentServicesResult> {
     if (command.operation === "dialog") {
+      let sourceTaskId: string | undefined;
+      let storeSlug = options.storeSlug;
+      if (command.fromThread) {
+        if (command.turn.kind === "start" || !command.turn.threadId) {
+          throw new Error("Validation error. Select a conversation thread");
+        }
+        const task = await this.subject.customerWork.taskForThread(
+          customerId,
+          command.turn.threadId,
+        );
+        const store = await this.subject.modules.ecommerce.store.findById({
+          id: task.storeId,
+        });
+        if (!store || store.variant === "hidden") {
+          throw new Error("Not Found error. The storefront is unavailable");
+        }
+        sourceTaskId = task.id;
+        storeSlug = store.slug;
+      }
       return this.dialog(customerId, command.turn, {
         scope: options.channel,
         quietReopen: true,
         senderAccessToken: options.senderAccessToken,
-        storeSlug: options.storeSlug,
+        storeSlug,
+        sourceTaskId,
         files: options.files,
       });
     }

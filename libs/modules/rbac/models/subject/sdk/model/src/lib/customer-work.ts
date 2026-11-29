@@ -337,6 +337,8 @@ export interface ICustomerWorkView {
   productTitle?: IEcommerceModuleProduct["title"];
   consultationTaskId?: string;
   operator?: string;
+  storefrontNavigation?: boolean;
+  stageSkills?: { slug: string; title: string }[];
   canRequestManager: boolean;
   awaitingManager?: boolean;
   workflow?: {
