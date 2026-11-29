@@ -32,6 +32,7 @@ import { Service as BillingPaymentIntentService } from "@sps/billing/models/paym
 import { Service as SubscriptionPeriodService } from "../startup/subscription-period";
 import { Service as LifecycleService } from "../startup/lifecycle";
 import { Service as OrderWork } from "./work";
+import { OrderReceipts } from "./receipts";
 import { logger, parseExactMonetaryAmount } from "@sps/backend-utils";
 import type {
   IExecuteProps as ISubscriptionPeriodProps,
@@ -85,6 +86,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get module() {
     return this.appAssembly.getOrCreate(createModule);
+  }
+
+  get receipts() {
+    return new OrderReceipts(this);
   }
 
   get work() {

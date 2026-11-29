@@ -353,14 +353,16 @@ export const GET = async (request: NextRequest) => {
 
     let backgroundImage: string | undefined;
 
+    const templateFile = (data as { fileStorage?: { file?: { id?: unknown } } })
+      ?.fileStorage?.file;
     if (
-      parsedParams.variant ===
-        "generate-template-ecommerce-order-receipt-default" ||
+      (parsedParams.variant ===
+        "generate-template-ecommerce-order-receipt-default" &&
+        templateFile !== undefined) ||
       parsedParams.variant ===
         "generate-template-ecommerce-product-attachment-default"
     ) {
-      const templateId = (data as { fileStorage?: { file?: { id?: unknown } } })
-        .fileStorage?.file?.id;
+      const templateId = templateFile?.id;
 
       if (
         typeof templateId !== "string" ||

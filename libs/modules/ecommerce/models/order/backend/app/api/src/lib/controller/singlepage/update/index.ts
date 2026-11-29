@@ -122,107 +122,9 @@ export class Handler {
       if (await this.service.work?.findByOrder(uuid)) {
         return;
       }
-      const ordersToBillingModuleCurrencies =
-        await this.service.module.ordersToBillingModuleCurrencies.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "orderId",
-                  method: "eq",
-                  value: uuid,
-                },
-              ],
-            },
-          },
-        });
-
-      if (!ordersToBillingModuleCurrencies?.length) {
-        throw new Error(
-          "Not Found error. Orders to billing module currencies not found",
-        );
-      }
-
-      const billingCurrencies =
-        await this.service.modules.billing.currency.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "inArray",
-                  value: ordersToBillingModuleCurrencies.map(
-                    (order) => order.billingModuleCurrencyId,
-                  ),
-                },
-              ],
-            },
-          },
-        });
-
-      if (!billingCurrencies?.length) {
-        throw new Error("Not Found error. Billing currencies not found");
-      }
-
-      const checkoutAttributesByCurrency =
-        await this.service.findByIdCheckoutAttributesByCurrency({
-          id: uuid,
-          billingModuleCurrencyId:
-            ordersToBillingModuleCurrencies[0].billingModuleCurrencyId,
-        });
-
-      const ordersToProducts = await this.service.module.ordersToProducts.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "orderId",
-                method: "eq",
-                value: uuid,
-              },
-            ],
-          },
-        },
-      });
-
-      if (!ordersToProducts?.length) {
-        throw new Error("Not Found error. Orders to products not found");
-      }
-
-      const products = await this.service.module.product.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: ordersToProducts.map(
-                  (orderToProduct) => orderToProduct.productId,
-                ),
-              },
-            ],
-          },
-        },
-      });
-
-      if (!products?.length) {
-        throw new Error("Not Found error. Products not found");
-      }
-
-      const fileStorageReceiptTemplateFiles =
-        await this.service.modules.fileStorage.file.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "variant",
-                  method: "ilike",
-                  value: "generate-template-ecommerce-order-receipt-",
-                },
-              ],
-            },
-          },
-        });
+      const service = this.service.receipts;
+      const templateOrder = await service.data(entity);
+      const fileStorageReceiptTemplateFiles = await service.templates();
 
       if (fileStorageReceiptTemplateFiles?.length) {
         for (const fileStorageReceiptTemplateFile of fileStorageReceiptTemplateFiles) {
@@ -253,51 +155,14 @@ export class Handler {
               return;
             }
 
-            const generateData = {
-              variant: fileStorageReceiptTemplateFile.variant,
-              width: fileStorageReceiptTemplateFile.width ?? undefined,
-              height: fileStorageReceiptTemplateFile.height ?? undefined,
-              ecommerce: {
-                order: {
-                  ...entity,
-                  checkoutAttributesByCurrency,
-                  ordersToProducts: ordersToProducts.map((orderToProduct) => {
-                    return {
-                      ...orderToProduct,
-                      product: products.find(
-                        (product) => product.id === orderToProduct.productId,
-                      ),
-                    };
-                  }),
-                  ordersToBillingModuleCurrencies:
-                    ordersToBillingModuleCurrencies.map(
-                      (orderToBillingModuleCurrency) => {
-                        return {
-                          ...orderToBillingModuleCurrency,
-                          billingModuleCurrency: billingCurrencies.find(
-                            (billingCurrency) =>
-                              billingCurrency.id ===
-                              orderToBillingModuleCurrency.billingModuleCurrencyId,
-                          ),
-                        };
-                      },
-                    ),
-                },
-              },
-              fileStorage: {
-                file: fileStorageReceiptTemplateFile,
-              },
-            };
-            const bytes =
-              await this.service.modules.fileStorage.file.renderOrderReceipt(
-                generateData,
-              );
+            const image = await service.render(
+              templateOrder,
+              fileStorageReceiptTemplateFile,
+            );
             const receipt =
-              await this.service.modules.fileStorage.file.privateContent.write({
-                name: `receipt-${uuid}.png`,
-                mimeType: "image/png",
-                bytes,
-              });
+              await this.service.modules.fileStorage.file.privateContent.write(
+                image,
+              );
             await receipts.create({
               data: {
                 orderId: uuid,
@@ -319,7 +184,9 @@ export class Handler {
                   {
                     column: "productId",
                     method: "inArray",
-                    value: products.map((products) => products.id),
+                    value: templateOrder.ordersToProducts.map(
+                      (line) => line.productId,
+                    ),
                   },
                   {
                     column: "variant",
@@ -376,36 +243,7 @@ export class Handler {
                     variant: fileStorageModuleFile.variant,
                     width: fileStorageModuleFile.width,
                     height: fileStorageModuleFile.height,
-                    ecommerce: {
-                      order: {
-                        ...entity,
-                        checkoutAttributesByCurrency,
-                        ordersToProducts: ordersToProducts.map(
-                          (orderToProduct) => {
-                            return {
-                              ...orderToProduct,
-                              product: products.find(
-                                (product) =>
-                                  product.id === orderToProduct.productId,
-                              ),
-                            };
-                          },
-                        ),
-                        ordersToBillingModuleCurrencies:
-                          ordersToBillingModuleCurrencies.map(
-                            (orderToBillingModuleCurrency) => {
-                              return {
-                                ...orderToBillingModuleCurrency,
-                                billingModuleCurrency: billingCurrencies.find(
-                                  (billingCurrency) =>
-                                    billingCurrency.id ===
-                                    orderToBillingModuleCurrency.billingModuleCurrencyId,
-                                ),
-                              };
-                            },
-                          ),
-                      },
-                    },
+                    ecommerce: { order: templateOrder },
                     fileStorage: {
                       file: fileStorageModuleFile,
                     },

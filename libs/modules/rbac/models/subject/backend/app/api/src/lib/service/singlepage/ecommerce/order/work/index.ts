@@ -1,6 +1,5 @@
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
-import { jsPDF } from "jspdf";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
 import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
 import { isOrderPaymentStage } from "@sps/crm/models/funnel/sdk/model";
@@ -847,32 +846,6 @@ export class Service {
     });
   }
 
-  private async receipt(payment: IOrderWorkPayment) {
-    const currency = await this.subject.modules.billing.currency.findById({
-      id: payment.currencyId,
-    });
-    if (!currency) {
-      throw new Error("Conflict error. The paid order currency does not exist");
-    }
-    const document = new jsPDF();
-    document.text(
-      [
-        "Payment receipt",
-        `Order ${payment.orderId}`,
-        `Invoice ${payment.invoiceId}`,
-        `Paid ${payment.paidAt}`,
-        `Amount ${payment.price} ${currency.slug.toUpperCase()}`,
-      ],
-      14,
-      24,
-    );
-    return {
-      name: `receipt-${payment.orderId}.pdf`,
-      mimeType: "application/pdf",
-      bytes: new Uint8Array(document.output("arraybuffer")),
-    };
-  }
-
   async consumePayment(input: { orderId: string; eventId: string }) {
     const record = await this.work.findByOrder(input.orderId);
     if (!record) {
@@ -913,7 +886,6 @@ export class Service {
       const recorded = await this.work.issueReceipt(
         { ...work, eventId: payment.id },
         (snapshot, ids) => this.grantFiles(snapshot, ids),
-        (snapshot) => this.receipt(snapshot),
       );
       if (recorded.receiptFileId) {
         await conversation.postOrderNotice(task, {

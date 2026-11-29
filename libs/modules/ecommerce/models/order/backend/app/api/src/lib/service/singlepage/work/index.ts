@@ -967,7 +967,9 @@ export class Service {
     grant: (payment: IOrderWorkPayment, ids: string[]) => Promise<void>,
     receipt: (
       payment: IOrderWorkPayment,
-    ) => Promise<{ name: string; mimeType: string; bytes: Uint8Array }>,
+    ) => Promise<{ name: string; mimeType: string; bytes: Uint8Array }> = (
+      payment,
+    ) => this.order.receipts.forPayment(payment),
   ) {
     return this.withOrderLock(input.orderId, async () => {
       const work = await this.require(input);
