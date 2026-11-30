@@ -39,9 +39,6 @@ const services={};
 for(const [module,owner] of Object.entries(modules))for(const entry of owner.apps.apps)services[module+entry.route]=entry.app.controller.service;
 const service=resource=>{assert(services[resource],"Missing effective owner: "+resource);return services[resource];};
 const subjectService = service("rbac/subjects");
-service("ecommerce/attributes").configureHttpUpdateGuard((props, update) =>
- subjectService.ecommerceCatalog.guardHttpAttributeUpdate(props, update),
-);
 const paymentIntents = subjectService.modules.ecommerce.order.paymentIntent;
 assert.equal(service("ecommerce/orders").paymentIntent, paymentIntents);
 assert.equal(subjectService.modules.billing.paymentIntent, service("billing/payment-intents"));

@@ -21,28 +21,26 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
     return this.findFirstByField("id", data.id);
   }
-  async findTelegramReplyDelivery(input: {
+  async findTelegramDeliveryCandidates(input: {
+    status: string;
+    limit: number;
     recipient: string;
     messageId: string;
   }) {
     const replyIds = sql`${Table.data}->${telegramNotificationReplyIdsKey}::text`;
-    const deliveries = await this.db
+    return this.db
       .select()
       .from(Table)
       .where(
         and(
           eq(Table.reciever, input.recipient),
-          eq(Table.status, "sent"),
+          eq(Table.status, input.status),
           or(
             eq(Table.sourceSystemId, input.messageId),
             sql`jsonb_typeof(${replyIds}) = 'array' AND (${replyIds}) ? ${input.messageId}`,
           ),
         ),
       )
-      .limit(2);
-    if (deliveries.length === 1) {
-      return deliveries[0];
-    }
-    return;
+      .limit(input.limit);
   }
 }

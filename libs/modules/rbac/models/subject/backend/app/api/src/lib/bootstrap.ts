@@ -96,6 +96,11 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
   (container, assembly) => {
     const modules = assembly.getOrCreate(createModules);
     const module = assembly.getOrCreate(createModule);
+    modules.ecommerce.attribute.configureHttpUpdateGuard((props, update) =>
+      container
+        .get<Service>(DI.IService)
+        .ecommerceCatalog.guardHttpAttributeUpdate(props, update),
+    );
     modules.crm.task.configureOrderCompletion(async (task) => {
       await container
         .get<EcommerceOrderProceedService>(

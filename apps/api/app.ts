@@ -82,9 +82,6 @@ subjectService.configureCustomerWorkWakeup((taskId) =>
   workAttempts.wakeCustomerWork(taskId),
 );
 const ecommerce = defaultAppAssembly.getOrCreate(createEcommerceServices);
-ecommerce.attribute.configureHttpUpdateGuard((props, update) =>
-  subjectService.ecommerceCatalog.guardHttpAttributeUpdate(props, update),
-);
 ecommerce.order.configureStatusDelivery((order, previousStatus) =>
   subjectService.orderWork.postStatusChange(order, previousStatus),
 );

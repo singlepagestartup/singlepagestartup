@@ -28,11 +28,6 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/ecommerce-module\/stores\/(?:primary|[0-9a-f-]+)\/conversations\/?$/i,
-    methods: ["GET", "POST"],
-  },
-  {
-    regexPath:
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/stores\/[0-9a-f-]+\/customer-work\/?$/i,
     methods: ["GET", "POST"],
   },
@@ -55,11 +50,6 @@ export const controllerGuardedRoutes: IRouteRule[] = [
     regexPath:
       /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/orders\/[^/]+\/work\/artifacts\/[^/]+\/?$/,
     methods: ["GET", "HEAD"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/ecommerce-module\/orders\/[^/]+\/work\/artifacts\/[^/]+\/knowledge\/?$/,
-    methods: ["POST", "DELETE"],
   },
   {
     regexPath:

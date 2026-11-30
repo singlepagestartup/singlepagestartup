@@ -87,7 +87,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     recipient: string;
     messageId: string;
   }) {
-    return this.repository.findTelegramReplyDelivery(input);
+    const candidates = await this.repository.findTelegramDeliveryCandidates({
+      ...input,
+      status: "sent",
+      limit: 2,
+    });
+    if (candidates.length === 1) {
+      return candidates[0];
+    }
+    return undefined;
   }
 
   async sendVerificationCode(props: { email: string; code: string }) {
