@@ -624,8 +624,11 @@ generation. The initial stage limits spending to 15 wallet tokens per request
 and 150 per consultation.
 The consultant uses one CRM task for the conversation. Opening an order from that
 consultation records the order against the lead. Set `TELEGRAM_SERVICE_STORE_SLUG`
-to `framework-agent-services` on both the API and Telegram services to use the
-same catalog and consultations in the bot.
+to `primary` on the API and Telegram services to use the project storefront.
+Set the main Ecommerce store’s variant to `primary` in the store editor. A
+project with a single `default` store can use it without further configuration.
+The catalog includes retail products and standalone services offered by that
+store. Other stores remain accessible by ID at `GET /api/ecommerce/stores/:store/products`.
 
 Add `--brief-only` to prepare only the business brief. Use `--skip-index` when reusing an already
 indexed local expert profile. The brief uses GPT-6.2 Astra with medium reasoning.

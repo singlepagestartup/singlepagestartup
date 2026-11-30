@@ -159,7 +159,7 @@ import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./s
 
 import { ProviderConnections } from "./provider-connections";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
-import { Service as AgentServices } from "./ecommerce/customer-work/agent-services";
+import { Service as Storefront } from "./ecommerce/customer-work/storefront";
 import { WorkLedger } from "@sps/billing/models/transaction/backend/app/api/src/lib/service/singlepage/work-ledger";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
 
@@ -206,8 +206,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new ProviderConnections(this);
   }
 
-  get agentServices() {
-    return new AgentServices(this);
+  get storefront() {
+    return new Storefront(this);
   }
 
   get customerWork() {

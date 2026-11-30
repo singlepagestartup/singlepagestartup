@@ -428,7 +428,9 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
         decision: jest.fn(() => ({})),
       },
       changeCustomerWork: () => ({ mutateAsync: mockChangeCustomerWork }),
-      changeAgentServices: () => ({ mutateAsync: mockChangeAgentServices }),
+      changeStorefrontConversation: () => ({
+        mutateAsync: mockChangeAgentServices,
+      }),
       socialModuleChatFindByIdThreadTyping: jest
         .fn()
         .mockResolvedValue({ active: true }),

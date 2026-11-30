@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type {
-  IAgentServicesConversation,
+  IStorefrontConversation,
   TStorefrontDialogTurn,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
-  agentServicesConsultationPrefix,
+  storefrontConsultationPrefix,
   storefrontOrderButtonsMetadataKey,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
@@ -35,7 +35,7 @@ type TPost = Parameters<
 function setup() {
   const customerId = randomUUID();
   const storeId = randomUUID();
-  const consultation: IAgentServicesConversation = {
+  const consultation: IStorefrontConversation = {
     storeId,
     title: "Consultation",
     status: "active",
@@ -43,7 +43,7 @@ function setup() {
     chatId: randomUUID(),
     threadId: randomUUID(),
   };
-  const order: IAgentServicesConversation = {
+  const order: IStorefrontConversation = {
     storeId,
     title: "Business brief",
     status: "active",
@@ -52,7 +52,7 @@ function setup() {
     chatId: randomUUID(),
     threadId: randomUUID(),
   };
-  let selected: IAgentServicesConversation | undefined;
+  let selected: IStorefrontConversation | undefined;
   const conversations = new Map([
     [consultation.taskId, consultation],
     [order.taskId, order],
@@ -116,8 +116,8 @@ function setup() {
     return undefined;
   };
   const subject = {
-    agentServices: {
-      catalogForStore: jest.fn().mockResolvedValue({ services }),
+    storefront: {
+      catalogForStore: jest.fn().mockResolvedValue({ products: services }),
     },
     customerWork: {
       publishStorefrontDialogReply: publish,
@@ -146,7 +146,7 @@ function setup() {
             customerId,
             openingKey:
               id === consultation.taskId
-                ? agentServicesConsultationPrefix
+                ? storefrontConsultationPrefix
                 : "order",
           })),
         },
@@ -259,6 +259,9 @@ function setup() {
 
 it.each([
   "/catalog",
+  "Какие у вас есть товары?",
+  "Покажите каталог товаров.",
+  "What products do you offer?",
   "Какие у вас услуги?",
   "Какие услуги у вас есть?",
   "Пожалуйста, покажите каталог.",
@@ -267,7 +270,7 @@ it.each([
   async (text) => {
     const f = setup();
     await f.say(text);
-    expect(f.navigation().description).toBe("Каталог услуг");
+    expect(f.navigation().description).toBe("Каталог");
     expect(f.navigation().interaction?.inline_keyboard[0][0].text).toBe(
       "Услуга 1",
     );
@@ -281,6 +284,17 @@ it.each([
   },
 );
 
+it("opens an existing catalog message with a legacy service button", async () => {
+  const f = setup();
+  await f.say("/catalog");
+  const message = f.navigation();
+  const button = message.interaction!.inline_keyboard![0][0];
+  const saved = `sf:service:${f.services[0].productId}`;
+  Object.assign(button, { callback_data: saved });
+  await f.click(message, saved);
+  expect(f.navigation().description).toContain("Услуга 1");
+});
+
 it("paginates, publishes a current service card, and calls native order only for its saved button", async () => {
   const f = setup();
   await f.say("Каталог");
@@ -292,7 +306,7 @@ it("paginates, publishes a current service card, and calls native order only for
   await expect(f.click(second, `sf:order:${productId}`)).rejects.toThrow(
     "This button is unavailable",
   );
-  await f.click(second, `sf:service:${productId}`);
+  await f.click(second, `sf:product:${productId}`);
   const product = f.navigation();
   expect(product.description).toContain("30 SPS");
   expect(f.ctx.order).not.toHaveBeenCalled();
@@ -322,7 +336,7 @@ it("paginates, publishes a current service card, and calls native order only for
     "different conversation",
   );
   expect(f.ctx.order).toHaveBeenCalledTimes(2);
-  await expect(f.click(second, `sf:service:${productId}`)).rejects.toThrow(
+  await expect(f.click(second, `sf:product:${productId}`)).rejects.toThrow(
     "different conversation",
   );
 });
@@ -402,7 +416,7 @@ it("routes /status to the current order without posting a paid agent request", a
 
 it("keeps a completed order's text and attachment in its existing support thread", async () => {
   const f = setup();
-  const support: IAgentServicesConversation = {
+  const support: IStorefrontConversation = {
     ...f.order,
     status: "closed",
     threadVariant: "support",
@@ -459,7 +473,7 @@ it("recovers a missing navigation reply without duplicating the buyer request", 
   await expect(f.say("Каталог", key)).resolves.toEqual({
     conversation: f.consultation,
   });
-  expect(f.navigation().description).toBe("Каталог услуг");
+  expect(f.navigation().description).toBe("Каталог");
   expect(f.post).toHaveBeenCalledTimes(1);
 });
 
@@ -496,7 +510,7 @@ it("retries a persisted payment after dispatch failure with one buyer message", 
 it("stores web navigation and sends only when the initiating channel supplies delivery", async () => {
   const f = setup();
   await f.say("Каталог");
-  expect(f.navigation().description).toBe("Каталог услуг");
+  expect(f.navigation().description).toBe("Каталог");
   const onReply = jest.fn();
   f.ctx.onReply = onReply;
   await f.say("Мои заказы");

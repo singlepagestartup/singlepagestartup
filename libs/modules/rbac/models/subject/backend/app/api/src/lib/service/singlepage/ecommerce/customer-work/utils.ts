@@ -12,7 +12,7 @@ import {
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
 } from "@sps/shared-utils";
 import {
-  agentServicesConsultationPrefix,
+  storefrontConsultationPrefix,
   readStorefrontOrderCallback,
   storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -28,7 +28,7 @@ import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/
 import { TokenTopupRate } from "../../billing/token-topup-rate";
 
 export function isStorefrontConsultation(task: { openingKey?: string | null }) {
-  return task.openingKey?.startsWith(agentServicesConsultationPrefix) === true;
+  return task.openingKey?.startsWith(storefrontConsultationPrefix) === true;
 }
 
 export function storefrontOrderReference(productId: string) {

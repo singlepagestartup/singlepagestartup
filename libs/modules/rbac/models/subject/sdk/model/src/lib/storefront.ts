@@ -2,9 +2,7 @@ import { z } from "zod";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
 import type { ICustomerWorkView } from "./customer-work";
 
-export const frameworkAgentServicesStoreSlug = "framework-agent-services";
-export const agentServicesCatalogPath = "/agent-services/catalog";
-export const agentServicesConsultationPrefix = "agent-services-consultation:";
+export const storefrontConsultationPrefix = "agent-services-consultation:";
 export const storefrontOrderCallbackPrefix = "svc:order:";
 export const storefrontDialogCallbackPrefix = "sf:";
 export const storefrontOrderButtonsMetadataKey = "storefrontOrderButtons";
@@ -15,7 +13,7 @@ export const storefrontChatCommands = [
     ru: "Вернуться к консультанту",
     en: "Return to the consultant",
   },
-  { command: "catalog", ru: "Посмотреть услуги", en: "Browse services" },
+  { command: "catalog", ru: "Открыть каталог", en: "Browse the catalog" },
   { command: "orders", ru: "Показать мои заказы", en: "Show my orders" },
   { command: "status", ru: "Узнать статус заказа", en: "Check order status" },
 ] as const;
@@ -48,7 +46,7 @@ export function storefrontDialogIntent(
       "",
     );
   if (
-    /^(?:каталог(?: услуг)?|(?:покажи(?:те)? |открой(?:те)? )(?:мне )?(?:каталог(?: услуг)?|услуги)|какие (?:у вас (?:есть )?услуги|услуги у вас есть|есть услуги)|catalog(?:ue)?|services|show (?:me )?(?:the )?(?:service )?(?:catalog(?:ue)?|services)|what services do you (?:have|offer))$/u.test(
+    /^(?:каталог(?: товаров| услуг)?|(?:покажи(?:те)? |открой(?:те)? )(?:мне )?(?:каталог(?: товаров| услуг)?|товары|услуги)|(?:товары|услуги)|какие (?:у вас (?:есть )?(?:товары|услуги)|(?:товары|услуги) у вас есть|есть (?:товары|услуги))|catalog(?:ue)?|products|services|show (?:me )?(?:the )?(?:(?:product|service) )?(?:catalog(?:ue)?|products|services)|what (?:products|services) do you (?:have|offer))$/u.test(
       value,
     )
   ) {
@@ -103,35 +101,36 @@ interface IStorefrontOrderMessage {
   interaction?: unknown;
 }
 
-export type TAgentServicesChannel = "web" | "telegram";
-export type TAgentServicesTitle = Record<string, string | undefined>;
+export type TStorefrontChannel = "web" | "telegram";
+export type TStorefrontTitle = Record<string, string | undefined>;
 
-export interface IAgentServicesCategory {
+export interface IStorefrontCategory {
   id: string;
   slug: string;
-  title: TAgentServicesTitle;
+  title: TStorefrontTitle;
 }
 
-export interface IAgentServicesService {
+export interface IStorefrontProduct {
+  kind: string;
   productId: string;
   offerId: string;
   slug: string;
-  title: TAgentServicesTitle;
-  description?: TAgentServicesTitle;
-  pricingLabel?: TAgentServicesTitle;
+  title: TStorefrontTitle;
+  description?: TStorefrontTitle;
+  pricingLabel?: TStorefrontTitle;
   categoryIds: string[];
   consultation: boolean;
   order: boolean;
 }
 
-export interface IAgentServicesCatalog {
+export interface IStorefrontCatalog {
   storeId: string;
-  categories: IAgentServicesCategory[];
-  services: IAgentServicesService[];
+  categories: IStorefrontCategory[];
+  products: IStorefrontProduct[];
   consultation: boolean;
 }
 
-export interface IAgentServicesConversation {
+export interface IStorefrontConversation {
   storeId: string;
   taskId: string;
   chatId: string;
@@ -143,8 +142,8 @@ export interface IAgentServicesConversation {
   productId?: string;
 }
 
-export interface IAgentServicesConversations {
-  items: IAgentServicesConversation[];
+export interface IStorefrontConversations {
+  items: IStorefrontConversation[];
   selectedTaskId?: string;
 }
 
@@ -173,7 +172,7 @@ export const storefrontDialogTurnSchema = z.discriminatedUnion("kind", [
 ]);
 export type TStorefrontDialogTurn = z.infer<typeof storefrontDialogTurnSchema>;
 
-export const agentServicesCommandSchema = z.discriminatedUnion("operation", [
+export const storefrontCommandSchema = z.discriminatedUnion("operation", [
   z
     .object({
       operation: z.literal("dialog"),
@@ -190,7 +189,7 @@ export const agentServicesCommandSchema = z.discriminatedUnion("operation", [
     .strict(),
   z
     .object({
-      operation: z.literal("order-service"),
+      operation: z.literal("order-product"),
       productId: z.uuid(),
       operationKey: z.uuid(),
     })
@@ -210,11 +209,11 @@ export const agentServicesCommandSchema = z.discriminatedUnion("operation", [
     .strict(),
   z.object({ operation: z.literal("exit") }).strict(),
 ]);
-export type TAgentServicesCommand = z.infer<typeof agentServicesCommandSchema>;
+export type TStorefrontCommand = z.infer<typeof storefrontCommandSchema>;
 
-export interface IAgentServicesResult {
+export interface IStorefrontResult {
   view?: ICustomerWorkView;
-  conversation?: IAgentServicesConversation;
+  conversation?: IStorefrontConversation;
 }
 
 const dialogKeyboard = z.object({
@@ -288,7 +287,7 @@ export function readStorefrontOrderButtons(
 }
 
 export function storefrontOrderInteraction(
-  services: IAgentServicesService[],
+  services: IStorefrontProduct[],
   language: "ru" | "en",
 ) {
   const prefix = language === "ru" ? "Заказать" : "Order";

@@ -7,7 +7,7 @@ import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/default";
 import { Component as ChildComponent } from "./Component";
 
-export function Component(props: IComponentProps) {
+export function Component(props: IComponentProps<"default" | "primary">) {
   return (
     <ParentComponent
       Component={ChildComponent as any}

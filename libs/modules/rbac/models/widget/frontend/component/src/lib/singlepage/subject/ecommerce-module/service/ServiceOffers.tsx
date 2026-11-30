@@ -2,7 +2,11 @@ import type { ReactNode } from "react";
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
-import type { IModel as IStore } from "@sps/ecommerce/models/store/sdk/model";
+import {
+  primaryStoreParams,
+  selectPrimaryStore,
+  type IModel as IStore,
+} from "@sps/ecommerce/models/store/sdk/model";
 import { Component as EcommerceModuleStoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import {
   selectRetailOffer,
@@ -20,8 +24,6 @@ interface IServiceOffersProps {
   children: (entries: IServiceOffer[], store?: IStore) => ReactNode;
 }
 
-const frameworkStoreSlug = "framework-agent-services";
-
 export function ServiceOffers({
   isServer,
   ecommerceModuleProductSlug,
@@ -31,19 +33,10 @@ export function ServiceOffers({
     <EcommerceModuleStore
       isServer={isServer}
       variant="find"
-      apiProps={{
-        params: {
-          filters: {
-            and: [
-              { column: "slug", method: "eq", value: frameworkStoreSlug },
-              { column: "variant", method: "ne", value: "hidden" },
-            ],
-          },
-        },
-      }}
+      apiProps={{ params: primaryStoreParams }}
     >
       {({ data: stores }) => {
-        const store = stores?.[0];
+        const store = selectPrimaryStore(stores ?? []);
         if (!store) return children([]);
         return (
           <EcommerceModuleStoresToProducts

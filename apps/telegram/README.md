@@ -65,7 +65,8 @@ origins the service answers for cross-origin requests, as in the API
 
 ## Private storefront
 
-Set `TELEGRAM_SERVICE_STORE_SLUG` to the same Ecommerce store slug in
+Set `TELEGRAM_SERVICE_STORE_SLUG=primary` to use the project storefront, or
+supply an explicit Ecommerce store slug for a store-specific bot. Use the same value in
 `apps/api/.env` and `apps/telegram/.env`. For a deployment, set the deployment
 variable and apply the API and Telegram service configuration.
 
@@ -75,8 +76,8 @@ private chat. SPS keeps the selected Social thread as the buyer switches
 through inline buttons or commands.
 
 In a private chat, `/start` opens the current discussion or greets the buyer
-as the store consultant. Ask which services the store offers. Each service has
-an inline button that opens its description, price and order action. Placing
+as the store consultant. Ask what the store sells. A product button opens its description and
+price, with an order action when the store offers checkout in chat. Placing
 an order opens its Social thread. Type `exit`, `/exit` or `выйти` to return
 to the consultant. Ask for your orders to see their statuses. Opening an order
 restores its discussion and shows the latest message. Completed orders use

@@ -1,8 +1,8 @@
 import { route, serverHost } from "@sps/rbac/models/subject/sdk/model";
 import type {
-  IAgentServicesResult,
+  IStorefrontResult,
   TStorefrontDialogTurn,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
+} from "@sps/rbac/models/subject/sdk/model/src/lib/storefront";
 import {
   prepareFormDataToSend,
   responsePipe,
@@ -28,7 +28,7 @@ export async function telegramStorefront(input: {
   secret: string;
   turn: TTelegramStorefrontTurn;
   host?: string;
-}): Promise<IAgentServicesResult> {
+}): Promise<IStorefrontResult> {
   const { fromId, chatId, secret, turn, host = serverHost } = input;
   const body = prepareFormDataToSend({
     data: { ...turn, fromId: String(fromId), chatId: String(chatId) },
@@ -39,8 +39,8 @@ export async function telegramStorefront(input: {
     cache: "no-store",
     headers: { "X-RBAC-SECRET-KEY": secret },
   });
-  const json = await responsePipe<{ data: IAgentServicesResult }>({
+  const json = await responsePipe<{ data: IStorefrontResult }>({
     res: response,
   });
-  return transformResponseItem<IAgentServicesResult>(json);
+  return transformResponseItem<IStorefrontResult>(json);
 }

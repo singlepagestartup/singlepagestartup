@@ -28,7 +28,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/agent-services\/conversations\/?$/i,
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/ecommerce-module\/stores\/(?:primary|[0-9a-f-]+)\/conversations\/?$/i,
     methods: ["GET", "POST"],
   },
   {

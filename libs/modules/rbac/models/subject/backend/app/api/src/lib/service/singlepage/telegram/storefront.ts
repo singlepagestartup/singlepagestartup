@@ -1,7 +1,7 @@
 import type {
-  IAgentServicesConversation,
+  IStorefrontConversation,
   TStorefrontDialogTurn,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
+} from "@sps/rbac/models/subject/sdk/model/src/lib/storefront";
 import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
 import type { TTelegramStorefrontTurn } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/telegram/storefront";
 import type { Service as Subject } from "../../index";
@@ -30,7 +30,7 @@ export class Service {
     let sourceSystemId: string | undefined;
     let replyToMessageId: string | undefined;
     let verifyThread:
-      ((conversation: IAgentServicesConversation) => Promise<void>) | undefined;
+      ((conversation: IStorefrontConversation) => Promise<void>) | undefined;
     if (kind === "button") {
       const delivered = await this.delivery(input.telegramMessageId);
       if (delivered?.sourceSystemId !== input.telegramMessageId) {
@@ -60,7 +60,7 @@ export class Service {
       }
     }
 
-    return this.subject.agentServices.dialog(customerId, turn, {
+    return this.subject.storefront.dialog(customerId, turn, {
       scope: "telegram",
       storeSlug: this.storeSlug,
       files,
@@ -153,7 +153,7 @@ export class Service {
 
   private async verifyReply(
     customerId: string,
-    conversation: IAgentServicesConversation,
+    conversation: IStorefrontConversation,
     input: { ownReplyId?: string; deliveredReplyId?: string },
   ) {
     const { threadId } = conversation;
@@ -197,7 +197,7 @@ export class Service {
 
   private async verifyDestination(
     customerId: string,
-    conversation: IAgentServicesConversation,
+    conversation: IStorefrontConversation,
   ) {
     const destination = await telegramCustomerWorkDestination(this.subject, {
       customerId,

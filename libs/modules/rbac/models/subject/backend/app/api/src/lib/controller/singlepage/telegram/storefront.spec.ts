@@ -24,7 +24,7 @@ function fixture() {
   const app = new Hono();
   const handler = new Handler({
     telegramStorefrontCustomer,
-    agentServices: { dialog },
+    storefront: { dialog },
     modules: {
       notification: {
         notification: {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
-import { agentServicesConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
+import { storefrontConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
 import { Service } from "./index";
 
 it("refuses new messages in the completed order thread without invoking work", async () => {
@@ -1061,7 +1061,7 @@ it("keeps the selected service at each message revision despite replays and a se
         status: "active",
         storeId,
         revision: 1,
-        openingKey: agentServicesConsultationPrefix + customerId,
+        openingKey: storefrontConsultationPrefix + customerId,
       },
     ]),
   );
@@ -1094,7 +1094,9 @@ it("keeps the selected service at each message revision despite replays and a se
   const service = new Service({
     repository: { withSubjectLock: jest.fn(async (_, callback) => callback()) },
     findById: jest.fn(async () => ({ variant: "default" })),
-    agentServices: { catalogForStore: jest.fn(async () => ({ services })) },
+    storefront: {
+      catalogForStore: jest.fn(async () => ({ products: services })),
+    },
     modules: {
       crm: {
         task: {
@@ -1214,7 +1216,7 @@ it("keeps the selected service at each message revision despite replays and a se
       content.startsWith("Use the current public catalog"),
     )!.content;
     return JSON.parse(instruction.slice(instruction.indexOf("{")))
-      .selectedService;
+      .selectedProduct;
   };
   await expect(selected(1)).resolves.toBeUndefined();
   await expect(selected(earlier)).resolves.toBe("a");
@@ -1241,7 +1243,7 @@ it("keeps the selected service at each message revision despite replays and a se
     content.startsWith("Use the current public catalog"),
   )!.content;
   expect(
-    JSON.parse(catalogPrompt.slice(catalogPrompt.indexOf("{"))).services,
+    JSON.parse(catalogPrompt.slice(catalogPrompt.indexOf("{"))).products,
   ).toEqual([
     {
       slug: "a",
@@ -1299,7 +1301,7 @@ it.each([true, false])(
     const next = { id: randomUUID(), orderId: randomUUID(), storeId };
     const consultant = {
       id: randomUUID(),
-      openingKey: agentServicesConsultationPrefix + randomUUID(),
+      openingKey: storefrontConsultationPrefix + randomUUID(),
     };
     const scope = { customerId, storeId, productId, offerId };
     const findCart = jest

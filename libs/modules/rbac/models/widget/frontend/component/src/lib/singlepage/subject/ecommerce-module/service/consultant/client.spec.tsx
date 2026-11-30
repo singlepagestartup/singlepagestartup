@@ -10,7 +10,7 @@ const mockMutate = jest.fn();
 const attachment = new File(["brief"], "brief.txt", { type: "text/plain" });
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { changeAgentServices: () => ({ mutateAsync: mockMutate }) },
+  api: { changeStorefrontConversation: () => ({ mutateAsync: mockMutate }) },
 }));
 
 jest.mock("./Thread", () => ({

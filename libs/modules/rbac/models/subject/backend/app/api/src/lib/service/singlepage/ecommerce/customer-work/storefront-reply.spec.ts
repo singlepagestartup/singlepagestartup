@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  agentServicesConsultationPrefix,
+  storefrontConsultationPrefix,
   readStorefrontOrderButtons,
   storefrontOrderButtonsMetadataKey,
   storefrontOrderCallbackPrefix,
@@ -16,7 +16,7 @@ function fixture() {
     storeId: randomUUID(),
     customerId: randomUUID(),
     assigneeId: randomUUID(),
-    openingKey: agentServicesConsultationPrefix,
+    openingKey: storefrontConsultationPrefix,
     assigneeKind: "ai",
     revision: 3,
   };
@@ -54,7 +54,7 @@ function fixture() {
     title,
     order,
   }));
-  const catalogForStore = jest.fn().mockResolvedValue({ services });
+  const catalogForStore = jest.fn().mockResolvedValue({ products: services });
   const createWorkMessage = jest.fn(async (data) => ({
     ...data,
     id: randomUUID(),
@@ -62,7 +62,7 @@ function fixture() {
   }));
   const bindWorkReply = jest.fn();
   const service = new Service({
-    agentServices: { catalogForStore },
+    storefront: { catalogForStore },
     modules: {
       crm: {
         task: {

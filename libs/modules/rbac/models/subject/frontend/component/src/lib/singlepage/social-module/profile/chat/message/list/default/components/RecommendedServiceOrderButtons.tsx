@@ -21,7 +21,7 @@ export function RecommendedServiceOrderButtons({
   rows,
   onOrderThreadOpen,
 }: IProps) {
-  const { mutateAsync } = api.changeAgentServices();
+  const { mutateAsync } = api.changeStorefrontConversation();
   const activeOrder = useRef<string | null>(null);
   const [orderingId, setOrderingId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);

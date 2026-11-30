@@ -18,6 +18,7 @@ export const variants = [
   "header-default",
   "hidden",
   "default",
+  "primary",
   "delivery",
   "service",
 ];
@@ -27,3 +28,49 @@ export const options = {
     revalidate: REVALIDATE,
   },
 } as NextRequestOptions;
+
+/** Read at most two candidates: an explicit primary sorts before ordinary stores. */
+export const primaryStoreParams = {
+  filters: {
+    and: [
+      {
+        column: "variant",
+        method: "inArray" as const,
+        value: ["primary", "default"],
+      },
+    ],
+  },
+  orderBy: { and: [{ column: "variant", method: "desc" as const }] },
+  limit: 2,
+};
+
+export function selectPrimaryStore<T extends { variant: string }>(
+  stores: readonly T[],
+) {
+  const primary = stores.find((store) => store.variant === "primary");
+  if (primary) return primary;
+  const ordinary = stores.filter((store) => store.variant === "default");
+  return ordinary.length === 1 ? ordinary[0] : undefined;
+}
+
+export interface IStorefrontCatalogProduct {
+  productId: string;
+  offerId: string;
+  slug: string;
+  kind: string;
+  title: Record<string, string | undefined>;
+  description?: Record<string, string | undefined>;
+}
+export interface IStoreProducts {
+  storeId: string;
+  products: IStorefrontCatalogProduct[];
+}
+export function storeProductsPath(storeId = "primary") {
+  return `${route}/${encodeURIComponent(storeId)}/products`;
+}
+
+export interface IStoreProductsRequest {
+  storeId?: string;
+  host?: string;
+  options?: Partial<NextRequestOptions>;
+}

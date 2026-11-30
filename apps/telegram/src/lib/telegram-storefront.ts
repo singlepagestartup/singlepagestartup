@@ -10,7 +10,7 @@ import {
   storefrontDialogCallbackPrefix,
   storefrontChatCommands,
   storefrontOrderCallbackPrefix,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/agent-services";
+} from "@sps/rbac/models/subject/sdk/model/src/lib/storefront";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import type { TTelegramStorefrontTurn } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/telegram/storefront";
 

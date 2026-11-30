@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
-  IAgentServicesConversation,
+  IStorefrontConversation,
   TStorefrontDialogTurn,
 } from "@sps/rbac/models/subject/sdk/model";
 type TurnInput = {
@@ -15,11 +15,11 @@ type TurnInput = {
 export function useStorefrontDialog(
   subjectId: string,
   language: string,
-  onConversation: (conversation: IAgentServicesConversation) => void,
+  onConversation: (conversation: IStorefrontConversation) => void,
   fromThread = false,
 ) {
   const ru = language === "ru";
-  const { mutateAsync } = subjectApi.changeAgentServices();
+  const { mutateAsync } = subjectApi.changeStorefrontConversation();
   const [pending, setPending] = useState<TStorefrontDialogTurn["kind"] | null>(
     null,
   );

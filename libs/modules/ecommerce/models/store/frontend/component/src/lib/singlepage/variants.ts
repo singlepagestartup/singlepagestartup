@@ -35,6 +35,7 @@ export const variants = {
   "admin-v2-form": AdminV2Form,
   "admin-v2-card": AdminV2Card,
   "admin-v2-sidebar-item": AdminV2SidebarItem,
+  primary: Default,
   default: Default,
   "overview-default": OverviewDefault,
 };

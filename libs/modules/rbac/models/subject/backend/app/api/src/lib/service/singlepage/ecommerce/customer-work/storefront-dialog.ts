@@ -9,7 +9,7 @@ import {
   storefrontDialogIntent,
   readStorefrontOrderButtons,
   readStorefrontOrderCallback,
-  type IAgentServicesConversation,
+  type IStorefrontConversation,
   type TStorefrontDialogTurn,
 } from "@sps/rbac/models/subject/sdk/model";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
@@ -32,20 +32,20 @@ export interface IStorefrontDialogContext {
   afterCommit: (work: () => Promise<void>) => void;
   quietReopen?: boolean;
   onReply?: (
-    conversation: IAgentServicesConversation,
+    conversation: IStorefrontConversation,
     message: Message,
   ) => Promise<void>;
-  current: () => Promise<IAgentServicesConversation | undefined>;
-  select: (conversation: IAgentServicesConversation) => Promise<void>;
-  orders: () => Promise<IAgentServicesConversation[]>;
-  openConsultation: () => Promise<IAgentServicesConversation>;
+  current: () => Promise<IStorefrontConversation | undefined>;
+  select: (conversation: IStorefrontConversation) => Promise<void>;
+  orders: () => Promise<IStorefrontConversation[]>;
+  openConsultation: () => Promise<IStorefrontConversation>;
   order: (
     productId: string,
     sourceTaskId: string,
     originMessageId: string,
-  ) => Promise<IAgentServicesConversation>;
-  resume: (taskId: string) => Promise<IAgentServicesConversation>;
-  verifyThread?: (conversation: IAgentServicesConversation) => Promise<void>;
+  ) => Promise<IStorefrontConversation>;
+  resume: (taskId: string) => Promise<IStorefrontConversation>;
+  verifyThread?: (conversation: IStorefrontConversation) => Promise<void>;
 }
 
 interface IDialogButton {
@@ -67,12 +67,12 @@ const uuid = z.uuid();
 const labels = {
   ru: {
     greeting:
-      "Здравствуйте! Помогу подобрать услугу или найти ваш заказ. Напишите, что вам нужно.",
-    catalog: "Каталог услуг",
+      "Здравствуйте! Помогу с выбором товара, услуги или с поиском вашего заказа. Напишите, что вам нужно.",
+    catalog: "Каталог",
     orders: "Мои заказы",
     back: "К консультанту",
     backText: "Вы в чате с консультантом. Чем помочь?",
-    emptyCatalog: "В каталоге пока нет услуг.",
+    emptyCatalog: "Каталог пока пуст.",
     emptyOrders: "У вас пока нет заказов в этом магазине.",
     orderMissing: "Заказ не найден. Выберите его в списке своих заказов.",
     order: "Заказать",
@@ -82,7 +82,7 @@ const labels = {
     status: "Статус",
     price: "Цена",
     noPrice: "Цена пока недоступна.",
-    noOrder: "Эту услугу сейчас нельзя заказать.",
+    noOrder: "Заказ в чате для этой позиции недоступен.",
     resume: "Продолжите переписку здесь.",
     support: "По завершённому заказу здесь отвечает сотрудник магазина.",
     closed: "Переписка по этому заказу закрыта.",
@@ -95,12 +95,12 @@ const labels = {
   },
   en: {
     greeting:
-      "Hello! I can help you choose a service or find an order. What do you need?",
-    catalog: "Service catalog",
+      "Hello! I can help you choose a product or service or find an order. What do you need?",
+    catalog: "Catalog",
     orders: "My orders",
     back: "Back to the consultant",
     backText: "You're back with the consultant. How can I help?",
-    emptyCatalog: "There are no services in the catalog yet.",
+    emptyCatalog: "The catalog is empty.",
     emptyOrders: "You have no orders in this store yet.",
     orderMissing: "I couldn't find that order. Choose it from your orders.",
     order: "Order",
@@ -110,7 +110,7 @@ const labels = {
     status: "Status",
     price: "Price",
     noPrice: "The price is currently unavailable.",
-    noOrder: "This service is currently unavailable to order.",
+    noOrder: "Ordering this item in chat is currently unavailable.",
     resume: "Continue the conversation here.",
     support:
       "A member of the store team answers questions about this completed order here.",
@@ -154,7 +154,7 @@ function pageButtons(
 }
 
 function orderTitle(
-  conversation: IAgentServicesConversation,
+  conversation: IStorefrontConversation,
   language: TDialogLanguage,
 ) {
   const label = language === "ru" ? "Заказ №" : "Order #";
@@ -270,7 +270,7 @@ export class Service {
     const { language } = turn;
     const copy = labels[language];
     const publish = async (
-      conversation: IAgentServicesConversation,
+      conversation: IStorefrontConversation,
       reply: IDialogReply,
     ) => {
       await ctx.select(conversation);
@@ -396,8 +396,8 @@ export class Service {
             : await this.ordersReply(ctx, page, language);
         return publish(current, reply);
       }
-      if (action === "service") {
-        const reply = await this.serviceReply(ctx.storeId, value, language);
+      if (action === "product" || action === "service") {
+        const reply = await this.productReply(ctx.storeId, value, language);
         return publish(current, reply);
       }
       if (action === "status" || action === "resume") {
@@ -525,7 +525,7 @@ export class Service {
 
   private async consultation(
     ctx: IStorefrontDialogContext,
-    current?: IAgentServicesConversation,
+    current?: IStorefrontConversation,
   ) {
     if (current && !current.orderId && current.status !== "closed") {
       return current;
@@ -535,7 +535,7 @@ export class Service {
   }
 
   private async acceptsThread(
-    conversation: IAgentServicesConversation,
+    conversation: IStorefrontConversation,
     threadId: string,
   ) {
     if (conversation.threadId === threadId) {
@@ -620,61 +620,59 @@ export class Service {
     language: TDialogLanguage,
   ): Promise<IDialogReply> {
     const copy = labels[language];
-    const { services } =
-      await this.subject.agentServices.catalogForStore(storeId);
+    const { products } = await this.subject.storefront.catalogForStore(storeId);
     if (
       !Number.isSafeInteger(page) ||
       page < 0 ||
-      (page > 0 && page * pageSize >= services.length)
+      (page > 0 && page * pageSize >= products.length)
     ) {
       throw new Error("Conflict error. This catalog page is unavailable");
     }
-    const items = services.slice(page * pageSize, (page + 1) * pageSize);
+    const items = products.slice(page * pageSize, (page + 1) * pageSize);
     return {
       text: items.length ? copy.catalog : copy.emptyCatalog,
       buttons: [
         ...items.map(({ title, slug, productId }) => [
           button(
             getLocalizedText(title, language, slug),
-            `sf:service:${productId}`,
+            `sf:product:${productId}`,
           ),
         ]),
-        ...pageButtons(language, "catalog", page, services.length),
+        ...pageButtons(language, "catalog", page, products.length),
         [button(copy.back, "sf:consult")],
       ],
     };
   }
 
-  private async serviceReply(
+  private async productReply(
     storeId: string,
     productId: string,
     language: TDialogLanguage,
   ): Promise<IDialogReply> {
     const copy = labels[language];
-    const { services } =
-      await this.subject.agentServices.catalogForStore(storeId);
-    const service = services.find((entry) => entry.productId === productId);
-    if (!service) {
-      throw new Error("Not Found error. The service is unavailable");
+    const { products } = await this.subject.storefront.catalogForStore(storeId);
+    const product = products.find((entry) => entry.productId === productId);
+    if (!product) {
+      throw new Error("Not Found error. The product is unavailable");
     }
-    const title = getLocalizedText(service.title, language, service.slug);
+    const title = getLocalizedText(product.title, language, product.slug);
     const description = getLocalizedProfilePlainText(
-      service.description,
+      product.description,
       language,
     );
-    const price = getLocalizedText(service.pricingLabel, language, "");
+    const price = getLocalizedText(product.pricingLabel, language, "");
     const text = [
       title,
       description,
       price ? `${copy.price}: ${price}` : copy.noPrice,
-      !service.order && copy.noOrder,
+      !product.order && copy.noOrder,
     ]
       .filter(Boolean)
       .join("\n\n");
     return {
       text,
       buttons: [
-        ...(service.order
+        ...(product.order
           ? [[button(`${copy.order} · ${title}`, `sf:order:${productId}`)]]
           : []),
         [button(copy.catalog, "sf:catalog:0")],
@@ -724,7 +722,7 @@ export class Service {
   }
 
   private async orderStatus(
-    conversation: IAgentServicesConversation,
+    conversation: IStorefrontConversation,
     language: TDialogLanguage,
   ) {
     if (!conversation.orderId) {
@@ -746,7 +744,7 @@ export class Service {
 
   private async orderReply(
     customerId: string,
-    conversation: IAgentServicesConversation,
+    conversation: IStorefrontConversation,
     language: TDialogLanguage,
     preview = false,
   ): Promise<IDialogReply> {

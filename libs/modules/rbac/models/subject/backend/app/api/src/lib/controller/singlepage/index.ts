@@ -4,7 +4,6 @@ import { Handler as OrderPaymentCheck } from "./ecommerce-module/order/payment-i
 import { Handler as OrderPaymentWebhook } from "./ecommerce-module/order/payment-intent/provider-webhook";
 import { Handler as ProviderConnections } from "./provider-connections";
 import { Handler as CustomerWork } from "./ecommerce-module/customer-work";
-import { Handler as AgentServices } from "./ecommerce-module/agent-services";
 import { Handler as EcommerceCatalog } from "./ecommerce-module/catalog";
 import { Handler as StoreCatalogDirectories } from "./ecommerce-module/catalog/directories";
 import { Handler as StoreProducts } from "./ecommerce-module/product/store-management";
@@ -21,10 +20,7 @@ import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
-import {
-  agentServicesCatalogPath,
-  customerWorkTelegramRatePath,
-} from "@sps/rbac/models/subject/sdk/model";
+import { customerWorkTelegramRatePath } from "@sps/rbac/models/subject/sdk/model";
 import {
   customerWorkTelegramCheckoutPath,
   customerWorkTelegramFileReviewPath,
@@ -367,17 +363,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           }),
         ],
       },
-      {
-        method: "GET",
-        path: agentServicesCatalogPath,
-        handler: (c: Context) =>
-          new AgentServices(this.service.agentServices).catalog(c),
-      },
       ...(["GET", "POST"] as const).map((method) => ({
         method,
-        path: "/:id/agent-services/conversations",
-        handler: (c: Context) =>
-          new AgentServices(this.service.agentServices).execute(c),
+        path: "/:id/ecommerce-module/stores/:store/conversations",
+        handler: (c: Context) => new CustomerWork(this.service).storefront(c),
         middlewares: [
           new RequestSignedInSubject().init({
             getSubjectId: (token) =>

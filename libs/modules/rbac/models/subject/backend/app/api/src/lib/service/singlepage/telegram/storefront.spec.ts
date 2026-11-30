@@ -42,7 +42,7 @@ function fixture() {
     data: { telegramReplyMessageIds: ["90", "91"] },
   };
   const dependencies = {
-    agentServices: {
+    storefront: {
       dialog: jest.fn(async (_, _turn, options) => {
         await options.verifyThread?.(conversation);
         await options.onSelect(conversation);
@@ -102,7 +102,7 @@ it("binds a selected support thread to the buyer before the shared response is p
   const update = dependencies.modules.social.thread.update;
   thread.variant = SUPPORT_THREAD_VARIANT;
   thread.metadata.telegramStorefrontChatId = "";
-  dependencies.agentServices.dialog.mockImplementationOnce(
+  dependencies.storefront.dialog.mockImplementationOnce(
     async (_, _turn, options) => {
       await options.onSelect({ ...conversation, threadVariant: "support" });
       expect(update).toHaveBeenCalledWith({
@@ -138,7 +138,7 @@ it.each(["sf:catalog", `svc:order:${recommendation.productId}`])(
         [],
       ),
     ).resolves.toEqual({ conversation });
-    expect(dependencies.agentServices.dialog).toHaveBeenCalledWith(
+    expect(dependencies.storefront.dialog).toHaveBeenCalledWith(
       "buyer",
       { ...common, kind: "button", messageId: recommendation.id, value },
       expect.objectContaining({
@@ -172,7 +172,7 @@ it.each([
       [],
     ),
   ).rejects.toThrow("This Telegram button is unavailable");
-  expect(dependencies.agentServices.dialog).not.toHaveBeenCalled();
+  expect(dependencies.storefront.dialog).not.toHaveBeenCalled();
 });
 
 it("rejects a delivered button after the original Telegram binding changes", async () => {
@@ -231,7 +231,7 @@ it("translates a reply to a secondary Telegram document into a Social quote", as
       }),
     }),
   );
-  expect(dependencies.agentServices.dialog.mock.calls[0][2]).toMatchObject({
+  expect(dependencies.storefront.dialog.mock.calls[0][2]).toMatchObject({
     sourceSystemId: "telegram-storefront:23:92",
     replyToMessageId: recommendation.id,
   });
@@ -259,7 +259,7 @@ it("allows a buyer to reply to their earlier support message", async () => {
   const { service, conversation, dependencies, thread } = fixture();
   thread.variant = SUPPORT_THREAD_VARIANT;
   const support = { ...conversation, threadVariant: "support" as const };
-  dependencies.agentServices.dialog.mockImplementationOnce(
+  dependencies.storefront.dialog.mockImplementationOnce(
     async (_, _turn, options) => {
       await options.verifyThread(support);
       await options.onSelect(support);

@@ -4,22 +4,16 @@ import {
   canDiscussCompletedOrder,
   readStorefrontDialogButtons,
   readStorefrontOrderButtons,
-  frameworkAgentServicesStoreSlug,
-  type IAgentServicesCatalog,
-  type IAgentServicesConversation,
-  type IAgentServicesConversations,
-  type IAgentServicesResult,
-  type IAgentServicesService,
+  type IStorefrontCatalog,
+  type IStorefrontConversation,
+  type IStorefrontConversations,
+  type IStorefrontResult,
+  type IStorefrontProduct,
   type ICustomerWorkOfferAvailability,
-  type TAgentServicesTitle,
+  type TStorefrontTitle,
   type TStorefrontDialogTurn,
-  type TAgentServicesCommand,
+  type TStorefrontCommand,
 } from "@sps/rbac/models/subject/sdk/model";
-import type { IModel as Product } from "@sps/ecommerce/models/product/sdk/model";
-import {
-  selectRetailOffer,
-  type IModel as Offer,
-} from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as SubjectService } from "../../index";
 import {
   Service as StorefrontDialog,
@@ -33,14 +27,10 @@ import {
   isStorefrontConsultation,
 } from "./utils";
 
-interface IServiceSelection {
-  product: Product;
-  offer: Offer;
-}
-
 interface IChannelOptions {
   senderAccessToken?: string;
   channel: string;
+  storeId?: string;
   storeSlug?: string;
   files?: File[];
 }
@@ -51,90 +41,45 @@ interface IDialogOptions {
   quietReopen?: boolean;
   scope: string;
   sourceTaskId?: string;
+  storeId?: string;
   storeSlug?: string;
   files?: File[];
   sourceSystemId?: string;
   replyToMessageId?: string;
-  onSelect?: (conversation: IAgentServicesConversation) => Promise<void>;
-  verifyThread?: (conversation: IAgentServicesConversation) => Promise<void>;
+  onSelect?: (conversation: IStorefrontConversation) => Promise<void>;
+  verifyThread?: (conversation: IStorefrontConversation) => Promise<void>;
 }
 
 export class Service {
   constructor(private readonly subject: SubjectService) {}
 
-  private async store(storeSlug = frameworkAgentServicesStoreSlug) {
-    const [store] = await this.subject.modules.ecommerce.store.find({
-      params: {
-        filters: {
-          and: [
-            { column: "slug", method: "eq", value: storeSlug },
-            { column: "variant", method: "ne", value: "hidden" },
-          ],
-        },
-      },
-    });
-    if (!store) {
-      throw new Error("Not Found error. The service storefront is unavailable");
-    }
-    return store;
+  private store(options: { storeId?: string; storeSlug?: string }) {
+    return this.subject.modules.ecommerce.store.storefront(
+      options.storeId ?? options.storeSlug,
+      options.storeId ? "id" : "slug",
+    );
   }
 
-  private async services(
+  private async products(
     storeId: string,
     productId?: string,
     includePricing = false,
-  ): Promise<IAgentServicesService[]> {
+  ): Promise<IStorefrontProduct[]> {
     const { ecommerce } = this.subject.modules;
-    const selection = criteria({
-      storeId,
-      variant: "default",
-      ...(productId && { productId }),
-    });
-    const offers = await ecommerce.storesToProducts.find({
-      params: {
-        ...selection.params,
-        orderBy: {
-          and: [
-            { column: "orderIndex", method: "asc" },
-            { column: "id", method: "asc" },
-          ],
-        },
-      },
-    });
-    const standalone = offers.filter(
-      ({ settings }) => settings?.standalone && !settings.initialGrant,
-    );
-    const productIds = [...new Set(standalone.map((offer) => offer.productId))];
-    if (!productIds.length) {
-      return [];
-    }
-    const [products, links, funnel] = await Promise.all([
-      ecommerce.product.find(
-        inIds("id", productIds, { kind: "service", variant: "default" }),
-      ),
+    const selections = await ecommerce.store.retailProducts(storeId, productId);
+    if (!selections.length) return [];
+    const productIds = selections.map(({ product }) => product.id);
+    const [links, funnel] = await Promise.all([
       ecommerce.categoriesToProducts.find(
         inIds("productId", productIds, { variant: "default" }),
       ),
       this.subject.customerWork.storefrontConsultationFunnel(storeId),
     ]);
-    const byId = new Map(products.map((product) => [product.id, product]));
     const categoriesByProduct = new Map<string, Set<string>>();
     for (const { productId, categoryId } of links) {
       const ids = categoriesByProduct.get(productId) ?? new Set<string>();
       ids.add(categoryId);
       categoriesByProduct.set(productId, ids);
-    }
-    const selections: IServiceSelection[] = [];
-    for (const id of productIds) {
-      const product = byId.get(id);
-      if (!product) {
-        continue;
-      }
-      const offer = selectRetailOffer({ offers: standalone, product, storeId });
-      if (!offer) {
-        continue;
-      }
-      selections.push({ product, offer });
     }
     return Promise.all(
       selections.map(async ({ product, offer }) => {
@@ -152,6 +97,7 @@ export class Service {
         return {
           productId: product.id,
           offerId: offer.id,
+          kind: product.kind,
           slug: product.slug,
           title: product.title ?? { en: product.adminTitle },
           description: product.shortDescription ?? undefined,
@@ -168,7 +114,7 @@ export class Service {
     offerId: string,
     metered: boolean,
     work: ICustomerWorkOfferAvailability,
-  ): Promise<TAgentServicesTitle | undefined> {
+  ): Promise<TStorefrontTitle | undefined> {
     if (metered) {
       return catalogUsagePriceLabel(work.workTokenTariff);
     }
@@ -191,18 +137,13 @@ export class Service {
     }
   }
 
-  async catalog(storeSlug?: string): Promise<IAgentServicesCatalog> {
-    const store = await this.store(storeSlug);
-    return this.catalogForStore(store.id);
-  }
-
-  async catalogForStore(storeId: string): Promise<IAgentServicesCatalog> {
-    const [services, funnel] = await Promise.all([
-      this.services(storeId, undefined, true),
+  async catalogForStore(storeId: string): Promise<IStorefrontCatalog> {
+    const [products, funnel] = await Promise.all([
+      this.products(storeId, undefined, true),
       this.subject.customerWork.storefrontConsultationFunnel(storeId),
     ]);
     const ids = [
-      ...new Set(services.flatMap(({ categoryIds }) => categoryIds)),
+      ...new Set(products.flatMap(({ categoryIds }) => categoryIds)),
     ];
     const categories = ids.length
       ? await this.subject.modules.ecommerce.category.find(
@@ -218,9 +159,9 @@ export class Service {
         slug,
         title: title ?? { en: adminTitle },
       })),
-      services: services.map((service) => ({
-        ...service,
-        categoryIds: service.categoryIds.filter((id) => categoryIds.has(id)),
+      products: products.map((product) => ({
+        ...product,
+        categoryIds: product.categoryIds.filter((id) => categoryIds.has(id)),
       })),
     };
   }
@@ -241,7 +182,7 @@ export class Service {
     storeId: string,
     channel: string,
   ) {
-    const taskId = await this.subject.repository.agentServicesSelection(
+    const taskId = await this.subject.repository.storefrontSelection(
       customerId,
       storeId,
       channel,
@@ -296,11 +237,11 @@ export class Service {
     const result = await this.subject.repository.withSubjectLock(
       { subjectId: customerId },
       async () => {
-        const { id: storeId } = await this.store(options.storeSlug);
+        const { id: storeId } = await this.store(options);
         const target = (taskId: string) =>
           this.dialogTarget(customerId, storeId, taskId);
-        const select = async (conversation: IAgentServicesConversation) => {
-          await this.subject.repository.selectAgentServicesConversation(
+        const select = async (conversation: IStorefrontConversation) => {
+          await this.subject.repository.selectStorefrontConversation(
             customerId,
             storeId,
             options.scope,
@@ -374,16 +315,16 @@ export class Service {
 
   async selected(customerId: string, options: IChannelOptions) {
     await this.assertBuyer(customerId);
-    const store = await this.store(options.storeSlug);
+    const store = await this.store(options);
     return this.selectedForStore(customerId, store.id, options.channel);
   }
 
   async conversations(
     customerId: string,
     options: IChannelOptions,
-  ): Promise<IAgentServicesConversations> {
+  ): Promise<IStorefrontConversations> {
     await this.assertBuyer(customerId);
-    const store = await this.store(options.storeSlug);
+    const store = await this.store(options);
     const [selected, items] = await Promise.all([
       this.selectedForStore(customerId, store.id, options.channel),
       this.conversationsForStore(customerId, store.id),
@@ -395,7 +336,7 @@ export class Service {
   }
 
   private async conversationsForStore(customerId: string, storeId: string) {
-    const items = new Map<string, IAgentServicesConversation>();
+    const items = new Map<string, IStorefrontConversation>();
     let cursor: string | undefined;
     do {
       const page = await this.subject.modules.crm.task.list({
@@ -421,12 +362,12 @@ export class Service {
 
   async execute(
     customerId: string,
-    command: TAgentServicesCommand,
+    command: TStorefrontCommand,
     options: IChannelOptions,
-  ): Promise<IAgentServicesResult> {
+  ): Promise<IStorefrontResult> {
     if (command.operation === "dialog") {
       let sourceTaskId: string | undefined;
-      let storeSlug = options.storeSlug;
+      let storeId = options.storeId;
       if (command.fromThread) {
         if (command.turn.kind === "start" || !command.turn.threadId) {
           throw new Error("Validation error. Select a conversation thread");
@@ -442,13 +383,19 @@ export class Service {
           throw new Error("Not Found error. The storefront is unavailable");
         }
         sourceTaskId = task.id;
-        storeSlug = store.slug;
+        if (storeId && storeId !== store.id) {
+          throw new Error(
+            "Not Found error. Conversation unavailable in this store",
+          );
+        }
+        storeId = store.id;
       }
       return this.dialog(customerId, command.turn, {
         scope: options.channel,
         quietReopen: true,
         senderAccessToken: options.senderAccessToken,
-        storeSlug,
+        storeId,
+        storeSlug: options.storeSlug,
         sourceTaskId,
         files: options.files,
       });
@@ -457,9 +404,9 @@ export class Service {
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId },
       async () => {
-        const store = await this.store(options.storeSlug);
+        const store = await this.store(options);
         if (command.operation === "exit") {
-          await this.subject.repository.selectAgentServicesConversation(
+          await this.subject.repository.selectStorefrontConversation(
             customerId,
             store.id,
             options.channel,
@@ -469,14 +416,14 @@ export class Service {
         let view;
         if (command.operation === "open-consultation") {
           view = await this.open(customerId, store.id, command);
-        } else if (command.operation === "order-service") {
+        } else if (command.operation === "order-product") {
           view = await this.order(customerId, store.id, command);
         } else if (command.operation === "order-recommendation") {
           view = await this.orderRecommendation(customerId, store.id, command);
         } else {
           view = await this.resume(customerId, store.id, command.taskId);
         }
-        await this.subject.repository.selectAgentServicesConversation(
+        await this.subject.repository.selectStorefrontConversation(
           customerId,
           store.id,
           options.channel,
@@ -490,23 +437,23 @@ export class Service {
   private async open(
     customerId: string,
     storeId: string,
-    command: Extract<TAgentServicesCommand, { operation: "open-consultation" }>,
+    command: Extract<TStorefrontCommand, { operation: "open-consultation" }>,
   ) {
-    let service;
+    let product;
     if (command.productId) {
-      [service] = await this.services(storeId, command.productId);
-      if (!service) {
+      [product] = await this.products(storeId, command.productId);
+      if (!product) {
         throw new Error(
-          "Not Found error. The service is unavailable in this store",
+          "Not Found error. The product is unavailable in this store",
         );
       }
     }
     return this.subject.customerWork.openStorefrontConsultation(customerId, {
       storeId,
       operationKey: command.operationKey,
-      ...(service && {
-        productId: service.productId,
-        offerId: service.offerId,
+      ...(product && {
+        productId: product.productId,
+        offerId: product.offerId,
       }),
     });
   }
@@ -514,10 +461,7 @@ export class Service {
   private async orderRecommendation(
     customerId: string,
     storeId: string,
-    command: Extract<
-      TAgentServicesCommand,
-      { operation: "order-recommendation" }
-    >,
+    command: Extract<TStorefrontCommand, { operation: "order-recommendation" }>,
     expectedSourceTaskId?: string,
   ) {
     const { messageId, productId } = command;
@@ -527,7 +471,7 @@ export class Service {
       social.threadsToMessages.find(criteria({ messageId })),
     ]);
     const unavailable =
-      "Not Found error. The recommended service is unavailable in this conversation";
+      "Not Found error. The recommended product is unavailable in this conversation";
     if (
       !message?.workReplyKey ||
       placements.length !== 1 ||
@@ -577,7 +521,7 @@ export class Service {
       customerId,
       storeId,
       {
-        operation: "order-service",
+        operation: "order-product",
         productId,
         operationKey: uuidV5(productId, messageId),
       },
@@ -603,20 +547,20 @@ export class Service {
   private async order(
     customerId: string,
     storeId: string,
-    command: Extract<TAgentServicesCommand, { operation: "order-service" }>,
+    command: Extract<TStorefrontCommand, { operation: "order-product" }>,
     consultationTaskId?: string,
   ) {
-    const [service] = await this.services(storeId, command.productId);
-    if (!service?.order) {
+    const [product] = await this.products(storeId, command.productId);
+    if (!product?.order) {
       throw new Error(
-        "Not Found error. The service cannot be ordered in this store",
+        "Not Found error. The product cannot be ordered in this store",
       );
     }
     return this.subject.customerWork.openStorefrontOrder(customerId, {
       operation: "add",
       storeId,
-      productId: service.productId,
-      offerId: service.offerId,
+      productId: product.productId,
+      offerId: product.offerId,
       operationKey: command.operationKey,
       selection: { quantity: 1 },
       consultationTaskId,

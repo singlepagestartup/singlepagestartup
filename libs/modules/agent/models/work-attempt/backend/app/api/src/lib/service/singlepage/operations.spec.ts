@@ -1,6 +1,6 @@
 import { KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import {
-  agentServicesConsultationPrefix,
+  storefrontConsultationPrefix,
   type ICustomerWorkRun,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Operations } from "./operations";
@@ -78,7 +78,7 @@ function entryWork(stageEntryKnowledgeQuery?: string, storefront = false) {
               storeId: "store",
               publicationId: "publication",
               ...(storefront && {
-                openingKey: agentServicesConsultationPrefix + "buyer",
+                openingKey: storefrontConsultationPrefix + "buyer",
               }),
             },
             stage: {
@@ -229,7 +229,7 @@ it("grounds the storefront reply in the employee's indexed article with one stor
   const plan = await work.plan(run, perform);
   expect(workScope).toHaveBeenCalledWith(
     expect.objectContaining({
-      openingKey: agentServicesConsultationPrefix + "buyer",
+      openingKey: storefrontConsultationPrefix + "buyer",
     }),
     expect.objectContaining({ operations: ["knowledge-search"] }),
     expect.objectContaining({ payer: "store-owner" }),

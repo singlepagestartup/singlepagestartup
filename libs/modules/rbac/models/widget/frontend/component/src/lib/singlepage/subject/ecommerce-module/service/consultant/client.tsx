@@ -2,15 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStorefrontDialog } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/social-module/profile/chat/message/list/default/hooks/use-storefront-dialog";
-import type { IAgentServicesConversation } from "@sps/rbac/models/subject/sdk/model";
+import type { IStorefrontConversation } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 import { ConsultantThread } from "./Thread";
 import type { IConsultantReaderProps } from "./interface";
 
 export function Component({ language, subject }: IConsultantReaderProps) {
   const ru = language === "ru";
-  const [conversation, setConversation] =
-    useState<IAgentServicesConversation>();
+  const [conversation, setConversation] = useState<IStorefrontConversation>();
   const { send, failed, pending } = useStorefrontDialog(
     subject.id,
     language,

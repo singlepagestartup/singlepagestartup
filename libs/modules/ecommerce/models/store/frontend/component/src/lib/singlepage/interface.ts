@@ -35,6 +35,7 @@ export type IComponentProps =
   | IAdminV2FormComponentProps
   | IAdminV2Card
   | IAdminV2SidebarItem
+  | IDefaultComponentProps<"primary">
   | IDefaultComponentProps
   | IOverviewDefaultComponentProps
   | never;

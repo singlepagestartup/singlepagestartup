@@ -6,6 +6,10 @@ Stores represent collections of products with localized metadata and attributes.
 
 Seller rates such as `dispatch_fee` and `rate_per_km` are Store attributes. An offer links a Store to a Product and owns the price and stock for that configuration. Store variants `service` and `delivery` identify service and delivery businesses.
 
+The project consultant uses the store marked `primary`. If no store is marked, a single `default` store serves as the storefront. When several ordinary stores exist, select the main one in the store editor. Only one store can be primary.
+
+`GET /api/ecommerce/stores/primary/products` lists its retail offers for physical goods, digital products and standalone services. Use a visible store’s UUID in place of `primary` to read its own catalog.
+
 ## Fields
 
 - `id`: unique identifier (UUID).

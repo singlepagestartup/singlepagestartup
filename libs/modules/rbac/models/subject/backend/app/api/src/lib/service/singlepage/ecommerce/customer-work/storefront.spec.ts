@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { Service } from "./agent-services";
+import { Service } from "./storefront";
 import {
-  agentServicesConsultationPrefix,
+  storefrontConsultationPrefix,
   storefrontOrderButtonsMetadataKey,
   storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -17,7 +17,7 @@ function recommendation() {
     storeId,
     orderId: null,
     status: "active",
-    openingKey: agentServicesConsultationPrefix + customerId,
+    openingKey: storefrontConsultationPrefix + customerId,
   };
   const orderTask = {
     id: randomUUID(),
@@ -58,10 +58,12 @@ function recommendation() {
     findById: jest.fn(async () => ({ variant: "default" })),
     repository: {
       withSubjectLock: jest.fn(async (_scope, run) => run()),
-      selectAgentServicesConversation: select,
+      selectStorefrontConversation: select,
     },
     modules: {
-      ecommerce: { store: { find: jest.fn(async () => [{ id: storeId }]) } },
+      ecommerce: {
+        store: { storefront: jest.fn(async () => ({ id: storeId })) },
+      },
       social: {
         message: {
           findById: jest.fn(async () => message),
@@ -90,7 +92,7 @@ function recommendation() {
   };
   const service = new Service(subject as never);
   const catalog = jest.fn();
-  Object.assign(service, { services: catalog });
+  Object.assign(service, { products: catalog });
   catalog.mockResolvedValue([{ productId, offerId, order: true }]);
   const click = (id = productId) =>
     service.execute(
@@ -153,4 +155,40 @@ it("checks the buyer, displayed action, open source and current catalog before c
   await expect(f.click()).rejects.toThrow("cannot be ordered");
   expect(f.openStorefrontOrder).not.toHaveBeenCalled();
   expect(f.select).not.toHaveBeenCalled();
+});
+
+it("rejects a thread from another store on an explicitly scoped route", async () => {
+  const customerId = randomUUID();
+  const threadId = randomUUID();
+  const storeId = randomUUID();
+  const subject = {
+    customerWork: {
+      taskForThread: jest.fn(async () => ({ id: randomUUID(), storeId })),
+    },
+    modules: {
+      ecommerce: {
+        store: {
+          findById: jest.fn(async () => ({ id: storeId, variant: "default" })),
+        },
+      },
+    },
+  };
+  const service = new Service(subject as never);
+  await expect(
+    service.execute(
+      customerId,
+      {
+        operation: "dialog",
+        fromThread: true,
+        turn: {
+          kind: "text",
+          language: "ru",
+          text: "/catalog",
+          threadId,
+          operationKey: randomUUID(),
+        },
+      },
+      { channel: "web", storeId: randomUUID() },
+    ),
+  ).rejects.toThrow("Conversation unavailable in this store");
 });

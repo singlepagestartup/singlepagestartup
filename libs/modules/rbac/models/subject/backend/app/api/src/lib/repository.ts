@@ -1229,7 +1229,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
   }
 
-  async agentServicesSelection(
+  async storefrontSelection(
     subjectId: string,
     storeId: string,
     channel: string,
@@ -1241,7 +1241,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return subject?.selections[`${storeId}/${channel}`];
   }
 
-  async selectAgentServicesConversation(
+  async selectStorefrontConversation(
     subjectId: string,
     storeId: string,
     channel: string,

@@ -1,5 +1,5 @@
 import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
-import { agentServicesConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
+import { storefrontConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
 import {
   customerWorkInputText,
   isMemoryOnlyMessage,
@@ -477,7 +477,7 @@ it("limits storefront search to the assigned employee's store knowledge and sele
   addReference("manager-private", "manager-profile");
   const assignment = {
     ...task,
-    openingKey: agentServicesConsultationPrefix + task.customerId,
+    openingKey: storefrontConsultationPrefix + task.customerId,
     assigneeKind: "ai" as const,
     assigneeId: "consultant",
   };

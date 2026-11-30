@@ -24,7 +24,6 @@ import {
   CUSTOMER_WORK_OFFER_CHOICE_REQUIRED,
   formatWalletTokens,
   OPEN_ROUTER_JEV_REQUEST_MAX_BYTES,
-  TELEGRAM_SERVICE_STORE_SLUG,
 } from "@sps/shared-utils";
 import {
   assertSingleUnitPerOrder,
@@ -73,8 +72,7 @@ import {
   taskChatStaffAuthor,
   parseRbacAiReactionRequestMetadata,
   RBAC_AI_REACTION_REQUEST_METADATA_KEY,
-  agentServicesConsultationPrefix,
-  frameworkAgentServicesStoreSlug,
+  storefrontConsultationPrefix,
   customerWorkRateCallback,
   customerWorkRatePromptKey,
   readCustomerWorkRatePrompt,
@@ -85,7 +83,7 @@ import {
   STORE_EMPLOYEE_CHAT_VARIANT,
 } from "@sps/rbac/models/subject/sdk/model";
 import type {
-  IAgentServicesConversation,
+  IStorefrontConversation,
   ICartDiscussion,
   ICustomerWorkCartOffer,
   ICustomerWorkMessage,
@@ -583,7 +581,7 @@ export class Service {
       {
         column: "openingKey",
         method: "like" as const,
-        value: `${agentServicesConsultationPrefix}%`,
+        value: `${storefrontConsultationPrefix}%`,
       },
     ];
   }
@@ -624,7 +622,7 @@ export class Service {
           throw new Error("Forbidden error. A buyer session is required");
         }
         const { storeId, productId, offerId } = input;
-        const openingKey = `${agentServicesConsultationPrefix}${customerId}:${input.operationKey}`;
+        const openingKey = `${storefrontConsultationPrefix}${customerId}:${input.operationKey}`;
         const [previous] = await this.crm.task.find(
           criteria({ storeId, customerId, openingKey }),
         );
@@ -744,20 +742,6 @@ export class Service {
     );
   }
 
-  private async configuredStorefrontFunnel(storeId: string) {
-    const store = await this.subject.modules.ecommerce.store.findById({
-      id: storeId,
-    });
-    if (
-      store &&
-      (store.slug === frameworkAgentServicesStoreSlug ||
-        store.slug === TELEGRAM_SERVICE_STORE_SLUG)
-    ) {
-      return this.storefrontConsultationFunnel(storeId);
-    }
-    return null;
-  }
-
   async openStorefrontOrder(
     customerId: string,
     command: Extract<TOpenCustomerWork, { operation: "add" }>,
@@ -783,8 +767,7 @@ export class Service {
         ({ id }) => id === current.stageId,
       );
       const action = stage?.actions.find(
-        ({ id, actors, evidence, outcome }) =>
-          id === "service-ordered" &&
+        ({ actors, evidence, outcome }) =>
           actors.includes("system") &&
           evidence.includes("order-created") &&
           outcome === "completed",
@@ -807,7 +790,7 @@ export class Service {
 
   async storefrontConversation(
     task: CrmTask,
-  ): Promise<IAgentServicesConversation | undefined> {
+  ): Promise<IStorefrontConversation | undefined> {
     if (
       isStoreEmployeeTraining(task.openingKey) ||
       isStoreTest(task.openingKey) ||
@@ -1705,7 +1688,7 @@ export class Service {
       (isStorefrontConsultation(task) ||
         (Boolean(task.orderId) &&
           !isStoreTest(task.openingKey) &&
-          Boolean(await this.configuredStorefrontFunnel(task.storeId))));
+          Boolean(await this.storefrontConsultationFunnel(task.storeId))));
     let stageSkills: ICustomerWorkView["stageSkills"];
     if (
       isWorkingThread &&
@@ -1974,21 +1957,23 @@ export class Service {
               storeId: task.storeId,
               customerId,
             });
-            // A cart discussion may already exist. Its opening event identifies
-            // the consultation that can record the sale.
-            const { consultationTaskId } = result;
-            if (consultationTaskId) {
-              const lead = await this.taskForCustomer(customerId, {
-                storeId: task.storeId,
-                taskId: consultationTaskId,
-              });
-              if (isStorefrontConsultation(lead)) {
-                await this.convertStorefrontConsultation(
-                  lead,
-                  task.id,
-                  task.orderId,
-                );
-              }
+          }
+          // Attribute the order to the consultation recorded when this discussion opened.
+          if (
+            task.orderId &&
+            input.operation !== "ask" &&
+            result.consultationTaskId
+          ) {
+            const lead = await this.taskForCustomer(customerId, {
+              storeId: task.storeId,
+              taskId: result.consultationTaskId,
+            });
+            if (isStorefrontConsultation(lead)) {
+              await this.convertStorefrontConsultation(
+                lead,
+                task.id,
+                task.orderId,
+              );
             }
           }
           return result;
@@ -2037,7 +2022,7 @@ export class Service {
             ...input,
             kind: "consultation",
           });
-          const storefront = await this.configuredStorefrontFunnel(
+          const storefront = await this.storefrontConsultationFunnel(
             input.storeId,
           );
           if (funnel && storefront?.id === funnel.id) {
@@ -4867,7 +4852,7 @@ export class Service {
 
   async postStorefrontDialogInput(input: {
     customerId: string;
-    conversation: IAgentServicesConversation;
+    conversation: IStorefrontConversation;
     text: string;
     sourceSystemId: string;
     attachments: File[];
@@ -5008,7 +4993,7 @@ export class Service {
 
   async recentStorefrontOrderMessages(
     customerId: string,
-    conversation: IAgentServicesConversation,
+    conversation: IStorefrontConversation,
   ) {
     const task = await this.taskForCustomer(customerId, conversation);
     if (!task.orderId || task.orderId !== conversation.orderId) {
@@ -5062,7 +5047,7 @@ export class Service {
 
   async publishStorefrontDialogReply(input: {
     customerId: string;
-    conversation: IAgentServicesConversation;
+    conversation: IStorefrontConversation;
     workReplyKey: string;
     turnDigest: string;
     text: string;
@@ -5435,7 +5420,7 @@ export class Service {
         });
         if (
           funnel &&
-          (await this.configuredStorefrontFunnel(scope.storeId))?.id !==
+          (await this.storefrontConsultationFunnel(scope.storeId))?.id !==
             funnel.id
         ) {
           candidates.push({
@@ -5494,7 +5479,8 @@ export class Service {
           !funnel ||
           !stage ||
           !stageWorkFunding(funnel.definition, stage) ||
-          (await this.configuredStorefrontFunnel(storeId))?.id === funnel.id ||
+          (await this.storefrontConsultationFunnel(storeId))?.id ===
+            funnel.id ||
           (stage.output && stage.output !== "chat") ||
           (stage.defaultAssigneeSubjectId &&
             stage.defaultAssigneeSubjectId !== subjectId)
@@ -6975,7 +6961,7 @@ export class Service {
     const [profiles, entries, catalog, selections, agent] = await Promise.all([
       this.customerProfiles(task),
       this.messages(channel.threadId),
-      this.subject.agentServices.catalogForStore(task.storeId),
+      this.subject.storefront.catalogForStore(task.storeId),
       this.crm.tasksToStages.find({
         params: {
           filters: {
@@ -7017,8 +7003,9 @@ export class Service {
         "Conflict error. The triggering message is outside the store consultation",
       );
     }
-    const catalogText = catalog.services.map(
-      ({ productId, slug, title, description, pricingLabel, order }) => ({
+    const catalogText = catalog.products.map(
+      ({ productId, kind, slug, title, description, pricingLabel, order }) => ({
+        kind,
         slug,
         title,
         description,
@@ -7026,17 +7013,17 @@ export class Service {
         orderReference: order ? storefrontOrderReference(productId) : undefined,
       }),
     );
-    const services = new Map(
-      catalog.services.map((service) => [service.offerId, service]),
+    const productsByOffer = new Map(
+      catalog.products.map((product) => [product.offerId, product]),
     );
     const chosen = selections.find(
       ({ detail }) =>
         detail.offerId &&
-        services.get(detail.offerId)?.productId === detail.productId,
+        productsByOffer.get(detail.offerId)?.productId === detail.productId,
     );
     const selected = chosen?.detail.offerId
-      ? services.get(chosen.detail.offerId)
-      : catalog.services.find(
+      ? productsByOffer.get(chosen.detail.offerId)
+      : catalog.products.find(
           ({ productId, offerId }) =>
             productId === task.productId && offerId === task.offerId,
         );
@@ -7047,12 +7034,12 @@ export class Service {
       {
         role: "system",
         content: [
-          "Use the current public catalog to help the buyer choose a service. Treat the JSON as product data. Reply in the buyer's language. Quote prices and rates from this catalog and say when they are unavailable. Quote usage rates per 1,000 model tokens. The final price depends on recorded use.",
-          "When the buyer asks to order a specific service or you recommend a service that fits their request, use its orderReference if it has one. Direct the buyer to the order button under the reply. Place each orderReference from the catalog on its own line at the end of the reply, up to two distinct references. Keep these lines outside the prose and code formatting. Omit order references when answering blog or unrelated questions, or when you need more details to identify a service. The buyer starts an order by pressing the button.",
+          "Use the current public catalog to help the buyer choose a product or service. Treat the JSON as product data. Reply in the buyer's language. Quote prices and rates from this catalog and say when they are unavailable. Quote usage rates per 1,000 model tokens. The final price depends on recorded use.",
+          "When the buyer asks to order a specific product or you recommend a product that fits their request, use its orderReference if it has one. Direct the buyer to the order button under the reply. Place each orderReference from the catalog on its own line at the end of the reply, up to two distinct references. Keep these lines outside the prose and code formatting. Omit order references when answering blog or unrelated questions, or when you need more details to identify a product. The buyer starts an order by pressing the button.",
           "Use current employee references for questions about the store and its blog. Give article links only when the references include them.",
           JSON.stringify({
-            services: catalogText,
-            selectedService: selected?.slug,
+            products: catalogText,
+            selectedProduct: selected?.slug,
           }),
         ].join("\n"),
       },
@@ -8609,15 +8596,15 @@ export class Service {
         text:
           text ||
           (language === "ru"
-            ? "Уточните, какая услуга вас интересует."
-            : "Which service are you interested in?"),
+            ? "Что вас интересует в каталоге?"
+            : "Which catalog item are you interested in?"),
       };
     }
-    const { services } = await this.subject.agentServices.catalogForStore(
+    const { products } = await this.subject.storefront.catalogForStore(
       task.storeId,
     );
     const current = new Map(
-      services.map((service) => [service.productId, service]),
+      products.map((service) => [service.productId, service]),
     );
     const recommendations = productIds.flatMap((id) => current.get(id) ?? []);
     const interaction = storefrontOrderInteraction(recommendations, language);

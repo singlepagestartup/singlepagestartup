@@ -77,7 +77,7 @@ export * from "./token-revocation";
 export * from "./crm-workspace";
 
 export * from "./customer-work";
-export * from "./agent-services";
+export * from "./storefront";
 export * from "./customer-order";
 
 export * from "./order-work";

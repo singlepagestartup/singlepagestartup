@@ -19,7 +19,8 @@ export { controllerGuardedRoutes };
 export const allowedRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
   {
-    regexPath: /^\/api\/rbac\/subjects\/agent-services\/catalog\/?$/,
+    regexPath:
+      /^\/api\/ecommerce\/stores\/(?:primary|[0-9a-f-]+)\/products\/?$/,
     methods: ["GET"],
   },
   {

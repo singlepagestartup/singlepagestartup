@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "ee_store_one_primary" ON "sps_ee_store" USING btree ("variant") WHERE "sps_ee_store"."variant" = 'primary';
