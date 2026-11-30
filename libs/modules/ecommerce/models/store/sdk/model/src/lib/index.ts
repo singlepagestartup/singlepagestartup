@@ -65,12 +65,12 @@ export interface IStoreProducts {
   storeId: string;
   products: IStorefrontCatalogProduct[];
 }
-export function storeProductsPath(storeId = "primary") {
+export function storeProductsPath(storeId: string) {
   return `${route}/${encodeURIComponent(storeId)}/products`;
 }
 
 export interface IStoreProductsRequest {
-  storeId?: string;
+  storeId: string;
   host?: string;
   options?: Partial<NextRequestOptions>;
 }

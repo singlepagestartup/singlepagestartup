@@ -24,7 +24,7 @@ export type IProps = {};
 
 export type IResult = {};
 
-function products(props: IStoreProductsRequest & { enabled?: boolean } = {}) {
+function products(props: IStoreProductsRequest & { enabled?: boolean }) {
   const host = props.host ?? clientHost;
   const path = storeProductsPath(props.storeId);
   const enabled = props.enabled !== false;

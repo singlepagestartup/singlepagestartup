@@ -19,7 +19,7 @@ async function products({
   storeId,
   host = serverHost,
   options,
-}: IStoreProductsRequest = {}) {
+}: IStoreProductsRequest) {
   const res = await fetch(host + storeProductsPath(storeId), {
     ...options,
     cache: "no-store",

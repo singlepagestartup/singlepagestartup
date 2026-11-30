@@ -21,13 +21,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
-  async storefront(ref = "primary", by: "id" | "slug" = "id") {
-    if (ref === "primary") {
+  async storefront(ref?: string, by: "id" | "slug" = "id") {
+    if (ref === undefined) {
       const candidates = await this.find({ params: primaryStoreParams });
       const store = selectPrimaryStore(candidates);
-      if (store) return store;
-      if (candidates.length)
+      if (store) {
+        return store;
+      }
+      if (candidates.length) {
         throw new Error("Configuration error. Select a primary store");
+      }
     } else {
       const [store] = await this.find({
         params: {
@@ -40,13 +43,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           limit: 1,
         },
       });
-      if (store) return store;
+      if (store) {
+        return store;
+      }
     }
     throw new Error("Not Found error. Storefront unavailable");
   }
 
-  async products(ref: string) {
-    const store = await this.storefront(ref);
+  async products(storeId: string) {
+    const store = await this.storefront(storeId);
     const entries = await this.retailProducts(store.id);
     return {
       storeId: store.id,

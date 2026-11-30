@@ -16,15 +16,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       ...this.httpRoutes,
       {
         method: "GET",
-        path: "/:store/products",
+        path: "/:uuid/products",
         handler: async (c: Context) => {
-          const ref = z
-            .union([z.uuid(), z.literal("primary")])
-            .safeParse(c.req.param("store"));
-          if (!ref.success)
+          const storeId = z.uuid().safeParse(c.req.param("uuid"));
+          if (!storeId.success) {
             throw new HTTPException(400, { message: "Invalid store ID" });
+          }
           try {
-            const data = await service.products(ref.data);
+            const data = await service.products(storeId.data);
             c.header("Cache-Control", "no-store");
             return c.json({ data });
           } catch (error) {

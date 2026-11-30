@@ -43,7 +43,7 @@ it("does not guess between ordinary stores and resolves explicit visible stores 
 });
 
 it("lists physical goods and standalone services from the selected store's retail offers", async () => {
-  const storeId = "hardware";
+  const storeId = "77cc2da7-1e31-4f0c-8702-8e5dff72f76b";
   const fixture = [
     ["board", "physical", {}],
     ["lesson", "service", { standalone: true }],
@@ -68,7 +68,7 @@ it("lists physical goods and standalone services from the selected store's retai
   const findOffers = jest.fn().mockResolvedValue(offers);
   const service: Service = Object.create(Service.prototype);
   Object.assign(service, {
-    find: jest.fn().mockResolvedValue([{ id: storeId, variant: "primary" }]),
+    find: jest.fn().mockResolvedValue([{ id: storeId, variant: "default" }]),
   });
   Object.defineProperty(service, "module", {
     value: {
@@ -76,7 +76,18 @@ it("lists physical goods and standalone services from the selected store's retai
       product: { find: jest.fn().mockResolvedValue(products) },
     },
   });
-  const catalog = await service.products("primary");
+  const catalog = await service.products(storeId);
+  expect(service.find).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [
+          { column: "id", method: "eq", value: storeId },
+          { column: "variant", method: "ne", value: "hidden" },
+        ],
+      },
+      limit: 1,
+    },
+  });
   expect(catalog.storeId).toBe(storeId);
   expect(catalog.products.map(({ slug, kind }) => [slug, kind])).toEqual([
     ["board", "physical"],

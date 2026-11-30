@@ -628,7 +628,7 @@ Telegram chats use the same project storefront.
 Set the main Ecommerce store’s variant to `primary` in the store editor. A
 project with a single `default` store can use it without further configuration.
 The catalog includes retail products and standalone services offered by that
-store. Other stores remain accessible by ID at `GET /api/ecommerce/stores/:store/products`.
+store. Any visible store’s catalog is available by store UUID at `GET /api/ecommerce/stores/:uuid/products`, subject to the project’s RBAC permissions.
 
 Add `--brief-only` to prepare only the business brief. Use `--skip-index` when reusing an already
 indexed local expert profile. The brief uses GPT-6.2 Astra with medium reasoning.
