@@ -1,3 +1,22 @@
 allOf:
   - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/model.yaml"
-  - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/internationalisation.yaml"
+  - type: object
+    properties:
+      title:
+        type: string
+      symbol:
+        type: string
+      rateFetchEnabled:
+        type: boolean
+        default: false
+      rateFetchIntervalSeconds:
+        type: integer
+        minimum: 60
+        default: 86400
+      rateProvider:
+        type: string
+        nullable: true
+      rateQuoteCurrencyId:
+        type: string
+        format: uuid
+        nullable: true

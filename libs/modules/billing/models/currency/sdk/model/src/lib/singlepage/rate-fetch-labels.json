@@ -1,0 +1,22 @@
+{
+  "en": {
+    "enabled": "Fetch exchange rates regularly",
+    "provider": "Rate source",
+    "simulated": "Simulated rates (test data)",
+    "interval": "Fetch interval in seconds",
+    "quote": "Quote currency",
+    "sourcePlaceholder": "Select rate source",
+    "chooseQuote": "Select the quote currency",
+    "sourceHint": "simulated for test data"
+  },
+  "ru": {
+    "enabled": "Регулярно загружать курсы валют",
+    "provider": "Источник курса",
+    "simulated": "Симулятор (тестовые данные)",
+    "interval": "Интервал загрузки в секундах",
+    "quote": "Валюта котировки",
+    "sourcePlaceholder": "Выберите источник курса",
+    "chooseQuote": "Выберите валюту котировки",
+    "sourceHint": "simulated для тестовых данных"
+  }
+}

@@ -41,7 +41,9 @@ returns HTTP 204. The server crontab calls it once per minute. On this route,
 the Agent middleware admits one tick per calendar minute per API process.
 Repeat requests skip the queue, observer, revalidation and action log.
 The route chooses the jobs from the configured agents. A caller cannot
-choose a job or force one to run early.
+choose a job or force one to run early. Each admitted tick also calls Billing to refresh
+exchange rates for currencies whose configured interval has elapsed. Billing
+checks the saved currency settings and history.
 
 Each scheduled slug has one durable Broadcast message in the `cron` channel. Replicas use a
 short PostgreSQL transaction to check available slots and reserve due jobs.

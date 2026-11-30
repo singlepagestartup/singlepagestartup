@@ -2,6 +2,10 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { api } from "@sps/billing/models/currency/sdk/client";
+import {
+  RateFetchFields,
+  rateFetchFormSchema,
+} from "../../admin-v2/form/RateFetchFields";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -21,10 +25,14 @@ export function Component(props: IComponentPropsExtended) {
   });
 
   const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(insertSchema),
+    resolver: zodResolver(rateFetchFormSchema(props.language)),
     defaultValues: {
       variant: props.data?.variant || "default",
       isDefault: props.data?.isDefault || false,
+      rateFetchEnabled: props.data?.rateFetchEnabled ?? false,
+      rateFetchIntervalSeconds: props.data?.rateFetchIntervalSeconds ?? 86400,
+      rateProvider: props.data?.rateProvider ?? null,
+      rateQuoteCurrencyId: props.data?.rateQuoteCurrencyId ?? null,
       symbol: props.data?.symbol || "",
       slug: props.data?.slug || randomWordsGenerator({ type: "slug" }),
       title: props.data?.title || "",
@@ -87,6 +95,12 @@ export function Component(props: IComponentPropsExtended) {
           name="isDefault"
           label="Is default"
           form={form}
+        />
+
+        <RateFetchFields
+          form={form}
+          currencyId={props.data?.id}
+          language={props.language}
         />
 
         <FormField

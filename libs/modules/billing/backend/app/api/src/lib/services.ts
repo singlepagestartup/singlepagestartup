@@ -1,3 +1,4 @@
+import { createService as createCurrencyRatesService } from "@sps/billing/relations/currencies-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createWalletsToCurrenciesService } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactionsToWalletsService } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactionService } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
@@ -13,6 +14,9 @@ import { createService as createWidgetService } from "@sps/billing/models/widget
 
 export function createServices(assembly: IAppAssembly) {
   return {
+    get currenciesToCurrencies() {
+      return createCurrencyRatesService(assembly);
+    },
     get walletsToCurrencies() {
       return createWalletsToCurrenciesService(assembly);
     },

@@ -1,0 +1,154 @@
+{
+  "id": "d183c865-2d60-42dc-86cc-1d7ef7398390",
+  "prevId": "f5ac4b0b-ae89-44cf-a98b-6fb7722ced48",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_bg_currency": {
+      "name": "sps_bg_currency",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "is_default": {
+          "name": "is_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "minor_unit_digits": {
+          "name": "minor_unit_digits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rate_fetch_enabled": {
+          "name": "rate_fetch_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "rate_fetch_interval_seconds": {
+          "name": "rate_fetch_interval_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 86400
+        },
+        "rate_provider": {
+          "name": "rate_provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rate_quote_currency_id": {
+          "name": "rate_quote_currency_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rate_fetch_checkpoint": {
+          "name": "rate_fetch_checkpoint",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "admin_title": {
+          "name": "admin_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sps_bg_currency_slug_unique": {
+          "name": "sps_bg_currency_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sps_bg_currency_rate_interval": {
+          "name": "sps_bg_currency_rate_interval",
+          "value": "\"sps_bg_currency\".\"rate_fetch_interval_seconds\" >= 60"
+        },
+        "sps_bg_currency_rate_settings": {
+          "name": "sps_bg_currency_rate_settings",
+          "value": "NOT \"sps_bg_currency\".\"rate_fetch_enabled\"\n    OR (\"sps_bg_currency\".\"rate_quote_currency_id\" IS NOT NULL AND \"sps_bg_currency\".\"rate_provider\" IS NOT NULL)"
+        },
+        "sps_bg_currency_rate_quote": {
+          "name": "sps_bg_currency_rate_quote",
+          "value": "\"sps_bg_currency\".\"rate_quote_currency_id\" <> \"sps_bg_currency\".\"id\""
+        },
+        "sps_bg_currency_rate_provider": {
+          "name": "sps_bg_currency_rate_provider",
+          "value": "length(trim(\"sps_bg_currency\".\"rate_provider\")) BETWEEN 1 AND 100"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

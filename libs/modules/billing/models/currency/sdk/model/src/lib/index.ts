@@ -1,3 +1,4 @@
+export type * from "./rates";
 export {
   type IInsertSchema,
   type ISelectSchema as IModel,

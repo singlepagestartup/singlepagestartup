@@ -1,3 +1,7 @@
+import type {
+  ICurrencyRateHistoryEntry,
+  ICurrencyRateRefreshResult,
+} from "@sps/billing/models/currency/sdk/model/src/lib/rates";
 import { factory } from "@sps/shared-frontend-server-api";
 import {
   serverHost,
@@ -7,13 +11,26 @@ import {
   options,
 } from "@sps/billing/models/currency/sdk/model";
 
-export type IProps = {};
+import { rateHistory, type IRateHistoryProps } from "./rate-history";
+import { refreshRates, type IRefreshRatesProps } from "./refresh-rates";
 
-export type IResult = {};
+export interface IProps {
+  IRateHistoryProps: IRateHistoryProps;
+  IRefreshRatesProps: IRefreshRatesProps;
+}
 
-export const api = factory<IModel>({
-  route,
-  host: serverHost,
-  options,
-  params: query,
-});
+export interface IResult {
+  IRateHistoryResult: ICurrencyRateHistoryEntry[];
+  IRefreshRatesResult: ICurrencyRateRefreshResult;
+}
+
+export const api = {
+  ...factory<IModel>({
+    route,
+    host: serverHost,
+    options,
+    params: query,
+  }),
+  rateHistory,
+  refreshRates,
+};

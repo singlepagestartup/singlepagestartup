@@ -1,0 +1,160 @@
+{
+  "id": "365773dc-f6c8-4fbe-85a4-2eff9e903786",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_bg_currency_rate": {
+      "name": "sps_bg_currency_rate",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'default'"
+        },
+        "base_currency_id": {
+          "name": "base_currency_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quote_currency_id": {
+          "name": "quote_currency_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "observed_at": {
+          "name": "observed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate": {
+          "name": "rate",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "sps_bg_currency_rate_observation": {
+          "name": "sps_bg_currency_rate_observation",
+          "columns": [
+            {
+              "expression": "base_currency_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "quote_currency_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "observed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sps_bg_currency_rate_base_currency_id_sps_bg_currency_id_fk": {
+          "name": "sps_bg_currency_rate_base_currency_id_sps_bg_currency_id_fk",
+          "tableFrom": "sps_bg_currency_rate",
+          "tableTo": "sps_bg_currency",
+          "columnsFrom": [
+            "base_currency_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sps_bg_currency_rate_quote_currency_id_sps_bg_currency_id_fk": {
+          "name": "sps_bg_currency_rate_quote_currency_id_sps_bg_currency_id_fk",
+          "tableFrom": "sps_bg_currency_rate",
+          "tableTo": "sps_bg_currency",
+          "columnsFrom": [
+            "quote_currency_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sps_bg_currency_rate_pair": {
+          "name": "sps_bg_currency_rate_pair",
+          "value": "\"sps_bg_currency_rate\".\"base_currency_id\" <> \"sps_bg_currency_rate\".\"quote_currency_id\""
+        },
+        "sps_bg_currency_rate_positive": {
+          "name": "sps_bg_currency_rate_positive",
+          "value": "\"sps_bg_currency_rate\".\"rate\" > 0 AND \"sps_bg_currency_rate\".\"rate\" < 'Infinity'::numeric"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

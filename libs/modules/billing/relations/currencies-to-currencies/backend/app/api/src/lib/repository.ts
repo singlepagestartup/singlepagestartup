@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { DatabaseRepository } from "@sps/shared-backend-api";
-import { Table } from "@sps/billing/models/currency/backend/repository/database";
+import { Table } from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
 
 @injectable()
 @injectFromBase()
