@@ -9,13 +9,17 @@ import {
   NEXT_PUBLIC_API_SERVICE_URL,
   NextRequestOptions,
   REVALIDATE,
+  WALLET_TOPUP_RATE_VARIANT,
 } from "@sps/shared-utils";
 
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/products-to-attributes";
-export const walletTopupRateVariant = "wallet-topup-rate" as const;
-export const variants = ["default", "hidden", walletTopupRateVariant] as const;
+export const variants = [
+  "default",
+  "hidden",
+  WALLET_TOPUP_RATE_VARIANT,
+] as const;
 export const query = {};
 export const options = {
   next: {

@@ -3,7 +3,7 @@ import { compileTariffFormula } from "@sps/backend-utils";
 import type { Service as Products } from "@sps/ecommerce/models/product/backend/app/api/src/lib/service";
 import type { Service as AttributeCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/backend/app/api/src/lib/service";
 import type { Service as ProductAttributes } from "@sps/ecommerce/relations/products-to-attributes/backend/app/api/src/lib/service";
-import { walletTopupRateVariant } from "@sps/ecommerce/relations/products-to-attributes/sdk/model";
+import { WALLET_TOPUP_RATE_VARIANT } from "@sps/shared-utils";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { IOfferWorkTokenTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
@@ -63,7 +63,11 @@ export class TokenTopupRate {
       params: {
         filters: {
           and: [
-            { column: "variant", method: "eq", value: walletTopupRateVariant },
+            {
+              column: "variant",
+              method: "eq",
+              value: WALLET_TOPUP_RATE_VARIANT,
+            },
           ],
         },
       },
@@ -116,7 +120,7 @@ export class TokenTopupRate {
     if (
       credits.length !== 1 ||
       credit.attributeId !== selected[0].attributeId ||
-      credit.variant !== walletTopupRateVariant
+      credit.variant !== WALLET_TOPUP_RATE_VARIANT
     ) {
       throw new Error(
         "Configuration error. The selected reference must be the product's only top-up amount in the wallet currency",
