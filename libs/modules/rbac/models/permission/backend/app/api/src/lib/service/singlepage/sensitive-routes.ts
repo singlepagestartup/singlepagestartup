@@ -156,10 +156,6 @@ const catalogueWriteRoutes: IRouteRule[] = [
 /** End-user permissions cannot grant these infrastructure operations. */
 export const operatorOnlyRoutes: IRouteRule[] = [
   {
-    regexPath: /^\/api\/rbac\/subjects\/telegram\/(?:bootstrap|storefront)\/?$/,
-    methods: ["POST"],
-  },
-  {
     // Chat edits from a Subject use the owner-checked Social operations.
     regexPath:
       /^\/api\/(?:social\/(?:chats|threads|chats-to-threads|profiles-to-chats|chats-to-file-storage-module-files)|rbac\/subjects-to-social-module-chats)(?:\/(?:bulk|find-or-create|[0-9a-f-]{36}))?\/?$/i,
