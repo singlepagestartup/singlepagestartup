@@ -278,7 +278,7 @@ export class Service {
       );
       result.files = result.files.map((file) =>
         draftIds.has(file.id)
-          ? { ...file, name: "brief-draft.txt", previewMimeType: "text/plain" }
+          ? { ...file, name: "draft.txt", previewMimeType: "text/plain" }
           : file,
       );
     }
@@ -767,7 +767,7 @@ export class Service {
       await this.subject.customerWork.postOrderNotice(task, {
         key: `order-result:${delivered.resultFileId}`,
         source: "order-result",
-        text: "Бриф принят. Оригинал доступен для скачивания.",
+        text: "Результат принят. Оригинал доступен для скачивания.",
         documentId: delivered.resultFileId,
       });
     }
@@ -1128,11 +1128,8 @@ export class Service {
     const work = await this.work.findByOrder(orderId);
     const owned =
       work?.customerId === customerId && work.orderId === orderId ? work : null;
-    if (owned?.workTokenTariff) {
-      if (
-        owned.sharedDocument?.fileId !== fileId ||
-        !(await this.hasSharedDocumentGrant(customerId, owned, method))
-      ) {
+    if (owned?.sharedDocument?.fileId === fileId) {
+      if (!(await this.hasSharedDocumentGrant(customerId, owned, method))) {
         throw new Error("Not Found error. Order artifact does not exist");
       }
       const file = await this.readSharedDocument(owned.sharedDocument);
@@ -1151,7 +1148,7 @@ export class Service {
       const draft = await this.legacyDraftText(preview);
       return {
         id: preview.previewFileId,
-        name: "brief-draft.txt",
+        name: "draft.txt",
         mimeType: "text/plain",
         bytes: draft,
         size: draft.length,
@@ -1207,9 +1204,7 @@ export class Service {
           maxBytes: FILE_PREVIEW_TEXT_MAX_BYTES,
         });
       if (!preview) {
-        throw new Error(
-          "Conflict error. The previous brief draft is unavailable",
-        );
+        throw new Error("Conflict error. The previous draft is unavailable");
       }
       return preview.bytes;
     }
@@ -1230,12 +1225,12 @@ export class Service {
         maxBytes: FILE_PREVIEW_TEXT_MAX_BYTES,
       });
     if (!source) {
-      throw new Error("Not Found error. The brief draft is unavailable");
+      throw new Error("Not Found error. The draft is unavailable");
     }
     const text = await readOrderPdfText(source.bytes);
     const bytes = Buffer.from(text);
     if (!bytes.length || bytes.length > FILE_PREVIEW_TEXT_MAX_BYTES) {
-      throw new Error("Conflict error. The brief draft is unavailable");
+      throw new Error("Conflict error. The draft is unavailable");
     }
     return bytes;
   }
@@ -1289,41 +1284,43 @@ export class Service {
   private async knowledgeArtifact(
     customerId: string,
     work: IOrderWork | undefined,
-    requireLegacyGrant = true,
+    requireResultGrant = true,
   ) {
-    if (work?.workTokenTariff) {
-      const document = work.sharedDocument;
+    if (!work) {
+      return;
+    }
+    const version = this.deliveredVersion(customerId, work);
+    if (version) {
       if (
-        !document ||
-        !(await this.hasSharedDocumentGrant(customerId, work, "GET"))
+        !version.originalName ||
+        (requireResultGrant &&
+          !(await this.subject.protectedFile.hasGrant(
+            customerId,
+            orderArtifactPath(customerId, work.orderId, version.originalFileId),
+            "GET",
+          )))
       ) {
         return;
       }
       return {
-        id: document.fileId,
-        versionId: document.fileId,
-        name: document.name,
-        mimeType: document.mimeType,
+        id: version.originalFileId,
+        versionId: version.id,
+        name: version.originalName,
+        mimeType: version.originalMimeType,
       };
     }
-    const version = this.deliveredVersion(customerId, work);
+    const document = work.sharedDocument;
     if (
-      !work ||
-      !version?.originalName ||
-      (requireLegacyGrant &&
-        !(await this.subject.protectedFile.hasGrant(
-          customerId,
-          orderArtifactPath(customerId, work.orderId, version.originalFileId),
-          "GET",
-        )))
+      !document ||
+      !(await this.hasSharedDocumentGrant(customerId, work, "GET"))
     ) {
       return;
     }
     return {
-      id: version.originalFileId,
-      versionId: version.id,
-      name: version.originalName,
-      mimeType: version.originalMimeType,
+      id: document.fileId,
+      versionId: document.fileId,
+      name: document.name,
+      mimeType: document.mimeType,
     };
   }
 
@@ -1335,7 +1332,7 @@ export class Service {
         name: result.name,
         type: result.mimeType,
       }) ||
-      (work.sharedDocument &&
+      (work.sharedDocument?.fileId === result.id &&
         !(await this.readSharedDocument(work.sharedDocument)))
     ) {
       return;

@@ -200,6 +200,7 @@ export class Service {
         work.paymentMode !== "work-tokens" ||
         !work.workTokenTariff ||
         (work.state !== "in-progress" && work.state !== "awaiting-result") ||
+        work.files.length > 0 ||
         !(await verifyOwner())
       ) {
         return;
@@ -315,7 +316,18 @@ export class Service {
         },
       },
     });
-    return offers.some(({ settings }) => offerUsesOrderDiscussion(settings));
+    for (const offer of offers) {
+      if (offerUsesOrderDiscussion(offer.settings)) {
+        return true;
+      }
+      if (
+        offer.settings?.standalone &&
+        (await this.order.module.storesToProducts.workTokenTariff(offer.id))
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   read(input: IOrderWorkScope) {
@@ -465,6 +477,7 @@ export class Service {
       if (
         record.kind !== "individual-service" ||
         record.state === "canceled" ||
+        record.state === "completed" ||
         record.paid ||
         record.acceptedFileId
       ) {
@@ -481,13 +494,9 @@ export class Service {
         );
       }
       if (record.paymentMode === "work-tokens") {
-        if (
-          input.preview.mimeType !== "text/plain" ||
-          input.original.mimeType !== "application/pdf" ||
-          Number(price) !== 0
-        ) {
+        if (Number(price) !== 0) {
           throw new Error(
-            "Validation error. Token-funded results require a text draft and an included PDF original",
+            "Validation error. A result covered by work charges must have a zero checkout price",
           );
         }
         const latest = record.files.at(-1);
@@ -528,11 +537,11 @@ export class Service {
       }
 
       const files = this.order.modules.fileStorage.file.privateContent;
-      const original = await files.write({
+      const original = await files.writeAttachment({
         ...input.original,
         ownerId: input.actorId,
       });
-      const preview = await files.write({
+      const preview = await files.writeAttachment({
         ...input.preview,
         ownerId: input.actorId,
       });
@@ -556,16 +565,19 @@ export class Service {
         createdAt: new Date().toISOString(),
         originalFileId: original.id,
         previewFileId: preview.id,
-        previewMimeType: input.preview.mimeType,
+        previewMimeType: preview.mimeType,
         previewName: input.preview.name,
         originalName: input.original.name,
-        originalMimeType: input.original.mimeType,
+        originalMimeType: original.mimeType,
         currencyId: input.currencyId,
         price,
         priceBasis: input.priceBasis,
         purchaseQuote: input.purchaseQuote,
       };
       await this.order.repository.patchFulfillment(record.orderId, {
+        ...(record.state === "in-progress" && {
+          state: "awaiting-result" as const,
+        }),
         files: [...record.files, file],
       });
       return file;

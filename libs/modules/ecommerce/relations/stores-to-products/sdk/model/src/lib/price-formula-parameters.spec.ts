@@ -137,3 +137,22 @@ it("omits ambiguous rates while keeping valid rates for other currencies", () =>
     options.find(({ name }) => name === "work_markup_percent"),
   ).not.toHaveProperty("value");
 });
+
+jest.mock("./startup/price-formula-labels.json", () => ({
+  fr: {
+    "parameter.provider_usd.label": "Coût du fournisseur",
+    "package.weight_kg.label": "Poids du colis {index}",
+  },
+}));
+
+it("uses partial project translations for fixed and indexed formula parameters", () => {
+  expect(getPriceFormulaParameter("provider_usd", "fr")?.label).toBe(
+    "Coût du fournisseur",
+  );
+  expect(getPriceFormulaParameter("package_3_weight_kg", "fr-FR")?.label).toBe(
+    "Poids du colis 3",
+  );
+  expect(
+    getPriceFormulaParameter("provider_usd", "fr")?.description,
+  ).toBeTruthy();
+});

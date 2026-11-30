@@ -284,3 +284,150 @@ it("opens a completed metered document and saves only that granted file to the b
     save.mockRestore();
   }
 });
+
+it.each([
+  ["source.zip", "application/octet-stream", false],
+  ["report.pdf", "application/pdf", true],
+])(
+  "exposes the reviewed %s through the buyer's formula-priced order only after release",
+  async (name, mime, indexable) => {
+    const preview = {
+      id: "preview",
+      name: "draft.txt",
+      mimeType: "text/plain",
+      bytes: Buffer.from("draft"),
+    };
+    const original = {
+      id: "original",
+      name: String(name),
+      mimeType: String(mime),
+      bytes: Buffer.from("result"),
+    };
+    const version = {
+      id: "v2",
+      previewFileId: preview.id,
+      originalFileId: original.id,
+      originalName: original.name,
+      originalMimeType: original.mimeType,
+    };
+    const work = {
+      kind: "individual-service",
+      orderId: "order",
+      taskId: "task",
+      customerId: "buyer",
+      storeId: "store",
+      paymentMode: "work-tokens",
+      workTokenTariff: {},
+      state: "awaiting-result",
+      files: [
+        {
+          ...version,
+          id: "v1",
+          previewFileId: "old-preview",
+          originalFileId: "old-original",
+        },
+        version,
+      ],
+      acceptedFileId: null as string | null,
+      resultFileId: null as string | null,
+      deliveredAt: null as string | null,
+    };
+    const hasGrant = jest.fn().mockResolvedValue(true);
+    const read = jest.fn(async ({ id }: { id: string }) => {
+      if (id === preview.id) return preview;
+      if (id === original.id) return original;
+      throw new Error("Unexpected artifact read");
+    });
+    const service = new Service({
+      ecommerceModuleOrderAssertAccess: async () => undefined,
+      protectedFile: { hasGrant },
+      repository: {
+        withSubjectLock: (_scope: unknown, run: () => unknown) => run(),
+      },
+      module: {
+        subjectsToEcommerceModuleOrders: {
+          find: async () => [{ subjectId: "buyer" }],
+        },
+      },
+      modules: {
+        fileStorage: { file: { privateContent: { findById: read } } },
+        ecommerce: {
+          order: { work: { findByOrder: async () => work } },
+          ordersToFileStorageModuleFiles: { find: async () => [] },
+        },
+      },
+    } as unknown as Subject);
+    await expect(
+      service.artifact("buyer", "order", preview.id, "GET"),
+    ).resolves.toBe(preview);
+    read.mockClear();
+    await expect(
+      service.artifact("buyer", "order", original.id, "GET"),
+    ).rejects.toThrow("Order artifact does not exist");
+    expect(read).not.toHaveBeenCalled();
+    work.acceptedFileId = version.id;
+    work.resultFileId = original.id;
+    work.deliveredAt = new Date().toISOString();
+    work.state = "delivered";
+    for (const method of ["GET", "HEAD"] as const) {
+      await expect(
+        service.artifact("buyer", "order", original.id, method),
+      ).resolves.toBe(original);
+      expect(hasGrant).toHaveBeenLastCalledWith(
+        "buyer",
+        expect.stringContaining("/order/work/artifacts/original"),
+        method,
+      );
+    }
+    const profile = jest
+      .spyOn(PersonalSources.prototype, "profileForOwner")
+      .mockResolvedValue("profile");
+    const source = jest
+      .spyOn(PersonalSources.prototype, "orderArtifact")
+      .mockResolvedValue(undefined);
+    const save = jest
+      .spyOn(PersonalSources.prototype, "saveOrderArtifact")
+      .mockResolvedValue("knowledge-source");
+    try {
+      if (indexable) {
+        await expect(
+          service.profileKnowledgeResult("buyer", work as never),
+        ).resolves.toMatchObject({
+          id: original.id,
+          versionId: version.id,
+          name: original.name,
+          mimeType: original.mimeType,
+        });
+        await expect(
+          service.setArtifactKnowledge("buyer", "order", original.id, "POST"),
+        ).resolves.toEqual({
+          profileId: "profile",
+          sourceId: "knowledge-source",
+        });
+      } else {
+        await expect(
+          service.profileKnowledgeResult("buyer", work as never),
+        ).resolves.toBeUndefined();
+        await expect(
+          service.setArtifactKnowledge("buyer", "order", original.id, "POST"),
+        ).rejects.toThrow("cannot be indexed");
+      }
+      read.mockClear();
+      await expect(
+        service.artifact("other", "order", original.id, "GET"),
+      ).rejects.toThrow("Order artifact does not exist");
+      await expect(
+        service.artifact("buyer", "order", "old-original", "GET"),
+      ).rejects.toThrow("Order artifact does not exist");
+      hasGrant.mockResolvedValue(false);
+      await expect(
+        service.artifact("buyer", "order", original.id, "GET"),
+      ).rejects.toThrow("Order artifact does not exist");
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      save.mockRestore();
+      source.mockRestore();
+      profile.mockRestore();
+    }
+  },
+);
