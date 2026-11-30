@@ -31,7 +31,6 @@ interface IChannelOptions {
   senderAccessToken?: string;
   channel: string;
   storeId?: string;
-  storeSlug?: string;
   files?: File[];
 }
 
@@ -42,7 +41,6 @@ interface IDialogOptions {
   scope: string;
   sourceTaskId?: string;
   storeId?: string;
-  storeSlug?: string;
   files?: File[];
   sourceSystemId?: string;
   replyToMessageId?: string;
@@ -52,13 +50,6 @@ interface IDialogOptions {
 
 export class Service {
   constructor(private readonly subject: SubjectService) {}
-
-  private store(options: { storeId?: string; storeSlug?: string }) {
-    return this.subject.modules.ecommerce.store.storefront(
-      options.storeId ?? options.storeSlug,
-      options.storeId ? "id" : "slug",
-    );
-  }
 
   private async products(
     storeId: string,
@@ -233,7 +224,10 @@ export class Service {
     const result = await this.subject.repository.withSubjectLock(
       { subjectId: customerId },
       async () => {
-        const { id: storeId } = await this.store(options);
+        const { id: storeId } =
+          await this.subject.modules.ecommerce.store.storefront(
+            options.storeId,
+          );
         const target = (taskId: string) =>
           this.dialogTarget(customerId, storeId, taskId);
         const select = async (conversation: IStorefrontConversation) => {
@@ -311,7 +305,9 @@ export class Service {
 
   async selected(customerId: string, options: IChannelOptions) {
     await this.assertBuyer(customerId);
-    const store = await this.store(options);
+    const store = await this.subject.modules.ecommerce.store.storefront(
+      options.storeId,
+    );
     return this.selectedForStore(customerId, store.id, options.channel);
   }
 
@@ -320,7 +316,9 @@ export class Service {
     options: IChannelOptions,
   ): Promise<IStorefrontConversations> {
     await this.assertBuyer(customerId);
-    const store = await this.store(options);
+    const store = await this.subject.modules.ecommerce.store.storefront(
+      options.storeId,
+    );
     const [selected, items] = await Promise.all([
       this.selectedForStore(customerId, store.id, options.channel),
       this.conversationsForStore(customerId, store.id),
@@ -391,7 +389,6 @@ export class Service {
         quietReopen: true,
         senderAccessToken: options.senderAccessToken,
         storeId,
-        storeSlug: options.storeSlug,
         sourceTaskId,
         files: options.files,
       });
@@ -400,7 +397,9 @@ export class Service {
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId },
       async () => {
-        const store = await this.store(options);
+        const store = await this.subject.modules.ecommerce.store.storefront(
+          options.storeId,
+        );
         if (command.operation === "exit") {
           await this.subject.repository.selectStorefrontConversation(
             customerId,

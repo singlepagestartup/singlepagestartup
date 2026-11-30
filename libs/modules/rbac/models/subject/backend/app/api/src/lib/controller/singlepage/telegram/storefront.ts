@@ -2,7 +2,6 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { TELEGRAM_SERVICE_STORE_SLUG } from "@sps/shared-utils";
 import type { Service } from "../../../service";
 import { Service as Storefront } from "../../../service/singlepage/telegram/storefront";
 
@@ -38,9 +37,6 @@ export class Handler {
 
   async execute(c: Context) {
     try {
-      if (!TELEGRAM_SERVICE_STORE_SLUG) {
-        throw new HTTPException(404);
-      }
       const body = await c.req.parseBody({ all: true });
       const rawData = body["data"];
       if (typeof rawData !== "string") {
@@ -60,11 +56,7 @@ export class Handler {
       if (turn.kind !== "text" && files.length) {
         throw new HTTPException(400);
       }
-      const storefront = new Storefront(
-        this.subject,
-        TELEGRAM_SERVICE_STORE_SLUG,
-        chatId,
-      );
+      const storefront = new Storefront(this.subject, chatId);
       c.header("Cache-Control", "private, no-store");
       c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
       const customer = await this.subject.telegramStorefrontCustomer(fromId);

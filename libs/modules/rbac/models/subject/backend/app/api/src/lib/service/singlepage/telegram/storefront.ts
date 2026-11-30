@@ -15,7 +15,6 @@ import { criteria } from "../ecommerce/customer-work/utils";
 export class Service {
   constructor(
     private readonly subject: Subject,
-    private readonly storeSlug: string,
     private readonly telegramChatId: string,
   ) {}
 
@@ -62,7 +61,6 @@ export class Service {
 
     return this.subject.storefront.dialog(customerId, turn, {
       scope: "telegram",
-      storeSlug: this.storeSlug,
       files,
       sourceSystemId,
       replyToMessageId,

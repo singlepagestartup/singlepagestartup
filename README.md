@@ -623,8 +623,8 @@ consultation skill and Knowledge search. The seller pays for search and
 generation. The initial stage limits spending to 15 wallet tokens per request
 and 150 per consultation.
 The consultant uses one CRM task for the conversation. Opening an order from that
-consultation records the order against the lead. Set `TELEGRAM_SERVICE_STORE_SLUG`
-to `primary` on the API and Telegram services to use the project storefront.
+consultation records the order against the lead. The web consultant and private
+Telegram chats use the same project storefront.
 Set the main Ecommerce store’s variant to `primary` in the store editor. A
 project with a single `default` store can use it without further configuration.
 The catalog includes retail products and standalone services offered by that

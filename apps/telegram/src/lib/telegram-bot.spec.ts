@@ -45,7 +45,6 @@ jest.mock("@sps/shared-utils", () => {
     RBAC_SECRET_KEY: "rbac-secret",
     TELEGRAM_SERVICE_BOT_TOKEN: "telegram-token",
     TELEGRAM_SERVICE_BOT_USERNAME: "singlepagestartup_bot",
-    TELEGRAM_SERVICE_STORE_SLUG: undefined,
     // A getter so a scenario can withdraw the configured secret; the transport
     // reads this value when it constructs and when it registers, never at
     // module scope.
@@ -139,6 +138,7 @@ jest.mock("@sps/ecommerce/models/order/sdk/server", () => ({
 }));
 
 import { Hono } from "hono";
+import { telegramStorefrontCommands } from "./telegram-storefront";
 import { Middleware as IsAuthorizedMiddleware } from "../../../../libs/middlewares/src/lib/is-authorized";
 import {
   customerWorkRateCallback,
@@ -657,7 +657,7 @@ describe("Given: the Agent Telegram command catalog", () => {
    * BDD Scenario
    * Given: startup overrides are resolved by the Agent service in apps/api.
    * When: the Telegram transport starts.
-   * Then: it publishes that catalog to every global chat scope.
+   * Then: private chats get storefront commands and group chats get the Agent catalog.
    */
   it("When: the bot starts Then: it synchronizes Agent commands with Telegram", async () => {
     const commands = [
@@ -687,12 +687,14 @@ describe("Given: the Agent Telegram command catalog", () => {
         },
       },
     });
-    expect(setMyCommands).toHaveBeenNthCalledWith(1, commands);
-    expect(setMyCommands).toHaveBeenNthCalledWith(2, commands, {
-      scope: {
-        type: "all_private_chats",
+    expect(setMyCommands).toHaveBeenNthCalledWith(
+      1,
+      telegramStorefrontCommands,
+      {
+        scope: { type: "all_private_chats" },
       },
-    });
+    );
+    expect(setMyCommands).toHaveBeenNthCalledWith(2, commands);
     expect(setMyCommands).toHaveBeenNthCalledWith(3, commands, {
       scope: {
         type: "all_group_chats",
@@ -765,7 +767,10 @@ describe("Given: the Agent Telegram command catalog", () => {
     // that is not signed, so an unreachable API must not stretch the rejection
     // window from process start out to API availability.
     expect(setWebhook).toHaveBeenCalledTimes(1);
-    expect(setMyCommands).not.toHaveBeenCalled();
+    expect(setMyCommands).toHaveBeenCalledTimes(1);
+    expect(setMyCommands).toHaveBeenCalledWith(telegramStorefrontCommands, {
+      scope: { type: "all_private_chats" },
+    });
   });
 });
 

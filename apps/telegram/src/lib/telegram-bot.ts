@@ -13,7 +13,6 @@ import {
   TELEGRAM_SERVICE_BOT_TOKEN,
   TELEGRAM_SERVICE_BOT_USERNAME,
   TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_ID,
-  TELEGRAM_SERVICE_STORE_SLUG,
   TELEGRAM_SERVICE_WEBHOOK_SECRET,
 } from "@sps/shared-utils";
 import {
@@ -864,27 +863,25 @@ export class TelegarmBot {
    * Should be called after routes are added
    */
   init() {
-    if (TELEGRAM_SERVICE_STORE_SLUG) {
-      installTelegramStorefront(this.instance, {
-        messageData: async (ctx) => {
-          const voice = extractTelegramVoiceMessageData(ctx.message);
-          if (voice) {
-            const file = await this.downloadTelegramVoiceFile({ ctx, voice });
-            return {
-              description: ctx.message?.caption || "",
-              files: [file],
-            };
-          }
-          return this.buildTelegramMessageData({ ctx });
-        },
-        logError: (error) => {
-          console.error(
-            "Telegram storefront update failed",
-            getTelegramBackgroundErrorMetadata(error),
-          );
-        },
-      });
-    }
+    installTelegramStorefront(this.instance, {
+      messageData: async (ctx) => {
+        const voice = extractTelegramVoiceMessageData(ctx.message);
+        if (voice) {
+          const file = await this.downloadTelegramVoiceFile({ ctx, voice });
+          return {
+            description: ctx.message?.caption || "",
+            files: [file],
+          };
+        }
+        return this.buildTelegramMessageData({ ctx });
+      },
+      logError: (error) => {
+        console.error(
+          "Telegram storefront update failed",
+          getTelegramBackgroundErrorMetadata(error),
+        );
+      },
+    });
     this.instance.on("chat_member", async (ctx) => {
       console.log("🚀 ~ init ~ ctx:", ctx);
       //
@@ -968,7 +965,7 @@ export class TelegarmBot {
         });
         return;
       }
-      if (TELEGRAM_SERVICE_STORE_SLUG && ctx.chat?.type === "private") {
+      if (ctx.chat?.type === "private") {
         await ctx.answerCallbackQuery({
           text: ctx.from?.language_code?.startsWith("ru")
             ? "Откройте чат магазина командой /start."
@@ -1312,11 +1309,9 @@ export class TelegarmBot {
       secret_token: TELEGRAM_SERVICE_WEBHOOK_SECRET,
     });
 
-    if (TELEGRAM_SERVICE_STORE_SLUG) {
-      await this.instance.api.setMyCommands(telegramStorefrontCommands, {
-        scope: { type: "all_private_chats" },
-      });
-    }
+    await this.instance.api.setMyCommands(telegramStorefrontCommands, {
+      scope: { type: "all_private_chats" },
+    });
 
     const commands = await agentModuleAgentApi.telegramCommands({
       options: {
@@ -1330,13 +1325,6 @@ export class TelegarmBot {
 
     await Promise.all([
       this.instance.api.setMyCommands(commands),
-      ...(!TELEGRAM_SERVICE_STORE_SLUG
-        ? [
-            this.instance.api.setMyCommands(commands, {
-              scope: { type: "all_private_chats" },
-            }),
-          ]
-        : []),
       this.instance.api.setMyCommands(commands, {
         scope: {
           type: "all_group_chats",

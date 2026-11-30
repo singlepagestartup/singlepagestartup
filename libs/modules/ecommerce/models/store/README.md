@@ -8,7 +8,7 @@ Seller rates such as `dispatch_fee` and `rate_per_km` are Store attributes. An o
 
 The project consultant uses the store marked `primary`. If no store is marked, a single `default` store serves as the storefront. When several ordinary stores exist, select the main one in the store editor. Only one store can be primary.
 
-`GET /api/ecommerce/stores/primary/products` lists its retail offers for physical goods, digital products and standalone services. Use a visible store’s UUID in place of `primary` to read its own catalog.
+`GET /api/ecommerce/stores/primary/products` lists its retail offers for physical goods, digital products and standalone services. Use a visible store’s UUID in place of `primary` to read its own catalog. RBAC controls guest access through separate GET permissions for `/api/ecommerce/stores/primary/products` and `/api/ecommerce/stores/:uuid/products`.
 
 ## Fields
 

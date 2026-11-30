@@ -93,7 +93,7 @@ function fixture() {
       },
     },
   };
-  const service = new Service(dependencies as never, "store-slug", "23");
+  const service = new Service(dependencies as never, "23");
   return { service, dependencies, conversation, thread, delivery };
 }
 
@@ -143,7 +143,6 @@ it.each(["sf:catalog", `svc:order:${recommendation.productId}`])(
       { ...common, kind: "button", messageId: recommendation.id, value },
       expect.objectContaining({
         scope: "telegram",
-        storeSlug: "store-slug",
         verifyThread: expect.any(Function),
       }),
     );

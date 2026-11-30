@@ -5,11 +5,6 @@ import { api } from "@sps/rbac/models/subject/sdk/server";
 import { route } from "@sps/rbac/models/subject/sdk/model";
 import { Handler } from "./storefront";
 
-jest.mock("@sps/shared-utils", () => ({
-  ...jest.requireActual("@sps/shared-utils"),
-  TELEGRAM_SERVICE_STORE_SLUG: "example-shop",
-}));
-
 const operationKey = "9f5bd751-6022-4595-9a9c-17c176a6bdbe";
 const messageId = "ca0617ff-b241-4203-b786-e84d6f378bd8";
 const host = "http://api.test";
@@ -81,7 +76,6 @@ it.each([1, 2])(
       });
       expect(options).toMatchObject({
         scope: "telegram",
-        storeSlug: "example-shop",
         sourceSystemId: "telegram-storefront:9:5",
       });
       const received = options.files as File[];

@@ -65,10 +65,9 @@ origins the service answers for cross-origin requests, as in the API
 
 ## Private storefront
 
-Set `TELEGRAM_SERVICE_STORE_SLUG=primary` to use the project storefront, or
-supply an explicit Ecommerce store slug for a store-specific bot. Use the same value in
-`apps/api/.env` and `apps/telegram/.env`. For a deployment, set the deployment
-variable and apply the API and Telegram service configuration.
+Private chats use the same Ecommerce store as the web consultant. Select the
+`primary` store in the store editor. If no store is marked `primary`,
+the consultant uses the sole `default` store.
 
 For a single conversation in Telegram, turn off **Threaded Mode** for the
 storefront bot in BotFather. The consultant, orders and support share the
@@ -160,7 +159,7 @@ Allowed responsibilities in `apps/telegram`:
   not choose an AI reply profile; Agent dispatches every automatic profile
   connected to the chat.
 - Forward `/assistant`, `/cancel`, `/exit`, `/stop`, editor text, and persisted
-  image attachments through that ingestion path in Agent mode. Agent owns the
+  image attachments through that ingestion path in group chats. Agent owns the
   assistant's state machine and callbacks.
 - Call RBAC/billing APIs only for transport-bound flows such as bootstrap,
   membership sync, checkout/payment webhook forwarding, and incoming message
@@ -170,7 +169,7 @@ This app must not own domain command logic, chat/thread business rules, billing
 rules, or agent behavior. Telegram normalization only removes transport
 addressing. The Agent command registry decides whether a command belongs to the
 `telegram-bot` profile or an `artificial-intelligence` profile. The
-same startup-overridden registry supplies the Telegram command menu, so command
+same startup-overridden registry supplies the group command menu, so command
 execution and discovery cannot drift into separate BotFather configuration. The
 RBAC/OpenRouter reaction pipeline owns `/learn`, profile-document relations,
 explicit `@knowledge` retrieval, and replies exactly as it does for web-chat
@@ -179,8 +178,8 @@ messages.
 ## Module Boundaries
 
 - `rbac.subject` owns authentication, subject/profile/chat bootstrap, and
-  subject-scoped API access. On the first Telegram interaction in Agent mode
-  it provisions one owner-specific `rbac.subject.variant="agent"` and one empty
+  subject-scoped API access. The first group interaction that needs Agent
+  bootstrap provisions one owner-specific `rbac.subject.variant="agent"` and one empty
   `social.profile.variant="artificial-intelligence"`; later interactions reuse
   those records.
 - `social` owns chats, profiles, messages, actions, threads, and relations.

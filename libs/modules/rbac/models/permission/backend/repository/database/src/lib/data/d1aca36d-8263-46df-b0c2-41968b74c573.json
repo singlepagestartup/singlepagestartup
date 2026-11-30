@@ -1,0 +1,9 @@
+{
+  "id": "d1aca36d-8263-46df-b0c2-41968b74c573",
+  "createdAt": "2026-11-30T01:55:43.470Z",
+  "updatedAt": "2026-11-30T01:55:43.470Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/ecommerce/stores/primary/products"
+}
