@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { CRUDService } from "@sps/shared-backend-api";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { Service as StoreOffers } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { Service as Create } from "./create";
@@ -76,31 +77,31 @@ async function fixture() {
   const currency = await services.currency.create({
     data: { slug: `pr264-${suffix}`, title: "Cart test", symbol: "test" },
   });
-  const offer = await services.offers.create({
+  await services.offers.create({
     data: {
       productId: product.id,
       storeId: store.id,
       sku: `issue414-${suffix}`,
     },
   });
-  services.offers.offersForProduct = async ({
-    productId,
-  }: {
-    productId: string;
-  }) => (productId === product.id ? [offer] : []);
-  services.offers.quote = jest.fn(async (input: any) => ({
-    ...input,
-    productId: product.id,
-    storeId: store.id,
-    amount: "100",
-    availableQuantity: null,
-    currencyIds: [currency.id],
-    serviceOptions: [],
-    charges: [],
-    issues: [],
-    version: "fixture-v1",
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-  }));
+  services.offers.offersForProduct =
+    StoreOffers.prototype.offersForProduct.bind(services.offers);
+  services.offers.quote = jest.fn(async (input: any) => {
+    const offer = await services.offers.findById({ id: input.offerId });
+    return {
+      ...input,
+      productId: offer.productId,
+      storeId: offer.storeId,
+      amount: "100",
+      availableQuantity: null,
+      currencyIds: [currency.id],
+      serviceOptions: [],
+      charges: [],
+      issues: [],
+      version: "fixture-v1",
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+  });
   services.offers.quotesUnderLock = async (_inputs: any[], previews: any[]) =>
     previews;
   const ecommerce = {
@@ -199,7 +200,42 @@ it("serializes concurrent adds of the same offer across service instances", asyn
   expect(await f.owners()).toHaveLength(1);
 });
 
-it("persists a server-selected contractor service even when its option uses a canonical alias", async () => {
+it("accepts independent offers for the same product at two stores", async () => {
+  const f = await fixture();
+  const first = await f.create.execute(f.props);
+  const store = await f.services.store.create({
+    data: { slug: `second-store-${randomUUID()}` },
+  });
+  const offer = await f.services.offers.create({
+    data: {
+      storeId: store.id,
+      productId: f.props.productId,
+      sku: randomUUID(),
+    },
+  });
+  const second = await f.create.execute({
+    ...f.props,
+    storeId: store.id,
+    offerId: offer.id,
+  });
+  expect(second.orderId).not.toBe(first.orderId);
+  expect(await f.services.lines.findById({ id: second.lineId })).toMatchObject({
+    offerId: offer.id,
+    productId: f.props.productId,
+    parentLineId: null,
+  });
+  const stores = await f.services.stores.find({
+    params: {
+      filters: {
+        and: [{ column: "orderId", method: "eq", value: second.orderId }],
+      },
+    },
+  });
+  expect(stores).toHaveLength(1);
+  expect(stores[0].storeId).toBe(store.id);
+});
+
+it("keeps contractor delivery attached and counts its stock when buying the same service separately", async () => {
   const f = await fixture();
   const product = await f.services.product.create({
     data: { slug: `delivery-${randomUUID()}`, kind: "service" },
@@ -212,6 +248,7 @@ it("persists a server-selected contractor service even when its option uses a ca
       productId: product.id,
       storeId: contractor.id,
       sku: `delivery-${randomUUID()}`,
+      settings: { standalone: true },
     },
   });
   const originalQuote = f.services.offers.quote.getMockImplementation();
@@ -252,6 +289,33 @@ it("persists a server-selected contractor service even when its option uses a ca
   expect(lockOffers).toHaveBeenCalledWith({
     offerIds: [expect.any(String), offer.id],
   });
+
+  f.services.offers.quote.mockImplementation(async (input: any) => ({
+    ...(await originalQuote(input)),
+    availableQuantity: 2,
+  }));
+  const standalone = {
+    ...f.props,
+    productId: product.id,
+    storeId: contractor.id,
+    offerId: offer.id,
+    quantity: 1,
+  };
+  await expect(
+    f.create.execute({ ...standalone, quantity: 2 }),
+  ).rejects.toThrow("exceeds available stock (1)");
+  const separate = await f.create.execute(standalone);
+  expect(separate.orderId).not.toBe(result.orderId);
+  expect(
+    await f.services.lines.findById({ id: separate.lineId }),
+  ).toMatchObject({
+    orderId: separate.orderId,
+    offerId: offer.id,
+    parentLineId: null,
+  });
+  await expect(f.create.execute(standalone)).rejects.toThrow(
+    "Product is already in the cart",
+  );
 });
 
 it("rejects a direct multiple-fulfillment request before creating a cart graph", async () => {

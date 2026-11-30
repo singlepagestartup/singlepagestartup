@@ -1286,6 +1286,76 @@ it("keeps the selected service at each message revision despite replays and a se
   ).rejects.toThrow("The consultation requires a text-only catalog workflow");
 });
 
+it("reuses a cart with the delivery in the approved quote and rejects changed terms", async () => {
+  const proposal = {
+    storeId: randomUUID(),
+    productId: randomUUID(),
+    offerId: randomUUID(),
+    quantity: 1,
+    currencyId: randomUUID(),
+    quoteVersion: "approved-with-delivery",
+  };
+  const orderId = randomUUID();
+  const line = {
+    id: randomUUID(),
+    productId: proposal.productId,
+    offerId: proposal.offerId,
+    quantity: proposal.quantity,
+    quoteVersion: proposal.quoteVersion,
+  };
+  const delivery = { id: randomUUID(), parentLineId: line.id, quantity: 1 };
+  const findByIdCartDetails = jest.fn().mockResolvedValue({
+    lines: [delivery, line],
+    billingModuleCurrencyId: proposal.currencyId,
+  });
+  const service = new Service({
+    ecommerceModuleFindOpenCartOrderWithProduct: jest
+      .fn()
+      .mockResolvedValue(orderId),
+    modules: { ecommerce: { order: { findByIdCartDetails } } },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  jest.spyOn(service, "availability").mockResolvedValue({
+    consultation: true,
+    order: false,
+    payAfterAcceptance: false,
+  });
+  const intake = service as unknown as {
+    addProposedOrder: (
+      task: { customerId: string },
+      selection: typeof proposal,
+      serviceProduct: boolean,
+    ) => Promise<string>;
+  };
+  const task = { customerId: randomUUID() };
+  await expect(intake.addProposedOrder(task, proposal, false)).resolves.toBe(
+    orderId,
+  );
+  for (const change of [
+    { quoteVersion: "different-delivery" },
+    { quantity: 2 },
+    { currencyId: randomUUID() },
+  ]) {
+    await expect(
+      intake.addProposedOrder(task, { ...proposal, ...change }, false),
+    ).rejects.toThrow("different selection for this offer");
+  }
+  const legacyLine = { ...line, quoteVersion: null };
+  findByIdCartDetails.mockResolvedValue({
+    lines: [legacyLine, delivery],
+    billingModuleCurrencyId: proposal.currencyId,
+  });
+  await expect(intake.addProposedOrder(task, proposal, false)).rejects.toThrow(
+    "different selection for this offer",
+  );
+  findByIdCartDetails.mockResolvedValue({
+    lines: [legacyLine],
+    billingModuleCurrencyId: proposal.currencyId,
+  });
+  await expect(intake.addProposedOrder(task, proposal, false)).resolves.toBe(
+    orderId,
+  );
+});
+
 it.each([true, false])(
   "opens work for a second project using only an open shopping cart (matching draft: %s)",
   async (hasDraft) => {
@@ -1377,7 +1447,6 @@ it.each([true, false])(
       subjectId: customerId,
       productId,
       offerId,
-      primaryOnly: true,
     });
     expect(createOrder).toHaveBeenCalledTimes(hasDraft ? 0 : 1);
     expect(openTask).toHaveBeenCalledWith(

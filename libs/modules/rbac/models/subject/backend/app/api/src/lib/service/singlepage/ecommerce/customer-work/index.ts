@@ -2571,7 +2571,6 @@ export class Service {
           subjectId: task.customerId,
           productId,
           offerId,
-          primaryOnly: serviceProduct,
         });
       if (existing) {
         await this.assertCartProposalSelection(existing, proposal);
@@ -2606,7 +2605,6 @@ export class Service {
       ...scope,
       ...selection,
       subjectId: task.customerId,
-      primaryOnly: serviceProduct,
     });
     return created.orderId;
   }
@@ -2619,9 +2617,16 @@ export class Service {
       await this.subject.modules.ecommerce.order.findByIdCartDetails({
         id: orderId,
       });
-    const [line] = details.lines;
+    const primaryLines = details.lines.filter((line) => !line.parentLineId);
+    const [line] = primaryLines;
+    const matchesQuote = line?.quoteVersion
+      ? line.quoteVersion === proposal.quoteVersion
+      : details.lines.length === 1;
     if (
-      details.lines.length !== 1 ||
+      primaryLines.length !== 1 ||
+      line.offerId !== proposal.offerId ||
+      line.productId !== proposal.productId ||
+      !matchesQuote ||
       line.quantity !== proposal.quantity ||
       details.billingModuleCurrencyId !== proposal.currencyId
     ) {
@@ -2643,7 +2648,6 @@ export class Service {
         subjectId: customerId,
         productId: input.productId,
         offerId: input.offerId,
-        primaryOnly: serviceProduct,
       });
     if (existing) {
       if (!serviceProduct) {
@@ -2673,7 +2677,6 @@ export class Service {
       billingModuleCurrencyId:
         input.selection.billingModule?.currency?.id ??
         input.selection.billingModuleCurrencyId,
-      primaryOnly: serviceProduct,
     });
     return created.orderId;
   }

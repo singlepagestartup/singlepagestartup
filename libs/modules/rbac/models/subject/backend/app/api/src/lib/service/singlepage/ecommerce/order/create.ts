@@ -13,7 +13,6 @@ export interface IExecuteProps {
   services?: IEcommerceCartSelection["services"];
   comment?: string;
   expectedQuoteVersion?: string;
-  primaryOnly?: boolean;
 }
 
 interface IConstructorProps {
@@ -110,7 +109,6 @@ export class Service {
             subjectId: props.subjectId,
             productId: props.productId,
             offerId: offer.id,
-            ...(props.primaryOnly && { primaryOnly: true }),
           });
         if (existingOrderId) {
           throw new Error("Conflict error. Product is already in the cart");

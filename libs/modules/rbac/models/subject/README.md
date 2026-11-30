@@ -96,8 +96,10 @@ comes from the server quote; clients cannot change it.
 
 `ecommerceModuleOrderCreate` accepts `offerId`, quantity and currency. A legacy
 Product-only request resolves one eligible retail offer; zero or several offers
-require an explicit choice. Repeating the same offer returns HTTP 409. Another
-store's offer for the same Product can have its own Order. Writes share the
+require an explicit choice. Repeating an offer already on a primary line returns
+HTTP 409. A delivery or add-on service attached to another product can also be
+bought separately if its offer supports standalone purchase. Another store's
+offer for the same Product can have its own Order. Writes share the
 Subject lock and transaction, including stock checks across the buyer's other
 editable lines. Opening a cart does not reserve stock.
 

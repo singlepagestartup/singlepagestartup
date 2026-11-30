@@ -6,7 +6,6 @@ export interface IExecuteProps {
   subjectId: string;
   productId: string;
   offerId?: string;
-  primaryOnly?: boolean;
 }
 
 interface IConstructorProps {
@@ -25,7 +24,9 @@ interface IConstructorProps {
 }
 
 /**
- * Finds the subject's open cart order that already holds a product.
+ * Finds the subject's open cart order for a product bought as its own line.
+ * Delivery and add-ons have a parent line and can also be bought separately
+ * when their offer supports standalone purchase.
  *
  * An open cart is `type: "cart"` with `status: "new"`, the same key every cart
  * read uses, so the guard refuses exactly what the badge, the total and the
@@ -62,15 +63,7 @@ export class Service {
               method: "eq",
               value: props.productId,
             },
-            ...(props.primaryOnly
-              ? [
-                  {
-                    column: "parentLineId",
-                    method: "isNull" as const,
-                    value: null,
-                  },
-                ]
-              : []),
+            { column: "parentLineId", method: "isNull", value: null },
             ...(props.offerId
               ? [
                   {
