@@ -55,6 +55,18 @@ win. Follow a nested registry when the applicable template uses one.
 A file that exists on disk but cannot be selected through the public
 `variant` prop is incomplete.
 
+Keep the layer's named `IComponentProps` even when it contains one variant.
+Compose the complete registries so a variant introduced by Startup is selectable
+alongside a Startup override of a base variant. Use kebab-case for variant and
+feature folders, for example `service-price/ClientComponent.tsx`.
+
+When retiring a base variant, check saved record names, repository dumps and
+explicit Startup registrations. Render the exact registered name. Document
+the replacement for projects still using the retired base component, including
+how to update the existing record while preserving its ID and relations.
+Treat published SDK entrypoints separately: check downstream imports before
+renaming an exported function. A forwarding export can preserve those callers.
+
 Group current-Subject compositions under `singlepage/me/`, then the foreign
 module, model and operation, for example
 `me/ecommerce-module/product/card-default` and
@@ -101,6 +113,17 @@ Existing SDK payload and database field names retain their own contracts.
 The same convention applies to whole foreign records: RBAC props use
 `ecommerceModuleProduct`, `ecommerceModuleStore` and `ecommerceModuleOrder`.
 The owning Subject's loaded result remains `data`.
+
+For a prop carrying another module's operation or path, name the module,
+model and use at the receiving component. For example, an RBAC list receives
+`ecommerceModuleProductListPath` because it builds a link to each product.
+Follow the value from the Host reader to the rendered link and check it with
+a project-specific path.
+
+Put reusable status labels and field help in the owning module's translatable
+dictionaries. When changing them, verify a Startup override of one label and
+the inherited value of a second label. A project can add a language through
+the same lookup.
 
 ## Specialized client/server readers
 
