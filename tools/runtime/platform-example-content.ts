@@ -8,7 +8,7 @@ import {
   type IWidgetCutoverAdapter,
   type IWidgetCutoverManifest,
   type IWidgetCutoverOperation,
-} from "./ai-chat-widget-links";
+} from "./widget-link-operations";
 
 interface IRecord {
   id: string;
@@ -310,9 +310,8 @@ export async function platformExampleCli(argv = process.argv.slice(2)) {
     throw Error(
       "An explicit credential-free localhost:4000 API_SERVICE_URL is required",
     );
-  const { getContentEntityDescriptor } = await import(
-    "../../apps/mcp/lib/content-management/registry"
-  );
+  const { getContentEntityDescriptor } =
+    await import("../../apps/mcp/lib/content-management/registry");
   const options = {
     cache: "no-store" as const,
     headers: {

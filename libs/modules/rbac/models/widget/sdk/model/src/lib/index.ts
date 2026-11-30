@@ -15,8 +15,9 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/rbac/widgets";
 export const variants = [
-  "framework-service-list",
-  "framework-service-detail",
+  "subject-ecommerce-module-service-list-default",
+  "subject-ecommerce-module-service-detail-default",
+  "subject-ecommerce-module-service-consultant-default",
   "subject-me-crm-module-store-workspace",
   "subject-me-ecommerce-module-offer-create",
   "hidden",
@@ -31,11 +32,11 @@ export const variants = [
   "subject-me-ecommerce-module-store-settings",
   "subject-ecommerce-order",
   "subject-ecommerce-product-list-default",
-  "subject-me-crm-module-form-support-ai-chat",
-  "subject-me-authentication-reset-password-ai-chat",
-  "subject-me-authentication-forgot-password-ai-chat",
-  "subject-me-authentication-registration-ai-chat",
-  "subject-me-authentication-select-method-ai-chat",
+  "subject-me-crm-module-form-request-create",
+  "subject-me-authentication-reset-password-default",
+  "subject-me-authentication-forgot-password-default",
+  "subject-me-authentication-registration-default",
+  "subject-me-authentication-select-method-default",
   "subject-me-profile-settings",
   "default",
   "subject-authentication-email-and-password-forgot-password-form-default",

@@ -8,7 +8,8 @@ import type {
   IComponentPropsExtended as IParentExtended,
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 
-export const variant = "framework-service-detail" as const;
+export const variant =
+  "subject-ecommerce-module-service-detail-default" as const;
 
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   language: string;

@@ -2,7 +2,7 @@ import {
   prepareModuleWidgetCutover,
   runWidgetCutoverCli,
 } from "./module-widget-links";
-import type { IWidgetCutoverAdapter } from "./ai-chat-widget-links";
+import type { IWidgetCutoverAdapter } from "./widget-link-operations";
 export interface ISocialWidgetInput {
   targets: { hostLinkId: string; socialWidgetId: string }[];
 }

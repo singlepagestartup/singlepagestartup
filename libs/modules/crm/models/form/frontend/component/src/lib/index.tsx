@@ -1,8 +1,15 @@
 import { IComponentProps } from "./interface";
 import { variants } from "./variants";
 
+const savedVariants: Readonly<Record<string, keyof typeof variants>> = {
+  "support-ai-chat": "request-fields-default",
+};
+
 export function Component(props: IComponentProps) {
-  const Comp = variants[props.variant];
+  const variant = Object.hasOwn(variants, props.variant)
+    ? props.variant
+    : savedVariants[props.variant];
+  const Comp = variants[variant];
 
   if (!Comp) {
     return <></>;
@@ -11,5 +18,5 @@ export function Component(props: IComponentProps) {
   // type guards works on component rendering
   // as any here is required for dynamic import
   // or you can use switch case, but it's not recommended
-  return <Comp {...(props as any)} />;
+  return <Comp {...({ ...props, variant } as any)} />;
 }

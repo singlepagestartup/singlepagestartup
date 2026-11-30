@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { IWidgetCutoverAdapter } from "./ai-chat-widget-links";
+import type { IWidgetCutoverAdapter } from "./widget-link-operations";
 import {
   applyPlatformExamples,
   preparePlatformExamples,

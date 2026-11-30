@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { open, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { API_SERVICE_URL } from "@sps/shared-utils";
-import type { IWidgetCutoverAdapter } from "./ai-chat-widget-links";
+import type { IWidgetCutoverAdapter } from "./widget-link-operations";
 import { frameworkGraphReferences } from "./framework-widget-links";
 
 interface IRecord {

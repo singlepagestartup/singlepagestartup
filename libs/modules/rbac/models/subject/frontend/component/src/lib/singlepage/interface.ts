@@ -8,7 +8,6 @@ import type { IComponentProps as IMeBlogModuleArticleCreateDefaultProps } from "
 import type { IComponentProps as IMeAccountProps } from "./me/account/interface";
 import type { IComponentProps as ISocialModuleProfileFindProps } from "./social-module/profile/find/interface";
 import type { IComponentProps as IMeBlogModuleArticlePrivateContentDefault } from "./me/blog-module/article/private-content-default/interface";
-import type { IComponentProps as IMeNavigationControlsAiChatInterface } from "./me/navigation/controls-ai-chat/interface";
 import type { IComponentProps as IMeEcommerceModuleProductCartRowDefaultInterface } from "./me/ecommerce-module/product/cart-row-default/interface";
 import type { IComponentProps as IMeEcommerceModuleProductOverviewDefaultInterface } from "./me/ecommerce-module/product/overview-default/interface";
 import type { IComponentProps as IMeEcommerceModuleProductCardDefaultInterface } from "./me/ecommerce-module/product/card-default/interface";
@@ -21,10 +20,6 @@ import type { IComponentProps as IMeEcommerceModuleCartDefaultInterface } from "
 import type { IComponentProps as IMeEcommerceModuleProductCheckoutDefaultInterface } from "./me/ecommerce-module/product/checkout-default/interface";
 import type { IComponentProps as IMeEcommerceModuleProductCartDefaultInterface } from "./me/ecommerce-module/product/cart-default/interface";
 import type { IComponentProps as IMeEcommerceModuleOrderListCheckoutDefaultInterface } from "./me/ecommerce-module/order/list/checkout-default/interface";
-import type { IComponentProps as IResetPasswordFormAiChat } from "./authentication/email-and-password/reset-password-form-ai-chat/interface";
-import type { IComponentProps as IForgotPasswordFormAiChat } from "./authentication/email-and-password/forgot-password-form-ai-chat/interface";
-import type { IComponentProps as IRegistrationFormAiChat } from "./authentication/email-and-password/registration-form-ai-chat/interface";
-import type { IComponentProps as IAuthenticationFormAiChat } from "./authentication/email-and-password/authentication-form-ai-chat/interface";
 import type { IComponentProps as IMeIdentityListSettingsAiChat } from "./me/identity/list/settings-ai-chat/interface";
 import type { IComponentProps as IMeSocialModuleProfileListSettingsAiChat } from "./me/social-module/profile/list/settings-ai-chat/interface";
 import type { IComponentProps as IMeIdentityIdSettingsAiChat } from "./me/identity/id/settings-ai-chat/interface";
@@ -32,9 +27,8 @@ import type { IComponentProps as IMeIdentityChangePassword } from "./me/identity
 import type { IComponentProps as IMeIdentityChangeEmail } from "./me/identity/change-email/interface";
 import type { IComponentProps as IMeSocialModuleProfileIdAvatarUpdateAiChat } from "./me/social-module/profile/id/avatar-update-ai-chat/interface";
 import type { IComponentProps as IMeSocialModuleProfileIdUpdateAiChat } from "./me/social-module/profile/id/update-ai-chat/interface";
-import type { IComponentProps as IMeCrmModuleFormSupportAiChat } from "./me/crm-module/form/support-ai-chat/interface";
 import type { IComponentProps as IMeEcommerceModuleOrderListAiChat } from "./me/ecommerce-module/order/list/ai-chat/interface";
-import type { IComponentProps as IMeAccountAiChat } from "./me/account-ai-chat/interface";
+import type { IComponentProps as IMeAccountMenuDefault } from "./me/account-menu-default/interface";
 import { IComponentProps as IEcommerceModuleOrderCheckoutDefaultComponentProps } from "./ecommerce-module/order/checkout-default/interface";
 import { IComponentProps as IEcommerceModuleOrderListCheckoutDefaultComponentProps } from "./ecommerce-module/order/list/checkout-default/interface";
 import { IComponentProps as IEcommerceModuleOrderUpdateDefaultComponentProps } from "./ecommerce-module/order/update-default/interface";
@@ -90,7 +84,6 @@ export type IComponentProps =
   | IMeAccountProps
   | ISocialModuleProfileFindProps
   | IMeBlogModuleArticlePrivateContentDefault
-  | IMeNavigationControlsAiChatInterface
   | IMeEcommerceModuleProductCartRowDefaultInterface
   | IMeEcommerceModuleProductOverviewDefaultInterface
   | IMeEcommerceModuleProductCardDefaultInterface
@@ -104,11 +97,6 @@ export type IComponentProps =
   | IMeEcommerceModuleProductCartDefaultInterface
   | IMeEcommerceModuleOrderListCheckoutDefaultInterface
   | IEmailPasswordForm
-  | IAuthenticationEmailAndPasswordFormAiChat
-  | IResetPasswordFormAiChat
-  | IForgotPasswordFormAiChat
-  | IRegistrationFormAiChat
-  | IAuthenticationFormAiChat
   | IMeIdentityListSettingsAiChat
   | IMeSocialModuleProfileListSettingsAiChat
   | IMeIdentityIdSettingsAiChat
@@ -116,9 +104,8 @@ export type IComponentProps =
   | IMeIdentityChangeEmail
   | IMeSocialModuleProfileIdAvatarUpdateAiChat
   | IMeSocialModuleProfileIdUpdateAiChat
-  | IMeCrmModuleFormSupportAiChat
   | IMeEcommerceModuleOrderListAiChat
-  | IMeAccountAiChat
+  | IMeAccountMenuDefault
   | IEcommerceModuleOrderCheckoutDefaultComponentProps
   | IEcommerceModuleOrderListCheckoutDefaultComponentProps
   | IEcommerceModuleOrderUpdateDefaultComponentProps
@@ -163,4 +150,3 @@ export type IComponentProps =
   | ISocialModuleProfileChatListDefaultComponentProps
   | ISocialModuleProfileChatOverviewDefaultComponentProps
   | never;
-import type { IComponentProps as IAuthenticationEmailAndPasswordFormAiChat } from "./authentication/email-and-password/form-ai-chat/interface";

@@ -1,6 +1,6 @@
-import type { IComponentProps as IFrameworkServiceListProps } from "./subject/ecommerce-module/service/list/interface";
-import type { IComponentProps as IFrameworkServiceDetailProps } from "./subject/ecommerce-module/service/detail/interface";
-import type { IComponentProps as IFrameworkServiceConsultantProps } from "./subject/ecommerce-module/service/consultant/interface";
+import type { IComponentProps as IServiceListDefaultProps } from "./subject/ecommerce-module/service/list/interface";
+import type { IComponentProps as IServiceDetailDefaultProps } from "./subject/ecommerce-module/service/detail/interface";
+import type { IComponentProps as IServiceConsultantDefaultProps } from "./subject/ecommerce-module/service/consultant/interface";
 import type { IComponentProps as ISubjectMeCustomerOrderProps } from "./subject/me/ecommerce-module/order/detail/interface";
 import type { IComponentProps as ISubjectMeCustomerOrdersProps } from "./subject/me/ecommerce-module/order/list/interface";
 import type { IComponentProps as IStoreCustomers } from "./subject/me/ecommerce-module/store/customers/interface";
@@ -36,11 +36,10 @@ import type { IComponentProps as ISubjectMeEcommerceModuleProductListDefault } f
 import type { IComponentProps as ISubjectMeEcommerceModuleTokenFind } from "./subject-me-ecommerce-module-token-find/interface";
 import type { IComponentProps as ISubjectEcommerceOrderInterface } from "./subject-ecommerce-order/interface";
 import type { IComponentProps as ISubjectEcommerceProductListDefaultInterface } from "./subject-ecommerce-product-list-default/interface";
-import type { IComponentProps as ISubjectMeCrmModuleFormSupportAiChat } from "./subject-me-crm-module-form-support-ai-chat/interface";
-import type { IComponentProps as ISubjectMeAuthenticationResetPasswordAiChat } from "./subject-me-authentication-reset-password-ai-chat/interface";
-import type { IComponentProps as ISubjectMeAuthenticationForgotPasswordAiChat } from "./subject-me-authentication-forgot-password-ai-chat/interface";
-import type { IComponentProps as ISubjectMeAuthenticationRegistrationAiChat } from "./subject-me-authentication-registration-ai-chat/interface";
-import type { IComponentProps as ISubjectMeAuthenticationSelectMethodAiChat } from "./subject-me-authentication-select-method-ai-chat/interface";
+import type { IComponentProps as ISubjectMeAuthenticationResetPasswordDefault } from "./subject-me-authentication-reset-password-default/interface";
+import type { IComponentProps as ISubjectMeAuthenticationForgotPasswordDefault } from "./subject-me-authentication-forgot-password-default/interface";
+import type { IComponentProps as ISubjectMeAuthenticationRegistrationDefault } from "./subject-me-authentication-registration-default/interface";
+import type { IComponentProps as ISubjectMeAuthenticationSelectMethodDefault } from "./subject-me-authentication-select-method-default/interface";
 import type { IComponentProps as ISubjectMeProfileSettings } from "./subject-me-profile-settings/interface";
 import { IComponentProps as ISubjectListSocialModuleProfileDefaultComponentProps } from "./subject/list/social-module/profile/default/interface";
 import { IComponentProps as ISubjectOverviewSocialModuleProfileOverviewDefaultComponentProps } from "./subject/overview/social-module/profile/overview/default/interface";
@@ -69,9 +68,9 @@ import { IComponentProps as ISubjectListDefaultComponentProps } from "./subject/
 export type IComponentProps =
   | ISubjectMeCustomerOrderProps
   | ISubjectMeCustomerOrdersProps
-  | IFrameworkServiceListProps
-  | IFrameworkServiceDetailProps
-  | IFrameworkServiceConsultantProps
+  | IServiceListDefaultProps
+  | IServiceDetailDefaultProps
+  | IServiceConsultantDefaultProps
   | ISubjectMeTaskDetail
   | ISubjectMeTaskCreate
   | ISubjectMeStoreEmployeeDetail
@@ -105,11 +104,10 @@ export type IComponentProps =
   | ISubjectMeEcommerceModuleTokenFind
   | ISubjectEcommerceOrderInterface
   | ISubjectEcommerceProductListDefaultInterface
-  | ISubjectMeCrmModuleFormSupportAiChat
-  | ISubjectMeAuthenticationResetPasswordAiChat
-  | ISubjectMeAuthenticationForgotPasswordAiChat
-  | ISubjectMeAuthenticationRegistrationAiChat
-  | ISubjectMeAuthenticationSelectMethodAiChat
+  | ISubjectMeAuthenticationResetPasswordDefault
+  | ISubjectMeAuthenticationForgotPasswordDefault
+  | ISubjectMeAuthenticationRegistrationDefault
+  | ISubjectMeAuthenticationSelectMethodDefault
   | ISubjectMeProfileSettings
   | ISubjectListSocialModuleProfileDefaultComponentProps
   | ISubjectOverviewSocialModuleProfileOverviewDefaultComponentProps

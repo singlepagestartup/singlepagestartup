@@ -244,7 +244,12 @@ it("keeps registration and recovery in the embedded form", () => {
 it.each([
   ["authentication", "account-token", "", "/en/"],
   ["registration", "visitor-token", "", "/en/"],
-  ["registration", "account-token", "returnTo=/framework", "/en/framework"],
+  [
+    "registration",
+    "account-token",
+    "returnTo=/social/chats",
+    "/en/social/chats",
+  ],
   ["authentication", "account-token", "returnTo=//attacker.example", "/en/"],
   [
     "authentication",

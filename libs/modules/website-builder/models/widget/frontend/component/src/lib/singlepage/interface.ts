@@ -20,14 +20,10 @@ import type { IComponentProps as IContentHero } from "./content-hero/interface";
 import type { IComponentProps as IContentFeatureFindCard } from "./content-feature-find-card/interface";
 import type { IComponentProps as IContentSocialChatDefault } from "./content/social/chat-default/interface";
 import type { IComponentProps as IContentEcommerceDefault } from "./content-ecommerce-default/interface";
-import type { IComponentProps as IContentAiChatResetPassword } from "./content-ai-chat-reset-password/interface";
-import type { IComponentProps as IContentAiChatForgotPassword } from "./content-ai-chat-forgot-password/interface";
-import type { IComponentProps as IContentAiChatRegistration } from "./content-ai-chat-registration/interface";
-import type { IComponentProps as IContentAiChatAuthentication } from "./content-ai-chat-authentication/interface";
-import type { IComponentProps as IContentAiChatHelp } from "./content-ai-chat-help/interface";
+import type { IComponentProps as IContentAuthenticationDefault } from "./content-authentication-default/interface";
+import type { IComponentProps as IContentHelpDefault } from "./content-help-default/interface";
 import type { IComponentProps as IContentAiChatMaterialsProcessing } from "./content-ai-chat-materials-processing/interface";
 import type { IComponentProps as IFooterAiChat } from "./footer-ai-chat/interface";
-import type { IComponentProps as INavbarAiChat } from "./navbar-ai-chat/interface";
 import { IComponentProps as IAdminV2SidebarItemComponentProps } from "./admin-v2/sidebar-item/interface";
 import { IComponentProps as IAdminV2CardComponentProps } from "./admin-v2/card/interface";
 import { IComponentProps as IAdminV2FormComponentProps } from "./admin-v2/form/interface";
@@ -68,14 +64,10 @@ export type IComponentProps =
   | IContentServiceDetail
   | IContentConsultant
   | IContentEcommerceDefault
-  | IContentAiChatResetPassword
-  | IContentAiChatForgotPassword
-  | IContentAiChatRegistration
-  | IContentAiChatAuthentication
-  | IContentAiChatHelp
+  | IContentAuthenticationDefault
+  | IContentHelpDefault
   | IContentAiChatMaterialsProcessing
   | IFooterAiChat
-  | INavbarAiChat
   | IFindComponentProps
   | IAdminSelectInputComponentProps
   | IAdminTableRowComponentProps

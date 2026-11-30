@@ -8,7 +8,6 @@ import { Component as MeBlogModuleArticleCreateDefault } from "./me/blog-module/
 import { Component as MeAccount } from "./me/account";
 import { Component as SocialModuleProfileFind } from "./social-module/profile/find";
 import { Component as MeBlogModuleArticlePrivateContentDefault } from "./me/blog-module/article/private-content-default";
-import { Component as MeNavigationControlsAiChat } from "./me/navigation/controls-ai-chat";
 import { Component as MeEcommerceModuleProductCartRowDefault } from "./me/ecommerce-module/product/cart-row-default";
 import { Component as MeEcommerceModuleProductOverviewDefault } from "./me/ecommerce-module/product/overview-default";
 import { Component as MeEcommerceModuleProductCardDefault } from "./me/ecommerce-module/product/card-default";
@@ -21,10 +20,6 @@ import { Component as MeEcommerceModuleCartDefault } from "./me/ecommerce-module
 import { Component as MeEcommerceModuleProductCheckoutDefault } from "./me/ecommerce-module/product/checkout-default";
 import { Component as MeEcommerceModuleProductCartDefault } from "./me/ecommerce-module/product/cart-default";
 import { Component as MeEcommerceModuleOrderListCheckoutDefault } from "./me/ecommerce-module/order/list/checkout-default";
-import { Component as ResetPasswordFormAiChat } from "./authentication/email-and-password/reset-password-form-ai-chat";
-import { Component as ForgotPasswordFormAiChat } from "./authentication/email-and-password/forgot-password-form-ai-chat";
-import { Component as RegistrationFormAiChat } from "./authentication/email-and-password/registration-form-ai-chat";
-import { Component as AuthenticationFormAiChat } from "./authentication/email-and-password/authentication-form-ai-chat";
 import { Component as MeIdentityListSettingsAiChat } from "./me/identity/list/settings-ai-chat";
 import { Component as MeSocialModuleProfileListSettingsAiChat } from "./me/social-module/profile/list/settings-ai-chat";
 import { Component as MeIdentityIdSettingsAiChat } from "./me/identity/id/settings-ai-chat";
@@ -32,9 +27,8 @@ import { Component as MeIdentityChangePassword } from "./me/identity/change-pass
 import { Component as MeIdentityChangeEmail } from "./me/identity/change-email";
 import { Component as MeSocialModuleProfileIdAvatarUpdateAiChat } from "./me/social-module/profile/id/avatar-update-ai-chat";
 import { Component as MeSocialModuleProfileIdUpdateAiChat } from "./me/social-module/profile/id/update-ai-chat";
-import { Component as MeCrmModuleFormSupportAiChat } from "./me/crm-module/form/support-ai-chat";
 import { Component as MeEcommerceModuleOrderListAiChat } from "./me/ecommerce-module/order/list/ai-chat";
-import { Component as MeAccountAiChat } from "./me/account-ai-chat";
+import { Component as MeAccountMenuDefault } from "./me/account-menu-default";
 import { Component as EcommerceModuleOrderCheckoutDefault } from "./ecommerce-module/order/checkout-default";
 import { Component as EcommerceModuleOrderListCheckoutDefault } from "./ecommerce-module/order/list/checkout-default";
 import { Component as EcommerceModuleOrderUpdateDefault } from "./ecommerce-module/order/update-default";
@@ -95,7 +89,6 @@ export const variants = {
   "social-module-profile-find": SocialModuleProfileFind,
   "me-blog-module-article-private-content-default":
     MeBlogModuleArticlePrivateContentDefault,
-  "me-navigation-controls-ai-chat": MeNavigationControlsAiChat,
   "me-ecommerce-module-product-cart-row-default":
     MeEcommerceModuleProductCartRowDefault,
   "me-ecommerce-module-product-overview-default":
@@ -118,16 +111,6 @@ export const variants = {
     MeEcommerceModuleOrderListCheckoutDefault,
 
   "authentication-email-and-password-form-default": EmailPasswordForm,
-  "authentication-email-and-password-form-ai-chat":
-    AuthenticationEmailAndPasswordFormAiChat,
-  "me-authentication-email-and-password-reset-password-form-ai-chat":
-    ResetPasswordFormAiChat,
-  "me-authentication-email-and-password-forgot-password-form-ai-chat":
-    ForgotPasswordFormAiChat,
-  "me-authentication-email-and-password-registration-form-ai-chat":
-    RegistrationFormAiChat,
-  "me-authentication-email-and-password-authentication-form-ai-chat":
-    AuthenticationFormAiChat,
   "me-identity-list-settings-ai-chat": MeIdentityListSettingsAiChat,
   "me-social-module-profile-list-settings-ai-chat":
     MeSocialModuleProfileListSettingsAiChat,
@@ -138,9 +121,8 @@ export const variants = {
     MeSocialModuleProfileIdAvatarUpdateAiChat,
   "me-social-module-profile-id-update-ai-chat":
     MeSocialModuleProfileIdUpdateAiChat,
-  "me-crm-module-form-support-ai-chat": MeCrmModuleFormSupportAiChat,
   "me-ecommerce-module-order-list-ai-chat": MeEcommerceModuleOrderListAiChat,
-  "me-account-ai-chat": MeAccountAiChat,
+  "me-account-menu-default": MeAccountMenuDefault,
   "ecommerce-module-order-checkout-default":
     EcommerceModuleOrderCheckoutDefault,
   "ecommerce-module-order-list-checkout-default":
@@ -200,4 +182,3 @@ export const variants = {
   "social-module-profile-chat-overview-default":
     SocialModuleProfileChatOverviewDefault,
 };
-import { Component as AuthenticationEmailAndPasswordFormAiChat } from "./authentication/email-and-password/form-ai-chat";

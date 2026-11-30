@@ -8,7 +8,7 @@ import {
   cutoverApiOrigin,
   type IWidgetCutoverAdapter,
   type IWidgetCutoverManifest,
-} from "./ai-chat-widget-links";
+} from "./widget-link-operations";
 
 export interface IModuleWidgetInput {
   targets: { hostLinkId: string; sourceWidgetId: string }[];
@@ -256,9 +256,8 @@ export async function runWidgetCutoverCli<TInput>(
     API_SERVICE_URL ?? "",
     values["allow-api-origin"],
   );
-  const { getContentEntityDescriptor } = await import(
-    "../../apps/mcp/lib/content-management/registry"
-  );
+  const { getContentEntityDescriptor } =
+    await import("../../apps/mcp/lib/content-management/registry");
   const adapter: IWidgetCutoverAdapter = async (entity) => {
     const descriptor = await getContentEntityDescriptor(entity);
     if (!descriptor) throw Error(`Unknown entity ${entity}`);

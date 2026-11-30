@@ -7,7 +7,7 @@ import {
   entityMetadataSchema,
   type IEntityMetadata,
 } from "@sps/shared-utils";
-import { cutoverApiOrigin } from "./ai-chat-widget-links";
+import { cutoverApiOrigin } from "./widget-link-operations";
 
 interface IRecord {
   id: string;
@@ -537,9 +537,7 @@ async function cli(argv = process.argv.slice(2)) {
     import("@sps/host/models/page/sdk/server"),
     import("@sps/host/models/metadata/sdk/server"),
     import("@sps/host/relations/pages-to-metadata/sdk/server"),
-    import(
-      "@sps/host/relations/metadata-to-file-storage-module-files/sdk/server"
-    ),
+    import("@sps/host/relations/metadata-to-file-storage-module-files/sdk/server"),
     import("@sps/file-storage/models/file/sdk/server"),
   ]);
   const keys = [

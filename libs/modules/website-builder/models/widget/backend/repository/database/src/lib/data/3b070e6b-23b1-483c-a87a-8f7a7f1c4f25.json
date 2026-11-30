@@ -15,8 +15,8 @@
   "className": null,
   "id": "3b070e6b-23b1-483c-a87a-8f7a7f1c4f25",
   "createdAt": "2026-10-17T21:43:19.740Z",
-  "updatedAt": "2026-10-27T14:58:56.088Z",
-  "variant": "content-ai-chat-forgot-password",
+  "updatedAt": "2026-11-30T00:54:10.490Z",
+  "variant": "content-authentication-default",
   "adminTitle": "AI Chat authentication content",
   "slug": "ai-chat-219564c8-5ea5-4a75-a844-143ebc42d626-content"
 }

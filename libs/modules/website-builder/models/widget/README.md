@@ -21,12 +21,8 @@ Widgets store reusable content blocks (text, media, structured sections) for bui
 ## Variants
 
 - `content-ai-chat-materials-processing`: expandable materials-processing disclosure.
-- `content-ai-chat-help`: support-page heading, support card with its own title and icon, form slot and response information. The Widget receives its persisted data through the owning RBAC Widget relation and renders the Subject/CRM form supplied as children.
-- `content-ai-chat-authentication`: sign-in introduction, imagery and aside with an RBAC form slot.
-- `content-ai-chat-registration`: registration presentation with two images and its own RBAC form slot.
-- `content-ai-chat-forgot-password`: password recovery presentation with its own RBAC form slot.
-- `content-ai-chat-reset-password`: password reset presentation with its own RBAC form slot.
-- `navbar-ai-chat`: server navigation presentation with a child slot for account controls composed by Host. Host supplies `language` and `helpSelected`; the Widget does not receive or parse the current Page URL.
+- `content-help-default`: support-page heading, support card with its own title and icon, form slot and response information. The Widget receives its persisted data through the owning RBAC Widget relation and renders the Subject/CRM form supplied as children.
+- `content-authentication-default`: the saved heading, imagery and aside around the selected authentication form. Separate page records can share this variant.
 - `footer-ai-chat`: server footer presentation with locale-aware destinations.
 
 - `default`: sample component, for debugging.
@@ -108,10 +104,13 @@ library, ArrowLeft ← and ArrowRight →. No new photographic assets are bundle
 
 ### Account and support content
 
-`navbar-ai-chat` and `footer-ai-chat` render their own ordered
+`navbar-default` and `footer-default` render their own ordered
 `widgets-to-buttons-arrays` associations. Host supplies the account control as a
 rendered child.
 
 Authentication, registration, password recovery and support use saved Widget
 titles, subtitles and descriptions. Their media and navigation are edited
-through each Widget's File and ButtonsArray relations.
+through each Widget's File and ButtonsArray relations. Existing records using
+`navbar-ai-chat`, `content-ai-chat-authentication` or `content-ai-chat-help`
+resolve to the current navigation, authentication or Help variant. A child
+project can keep its own renderer by registering the saved name in `startup`.

@@ -53,7 +53,7 @@ export function Component(props: IComponentPropsExtended) {
       >
         <CrmModuleForm
           isServer={false}
-          variant="support-ai-chat"
+          variant="request-fields-default"
           data={props.crmModuleForm}
           dataSource="props"
           language={props.language}

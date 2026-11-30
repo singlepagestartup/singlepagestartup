@@ -3,7 +3,7 @@ import { Component } from "./Component";
 
 const record = {
   id: "rbac-auth-widget",
-  variant: "subject-me-authentication-select-method-ai-chat",
+  variant: "subject-me-authentication-select-method-default",
 };
 const rbacReads = jest.fn();
 const rbacRenders = jest.fn();
@@ -18,6 +18,7 @@ const mockRouteParams = Object.freeze({
   "rbac.subjects.id": "subject-id",
   "ecommerce.products.slug": "product",
   "ecommerce.products.id": "product-id",
+  "ecommerce.orders.id": "order-id",
   "ecommerce.categories.slug": "category",
   "ecommerce.stores.slug": "store",
   "crm.funnels.slug": "funnel",
@@ -60,7 +61,7 @@ beforeEach(() => {
 it.each(["select-method", "registration", "forgot-password", "reset-password"])(
   "loads the exact %s RBAC Widget and delegates its own content composition",
   (action) => {
-    record.variant = `subject-me-authentication-${action}-ai-chat`;
+    record.variant = `subject-me-authentication-${action}-default`;
     const html = renderToStaticMarkup(
       <Component
         {...({
@@ -68,7 +69,6 @@ it.each(["select-method", "registration", "forgot-password", "reset-password"])(
           data: { externalWidgetId: record.id },
           url: "/rbac/subject/authentication/email-and-password",
           language: "en",
-          socialModuleProfileId: "profile",
           socialModuleChatId: "chat",
           socialModuleThreadId: "thread",
           subjectSlug: "subject",
@@ -90,7 +90,8 @@ it.each(["select-method", "registration", "forgot-password", "reset-password"])(
       expect.objectContaining({
         data: record,
         dataSource: "props",
-        socialModuleProfileId: "profile",
+        catalogPath: "/rbac/subject/authentication/email-and-password",
+        ecommerceModuleOrderId: "order-id",
         socialModuleChatId: "chat",
         socialModuleThreadId: "thread",
         subjectSlug: "subject",

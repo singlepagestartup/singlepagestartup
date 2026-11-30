@@ -2,7 +2,12 @@ import { IComponentProps } from "./interface";
 import { variants } from "./variants";
 
 export function Component(props: IComponentProps) {
-  const Comp = variants[props.variant];
+  const variant = props.variant;
+  const Comp =
+    variants[variant] ??
+    (String(variant) === "navbar-ai-chat"
+      ? variants["navbar-default"]
+      : undefined);
 
   if (!Comp) {
     return <></>;

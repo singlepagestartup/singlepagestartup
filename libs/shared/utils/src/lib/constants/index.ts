@@ -59,8 +59,6 @@ export const READ_ONLY_OPERATION_CONTEXT_KEY = "operation.read-only";
 export * from "./knowledge";
 export * from "./open-router";
 
-export * from "./ai-chat-service";
-
 export * from "./open-router-models";
 export * from "./provider-models";
 export * from "./ai-chat-attachments";

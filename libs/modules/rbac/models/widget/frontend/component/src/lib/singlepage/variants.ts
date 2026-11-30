@@ -1,6 +1,6 @@
-import { Component as FrameworkServiceList } from "./subject/ecommerce-module/service/list";
-import { Component as FrameworkServiceDetail } from "./subject/ecommerce-module/service/detail";
-import { Component as FrameworkServiceConsultant } from "./subject/ecommerce-module/service/consultant";
+import { Component as ServiceListDefault } from "./subject/ecommerce-module/service/list";
+import { Component as ServiceDetailDefault } from "./subject/ecommerce-module/service/detail";
+import { Component as ServiceConsultantDefault } from "./subject/ecommerce-module/service/consultant";
 import { Component as SubjectMeCustomerOrder } from "./subject/me/ecommerce-module/order/detail";
 import { Component as SubjectMeCustomerOrders } from "./subject/me/ecommerce-module/order/list";
 import { Component as StoreCustomers } from "./subject/me/ecommerce-module/store/customers";
@@ -36,11 +36,10 @@ import { Component as SubjectMeEcommerceModuleProductListDefault } from "./subje
 import { Component as SubjectMeEcommerceModuleTokenFind } from "./subject-me-ecommerce-module-token-find";
 import { Component as SubjectEcommerceOrder } from "./subject-ecommerce-order";
 import { Component as SubjectEcommerceProductListDefault } from "./subject-ecommerce-product-list-default";
-import { Component as SubjectMeCrmModuleFormSupportAiChat } from "./subject-me-crm-module-form-support-ai-chat";
-import { Component as SubjectMeAuthenticationResetPasswordAiChat } from "./subject-me-authentication-reset-password-ai-chat";
-import { Component as SubjectMeAuthenticationForgotPasswordAiChat } from "./subject-me-authentication-forgot-password-ai-chat";
-import { Component as SubjectMeAuthenticationRegistrationAiChat } from "./subject-me-authentication-registration-ai-chat";
-import { Component as SubjectMeAuthenticationSelectMethodAiChat } from "./subject-me-authentication-select-method-ai-chat";
+import { Component as SubjectMeAuthenticationResetPasswordDefault } from "./subject-me-authentication-reset-password-default";
+import { Component as SubjectMeAuthenticationForgotPasswordDefault } from "./subject-me-authentication-forgot-password-default";
+import { Component as SubjectMeAuthenticationRegistrationDefault } from "./subject-me-authentication-registration-default";
+import { Component as SubjectMeAuthenticationSelectMethodDefault } from "./subject-me-authentication-select-method-default";
 import { Component as SubjectMeProfileSettings } from "./subject-me-profile-settings";
 import { Component as SubjectListSocialModuleProfileDefault } from "./subject/list/social-module/profile/default";
 import { Component as SubjectOverviewSocialModuleProfileOverviewDefault } from "./subject/overview/social-module/profile/overview/default";
@@ -67,9 +66,10 @@ import { Component as SubjectOverviewDefault } from "./subject/overview/default"
 import { Component as SubjectListDefault } from "./subject/list/default";
 
 export const variants = {
-  "framework-service-list": FrameworkServiceList,
-  "framework-service-detail": FrameworkServiceDetail,
-  "framework-service-consultant": FrameworkServiceConsultant,
+  "subject-ecommerce-module-service-list-default": ServiceListDefault,
+  "subject-ecommerce-module-service-detail-default": ServiceDetailDefault,
+  "subject-ecommerce-module-service-consultant-default":
+    ServiceConsultantDefault,
   "subject-me-customer-order": SubjectMeCustomerOrder,
   "subject-me-customer-orders": SubjectMeCustomerOrders,
   "subject-me-ecommerce-module-store-customers": StoreCustomers,
@@ -126,16 +126,14 @@ export const variants = {
   "subject-me-ecommerce-module-token-find": SubjectMeEcommerceModuleTokenFind,
   "subject-ecommerce-order": SubjectEcommerceOrder,
   "subject-ecommerce-product-list-default": SubjectEcommerceProductListDefault,
-  "subject-me-crm-module-form-support-ai-chat":
-    SubjectMeCrmModuleFormSupportAiChat,
-  "subject-me-authentication-reset-password-ai-chat":
-    SubjectMeAuthenticationResetPasswordAiChat,
-  "subject-me-authentication-forgot-password-ai-chat":
-    SubjectMeAuthenticationForgotPasswordAiChat,
-  "subject-me-authentication-registration-ai-chat":
-    SubjectMeAuthenticationRegistrationAiChat,
-  "subject-me-authentication-select-method-ai-chat":
-    SubjectMeAuthenticationSelectMethodAiChat,
+  "subject-me-authentication-reset-password-default":
+    SubjectMeAuthenticationResetPasswordDefault,
+  "subject-me-authentication-forgot-password-default":
+    SubjectMeAuthenticationForgotPasswordDefault,
+  "subject-me-authentication-registration-default":
+    SubjectMeAuthenticationRegistrationDefault,
+  "subject-me-authentication-select-method-default":
+    SubjectMeAuthenticationSelectMethodDefault,
   "subject-me-profile-settings": SubjectMeProfileSettings,
   "subject-list-social-module-profile-default":
     SubjectListSocialModuleProfileDefault,

@@ -20,14 +20,10 @@ import { Component as ContentHero } from "./content-hero";
 import { Component as ContentFeatureFindCard } from "./content-feature-find-card";
 import { Component as ContentSocialChatDefault } from "./content/social/chat-default";
 import { Component as ContentEcommerceDefault } from "./content-ecommerce-default";
-import { Component as ContentAiChatResetPassword } from "./content-ai-chat-reset-password";
-import { Component as ContentAiChatForgotPassword } from "./content-ai-chat-forgot-password";
-import { Component as ContentAiChatRegistration } from "./content-ai-chat-registration";
-import { Component as ContentAiChatAuthentication } from "./content-ai-chat-authentication";
-import { Component as ContentAiChatHelp } from "./content-ai-chat-help";
+import { Component as ContentAuthenticationDefault } from "./content-authentication-default";
+import { Component as ContentHelpDefault } from "./content-help-default";
 import { Component as ContentAiChatMaterialsProcessing } from "./content-ai-chat-materials-processing";
 import { Component as FooterAiChat } from "./footer-ai-chat";
-import { Component as NavbarAiChat } from "./navbar-ai-chat";
 import { Component as AdminV2SidebarItem } from "./admin-v2/sidebar-item";
 import { Component as AdminV2Card } from "./admin-v2/card";
 import { Component as AdminV2Form } from "./admin-v2/form";
@@ -70,14 +66,10 @@ export const variants = {
   "content-feature-find-row": ContentFeatureFindRow,
   "content-social-chat-default": ContentSocialChatDefault,
   "content-ecommerce-default": ContentEcommerceDefault,
-  "content-ai-chat-reset-password": ContentAiChatResetPassword,
-  "content-ai-chat-forgot-password": ContentAiChatForgotPassword,
-  "content-ai-chat-registration": ContentAiChatRegistration,
-  "content-ai-chat-authentication": ContentAiChatAuthentication,
-  "content-ai-chat-help": ContentAiChatHelp,
+  "content-authentication-default": ContentAuthenticationDefault,
+  "content-help-default": ContentHelpDefault,
   "content-ai-chat-materials-processing": ContentAiChatMaterialsProcessing,
   "footer-ai-chat": FooterAiChat,
-  "navbar-ai-chat": NavbarAiChat,
   find: Find,
   "admin-select-input": AdminSelectInput,
   "admin-table-row": AdminTableRow,
