@@ -42,7 +42,7 @@ import {
 import { canDiscussCompletedOrder } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IStore } from "@sps/ecommerce/models/store/sdk/model";
 import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
-import { getEligibleRetailOffers } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { getStoreOffersForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria } from "../../ecommerce/customer-work/utils";
 import { Service as SocialActions } from "../../social-module/chat/actions";
@@ -621,7 +621,7 @@ export class Service {
           },
         })
       : [];
-    const retailOffers: ICrmWorkspaceOffer[] = [];
+    const workspaceOffers: ICrmWorkspaceOffer[] = [];
     const selectableProducts: ICrmWorkspaceProduct[] = [];
     for (const product of products) {
       const title =
@@ -632,13 +632,13 @@ export class Service {
       ) {
         selectableProducts.push({ id: product.id, title });
       }
-      const eligible = getEligibleRetailOffers({
+      const eligible = getStoreOffersForProduct({
         offers: productOffers,
         product,
         storeId,
       });
       for (const offer of eligible) {
-        retailOffers.push({
+        workspaceOffers.push({
           id: offer.id,
           productId: product.id,
           title,
@@ -649,7 +649,7 @@ export class Service {
         });
       }
     }
-    return { offers: retailOffers, products: selectableProducts };
+    return { offers: workspaceOffers, products: selectableProducts };
   }
 
   private async boundOffers(storeId: string, offerIds: string[]) {

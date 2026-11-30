@@ -9,7 +9,7 @@ import {
 } from "@sps/ecommerce/models/store/sdk/model";
 import { Component as EcommerceModuleStoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import {
-  selectRetailOffer,
+  selectStoreOfferForProduct,
   type IModel as IOffer,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
@@ -105,7 +105,7 @@ export function ServiceOffers({
                     const entries = productIds.flatMap((id) => {
                       const product = byId.get(id);
                       if (!product) return [];
-                      const offer = selectRetailOffer({
+                      const offer = selectStoreOfferForProduct({
                         offers,
                         product,
                         storeId: store.id,

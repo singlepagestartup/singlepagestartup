@@ -1,5 +1,8 @@
 import type { IModel } from "./index";
-import { getEligibleRetailOffers, selectRetailOffer } from "./retail-offer";
+import {
+  getStoreOffersForProduct,
+  selectStoreOfferForProduct,
+} from "./store-offers-for-product";
 
 const product = { id: "product", kind: "physical" };
 const offer = {
@@ -11,7 +14,7 @@ const offer = {
   settings: {},
 } as IModel;
 
-it("selects the earliest retail association across stores without mutating the input", () => {
+it("selects the earliest store offer for the product across stores without mutating the input", () => {
   const earlier = {
     ...offer,
     id: "offer-z",
@@ -19,10 +22,10 @@ it("selects the earliest retail association across stores without mutating the i
     createdAt: new Date("2026-01-01T00:00:00Z"),
   };
   const offers = [offer, earlier];
-  expect(selectRetailOffer({ offers, product })).toBe(earlier);
-  expect(selectRetailOffer({ offers: [...offers].reverse(), product })).toBe(
-    earlier,
-  );
+  expect(selectStoreOfferForProduct({ offers, product })).toBe(earlier);
+  expect(
+    selectStoreOfferForProduct({ offers: [...offers].reverse(), product }),
+  ).toBe(earlier);
   expect(offers).toEqual([offer, earlier]);
 });
 
@@ -30,7 +33,7 @@ it("breaks equal timestamps by stable offer id, including serialized timestamps"
   const first = { ...offer, id: "offer-a" };
   const serialized = { ...offer, createdAt: offer.createdAt.toISOString() };
   expect(
-    selectRetailOffer({
+    selectStoreOfferForProduct({
       offers: [serialized as unknown as IModel, first],
       product,
     }),
@@ -40,13 +43,25 @@ it("breaks equal timestamps by stable offer id, including serialized timestamps"
 it("keeps the explicit eligible selection and does not substitute an invalid one", () => {
   const later = { ...offer, id: "later", createdAt: new Date("2026-02-01") };
   expect(
-    selectRetailOffer({ offers: [offer, later], product, offerId: later.id }),
+    selectStoreOfferForProduct({
+      offers: [offer, later],
+      product,
+      offerId: later.id,
+    }),
   ).toBe(later);
   expect(
-    selectRetailOffer({ offers: [offer], product, offerId: "missing" }),
+    selectStoreOfferForProduct({
+      offers: [offer],
+      product,
+      offerId: "missing",
+    }),
   ).toBeUndefined();
   expect(
-    selectRetailOffer({ offers: [offer], product, storeId: "other-store" }),
+    selectStoreOfferForProduct({
+      offers: [offer],
+      product,
+      storeId: "other-store",
+    }),
   ).toBeUndefined();
 });
 
@@ -58,13 +73,20 @@ it("excludes hidden, provider, grant and unrelated associations before selecting
     { ...offer, id: "unrelated", productId: "other-product" },
   ];
   expect(
-    getEligibleRetailOffers({ offers: [...ineligible, offer], product }),
+    getStoreOffersForProduct({ offers: [...ineligible, offer], product }),
   ).toEqual([offer]);
   expect(
-    selectRetailOffer({ offers: ineligible, product, offerId: "grant" }),
+    selectStoreOfferForProduct({
+      offers: ineligible,
+      product,
+      offerId: "grant",
+    }),
   ).toBeUndefined();
   expect(
-    selectRetailOffer({ offers: [offer], product: { ...product, id: "" } }),
+    selectStoreOfferForProduct({
+      offers: [offer],
+      product: { ...product, id: "" },
+    }),
   ).toBeUndefined();
 });
 
@@ -76,10 +98,16 @@ it("selects a closed offer by ID only for an existing order", () => {
     settings: { closedForNewOrders: true },
   };
   const input = { offers: [retired, offer], product };
-  expect(selectRetailOffer(input)).toBe(offer);
-  expect(selectRetailOffer({ ...input, offerId: retired.id })).toBeUndefined();
+  expect(selectStoreOfferForProduct(input)).toBe(offer);
   expect(
-    selectRetailOffer({ ...input, offerId: retired.id, existingOrder: true }),
+    selectStoreOfferForProduct({ ...input, offerId: retired.id }),
+  ).toBeUndefined();
+  expect(
+    selectStoreOfferForProduct({
+      ...input,
+      offerId: retired.id,
+      existingOrder: true,
+    }),
   ).toBe(retired);
 });
 
@@ -90,7 +118,7 @@ it("permits a service only when its offer is sold standalone", () => {
     settings: { standalone: true },
   };
   expect(
-    selectRetailOffer({
+    selectStoreOfferForProduct({
       offers: [offer, standalone],
       product: { ...product, kind: "service" },
     }),
@@ -105,6 +133,6 @@ it("orders missing or invalid timestamps after dated offers, then by id", () => 
     createdAt: undefined,
   } as unknown as IModel;
   expect(
-    getEligibleRetailOffers({ offers: [missing, invalid, offer], product }),
+    getStoreOffersForProduct({ offers: [missing, invalid, offer], product }),
   ).toEqual([offer, invalid, missing]);
 });

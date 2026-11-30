@@ -46,7 +46,7 @@ import {
 import type { IModel as CrmTaskEvent } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import {
   offerUsesOrderDiscussion,
-  selectRetailOffer,
+  selectStoreOfferForProduct,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   orderFileReviewInteraction,
@@ -891,7 +891,7 @@ export class Service {
     if (!product) {
       return null;
     }
-    const offer = selectRetailOffer({
+    const offer = selectStoreOfferForProduct({
       ...scope,
       product,
       offers,
@@ -5426,7 +5426,11 @@ export class Service {
       }
       for (const offer of offers) {
         if (
-          !selectRetailOffer({ offers: [offer], product, offerId: offer.id })
+          !selectStoreOfferForProduct({
+            offers: [offer],
+            product,
+            offerId: offer.id,
+          })
         ) {
           continue;
         }

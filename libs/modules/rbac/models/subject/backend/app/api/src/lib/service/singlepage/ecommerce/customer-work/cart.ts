@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
-import { selectRetailOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { selectStoreOfferForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   customerWorkCartSelectionSchema,
   type ICustomerWorkCartOffer,
@@ -49,7 +49,7 @@ export class Service {
     });
     if (
       !product ||
-      !selectRetailOffer({
+      !selectStoreOfferForProduct({
         offerId,
         offers: [offer],
         product,

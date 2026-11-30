@@ -42,7 +42,7 @@ it("does not guess between ordinary stores and resolves explicit visible stores 
   await expect(service.storefront("missing")).rejects.toThrow("Not Found");
 });
 
-it("lists physical goods and standalone services from the selected store's retail offers", async () => {
+it("lists physical goods and standalone services from the selected store's offers", async () => {
   const storeId = "77cc2da7-1e31-4f0c-8702-8e5dff72f76b";
   const fixture = [
     ["board", "physical", {}],

@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 /**
  * BDD Suite: product purchase configuration.
- * Given: a product with selected retail offers and their SDK quotes.
+ * Given: a product with selected store offers and their SDK quotes.
  * When: the buyer configures an offer or starts the order.
  * Then: the purchase form shows the selected terms and submits that selection.
  */
@@ -313,7 +313,7 @@ beforeEach(() => {
   mockRequireShippingAddress = false;
   mockSingleUnitOffers = [];
 });
-it("submits the exact unique retail offer with a supported currency", async () => {
+it("submits the exact unique store offer with a supported currency", async () => {
   render(<Component {...props} />);
   const button = screen.getByRole("button", { name: "Добавить в корзину" });
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
@@ -901,7 +901,7 @@ it("excludes provider offers from the buyer's store selector", async () => {
     ).toBe(false),
   );
 });
-it("offers a service separately only when its retail offer is standalone", async () => {
+it("offers a service separately only when its store offer is standalone", async () => {
   mockOffers = [
     {
       id: "linked-service",

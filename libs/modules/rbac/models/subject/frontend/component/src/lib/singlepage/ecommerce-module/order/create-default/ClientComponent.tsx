@@ -16,7 +16,7 @@ import type {
   IEcommerceCartSelection,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
-  getEligibleRetailOffers,
+  getStoreOffersForProduct,
   offerUsesOrderDiscussion,
   type IOfferServiceOption,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
@@ -130,12 +130,12 @@ export function Component(props: IComponentPropsExtended) {
       },
     },
   });
-  const retailOffers = getEligibleRetailOffers({
+  const productOffers = getStoreOffersForProduct({
     offers: offersQuery.data ?? [],
     product: props.ecommerceModuleProduct,
     storeId: props.ecommerceModuleStore?.id,
   });
-  const returnOffer = retailOffers.find(({ id }) => id === requestedOfferId);
+  const returnOffer = productOffers.find(({ id }) => id === requestedOfferId);
   const consultationQuery = api.customerWork({
     id: props.data.id,
     storeId: returnOffer?.storeId ?? "",
@@ -148,7 +148,7 @@ export function Component(props: IComponentPropsExtended) {
     returnOffer &&
     consultation?.offerId === returnOffer.id &&
     !consultation.orderId;
-  const offers = retailOffers.filter(
+  const offers = productOffers.filter(
     (offer) =>
       (newServiceOrder && offer.id === returnOffer?.id) ||
       !props.excludedOfferIds?.includes(offer.id),
@@ -161,7 +161,7 @@ export function Component(props: IComponentPropsExtended) {
   const selected = offerForDraft(draft);
   const continueConsultation =
     newServiceOrder && selected?.id === returnOffer?.id;
-  const consultationOffer = selected ?? returnOffer ?? retailOffers[0];
+  const consultationOffer = selected ?? returnOffer ?? productOffers[0];
   const workQuery = api.customerWorkAvailability({
     id: props.data.id,
     storeId: consultationOffer?.storeId ?? "",

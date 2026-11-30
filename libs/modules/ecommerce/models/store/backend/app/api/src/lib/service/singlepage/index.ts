@@ -4,7 +4,7 @@ import {
   primaryStoreParams,
   selectPrimaryStore,
 } from "@sps/ecommerce/models/store/sdk/model";
-import { selectRetailOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { selectStoreOfferForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
@@ -114,7 +114,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return ids.flatMap((id) => {
       const product = byId.get(id);
       if (!product) return [];
-      const offer = selectRetailOffer({
+      const offer = selectStoreOfferForProduct({
         offers: offersByProduct.get(id) ?? [],
         product,
         storeId,
