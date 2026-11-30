@@ -128,7 +128,7 @@ function fixture(
   };
 }
 
-it("uses the Product formula for live rates and keeps pinned settlement terms", async () => {
+it("uses the offer formula for live rates and keeps pinned settlement terms", async () => {
   const { service, catalogTariff, providerConnections } = fixture(true);
   const first = await service.availability(scope);
   expect(first.workMetered).toBe(true);
@@ -227,6 +227,28 @@ it("uses the currency credited by the reference pack for the storefront rate", a
   expect(catalogUsagePriceLabel(tariff).ru).toContain("10 ₽");
 });
 
+it("quotes only the customer-funded model in a workflow with a store-funded stage", async () => {
+  const { service, definition } = fixture(true);
+  const storeFunding = {
+    payerSubjectId: "store-owner",
+    currencyId: "token",
+    maxStageAmount: "100",
+    maxRunAmount: "10",
+  };
+  Object.assign(definition.stages[1], { workFunding: storeFunding });
+  Object.assign(definition.stages[1].provider, { modelId: "store-only-model" });
+  const availability = await service.availability(scope);
+  expect(availability.order).toBe(true);
+  expect(availability.workTokenTariff?.rates.length).toBeGreaterThan(0);
+  expect(
+    availability.workTokenTariff?.rates.map(({ model }) => model),
+  ).not.toContain("store-only-model");
+  Object.assign(definition.stages[0], { workFunding: storeFunding });
+  await expect(service.availability(scope)).resolves.toMatchObject({
+    order: false,
+  });
+});
+
 it("withholds the rate when the offer, workflow or reference pack cannot be used", async () => {
   const { service, definition, readTariff, topup } = fixture();
   await expect(
@@ -240,13 +262,14 @@ it("withholds the rate when the offer, workflow or reference pack cannot be used
 
   definition.stages[1].workFunding = {
     ...pricingFallback,
-    payer: "store-owner",
+    payer: "customer",
+    currencyId: "other-wallet",
   };
   const invalidWorkflow = await service.availability(scope);
   expect(invalidWorkflow.workTokenTariff).toBeUndefined();
   expect(topup).not.toHaveBeenCalled();
 
-  definition.stages[1].workFunding.payer = "customer";
+  definition.stages[1].workFunding.currencyId = "token";
   topup.mockResolvedValue({ id: "empty-pack" });
   const missingPrice = await service.availability(scope);
   expect(missingPrice.workTokenTariff).toBeUndefined();
@@ -362,6 +385,10 @@ it("uses the captured offer formula after a stage-rate edit and retains prior or
     workTokenTariff: catalogTariff,
   });
   expect(effective?.multiplier).toBeUndefined();
+  const free = { ...oldStage, multiplier: "0" };
+  await expect(
+    service.effectiveWorkFunding(task as never, free),
+  ).resolves.toEqual(free);
   await expect(
     service.effectiveWorkFunding(task as never, {
       ...oldStage,

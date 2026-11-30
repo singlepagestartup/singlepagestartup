@@ -1186,6 +1186,43 @@ it("confirms before discarding a draft and protects the only remaining active st
   expect(execute).not.toHaveBeenCalled();
 });
 
+it("preserves store funding and its operations when editing an individual service stage", async () => {
+  const workFunding = {
+    payerSubjectId: "56a89aad-cbbe-424e-b2dc-ad9f4c31a407",
+    currencyId: "9088eecb-4acd-404f-ae35-9e10dc304c0a",
+    maxStageAmount: "120",
+    maxRunAmount: "12",
+  };
+  const current: ICrmWorkspaceFunnel = {
+    ...funnel,
+    kind: "individual-service",
+    definition: {
+      ...funnel.definition,
+      stages: [
+        {
+          ...funnel.definition.stages[0],
+          workFunding,
+          operations: ["knowledge-search"],
+        },
+      ],
+    },
+  };
+  workspace.useFunnel.mockReturnValue({ data: current } as ReturnType<
+    typeof workspace.useFunnel
+  >);
+  execute.mockResolvedValue({ kind: "save-funnel-stage", data: current });
+  render(edit);
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));
+  expect(await screen.findByText("Этап сохранён.")).toBeVisible();
+  const [command] = execute.mock.calls[0];
+  expect(
+    command.kind === "save-funnel-stage" && command.funnel.stage,
+  ).toMatchObject({
+    workFunding,
+    operations: ["knowledge-search"],
+  });
+});
+
 it("uses customer funding for a later AI handoff on a human stage with an inherited store budget", async () => {
   const currencyId = "9088eecb-4acd-404f-ae35-9e10dc304c0a";
   const current: ICrmWorkspaceFunnel = {

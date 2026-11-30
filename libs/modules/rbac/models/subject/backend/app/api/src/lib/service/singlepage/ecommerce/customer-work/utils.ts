@@ -102,26 +102,30 @@ export function meteredOrderStages(
   definition: IFunnelDefinition,
   pricing: { currencyId: string },
 ) {
-  const stages = definition.stages.filter(({ archived }) => !archived);
-  const funded = stages.every((stage) => {
+  const customerStages: IFunnelStage[] = [];
+  for (const stage of definition.stages) {
+    if (stage.archived || (stage.behavior && !stage.defaultAssigneeSubjectId)) {
+      continue;
+    }
     const funding = stageWorkFunding(definition, stage);
-    return (
-      funding?.payer === "customer" &&
-      funding.orderFormula &&
-      funding.currencyId === pricing.currencyId
-    );
-  });
-  if (funded) {
-    return stages;
+    if (!customerPaysForWork(funding)) {
+      continue;
+    }
+    if (!funding.orderFormula || funding.currencyId !== pricing.currencyId) {
+      return undefined;
+    }
+    customerStages.push(stage);
   }
-  return undefined;
+  return customerStages.length ? customerStages : undefined;
 }
 
 export function supportsOrderPricing(
   definition: IFunnelDefinition,
   tariff?: IOfferWorkTokenTariff,
 ) {
-  if (tariff) return Boolean(meteredOrderStages(definition, tariff));
+  if (tariff) {
+    return Boolean(meteredOrderStages(definition, tariff));
+  }
   return definition.stages.every(
     (stage) =>
       stage.archived ||

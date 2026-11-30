@@ -508,9 +508,6 @@ export class Service {
       }
       const rates: ICustomerWorkPrice["rates"] = [];
       for (const stage of stages) {
-        if (stage.behavior) {
-          continue;
-        }
         for (const capability of customerWorkRateCapabilities(
           definition,
           stage,
@@ -2978,7 +2975,8 @@ export class Service {
     }
     if (
       !funding ||
-      (!funding.orderFormula && (!task.orderId || funding.payer !== "customer"))
+      (!funding.orderFormula &&
+        (!task.orderId || !customerPaysForWork(funding)))
     ) {
       return funding;
     }
@@ -2987,7 +2985,9 @@ export class Service {
           task.orderId,
         )
       : null;
-    if (!funding.orderFormula && !order?.workTokenTariff) return funding;
+    if (!funding.orderFormula && !order?.workTokenTariff) {
+      return funding;
+    }
     if (
       order?.taskId !== task.id ||
       order.customerId !== task.customerId ||

@@ -195,10 +195,21 @@ export function Editor({
     }
     if (!ai && !stage.workFunding && !savedDefinition?.workFunding)
       return editable;
-    const token = options.currencies.find(
-      ({ slug }) => slug?.toLowerCase() === "token",
-    );
-    const workFunding = customerStageFunding(stage, token?.id ?? "");
+    const previousStoreFunding =
+      stage.workFunding?.payerSubjectId ||
+      (!stage.workFunding &&
+        savedDefinition?.workFunding?.payer === "store-owner");
+    if (
+      kind === "individual-service" &&
+      previousStoreFunding &&
+      !isTokenPaymentMode(stage.resultPricing?.kind)
+    ) {
+      return stage;
+    }
+    const defaultCurrency =
+      options.currencies.find(({ slug }) => slug?.toLowerCase() === "token") ??
+      (options.currencies.length === 1 ? options.currencies[0] : undefined);
+    const workFunding = customerStageFunding(stage, defaultCurrency?.id ?? "");
     if (!stageWorkFundingSchema.safeParse(workFunding).success) {
       throw new Error("Проверьте валюту и условия оплаты этапа.");
     }

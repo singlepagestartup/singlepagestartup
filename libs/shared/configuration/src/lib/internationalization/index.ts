@@ -11,7 +11,7 @@ const singlepageLanguages = [
   },
 ];
 
-const languages = Array.from(
+const languages: typeof singlepageLanguages = Array.from(
   new Map(
     [...singlepageLanguages, ...startupLanguages].map((language) => [
       language.code,

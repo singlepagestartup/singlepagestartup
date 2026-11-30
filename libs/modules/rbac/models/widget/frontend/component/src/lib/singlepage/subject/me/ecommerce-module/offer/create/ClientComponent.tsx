@@ -225,8 +225,8 @@ export function Component(props: IComponentPropsExtended) {
                 ))}
               </select>
               <span className="text-xs font-normal text-muted-foreground">
-                Its description and formula remain with its owner. You control
-                your prices, stock and services.
+                The product owner manages its description. You control your
+                offer’s prices, formula, stock and services.
               </span>
             </label>
           ) : (

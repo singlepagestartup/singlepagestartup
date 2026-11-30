@@ -1328,6 +1328,10 @@ it.each([true, false])(
             resolve: jest.fn().mockResolvedValue({
               id: randomUUID(),
               kind: "individual-service",
+              definition: {
+                initialStageId: "prepare",
+                stages: [{ id: "prepare", name: "Prepare the result" }],
+              },
             }),
           },
           task: {

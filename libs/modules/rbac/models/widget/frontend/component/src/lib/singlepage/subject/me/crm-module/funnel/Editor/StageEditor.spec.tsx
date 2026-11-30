@@ -216,9 +216,18 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
 it("lets a manager fund an individual service stage using its order formula", () => {
   const props = editorProps();
   const { rerender } = render(<StageEditor {...props} />);
-  fireEvent.change(screen.getByLabelText("Как рассчитывать стоимость работы"), {
-    target: { value: "formula" },
-  });
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Как рассчитывать стоимость работы" }),
+    { key: "Enter" },
+  );
+  expect(
+    screen.queryByRole("option", { name: "Коэффициент этапа" }),
+  ).toBeNull();
+  fireEvent.keyDown(
+    screen.getByRole("option", { name: "По формуле предложения" }),
+    { key: "Enter" },
+  );
   const patch = (props.onChange as jest.Mock).mock.lastCall[0];
   expect(patch.workFunding).toMatchObject({
     payer: "customer",

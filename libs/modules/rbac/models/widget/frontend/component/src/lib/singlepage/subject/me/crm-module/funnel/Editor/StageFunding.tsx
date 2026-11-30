@@ -24,9 +24,9 @@ export function StageFunding({
   options,
   onChange,
 }: IStageFundingProps) {
-  const token = options.currencies.find(
-    (item) => item.slug?.toLowerCase() === "token",
-  );
+  const token =
+    options.currencies.find((item) => item.slug?.toLowerCase() === "token") ??
+    (options.currencies.length === 1 ? options.currencies[0] : undefined);
   const funding = customerStageFunding(stage, token?.id ?? "");
 
   function update(patch: Partial<typeof funding>) {
@@ -34,6 +34,10 @@ export function StageFunding({
   }
 
   const ru = language === "ru";
+  const storeFunded = Boolean(
+    stage.workFunding?.payerSubjectId ||
+    (!stage.workFunding && legacyFunding?.payer === "store-owner"),
+  );
   const previousStageRate =
     individualService &&
     !funding.orderFormula &&
@@ -51,9 +55,11 @@ export function StageFunding({
             value={
               funding.orderFormula
                 ? "formula"
-                : previousStageRate
-                  ? "previous"
-                  : "included"
+                : storeFunded
+                  ? "store"
+                  : previousStageRate
+                    ? "previous"
+                    : "included"
             }
             onValueChange={(value) =>
               update(
@@ -71,6 +77,15 @@ export function StageFunding({
                 value: "included",
                 label: ru ? "Без доплаты за работу" : "No separate work charge",
               },
+              ...(storeFunded
+                ? [
+                    {
+                      value: "store",
+                      label: ru ? "За счёт магазина" : "Funded by the store",
+                      disabled: true,
+                    },
+                  ]
+                : []),
               ...(previousStageRate
                 ? [
                     {
@@ -86,27 +101,28 @@ export function StageFunding({
           />
         </label>
       )}
+      {(funding.orderFormula ||
+        (individualService && !storeFunded && !previousStageRate)) && (
+        <label className="grid gap-1 text-sm font-medium">
+          {ru ? "Валюта кошелька" : "Wallet currency"}
+          <Select
+            ui="shadcn"
+            aria-label={ru ? "Валюта кошелька" : "Wallet currency"}
+            value={funding.currencyId}
+            onValueChange={(currencyId) => update({ currencyId })}
+            options={options.currencies.map(({ id, title }) => ({
+              value: id,
+              label: title,
+            }))}
+          />
+        </label>
+      )}
       {funding.orderFormula ? (
-        <div className="grid gap-2">
-          <label className="grid gap-1 text-sm font-medium">
-            {ru ? "Валюта кошелька" : "Wallet currency"}
-            <Select
-              ui="shadcn"
-              aria-label={ru ? "Валюта кошелька" : "Wallet currency"}
-              value={funding.currencyId}
-              onValueChange={(currencyId) => update({ currencyId })}
-              options={options.currencies.map(({ id, title }) => ({
-                value: id,
-                label: title,
-              }))}
-            />
-          </label>
-          <p className="text-sm text-muted-foreground">
-            {ru
-              ? "Работа оплачивается по формуле предложения, сохранённой в заказе."
-              : "Work is billed using the offer formula saved with the order."}
-          </p>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {ru
+            ? "Работа оплачивается по формуле предложения, сохранённой в заказе."
+            : "Work is billed using the offer formula saved with the order."}
+        </p>
       ) : (
         !individualService && (
           <>

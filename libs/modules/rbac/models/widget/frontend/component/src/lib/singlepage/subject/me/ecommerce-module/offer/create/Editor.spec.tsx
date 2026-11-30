@@ -327,12 +327,10 @@ test("unlimited stock removes the stock attribute while archiving only changes a
 test("a store selling another owner's product cannot edit its delivery and add-on links", () => {
   openEditor();
   expect(screen.queryByRole("button", { name: "Add service link" })).toBeNull();
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Owner" }), {
-    key: "Enter",
-  });
-  expect(
-    screen.getByRole("option", { name: "Shared Product · owner only" }),
-  ).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("combobox", { name: "Owner" })).toHaveTextContent(
+    "Offer formula",
+  );
+  expect(screen.getByRole("textbox", { name: "Price formula" })).toBeEnabled();
 });
 
 test("saved rates and custom keys keep currency validation and the tariff payload", async () => {
@@ -356,6 +354,7 @@ test("saved rates and custom keys keep currency validation and the tariff payloa
   });
   const save = screen.getByRole("button", { name: "Save rate or formula" });
   const form = save.closest("form")!;
+  chooseOption("Owner", "This store’s rates");
   expect(
     screen.getByRole("combobox", { name: "Attribute key" }),
   ).toHaveTextContent("dispatch_fee");
