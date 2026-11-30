@@ -51,7 +51,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
         consultation: mockConsultationAvailable,
         order: mockServiceAvailable,
         payAfterAcceptance: mockServiceAvailable && !mockTokenMeteredService,
-        workMetered: mockTokenMeteredService,
+        workMetered: mockTokenMeteredService || Boolean(mockTariffs[offerId]),
         workTokenTariff: mockTariffs[offerId],
       },
       isPending: false,
@@ -393,9 +393,9 @@ it("shows a localized wallet tariff and books a token-funded service in chat", a
   mockOffers[0].settings = {
     standalone: true,
     requiresResultAcceptance: true,
-    workTokenPricing: { currencyId: "token", multiplier: "2" },
   };
   mockTariffs["offer-a"] = {
+    currency: { slug: "credit", symbol: "T" },
     rates: [
       {
         capability: "text",
@@ -431,7 +431,7 @@ it("shows a localized wallet tariff and books a token-funded service in chat", a
   const rate = within(
     screen.getByRole("region", { name: "Тариф за 1 токен модели" }),
   );
-  expect(rate.getByText("Суммы в токенах кошелька SPS")).toBeTruthy();
+  expect(rate.getByText("Валюта кошелька — T")).toBeTruthy();
   expect(rate.getByText("Вход (запрос)")).toBeTruthy();
   expect(rate.getByText("≈ 0,012307692")).toBeTruthy();
   expect(rate.getByText("Выход (ответ)")).toBeTruthy();
@@ -463,7 +463,6 @@ it("switches to the selected offer's English tariff and restores ordinary pricin
   const meteredSettings = {
     standalone: true,
     requiresResultAcceptance: true,
-    workTokenPricing: { currencyId: "token", multiplier: "2" },
   };
   mockOffers[0].settings = meteredSettings;
   mockOffers.push(
@@ -477,11 +476,13 @@ it("switches to the selected offer's English tariff and restores ordinary pricin
   );
   mockTariffs = {
     "offer-a": {
+      currency: { slug: "credit", symbol: "T" },
       rates: [
         { capability: "text", model: "model-a", input: "0.01", output: "0.05" },
       ],
     },
     "offer-b": {
+      currency: { slug: "credit", symbol: "T" },
       rates: [
         {
           capability: "text",
@@ -505,7 +506,7 @@ it("switches to the selected offer's English tariff and restores ordinary pricin
   const rate = within(
     screen.getByRole("region", { name: "Rate per model token" }),
   );
-  expect(rate.getByText("Amounts in SPS wallet tokens")).toBeTruthy();
+  expect(rate.getByText("Wallet currency — T")).toBeTruthy();
   expect(rate.getByText("0.00000001")).toBeTruthy();
   expect(rate.queryByText("0.01")).toBeNull();
   fireEvent.change(offer, { target: { value: "offer-c" } });
@@ -523,7 +524,6 @@ it("blocks a metered booking while its tariff is unavailable", () => {
   mockOffers[0].settings = {
     standalone: true,
     requiresResultAcceptance: true,
-    workTokenPricing: { currencyId: "token", multiplier: "2" },
   };
   render(
     <Component

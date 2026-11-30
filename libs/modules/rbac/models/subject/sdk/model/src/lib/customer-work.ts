@@ -161,7 +161,8 @@ export interface ICustomerWorkTokenRate {
 }
 
 export interface ICustomerWorkTokenTariff {
-  /** Amounts in SPS wallet tokens per model token. */
+  /** Wallet currency in which the per-model-token rates are charged. */
+  currency?: { slug: string; symbol: string };
   rates: ICustomerWorkTokenRate[];
 }
 

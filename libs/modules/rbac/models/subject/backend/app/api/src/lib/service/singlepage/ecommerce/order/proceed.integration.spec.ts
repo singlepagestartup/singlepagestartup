@@ -54,6 +54,14 @@ describe("paid order atomic fulfillment", () => {
       symbol: "test",
     });
     cleanup.push(() => currencies.deleteFirstByField("id", currency.id));
+    const paymentCurrency = await currencies.insert({
+      slug: `issue-376-pay-${suffix}`,
+      title: "Synthetic payment currency",
+      symbol: "$",
+    });
+    cleanup.push(() => currencies.deleteFirstByField("id", paymentCurrency.id));
+    let checkoutCurrency = currency;
+    let checkoutAmount = 0;
     const order = await orders.insert({
       type: "history",
       status: "paid",
@@ -82,7 +90,7 @@ describe("paid order atomic fulfillment", () => {
       ({
         ...(await orders.findFirstByField("id", activeOrderId)),
         checkoutAttributesByCurrency: {
-          amount: 0,
+          amount: checkoutAmount,
           type: productType,
           interval: "day",
         },
@@ -120,7 +128,7 @@ describe("paid order atomic fulfillment", () => {
                   invoice: await invoices.findFirstByField("id", id),
                 })),
               ),
-              paymentIntentsToCurrencies: [{ currency }],
+              paymentIntentsToCurrencies: [{ currency: checkoutCurrency }],
             },
           },
         ],
@@ -319,9 +327,11 @@ describe("paid order atomic fulfillment", () => {
 
     const packOrder = await orders.insert({ type: "history", status: "paid" });
     cleanup.push(() => orders.deleteFirstByField("id", packOrder.id));
+    checkoutCurrency = paymentCurrency;
+    checkoutAmount = 20;
     const packInvoice = await invoices.insert({
       status: "paid",
-      amount: 0,
+      amount: checkoutAmount,
       provider: "dummy",
     });
     cleanup.push(() => invoices.deleteFirstByField("id", packInvoice.id));
@@ -333,6 +343,22 @@ describe("paid order atomic fulfillment", () => {
     await Promise.all(
       [1, 2, 3].map(async () => service.fromPaidStatus(await freshProps())),
     );
+    expect(
+      await balances.find({
+        params: {
+          filters: {
+            and: [
+              { column: "subjectId", method: "eq", value: subject.id },
+              {
+                column: "billingModuleCurrencyId",
+                method: "eq",
+                value: paymentCurrency.id,
+              },
+            ],
+          },
+        },
+      }),
+    ).toHaveLength(0);
     expect((await balances.findById({ id: balance.id }))?.amount).toBe("12000");
     expect((await orders.findFirstByField("id", packOrder.id)).status).toBe(
       "approving",
@@ -340,6 +366,8 @@ describe("paid order atomic fulfillment", () => {
 
     activeOrderId = secondOrder.id;
     activeInvoices = [secondInvoice.id];
+    checkoutCurrency = currency;
+    checkoutAmount = 0;
     productType = "subscription";
     quantity = 1;
     creditAmount = "5000";

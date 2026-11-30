@@ -87,7 +87,7 @@ it.each([
     const registered = await order.work.register({
       ...scope,
       kind: "individual-service",
-      paymentMode: "work-tokens",
+      paymentMode: name === "source.zip" ? "work-tokens" : "tokens",
       workTokenTariff: {
         currencyId: currency.id,
         formula: "provider_usd * topup_tokens / topup_usd",
@@ -95,6 +95,7 @@ it.each([
         inputs: {},
       },
     });
+    expect(registered.paymentMode).toBe("tokens");
     expect(registered.state).toBe("in-progress");
     await order.work.startServiceDiscussion(scope);
     const input = {
@@ -104,7 +105,7 @@ it.each([
       currencyId: currency.id,
       price: "0",
       priceBasis: {
-        kind: "work-tokens" as const,
+        kind: "tokens" as const,
         publicationId: randomUUID(),
         stageId: "prepare",
         quotedAt: new Date().toISOString(),
@@ -164,6 +165,56 @@ it.each([
     );
   },
 );
+
+it("keeps a completed conversation closed when a new file arrives", async () => {
+  const order = createOrder(createAppAssembly());
+  const db = getDrizzle({});
+  const entity = await order.create({ data: {} });
+  cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
+  const currencyId = randomUUID();
+  const scope = {
+    orderId: entity.id,
+    storeId: randomUUID(),
+    taskId: randomUUID(),
+    customerId: randomUUID(),
+  };
+  await order.work.register({
+    ...scope,
+    kind: "individual-service",
+    paymentMode: "work-tokens",
+    workTokenTariff: {
+      currencyId,
+      formula: "provider_usd * topup_tokens / topup_usd",
+      formulaVersion: "1",
+      inputs: {},
+    },
+  });
+  await order.work.startServiceDiscussion(scope);
+  await order.work.completeMeteredDiscussion(scope, async () => true);
+  await expect(order.work.read(scope)).resolves.toMatchObject({
+    state: "completed",
+    files: [],
+  });
+  await expect(
+    order.work.publishResult({
+      ...scope,
+      operationKey: randomUUID(),
+      actorId: randomUUID(),
+      currencyId,
+      price: "0",
+      original: {
+        name: "source.zip",
+        mimeType: "application/zip",
+        bytes: Buffer.from("source"),
+      },
+      preview: {
+        name: "preview.txt",
+        mimeType: "text/plain",
+        bytes: Buffer.from("preview"),
+      },
+    }),
+  ).rejects.toThrow("cannot accept another result");
+});
 
 async function verifySettlement(hasLegacyArchive: boolean) {
   const order = createOrder(createAppAssembly());

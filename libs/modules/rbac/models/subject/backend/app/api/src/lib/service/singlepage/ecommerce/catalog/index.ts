@@ -335,33 +335,37 @@ export class Service {
         "Validation error. Work pricing must be proportional to provider_usd",
       );
     }
-    for (const productId of productIds) {
-      const offers = await this.find("stores-to-products", { productId });
-      for (const offer of offers) {
-        const settings = offer.settings as IOffer["settings"] | undefined;
-        if (
-          !settings?.workTokenPricing ||
-          settings.closedForNewOrders ||
-          settings.workTokenPricing.multiplier !== undefined
-        ) {
-          continue;
-        }
-        await this.validateWorkOffer(offer.id, expression);
-      }
+    if (productIds.length && compiled.variables.includes("provider_usd")) {
+      throw new Error(
+        "Validation error. Work pricing belongs to a store offer",
+      );
     }
   }
 
-  private async assertProductFormulaScope(attributeId: string) {
+  private async formulaOwners(attributeId: string) {
     const [owners, currencies] = await Promise.all([
       this.attributeOwners(attributeId),
       this.find("attributes-to-billing-module-currencies", { attributeId }),
     ]);
-    if (owners.some(({ type }) => type !== "product") || currencies.length) {
+    if (owners.some(({ type }) => type === "store") || currencies.length) {
       throw new Error(
-        "Validation error. A price formula belongs to a Product and has no currency",
+        "Validation error. A price formula belongs to a product or offer and has no currency",
       );
     }
-    return owners.map(({ id }) => id);
+    return owners;
+  }
+
+  private async validateOwnedFormula(
+    expression: string,
+    owner: { type: string; id: string },
+  ) {
+    await this.validateProductFormula(
+      expression,
+      owner.type === "product" ? [owner.id] : [],
+    );
+    if (owner.type === "offer") {
+      await this.validateWorkOffer(owner.id, expression);
+    }
   }
 
   private async attributeKeys(attributeId: string) {
@@ -375,18 +379,17 @@ export class Service {
     );
   }
 
-  private async formulaProducts(attributeId: string) {
-    const links = await this.find("products-to-attributes", { attributeId });
-    return links.map(({ productId }) => String(productId));
-  }
-
-  private async assertUniqueProductFormula(
-    productId: string,
+  private async assertUniqueOwnerFormula(
+    owner: { type: string; id: string },
     attributeId: string,
   ) {
+    const offer = owner.type === "offer";
     const [[key], productLinks] = await Promise.all([
       this.find("attribute-keys", { slug: "price_formula" }),
-      this.find("products-to-attributes", { productId }),
+      this.find(
+        offer ? "stores-to-products-to-attributes" : "products-to-attributes",
+        offer ? { storesToProductsId: owner.id } : { productId: owner.id },
+      ),
     ]);
     const otherAttributeIds = productLinks
       .map((link) => String(link.attributeId))
@@ -410,7 +413,9 @@ export class Service {
       },
     });
     if (existing.length) {
-      throw new Error("Validation error. A Product has only one price formula");
+      throw new Error(
+        "Validation error. Each product or offer can have only one price formula",
+      );
     }
   }
 
@@ -904,28 +909,14 @@ export class Service {
               await this.validateFormulaMutation(item.mutation, item.previous);
             }
             const result = await operation();
-            for (const { mutation, previous } of prepared) {
-              const settings = mutation.data.settings as
-                IOffer["settings"] | undefined;
-              const pricing = settings?.workTokenPricing;
+            for (const { mutation } of prepared) {
               if (
                 mutation.entity === "stores-to-products" &&
                 mutation.method === "PATCH" &&
                 mutation.id &&
-                pricing &&
-                pricing.multiplier === undefined &&
-                !settings.closedForNewOrders &&
-                mutation.data.variant !== "hidden"
+                mutation.data.settings
               ) {
-                const previousSettings = previous?.settings as
-                  IOffer["settings"] | undefined;
-                if (
-                  previousSettings?.workTokenPricing?.currencyId !==
-                    pricing.currencyId ||
-                  previousSettings.workTokenPricing.multiplier !== undefined
-                ) {
-                  await this.validateWorkOffer(mutation.id);
-                }
+                await this.validateWorkOffer(mutation.id);
               }
             }
             const archived = new Set(
@@ -1256,11 +1247,11 @@ export class Service {
         if (typeof attribute.formula !== "string") {
           throw new Error("Validation error. A Product formula is required");
         }
-        const products = await this.assertProductFormulaScope(attributeId);
-        for (const productId of products) {
-          await this.assertUniqueProductFormula(productId, attributeId);
+        await this.validateProductFormula(attribute.formula, []);
+        for (const owner of await this.formulaOwners(attributeId)) {
+          await this.assertUniqueOwnerFormula(owner, attributeId);
+          await this.validateOwnedFormula(attribute.formula, owner);
         }
-        await this.validateProductFormula(attribute.formula, products);
       }
       return;
     }
@@ -1268,19 +1259,25 @@ export class Service {
     if (!keys.some(({ slug }) => slug === "price_formula")) {
       return;
     }
-    if (props.entity !== "products-to-attributes") {
+    if (
+      props.entity !== "products-to-attributes" &&
+      props.entity !== "stores-to-products-to-attributes"
+    ) {
       throw new Error(
-        "Validation error. A price formula belongs to a Product and has no currency",
+        "Validation error. A price formula belongs to a product or offer and has no currency",
       );
     }
-    const productId = String(data.productId);
+    const owner =
+      props.entity === "products-to-attributes"
+        ? { type: "product", id: String(data.productId) }
+        : { type: "offer", id: String(data.storesToProductsId) };
     const attribute = await this.record("attributes", attributeId);
     if (typeof attribute.formula !== "string") {
-      throw new Error("Validation error. A Product formula is required");
+      throw new Error("Validation error. A price formula is required");
     }
-    await this.assertProductFormulaScope(attributeId);
-    await this.assertUniqueProductFormula(productId, attributeId);
-    await this.validateProductFormula(attribute.formula, [productId]);
+    await this.formulaOwners(attributeId);
+    await this.assertUniqueOwnerFormula(owner, attributeId);
+    await this.validateOwnedFormula(attribute.formula, owner);
   }
 
   private async validateFormulaAttribute(
@@ -1331,9 +1328,11 @@ export class Service {
     if (typeof expression !== "string") {
       throw new Error("Validation error. A Product formula is required");
     }
-    const products = await this.formulaProducts(id);
     const formula = expression.trim();
-    await this.validateProductFormula(formula, products);
+    await this.validateProductFormula(formula, []);
+    for (const owner of await this.formulaOwners(id)) {
+      await this.validateOwnedFormula(formula, owner);
+    }
     data.formula = formula;
     if (legacyWrite) {
       data.string = null;
@@ -1449,13 +1448,13 @@ export class Service {
     return attribute;
   }
 
-  createProductFormulaAttribute(
-    productId: string,
+  createPriceFormulaAttribute(
+    owner: { type: "offer" | "product"; id: string },
     key: "price_formula" | "formula_version",
     value: string,
   ) {
     return this.createAttribute(
-      { type: "product", id: productId },
+      owner,
       key,
       key === "price_formula" ? "formula" : "string",
       "feature",
@@ -1645,22 +1644,6 @@ export class Service {
               variant: "owner",
             },
           });
-          if (formula) {
-            await this.createAttribute(
-              { type: "product", id: product.id },
-              "price_formula",
-              "formula",
-              "feature",
-              formula,
-            );
-            await this.createAttribute(
-              { type: "product", id: product.id },
-              "formula_version",
-              "string",
-              "feature",
-              formulaVersion ?? "1",
-            );
-          }
         }
         const offer = await this.entity("stores-to-products").create({
           data: {
@@ -1692,10 +1675,19 @@ export class Service {
             String(input.stockQuantity),
           );
         }
-        if (
-          input.settings?.workTokenPricing?.multiplier === undefined &&
-          input.settings?.workTokenPricing
-        ) {
+        const expression = input.formula ?? input.product?.formula;
+        if (expression) {
+          await this.validateProductFormula(expression, []);
+          await this.createPriceFormulaAttribute(
+            { type: "offer", id: offer.id },
+            "price_formula",
+            expression,
+          );
+          await this.createPriceFormulaAttribute(
+            { type: "offer", id: offer.id },
+            "formula_version",
+            input.product?.formulaVersion ?? "1",
+          );
           await this.validateWorkOffer(offer.id);
         }
         const result = {
@@ -1790,7 +1782,7 @@ export class Service {
             const value = String(input[input.field]);
             if (!match) {
               if (isPriceFormula) {
-                await this.validateProductFormula(value, [input.owner.id]);
+                await this.validateOwnedFormula(value, input.owner);
               }
               const created = await this.createAttribute(
                 input.owner,
@@ -1809,8 +1801,9 @@ export class Service {
               await this.dependencies.isAdmin(props.subjectId),
             );
             if (isPriceFormula) {
-              const products = await this.formulaProducts(match.id);
-              await this.validateProductFormula(value, products);
+              for (const owner of await this.formulaOwners(match.id)) {
+                await this.validateOwnedFormula(value, owner);
+              }
             }
             const updated = await this.entity("attributes").update({
               id: match.id,

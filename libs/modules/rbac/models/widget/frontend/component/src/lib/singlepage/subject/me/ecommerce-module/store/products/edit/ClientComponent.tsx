@@ -195,11 +195,9 @@ function rebaseOfferDraft(
 }
 
 function missingFormulaPrice(draft: IOfferDraft | undefined) {
-  const workPricing = draft?.base.settings?.workTokenPricing;
-  if (!draft || !workPricing || workPricing.multiplier !== undefined)
-    return false;
+  const currencyId = draft?.base.workCurrencyId;
+  if (!draft || !currencyId) return false;
   const { prices, newPrices, removedPrices } = offerPriceChanges(draft);
-  const { currencyId } = workPricing;
   const amount =
     newPrices.find((price) => price.currencyId === currencyId)?.amount ??
     prices.find((price) => price.currencyId === currencyId)?.amount ??
@@ -213,6 +211,8 @@ function missingFormulaPrice(draft: IOfferDraft | undefined) {
 function ProductTariff(
   props: Pick<IProductEditFormProps, "subjectId" | "storeId" | "language"> & {
     productId: string;
+    offerId?: string;
+    metered?: boolean;
     editableOfferId?: string;
     priceFormula: IStoreProductDetail["priceFormula"];
     onRefresh: IProductEditFormProps["reload"];
@@ -222,26 +222,12 @@ function ProductTariff(
   const catalog = api.ecommerceModuleCatalogContext({ id: props.subjectId });
   const context = hasStatus(catalog.error, 401, 403) ? undefined : catalog.data;
   const ru = props.language === "ru";
-  const token = context?.currencies.find(
-    (item) => item.slug?.toLowerCase() === "token",
-  );
   const offer = context?.offers.find(
     (item) =>
       item.id === props.editableOfferId &&
       item.storeId === props.storeId &&
       item.productId === props.productId,
   );
-  const hasZeroPrice =
-    !!token &&
-    !!offer &&
-    !!context?.attributes.some(
-      (item) =>
-        item.owner.type === "offer" &&
-        item.owner.id === offer.id &&
-        item.type === "price" &&
-        item.currencyId === token.id &&
-        /^0(?:\.0+)?$/.test(item.number ?? ""),
-    );
   return (
     <div className={`${settingsFormStyles.panel} grid gap-5`}>
       {props.priceFormula && (
@@ -249,6 +235,7 @@ function ProductTariff(
           subjectId={props.subjectId}
           storeId={props.storeId}
           productId={props.productId}
+          offerId={props.offerId}
           priceFormula={props.priceFormula}
           language={props.language}
           context={context}
@@ -256,14 +243,12 @@ function ProductTariff(
           onDirtyChange={props.onFormulaDirtyChange}
         />
       )}
-      {offer && (
+      {offer && !props.metered && (
         <ProductOfferPayment
           key={offer.id}
           subjectId={props.subjectId}
           language={props.language}
           offer={offer}
-          tokenId={token?.id}
-          hasZeroPrice={hasZeroPrice}
           onRefresh={async () => {
             await catalog.refetch();
             await props.onRefresh();
@@ -322,7 +307,7 @@ function ProductEditForm({
     product.kind === "service" && product.type === "one_off" && offer?.editable
       ? offer.id
       : undefined;
-  const priceFormula = data.priceFormula;
+  const priceFormula = offer?.priceFormula;
   const hasTariff = Boolean(priceFormula || editablePaymentOfferId);
   const localizedChanges = data.canEditProduct
     ? translationChanges(product, translations)
@@ -341,16 +326,7 @@ function ProductEditForm({
   const pendingCurrency = offerDraft && hasPendingCurrency(offerDraft);
   const formulaPriceMissing = missingFormulaPrice(offerDraft);
   const billingMode = offer && storeOfferBillingMode(offer);
-  const lockedCurrencyId =
-    billingMode === "legacy-tokens"
-      ? offer?.settings?.workTokenPricing?.currencyId
-      : undefined;
-  const legacyPriceRemoved =
-    lockedCurrencyId !== undefined &&
-    offerDraft !== undefined &&
-    offerPriceChanges(offerDraft).removedPrices.some(
-      ({ currencyId }) => currencyId === lockedCurrencyId,
-    );
+  const lockedCurrencyId = offer?.workCurrencyId;
   const duplicateCurrency =
     offerDraft &&
     Object.entries(offerDraft.plannedCurrencies).some(
@@ -359,10 +335,7 @@ function ProductEditForm({
         offerDraft.base.prices.some((price) => price.currencyId === currencyId),
     );
   const invalidOffer =
-    pendingCurrency ||
-    duplicateCurrency ||
-    formulaPriceMissing ||
-    legacyPriceRemoved;
+    pendingCurrency || duplicateCurrency || formulaPriceMissing;
   const dirty = localizedChanged || Boolean(offerDraft);
   const hasUnsavedChanges =
     localizedChanged ||
@@ -659,7 +632,7 @@ function ProductEditForm({
                   </h2>
                   {product.kind === "physical" &&
                     !offer.settings?.requiresResultAcceptance &&
-                    !offer.settings?.workTokenPricing &&
+                    billingMode !== "formula" &&
                     priceFormula?.editable &&
                     priceFormula.expression === null && (
                       <p className="text-sm text-muted-foreground">
@@ -726,13 +699,6 @@ function ProductEditForm({
                       {ru
                         ? "Для тарифа по формуле нужна цена 0 в валюте оплаты работы."
                         : "Formula-based pricing requires a checkout price of 0 in the work currency."}
-                    </p>
-                  )}
-                  {legacyPriceRemoved && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {ru
-                        ? "Верните цену в валюте оплаты по прежнему тарифу."
-                        : "Keep the price in the existing tariff's work currency."}
                     </p>
                   )}
                   {billingMode === "formula" && priceFormula && (
@@ -830,15 +796,14 @@ function ProductEditForm({
           >
             {tariffVisited && (
               <ProductTariff
+                key={offer?.id}
+                offerId={offer?.id}
+                metered={billingMode === "formula"}
                 subjectId={subjectId}
                 storeId={storeId}
                 productId={product.id}
                 editableOfferId={editablePaymentOfferId}
-                priceFormula={
-                  priceFormula && data.sharedProduct
-                    ? { ...priceFormula, editable: false }
-                    : priceFormula
-                }
+                priceFormula={priceFormula}
                 language={language}
                 onRefresh={reload}
                 onFormulaDirtyChange={setFormulaDirty}

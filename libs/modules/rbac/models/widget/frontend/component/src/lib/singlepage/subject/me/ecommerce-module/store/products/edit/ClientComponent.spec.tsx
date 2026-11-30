@@ -158,11 +158,11 @@ function detail(): IStoreProductDetail {
     },
     canEditProduct: true,
     sharedProduct: false,
-    priceFormula: { expression: "base_price", editable: true },
     offers: [
       {
         id: "offer-a",
         sku: "SKU-A",
+        priceFormula: { expression: "base_price", editable: true },
         variant: "default",
         configurationKey: "",
         editable: true,
@@ -341,12 +341,6 @@ it("labels offers with their saved prices and only saves the selected offer's dr
       billingMode: "formula",
       editable: false,
     },
-    {
-      ...data.offers[0],
-      id: "offer-legacy",
-      billingMode: "legacy-tokens",
-      editable: false,
-    },
   ];
   mockRead.mockReturnValue({ data });
   render(editor);
@@ -363,11 +357,6 @@ it("labels offers with their saved prices and only saves the selected offer's dr
   expect(
     within(select).getByRole("option", {
       name: "No price set · Formula-based pricing",
-    }),
-  ).toBeInTheDocument();
-  expect(
-    within(select).getByRole("option", {
-      name: "No price set · Existing token tariff",
     }),
   ).toBeInTheDocument();
   expect(screen.queryByText(/INTERNAL SKU|05335294/)).not.toBeInTheDocument();
@@ -793,7 +782,8 @@ it("replaces the original currency and retains the changed amount on the same ro
 it("hides legacy currency identifiers and keeps a formula offer's zero price in its work currency", () => {
   const data = detail();
   const currencyId = "f9c02c39-fe79-4df8-9d9d-a78360ee43f2";
-  data.offers[0].settings = { workTokenPricing: { currencyId } };
+  data.offers[0].billingMode = "formula";
+  data.offers[0].workCurrencyId = currencyId;
   data.offers[0].prices = [
     {
       attributeId: "legacy-price",
@@ -812,9 +802,13 @@ it("hides legacy currency identifiers and keeps a formula offer's zero price in 
   expect(
     within(offer).getByRole("button", { name: "Формула расчёта цены" }),
   ).toBeVisible();
-  fireEvent.change(within(offer).getByRole("combobox", { name: "Валюта" }), {
-    target: { value: "rub" },
-  });
+  expect(within(offer).queryByRole("combobox", { name: "Валюта" })).toBeNull();
+  fireEvent.change(
+    within(offer).getByRole("textbox", { name: "Цена · Валюта неизвестна" }),
+    {
+      target: { value: "10" },
+    },
+  );
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Для тарифа по формуле нужна цена 0",
   );
@@ -824,70 +818,40 @@ it("hides legacy currency identifiers and keeps a formula offer's zero price in 
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
-it("keeps the legacy tariff currency while allowing its amount to change", () => {
+it("lets managers change fixed prices paid in their own wallet currency", () => {
   const data = detail();
-  const offer = data.offers[0];
-  offer.billingMode = "legacy-tokens";
-  offer.settings = {
-    workTokenPricing: { currencyId: "wallet", multiplier: "2" },
-  };
-  offer.prices = [
+  data.offers[0].prices = [
     {
-      attributeId: "token-price",
+      attributeId: "credits-price",
       currencyId: "wallet",
-      currencyTitle: "Token",
+      currencyTitle: "Credits",
       currencySymbol: "",
       amount: "8",
       editable: true,
     },
-    {
-      attributeId: "rub-price",
-      currencyId: "rub",
-      currencyTitle: "RUB",
-      currencySymbol: "₽",
-      amount: "500",
-      editable: true,
-    },
   ];
-  data.relations!.currencyOptions.push({
-    id: "eur",
-    title: "EUR",
-    symbol: "€",
-  });
   mockRead.mockReturnValue({ data });
   render(editor);
-
-  expect(screen.getByRole("combobox", { name: "Currency" })).toHaveValue("rub");
-  expect(
-    screen.queryByRole("button", { name: "Remove price · Token" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: "Remove price · RUB" }),
-  ).toBeEnabled();
-  fireEvent.change(screen.getByRole("textbox", { name: "Price · Token" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · Credits" }), {
     target: { value: "9" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(mockUpdate).toHaveBeenCalledWith(
-    {
-      id: "seller",
-      storeId: "store",
-      productId: "product",
-      data: {
-        language: "en",
+    expect.objectContaining({
+      data: expect.objectContaining({
         offer: {
-          id: offer.id,
+          id: "offer-a",
           prices: [
             {
-              attributeId: "token-price",
+              attributeId: "credits-price",
               currencyId: "wallet",
               expectedAmount: "8",
               amount: "9",
             },
           ],
         },
-      },
-    },
+      }),
+    }),
     expect.any(Object),
   );
 });
@@ -1190,7 +1154,7 @@ it("opens one formula editor from the offer and saves the formula for that store
   const data = detail();
   data.offers[0].billingMode = "formula";
   const expression = "provider_usd * topup_tokens / topup_usd * 2";
-  data.priceFormula = { expression, editable: true };
+  data.offers[0].priceFormula = { expression, editable: true };
   mockRead.mockReturnValue({ data });
   mockCatalog.mockReturnValue({
     data: {
@@ -1228,7 +1192,13 @@ it("opens one formula editor from the offer and saves the formula for that store
     id: "seller",
     storeId: "store",
     productId: "product",
-    data: { priceFormula: { expected: expression, expression: updated } },
+    data: {
+      priceFormula: {
+        offerId: "offer-a",
+        expected: expression,
+        expression: updated,
+      },
+    },
   });
   expect(mockUpdate).not.toHaveBeenCalled();
 });
@@ -1237,7 +1207,7 @@ it.each(["unit_price * quantity", null])(
   "saves a formula that starts at %s using the exact saved value as its expected expression",
   async (expected) => {
     const data = detail();
-    data.priceFormula = { expression: expected, editable: true };
+    data.offers[0].priceFormula = { expression: expected, editable: true };
     mockRead.mockReturnValue({ data });
     render(editor);
     if (expected === null) {
@@ -1265,16 +1235,19 @@ it.each(["unit_price * quantity", null])(
       id: "seller",
       storeId: "store",
       productId: "product",
-      data: { priceFormula: { expected, expression } },
+      data: { priceFormula: { offerId: "offer-a", expected, expression } },
     });
   },
 );
 
-it("shows a shared product's formula without offering to change it", () => {
+it("shows a read-only offer formula when the seller has view access", () => {
   const data = detail();
   data.sharedProduct = true;
   data.canEditProduct = false;
-  data.priceFormula = { expression: "unit_price * quantity", editable: false };
+  data.offers[0].priceFormula = {
+    expression: "unit_price * quantity",
+    editable: false,
+  };
   mockRead.mockReturnValue({ data });
   render(editor);
   chooseTab("Pricing formula");
@@ -1291,7 +1264,7 @@ it("keeps the draft and blocks a save when a background read changes its startin
   const field = screen.getByRole("textbox", { name: "Price formula" });
   fireEvent.change(field, { target: { value: "unit_price * quantity * 3" } });
   const data = detail();
-  data.priceFormula = {
+  data.offers[0].priceFormula = {
     expression: "unit_price * quantity * 2",
     editable: true,
   };
@@ -1306,7 +1279,7 @@ it("keeps the draft and blocks a save when a background read changes its startin
   expect(mockUpdateRelation).not.toHaveBeenCalled();
 });
 
-it("enables work pricing on the selected service offer and preserves its other settings", async () => {
+it("sets an ordinary service to payment after acceptance and preserves its other settings", async () => {
   const service = detail();
   service.product.kind = "service";
   mockRead.mockReturnValue({ data: service });
@@ -1338,7 +1311,7 @@ it("enables work pricing on the selected service offer and preserves its other s
   render(editor);
   chooseTab("Pricing formula");
   fireEvent.change(screen.getByLabelText("When the customer pays"), {
-    target: { value: "work-formula" },
+    target: { value: "after-acceptance" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save payment terms" }));
   await waitFor(() =>
@@ -1351,9 +1324,8 @@ it("enables work pricing on the selected service offer and preserves its other s
         data: {
           settings: {
             receiptMethod: "electronic",
-            requiresResultAcceptance: false,
+            requiresResultAcceptance: true,
             standalone: true,
-            workTokenPricing: { currencyId: "wallet" },
           },
         },
       },

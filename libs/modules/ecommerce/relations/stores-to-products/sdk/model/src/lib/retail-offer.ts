@@ -12,10 +12,11 @@ export interface ISelectRetailOfferInput extends IEligibleRetailOffersInput {
   existingOrder?: boolean;
 }
 
-export function offerUsesOrderDiscussion(settings?: IModel["settings"]) {
-  return Boolean(
-    settings?.requiresResultAcceptance || settings?.workTokenPricing,
-  );
+export function offerUsesOrderDiscussion(
+  settings?: IModel["settings"],
+  workMetered = false,
+) {
+  return Boolean(settings?.requiresResultAcceptance || workMetered);
 }
 
 function isEligibleRetailOffer(

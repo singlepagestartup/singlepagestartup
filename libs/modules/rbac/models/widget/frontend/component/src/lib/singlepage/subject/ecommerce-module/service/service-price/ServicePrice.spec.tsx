@@ -14,6 +14,7 @@ import type { IServicePriceProps } from "./interface";
 
 const mockAvailability = jest.fn();
 const mockQuoteReader = jest.fn();
+let mockQuoteIsMetered = true;
 let mockSubject: { id: string } | undefined;
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
@@ -37,10 +38,14 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
       : props.skeleton,
 }));
 
+jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
+  ServicePaymentTiming: () => null,
+}));
+
 jest.mock("@sps/ecommerce/models/store/frontend/component", () => ({
-  Component: (props: unknown) => {
+  Component: (props: { workPriceSlot?: React.ReactNode }) => {
     mockQuoteReader(props);
-    return <span>1,900 ₽</span>;
+    return mockQuoteIsMetered ? props.workPriceSlot : <span>1,900 ₽</span>;
   },
 }));
 
@@ -50,9 +55,10 @@ const product = {
 const offer = {
   id: "offer",
   storeId: "store",
-  settings: { workTokenPricing: { currencyId: "token", multiplier: "2" } },
+  settings: { standalone: true },
 } as IServicePriceProps["ecommerceModuleOffer"];
 const tariff = {
+  currency: { slug: "credit", symbol: "T" },
   rates: [
     {
       model: "custom-text-model",
@@ -65,6 +71,7 @@ const tariff = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockQuoteIsMetered = true;
   mockSubject = { id: "guest" };
   mockAvailability.mockReturnValue({ data: { workTokenTariff: tariff } });
 });
@@ -96,7 +103,7 @@ it("reads localized wallet rates for the exact selected offer after guest bootst
     offerId: "offer",
     productId: "product",
   });
-  expect(screen.getByText("Суммы в токенах кошелька SPS")).toBeTruthy();
+  expect(screen.getByText("Валюта кошелька — T")).toBeTruthy();
   expect(screen.getByText("custom-text-model")).toBeTruthy();
   expect(
     screen.getByText("Вход (запрос)").nextElementSibling?.textContent,
@@ -104,7 +111,9 @@ it("reads localized wallet rates for the exact selected offer after guest bootst
   expect(
     screen.getByText("Выход (ответ)").nextElementSibling?.textContent,
   ).toBe("0,04");
-  expect(mockQuoteReader).not.toHaveBeenCalled();
+  expect(mockQuoteReader).toHaveBeenCalledWith(
+    expect.objectContaining({ offerId: offer.id }),
+  );
 });
 
 it("shows an unavailable tariff when the offer has no published rate or access is denied", () => {
@@ -138,6 +147,7 @@ it("shows an unavailable tariff when the offer has no published rate or access i
 });
 
 it("delegates fixed prices to the existing public offer quote reader", () => {
+  mockQuoteIsMetered = false;
   render(
     <ServicePrice
       ecommerceModuleProduct={product}

@@ -75,9 +75,6 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
   );
   const stock = attrs.find((attribute) => attribute.key === "stock_quantity");
   const [unlimited, setUnlimited] = useState(!stock);
-  const token = context.currencies.find(
-    (currency) => currency.slug?.toLowerCase() === "token",
-  );
   const [timing, setTiming] = useState(offerPaymentTiming(offer.settings));
   const [standalone, setStandalone] = useState(
     Boolean(offer.settings.standalone),
@@ -215,19 +212,9 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
     setError("");
     setFeedback("");
     try {
-      if (
-        timing === "work-formula" &&
-        (!token || !/^0(?:\.0+)?$/.test(text(`price:${token.id}`)))
-      ) {
-        throw new Error(
-          props.language === "ru"
-            ? "Укажите цену оформления 0 Token."
-            : "Set the checkout price to 0 Token.",
-        );
-      }
       const settings = catalogCreateOfferSchema.shape.settings.parse({
         ...(commissionedService
-          ? offerPaymentSettings(timing, token?.id, offer.settings)
+          ? offerPaymentSettings(timing, offer.settings)
           : offer.settings),
         standalone:
           values.has("standalone") ||
@@ -530,7 +517,6 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
             <PaymentTiming
               settings={offer.settings}
               language={props.language}
-              currencyId={token?.id}
               onChange={setTiming}
             />
           )}
@@ -581,7 +567,7 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
           </button>
         </fieldset>
       </form>
-      <ScopedAttributeForm {...props} productId={props.offer.productId} />
+      <ScopedAttributeForm {...props} offerId={props.offer.id} />
       <section className="space-y-3">
         <h3 className="font-semibold">Delivery, add-ons and fulfilment</h3>
         <ul className="space-y-2">

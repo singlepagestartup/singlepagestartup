@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -105,7 +106,8 @@ export class Service {
         this.verifyScope(previous, input);
         if (
           previous.kind !== input.kind ||
-          previous.paymentMode !== input.paymentMode
+          isTokenPaymentMode(previous.paymentMode) !==
+            isTokenPaymentMode(input.paymentMode)
         ) {
           throw new Error(
             "Conflict error. Another work type is active for the order",
@@ -139,6 +141,9 @@ export class Service {
         resultFileId: null,
         paidDispatchedAt: null,
         ...input,
+        ...(isTokenPaymentMode(input.paymentMode) && {
+          paymentMode: "tokens" as const,
+        }),
         state,
       };
       return this.order.repository.saveFulfillment(input.orderId, record);
@@ -169,7 +174,7 @@ export class Service {
       const work = await this.require(input);
       if (
         work.kind !== "individual-service" ||
-        work.paymentMode !== "work-tokens" ||
+        !isTokenPaymentMode(work.paymentMode) ||
         !work.workTokenTariff ||
         (work.state !== "in-progress" && work.state !== "awaiting-result")
       ) {
@@ -197,7 +202,7 @@ export class Service {
       const work = await this.require(input);
       if (
         work.kind !== "individual-service" ||
-        work.paymentMode !== "work-tokens" ||
+        !isTokenPaymentMode(work.paymentMode) ||
         !work.workTokenTariff ||
         (work.state !== "in-progress" && work.state !== "awaiting-result") ||
         work.files.length > 0 ||
@@ -339,7 +344,7 @@ export class Service {
     const fileId = record?.paid?.fileId ?? record?.acceptedFileId;
     if (
       record?.kind !== "individual-service" ||
-      record.paymentMode === "work-tokens" ||
+      isTokenPaymentMode(record.paymentMode) ||
       !fileId
     ) {
       return null;
@@ -486,14 +491,14 @@ export class Service {
         );
       }
       if (
-        (record.paymentMode === "work-tokens") !==
-        (input.priceBasis?.kind === "work-tokens")
+        isTokenPaymentMode(record.paymentMode) !==
+        isTokenPaymentMode(input.priceBasis?.kind)
       ) {
         throw new Error(
           "Conflict error. The result price does not match the order's payment terms",
         );
       }
-      if (record.paymentMode === "work-tokens") {
+      if (isTokenPaymentMode(record.paymentMode)) {
         if (Number(price) !== 0) {
           throw new Error(
             "Validation error. A result covered by work charges must have a zero checkout price",
@@ -638,7 +643,7 @@ export class Service {
       return this.order.repository.patchFulfillment(record.orderId, {
         acceptedFileId,
         state: acceptedFileId
-          ? record.paymentMode === "work-tokens"
+          ? isTokenPaymentMode(record.paymentMode)
             ? "accepted"
             : "awaiting-payment"
           : "awaiting-result",
@@ -686,7 +691,7 @@ export class Service {
     if (record?.kind !== "individual-service") {
       return null;
     }
-    if (record.paymentMode === "work-tokens") {
+    if (isTokenPaymentMode(record.paymentMode)) {
       throw new Error(
         "Conflict error. This order is covered by token charges for work",
       );
@@ -1045,7 +1050,7 @@ export class Service {
     return this.withOrderLock(input.orderId, async () => {
       const work = await this.require(input);
       if (
-        work.paymentMode !== "work-tokens" ||
+        !isTokenPaymentMode(work.paymentMode) ||
         work.acceptedFileId !== input.fileId ||
         !["accepted", "delivered"].includes(work.state)
       ) {

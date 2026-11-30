@@ -575,7 +575,35 @@ export class Service {
     }
   }
 
+  private async invitedProfilesCount(subjectId: string) {
+    const profiles = await this.module.subjectsToSocialModuleProfiles.find({
+      params: {
+        filters: {
+          and: [{ column: "subjectId", method: "eq", value: subjectId }],
+        },
+      },
+    });
+    const invited = new Set<string>();
+    for (const profile of profiles) {
+      const suffix = `-invitedby-${profile.socialModuleProfileId}`;
+      const links = await this.modules.social.attribute.find({
+        params: {
+          filters: {
+            and: [{ column: "slug", method: "ilike", value: suffix }],
+          },
+        },
+      });
+      for (const { slug } of links) {
+        if (slug.endsWith(suffix) && slug.length > suffix.length) {
+          invited.add(slug.slice(0, -suffix.length));
+        }
+      }
+    }
+    return invited.size;
+  }
+
   async collectTopupCurrencies(props: {
+    includeReferralCredit?: boolean;
     extendedOrder: IExtendedEcommerceModuleOrder;
     subjectToEcommerceModuleOrder: {
       subjectId: string;
@@ -596,6 +624,7 @@ export class Service {
         amount: string;
       }
     >();
+    const referralCredits = new Map<string, string>();
     for (const line of this.purchasedPrimaryLines(props.extendedOrder)) {
       if (line.parentLineId) {
         continue;
@@ -606,12 +635,23 @@ export class Service {
           "Validation error. Topup quantity must be a positive integer",
         );
       for (const { attribute } of line.product.productsToAttributes ?? []) {
-        if (
-          !attribute.attributeKeysToAttribute?.some(
-            (link) => link.attributeKey?.type === "topup",
-          )
-        )
+        const keys = attribute.attributeKeysToAttribute ?? [];
+        const baseCredit = keys.some(
+          ({ attributeKey }) => attributeKey?.type === "topup",
+        );
+        const referralCredit =
+          props.includeReferralCredit &&
+          keys.some(
+            ({ attributeKey }) => attributeKey?.type === "referral-topup",
+          );
+        if (!baseCredit && !referralCredit) {
           continue;
+        }
+        if (baseCredit && referralCredit) {
+          throw new Error(
+            "Configuration error. Use separate attributes for a wallet credit and a referral credit",
+          );
+        }
         if (
           typeof attribute.number !== "string" ||
           !attribute.number.trim() ||
@@ -636,6 +676,17 @@ export class Service {
               "Configuration error. Topup currency is missing or duplicated",
             );
           seen.add(link.billingModuleCurrencyId);
+          if (referralCredit) {
+            const previous = referralCredits.get(link.billingModuleCurrencyId);
+            if (!previous || amount.gt(previous)) {
+              referralCredits.set(
+                link.billingModuleCurrencyId,
+                amount.toFixed(),
+              );
+            }
+            continue;
+          }
+
           const previous = currencies.get(link.billingModuleCurrencyId);
           const total = amount.times(quantity).plus(previous?.amount ?? 0);
           if (!Number.isFinite(total.toNumber()) || total.lte(0)) {
@@ -648,6 +699,20 @@ export class Service {
             billingModuleCurrency: link.billingModuleCurrency,
             amount: total.toFixed(),
           });
+        }
+      }
+    }
+    if (referralCredits.size) {
+      const count = await this.invitedProfilesCount(
+        props.subjectToEcommerceModuleOrder.subjectId,
+      );
+      for (const [currencyId, bonus] of referralCredits) {
+        const credit = currencies.get(currencyId);
+        if (credit) {
+          credit.amount = new WalletAmount(bonus)
+            .times(count)
+            .plus(credit.amount)
+            .toFixed();
         }
       }
     }
@@ -977,6 +1042,7 @@ export class Service {
     }
 
     const topupCurrencies = await this.collectTopupCurrencies({
+      includeReferralCredit: !free,
       extendedOrder: props.extendedOrder,
       subjectToEcommerceModuleOrder: props.subjectToEcommerceModuleOrder,
     });
@@ -1010,55 +1076,6 @@ export class Service {
       props = { ...props, order: period.order };
     }
 
-    const rbacSubjectsToSocialModuleProfiles =
-      await this.module.subjectsToSocialModuleProfiles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "subjectId",
-                method: "eq",
-                value: props.subjectToEcommerceModuleOrder.subjectId,
-              },
-            ],
-          },
-        },
-      });
-
-    const invitedSocialModuleProfilesIds: string[] = [];
-
-    if (!free && rbacSubjectsToSocialModuleProfiles?.length) {
-      for (const rbacSubjectsToSocialModuleProfile of rbacSubjectsToSocialModuleProfiles) {
-        const socialModuleAttributes = await this.modules.social.attribute.find(
-          {
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "slug",
-                    method: "ilike",
-                    value: `-invitedby-${rbacSubjectsToSocialModuleProfile.socialModuleProfileId}`,
-                  },
-                ],
-              },
-            },
-          },
-        );
-
-        if (socialModuleAttributes?.length) {
-          socialModuleAttributes.forEach((socialModuleAttribute) => {
-            const invitedSocialModuleProfileId =
-              socialModuleAttribute.slug.replaceAll(
-                `-invitedby-${rbacSubjectsToSocialModuleProfile.socialModuleProfileId}`,
-                "",
-              );
-
-            invitedSocialModuleProfilesIds.push(invitedSocialModuleProfileId);
-          });
-        }
-      }
-    }
-
     if (topupCurrencies.length) {
       const subjectsToBillingModuleCurrencies =
         await this.module.subjectsToBillingModuleCurrencies.find({
@@ -1086,9 +1103,7 @@ export class Service {
             },
           );
 
-        const topupAmount = new WalletAmount(topupCurrency.amount).plus(
-          invitedSocialModuleProfilesIds.length * 3,
-        );
+        const topupAmount = new WalletAmount(topupCurrency.amount);
 
         if (existingSubjectToBillingModuleCurrency) {
           const credited =

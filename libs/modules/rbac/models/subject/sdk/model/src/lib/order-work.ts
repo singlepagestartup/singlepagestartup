@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { z } from "zod";
 import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
 import type {
@@ -367,7 +368,7 @@ export function orderResultFiles(
   descriptor: (id: string) => IOrderArtifact,
 ) {
   const original = deliveredOrderWorkFile(work);
-  const includedInWork = work.paymentMode === "work-tokens" || undefined;
+  const includedInWork = isTokenPaymentMode(work.paymentMode) || undefined;
   const files = work.files.map((file) => ({
     id: file.previewFileId,
     name: file.previewName,

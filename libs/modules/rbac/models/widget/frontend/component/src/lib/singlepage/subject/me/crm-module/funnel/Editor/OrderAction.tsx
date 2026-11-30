@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import {
@@ -21,7 +22,7 @@ export function OrderAction({
   onChange,
 }: IOrderActionProps) {
   const ru = language === "ru";
-  const workTokens = stage.resultPricing?.kind === "work-tokens";
+  const workTokens = isTokenPaymentMode(stage.resultPricing?.kind);
   const action = stage.actions.find(
     (item) =>
       item.actors.includes("system") &&

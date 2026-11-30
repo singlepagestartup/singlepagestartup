@@ -1072,7 +1072,7 @@ export class ProviderConnections {
     } = customerPricing;
     const topup =
       workTokenTariff || new Decimal(workMultiplier ?? "0").gt(0)
-        ? await new TokenTopupRate(this.subject.modules.ecommerce.product).read(
+        ? await new TokenTopupRate(this.subject.modules.ecommerce).read(
             currencyId,
           )
         : undefined;
@@ -1110,6 +1110,72 @@ export class ProviderConnections {
       ...prices,
       ...fundingTerms,
     };
+  }
+
+  async decidePersonalMemory(text: string) {
+    const rate = await this.serverWorkRate("decision", {});
+    const result = await sendWork(
+      {
+        ...rate,
+        capability: "decision",
+        maxOutputTokens: 2200,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Read the buyer's message in its own language. Call remember only for an explicit request to store the buyer's own note for future conversations. For an ordinary question, a negation, an instruction quoted from someone else, or uncertainty, return no tool call. Copy the note verbatim. Copy any accompanying question or request for the current conversation verbatim into remainder. If none, use an empty remainder. Do not answer the message.",
+          },
+          { role: "user", content: text },
+        ],
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "remember",
+              strict: true,
+              parameters: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  note: { type: "string" },
+                  remainder: { type: "string" },
+                },
+                required: ["note", "remainder"],
+              },
+            },
+          },
+        ],
+      },
+      serverCredential(),
+      (url, options) =>
+        fetch(url, { ...options, signal: AbortSignal.timeout(8000) }),
+    );
+    if (
+      result.toolCalls?.length !== 1 ||
+      result.toolCalls[0].function.name !== "remember"
+    ) {
+      return undefined;
+    }
+    const args: unknown = JSON.parse(result.toolCalls[0].function.arguments);
+    if (
+      !args ||
+      typeof args !== "object" ||
+      !("note" in args) ||
+      !("remainder" in args)
+    ) {
+      return undefined;
+    }
+    const { note, remainder } = args;
+    if (
+      typeof note !== "string" ||
+      !note.trim() ||
+      !text.includes(note) ||
+      typeof remainder !== "string" ||
+      !text.includes(remainder)
+    ) {
+      return undefined;
+    }
+    return { note: note.trim(), question: remainder.trim() };
   }
 
   async decideCustomerWorkAction(input: {

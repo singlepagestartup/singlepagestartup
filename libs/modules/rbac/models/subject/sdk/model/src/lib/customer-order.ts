@@ -17,6 +17,7 @@ export interface ICustomerOrderDelivery {
 }
 
 export interface ICustomerOrderCheckout {
+  tokenExpenses?: ICustomerOrderMoney & { currencySlug?: string };
   email?: string;
   paymentProvider?: string;
   paidAt?: string;

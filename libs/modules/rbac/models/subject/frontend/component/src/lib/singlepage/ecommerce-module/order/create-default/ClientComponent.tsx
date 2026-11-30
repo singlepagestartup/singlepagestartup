@@ -146,7 +146,6 @@ export function Component(props: IComponentPropsExtended) {
   const newServiceOrder =
     props.ecommerceModuleProduct.kind === "service" &&
     returnOffer &&
-    offerUsesOrderDiscussion(returnOffer.settings) &&
     consultation?.offerId === returnOffer.id &&
     !consultation.orderId;
   const offers = retailOffers.filter(
@@ -160,7 +159,6 @@ export function Component(props: IComponentPropsExtended) {
       : offers[0];
   }
   const selected = offerForDraft(draft);
-  const meteredOffer = Boolean(selected?.settings?.workTokenPricing);
   const continueConsultation =
     newServiceOrder && selected?.id === returnOffer?.id;
   const consultationOffer = selected ?? returnOffer ?? retailOffers[0];
@@ -312,6 +310,7 @@ export function Component(props: IComponentPropsExtended) {
   const singleUnitPerOrder = knownSingleUnit || quotedSingleUnit;
   const metadata =
     quote.data?.offerId === selected?.id ? quote.data : undefined;
+  const meteredOffer = Boolean(workMetered || metadata?.workMetered);
   const resolvedQuote = Boolean(
     metadata && !quote.isFetching && !quote.isError,
   );

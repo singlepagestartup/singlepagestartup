@@ -146,18 +146,19 @@ it("checks the actual order, message and paid file before reporting original del
     }[];
   }
 
-  findByOrder.mockResolvedValueOnce({ ...order, paid: null });
+  findByOrder.mockResolvedValue({ ...order, paid: null });
   expect((await observations()).some((turn) => turn.paidOriginalAttached)).toBe(
     false,
   );
-  findByOrder.mockResolvedValueOnce({ ...order, taskId: randomUUID() });
+  findByOrder.mockResolvedValue({ ...order, taskId: randomUUID() });
   expect((await observations()).some((turn) => turn.paidOriginalAttached)).toBe(
     false,
   );
-  findByOrder.mockResolvedValueOnce({ ...order, deliveredAt: null });
+  findByOrder.mockResolvedValue({ ...order, deliveredAt: null });
   expect((await observations()).some((turn) => turn.paidOriginalAttached)).toBe(
     false,
   );
+  findByOrder.mockResolvedValue(order);
   expect(await observations()).toMatchObject([
     { speaker: "customer", paidOriginalAttached: false, resultPreview: false },
     { speaker: "employee", paidOriginalAttached: false, resultPreview: true },
@@ -167,11 +168,12 @@ it("checks the actual order, message and paid file before reporting original del
     { ...order, kind: "physical-order" },
     { ...order, storeId: randomUUID() },
   ]) {
-    findByOrder.mockResolvedValueOnce(unrelated);
+    findByOrder.mockResolvedValue(unrelated);
     const { messages } = await service.stageCheckContext(input);
     expect(messages[0].content).not.toContain("paidOriginalAttached");
     expect(messages[1].content).not.toContain("paidOriginalAttached");
   }
+  findByOrder.mockResolvedValue(order);
   const verdictId = randomUUID();
   await service.completeStageCheck(input, verdictId);
   expect(transition).toHaveBeenCalledWith(
@@ -256,7 +258,7 @@ it("uses only the file shared by the assigned agent in the current formula stage
   const order = {
     kind: "individual-service",
     paymentMode: "work-tokens",
-    workTokenTariff: {},
+    workTokenTariff: { currencyId: "wallet" },
     orderId: task.orderId,
     storeId: task.storeId,
     customerId: task.customerId,
@@ -280,6 +282,7 @@ it("uses only the file shared by the assigned agent in the current formula stage
   const readFile = jest.fn().mockResolvedValue(attachment);
   const transition = jest.fn().mockResolvedValue({ status: "closed" });
   const service = new Service({
+    authenticationMe: async () => ({ authenticated: true }),
     modules: {
       crm: {
         task: {
@@ -287,7 +290,11 @@ it("uses only the file shared by the assigned agent in the current formula stage
             task,
             stage,
             progression: "linear",
-            funding: { payer: "customer", multiplier: "0" },
+            funding: {
+              payer: "customer",
+              currencyId: "wallet",
+              orderFormula: true,
+            },
           }),
           withTask: (_: unknown, run: () => Promise<void>) => run(),
           transition,
@@ -307,12 +314,20 @@ it("uses only the file shared by the assigned agent in the current formula stage
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   const internals = service as unknown as {
+    price: () => Promise<{ key: string; rates: unknown[] }>;
+    spendingApproval: () => Promise<{ approvedMaximum: string }>;
     requireInputEvent: () => Promise<typeof event>;
     storeWorker: () => Promise<boolean>;
     customerProfiles: () => Promise<Set<string>>;
     replyChannel: () => Promise<typeof channel>;
     messages: () => Promise<(typeof entry)[]>;
   };
+  jest
+    .spyOn(internals, "price")
+    .mockResolvedValue({ key: "agreed", rates: [] });
+  jest
+    .spyOn(internals, "spendingApproval")
+    .mockResolvedValue({ approvedMaximum: "10" });
   jest.spyOn(internals, "requireInputEvent").mockResolvedValue(event);
   jest.spyOn(internals, "storeWorker").mockResolvedValue(true);
   jest.spyOn(internals, "replyChannel").mockResolvedValue(channel);

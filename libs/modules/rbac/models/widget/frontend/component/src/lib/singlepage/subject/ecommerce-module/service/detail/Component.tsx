@@ -1,8 +1,7 @@
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
-import { ServicePaymentTiming } from "@sps/website-builder/models/widget/frontend/component";
 import { ServiceFrame } from "../ServiceFrame";
 import { ServiceOffers } from "../ServiceOffers";
-import { ServicePrice } from "../ServicePrice";
+import { ServicePrice } from "../service-price";
 import { Component as Booking } from "./ClientComponent";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -60,15 +59,7 @@ export function Component({
                   ecommerceModuleProduct={product}
                   ecommerceModuleOffer={offer}
                   language={language}
-                />
-              ),
-              note: (
-                <ServicePaymentTiming
-                  language={language}
-                  workMetered={Boolean(offer.settings?.workTokenPricing)}
-                  afterAcceptance={
-                    offer.settings.requiresResultAcceptance === true
-                  }
+                  showPaymentTiming
                 />
               ),
             }}

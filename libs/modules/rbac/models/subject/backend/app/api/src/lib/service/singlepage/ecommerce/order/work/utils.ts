@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { dirname, resolve } from "node:path";
 import { jsPDF } from "jspdf";
 import sharp from "sharp";
 import Decimal from "decimal.js";
@@ -186,9 +186,9 @@ async function workPdfContent(text: string) {
       "Validation error. The PDF result text length is out of range",
     );
   }
-  const fontPath = path.resolve(
-    __dirname,
-    "../../../../../../../../../../../../../../shared/frontend/client/pdf/visual/assets/Manrope-wght.ttf",
+  const fontPath = resolve(
+    dirname(require.resolve("@sps/shared-frontend-client-pdf")),
+    "../assets/Manrope-wght.ttf",
   );
   const font = (await readFile(fontPath)).toString("base64");
   return { content, font };
@@ -212,7 +212,7 @@ export async function pdfOrderResult(
   const excerptLength = Math.min(480, Math.floor(content.length / 2));
   const preview = fullTextPreview
     ? {
-        name: "brief-draft.txt",
+        name: "draft.txt",
         mimeType: "text/plain",
         bytes: Buffer.from(content),
       }
@@ -228,7 +228,7 @@ export async function pdfOrderResult(
       };
   return {
     original: {
-      name: fullTextPreview ? "business-brief.pdf" : "result.pdf",
+      name: "result.pdf",
       mimeType: "application/pdf",
       bytes: makePdf(attemptId, content, font, false),
     },

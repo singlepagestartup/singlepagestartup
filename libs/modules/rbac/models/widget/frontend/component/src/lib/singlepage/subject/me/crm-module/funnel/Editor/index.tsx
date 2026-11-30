@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { storeSectionHref } from "../../../ecommerce-module/store/paths";
 import { Select } from "@sps/ui-adapter";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
@@ -10,7 +11,6 @@ import {
   type IFunnelStage,
   type TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
-import { customerPaysForWork } from "@sps/crm/models/stage/sdk/model";
 import type {
   ICrmWorkspaceFunnel,
   ICrmWorkspaceOptions,
@@ -183,7 +183,7 @@ export function Editor({
       coverAttachmentRole,
       ...editable
     } = stage;
-    if (editable.resultPricing?.kind !== "work-tokens") {
+    if (!isTokenPaymentMode(editable.resultPricing?.kind)) {
       delete editable.resultPricing;
     }
     const ai = options.participants.some(
@@ -200,13 +200,7 @@ export function Editor({
     );
     const workFunding = customerStageFunding(stage, token?.id ?? "");
     if (!stageWorkFundingSchema.safeParse(workFunding).success) {
-      throw new Error("Проверьте валюту Token и коэффициент.");
-    }
-    if (
-      editable.resultPricing?.kind === "work-tokens" &&
-      !customerPaysForWork(workFunding)
-    ) {
-      throw new Error("Для этого этапа укажите коэффициент больше нуля.");
+      throw new Error("Проверьте валюту и условия оплаты этапа.");
     }
     return {
       ...editable,

@@ -14,7 +14,8 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/products-to-attributes";
-export const variants = ["default", "hidden"] as const;
+export const walletTopupRateVariant = "wallet-topup-rate" as const;
+export const variants = ["default", "hidden", walletTopupRateVariant] as const;
 export const query = {};
 export const options = {
   next: {

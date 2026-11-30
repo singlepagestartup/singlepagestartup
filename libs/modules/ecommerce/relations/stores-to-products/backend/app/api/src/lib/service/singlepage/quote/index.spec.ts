@@ -164,22 +164,24 @@ describe("per-offer quote", () => {
     catalog.currencies.push({
       ...catalog.currencies[0],
       id: "token",
-      slug: "token",
+      slug: "store-credit",
     });
     catalog.offers.set(base.id, { ...base, settings: { standalone: true } });
     catalog.offers.set("work", {
       ...base,
       id: "work",
-      settings: { standalone: true, workTokenPricing: { currencyId: "token" } },
+      settings: { standalone: true },
     });
-    catalog.offerAttributes.set("work", [attr("price", "0", "token")]);
+
     catalog.storeAttributes.set("seller", [attr("work_markup_percent", "200")]);
-    catalog.productAttributes.set(
-      "assembly",
-      formula(
-        "unit_price * quantity + provider_usd * topup_tokens / topup_usd * work_markup_percent / 100",
-      ),
+    const workFormula = formula(
+      "unit_price * quantity + provider_usd * topup_tokens / topup_usd * work_markup_percent / 100",
     );
+    catalog.offerAttributes.set("work", [
+      attr("price", "0", "token"),
+      ...workFormula,
+    ]);
+    catalog.productAttributes.set("assembly", formula("unit_price * quantity"));
     const request = { offerId: "work", currencyId: "token", quantity: 1 };
     await expect(service.execute(request)).resolves.toMatchObject({
       amount: "0.00",
@@ -190,6 +192,7 @@ describe("per-offer quote", () => {
     ).resolves.toMatchObject({ amount: "2000.00", issues: [] });
     const offer = catalog.offers.get("work")!;
     expect(service.workTokenTariff(offer)).toMatchObject({
+      currencyId: "token",
       formulaVersion: "1",
       inputs: { unit_price: "0", quantity: "1", work_markup_percent: "200" },
     });
@@ -198,7 +201,18 @@ describe("per-offer quote", () => {
         /proportional/,
       );
     }
-    catalog.offerAttributes.set("work", [attr("price", "1", "token")]);
+    catalog.offerAttributes.set("work", [
+      attr("price", "0", "token"),
+      attr("price", "0", "usd"),
+      ...workFormula,
+    ]);
+    expect(() => service.workTokenTariff(offer)).toThrow(/zero/);
+    catalog.offerAttributes.set("work", [...workFormula]);
+    expect(() => service.workTokenTariff(offer)).toThrow(/zero/);
+    catalog.offerAttributes.set("work", [
+      attr("price", "1", "token"),
+      ...workFormula,
+    ]);
     await expect(service.execute(request)).resolves.toMatchObject({
       amount: null,
       issues: [expect.objectContaining({ offerId: "work" })],

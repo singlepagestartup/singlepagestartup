@@ -78,9 +78,6 @@ export function Component(props: IComponentPropsExtended) {
     );
   }
 
-  const token = context.data.currencies.find(
-    (currency) => currency.slug?.toLowerCase() === "token",
-  );
   const selectedProduct =
     mode === "new"
       ? { kind, type }
@@ -97,21 +94,6 @@ export function Component(props: IComponentPropsExtended) {
         ? [{ currencyId: currency.id, amount: value(`price:${currency.id}`) }]
         : [],
     );
-    if (
-      value("paymentTiming") === "work-formula" &&
-      (!token ||
-        !prices.some(
-          (price) =>
-            price.currencyId === token.id && /^0(?:\.0+)?$/.test(price.amount),
-        ))
-    ) {
-      setError(
-        props.language === "ru"
-          ? "Укажите цену оформления 0 Token."
-          : "Set the checkout price to 0 Token.",
-      );
-      return;
-    }
     const packages =
       value("length_cm") ||
       value("width_cm") ||
@@ -127,7 +109,9 @@ export function Component(props: IComponentPropsExtended) {
             },
           ]
         : undefined;
+    const expression = value("formula");
     const parsed = catalogCreateOfferSchema.safeParse({
+      formula: expression || undefined,
       storeId,
       productId: mode === "existing" ? value("productId") : undefined,
       product:
@@ -137,7 +121,6 @@ export function Component(props: IComponentPropsExtended) {
               kind: value("kind"),
               type: value("type"),
               singleUnitPerOrder: values.has("singleUnitPerOrder"),
-              ...(showFormula && { formula: value("formula") }),
             }
           : undefined,
       prices,
@@ -145,7 +128,9 @@ export function Component(props: IComponentPropsExtended) {
       configurationKey: value("configurationKey"),
       settings: {
         packages,
-        ...offerPaymentSettings(value("paymentTiming") || "in-cart", token?.id),
+        ...(selectedProduct?.kind === "service" &&
+          /\bprovider_usd\b/.test(expression) && { standalone: true }),
+        ...offerPaymentSettings(value("paymentTiming") || "in-cart"),
       },
     });
     setMessage("");
@@ -289,36 +274,35 @@ export function Component(props: IComponentPropsExtended) {
                     : "Use a custom price formula"}
                 </label>
               )}
-              {showFormula && (
-                <FormulaEditor
-                  name="formula"
-                  label={
-                    language === "ru" ? "Формула товара" : "Product formula"
-                  }
-                  language={language}
-                  className="sm:col-span-2"
-                  defaultValue="unit_price * quantity"
-                  required
-                  parameters={getPriceFormulaEditorParameters(
-                    language,
-                    context.data.attributes,
-                    storeId,
-                    context.data.currencies,
-                  )}
-                  resolveParameter={(name) =>
-                    getPriceFormulaParameter(name, language) ??
-                    getStorePriceFormulaParameter(name, language)
-                  }
-                />
-              )}
             </div>
+          )}
+          {(mode === "existing" || showFormula) && (
+            <FormulaEditor
+              name="formula"
+              label={
+                language === "ru" ? "Формула предложения" : "Offer formula"
+              }
+              language={language}
+              className="sm:col-span-2"
+              defaultValue={mode === "new" ? "unit_price * quantity" : ""}
+              required={mode === "new"}
+              parameters={getPriceFormulaEditorParameters(
+                language,
+                context.data.attributes,
+                storeId,
+                context.data.currencies,
+              )}
+              resolveParameter={(name) =>
+                getPriceFormulaParameter(name, language) ??
+                getStorePriceFormulaParameter(name, language)
+              }
+            />
           )}
           {selectedProduct?.kind === "service" &&
             selectedProduct.type === "one_off" && (
               <PaymentTiming
                 key={mode === "new" ? "new" : productId}
                 language={props.language}
-                currencyId={token?.id}
               />
             )}
           <label className={label}>

@@ -39,11 +39,20 @@ function fixture() {
   const service = {
     modules: {
       ecommerce,
+      crm: {
+        tasksToEcommerceModuleOrders: { find: jest.fn().mockResolvedValue([]) },
+      },
       billing: {
+        transaction: { find: jest.fn().mockResolvedValue([]) },
         paymentIntentsToInvoices: { find: jest.fn().mockResolvedValue([]) },
         invoice: { find: jest.fn().mockResolvedValue([]) },
         paymentIntentsToCurrencies: { find: jest.fn().mockResolvedValue([]) },
         currency: {
+          findById: jest.fn().mockResolvedValue({
+            id: "wallet",
+            symbol: "T",
+            minorUnitDigits: 8,
+          }),
           find: jest.fn().mockResolvedValue([{ id: "rub", symbol: "₽" }]),
         },
       },
@@ -552,6 +561,9 @@ describe("Customer order details", () => {
       kind: "individual-service",
       state: "delivered",
       paymentMode: "work-tokens",
+      taskId: "order-task",
+      storeId: "store",
+      workTokenTariff: { currencyId: "wallet" },
       paid: null,
       acceptedFileId: file.id,
       resultFileId: file.originalFileId,
@@ -565,6 +577,9 @@ describe("Customer order details", () => {
       mimeType: "application/pdf",
       savedToKnowledge: false,
     };
+    service.modules.billing.transaction.find.mockResolvedValue([
+      { taskId: "order-task", currencyId: "wallet", amount: "14.5625" },
+    ]);
     service.orderWork.profileKnowledgeResult.mockResolvedValue(deliveredResult);
     const result = await reader.execute({
       subjectId,
@@ -573,7 +588,10 @@ describe("Customer order details", () => {
     });
     expect(result.get("order")).toMatchObject({
       deliveredResult,
-      checkout: { delivery: [{ kind: "digital" }] },
+      checkout: {
+        delivery: [{ kind: "digital" }],
+        tokenExpenses: { amount: 14.5625, symbol: "T" },
+      },
       discussion: { chatId: "chat", threadId: "thread" },
     });
     expect(result.get("order")?.checkout?.total).toBeUndefined();

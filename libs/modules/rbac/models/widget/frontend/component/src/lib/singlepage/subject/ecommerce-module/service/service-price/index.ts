@@ -1,0 +1,1 @@
+export { ServicePrice } from "./Component";

@@ -1,29 +1,43 @@
 import Decimal from "decimal.js";
 import { compileTariffFormula } from "@sps/backend-utils";
 import type { Service as Products } from "@sps/ecommerce/models/product/backend/app/api/src/lib/service";
+import type { Service as AttributeCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/backend/app/api/src/lib/service";
+import type { Service as ProductAttributes } from "@sps/ecommerce/relations/products-to-attributes/backend/app/api/src/lib/service";
+import { walletTopupRateVariant } from "@sps/ecommerce/relations/products-to-attributes/sdk/model";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { IOfferWorkTokenTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
 const Money = Decimal.clone({ precision: 56 });
-const workTariff = compileTariffFormula(
-  "provider_usd * topup_tokens / topup_usd * multiplier",
-);
-
 /** Read both sides of the operator's reference Token pack used for wallet top-ups. */
 export class TokenTopupRate {
   constructor(
-    private readonly products: Pick<Products, "findByIdExtended" | "find">,
+    private readonly ecommerce: {
+      product: Pick<Products, "findByIdExtended">;
+      productsToAttributes: Pick<ProductAttributes, "find">;
+      attributesToBillingModuleCurrencies: Pick<AttributeCurrencies, "find">;
+    },
   ) {}
+
+  private static units(
+    terms: Pick<IProviderTerms, "topupUsd" | "topupTokens" | "usdPerSps">,
+  ) {
+    if (terms.topupTokens && terms.topupUsd) {
+      return { topup_tokens: terms.topupTokens, topup_usd: terms.topupUsd };
+    }
+    return { topup_tokens: "1", topup_usd: terms.usdPerSps };
+  }
+
+  static providerCost(
+    usd: string,
+    terms: Pick<IProviderTerms, "topupUsd" | "topupTokens" | "usdPerSps">,
+  ) {
+    const units = this.units(terms);
+    return new Money(usd).times(units.topup_tokens).div(units.topup_usd);
+  }
 
   static workCharge(
     usd: string,
-    {
-      topupTokens,
-      topupUsd,
-      usdPerSps,
-      workMultiplier,
-      workTokenTariff,
-    }: Pick<
+    terms: Pick<
       IProviderTerms,
       | "topupTokens"
       | "topupUsd"
@@ -31,89 +45,106 @@ export class TokenTopupRate {
       | "workMultiplier"
       | "workTokenTariff"
     >,
-    multiplier?: string,
   ) {
-    const rate =
-      topupTokens && topupUsd
-        ? { topup_tokens: topupTokens, topup_usd: topupUsd }
-        : { topup_tokens: "1", topup_usd: usdPerSps };
-    if (workTokenTariff && multiplier === undefined) {
-      const tariff: IOfferWorkTokenTariff = JSON.parse(workTokenTariff);
+    if (terms.workTokenTariff) {
+      const tariff: IOfferWorkTokenTariff = JSON.parse(terms.workTokenTariff);
       return compileTariffFormula(tariff.formula).evaluate({
         ...tariff.inputs,
-        ...rate,
+        ...this.units(terms),
         provider_usd: usd,
       });
     }
-    return workTariff.evaluate({
-      ...rate,
-      provider_usd: usd,
-      multiplier: multiplier ?? workMultiplier,
-    });
+    // Direct provider agreements and pre-formula orders retain their captured terms.
+    return this.providerCost(usd, terms).times(terms.workMultiplier);
   }
 
-  private async referenceProduct() {
-    const override = process.env.AI_WORK_TOKEN_TOPUP_PRODUCT_ID;
-    const id = override ?? "8aab55ed-f82d-49de-87b2-9625f5261f4c";
-    try {
-      return await this.products.findByIdExtended({ id });
-    } catch (error) {
-      if (
-        override ||
-        !(error instanceof Error) ||
-        error.message !== "Not found error. 'product' not found."
-      ) {
-        throw error;
-      }
-    }
-    const [seeded] = await this.products.find({
+  async read(walletCurrencyId: string) {
+    const references = await this.ecommerce.productsToAttributes.find({
       params: {
-        limit: 1,
         filters: {
           and: [
-            { column: "slug", method: "eq", value: "ai-chat-tokens-100-rub" },
+            { column: "variant", method: "eq", value: walletTopupRateVariant },
           ],
         },
       },
     });
-    if (!seeded) {
+    const currencyLinks = references.length
+      ? await this.ecommerce.attributesToBillingModuleCurrencies.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "attributeId",
+                  method: "inArray",
+                  value: references.map(({ attributeId }) => attributeId),
+                },
+                {
+                  column: "billingModuleCurrencyId",
+                  method: "eq",
+                  value: walletCurrencyId,
+                },
+              ],
+            },
+          },
+        })
+      : [];
+    const selectedIds = new Set(
+      currencyLinks.map(({ attributeId }) => attributeId),
+    );
+    const selected = references.filter(({ attributeId }) =>
+      selectedIds.has(attributeId),
+    );
+    if (selected.length !== 1) {
       throw new Error(
-        "Configuration error. The platform Token top-up product is missing",
+        "Configuration error. Select exactly one reference top-up attribute for the wallet currency",
       );
     }
-    return this.products.findByIdExtended({ id: seeded.id });
-  }
-
-  async read(tokenCurrencyId: string) {
-    const product = await this.referenceProduct();
-    const attributes = product.productsToAttributes ?? [];
-    const amount = (type: "price" | "topup", currency: "usd" | "token") => {
-      const values = attributes.filter(
-        ({ attribute }) =>
-          attribute.attributeKeysToAttribute?.some(
-            ({ attributeKey }) => attributeKey?.type === type,
-          ) &&
-          attribute.attributesToBillingModuleCurrencies?.some(
-            ({ billingModuleCurrency }) =>
-              billingModuleCurrency?.slug === currency &&
-              (currency !== "token" ||
-                billingModuleCurrency.id === tokenCurrencyId),
-          ),
+    const product = await this.ecommerce.product.findByIdExtended({
+      id: selected[0].productId,
+    });
+    const credits = (product.productsToAttributes ?? []).filter(
+      ({ attribute }) =>
+        attribute.attributeKeysToAttribute?.some(
+          ({ attributeKey }) => attributeKey?.type === "topup",
+        ) &&
+        attribute.attributesToBillingModuleCurrencies?.some(
+          ({ billingModuleCurrency }) =>
+            billingModuleCurrency?.id === walletCurrencyId,
+        ),
+    );
+    const [credit] = credits;
+    if (
+      credits.length !== 1 ||
+      credit.attributeId !== selected[0].attributeId ||
+      credit.variant !== walletTopupRateVariant
+    ) {
+      throw new Error(
+        "Configuration error. The selected reference must be the product's only top-up amount in the wallet currency",
       );
-      const value = values.length === 1 && values[0].attribute.number;
-      if (
-        !value ||
-        !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) ||
-        !new Money(value).gt(0)
-      ) {
-        throw new Error(
-          "Configuration error. The platform Token top-up product needs one positive USD price and Token credit",
-        );
-      }
-      return value;
-    };
-    const topupUsd = amount("price", "usd");
-    const topupTokens = amount("topup", "token");
+    }
+    const topupTokens = credit.attribute.number;
+    const prices = (product.productsToAttributes ?? []).filter(
+      ({ attribute }) =>
+        attribute.attributeKeysToAttribute?.some(
+          ({ attributeKey }) => attributeKey?.type === "price",
+        ) &&
+        attribute.attributesToBillingModuleCurrencies?.some(
+          ({ billingModuleCurrency }) => billingModuleCurrency?.slug === "usd",
+        ),
+    );
+    const topupUsd = prices.length === 1 && prices[0].attribute.number;
+    const positive = (value: string) =>
+      /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) && new Money(value).gt(0);
+    if (
+      !topupUsd ||
+      !topupTokens ||
+      !positive(topupUsd) ||
+      !positive(topupTokens)
+    ) {
+      throw new Error(
+        "Configuration error. Provider pricing requires one positive USD price and a positive wallet credit on the reference product",
+      );
+    }
     return {
       topupProductId: product.id,
       topupUsd,

@@ -3,6 +3,7 @@ import type { IModel as IEcommerceModuleOffer } from "@sps/ecommerce/relations/s
 import type { ICustomerWorkOfferScope } from "@sps/rbac/models/subject/sdk/model";
 
 export interface IServicePriceProps {
+  showPaymentTiming?: boolean;
   ecommerceModuleProduct: IEcommerceModuleProduct;
   ecommerceModuleOffer: IEcommerceModuleOffer;
   language: string;

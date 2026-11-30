@@ -82,11 +82,29 @@ export function isPersonalMemoryCommand(text?: string | null) {
   return Boolean(personalMemoryCommand(text));
 }
 
-export function isMemoryOnlyMessage(text?: string | null) {
+function storedRemainder(metadata?: Record<string, unknown> | null) {
+  return metadata?.customerWorkMemoryQuestion;
+}
+
+export function isMemoryOnlyMessage(
+  text?: string | null,
+  metadata?: Record<string, unknown> | null,
+) {
+  const remainder = storedRemainder(metadata);
+  if (remainder !== undefined) {
+    return remainder === "";
+  }
   return personalMemoryCommand(text)?.question === "";
 }
 
-export function customerWorkInputText(text?: string | null) {
+export function customerWorkInputText(
+  text?: string | null,
+  metadata?: Record<string, unknown> | null,
+) {
+  const remainder = storedRemainder(metadata);
+  if (remainder !== undefined) {
+    return typeof remainder === "string" ? remainder : (text ?? "");
+  }
   return personalMemoryCommand(text)?.question ?? text ?? "";
 }
 
@@ -257,11 +275,32 @@ export class Service {
     return sourceId;
   }
 
+  async memoryIntent(customerId: string, text: string) {
+    if (text.startsWith("/")) {
+      return personalMemoryCommand(text);
+    }
+    if (!text.trim()) {
+      return undefined;
+    }
+    const session = await this.subject.authenticationMe({
+      subjectId: customerId,
+    });
+    if (!session?.authenticated) {
+      return undefined;
+    }
+    try {
+      return await this.subject.providerConnections.decidePersonalMemory(text);
+    } catch {
+      // The message can still be delivered when the optional decision provider is unavailable.
+      return undefined;
+    }
+  }
+
   async rememberFromMessage(
     scope: IMemoryScope,
     input: { text: string; taskId: string; operationKey: string },
+    memory = personalMemoryCommand(input.text),
   ) {
-    const memory = personalMemoryCommand(input.text);
     if (!memory) {
       return undefined;
     }

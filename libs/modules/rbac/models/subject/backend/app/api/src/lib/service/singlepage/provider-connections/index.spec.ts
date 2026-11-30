@@ -559,3 +559,35 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
   ]);
   expect(agentProfile.mock.calls).toEqual([[agent.id], [assistant.id]]);
 });
+
+it("accepts only personal notes quoted from the buyer by the decision model", async () => {
+  const service = new ProviderConnections({} as never, {} as never);
+  const input = "Guarda que vivo en Madrid. ¿Cuándo llega?";
+  const reply = (note: string) =>
+    Response.json({
+      id: "response",
+      status: "completed",
+      output: [
+        {
+          type: "function_call",
+          call_id: "memory-call",
+          name: "remember",
+          arguments: JSON.stringify({ note, remainder: "¿Cuándo llega?" }),
+        },
+      ],
+      usage: { input_tokens: 20, output_tokens: 12 },
+    });
+  const network = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(reply("vivo en Madrid"))
+    .mockResolvedValueOnce(reply("vivo en Barcelona"));
+  try {
+    await expect(service.decidePersonalMemory(input)).resolves.toEqual({
+      note: "vivo en Madrid",
+      question: "¿Cuándo llega?",
+    });
+    await expect(service.decidePersonalMemory(input)).resolves.toBeUndefined();
+  } finally {
+    network.mockRestore();
+  }
+});

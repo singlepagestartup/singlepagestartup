@@ -62,6 +62,7 @@ export interface IOfferServiceOption {
   currencyIds: string[];
 }
 export interface IOfferQuote {
+  workMetered?: boolean;
   offerId: string;
   productId: string;
   storeId: string;

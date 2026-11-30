@@ -43,9 +43,14 @@ export class Handler {
         headers.set("Vary", "Authorization, Cookie");
         headers.set("Content-Type", file.mimeType);
         headers.set("Content-Length", String(file.size));
+        const disposition =
+          headers.get("Content-Disposition") ??
+          (file.mimeType === "application/octet-stream"
+            ? "attachment"
+            : "inline");
         headers.set(
           "Content-Disposition",
-          `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+          `${disposition}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
         );
         const body =
           c.req.method === "HEAD" ? null : Uint8Array.from(file.bytes);

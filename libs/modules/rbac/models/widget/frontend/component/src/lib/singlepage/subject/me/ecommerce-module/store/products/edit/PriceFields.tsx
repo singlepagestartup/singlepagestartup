@@ -81,10 +81,7 @@ function priceCurrency(
 }
 
 export function storeOfferBillingMode(offer: IStoreProductOffer) {
-  if (offer.billingMode) return offer.billingMode;
-  const pricing = offer.settings?.workTokenPricing;
-  if (!pricing) return "fixed";
-  return pricing.multiplier === undefined ? "formula" : "legacy-tokens";
+  return offer.billingMode ?? "fixed";
 }
 
 export function storeOfferOptions(
@@ -99,7 +96,6 @@ export function storeOfferOptions(
   const billingLabels = {
     fixed: ru ? "Фиксированная цена" : "Fixed price",
     formula: ru ? "По формуле" : "Formula-based pricing",
-    "legacy-tokens": ru ? "Оплата по прежнему тарифу" : "Existing token tariff",
   };
   const currenciesBySymbol = new Map<string, Set<string>>();
   for (const { id, symbol } of [

@@ -1,13 +1,14 @@
 import { ServiceCard } from "@sps/website-builder/models/widget/frontend/component";
 import { ServiceFrame } from "../ServiceFrame";
 import { ServiceOffers } from "../ServiceOffers";
-import { ServicePrice } from "../ServicePrice";
+import { ServicePrice } from "../service-price";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component({
   data,
   isServer,
   language,
+  catalogPath = "/ecommerce/products",
 }: IComponentPropsExtended) {
   return (
     <ServiceOffers isServer={isServer}>
@@ -26,7 +27,7 @@ export function Component({
                     product.shortDescription?.[language] ||
                     product.shortDescription?.en
                   }
-                  href={`/${language}/framework/services/${encodeURIComponent(product.slug)}`}
+                  href={`/${language}${catalogPath.replace(/\/$/, "")}/${encodeURIComponent(product.slug)}`}
                   language={language}
                   price={
                     <ServicePrice

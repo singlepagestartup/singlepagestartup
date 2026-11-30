@@ -288,7 +288,7 @@ it("opens a completed metered document and saves only that granted file to the b
 it.each([
   ["source.zip", "application/octet-stream", false],
   ["report.pdf", "application/pdf", true],
-])(
+] as const)(
   "exposes the reviewed %s through the buyer's formula-priced order only after release",
   async (name, mime, indexable) => {
     const preview = {
@@ -299,8 +299,8 @@ it.each([
     };
     const original = {
       id: "original",
-      name: String(name),
-      mimeType: String(mime),
+      name,
+      mimeType: mime,
       bytes: Buffer.from("result"),
     };
     const version = {
@@ -334,8 +334,12 @@ it.each([
     };
     const hasGrant = jest.fn().mockResolvedValue(true);
     const read = jest.fn(async ({ id }: { id: string }) => {
-      if (id === preview.id) return preview;
-      if (id === original.id) return original;
+      if (id === preview.id) {
+        return preview;
+      }
+      if (id === original.id) {
+        return original;
+      }
       throw new Error("Unexpected artifact read");
     });
     const service = new Service({

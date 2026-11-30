@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import type { IBookingProps } from "./interface";
 
@@ -15,7 +16,8 @@ export function Component({
 }: IBookingProps) {
   const [mode, setMode] =
     useState<TBookingAuthenticationMode>("authentication");
-  const returnPath = `/framework/services/${encodeURIComponent(ecommerceModuleProduct.slug)}?offer=${encodeURIComponent(ecommerceModuleOfferId)}#booking`;
+  const pathname = usePathname();
+  const returnPath = `${pathname}?offer=${encodeURIComponent(ecommerceModuleOfferId)}#booking`;
   const signIn = (
     <Subject
       key={mode}

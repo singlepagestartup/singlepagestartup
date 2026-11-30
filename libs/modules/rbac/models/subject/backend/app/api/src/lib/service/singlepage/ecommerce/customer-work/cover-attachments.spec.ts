@@ -525,7 +525,7 @@ it("loads the exact declined draft when its message is outside the history windo
   const context = await f.service.contextForRun(f.input);
   expect(context.messages).toContainEqual({
     role: "assistant",
-    content: `Previous brief draft:\n${draft}`,
+    content: `Previous document draft:\n${draft}`,
   });
   expect(f.readFullTextDraft).toHaveBeenCalledWith(order, previewFileId);
   expect(f.readFullTextDraft).toHaveBeenCalledTimes(1);

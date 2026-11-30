@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import Link from "next/link";
 import { Button, Checkbox, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
@@ -52,7 +53,7 @@ export function StageEditor({
   const russian = language === "ru";
   const removeLabel = russian ? "Удалить этап" : "Delete stage";
   const modelLabel = russian ? "Используемая модель" : "Model in use";
-  const workTokens = stage.resultPricing?.kind === "work-tokens";
+  const workTokens = isTokenPaymentMode(stage.resultPricing?.kind);
   const usesAstraByDefault =
     stage.output !== "image" &&
     (Boolean(stage.workFunding) || legacyFunding?.payer !== "customer");

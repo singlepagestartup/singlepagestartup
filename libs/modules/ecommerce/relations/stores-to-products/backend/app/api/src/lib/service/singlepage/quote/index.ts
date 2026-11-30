@@ -67,30 +67,34 @@ export class Service {
     offer: IModel,
     proposedFormula?: string,
   ): IOfferWorkTokenTariff | undefined {
-    const pricing = offer.settings.workTokenPricing;
-    if (!pricing || pricing.multiplier !== undefined) {
+    const { catalog } = this.deps;
+    const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
+    const expression = proposedFormula ?? Service.offerFormula(offerAttrs);
+    if (!expression) {
       return undefined;
     }
-    const { catalog } = this.deps;
-    const { currencyId } = pricing;
+    const compiled = compileTariffFormula(expression);
+    if (!compiled.variables.includes("provider_usd")) {
+      return undefined;
+    }
     const product = catalog.products.get(offer.productId);
-    const currency = catalog.currencies.find(({ id }) => id === currencyId);
-    const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
+    const currencyId = Service.workCurrencyId(offerAttrs);
     if (
       product?.kind !== "service" ||
       product.type !== "one_off" ||
       !offer.settings.standalone ||
-      currency?.slug !== "token" ||
+      !currencyId ||
+      !catalog.currencies.some(({ id }) => id === currencyId) ||
       !new Decimal(this.priceFor(offerAttrs, currencyId)).isZero()
     ) {
       throw new Error(
-        "Metered work requires a service and a zero Token offer price",
+        "Metered work requires a standalone service and exactly one zero price in its wallet currency",
       );
     }
-    const productAttrs = catalog.productAttributes.get(offer.productId) ?? [];
-    const formula = proposedFormula ?? Service.productFormula(productAttrs);
-    const formulaVersion = Service.textSetting(productAttrs, "formula_version");
-    const compiled = compileTariffFormula(formula);
+    const version = offerAttrs.find(({ key }) => key === "formula_version");
+    const formulaVersion = version
+      ? Service.textSetting(offerAttrs, "formula_version")
+      : "1";
     const inputs: Record<string, string> = {};
     for (const name of compiled.variables) {
       if (name === "unit_price" || name === "quantity") {
@@ -110,7 +114,7 @@ export class Service {
     ) {
       throw new Error("The work tariff must be proportional to provider_usd");
     }
-    return { currencyId, formula, formulaVersion, inputs };
+    return { currencyId, formula: expression, formulaVersion, inputs };
   }
 
   async execute(request: IOfferQuoteInput): Promise<IOfferQuote> {
@@ -211,10 +215,8 @@ export class Service {
     const currenciesByOffer = new Map<string, string[]>();
     const formulas = new Map<string, ReturnType<typeof compileTariffFormula>>();
     const isFormulaMetered = (offer: IModel) =>
-      Boolean(
-        offer.settings.workTokenPricing &&
-        offer.settings.workTokenPricing.multiplier === undefined,
-      );
+      Service.isWorkFormula(catalog.offerAttributes.get(offer.id) ?? []);
+    result.workMetered = isFormulaMetered(main);
     const supportedCurrencies = (offer: IModel) => {
       const cached = currenciesByOffer.get(offer.id);
       if (cached) {
@@ -790,6 +792,34 @@ export class Service {
     return rows[0].text.trim();
   }
 
+  static offerFormula(attributes: IOfferAttribute[]) {
+    if (!attributes.some(({ key }) => key === "price_formula")) {
+      return undefined;
+    }
+    return this.productFormula(attributes);
+  }
+
+  static isWorkFormula(attributes: IOfferAttribute[]) {
+    return attributes.some(
+      ({ key, formula }) =>
+        key === "price_formula" && /\bprovider_usd\b/.test(formula ?? ""),
+    );
+  }
+
+  static workCurrencyId(attributes: IOfferAttribute[]) {
+    const zeroPrices = attributes.filter(
+      (row) =>
+        row.type === "price" &&
+        row.field === "number" &&
+        row.number != null &&
+        decimalAmountPattern.test(row.number) &&
+        new Decimal(row.number).isZero(),
+    );
+    return zeroPrices.length === 1 && zeroPrices[0].currencyIds.length === 1
+      ? zeroPrices[0].currencyIds[0]
+      : undefined;
+  }
+
   private static productFormula(attributes: IOfferAttribute[]) {
     const rows = attributes.filter(({ key }) => key === "price_formula");
     const [row] = rows;
@@ -827,13 +857,14 @@ export class Service {
   }
 
   private static offerPricing(offer: IModel, catalog: IOfferCatalog) {
-    const attributes = catalog.productAttributes.get(offer.productId) ?? [];
+    const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
+    const specified = Service.offerFormula(offerAttrs);
+    const attributes = specified
+      ? offerAttrs
+      : (catalog.productAttributes.get(offer.productId) ?? []);
     const kind = catalog.products.get(offer.productId)?.kind;
-    const { settings } = offer;
     const ordinaryPhysical =
-      kind === "physical" &&
-      !settings.requiresResultAcceptance &&
-      !settings.workTokenPricing;
+      kind === "physical" && !offer.settings.requiresResultAcceptance;
     let formula: string;
     if (ordinaryPhysical) {
       const formulas = attributes.filter(({ key }) => key === "price_formula");
@@ -848,15 +879,23 @@ export class Service {
       } else {
         formula = this.productFormula(attributes);
       }
-    } else {
+    } else if (attributes.some(({ key }) => key === "price_formula")) {
       formula = this.productFormula(attributes);
+      if (
+        !specified &&
+        compileTariffFormula(formula).variables.includes("provider_usd")
+      ) {
+        throw new Error("A work price formula must belong to the store offer");
+      }
+    } else {
+      throw new Error("Missing or ambiguous price_formula");
     }
     const unitPricing = ordinaryPhysical && unitFormulaPattern.test(formula);
     const hasVersion = attributes.some(({ key }) => key === "formula_version");
     return {
       formula,
       formulaVersion:
-        unitPricing && !hasVersion
+        !hasVersion && (specified || unitFormulaPattern.test(formula))
           ? "1"
           : this.textSetting(attributes, "formula_version"),
       unitPricing,
@@ -1030,9 +1069,7 @@ export class Service {
     const provider = catalog.providers.find(
       (entry) => entry.sourceOfferId === offer.id,
     );
-    const formula = Service.productFormula(
-      catalog.productAttributes.get(offer.productId) ?? [],
-    );
+    const { formula } = Service.offerPricing(offer, catalog);
     const { variables } = compileTariffFormula(formula);
     const tariffAttributes = (rows: IOfferAttribute[]) =>
       rows

@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import type { ICartDetails } from "@sps/ecommerce/models/order/sdk/model";
 import { offerUsesOrderDiscussion } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type {
@@ -53,9 +54,9 @@ export class Service {
     });
     let work: ICartWork | undefined;
     if (customerWork?.kind === "individual-service") {
-      const workMetered = customerWork.paymentMode === "work-tokens";
+      const workMetered = isTokenPaymentMode(customerWork.paymentMode);
       work = {
-        paymentTiming: workMetered ? "work-tokens" : "after-acceptance",
+        paymentTiming: workMetered ? "tokens" : "after-acceptance",
         state:
           !workMetered && details.fixedResultPrice
             ? "awaiting-payment"
@@ -70,7 +71,7 @@ export class Service {
     if (details.fixedResultPrice) {
       return {
         ...details,
-        ...(work?.paymentTiming === "work-tokens" && { totals: [] }),
+        ...(isTokenPaymentMode(work?.paymentTiming) && { totals: [] }),
         storeIds: storeIdsForOrder,
         ...(work ? { work } : {}),
         ...conversation,
@@ -104,7 +105,16 @@ export class Service {
       }
       if (current) {
         offers.set(current.id, current);
-        if (!work && offerUsesOrderDiscussion(current.settings)) {
+        const workTariff =
+          !work && current.settings?.standalone
+            ? await service.modules.ecommerce.storesToProducts.workTokenTariff(
+                current.id,
+              )
+            : undefined;
+        if (
+          !work &&
+          offerUsesOrderDiscussion(current.settings, Boolean(workTariff))
+        ) {
           const canOpenDiscussion =
             Boolean(discussion) ||
             (primaries.length === 1 &&
@@ -116,9 +126,7 @@ export class Service {
                 offerId: current.id,
               })));
           work = {
-            paymentTiming: current.settings.workTokenPricing
-              ? "work-tokens"
-              : "after-acceptance",
+            paymentTiming: workTariff ? "tokens" : "after-acceptance",
             state: canOpenDiscussion
               ? "requires-discussion"
               : "discussion-unavailable",
@@ -210,7 +218,7 @@ export class Service {
     }
     return {
       ...details,
-      ...(work?.paymentTiming === "work-tokens" && { totals: [] }),
+      ...(isTokenPaymentMode(work?.paymentTiming) && { totals: [] }),
       availableCurrencyIds,
       offerQuotes: quotes,
       offers: [...offers.values()].map((offer) => ({

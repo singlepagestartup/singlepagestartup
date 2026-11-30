@@ -138,18 +138,18 @@ it("marks each page of the PDF preview while preserving the complete original", 
   expect(original).not.toContain("ПРЕДПРОСМОТР");
 });
 
-it("uses the complete UTF-8 brief draft for explicitly enabled text previews", async () => {
+it("uses the complete UTF-8 document draft for explicitly enabled text previews", async () => {
   const text = "Цели и ограничения проекта.\n".repeat(30) + "Уточнить бюджет.";
   const result = await pdfOrderResult("business-brief", text, {
     fullTextPreview: true,
   });
   expect(result.preview).toEqual({
-    name: "brief-draft.txt",
+    name: "draft.txt",
     mimeType: "text/plain",
     bytes: Buffer.from(text),
   });
   expect(result.original).toMatchObject({
-    name: "business-brief.pdf",
+    name: "result.pdf",
     mimeType: "application/pdf",
   });
   expect(Buffer.from(result.original.bytes.subarray(0, 5)).toString()).toBe(

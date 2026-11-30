@@ -1629,6 +1629,55 @@ describe("quantity-aware additive token collection", () => {
       },
     ]);
   });
+  it("adds referral credits only for configured paid products and leaves other currencies untouched", async () => {
+    const { service } = createService();
+    service.module.subjectsToSocialModuleProfiles.find = jest
+      .fn()
+      .mockResolvedValue([{ socialModuleProfileId: "owner-profile" }]);
+    service.modules.social.attribute.find = jest
+      .fn()
+      .mockResolvedValue([
+        { slug: "profile-a-invitedby-owner-profile" },
+        { slug: "profile-a-invitedby-owner-profile" },
+      ]);
+    const referral = topup("3");
+    referral.attribute.attributeKeysToAttribute[0].attributeKey.type =
+      "referral-topup";
+    const ordinary = topup("20", "rub");
+    const props = {
+      extendedOrder: {
+        ordersToProducts: [
+          {
+            quantity: 2,
+            product: {
+              productsToAttributes: [topup("100"), ordinary, referral],
+            },
+          },
+        ],
+      } as any,
+      subjectToEcommerceModuleOrder: {
+        subjectId: "subject",
+        ecommerceModuleOrderId: "order",
+      },
+    };
+    expect(
+      (
+        await service.collectTopupCurrencies({
+          ...props,
+          includeReferralCredit: false,
+        })
+      ).map(({ amount }) => amount),
+    ).toEqual(["200", "40"]);
+    expect(service.modules.social.attribute.find).not.toHaveBeenCalled();
+    expect(
+      (
+        await service.collectTopupCurrencies({
+          ...props,
+          includeReferralCredit: true,
+        })
+      ).map(({ amount }) => amount),
+    ).toEqual(["203", "40"]);
+  });
   it("uses saved paid primary quantities and excludes services or unbilled child records", async () => {
     const { service } = createService();
     const result = await service.collectTopupCurrencies({
@@ -1740,6 +1789,7 @@ it("completes scoped formula work once through the common CRM completion callbac
     kind: "individual-service",
     paymentMode: "work-tokens",
     workTokenTariff: {},
+    files: [],
     state: "in-progress",
     orderId: task.orderId,
     storeId: task.storeId,

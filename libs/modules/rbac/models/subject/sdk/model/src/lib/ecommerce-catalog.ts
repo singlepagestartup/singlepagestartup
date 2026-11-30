@@ -160,7 +160,11 @@ export const storeProductUpdateSchema = z
       .optional(),
     translations: translationsSchema.optional(),
     priceFormula: z
-      .object({ expected: z.string().nullable(), expression: pricingFormula })
+      .object({
+        offerId: z.uuid().optional(),
+        expected: z.string().nullable(),
+        expression: pricingFormula,
+      })
       .strict()
       .optional(),
     productPrices: priceUpdates,
@@ -229,7 +233,9 @@ export interface IStoreProductOffer {
   sku: string;
   variant: IOffer["variant"];
   configurationKey: string;
-  billingMode?: "fixed" | "formula" | "legacy-tokens";
+  billingMode?: "fixed" | "formula";
+  priceFormula?: { expression: string | null; editable: boolean };
+  workCurrencyId?: string;
   settings?: IOffer["settings"];
   editable: boolean;
   prices: IStoreProductPrice[];
@@ -304,6 +310,7 @@ export const catalogCreateOfferSchema = z
         path: ["formulaVersion"],
       })
       .optional(),
+    formula: pricingFormula.optional(),
     prices: z.array(newPriceSchema).min(1).max(20),
     stockQuantity: z
       .union([
@@ -323,18 +330,9 @@ export const catalogCreateOfferSchema = z
   .refine((input) => Boolean(input.productId) !== Boolean(input.product), {
     message: "Choose an existing product or supply a new product",
   })
-  .refine(
-    ({ product, settings }) =>
-      !product ||
-      product.formula ||
-      (product.kind === "physical" &&
-        !settings.requiresResultAcceptance &&
-        !settings.workTokenPricing),
-    {
-      message: "A price formula is required for this product or payment mode",
-      path: ["product", "formula"],
-    },
-  )
+  .refine((input) => !(input.formula && input.product?.formula), {
+    message: "Supply one offer price formula",
+  })
   .refine(
     (input) =>
       new Set(input.prices.map((price) => price.currencyId)).size ===
@@ -406,7 +404,7 @@ export const catalogSetAttributeSchema = z
     }
     if (input.key === "price_formula") {
       if (
-        input.owner.type !== "product" ||
+        input.owner.type === "store" ||
         input.currencyId ||
         (input.field !== "formula" &&
           (input.field !== "string" ||
@@ -414,7 +412,8 @@ export const catalogSetAttributeSchema = z
       ) {
         context.addIssue({
           code: "custom",
-          message: "A price formula belongs to a Product and has no currency",
+          message:
+            "A price formula belongs to a product or offer and has no currency",
         });
       }
     }

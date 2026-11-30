@@ -25,7 +25,7 @@ export interface IOrderWorkScope {
 
 export interface IRegisterOrderWork extends IOrderWorkScope {
   kind: TWorkKind;
-  paymentMode?: "work-tokens";
+  paymentMode?: "tokens" | "work-tokens";
   workTokenTariff?: IOfferWorkTokenTariff;
 }
 
@@ -75,7 +75,7 @@ export type TOrderWorkPriceBasis = {
 } & (
   | { kind: "offer"; quoteVersion: string }
   | { kind: "cart-price" }
-  | { kind: "work-tokens" }
+  | { kind: "tokens" | "work-tokens" }
   | {
       kind: "confirmed-cost";
       multiplier: string;
@@ -221,14 +221,19 @@ export interface IOrderWork extends IRegisterOrderWork {
   fulfillment: IOrderPhysicalEvent[];
 }
 
+export function isTokenPaymentMode(
+  mode: unknown,
+): mode is "tokens" | "work-tokens" {
+  return mode === "tokens" || mode === "work-tokens";
+}
+
 export function deliveredOrderWorkFile(work: IOrderWork | null | undefined) {
   if (!work?.deliveredAt || !work.resultFileId) {
     return undefined;
   }
-  const fileId =
-    work.paymentMode === "work-tokens"
-      ? work.acceptedFileId
-      : work.paid?.fileId;
+  const fileId = isTokenPaymentMode(work.paymentMode)
+    ? work.acceptedFileId
+    : work.paid?.fileId;
   return work.files.find(
     (file) =>
       file.id === fileId &&

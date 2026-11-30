@@ -26,3 +26,5 @@ Attribute keys define metadata about attribute fields, including type and labels
 - `admin-select-input`: admin select input for choosing a key.
 - `admin-table`: admin table listing attribute keys.
 - `admin-table-row`: admin row showing key fields.
+
+A `topup` attribute credits its wallet currency for each purchased unit. An optional `referral-topup` attribute provides a separate amount per invited profile in its linked currency. A paid order applies the highest eligible referral credit in that currency once per invited profile, regardless of the number of packs. Registration grants receive only the regular credit.

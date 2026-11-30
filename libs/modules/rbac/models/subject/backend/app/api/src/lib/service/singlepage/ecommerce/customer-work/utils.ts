@@ -1,4 +1,5 @@
 import {
+  customerPaysForWork,
   stageCompletionCondition,
   stageWorkCapabilities,
   stageWorkFunding,
@@ -99,27 +100,33 @@ export function assertApprovedWorkRate(
 
 export function meteredOrderStages(
   definition: IFunnelDefinition,
-  pricing: { currencyId: string; multiplier?: string },
+  pricing: { currencyId: string },
 ) {
   const stages = definition.stages.filter(({ archived }) => !archived);
   const funded = stages.every((stage) => {
     const funding = stageWorkFunding(definition, stage);
     return (
       funding?.payer === "customer" &&
-      (pricing.multiplier === undefined
-        ? funding.orderFormula
-        : funding.multiplier === pricing.multiplier) &&
+      funding.orderFormula &&
       funding.currencyId === pricing.currencyId
     );
   });
-  if (
-    funded &&
-    (pricing.multiplier === undefined ||
-      stages.some(({ resultPricing }) => resultPricing?.kind === "work-tokens"))
-  ) {
+  if (funded) {
     return stages;
   }
   return undefined;
+}
+
+export function supportsOrderPricing(
+  definition: IFunnelDefinition,
+  tariff?: IOfferWorkTokenTariff,
+) {
+  if (tariff) return Boolean(meteredOrderStages(definition, tariff));
+  return definition.stages.every(
+    (stage) =>
+      stage.archived ||
+      !customerPaysForWork(stageWorkFunding(definition, stage)),
+  );
 }
 
 export function customerWorkRateCapabilities(
@@ -135,6 +142,7 @@ export function customerWorkRateCapabilities(
 
 export function workTokenTariff(
   rates: ICustomerWorkRate[],
+  { slug, symbol }: NonNullable<ICustomerWorkTokenTariff["currency"]>,
 ): ICustomerWorkTokenTariff {
   const distinct = new Map<string, ICustomerWorkTokenRate>();
   for (const rate of rates) {
@@ -159,7 +167,7 @@ export function workTokenTariff(
     };
     distinct.set(JSON.stringify(item), item);
   }
-  return { rates: Array.from(distinct.values()) };
+  return { currency: { slug, symbol }, rates: Array.from(distinct.values()) };
 }
 
 function catalogNumber(amount: Decimal, language: "en" | "ru") {
@@ -198,10 +206,11 @@ export function catalogFixedPriceLabel(
 }
 
 export function catalogUsagePriceLabel(tariff?: ICustomerWorkTokenTariff) {
+  const currency = tariff?.currency;
   const rates = tariff?.rates.filter(
     ({ capability }) => capability === "text" || capability === "image",
   );
-  if (!rates?.length) {
+  if (!currency || !rates?.length) {
     return {
       ru: "Оплата по расходу токенов. Текущая ставка недоступна.",
       en: "Usage-based. Current rates are unavailable.",
@@ -211,22 +220,28 @@ export function catalogUsagePriceLabel(tariff?: ICustomerWorkTokenTariff) {
   const output = rates.flatMap(({ output }) =>
     output === undefined ? [] : [new Decimal(output).times(1000)],
   );
+  const unit = currency.symbol || currency.slug.toUpperCase();
+  const display = (value: Decimal, language: "en" | "ru") => {
+    if (currency.slug === "token") {
+      return formatWalletTokens(value, language, { approximate: true });
+    }
+    const rounded = value.toSignificantDigits(8);
+    return `${rounded.eq(value) ? "" : "≈ "}${catalogNumber(rounded, language)}`;
+  };
   const range = (values: Decimal[], language: "en" | "ru") => {
-    const min = formatWalletTokens(Decimal.min(...values), language, {
-      approximate: true,
-    });
-    const max = formatWalletTokens(Decimal.max(...values), language, {
-      approximate: true,
-    });
+    const min = display(Decimal.min(...values), language);
+    const max = display(Decimal.max(...values), language);
     return min === max ? min : `${min}–${max}`;
   };
-  const outputRu = output.length ? `, ответ — ${range(output, "ru")} SPS` : "";
+  const outputRu = output.length
+    ? `, ответ — ${range(output, "ru")} ${unit}`
+    : "";
   const outputEn = output.length
-    ? ` and ${range(output, "en")} SPS for output`
+    ? ` and ${range(output, "en")} ${unit} for output`
     : "";
   return {
-    ru: `По расходу. За 1 000 токенов модели запрос стоит ${range(input, "ru")} SPS${outputRu}. Для кэша и дополнительных операций действуют свои ставки.`,
-    en: `Usage-based. Per 1,000 model tokens, ${range(input, "en")} SPS for input${outputEn}. Cache and additional operations have their own rates.`,
+    ru: `По расходу. За 1 000 токенов модели запрос стоит ${range(input, "ru")} ${unit}${outputRu}. Для кэша и дополнительных операций действуют свои ставки.`,
+    en: `Usage-based. Per 1,000 model tokens, ${range(input, "en")} ${unit} for input${outputEn}. Cache and additional operations have their own rates.`,
   };
 }
 
@@ -234,13 +249,15 @@ export function customerWorkRateNotice(input: {
   stage: IFunnelStage;
   initial: boolean;
   rates: ICustomerWorkRate[];
-  currency: string;
+  currency: NonNullable<ICustomerWorkTokenTariff["currency"]>;
   requestMaximum?: string;
   taskMaximum?: string;
 }) {
   const { stage, initial, rates, currency, requestMaximum, taskMaximum } =
     input;
   const ru = /\p{Script=Cyrillic}/u.test(stage.name);
+  const unit = currency.symbol || currency.slug.toUpperCase();
+  const walletTokens = currency.slug === "token";
   const reasoning = stageWorkModelSelection(stage, "text")?.reasoning;
   const labels = {
     text: ru ? "Текст" : "Text",
@@ -261,7 +278,7 @@ export function customerWorkRateNotice(input: {
   };
   const unitRate = (value: string) => {
     const exact = new Decimal(value);
-    if (currency === "SPS") {
+    if (walletTokens) {
       return formatWalletTokens(exact.times(1000), ru ? "ru" : "en", {
         approximate: true,
       });
@@ -269,7 +286,7 @@ export function customerWorkRateNotice(input: {
     const rounded = exact.toSignificantDigits(8);
     return `${rounded.eq(exact) ? "" : "≈ "}${amount(rounded.toFixed())}`;
   };
-  const detail = workTokenTariff(rates).rates.map((rate) => {
+  const detail = workTokenTariff(rates, currency).rates.map((rate) => {
     const model =
       rate.model === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
         ? OPEN_AI_STAGE_TEXT_MODEL_LABEL
@@ -299,24 +316,24 @@ export function customerWorkRateNotice(input: {
     : ru
       ? `Продолжаю работу. Следующий этап — «${stage.name}».`
       : `The next stage is “${stage.name}”.`;
-  const unitRu = currency === "SPS" ? "1 000 токенов модели" : "1 токен модели";
-  const unitEn = currency === "SPS" ? "1,000 model tokens" : "model token";
+  const unitRu = walletTokens ? "1 000 токенов модели" : "1 токен модели";
+  const unitEn = walletTokens ? "1,000 model tokens" : "model token";
   const tariff = ru
-    ? `Тариф за ${unitRu} в ${currency}`
-    : `Rate per ${unitEn} in ${currency}`;
+    ? `Тариф за ${unitRu} в ${unit}`
+    : `Rate per ${unitEn} in ${unit}`;
   const limit = (value: string) =>
-    currency === "SPS"
+    walletTokens
       ? formatWalletTokens(new Decimal(value).ceil(), ru ? "ru" : "en")
       : amount(value);
   const cap = requestMaximum
     ? ru
-      ? `За одно обращение — до ${limit(requestMaximum)} ${currency}.`
-      : `Up to ${limit(requestMaximum)} ${currency} per request.`
+      ? `За одно обращение — до ${limit(requestMaximum)} ${unit}.`
+      : `Up to ${limit(requestMaximum)} ${unit} per request.`
     : "";
   const budget = taskMaximum
     ? ru
-      ? `За всю работу по задаче — до ${limit(taskMaximum)} ${currency}.`
-      : `Up to ${limit(taskMaximum)} ${currency} for the whole task.`
+      ? `За всю работу по задаче — до ${limit(taskMaximum)} ${unit}.`
+      : `Up to ${limit(taskMaximum)} ${unit} for the whole task.`
     : "";
   const consent = ru
     ? "Подтвердите тариф. С кошелька спишется стоимость токенов и операций, которые понадобятся для ответа."

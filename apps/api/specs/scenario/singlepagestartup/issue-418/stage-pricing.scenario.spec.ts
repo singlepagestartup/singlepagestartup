@@ -18,17 +18,11 @@ import { loadScenarioEnv } from "../issue-154/test-utils/env";
 loadScenarioEnv();
 const rollback = new Error("Rollback stage pricing fixtures");
 const originalKey = process.env.OPEN_AI_API_KEY;
-const originalProduct = process.env.AI_WORK_TOKEN_TOPUP_PRODUCT_ID;
 afterAll(async () => {
   if (originalKey === undefined) {
     delete process.env.OPEN_AI_API_KEY;
   } else {
     process.env.OPEN_AI_API_KEY = originalKey;
-  }
-  if (originalProduct === undefined) {
-    delete process.env.AI_WORK_TOKEN_TOPUP_PRODUCT_ID;
-  } else {
-    process.env.AI_WORK_TOKEN_TOPUP_PRODUCT_ID = originalProduct;
   }
   await getPostgresClient().end();
   resetPostgresClient();
@@ -41,21 +35,41 @@ afterAll(async () => {
 it.each([
   { multiplier: "1.5", runLimit: undefined, balance: "100", allowed: true },
   { multiplier: "0", runLimit: "0", balance: "0", allowed: true },
-  { multiplier: "1.5", runLimit: "0.01", balance: "100", allowed: true },
+  { multiplier: "1.5", runLimit: "0.01", balance: "100", allowed: false },
   { multiplier: "1.5", runLimit: "90", balance: "0", allowed: false },
 ])(
-  "bills one reply at coefficient $multiplier, legacy run limit $runLimit and balance $balance",
+  "bills one reply at coefficient $multiplier, request limit $runLimit and balance $balance",
   async ({ multiplier, runLimit, balance, allowed }) => {
     const paid = multiplier !== "0";
+    const reply = jest.fn(() =>
+      Response.json({
+        id: "test-receipt",
+        choices: [{ message: { content: "Answer from the assistant." } }],
+        usage: { prompt_tokens: 100, completion_tokens: 25 },
+      }),
+    );
     const http = jest
       .spyOn(globalThis, "fetch")
-      .mockImplementation(async (url) => {
+      .mockImplementation(async (url, options) => {
+        if (String(url) === "https://api.openai.com/v1/responses") {
+          const payload = JSON.parse(String(options?.body));
+          expect(
+            payload.tools.map(({ name }: { name: string }) => name),
+          ).toEqual(["remember"]);
+          return Response.json({
+            id: "memory-classification",
+            status: "completed",
+            output: [
+              {
+                type: "message",
+                content: [{ type: "output_text", text: "No note." }],
+              },
+            ],
+            usage: { input_tokens: 20, output_tokens: 3 },
+          });
+        }
         expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
-        return Response.json({
-          id: "test-receipt",
-          choices: [{ message: { content: "Answer from the assistant." } }],
-          usage: { prompt_tokens: 100, completion_tokens: 25 },
-        });
+        return reply();
       });
     try {
       process.env.OPEN_AI_API_KEY = "synthetic-only";
@@ -99,7 +113,25 @@ it.each([
           const pack = await ecommerce.product.create({
             data: { adminTitle: "Platform top-up" },
           });
-          process.env.AI_WORK_TOKEN_TOPUP_PRODUCT_ID = pack.id;
+          const references = await ecommerce.productsToAttributes.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "variant",
+                    method: "eq",
+                    value: "wallet-topup-rate",
+                  },
+                ],
+              },
+            },
+          });
+          for (const reference of references) {
+            await ecommerce.productsToAttributes.update({
+              id: reference.id,
+              data: { variant: "default" },
+            });
+          }
           const moneyAttributeIds: string[] = [];
           for (const [type, amount, currencyId] of [
             ["price", "3", usd.id],
@@ -119,7 +151,11 @@ it.each([
               },
             });
             await ecommerce.productsToAttributes.create({
-              data: { productId: pack.id, attributeId: attribute.id },
+              data: {
+                productId: pack.id,
+                attributeId: attribute.id,
+                variant: type === "topup" ? "wallet-topup-rate" : "default",
+              },
             });
             moneyAttributeIds.push(attribute.id);
           }
@@ -258,7 +294,7 @@ it.each([
             await expect(worker.dispatch(event)).rejects.toThrow(
               /Payment required/,
             );
-            expect(http).not.toHaveBeenCalled();
+            expect(reply).not.toHaveBeenCalled();
             expect(
               (await rbac.subject.providerConnections.list(owner.id, store.id))
                 .operations,
@@ -272,7 +308,7 @@ it.each([
             data: { number: "99" },
           });
           expect(await worker.dispatch(event)).toEqual(first);
-          expect(http).toHaveBeenCalledTimes(1);
+          expect(reply).toHaveBeenCalledTimes(1);
           const attempt = await worker.findById({ id: first.id });
           expect(attempt?.payerId).toBe(buyer.id);
           const charges = (

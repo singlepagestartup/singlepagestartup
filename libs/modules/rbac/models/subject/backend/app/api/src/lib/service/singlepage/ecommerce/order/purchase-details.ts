@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IModel as IEcommerceModuleOrder,
   IPurchaseDetails,
@@ -161,14 +162,13 @@ export class Service {
           ? { taskId: work.taskId, storeId: work.storeId }
           : undefined;
       const productId = productIdByOrder.get(order.id);
-      const totals =
-        work?.paymentMode === "work-tokens"
-          ? { totals: [], unpriced: [] }
-          : payment
-            ? { totals: payment.totals, unpriced: [] }
-            : await service.modules.ecommerce.order.findByIdTotal({
-                id: order.id,
-              });
+      const totals = isTokenPaymentMode(work?.paymentMode)
+        ? { totals: [], unpriced: [] }
+        : payment
+          ? { totals: payment.totals, unpriced: [] }
+          : await service.modules.ecommerce.order.findByIdTotal({
+              id: order.id,
+            });
       const protectedReceipts =
         !retryableIds.has(order.id) && !work
           ? await service.orderWork?.publishedReceipts(subjectId, order.id)
@@ -181,7 +181,7 @@ export class Service {
             ? slugByProduct.get(productId)
             : undefined,
           canRepeatPayment:
-            work?.paymentMode !== "work-tokens" &&
+            !isTokenPaymentMode(work?.paymentMode) &&
             retryableIds.has(order.id) &&
             !closedOfferOrders.has(order.id),
           ...(nextBySource.has(order.id)

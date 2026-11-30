@@ -18,18 +18,6 @@ allOf:
             type: boolean
             enum: [true]
             description: Show the complete text draft for commissioned PDFs in the order chat.
-          workTokenPricing:
-            type: object
-            description: Charge for commissioned work from the customer's token balance.
-            properties:
-              currencyId:
-                type: string
-                format: uuid
-              multiplier:
-                type: string
-                description: Legacy offer multiplier. Omit to use the Product price formula.
-            required:
-              - currencyId
           initialGrant:
             type: boolean
             description: An administrator can assign this offer to registered Subjects once per Product.

@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
 import { TokenTopupRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/token-topup-rate";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
@@ -87,7 +88,7 @@ interface IOutgoingWork {
   cover?: IConfirmedCover;
   deliverFileInChat: boolean;
   fullTextPreview?: boolean;
-  briefAwaitingReview?: boolean;
+  draftAwaitingReview?: boolean;
 }
 const orderFileTool = {
   type: "function",
@@ -127,7 +128,7 @@ export class Service extends CRUDService<IModel> {
     }
     const compute =
       attempt.result &&
-      TokenTopupRate.workCharge(attempt.result.usage.usd, attempt.terms, "1");
+      TokenTopupRate.providerCost(attempt.result.usage.usd, attempt.terms);
     return this.modules.rbac.subject.workLedger.changeProviderWork(
       attempt.storeId,
       reservationKey(attempt.id),
@@ -302,7 +303,8 @@ export class Service extends CRUDService<IModel> {
           maintenanceSourceId,
         }) => {
           const funding: ICustomerWorkFunding | undefined =
-            stageFunding?.orderFormula
+            stageFunding?.orderFormula ||
+            (task.orderId && stageFunding?.payer === "customer")
               ? await rbac.customerWork.effectiveWorkFunding(task, stageFunding)
               : stageFunding;
           if (
@@ -407,7 +409,7 @@ export class Service extends CRUDService<IModel> {
           }
           let deliverFileInChat = false;
           let fullTextPreview = false;
-          let briefAwaitingReview = false;
+          let draftAwaitingReview = false;
           if (output !== "chat") {
             const order = task.orderId
               ? await this.modules.ecommerce.order.work.findByOrder(
@@ -426,15 +428,17 @@ export class Service extends CRUDService<IModel> {
               );
             }
             deliverFileInChat = Boolean(
-              order.workTokenTariff && stage.workFunding?.orderFormula,
+              order.workTokenTariff &&
+              funding?.orderFormula &&
+              !stage.resultPricing,
             );
             fullTextPreview =
               !deliverFileInChat &&
               output === "pdf" &&
-              stage.resultPricing?.kind === "work-tokens" &&
-              order.paymentMode === "work-tokens";
+              isTokenPaymentMode(stage.resultPricing?.kind) &&
+              isTokenPaymentMode(order.paymentMode);
             const draft = fullTextPreview ? order.files.at(-1) : undefined;
-            briefAwaitingReview = Boolean(
+            draftAwaitingReview = Boolean(
               draft &&
               !draft.invalidatedByCartEdit &&
               !order.decisions.some(
@@ -703,20 +707,20 @@ export class Service extends CRUDService<IModel> {
           if (output === "pdf") {
             if (deliverFileInChat) {
               instructions.push(
-                "Return a JSON object with reply (your full response to the customer), artifactText (the requested PDF content as plain text, or null when a file is not needed), and actionId (null or an allowed action). Work through the brief in the chat. If the customer asks for a file, write the working document with the information available and identify open questions in it. If the customer asks to revise a document, use the latest shared document and their new instructions. The application attaches any generated PDF directly to your reply.",
+                "Return a JSON object with reply (your full response to the customer), artifactText (the requested PDF content as plain text, or null when a file is not needed), and actionId (null or an allowed action). Follow the current stage instructions. If the customer asks for a file, write the working document with the information available and identify open questions in it. If the customer asks to revise a document, use the latest shared document and their new instructions. The application attaches any generated PDF directly to your reply.",
               );
             } else {
               instructions.push(
-                "Return a JSON object with reply (a question if details are missing), artifactText (the finished PDF content as plain text, or null if the brief is incomplete), and actionId (null or an allowed action).",
+                "Return a JSON object with reply (a question if details are missing), artifactText (the finished PDF content as plain text, or null if required information is missing), and actionId (null or an allowed action).",
               );
             }
-            if (briefAwaitingReview) {
+            if (draftAwaitingReview) {
               instructions.push(
                 "The existing draft awaits the buyer's decision. Answer the latest message in reply, and set artifactText and actionId to null. If they ask for changes or accept in a message, direct the buyer to use the matching review button on the current draft.",
               );
             } else if (fullTextPreview) {
               instructions.push(
-                "When revising, apply the buyer's feedback to the previous brief draft and return the entire updated brief in artifactText. Preserve facts and sections unaffected by the feedback. The buyer reviews the exact text before receiving a PDF. Ask for clarification in reply when the requested changes are unclear.",
+                "When revising, apply the buyer's feedback to the previous draft and return the entire revised document in artifactText. Preserve facts and sections unaffected by the feedback. The buyer reviews the exact text before receiving a PDF. Ask for clarification in reply when the requested changes are unclear.",
               );
             }
           } else if (!strictStage && capability !== "image" && actions.length) {
@@ -998,7 +1002,7 @@ export class Service extends CRUDService<IModel> {
               cover,
               deliverFileInChat,
               fullTextPreview,
-              briefAwaitingReview,
+              draftAwaitingReview,
               publicationId: task.publicationId,
             },
           };
@@ -1040,10 +1044,9 @@ export class Service extends CRUDService<IModel> {
           data: { state: "settled", updatedAt: now() },
         });
       }
-      const compute = TokenTopupRate.workCharge(
+      const compute = TokenTopupRate.providerCost(
         current.result.usage.usd,
         current.terms,
-        "1",
       );
       const work = Money.min(
         current.maximum,
@@ -1257,19 +1260,9 @@ export class Service extends CRUDService<IModel> {
               });
               resultId = version.id;
               const russian = /\p{Script=Cyrillic}/u.test(stage.instruction);
-              const briefDraft =
-                stage.resultPricing?.kind === "work-tokens" &&
-                version.previewMimeType === "text/plain";
-              let previewMessage: string;
-              if (briefDraft) {
-                previewMessage = russian
-                  ? "Прочитайте черновик брифа. Если всё верно, примите его, чтобы получить PDF."
-                  : "Read the brief draft. If it’s ready, approve it to receive the PDF.";
-              } else {
-                previewMessage = russian
-                  ? "Превью готово. Принимаете этот файл или нужны правки?"
-                  : "Your preview is ready. Do you accept this file or would you like changes?";
-              }
+              const previewMessage = russian
+                ? "Черновик готов. Примите результат или запросите правки."
+                : "Your draft is ready. Accept the result or request changes.";
               const testPreviewMessage = russian
                 ? "Тестовое превью готово. Откройте его и проверьте результат."
                 : "The test preview is ready to review.";
@@ -1744,7 +1737,7 @@ export class Service extends CRUDService<IModel> {
           })
           .catch(() => undefined);
       }
-    } else if (artifactText && !outgoing.briefAwaitingReview) {
+    } else if (artifactText && !outgoing.draftAwaitingReview) {
       if (outgoing.deliverFileInChat) {
         const original = await orderWork
           .preparePdfDocument(attempt.id, artifactText)
@@ -1778,7 +1771,7 @@ export class Service extends CRUDService<IModel> {
         // the stage. A failed conversion must never expose the PDF body.
         reply.actionId = undefined;
         reply.text =
-          artifactText && !outgoing.briefAwaitingReview
+          artifactText && !outgoing.draftAwaitingReview
             ? ""
             : reply.text.trim();
       }

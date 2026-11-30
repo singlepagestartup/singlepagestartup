@@ -88,11 +88,7 @@ export class Service {
           { includeTariff: includePricing },
         );
         const pricingLabel = includePricing
-          ? await this.pricingLabel(
-              offer.id,
-              Boolean(offer.settings?.workTokenPricing),
-              work,
-            )
+          ? await this.pricingLabel(offer.id, Boolean(work.workMetered), work)
           : undefined;
         return {
           productId: product.id,

@@ -336,9 +336,11 @@ export class CoverWork {
     }
 
     const subject = this.service.modules.rbac.subject;
-    const funding = stageFunding?.orderFormula
-      ? await subject.customerWork.effectiveWorkFunding(task, stageFunding)
-      : stageFunding;
+    const funding =
+      stageFunding?.orderFormula ||
+      (task.orderId && stageFunding?.payer === "customer")
+        ? await subject.customerWork.effectiveWorkFunding(task, stageFunding)
+        : stageFunding;
     if (!funding) {
       throw new Error("Permission error. No funded AI assignment");
     }

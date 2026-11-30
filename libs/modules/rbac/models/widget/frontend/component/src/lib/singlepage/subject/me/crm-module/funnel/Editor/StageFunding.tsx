@@ -1,3 +1,4 @@
+import { Select } from "@sps/ui-adapter";
 import { customerStageFunding } from "@sps/crm/models/funnel/sdk/model";
 import type {
   IFunnelStage,
@@ -33,65 +34,106 @@ export function StageFunding({
   }
 
   const ru = language === "ru";
+  const previousStageRate =
+    individualService &&
+    !funding.orderFormula &&
+    Boolean(Number(funding.multiplier));
   return (
     <div className="grid gap-3">
       {individualService && !stage.resultPricing && (
         <label className="grid gap-2 text-sm font-medium">
           {ru ? "Как рассчитывать стоимость работы" : "Work pricing"}
-          <select
-            className="min-h-11 rounded-xl border border-input bg-background px-3"
-            value={funding.orderFormula ? "formula" : "stage"}
-            onChange={(event) =>
+          <Select
+            ui="shadcn"
+            aria-label={
+              ru ? "Как рассчитывать стоимость работы" : "Work pricing"
+            }
+            value={
+              funding.orderFormula
+                ? "formula"
+                : previousStageRate
+                  ? "previous"
+                  : "included"
+            }
+            onValueChange={(value) =>
               update(
-                event.target.value === "formula"
+                value === "formula"
                   ? { orderFormula: true, multiplier: undefined }
                   : { orderFormula: undefined, multiplier: "0" },
               )
             }
-          >
-            <option value="formula">
-              {ru ? "По формуле товара" : "Product pricing formula"}
-            </option>
-            <option value="stage">
-              {ru ? "Коэффициент этапа" : "Stage multiplier"}
-            </option>
-          </select>
+            options={[
+              {
+                value: "formula",
+                label: ru ? "По формуле предложения" : "Offer pricing formula",
+              },
+              {
+                value: "included",
+                label: ru ? "Без доплаты за работу" : "No separate work charge",
+              },
+              ...(previousStageRate
+                ? [
+                    {
+                      value: "previous",
+                      label: ru
+                        ? "Ранее сохранённая ставка этапа"
+                        : "Previously saved stage rate",
+                      disabled: true,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </label>
       )}
       {funding.orderFormula ? (
-        <p className="text-sm text-muted-foreground">
-          {ru
-            ? "Стоимость выполненной работы определяется формулой товара в разделе «Тариф»."
-            : "Completed work uses the formula in the product’s Pricing formula tab."}
-        </p>
+        <div className="grid gap-2">
+          <label className="grid gap-1 text-sm font-medium">
+            {ru ? "Валюта кошелька" : "Wallet currency"}
+            <Select
+              ui="shadcn"
+              aria-label={ru ? "Валюта кошелька" : "Wallet currency"}
+              value={funding.currencyId}
+              onValueChange={(currencyId) => update({ currencyId })}
+              options={options.currencies.map(({ id, title }) => ({
+                value: id,
+                label: title,
+              }))}
+            />
+          </label>
+          <p className="text-sm text-muted-foreground">
+            {ru
+              ? "Работа оплачивается по формуле предложения, сохранённой в заказе."
+              : "Work is billed using the offer formula saved with the order."}
+          </p>
+        </div>
       ) : (
-        <>
-          {stage.workFunding?.payer !== "customer" &&
-            (stage.workFunding || legacyFunding) && (
-              <p className="text-sm text-foreground">
-                Сейчас действуют прежние условия оплаты. При сохранении ставка
-                для клиента станет нулевой. Чтобы брать плату за новые вызовы
-                ИИ, укажите коэффициент.
+        !individualService && (
+          <>
+            {stage.workFunding?.payer !== "customer" &&
+              (stage.workFunding || legacyFunding) && (
+                <p className="text-sm text-foreground">
+                  Сейчас действуют прежние условия оплаты. При сохранении ставка
+                  для клиента станет нулевой. Чтобы брать плату за новые вызовы
+                  ИИ, укажите коэффициент.
+                </p>
+              )}
+            {!token && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Валюта Token недоступна.
               </p>
             )}
-          {!token && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Валюта Token недоступна.
+            <TextField
+              label="Коэффициент стоимости для клиента"
+              value={funding.multiplier ?? "0"}
+              onChange={(multiplier) => update({ multiplier })}
+            />
+            <p className="text-sm text-muted-foreground">
+              Стоимость вызова модели переводится в Token по курсу пополнения и
+              умножается на коэффициент. При 0 этап бесплатен для клиента.
             </p>
-          )}
-          <TextField
-            label="Коэффициент стоимости для клиента"
-            value={funding.multiplier ?? "0"}
-            onChange={(multiplier) => update({ multiplier })}
-          />
-          <p className="text-sm text-muted-foreground">
-            Стоимость вызова модели переводится в Token по курсу пополнения и
-            умножается на коэффициент.{" "}
-            {stage.resultPricing?.kind === "work-tokens"
-              ? "Для этого этапа коэффициент должен быть больше нуля."
-              : "При 0 этап бесплатен для клиента."}
-          </p>
-        </>
+          </>
+        )
       )}
     </div>
   );

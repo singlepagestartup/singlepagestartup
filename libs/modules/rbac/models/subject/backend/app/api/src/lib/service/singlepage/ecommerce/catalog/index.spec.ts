@@ -743,7 +743,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     });
   });
 
-  test("rejects price formulas for stores, offers and currencies", async () => {
+  test("accepts offer formulas and rejects formulas attached to stores or currencies", async () => {
     const { service } = setup();
     const formula = {
       key: "price_formula",
@@ -752,7 +752,6 @@ describe("seller catalogue ownership and atomic writes", () => {
     };
     for (const data of [
       { ...formula, owner: { type: "store" as const, id: storeId } },
-      { ...formula, owner: { type: "offer" as const, id: offerId } },
       {
         ...formula,
         owner: { type: "product" as const, id: productId },
@@ -763,13 +762,18 @@ describe("seller catalogue ownership and atomic writes", () => {
         service.setAttribute({ subjectId: admin, data }),
       ).rejects.toThrow();
     }
+    await expect(
+      service.setAttribute({
+        subjectId: admin,
+        data: { ...formula, owner: { type: "offer", id: offerId } },
+      }),
+    ).resolves.toMatchObject({ formula: "unit_price" });
     const value = await service.setAttribute({
       subjectId: other,
       data: { ...formula, owner: { type: "product", id: productId } },
     });
     for (const [entity, data] of [
       ["stores-to-attributes", { storeId }],
-      ["stores-to-products-to-attributes", { storesToProductsId: offerId }],
       [
         "attributes-to-billing-module-currencies",
         { billingModuleCurrencyId: currencyId },
@@ -785,7 +789,7 @@ describe("seller catalogue ownership and atomic writes", () => {
           },
         }),
       ).rejects.toThrow(
-        "A price formula belongs to a Product and has no currency",
+        "A price formula belongs to a product or offer and has no currency",
       );
     }
   });

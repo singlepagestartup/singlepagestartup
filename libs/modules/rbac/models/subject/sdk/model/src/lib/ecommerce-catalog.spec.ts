@@ -17,14 +17,14 @@ describe("seller Product classification", () => {
     expect(parsed.product).not.toHaveProperty("formulaVersion");
   });
 
-  it("requires a formula for a service and rejects a version on its own", () => {
+  it("accepts a fixed-price service and rejects a formula version on its own", () => {
     const title = { en: "Example" };
     expect(
       catalogCreateOfferSchema.safeParse({
         product: { title, kind: "service" },
         prices,
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       catalogCreateOfferSchema.safeParse({
         product: { title, kind: "physical", formulaVersion: "2" },
@@ -33,21 +33,24 @@ describe("seller Product classification", () => {
     ).toBe(false);
   });
 
-  it.each([
-    { requiresResultAcceptance: true },
-    { workTokenPricing: { currencyId: prices[0].currencyId } },
-  ])(
-    "requires a physical product formula for payment settings %j",
-    (settings) => {
-      expect(
-        catalogCreateOfferSchema.safeParse({
-          product: { title: { en: "Example" }, kind: "physical" },
-          prices,
-          settings,
-        }).success,
-      ).toBe(false);
-    },
-  );
+  it("accepts fixed payment terms and rejects the retired multiplier setting", () => {
+    const offer = {
+      product: { title: { en: "Example" }, kind: "physical" },
+      prices,
+    };
+    expect(
+      catalogCreateOfferSchema.safeParse({
+        ...offer,
+        settings: { requiresResultAcceptance: true },
+      }).success,
+    ).toBe(true);
+    expect(
+      catalogCreateOfferSchema.safeParse({
+        ...offer,
+        settings: { workTokenPricing: { currencyId: prices[0].currencyId } },
+      }).success,
+    ).toBe(false);
+  });
 
   it.each(["tax", "commission", "startup-membership"])(
     "accepts %s when creating a Product with its offer",

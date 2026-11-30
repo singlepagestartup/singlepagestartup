@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { McpCatalogUnavailable } from "../../social-module/profile/mcp/catalog";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -136,7 +137,7 @@ import {
 } from "./delivery";
 import { Service as CustomerCart, type IStoredProposal } from "./cart";
 import { Service as OrderSummary } from "./order-summary";
-import { Service as OrderSupport } from "./order-support";
+import { Service as OrderSupport } from "./order-support-thread";
 import {
   criteria,
   customerWorkRateNotice,
@@ -144,6 +145,7 @@ import {
   inIds,
   isStorefrontConsultation,
   meteredOrderStages,
+  supportsOrderPricing,
   readStorefrontOrderReply,
   storefrontOrderReference,
   workTokenTariff,
@@ -459,17 +461,19 @@ export class Service {
       }),
     ]);
     const workOrder = Boolean(
-      order && (!service || offerUsesOrderDiscussion(selection.offer.settings)),
+      order &&
+      (!service ||
+        (offerUsesOrderDiscussion(
+          selection.offer.settings,
+          Boolean(selection.workTariff),
+        ) &&
+          supportsOrderPricing(order.definition, selection.workTariff))),
     );
-    const meter = selection.offer.settings?.workTokenPricing;
-    const workMetered = workOrder && Boolean(meter);
+    const meter = selection.workTariff;
+    const workMetered = Boolean(meter);
     const tariff =
-      includeTariff && workMetered && order && meter
-        ? await this.offerWorkTokenTariff(
-            scope.offerId,
-            order.definition,
-            meter,
-          )
+      includeTariff && workOrder && order && meter
+        ? await this.offerWorkTokenTariff(order.definition, meter)
         : undefined;
     return {
       consultation: Boolean(consultation),
@@ -481,32 +485,27 @@ export class Service {
   }
 
   private async offerWorkTokenTariff(
-    offerId: string,
     definition: IFunnelDefinition,
-    meter: { currencyId: string; multiplier?: string },
+    catalogTariff: NonNullable<ICustomerWorkFunding["workTokenTariff"]>,
   ): Promise<ICustomerWorkTokenTariff | undefined> {
-    const stages = meteredOrderStages(definition, meter);
+    const stages = meteredOrderStages(definition, catalogTariff);
     if (!stages) {
       return undefined;
     }
     const providers = this.subject.providerConnections;
     try {
-      const { currencyId, multiplier } = meter;
-      const catalogTariff =
-        multiplier === undefined
-          ? await this.subject.modules.ecommerce.storesToProducts.workTokenTariff(
-              offerId,
-            )
-          : undefined;
-      const pricing = catalogTariff
-        ? { currencyId, workTokenTariff: catalogTariff }
-        : multiplier !== undefined
-          ? { currencyId, multiplier }
-          : undefined;
-      if (!pricing) {
+      const [currency, fundingTerms] = await Promise.all([
+        this.subject.modules.billing.currency.findById({
+          id: catalogTariff.currencyId,
+        }),
+        providers.serverWorkFundingTerms({
+          currencyId: catalogTariff.currencyId,
+          workTokenTariff: catalogTariff,
+        }),
+      ]);
+      if (!currency) {
         return undefined;
       }
-      const fundingTerms = await providers.serverWorkFundingTerms(pricing);
       const rates: ICustomerWorkPrice["rates"] = [];
       for (const stage of stages) {
         if (stage.behavior) {
@@ -533,7 +532,7 @@ export class Service {
         }
       }
       if (rates.length) {
-        return workTokenTariff(rates);
+        return workTokenTariff(rates, currency);
       }
       return undefined;
     } catch (error) {
@@ -901,7 +900,14 @@ export class Service {
       offers,
       existingOrder,
     });
-    return offer ? { offer, product } : null;
+    if (!offer) {
+      return null;
+    }
+    const workTariff =
+      product.kind === "service"
+        ? await ecommerce.storesToProducts.workTokenTariff(offer.id)
+        : undefined;
+    return { offer, product, workTariff };
   }
 
   async canOpenCartDiscussion(scope: ICustomerWorkOfferScope) {
@@ -909,7 +915,10 @@ export class Service {
     if (
       selection?.product.kind !== "service" ||
       selection.product.type !== "one_off" ||
-      !offerUsesOrderDiscussion(selection.offer.settings)
+      !offerUsesOrderDiscussion(
+        selection.offer.settings,
+        Boolean(selection.workTariff),
+      )
     ) {
       return false;
     }
@@ -918,7 +927,9 @@ export class Service {
         ...scope,
         kind: "individual-service",
       });
-      return Boolean(funnel);
+      return Boolean(
+        funnel && supportsOrderPricing(funnel.definition, selection.workTariff),
+      );
     } catch (error) {
       if (getHttpErrorType(error).status === 409) {
         return false;
@@ -1985,7 +1996,10 @@ export class Service {
           adoption &&
           (product.kind !== "service" ||
             product.type !== "one_off" ||
-            !offerUsesOrderDiscussion(offer.settings))
+            !offerUsesOrderDiscussion(
+              offer.settings,
+              Boolean(selection.workTariff),
+            ))
         ) {
           throw new Error(
             "Conflict error. The selected offer does not support an order discussion",
@@ -2033,7 +2047,10 @@ export class Service {
         if (
           input.operation === "add" &&
           isCustomService &&
-          !offerUsesOrderDiscussion(offer.settings)
+          !offerUsesOrderDiscussion(
+            offer.settings,
+            Boolean(selection.workTariff),
+          )
         ) {
           throw new Error(
             "Validation error. This offer uses standard cart checkout",
@@ -2051,22 +2068,14 @@ export class Service {
             "Not Found error. The store has no workflow for this offer",
           );
         }
-        const meter =
-          kind === "individual-service"
-            ? offer.settings?.workTokenPricing
-            : undefined;
-        if (meter && !meteredOrderStages(funnel.definition, meter)) {
-          throw new Error(
-            "Conflict error. The order workflow does not match its token pricing",
-          );
-        }
         const workTokenTariff =
-          meter && meter.multiplier === undefined
-            ? await ecommerce.storesToProducts.workTokenTariff(offer.id)
-            : undefined;
-        if (meter && meter.multiplier === undefined && !workTokenTariff) {
+          kind === "individual-service" ? selection.workTariff : undefined;
+        if (
+          kind === "individual-service" &&
+          !supportsOrderPricing(funnel.definition, workTokenTariff)
+        ) {
           throw new Error(
-            "Configuration error. The product work tariff is unavailable",
+            "Conflict error. The order workflow does not match the store offer pricing",
           );
         }
 
@@ -2146,10 +2155,9 @@ export class Service {
             storeId: task.storeId,
             customerId,
             kind: funnel.kind,
-            ...(meter &&
-              kind === "individual-service" && {
-                paymentMode: "work-tokens" as const,
-              }),
+            ...(workTokenTariff && {
+              paymentMode: "tokens" as const,
+            }),
             ...(workTokenTariff && { workTokenTariff }),
           });
         }
@@ -2968,7 +2976,10 @@ export class Service {
         "Conflict error. The consultation is no longer funded by the store",
       );
     }
-    if (!funding?.orderFormula) {
+    if (
+      !funding ||
+      (!funding.orderFormula && (!task.orderId || funding.payer !== "customer"))
+    ) {
       return funding;
     }
     const order = task.orderId
@@ -2976,18 +2987,25 @@ export class Service {
           task.orderId,
         )
       : null;
+    if (!funding.orderFormula && !order?.workTokenTariff) return funding;
     if (
       order?.taskId !== task.id ||
       order.customerId !== task.customerId ||
       order.storeId !== task.storeId ||
-      order.paymentMode !== "work-tokens" ||
-      order.workTokenTariff?.currencyId !== funding.currencyId
+      !isTokenPaymentMode(order.paymentMode) ||
+      !order.workTokenTariff ||
+      order.workTokenTariff.currencyId !== funding.currencyId
     ) {
       throw new Error(
         "Conflict error. The order is missing its agreed work tariff",
       );
     }
-    return { ...funding, workTokenTariff: order.workTokenTariff };
+    return {
+      ...funding,
+      orderFormula: true,
+      multiplier: undefined,
+      workTokenTariff: order.workTokenTariff,
+    };
   }
 
   private async price(
@@ -3267,8 +3285,7 @@ export class Service {
           stage: input.stage,
           initial: input.initial,
           rates: input.price.rates,
-          currency:
-            currency.slug === "token" ? "SPS" : currency.slug.toUpperCase(),
+          currency,
           requestMaximum: input.funding.maxRunAmount,
           taskMaximum: input.funding.maxTaskAmount,
         });
@@ -4494,7 +4511,7 @@ export class Service {
       const message = detail.messageId && byMessage.get(detail.messageId);
       return (
         message &&
-        !isMemoryOnlyMessage(message.description) &&
+        !isMemoryOnlyMessage(message.description, message.metadata) &&
         !isSocialMessageExcludedFromOpenRouter(message.metadata)
       );
     });
@@ -5114,7 +5131,7 @@ export class Service {
     }
     const deferredCheckout: IDeferredCheckout = {};
     const saved = await this.subject.repository.withSubjectLock(
-      { subjectId: input.customerId, savepoint: isPersonalMemoryCommand(text) },
+      { subjectId: input.customerId, savepoint: Boolean(text) },
       async () => {
         const current = await this.social.chatsToCrmModuleTasks.forThread(
           input.threadId,
@@ -5870,10 +5887,15 @@ export class Service {
           const receiptEmail =
             checkoutState?.step === "email" &&
             z.email().safeParse(command.text).success;
-          const decision =
+          const memory =
             !storefrontConsultation &&
-            !receiptEmail &&
-            !isPersonalMemoryCommand(command.text)
+            !checkoutState &&
+            !isSocialMessageExcludedFromOpenRouter(author?.requestMetadata) &&
+            this.hasActiveAgentAssignment(workTask)
+              ? await this.knowledge.memoryIntent(customerId, command.text)
+              : undefined;
+          const decision =
+            !storefrontConsultation && !receiptEmail && !memory
               ? await this.chatDecision({
                   task: workTask,
                   stage,
@@ -5891,11 +5913,7 @@ export class Service {
           const profileId =
             author?.profileId ??
             (await this.ensureProfile(customerId, "customer"));
-          if (
-            !storefrontConsultation &&
-            !checkoutInput &&
-            isPersonalMemoryCommand(command.text)
-          ) {
+          if (memory) {
             const personalProfileId = await this.ensureProfile(
               customerId,
               "customer",
@@ -5907,6 +5925,7 @@ export class Service {
                 profileId: personalProfileId,
               },
               { ...command, operationKey },
+              memory,
             );
           }
           const executesButton =
@@ -5914,10 +5933,11 @@ export class Service {
             decision.operation !== "decline" &&
             decision.operation !== "clarify";
           const forWork =
-            !checkoutInput &&
-            !executesButton &&
-            !isMemoryOnlyMessage(command.text);
-          let messageMetadata = author?.requestMetadata;
+            !checkoutInput && !executesButton && memory?.question !== "";
+          let messageMetadata: Record<string, unknown> = {
+            ...author?.requestMetadata,
+            customerWorkMemoryQuestion: memory?.question ?? null,
+          };
           if (decision?.operation === "decline") {
             const fileId = await this.subject.orderWork.declineFromChat(
               workTask,
@@ -6592,7 +6612,7 @@ export class Service {
     if (
       !order?.workTokenTariff ||
       order.kind !== "individual-service" ||
-      order.paymentMode !== "work-tokens" ||
+      !isTokenPaymentMode(order.paymentMode) ||
       order.orderId !== task.orderId ||
       order.storeId !== task.storeId ||
       order.customerId !== task.customerId ||
@@ -6717,7 +6737,7 @@ export class Service {
         typeof message.metadata?.orderResultFileId === "string",
     );
     const formulaFileStage = Boolean(
-      stage.workFunding?.orderFormula &&
+      funding?.orderFormula &&
       (stage.output === "pdf" || stage.output === "image"),
     );
     const order =
@@ -6766,7 +6786,7 @@ export class Service {
         !taskChatStaffAuthor(message);
       if (
         isSocialMessageExcludedFromOpenRouter(message.metadata) ||
-        (buyer && isMemoryOnlyMessage(message.description))
+        (buyer && isMemoryOnlyMessage(message.description, message.metadata))
       ) {
         return [];
       }
@@ -6778,7 +6798,7 @@ export class Service {
         paidOriginalId && orderFileId === paidOriginalId,
       );
       const text = buyer
-        ? customerWorkInputText(message.description)
+        ? customerWorkInputText(message.description, message.metadata)
         : message.description;
       return [
         {
@@ -7181,7 +7201,10 @@ export class Service {
     const triggerText =
       event.kind === "staff-message"
         ? (trigger?.message.description?.trim() ?? "")
-        : customerWorkInputText(trigger?.message.description);
+        : customerWorkInputText(
+            trigger?.message.description,
+            trigger?.message.metadata,
+          );
     const notice = trigger && readOrderPaymentNotice(trigger.message);
     const paymentTrigger = Boolean(
       notice &&
@@ -7259,7 +7282,11 @@ export class Service {
       order.customerId === task.customerId &&
       order.storeId === task.storeId;
     if (orderMatches && stage.output === "pdf") {
-      if (order.workTokenTariff && stage.workFunding?.orderFormula) {
+      if (
+        order.workTokenTariff &&
+        funding?.orderFormula &&
+        !stage.resultPricing
+      ) {
         const lastDocument = history.findLast(
           ({ entry, revision }) =>
             revision <= triggerRevision &&
@@ -7297,7 +7324,7 @@ export class Service {
         if (draft) {
           messages.push({
             role: "assistant",
-            content: `Previous brief draft:\n${new TextDecoder().decode(draft)}`,
+            content: `Previous document draft:\n${new TextDecoder().decode(draft)}`,
           });
         }
       }
@@ -7323,12 +7350,12 @@ export class Service {
         profileId !== null && customerProfiles.has(profileId) && !staff;
       const participant = customer || Boolean(staff);
       const description = customer
-        ? customerWorkInputText(message.description)
+        ? customerWorkInputText(message.description, message.metadata)
         : message.description;
       if (
         customer &&
         !description &&
-        isMemoryOnlyMessage(message.description)
+        isMemoryOnlyMessage(message.description, message.metadata)
       ) {
         continue;
       }
@@ -7381,7 +7408,7 @@ export class Service {
       if (
         stageEntry &&
         orderMatches &&
-        order.paymentMode === "work-tokens" &&
+        isTokenPaymentMode(order.paymentMode) &&
         customer &&
         (description || files.length)
       ) {
@@ -7801,7 +7828,7 @@ export class Service {
     return (
       !staffAuthor &&
       buyerProfiles.has(entry.profileId) &&
-      !isMemoryOnlyMessage(entry.message.description)
+      !isMemoryOnlyMessage(entry.message.description, entry.message.metadata)
     );
   }
 
@@ -7835,7 +7862,10 @@ export class Service {
       return [
         {
           id: entry.message.id,
-          text: customerWorkInputText(entry.message.description),
+          text: customerWorkInputText(
+            entry.message.description,
+            entry.message.metadata,
+          ),
           hasFiles: customerWorkAttachments(entry.message).length > 0,
         },
       ];
@@ -8618,7 +8648,7 @@ export class Service {
     const service = this.crm.task;
     return service.withWork(
       { ...input, expectedAssignmentRevision: input.assignmentRevision },
-      async ({ task, stage, progression }) => {
+      async ({ task, stage, progression, funding }) => {
         const event = await this.requireInputEvent(
           input,
           input.releaseOrderFile ? task : undefined,
@@ -8706,7 +8736,8 @@ export class Service {
               )
             : undefined;
           if (
-            !stage.workFunding?.orderFormula ||
+            !funding?.orderFormula ||
+            !!stage.resultPricing ||
             !order?.workTokenTariff ||
             order.taskId !== task.id ||
             order.storeId !== task.storeId ||

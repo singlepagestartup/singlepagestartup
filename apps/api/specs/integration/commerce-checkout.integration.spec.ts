@@ -157,7 +157,7 @@ try{
    remember("billing/currencies",await create("billing/currencies",{slug:"token",title:"Tokens",symbol:"T"}));
   const workOffer=remember("ecommerce/stores-to-products",await create("ecommerce/stores-to-products",{
    productId:workProduct.id,storeId:store.id,sku:prefix+"-work-offer",
-   settings:{standalone:true,workTokenPricing:{currencyId:tokenCurrency.id}},
+   settings:{standalone:true},
   }));
   const workPrice=remember("ecommerce/attributes",await create("ecommerce/attributes",{
    slug:prefix+"-work-price",number:"0",
@@ -173,7 +173,7 @@ try{
     slug:prefix+"-work-"+slug,...data,
    }));
    await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:key.id,attributeId:value.id});
-   await create("ecommerce/products-to-attributes",{productId:workProduct.id,attributeId:value.id});
+   await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:workOffer.id,attributeId:value.id});
    if (slug === "price_formula") {
     workFormula=value;
    }
@@ -182,7 +182,7 @@ try{
   assert.equal((await workTariff()).formula,currentFormula);
   const unauthorized=await patchAttribute(workFormula.id,{adminTitle:"Unauthorized update"},false);
   assert([401,403].includes(unauthorized.status),await unauthorized.text());
-  for (const formula of ["unit_price",null]) {
+  for (const formula of ["provider_usd + 1",null]) {
    const response=await patchAttribute(workFormula.id,{formula,string:{en:"",ru:""}});
    assert.equal(response.status,400,await response.text());
    assert.equal((await workTariff()).formula,currentFormula);
@@ -194,6 +194,9 @@ try{
   const accepted=await patchAttribute(workFormula.id,{formula:acceptedFormula,string:{en:"",ru:""}});
   assert.equal(accepted.status,200);
   assert.equal((await workTariff()).formula,acceptedFormula);
+  const fixed=await patchAttribute(workFormula.id,{formula:"unit_price * quantity"});
+  assert.equal(fixed.status,200,await fixed.text());
+  assert.equal(await workTariff(),undefined);
   const [ordinaryFormula]=await find("ecommerce/attributes",[eq("slug",prefix+"-price_formula")]);
   const ordinary=await patchAttribute(ordinaryFormula.id,{formula:"unit_price * quantity",string:{en:"",ru:""}});
   assert.equal(ordinary.status,200);

@@ -3,7 +3,7 @@ import type { IComponentPropsExtended } from "./interface";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 
 export function Component(props: IComponentPropsExtended) {
-  const meter = props.selectedOffer?.settings?.workTokenPricing;
+  const meter = props.quote?.workMetered;
   const amount = props.currencySymbol
     ? props.quote?.charges.find((charge) => charge.role === "product")?.amount
     : undefined;
@@ -34,11 +34,13 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("flex w-full flex-col gap-1", props.className)}
     >
       {meter ? (
-        <span className="font-semibold">
-          {props.language === "ru"
-            ? "Оплата за использованные токены модели"
-            : "Pay per model token used"}
-        </span>
+        (props.workPriceSlot ?? (
+          <span className="font-semibold">
+            {props.language === "ru"
+              ? "Оплата за использованные токены модели"
+              : "Pay per model token used"}
+          </span>
+        ))
       ) : (
         <Product
           isServer={props.isServer}
@@ -57,6 +59,7 @@ export function Component(props: IComponentPropsExtended) {
           language={props.language}
         />
       )}
+      {props.quote && !meter && props.fixedPriceNoteSlot}
       {props.readOnly && props.storeTitle ? (
         <p className="text-xs text-muted-foreground">{props.storeTitle}</p>
       ) : null}

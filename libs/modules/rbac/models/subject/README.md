@@ -300,7 +300,8 @@ and footer. An unpublished or missing Page follows normal Host routing.
 The default sign-in and registration links open the localized RBAC pages. After
 success, the form uses `userStories.subjectAuthentication.redirect.success`
 (`/` by default). A link can specify `returnTo` for a destination listed in
-`userStories.subjectAuthentication.redirect.allowedReturnPaths`.
+`userStories.subjectAuthentication.redirect.allowedReturnPaths`. A child project can
+set either option in `libs/shared/configuration/src/lib/user-stories/subject-authentication/startup.ts`.
 
 Recovery email uses Amazon SES and one Notification Template with the
 `reset-password` variant. Its title is the email subject. Host renders a link
@@ -809,8 +810,8 @@ Public author URLs use `/authors/<Social Profile UUID>`. Social's `authors`, `au
 - `me-social-module-profile-id-chat-id-thread-id-download-ai-chat`: scoped Source reader and Thread Markdown export.
 - `me-social-module-profile-list-settings-ai-chat`, `me-social-module-profile-id-update-ai-chat` and `me-social-module-profile-id-avatar-update-ai-chat`: personal Profile reader, text mutation and avatar actions composed in Social Profile settings.
 - `me-identity-list-settings-ai-chat` and `me-identity-id-settings-ai-chat`: connected identity reader and per-identity settings actions.
-- `me-authentication-email-and-password-*-form-ai-chat`: distinct sign-in, registration, forgot-password and reset-password variants sharing private form mechanics.
-- `me-crm-module-form-support-ai-chat`: validates support fields and submits them through the existing Subject CRM request SDK. The CRM Form is loaded by slug `ai-chat-support`; success appears only after the API resolves.
+- `authentication-email-and-password-form-default` handles sign-in, registration and password recovery through its mode. Project redirect settings live in `user-stories/subject-authentication/startup.ts`.
+- `me-crm-module-form-request-create` submits a request for the CRM form linked to the Widget.
 
 - `default`: renders linked identity email and a profile link.
 - `agent`: non-human execution subject linked to an AI or system social profile.
@@ -1059,7 +1060,7 @@ server readers support request-rendered routes; cookies cannot personalize
 an ISR page shared between users.
 Foreign records are `ecommerceModuleProduct`, `ecommerceModuleStore` and
 `ecommerceModuleOrder`. Product presentation keeps its JSX slots and has no
-RBAC import. `me-navigation-controls-ai-chat` owns the session and account
+RBAC import. `me-account` owns the session and account
 controls. Its `settingsSelected` prop identifies the active settings link.
 
 Public Product details also use the Subject registry:
@@ -1146,7 +1147,7 @@ supply arbitrary period timestamps.
 ### Shared account menu and cart
 
 `me-account` resolves the current session and delegates its authenticated view to
-`me-account-ai-chat`, so public pages and AI Chat use the same profile, token
+`me-account-menu-default`, so public pages and AI Chat use the same profile, token
 balance and account actions. Its guest link opens the RBAC email sign-in form.
 
 The cart drawer uses compact Product rows and totals from the authorized

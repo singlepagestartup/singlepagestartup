@@ -125,11 +125,15 @@ export function ChatResultFile({
   );
   if (!artifactId) return null;
   const ru = language === "ru";
-  const previewName = draft
-    ? ru
-      ? `Черновик брифа v${fileIndex + 1}.txt`
-      : `Brief draft v${fileIndex + 1}.txt`
-    : file?.name || (ru ? "Превью файла заказа" : "Order file preview");
+  const previewName =
+    file?.name ||
+    (draft
+      ? ru
+        ? "Черновик.txt"
+        : "Draft.txt"
+      : ru
+        ? "Превью файла заказа"
+        : "Order file preview");
   const originalName =
     original?.name ||
     (language === "ru" ? "Оригинал файла заказа" : "Original order file");

@@ -54,22 +54,16 @@ scenario registry.
 - `subject-me-social-module-profile-id-settings-ai-chat`: project settings for the explicitly selected Profile/Chat.
 - `subject-me-social-module-profile-id-chat-id-thread-create-ai-chat`: Thread creation within a selected, connected project.
 - `subject-me-social-module-profile-id-chat-id-thread-id-ai-chat`: checks access to the project and opens the corresponding Social thread. New projects and existing bookmarks use the same chat navigation and thread context.
-- `subject-me-authentication-*-ai-chat`: separate authentication pages whose own Widget relation selects the Website Builder frame, containing the corresponding Subject form.
+- `subject-me-authentication-*-default`: the sign-in, registration, recovery and reset Widgets each select their Website Builder frame and pass the matching mode to the Subject authentication form.
 
-AI Chat Widgets use the shared model reader. Auth, project list/create and Help
-read content links by their own Widget ID; the default relation resolves the exact Website
-Builder record and forwards the rendered form slot. Interactive Subject forms
-retain their authenticated SDK scope. Route IDs and locale come from Host;
-Widgets do not select another instance from URL strings, variants or global
-content slugs.
+The authentication, project creation and Help Widgets read content links by their own Widget ID. The default relation resolves the linked Website Builder record and forwards the form slot. Subject handles authenticated SDK calls. Host supplies route IDs and locale.
 
-- `subject-me-crm-module-form-support-ai-chat`: Help owns an explicit Website
+- `subject-me-crm-module-form-request-create`: Help owns an explicit Website
   Builder content link and an explicit CRM Widget link. The latter's
   `widgets-to-forms` selects the exact `crmModuleFormId` passed to the Subject.
   Form → Step → Input owns the fields; RBAC owns authenticated submission.
 
-The admin-v2 Widget form exposes Website Builder and CRM relation tabs. Missing,
-duplicate AI Chat content links report a configuration error.
+The admin-v2 Widget form exposes Website Builder and CRM relation tabs. A Widget that expects one content link displays an error when it finds zero or multiple links.
 The project chooser keeps the original creation photograph, copy and form.
 
 Landing's interactive walkthrough belongs to Website Builder and needs no

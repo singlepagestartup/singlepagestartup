@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
@@ -309,7 +310,7 @@ export class Service {
 
   async assertPaymentStage(customerId: string, orderId: string) {
     const work = await this.work.findByOrder(orderId);
-    if (work?.paymentMode === "work-tokens") {
+    if (isTokenPaymentMode(work?.paymentMode)) {
       throw new Error(
         "Conflict error. This order is covered by token charges for work",
       );
@@ -484,13 +485,13 @@ export class Service {
           }
 
           const tariff = stage.resultPricing;
-          if (existing.paymentMode === "work-tokens") {
-            if (tariff?.kind !== "work-tokens" || Number(price) !== 0) {
+          if (isTokenPaymentMode(existing.paymentMode)) {
+            if (!isTokenPaymentMode(tariff?.kind) || Number(price) !== 0) {
               throw new Error(
                 "Conflict error. A token-funded result requires token-funded work and no checkout charge",
               );
             }
-            priceBasis = { ...stageBasis, kind: "work-tokens" };
+            priceBasis = { ...stageBasis, kind: "tokens" };
           }
           if (tariff?.kind === "confirmed-cost") {
             const currency =
@@ -679,8 +680,8 @@ export class Service {
             );
           }
           if (
-            work.paymentMode === "work-tokens" &&
-            (stage?.resultPricing?.kind !== "work-tokens" ||
+            isTokenPaymentMode(work.paymentMode) &&
+            (!isTokenPaymentMode(stage?.resultPricing?.kind) ||
               acceptance[0].outcome !== "completed")
           ) {
             throw new Error(
@@ -704,7 +705,7 @@ export class Service {
             (entry) => entry.id === moved.stageId,
           );
           const revised = await this.work.accept(request);
-          if (revised.paymentMode === "work-tokens") {
+          if (isTokenPaymentMode(revised.paymentMode)) {
             return this.deliverIncludedResult(request, moved);
           }
           if (moved.status !== "closed" && next) {
@@ -715,7 +716,7 @@ export class Service {
           return this.describe(customerId, revised);
         }
         const revised = await this.work.accept(request);
-        if (revised.paymentMode === "work-tokens") {
+        if (isTokenPaymentMode(revised.paymentMode)) {
           const task = await this.subject.modules.crm.task.get(scope);
           return this.deliverIncludedResult(request, task);
         }
@@ -1194,7 +1195,7 @@ export class Service {
       return undefined;
     }
     if (
-      work.paymentMode === "work-tokens" &&
+      isTokenPaymentMode(work.paymentMode) &&
       file.previewMimeType === "text/plain"
     ) {
       const preview =
@@ -1259,7 +1260,7 @@ export class Service {
     const document = work.sharedDocument;
     return (
       work.kind === "individual-service" &&
-      work.paymentMode === "work-tokens" &&
+      isTokenPaymentMode(work.paymentMode) &&
       work.state === "completed" &&
       work.customerId === customerId &&
       Boolean(work.workTokenTariff) &&

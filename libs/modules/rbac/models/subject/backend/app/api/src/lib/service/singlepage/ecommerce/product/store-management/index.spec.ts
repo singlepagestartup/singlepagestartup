@@ -90,7 +90,7 @@ function fixture() {
   const findOffers = jest.fn().mockResolvedValue([offer]);
   const findOwners = jest.fn().mockResolvedValue([]);
   const assertOwner = jest.fn().mockResolvedValue(undefined);
-  const createProductFormulaAttribute = jest.fn().mockResolvedValue(undefined);
+  const createPriceFormulaAttribute = jest.fn().mockResolvedValue(undefined);
   const createScopedPrice = jest.fn().mockResolvedValue(undefined);
   const offerPriceTitles = jest.fn(
     async (_scope, prices) =>
@@ -135,7 +135,7 @@ function fixture() {
     crmWorkspace: { stores, productFunnels: jest.fn().mockResolvedValue([]) },
     ecommerceCatalog: {
       assertOwner,
-      createProductFormulaAttribute,
+      createPriceFormulaAttribute,
       createScopedPrice,
       offerPriceTitles,
       validateProductFormula,
@@ -247,7 +247,7 @@ function fixture() {
     patchOffer,
     patchAttribute,
     createAttribute,
-    createProductFormulaAttribute,
+    createPriceFormulaAttribute,
     createScopedPrice,
     offerPriceTitles,
     offerAttributes,
@@ -311,12 +311,11 @@ it("labels a read-only offer's billing mode without returning other offer settin
     {
       ...f.offer,
       settings: {
-        workTokenPricing: { currencyId: f.currencyId },
         closedForNewOrders: true,
       },
     },
   ]);
-  f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
+  f.offerAttributes.set(f.offerId, formulaRows("provider_usd * 2", "1"));
   const detail = await f.service.detail(f.actorId, f.scope);
   const [offer] = detail.offers;
   expect(offer).toMatchObject({ billingMode: "formula", editable: false });
@@ -381,7 +380,7 @@ it("lets the store catalogue manager edit a single-store formula and isolates a 
     { offerIds: [f.offer.id, hiddenOffer.id] },
     expect.any(Function),
   );
-  expect(f.createProductFormulaAttribute).not.toHaveBeenCalled();
+  expect(f.createPriceFormulaAttribute).not.toHaveBeenCalled();
   expect(f.patchAttribute).not.toHaveBeenCalled();
   expect(f.createAttribute).toHaveBeenCalledWith({
     data: expect.objectContaining({
@@ -414,7 +413,7 @@ it("refuses stale formula saves and skips writes when the expression and version
   });
   expect(f.validateProductFormula).not.toHaveBeenCalled();
   expect(f.patchAttribute).not.toHaveBeenCalled();
-  expect(f.createProductFormulaAttribute).not.toHaveBeenCalled();
+  expect(f.createPriceFormulaAttribute).not.toHaveBeenCalled();
 });
 
 it("initializes the version before validating an unchanged legacy formula", async () => {
@@ -424,9 +423,9 @@ it("initializes the version before validating an unchanged legacy formula", asyn
     priceFormula: { expected: "unit_price", expression: "unit_price" },
   });
 
-  expect(f.createProductFormulaAttribute).toHaveBeenCalledTimes(1);
-  expect(f.createProductFormulaAttribute).toHaveBeenCalledWith(
-    f.productId,
+  expect(f.createPriceFormulaAttribute).toHaveBeenCalledTimes(1);
+  expect(f.createPriceFormulaAttribute).toHaveBeenCalledWith(
+    { type: "product", id: f.productId },
     "formula_version",
     "1",
   );
@@ -434,7 +433,7 @@ it("initializes the version before validating an unchanged legacy formula", asyn
     f.productId,
   ]);
   expect(
-    f.createProductFormulaAttribute.mock.invocationCallOrder[0],
+    f.createPriceFormulaAttribute.mock.invocationCallOrder[0],
   ).toBeLessThan(f.validateProductFormula.mock.invocationCallOrder[0]);
   expect(f.patchAttribute).not.toHaveBeenCalled();
 });
@@ -839,11 +838,12 @@ it("validates the final Token price before committing a formula offer update", a
   f.findOffers.mockResolvedValue([
     {
       ...f.offer,
-      settings: {
-        workTokenPricing: { currencyId: f.currencyId },
-      },
+      settings: {},
     },
   ]);
+  f.offerAttributes
+    .get(f.offerId)!
+    .push(...formulaRows("provider_usd * 2", "1"));
   f.validateWorkOffer.mockRejectedValue(
     new Error("Metered work requires a service and a zero Token offer price"),
   );

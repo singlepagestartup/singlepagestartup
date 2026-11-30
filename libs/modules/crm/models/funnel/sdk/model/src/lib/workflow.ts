@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
   stageIdSchema,
   stageSchema,
@@ -270,10 +271,20 @@ export function stageWorkFunding(
 }
 
 export function customerStageFunding(
-  stage: Pick<IFunnelStage, "workFunding">,
+  stage: Pick<IFunnelStage, "workFunding" | "resultPricing">,
   tokenCurrencyId: string,
 ): IStageWorkFunding & { payer: "customer" } {
   const existing = stage.workFunding;
+  if (isTokenPaymentMode(stage.resultPricing?.kind)) {
+    return {
+      payer: "customer",
+      orderFormula: true,
+      currencyId: existing?.currencyId ?? tokenCurrencyId,
+      ...(existing?.maxRunAmount !== undefined && {
+        maxRunAmount: existing.maxRunAmount,
+      }),
+    };
+  }
   if (existing?.payer === "customer") {
     const { currencyId, multiplier, orderFormula, maxRunAmount } = existing;
     return {

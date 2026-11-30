@@ -6,7 +6,7 @@ import {
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import type { IModel as CrmTask } from "@sps/crm/models/task/sdk/model";
 import { Service as Delivery } from "./delivery";
-import { Service } from "./order-support";
+import { Service } from "./order-support-thread";
 
 function fixture() {
   const task = {

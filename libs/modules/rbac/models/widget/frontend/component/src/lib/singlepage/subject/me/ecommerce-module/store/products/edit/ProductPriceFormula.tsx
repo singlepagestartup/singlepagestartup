@@ -17,6 +17,7 @@ interface IProps {
   subjectId: string;
   storeId: string;
   productId: string;
+  offerId?: string;
   priceFormula: NonNullable<IStoreProductDetail["priceFormula"]>;
   language: string;
   context?: ICatalogContext;
@@ -33,6 +34,7 @@ export function ProductPriceFormula({
   subjectId,
   storeId,
   productId,
+  offerId,
   priceFormula: { expression, editable },
   language,
   context,
@@ -73,7 +75,7 @@ export function ProductPriceFormula({
         id: subjectId,
         storeId,
         productId,
-        data: { priceFormula: { expected, expression: value } },
+        data: { priceFormula: { offerId, expected, expression: value } },
       });
       setDraft(undefined);
       setSaved(true);

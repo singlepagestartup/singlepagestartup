@@ -17,6 +17,7 @@ Links products to attribute values.
 
 ## Variants
 
+- `wallet-topup-rate`: selects the product’s credited `topup` attribute as the reference for that wallet currency. Set the attribute amount and its Billing currency. Add a `price` attribute with the purchase amount and currency to the same product. Provider charges in USD require one USD price. Each wallet currency has one reference.
 - `default`: renders the related attribute using its frontend variant.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.

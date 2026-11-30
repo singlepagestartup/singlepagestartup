@@ -11,8 +11,6 @@ import {
 interface IProps {
   subjectId: string;
   offer: ICatalogContext["offers"][number];
-  tokenId?: string;
-  hasZeroPrice: boolean;
   language: string;
   onRefresh: () => Promise<unknown>;
 }
@@ -20,8 +18,6 @@ interface IProps {
 export function ProductOfferPayment({
   subjectId,
   offer,
-  tokenId,
-  hasZeroPrice,
   language,
   onRefresh,
 }: IProps) {
@@ -29,11 +25,9 @@ export function ProductOfferPayment({
   const mutation = api.ecommerceModuleCatalogMutation();
   const [timing, setTiming] = useState(offerPaymentTiming(offer.settings));
   const [feedback, setFeedback] = useState("");
-  const needsZeroPrice = timing === "work-formula" && !hasZeroPrice;
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (needsZeroPrice) return;
     setFeedback("");
     try {
       await mutation.mutateAsync({
@@ -43,7 +37,7 @@ export function ProductOfferPayment({
           method: "PATCH",
           recordId: offer.id,
           data: {
-            settings: offerPaymentSettings(timing, tokenId, offer.settings),
+            settings: offerPaymentSettings(timing, offer.settings),
           },
         },
       });
@@ -67,24 +61,14 @@ export function ProductOfferPayment({
       </h3>
       <PaymentTiming
         settings={offer.settings}
-        currencyId={tokenId}
         language={language}
         onChange={setTiming}
       />
-      {needsZeroPrice && (
-        <p className="text-sm text-muted-foreground">
-          {ru
-            ? "В карточке товара сохраните цену 0 Token для этого предложения магазина."
-            : "Save a checkout price of 0 Token for this store offer in the product details."}
-        </p>
-      )}
       <button
         className={settingsFormStyles.secondary}
         type="submit"
         disabled={
-          mutation.isPending ||
-          needsZeroPrice ||
-          timing === offerPaymentTiming(offer.settings)
+          mutation.isPending || timing === offerPaymentTiming(offer.settings)
         }
       >
         {ru ? "Сохранить условия оплаты" : "Save payment terms"}

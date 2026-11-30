@@ -91,7 +91,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       return undefined;
     }
     try {
-      validateFunnelDefinition(parsed.data, stored.kind);
+      validateFunnelDefinition(parsed.data, stored.kind, { existing: true });
     } catch {
       return undefined;
     }

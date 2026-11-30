@@ -13,7 +13,7 @@ import {
 import type { IEditorProps } from "./interface";
 
 interface IProps extends IEditorProps {
-  productId: string;
+  offerId: string;
 }
 
 const customRate = "__custom_rate__";
@@ -89,11 +89,10 @@ export function ScopedAttributeForm(props: IProps) {
   const ru = language === "ru";
   const mutation = subjectApi.ecommerceModuleCatalogAttributeSet();
   const [feedback, setFeedback] = useState("");
-  const ownsProduct = props.context.ownedProductIds.includes(props.productId);
   const formula = props.context.attributes.find(
     (item) =>
-      item.owner.type === "product" &&
-      item.owner.id === props.productId &&
+      item.owner.type === "offer" &&
+      item.owner.id === props.offerId &&
       item.key === "price_formula",
   );
   const firstRate =
@@ -104,18 +103,18 @@ export function ScopedAttributeForm(props: IProps) {
         item.field === "number" &&
         formula?.formula?.split(/[^a-z0-9_]+/).includes(item.key),
     )?.key ?? "dispatch_fee";
-  const [scope, setScope] = useState<"store" | "product">("store");
-  const [key, setKey] = useState(firstRate);
+  const [scope, setScope] = useState<"store" | "offer">("offer");
+  const [key, setKey] = useState("price_formula");
   const [customRateKey, setCustomRateKey] = useState(false);
-  const ownerId = scope === "store" ? props.storeId : props.productId;
+  const ownerId = scope === "store" ? props.storeId : props.offerId;
   const attributes = props.context.attributes.filter(
     (attribute) =>
       attribute.owner.type === scope &&
       attribute.owner.id === ownerId &&
-      (scope === "product" || attribute.field === "number"),
+      (scope === "offer" || attribute.field === "number"),
   );
   const current = attributes.find((attribute) => attribute.key === key);
-  const isFormula = scope === "product" && key === "price_formula";
+  const isFormula = scope === "offer" && key === "price_formula";
   const field = scope === "store" ? "number" : isFormula ? "formula" : "string";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -154,8 +153,8 @@ export function ScopedAttributeForm(props: IProps) {
     <section className="space-y-3">
       <h3 className="font-semibold">
         {ru
-          ? "Тарифы магазина и формула товара"
-          : "Store rates and shared Product formula"}
+          ? "Тарифы магазина и формула предложения"
+          : "Store rates and offer formula"}
       </h3>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
         <div className={settingsFormStyles.label}>
@@ -170,7 +169,7 @@ export function ScopedAttributeForm(props: IProps) {
             onValueChange={(value) => {
               const next = value as typeof scope;
               setScope(next);
-              setKey(next === "product" ? "price_formula" : firstRate);
+              setKey(next === "offer" ? "price_formula" : firstRate);
               setCustomRateKey(false);
             }}
             options={[
@@ -179,11 +178,8 @@ export function ScopedAttributeForm(props: IProps) {
                 label: ru ? "Ставки этого магазина" : "This store’s rates",
               },
               {
-                value: "product",
-                label: ru
-                  ? "Формула товара · доступна владельцу"
-                  : "Shared Product · owner only",
-                disabled: !ownsProduct,
+                value: "offer",
+                label: ru ? "Формула предложения" : "Offer formula",
               },
             ]}
           />
@@ -192,7 +188,7 @@ export function ScopedAttributeForm(props: IProps) {
           <label htmlFor={keyFieldId}>
             {ru ? "Параметр" : "Attribute key"}
           </label>
-          {scope === "product" ? (
+          {scope === "offer" ? (
             <Select
               id={keyFieldId}
               ui="shadcn"
@@ -251,7 +247,7 @@ export function ScopedAttributeForm(props: IProps) {
         </div>
         {isFormula ? (
           <FormulaEditor
-            key={props.productId}
+            key={props.offerId}
             label={ru ? "Формула расчёта цены" : "Price formula"}
             language={language}
             name="value"
@@ -278,7 +274,7 @@ export function ScopedAttributeForm(props: IProps) {
               className={settingsFormStyles.field}
               required
               defaultValue={
-                (scope === "product" ? current?.text : current?.number) ?? ""
+                (scope === "offer" ? current?.text : current?.number) ?? ""
               }
             />
           </label>

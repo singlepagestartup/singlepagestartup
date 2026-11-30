@@ -1,4 +1,5 @@
 "use client";
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
@@ -24,7 +25,7 @@ const SavedOrder = memo(function SavedOrder(props: ISavedOrderProps) {
   });
   const awaitingResult =
     details?.work &&
-    (details.work.paymentTiming === "work-tokens" ||
+    (isTokenPaymentMode(details.work.paymentTiming) ||
       details.work.state !== "awaiting-payment");
   const [blockedLines, setBlockedLines] = useState<Set<string>>(new Set());
   const onSelectionStateChange = useCallback(

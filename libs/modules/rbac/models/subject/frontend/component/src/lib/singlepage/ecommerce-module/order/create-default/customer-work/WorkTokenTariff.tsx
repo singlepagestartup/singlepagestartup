@@ -22,6 +22,8 @@ export function WorkTokenTariff({
 }: IWorkTokenTariffProps) {
   const ru = language === "ru";
   const title = ru ? "Тариф за 1 токен модели" : "Rate per model token";
+  const currency =
+    tariff.currency?.symbol || tariff.currency?.slug.toUpperCase();
   const models = tariff.rates.filter(
     ({ capability }) => capability === "text" || capability === "image",
   );
@@ -76,9 +78,11 @@ export function WorkTokenTariff({
     >
       <div className="space-y-1">
         <h3 className="text-sm font-semibold">{title}</h3>
-        <p className="text-xs text-muted-foreground">
-          {ru ? "Суммы в токенах кошелька SPS" : "Amounts in SPS wallet tokens"}
-        </p>
+        {currency && (
+          <p className="text-xs text-muted-foreground">
+            {ru ? "Валюта кошелька" : "Wallet currency"} — {currency}
+          </p>
+        )}
       </div>
       {models.map((rate) => (
         <div key={`${rate.capability}:${rate.model}`} className="space-y-1">

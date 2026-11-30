@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 // Run against a local test installation from apps/api with an existing seller's Subject ID.
 import { createHash } from "node:crypto";
 import { v5 as funnelIdFromKey } from "uuid";
@@ -206,7 +207,7 @@ async function publishBriefFunnel(
             !work ||
             work.taskId !== moveTaskId ||
             work.storeId !== input.storeId ||
-            work.paymentMode !== "work-tokens" ||
+            !isTokenPaymentMode(work.paymentMode) ||
             work.state !== "awaiting-result" ||
             work.paid ||
             work.files.length ||
@@ -683,14 +684,12 @@ async function setup(
       defaultAssigneeSubjectId: employee.id,
       skillIds: [skill.id],
     };
-    const metered = offer.settings.workTokenPricing;
+    const metered = await ecommerce.storesToProducts.workTokenTariff(offer.id);
     const meteredBrief = metered && service.slug === "business-brief";
-    const orderFormula = Boolean(metered && metered.multiplier === undefined);
+    const orderFormula = Boolean(metered);
     const workFunding = {
       payer: "customer" as const,
-      ...(orderFormula
-        ? { orderFormula: true as const }
-        : { multiplier: metered?.multiplier ?? "0" }),
+      ...(orderFormula ? { orderFormula: true as const } : { multiplier: "0" }),
       currencyId: token.id,
       maxRunAmount: metered ? (meteredBrief ? briefMaxRunAmount : "100") : "0",
       ...(!metered && { maxStageAmount: "0" }),
@@ -802,7 +801,7 @@ async function setup(
                 workFunding,
                 provider: paidWork?.provider,
                 operations: paidWork && [...paidWork.operations],
-                resultPricing: metered ? { kind: "work-tokens" } : undefined,
+                resultPricing: metered ? { kind: "tokens" } : undefined,
                 instruction: metered
                   ? [
                       service.method,

@@ -51,7 +51,7 @@ function saveOrderArtifact(blob: Blob, filename: string) {
       "image/jpeg": ".jpg",
       "image/webp": ".webp",
     }[blob.type] ?? "";
-  a.download = filename + extension;
+  a.download = /\.[^./]+$/u.test(filename) ? filename : filename + extension;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -149,7 +149,7 @@ function ResultReviewContent({
     work.state === "awaiting-result" &&
     !work.acceptedFileId &&
     !currentFile?.changesRequested;
-  const awaitingBriefRevision =
+  const awaitingRevision =
     includedInWork &&
     work.state === "awaiting-result" &&
     !work.acceptedFileId &&
@@ -237,7 +237,7 @@ function ResultReviewContent({
 
   if (
     prompt &&
-    (prompt.fileId !== currentFile?.id || (!choosing && !awaitingBriefRevision))
+    (prompt.fileId !== currentFile?.id || (!choosing && !awaitingRevision))
   ) {
     return null;
   }
@@ -256,7 +256,7 @@ function ResultReviewContent({
             <FilePreview
               language={language}
               layout="row"
-              name={ru ? "Черновик брифа.txt" : "Brief draft.txt"}
+              name={currentFile.name || (ru ? "Черновик.txt" : "Draft.txt")}
               mimeType={currentFile.previewMimeType}
               onDownload={readDraft}
             />
@@ -268,7 +268,10 @@ function ResultReviewContent({
               className="min-h-11 justify-self-start"
               disabled={downloadingId !== null}
               onClick={() =>
-                void download(currentFile.preview, `preview-${currentFile.id}`)
+                void download(
+                  currentFile.preview,
+                  currentFile.name || `preview-${currentFile.id}`,
+                )
               }
             >
               {ru ? "Скачать превью" : "Download preview"}
@@ -302,8 +305,8 @@ function ResultReviewContent({
               >
                 {includedInWork
                   ? ru
-                    ? "Принять бриф и получить PDF"
-                    : "Approve brief and get PDF"
+                    ? "Принять результат"
+                    : "Accept result"
                   : (prompt?.acceptText ??
                     (ru
                       ? checkoutHref && !storeTest
@@ -361,7 +364,7 @@ function ResultReviewContent({
       )}
       {includedInWork && work.result && (
         <p role="status" className="text-sm font-medium">
-          {ru ? "Бриф принят" : "Brief approved"}
+          {ru ? "Результат принят" : "Result accepted"}
         </p>
       )}
       {!includedInWork &&
@@ -444,17 +447,11 @@ function ResultReviewContent({
           onClick={() =>
             void download(
               work.result!,
-              includedInWork ? "business-brief" : `order-${work.orderId}`,
+              work.result!.name || `order-${work.orderId}`,
             )
           }
         >
-          {includedInWork
-            ? ru
-              ? "Скачать итоговый PDF"
-              : "Download final PDF"
-            : ru
-              ? "Скачать оригинал"
-              : "Download original"}
+          {ru ? "Скачать оригинал" : "Download original"}
         </Button>
       )}
       {work.receipt && (

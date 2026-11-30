@@ -1,4 +1,5 @@
 "use client";
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
 import type { IComponentPropsExtended, IRowProps } from "./interface";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -363,9 +364,8 @@ function Checkout(props: IComponentPropsExtended) {
                 order.cartDetails?.work?.paymentTiming === "after-acceptance" &&
                 order.cartDetails.work.state === "awaiting-payment",
             );
-            const workTokens = orders.filter(
-              (order) =>
-                order.cartDetails?.work?.paymentTiming === "work-tokens",
+            const workTokens = orders.filter((order) =>
+              isTokenPaymentMode(order.cartDetails?.work?.paymentTiming),
             );
             const paymentOrders = prepayment.filter(isOrderSelected);
             const shouldSelectItems =

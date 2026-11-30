@@ -13,6 +13,8 @@ export interface IComponentProps extends ISpsComponentBase {
   product: IProduct;
   storeId?: IOffer["storeId"];
   offerId?: IOffer["id"];
+  workPriceSlot?: import("react").ReactNode;
+  fixedPriceNoteSlot?: import("react").ReactNode;
   /** Catalog display quotes one unit and omits checkout validation messages. */
   readOnly?: boolean;
   quantity?: IOfferQuote["quantity"];

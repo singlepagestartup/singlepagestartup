@@ -198,20 +198,23 @@ export class Service {
         editable,
         unitPricing ? "editable" : undefined,
       );
-      let billingMode: IStoreProductOffer["billingMode"] = "fixed";
-      if (settings?.workTokenPricing) {
-        billingMode =
-          settings.workTokenPricing.multiplier === undefined
-            ? "formula"
-            : "legacy-tokens";
-      }
+      const attributes = catalog.offerAttributes.get(id) ?? [];
+      const expression = Quote.offerFormula(attributes);
+      const metered = Quote.isWorkFormula(attributes);
+      const workCurrencyId = metered
+        ? Quote.workCurrencyId(attributes)
+        : undefined;
       const summaries = grouped.get(productId) ?? [];
       summaries.push({
         id,
         sku,
         variant,
         configurationKey,
-        billingMode,
+        billingMode: metered ? "formula" : "fixed",
+        ...(workCurrencyId && { workCurrencyId }),
+        ...(editable && {
+          priceFormula: { expression: expression ?? null, editable },
+        }),
         ...(editable && { settings }),
         editable,
         prices,
@@ -534,21 +537,20 @@ export class Service {
   }
 
   private async savePriceFormula(
-    productId: string,
+    owner: IPriceOwner,
     expression: string,
     formula?: IOfferAttribute,
     formulaVersion?: IOfferAttribute,
   ) {
     const { ecommerceCatalog } = this.subject;
-    const owner = { type: "product" as const, id: productId };
     const formulaChanged = expression !== formula?.formula?.trim();
     const versionMissing = !formulaVersion?.text?.trim();
     if (!formulaChanged && !versionMissing) {
       return;
     }
     if (!formulaVersion) {
-      await ecommerceCatalog.createProductFormulaAttribute(
-        productId,
+      await ecommerceCatalog.createPriceFormulaAttribute(
+        owner,
         "formula_version",
         "1",
       );
@@ -563,7 +565,10 @@ export class Service {
         string: { ...version.string, en: "1" },
       });
     }
-    await ecommerceCatalog.validateProductFormula(expression, [productId]);
+    await ecommerceCatalog.validateProductFormula(
+      expression,
+      owner.type === "product" ? [owner.id] : [],
+    );
     if (!formulaChanged) {
       return;
     }
@@ -572,8 +577,8 @@ export class Service {
         formula: expression,
       });
     } else {
-      await ecommerceCatalog.createProductFormulaAttribute(
-        productId,
+      await ecommerceCatalog.createPriceFormulaAttribute(
+        owner,
         "price_formula",
         expression,
       );
@@ -676,25 +681,8 @@ export class Service {
     changed: { currencyId: string }[],
     removed: IPriceRemoval[],
   ) {
-    const pricing = offer.settings?.workTokenPricing;
-    if (!pricing) {
-      return;
-    }
-    const { currencyId, multiplier } = pricing;
-    const removedToken = removed.some(
-      (price) => price.currencyId === currencyId,
-    );
-    if (multiplier === undefined) {
-      if (
-        removedToken ||
-        changed.some((price) => price.currencyId === currencyId)
-      ) {
-        await this.subject.ecommerceCatalog.validateWorkOffer(offer.id);
-      }
-    } else if (removedToken) {
-      throw new Error(
-        "Validation error. Retain the Token price for this offer",
-      );
+    if (offer.billingMode === "formula" && (changed.length || removed.length)) {
+      await this.subject.ecommerceCatalog.validateWorkOffer(offer.id);
     }
   }
 
@@ -907,33 +895,49 @@ export class Service {
             "Permission error. This offer cannot be edited for this store",
           );
         }
-        if (changes.priceFormula && !current.priceFormula?.editable) {
+        const formulaOfferId = changes.priceFormula?.offerId;
+        const formulaOffer = current.offers.find(
+          ({ id }) => id === formulaOfferId,
+        );
+        const selectedFormula = formulaOfferId
+          ? formulaOffer?.priceFormula
+          : current.priceFormula;
+        if (changes.priceFormula && !selectedFormula?.editable) {
           throw new Error(
             "Permission error. This product's price formula cannot be edited for this store",
           );
         }
         const affectsProductOffers =
-          changes.priceFormula ||
+          (changes.priceFormula && !formulaOfferId) ||
           productCommerce ||
           (relation && !relationOfferId);
         const scopedOffers = changes.priceFormula ? allOffers : current.offers;
         const offerIds = affectsProductOffers
           ? scopedOffers.map(({ id }) => id)
-          : [offer?.id, relationOffer?.id].filter((id) => id !== undefined);
+          : [offer?.id, relationOffer?.id, formulaOfferId].filter(
+              (id) => id !== undefined,
+            );
         return stock.withOfferLocks({ offerIds }, async () => {
           if (changes.priceFormula) {
-            if (
-              changes.priceFormula.expected !== current.priceFormula?.expression
-            ) {
+            if (changes.priceFormula.expected !== selectedFormula?.expression) {
               throw new Error(
                 "Conflict error. The price formula changed. Reload it before saving",
               );
             }
+            const rows = formulaOfferId
+              ? (offerAttributes.get(formulaOfferId) ?? [])
+              : [];
             await this.savePriceFormula(
-              scope.productId,
+              formulaOfferId
+                ? { type: "offer", id: formulaOfferId }
+                : { type: "product", id: scope.productId },
               changes.priceFormula.expression,
-              formula,
-              formulaVersion,
+              formulaOfferId
+                ? rows.find(({ key }) => key === "price_formula")
+                : formula,
+              formulaOfferId
+                ? rows.find(({ key }) => key === "formula_version")
+                : formulaVersion,
             );
           }
           if (changes.product) {
@@ -1114,6 +1118,10 @@ export class Service {
               (id, value) => this.updateAttributeValue(owner, id, value),
             );
           }
+          if (formulaOfferId)
+            await this.subject.ecommerceCatalog.validateWorkOffer(
+              formulaOfferId,
+            );
           return this.detail(subjectId, scope, undefined, includeRelations);
         });
       },
