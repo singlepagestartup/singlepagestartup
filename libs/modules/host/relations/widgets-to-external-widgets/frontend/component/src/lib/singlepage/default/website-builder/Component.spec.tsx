@@ -130,3 +130,10 @@ it("mounts the standard cart and account controls in the saved navbar", () => {
     "me-account",
   ]);
 });
+
+it("leaves the Host slot empty for the retired navbar variant", () => {
+  widgets[0].variant = "navbar-ai-chat";
+  const html = renderToStaticMarkup(<Component {...props} />);
+  expect(html).toBe('<main data-variant="navbar-ai-chat"></main>');
+  expect(subjectCalls).not.toHaveBeenCalled();
+});

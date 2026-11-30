@@ -77,6 +77,24 @@ the session, project selector and account controls.
 - `admin-table`: admin table listing widgets.
 - `admin-table-row`: admin row showing widget fields.
 
+### Upgrading saved variants
+
+For projects using a former base variant, set the existing Widget's `variant`
+through the admin or the RBAC Widget SDK, then export it with the standard
+dump. Keep the Widget IDs and their links to content and forms. A project with
+its own renderer registered under the saved name in Startup can keep that name.
+
+| Former RBAC Widget variant                          | Current base variant                                  |
+| --------------------------------------------------- | ----------------------------------------------------- |
+| `subject-me-crm-module-form-support-ai-chat`        | `subject-me-crm-module-form-request-create`           |
+| `subject-me-authentication-select-method-ai-chat`   | `subject-me-authentication-select-method-default`     |
+| `subject-me-authentication-registration-ai-chat`    | `subject-me-authentication-registration-default`      |
+| `subject-me-authentication-forgot-password-ai-chat` | `subject-me-authentication-forgot-password-default`   |
+| `subject-me-authentication-reset-password-ai-chat`  | `subject-me-authentication-reset-password-default`    |
+| `framework-service-list`                            | `subject-ecommerce-module-service-list-default`       |
+| `framework-service-detail`                          | `subject-ecommerce-module-service-detail-default`     |
+| `framework-service-consultant`                      | `subject-ecommerce-module-service-consultant-default` |
+
 ## Functional and presentation composition
 
 Authentication, registration, recovery, project creation and support use their

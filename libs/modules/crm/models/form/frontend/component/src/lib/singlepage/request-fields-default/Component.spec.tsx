@@ -69,6 +69,18 @@ beforeEach(() => {
   relationRender.mockReset();
 });
 
+it("leaves a form with the retired support variant empty", () => {
+  const savedVariant: string = "support-ai-chat";
+  const html = renderToStaticMarkup(
+    <CrmModuleForm
+      {...props}
+      variant={savedVariant as IComponentProps["variant"]}
+    />,
+  );
+  expect(html).toBe("");
+  expect(clientRead).not.toHaveBeenCalled();
+});
+
 it("loads the client record by ID and passes its ordered Step relation through the client form", () => {
   clientRead.mockReturnValue({ data: stored, isLoading: false });
   const html = renderToStaticMarkup(<CrmModuleForm {...props} />);

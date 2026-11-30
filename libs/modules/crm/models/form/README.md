@@ -28,6 +28,12 @@ Forms define multi-step CRM data collection flows with localized metadata.
 - `admin-table`: admin table listing forms.
 - `admin-table-row`: admin row showing form fields.
 
+When upgrading a project that used the base `support-ai-chat` Form, set
+the existing Form's `variant` to `request-fields-default` in the admin or
+through the Form SDK. Keep its ID and Step relations, then export the Form
+with the standard dump. A project with its own `support-ai-chat` renderer
+registered in Startup can keep that name.
+
 ## Submission transaction
 
 `form.submit` owns creation of a Request and its FormsToRequests association.

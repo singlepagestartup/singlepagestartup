@@ -1,1 +1,3 @@
-export type { IComponentProps } from "./navbar-default/interface";
+import type { IComponentProps as INavbarDefaultComponentProps } from "./navbar-default/interface";
+
+export type IComponentProps = INavbarDefaultComponentProps;

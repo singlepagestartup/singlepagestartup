@@ -193,6 +193,18 @@ it("keeps two same-variant authentication instances bound to their own saved con
   ]);
 });
 
+it("leaves a Widget with the retired registration variant empty", () => {
+  const { container } = render(
+    <Widget
+      isServer={false}
+      variant={"subject-me-authentication-registration-ai-chat" as any}
+      data={{ id: "rbac-registration" } as any}
+      language="en"
+    />,
+  );
+  expect(container.innerHTML).toBe("");
+});
+
 /** BDD Scenario: edited presentation content is independent from the registration operation. */
 it("renders saved localized registration copy through the default relation without losing its form", () => {
   action = "registration";

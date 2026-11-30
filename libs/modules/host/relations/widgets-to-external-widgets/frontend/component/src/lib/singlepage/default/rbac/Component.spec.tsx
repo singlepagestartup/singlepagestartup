@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import type { IExternalWidgetProps } from "../interface";
 import { Component } from "./Component";
 
 const record = {
@@ -90,7 +91,6 @@ it.each(["select-method", "registration", "forgot-password", "reset-password"])(
       expect.objectContaining({
         data: record,
         dataSource: "props",
-        catalogPath: "/rbac/subject/authentication/email-and-password",
         ecommerceModuleOrderId: "order-id",
         socialModuleChatId: "chat",
         socialModuleThreadId: "thread",
@@ -126,3 +126,21 @@ it.each(["select-method", "registration", "forgot-password", "reset-password"])(
     );
   },
 );
+
+it("passes the current page path to the service list for its product links", () => {
+  record.variant = "subject-ecommerce-module-service-list-default";
+  renderToStaticMarkup(
+    <Component
+      isServer
+      variant="default"
+      data={{ externalWidgetId: record.id } as IExternalWidgetProps["data"]}
+      url="/framework/services"
+      language="ru"
+    />,
+  );
+  expect(rbacRenders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      ecommerceModuleProductListPath: "/framework/services",
+    }),
+  );
+});

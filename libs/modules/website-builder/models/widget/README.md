@@ -110,7 +110,18 @@ rendered child.
 
 Authentication, registration, password recovery and support use saved Widget
 titles, subtitles and descriptions. Their media and navigation are edited
-through each Widget's File and ButtonsArray relations. Existing records using
-`navbar-ai-chat`, `content-ai-chat-authentication` or `content-ai-chat-help`
-resolve to the current navigation, authentication or Help variant. A child
-project can keep its own renderer by registering the saved name in `startup`.
+through each Widget's File and ButtonsArray relations.
+
+For projects upgrading from the former base variants, update the existing
+Widget's `variant` through the admin or the Website Builder Widget SDK, then
+export the records with the standard dump. Keep the Widget IDs and relations.
+Projects with a renderer registered under the saved name in Startup can keep
+that name. A custom navbar that uses Host's cart and account controls also
+needs a matching entry in the Host Website Builder Widget adapter's Startup
+registry.
+
+| Former Website Builder Widget variant                                                                                                 | Current base variant             |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `navbar-ai-chat`                                                                                                                      | `navbar-default`                 |
+| `content-ai-chat-authentication`, `content-ai-chat-registration`, `content-ai-chat-forgot-password`, `content-ai-chat-reset-password` | `content-authentication-default` |
+| `content-ai-chat-help`                                                                                                                | `content-help-default`           |

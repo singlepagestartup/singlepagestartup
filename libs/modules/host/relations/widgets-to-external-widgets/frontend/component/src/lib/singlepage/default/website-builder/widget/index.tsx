@@ -2,16 +2,10 @@ import { IComponentProps } from "./interface";
 import { variants } from "./variants";
 
 export function Component(props: IComponentProps) {
-  const variant = props.variant;
-  const Comp =
-    variants[variant] ??
-    (String(variant) === "navbar-ai-chat"
-      ? variants["navbar-default"]
-      : undefined);
-
-  if (!Comp) {
+  if (!Object.hasOwn(variants, props.variant)) {
     return <></>;
   }
+  const Comp = variants[props.variant];
 
   // type guards works on component rendering
   // as any here is required for dynamic import

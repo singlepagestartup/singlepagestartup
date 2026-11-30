@@ -15,9 +15,19 @@ jest.mock("./startup/variants", () => ({
   },
 }));
 
-it("renders a saved navbar with the project's current navigation", () => {
+it.each(["navbar-ai-chat", "constructor"])(
+  "leaves unregistered variant %s empty",
+  (variant) => {
+    const markup = renderToStaticMarkup(
+      <Component {...({ isServer: true, variant } as any)} />,
+    );
+    expect(markup).toBe("");
+  },
+);
+
+it("uses the Startup override for the registered navbar", () => {
   const markup = renderToStaticMarkup(
-    <Component {...({ isServer: true, variant: "navbar-ai-chat" } as any)} />,
+    <Component {...({ isServer: true, variant: "navbar-default" } as any)} />,
   );
   expect(markup).toContain("Project navigation");
 });

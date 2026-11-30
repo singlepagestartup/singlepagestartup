@@ -8,7 +8,7 @@ export const variant = "subject-ecommerce-module-service-list-default" as const;
 
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   language: string;
-  catalogPath?: string;
+  ecommerceModuleProductListPath?: string;
 }
 
 export interface IComponentPropsExtended extends IParentExtended<

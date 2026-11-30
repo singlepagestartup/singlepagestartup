@@ -8,7 +8,7 @@ export function Component({
   data,
   isServer,
   language,
-  catalogPath = "/ecommerce/products",
+  ecommerceModuleProductListPath = "/ecommerce/products",
 }: IComponentPropsExtended) {
   return (
     <ServiceOffers isServer={isServer}>
@@ -27,7 +27,7 @@ export function Component({
                     product.shortDescription?.[language] ||
                     product.shortDescription?.en
                   }
-                  href={`/${language}${catalogPath.replace(/\/$/, "")}/${encodeURIComponent(product.slug)}`}
+                  href={`/${language}${ecommerceModuleProductListPath.replace(/\/$/, "")}/${encodeURIComponent(product.slug)}`}
                   language={language}
                   price={
                     <ServicePrice
