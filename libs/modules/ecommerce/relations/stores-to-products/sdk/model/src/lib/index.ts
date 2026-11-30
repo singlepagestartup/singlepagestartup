@@ -1,6 +1,13 @@
 export type * from "./quote";
 export type * from "./address-suggestions";
 export {
+  getStoreOffersForProduct,
+  selectStoreOfferForProduct,
+  type IGetStoreOffersForProductInput,
+  type ISelectStoreOfferForProductInput,
+} from "./store-offers-for-product";
+export { offerUsesOrderDiscussion } from "./settings";
+export {
   getEligibleRetailOffers,
   selectRetailOffer,
   type IEligibleRetailOffersInput,

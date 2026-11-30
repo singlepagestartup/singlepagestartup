@@ -4,6 +4,11 @@
 
 Topics group notifications and define delivery types.
 
+For a storefront chat reply, `topic.queueConversationReply` uses the Social
+message ID to queue its text, buttons and files for the verified destination.
+The first delivery runs after the message and its notification links commit.
+The pending notification worker retries interrupted deliveries.
+
 ## Fields
 
 - `id`: unique identifier (UUID).

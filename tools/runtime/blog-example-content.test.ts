@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
-import type { IWidgetCutoverAdapter } from "./ai-chat-widget-links";
+import type { IWidgetCutoverAdapter } from "./widget-link-operations";
 import {
   applyBlogExamples,
   blogExampleCli,

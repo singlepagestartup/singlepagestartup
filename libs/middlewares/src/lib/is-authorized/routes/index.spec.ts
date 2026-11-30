@@ -13,6 +13,15 @@ describe("is-authorized allowed routes", () => {
   const matcher = createAllowedRoutesMatcher();
   const uuid = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
 
+  it.each(["primary", uuid])(
+    "delegates reading the %s store catalog to RBAC",
+    (store) => {
+      expect(
+        matcher.matches(`/api/ecommerce/stores/${store}/products`, "GET"),
+      ).toBe(false);
+    },
+  );
+
   it.each(["quote", "address-suggestions"])(
     "delegates the offer %s read to the project's RBAC permission",
     (operation) => {

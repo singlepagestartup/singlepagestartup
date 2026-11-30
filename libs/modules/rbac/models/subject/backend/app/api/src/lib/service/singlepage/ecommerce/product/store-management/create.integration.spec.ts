@@ -16,6 +16,7 @@ import {
 } from "@sps/shared-backend-database-config";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { bootstrap } from "../../../../../bootstrap";
+import { criteria } from "../../customer-work/utils";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -45,7 +46,9 @@ it("creates a multipart store product, isolates its feature edit and removes its
   let path = "";
   const db = getDrizzle({});
   const result = withConsistencyTransaction(db, async () => {
-    const store = await ecommerce.store.create({ data: {} });
+    const store = await ecommerce.store.create({
+      data: { title: { en: "Integration store" } },
+    });
     const owner = await subject.create({ data: {} });
     const identity = await subject.module.identity.create({
       data: { email: randomUUID() + "@example.test" },
@@ -87,6 +90,7 @@ it("creates a multipart store product, isolates its feature edit and removes its
       "data",
       JSON.stringify({
         storeId: store.id,
+        language: "en",
         product: {
           title: { en: "Integration desk" },
           kind: "physical",
@@ -139,6 +143,18 @@ it("creates a multipart store product, isolates its feature edit and removes its
         [second.id, 3.5],
       ]),
     );
+    const firstPrice = detail.offers[0].prices.find(
+      ({ currencyId }) => currencyId === first.id,
+    )!;
+    const secondPrice = detail.offers[0].prices.find(
+      ({ currencyId }) => currencyId === second.id,
+    )!;
+    const storedPrice = await ecommerce.attribute.findById({
+      id: firstPrice.attributeId,
+    });
+    expect(storedPrice?.adminTitle).toBe(
+      "Integration store | Integration desk | 2.25 First test currency",
+    );
     expect(detail.relations?.categories.map((row) => row.categoryId)).toEqual([
       category.id,
     ]);
@@ -179,6 +195,76 @@ it("creates a multipart store product, isolates its feature edit and removes its
     const legacy = await ecommerce.productsToAttributes.create({
       data: { productId, attributeId: attribute.id },
     });
+    await ecommerce.productsToAttributes.create({
+      data: { productId, attributeId: firstPrice.attributeId },
+    });
+    const third = await currencies.create({
+      data: { slug: randomUUID(), title: "Third test currency", symbol: "Z" },
+    });
+    const priceUpdate = await subject.storeProducts.update(owner.id, scope, {
+      language: "en",
+      offer: {
+        id: offerId,
+        prices: [
+          {
+            attributeId: firstPrice.attributeId,
+            currencyId: first.id,
+            amount: "5.25",
+            expectedAmount: firstPrice.amount,
+          },
+        ],
+        removedPrices: [
+          {
+            attributeId: secondPrice.attributeId,
+            currencyId: second.id,
+            expectedAmount: secondPrice.amount,
+          },
+        ],
+        newPrices: [{ currencyId: third.id, amount: "4.75" }],
+      },
+    });
+    const editedOffer = priceUpdate.offers.find(({ id }) => id === offerId)!;
+    expect(
+      editedOffer.prices.map(({ currencyId, amount }) => [
+        currencyId,
+        Number(amount),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [first.id, 5.25],
+        [third.id, 4.75],
+      ]),
+    );
+    expect(editedOffer.prices).toHaveLength(2);
+    const editedPrices = await Promise.all(
+      editedOffer.prices.map(({ attributeId }) =>
+        ecommerce.attribute.findById({ id: attributeId }),
+      ),
+    );
+    expect(editedPrices.map((price) => price?.adminTitle)).toEqual(
+      expect.arrayContaining([
+        "Integration store | Integration desk | 5.25 First test currency",
+        "Integration store | Integration desk | 4.75 Third test currency",
+      ]),
+    );
+    expect(priceUpdate.productPrices).toContainEqual(
+      expect.objectContaining({
+        attributeId: firstPrice.attributeId,
+        amount: firstPrice.amount,
+      }),
+    );
+    expect(
+      await ecommerce.attribute.findById({ id: firstPrice.attributeId }),
+    ).toMatchObject({
+      adminTitle: storedPrice?.adminTitle,
+      number: firstPrice.amount,
+    });
+    expect(
+      await ecommerce.attribute.findById({ id: secondPrice.attributeId }),
+    ).toBeTruthy();
+    expect(
+      priceUpdate.offers.find(({ id }) => id === secondOffer.offer.id)?.prices,
+    ).toHaveLength(2);
     const attach = {
       kind: "attach-attribute" as const,
       offerId: secondOffer.offer.id,
@@ -297,4 +383,138 @@ it("creates a multipart store product, isolates its feature edit and removes its
     await subject.modules.fileStorage.file.findById({ id: fileId }),
   ).toBeFalsy();
   await expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("recalculates a store product quote after a formula save and leaves a shared attribute's other product intact", async () => {
+  const { app, service: subject } = await bootstrap(createAppAssembly());
+  const ecommerce = subject.modules.ecommerce;
+  const http = new Hono();
+  http.route("/api/rbac/subjects", app.hono);
+  const rollback = new Error("Rollback catalogue fixtures");
+  const result = withConsistencyTransaction(getDrizzle({}), async () => {
+    const store = await ecommerce.store.create({ data: {} });
+    const owner = await subject.create({ data: {} });
+    const identity = await subject.module.identity.create({
+      data: { email: randomUUID() + "@example.test" },
+    });
+    await subject.module.subjectsToIdentities.create({
+      data: { subjectId: owner.id, identityId: identity.id },
+    });
+    await subject.module.subjectsToEcommerceModuleStores.create({
+      data: {
+        subjectId: owner.id,
+        ecommerceModuleStoreId: store.id,
+        variant: "owner",
+      },
+    });
+    const currency = await subject.modules.billing.currency.create({
+      data: { slug: randomUUID(), title: "Test currency", symbol: "T" },
+    });
+    const previousFormula = "unit_price * quantity";
+    const nextFormula = "unit_price * quantity * 2";
+    const createOffer = async (title: string) =>
+      subject.ecommerceCatalog.createOffer({
+        subjectId: owner.id,
+        data: {
+          storeId: store.id,
+          product: {
+            title: { en: title },
+            kind: "physical",
+            formula: previousFormula,
+            formulaVersion: "custom-label",
+          },
+          prices: [{ currencyId: currency.id, amount: "10" }],
+        },
+      });
+    const primary = await createOffer("Primary product");
+    const other = await createOffer("Other product");
+    const productOwner = await subject.create({ data: {} });
+    const productGrants = subject.module.subjectsToEcommerceModuleProducts;
+    const [primaryGrant] = await productGrants.find(
+      criteria({
+        ecommerceModuleProductId: primary.product.id,
+        variant: "owner",
+      }),
+    );
+    await productGrants.update({
+      id: primaryGrant.id,
+      data: { subjectId: productOwner.id },
+    });
+    const catalog = await ecommerce.storesToProducts.catalog.catalog([
+      primary.offer.id,
+      other.offer.id,
+    ]);
+    const primaryFormula = catalog.productAttributes
+      .get(primary.product.id)!
+      .find(({ key }) => key === "price_formula")!;
+    const otherFormula = catalog.productAttributes
+      .get(other.product.id)!
+      .find(({ key }) => key === "price_formula")!;
+    const [otherLink] = await ecommerce.productsToAttributes.find(
+      criteria({ productId: other.product.id, attributeId: otherFormula.id }),
+    );
+    await ecommerce.productsToAttributes.update({
+      id: otherLink.id,
+      data: { attributeId: primaryFormula.id },
+    });
+
+    const quote = async (offerId: string) =>
+      ecommerce.storesToProducts.quote({
+        offerId,
+        quantity: 2,
+        currencyId: currency.id,
+      });
+    const before = await quote(primary.offer.id);
+    expect(before.charges[0]).toMatchObject({
+      amount: "20.00",
+      formula: previousFormula,
+    });
+    const token = await signJwt(
+      { subjectId: owner.id, type: "access", lifetimeInSeconds: 300 },
+      RBAC_JWT_SECRET!,
+    );
+    const response = await http.request(
+      `/api/rbac/subjects/${owner.id}/ecommerce-module/stores/${store.id}/products/${primary.product.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          data: {
+            priceFormula: {
+              expected: previousFormula,
+              expression: nextFormula,
+            },
+          },
+        }),
+      },
+    );
+    const body = await response.json();
+    expect({ status: response.status, body }).toMatchObject({
+      status: 200,
+      body: {
+        data: {
+          canEditProduct: false,
+          priceFormula: { expression: nextFormula, editable: true },
+        },
+      },
+    });
+
+    const after = await quote(primary.offer.id);
+    expect(after.version).not.toEqual(before.version);
+    expect(after.charges[0]).toMatchObject({
+      amount: "40.00",
+      formula: nextFormula,
+      formulaVersion: "custom-label",
+    });
+    const otherQuote = await quote(other.offer.id);
+    expect(otherQuote.charges[0]).toMatchObject({
+      amount: "20.00",
+      formula: previousFormula,
+    });
+    throw rollback;
+  });
+  await expect(result).rejects.toBe(rollback);
 });

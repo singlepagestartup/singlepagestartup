@@ -1,6 +1,10 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 type: object
 properties:
+  language:
+    type: string
+    pattern: ^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$
+    maxLength: 35
   storeId:
     type: string
     format: uuid
@@ -52,7 +56,7 @@ properties:
       formula:
         type: string
         minLength: 1
-        maxLength: 2000
+        maxLength: 1024
       formulaVersion:
         default: "1"
         type: string

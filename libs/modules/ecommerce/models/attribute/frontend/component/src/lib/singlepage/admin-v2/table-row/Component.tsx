@@ -30,6 +30,14 @@ export function Component(props: IComponentPropsExtended) {
             {props.data.string?.[internationalization.defaultLanguage.code]}
           </p>
         </div>
+        {props.data.formula && (
+          <div className="flex flex-col gap-0.5 overflow-hidden">
+            <p className="text-xs text-muted-foreground">Formula</p>
+            <p className="truncate font-mono" title={props.data.formula}>
+              {props.data.formula}
+            </p>
+          </div>
+        )}
         <div className="flex flex-col gap-0.5 overflow-hidden">
           <p className="text-xs text-muted-foreground">Number</p>
           <p className="truncate">{props.data.number}</p>

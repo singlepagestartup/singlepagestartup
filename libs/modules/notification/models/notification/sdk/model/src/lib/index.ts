@@ -23,3 +23,19 @@ export const options = {
     revalidate: REVALIDATE,
   },
 } as NextRequestOptions;
+
+export const telegramNotificationReplyIdsKey = "telegramReplyMessageIds";
+
+export function telegramNotificationIncludesReplyId(
+  notification: {
+    sourceSystemId?: string | null;
+    data?: Record<string, unknown> | null;
+  },
+  messageId: string,
+) {
+  const replies = notification.data?.[telegramNotificationReplyIdsKey];
+  return (
+    notification.sourceSystemId === messageId ||
+    (Array.isArray(replies) && replies.includes(messageId))
+  );
+}

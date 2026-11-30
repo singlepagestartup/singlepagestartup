@@ -128,14 +128,11 @@ on returned OpenAI usage and the saved rate card at 20 Token per USD. Settlement
 posts one transfer from the owner to the employee. The wallet journal records
 the provider request ID and the external USD cost calculated from usage.
 
-For customer-funded stages, the platform reads the reference wallet top-up product from
-`AI_WORK_TOKEN_TOPUP_PRODUCT_ID`. The default is the seeded 100 RUB pack
-(`8aab55ed-f82d-49de-87b2-9625f5261f4c`). Its USD price and Token credit are
-the two inputs to the exchange rate. Store employees set the stage multiplier and
-spending limits. The customer approves the quoted terms before any paid work.
-Each attempt records the pack ID, price, credit and multiplier. The charge in Token
-equals provider USD × pack Token credit ÷ pack USD price × stage multiplier.
-A zero multiplier allows the stage to run without reserving or transferring customer funds.
+For customer-funded stages, the operator marks the reference product’s `topup`
+attribute link with the `wallet-topup-rate` variant. Its USD `price` and
+wallet-currency credit supply the two amounts for the exchange rate.
+The customer approves the quoted terms before paid work. Each attempt records
+the product ID, price and credit used for its charge.
 
 After a restart, the worker loads the attempt by event and step. An unknown
 result keeps its reservation for reconciliation. Earlier Identity-backed

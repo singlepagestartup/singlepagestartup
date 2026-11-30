@@ -1,5 +1,23 @@
 export type MoneyAmount = string | number;
 
+export function localizedDecimalAmount(values: Iterable<unknown>) {
+  const amounts = new Set<string>();
+  for (const value of values) {
+    if (value != null && typeof value !== "string") {
+      return undefined;
+    }
+    const amount = value?.trim();
+    if (amount) {
+      amounts.add(amount);
+    }
+  }
+  const [amount] = amounts;
+  if (amounts.size === 1 && /^\d+(?:\.\d+)?$/.test(amount)) {
+    return amount;
+  }
+  return undefined;
+}
+
 export function moneyMinorUnits(value: MoneyAmount, precision = 8): bigint {
   if (!Number.isInteger(precision) || precision < 0 || precision > 8) {
     throw new Error("Validation error. Invalid monetary precision");

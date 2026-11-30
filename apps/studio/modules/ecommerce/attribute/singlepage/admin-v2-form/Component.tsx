@@ -20,7 +20,12 @@ import { twMerge, twMerge as twMergePresentation } from "tailwind-merge";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Component as WebsiteBuilderModuleButton } from "../../../../website-builder/button/index";
 import type IconGlyphs from "../../../../shared/icon/singlepage/phosphor/icons.json";
-import { studioAttributes, type IStudioAttribute } from "../../shared";
+import {
+  studioAttributes,
+  studioFormulaParameters,
+  type IStudioAttribute,
+} from "../../shared";
+import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
 interface IRecordFormProps {
   children: ReactNode;
   footer: ReactNode;
@@ -81,8 +86,10 @@ interface ISelectProps extends SelectPrimitive.SelectProps {
   "aria-describedby"?: string;
   options: ISelectOption[];
 }
-interface ICheckboxProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {}
+interface ICheckboxProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+> {}
 function Icon(props: {
   name: keyof typeof IconGlyphs;
   size?: 20 | 24;
@@ -175,6 +182,15 @@ export function EcommerceAttributeAdminV2Form({
               />
             </label>
           </div>
+          <FormulaEditor
+            label="Formula"
+            name="formula"
+            value={draft.formula ?? ""}
+            onValueChange={(formula) =>
+              setDraft({ ...draft, formula: formula || null })
+            }
+            parameters={studioFormulaParameters}
+          />
           <fieldset className="grid min-w-0 gap-4 rounded-2xl border border-border p-4 sm:p-5">
             <legend className="px-1 text-sm font-semibold">String</legend>
             <label className="grid max-w-xs gap-2 text-sm">

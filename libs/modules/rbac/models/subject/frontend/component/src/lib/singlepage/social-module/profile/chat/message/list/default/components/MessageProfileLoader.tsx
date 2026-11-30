@@ -22,9 +22,11 @@ export function MessageProfileLoader(props: MessageProfileLoaderProps) {
     : undefined;
   const orderNotice =
     props.message.variant === "customer-work" &&
-    /^order-(?:status|payment|receipt|renewal):/.test(
+    (/^order-(?:status|payment|receipt|renewal):/.test(
       props.message.workReplyKey ?? "",
-    );
+    ) ||
+      (props.message.metadata?.storefrontDialog === true &&
+        props.message.workReplyKey?.startsWith("storefront-dialog:")));
   const fallback: IProfilePresentation = profile
     ? {
         id: profile.id,

@@ -1,15 +1,23 @@
 "use client";
 
-import { KnowledgeCommandPicker } from "./KnowledgeCommandPicker";
+import { ChatCommandPicker } from "./ChatCommandPicker";
 import {
   SelectedComposerPills,
   type SelectedComposerFile,
 } from "./SelectedComposerPills";
-import { SkillMentionPicker } from "./SkillMentionPicker";
+import {
+  storefrontChatCommands,
+  storefrontDialogIntent,
+} from "@sps/rbac/models/subject/sdk/model";
 import { useChatTyping } from "../hooks/use-chat-typing";
 import { useChatComposer } from "../hooks/use-chat-composer";
 import { ThreadMessagesCache } from "../hooks/use-thread-messages-refetch";
-import type { IChatModelControls, SocialSkill } from "../types";
+import type {
+  IChatModelControls,
+  KnowledgeChatCommand,
+  SocialSkill,
+} from "../types";
+import type { IChatDialog } from "../interface";
 import {
   filterSkillMentionOptions,
   getKnowledgeCommandMatch,
@@ -19,7 +27,9 @@ import {
   knowledgeMentionOption,
   shouldShowKnowledgeMentionOption,
 } from "../utils";
+import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
 import { Form } from "@sps/shared-ui-shadcn";
+import { cn } from "@sps/shared-frontend-client-utils";
 import { ModelPicker } from "@sps/ui-adapter";
 import { Paperclip, Send } from "lucide-react";
 import { Controller, useWatch } from "react-hook-form";
@@ -34,6 +44,12 @@ import {
 } from "react";
 
 interface ComposerProps {
+  messageInput?: Partial<NonNullable<ICustomerWorkView["messageInput"]>>;
+  stageSkills?: ICustomerWorkView["stageSkills"];
+  storefrontNavigation?: boolean;
+  navigating?: boolean;
+  onStorefrontCommand?: (command: string) => Promise<boolean>;
+  loadingMessageInput?: boolean;
   isEmployeeChat?: boolean;
   onEmployeeMessageSaved?: () => void;
   isCustomerWork: boolean;
@@ -62,6 +78,7 @@ interface ComposerProps {
   subjectId: string;
   syncSelectedSkillsToDescription: (description?: string | null) => void;
   threadMessagesCache?: ThreadMessagesCache;
+  dialog?: Pick<IChatDialog, "onSendMessage" | "isSending">;
 }
 
 /**
@@ -74,6 +91,8 @@ interface ComposerProps {
 export function Composer(props: ComposerProps) {
   const typing = useChatTyping(props);
   const ru = props.language === "ru";
+  const allowAttachments =
+    !props.loadingMessageInput && props.messageInput?.attachments !== false;
   const keyboardHintId = useId();
   const keyboardHint = ru
     ? "Enter — отправить. Shift+Enter — новая строка."
@@ -96,12 +115,13 @@ export function Composer(props: ComposerProps) {
     profileSkills: props.profileSkills,
     selectedSkillIds: props.selectedSkillIds,
     threadMessagesCache: props.threadMessagesCache,
+    onSendMessage: props.dialog?.onSendMessage,
+    onStorefrontCommand: props.onStorefrontCommand,
   });
 
-  const [activeKnowledgeCommandIndex, setActiveKnowledgeCommandIndex] =
-    useState(0);
-  const [activeSkillMentionOptionIndex, setActiveSkillMentionOptionIndex] =
-    useState(0);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dismissedText, setDismissedText] = useState<string>();
+  const pickerId = useId();
 
   // Reactive form subscriptions live HERE, at the lowest component that needs
   // them, so composer keystrokes rerender only the composer - never the
@@ -167,113 +187,96 @@ export function Composer(props: ComposerProps) {
       };
     });
   }, [selectedFiles]);
+  const isSending =
+    props.navigating ||
+    (props.dialog?.isSending ?? composer.createMessage.isPending);
   const canSubmit =
     (Boolean(description?.trim()) || selectedFileItems.length > 0) &&
-    !modelControls?.isSelectionUnavailable &&
-    !composer.createMessage.isPending;
+    (!modelControls?.isSelectionUnavailable ||
+      (props.storefrontNavigation &&
+        !selectedFileItems.length &&
+        storefrontDialogIntent(description ?? ""))) &&
+    !isSending;
 
-  const knowledgeCommandMatch = getKnowledgeCommandMatch(description);
-  const commandQuery = knowledgeCommandMatch?.query || "";
-  const visibleKnowledgeChatCommands = useMemo(() => {
-    if (!props.canUseKnowledge || !knowledgeCommandMatch) {
-      return [];
+  const slash = getKnowledgeCommandMatch(description);
+  const mention = getSkillMentionMatch(description);
+  const match = slash ?? mention;
+  const prefix = slash ? "/" : "@";
+  const query = match?.query.toLowerCase() ?? "";
+  const canNavigate = Boolean(props.dialog || props.storefrontNavigation);
+  const atStart = match && !description?.slice(0, match.startIndex).trim();
+  const options: KnowledgeChatCommand[] = [];
+  if (slash && canNavigate && atStart && !selectedFileItems.length) {
+    for (const command of storefrontChatCommands) {
+      options.push({
+        value: `/${command.command}`,
+        title: ru ? command.ru : command.en,
+      });
     }
-
-    const normalizedQuery = commandQuery.toLowerCase();
-    const commandNeedle = normalizedQuery ? `/${normalizedQuery}` : "";
-
-    return knowledgeChatCommands.filter((command) => {
-      return (
-        command.value.toLowerCase().includes(commandNeedle) ||
-        command.title.toLowerCase().includes(normalizedQuery)
-      );
-    });
-  }, [commandQuery, knowledgeCommandMatch, props.canUseKnowledge]);
-  const visibleSlashSkillOptions = useMemo(() => {
-    return filterSkillMentionOptions(props.profileSkills, description);
-  }, [description, props.profileSkills]);
-  const isKnowledgeCommandPickerOpen =
-    props.canUseKnowledge && Boolean(knowledgeCommandMatch);
-  const visibleKnowledgeMentionOption =
-    props.canUseKnowledge && shouldShowKnowledgeMentionOption(description)
-      ? knowledgeMentionOption
-      : null;
+  }
+  if (match) {
+    for (const skill of props.stageSkills ?? []) {
+      options.push({
+        value: `${prefix}${skill.slug}`,
+        title: skill.title || skill.slug,
+      });
+    }
+    if (props.canUseKnowledge && slash) options.push(...knowledgeChatCommands);
+    if (
+      props.canUseKnowledge &&
+      mention &&
+      shouldShowKnowledgeMentionOption(description)
+    ) {
+      options.push({
+        value: "@knowledge",
+        title: knowledgeMentionOption.title,
+      });
+    }
+  }
+  const commands = options.filter(
+    ({ value, title }) =>
+      value.slice(1).toLowerCase().includes(query) ||
+      title.toLowerCase().includes(query),
+  );
+  const skills =
+    props.canUseKnowledge && match
+      ? filterSkillMentionOptions(props.profileSkills, description)
+      : [];
+  const count = commands.length + skills.length;
+  const pickerOpen = Boolean(
+    match &&
+    (props.canUseKnowledge || props.stageSkills || canNavigate) &&
+    dismissedText !== description,
+  );
   const isKnowledgeSearchSelected =
-    !props.isEmployeeChat &&
-    !props.isCustomerWork &&
-    hasKnowledgeMention(description);
-  const isSkillMentionPickerOpen =
-    !props.isEmployeeChat &&
-    !props.isCustomerWork &&
-    Boolean(getSkillMentionMatch(description)) &&
-    !isKnowledgeCommandPickerOpen;
-
-  const knowledgeCommandCount =
-    visibleKnowledgeChatCommands.length + visibleSlashSkillOptions.length;
-  const skillMentionOptionCount = visibleKnowledgeMentionOption ? 1 : 0;
-  const visibleKnowledgeCommandSignature = useMemo(() => {
-    return [
-      ...visibleKnowledgeChatCommands.map((command) => command.value),
-      ...visibleSlashSkillOptions.map((skill) => skill.id),
-    ].join(":");
-  }, [visibleKnowledgeChatCommands, visibleSlashSkillOptions]);
+    props.canUseKnowledge && hasKnowledgeMention(description);
+  const optionSignature = [
+    ...commands.map(({ value }) => value),
+    ...skills.map(({ id }) => id),
+  ].join(":");
   useEffect(() => {
-    setActiveKnowledgeCommandIndex(0);
-  }, [isKnowledgeCommandPickerOpen, visibleKnowledgeCommandSignature]);
+    setActiveIndex(0);
+  }, [prefix, optionSignature]);
 
-  useEffect(() => {
-    setActiveSkillMentionOptionIndex(0);
-  }, [isSkillMentionPickerOpen, visibleKnowledgeMentionOption?.slug]);
-
-  function selectKnowledgeCommand(commandValue: string) {
-    const currentDescription = composer.form.getValues("description") || "";
-    const currentMatch = getKnowledgeCommandMatch(currentDescription);
-    const resolvedCommandValue =
-      hasKnowledgeMention(currentDescription) &&
-      commandValue.toLowerCase().startsWith("@knowledge ")
-        ? commandValue.replace(/^@knowledge\s+/i, "")
-        : commandValue;
-    const nextDescription = currentMatch
-      ? `${currentDescription.slice(
-          0,
-          currentMatch.startIndex,
-        )}${resolvedCommandValue} `
-      : `${currentDescription.trimEnd()} ${resolvedCommandValue} `.trimStart();
-
-    composer.form.setValue("description", nextDescription, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
+  function insertCommand(value: string) {
+    if (!match) return;
+    const token = hasKnowledgeMention(description)
+      ? value.replace(/^@knowledge\s+/i, "")
+      : value;
+    composer.form.setValue(
+      "description",
+      `${(description ?? "").slice(0, match.startIndex)}${token} `,
+      {
+        shouldDirty: true,
+        shouldValidate: true,
+      },
+    );
     composer.focusComposerTextArea();
   }
 
-  function selectSkillMention(skill: SocialSkill) {
-    const currentDescription = composer.form.getValues("description") || "";
-    const currentMatch = getKnowledgeCommandMatch(currentDescription);
-    const nextDescription = currentMatch
-      ? `${currentDescription.slice(0, currentMatch.startIndex)}/${skill.slug} `
-      : `${currentDescription.trimEnd()} /${skill.slug} `.trimStart();
-
+  function selectSkill(skill: SocialSkill) {
     props.onSkillSelect(skill);
-    composer.form.setValue("description", nextDescription, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-    composer.focusComposerTextArea();
-  }
-
-  function selectKnowledgeMention() {
-    const currentDescription = composer.form.getValues("description") || "";
-    const currentMatch = getSkillMentionMatch(currentDescription);
-    const nextDescription = currentMatch
-      ? `${currentDescription.slice(0, currentMatch.startIndex)}@knowledge `
-      : `${currentDescription.trimEnd()} @knowledge `;
-
-    composer.form.setValue("description", nextDescription, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-    composer.focusComposerTextArea();
+    insertCommand(`${prefix}${skill.slug}`);
   }
 
   function removeKnowledgeMention() {
@@ -300,7 +303,10 @@ export function Composer(props: ComposerProps) {
       const currentDescription = composer.form.getValues("description") || "";
       const escapedSlug = skill.slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const nextDescription = currentDescription
-        .replace(new RegExp(`(^|\\s)/${escapedSlug}(?=\\s|$)\\s*`, "i"), "$1")
+        .replace(
+          new RegExp(`(^|\\s)[@/]${escapedSlug}(?=\\s|$)\\s*`, "i"),
+          "$1",
+        )
         .replace(/\s{2,}/g, " ")
         .trimStart();
 
@@ -357,110 +363,34 @@ export function Composer(props: ComposerProps) {
     [composer.form, selectedFileItems],
   );
 
-  const selectActiveSkillMentionOption = useCallback(() => {
-    if (!isSkillMentionPickerOpen || skillMentionOptionCount <= 0) {
-      return false;
-    }
-
-    if (visibleKnowledgeMentionOption && activeSkillMentionOptionIndex === 0) {
-      selectKnowledgeMention();
-      return true;
-    }
-
-    return false;
-  }, [
-    activeSkillMentionOptionIndex,
-    isSkillMentionPickerOpen,
-    skillMentionOptionCount,
-    visibleKnowledgeMentionOption,
-  ]);
-
-  const selectActiveKnowledgeCommand = useCallback(() => {
-    if (!isKnowledgeCommandPickerOpen || knowledgeCommandCount <= 0) {
-      return false;
-    }
-
-    const command = visibleKnowledgeChatCommands[activeKnowledgeCommandIndex];
-
-    if (command) {
-      selectKnowledgeCommand(command.insertValue || command.value);
-      return true;
-    }
-
-    const skill =
-      visibleSlashSkillOptions[
-        activeKnowledgeCommandIndex - visibleKnowledgeChatCommands.length
-      ];
-
-    if (!skill) {
-      return false;
-    }
-
-    selectSkillMention(skill);
-    return true;
-  }, [
-    activeKnowledgeCommandIndex,
-    isKnowledgeCommandPickerOpen,
-    knowledgeCommandCount,
-    visibleKnowledgeChatCommands,
-    visibleSlashSkillOptions,
-  ]);
-
   function onComposerTextareaKeyDown(
     event: KeyboardEvent<HTMLTextAreaElement>,
   ) {
     if (event.nativeEvent.isComposing) return;
-
-    if (isKnowledgeCommandPickerOpen && knowledgeCommandCount > 0) {
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setActiveKnowledgeCommandIndex((current) => {
-          return (current + 1) % knowledgeCommandCount;
-        });
-        return;
-      }
-
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setActiveKnowledgeCommandIndex((current) => {
-          return (current - 1 + knowledgeCommandCount) % knowledgeCommandCount;
-        });
-        return;
-      }
-
-      if (event.key === "Tab" && !event.shiftKey) {
-        if (selectActiveKnowledgeCommand()) {
-          event.preventDefault();
-        }
-
-        return;
-      }
+    if (pickerOpen && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setDismissedText(description);
+      return;
     }
-
-    if (isSkillMentionPickerOpen && skillMentionOptionCount > 0) {
-      if (event.key === "ArrowDown") {
+    if (pickerOpen && count && !event.shiftKey) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
-        setActiveSkillMentionOptionIndex((current) => {
-          return (current + 1) % skillMentionOptionCount;
-        });
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        setActiveIndex((index) => (index + step + count) % count);
         return;
       }
-
-      if (event.key === "ArrowUp") {
+      const option = commands[activeIndex];
+      const skill = skills[activeIndex - commands.length];
+      const exact = option?.value ?? (skill && `${prefix}${skill.slug}`);
+      if (
+        event.key === "Tab" ||
+        (event.key === "Enter" &&
+          match?.query.toLowerCase() !== exact?.slice(1).toLowerCase())
+      ) {
         event.preventDefault();
-        setActiveSkillMentionOptionIndex((current) => {
-          return (
-            (current - 1 + skillMentionOptionCount) % skillMentionOptionCount
-          );
-        });
-        return;
-      }
-
-      if (event.key === "Tab" && !event.shiftKey) {
-        if (selectActiveSkillMentionOption()) {
-          event.preventDefault();
-        }
-
+        if (option) insertCommand(option.insertValue ?? option.value);
+        else if (skill) selectSkill(skill);
         return;
       }
     }
@@ -473,9 +403,6 @@ export function Composer(props: ComposerProps) {
     if (!canSubmit) return;
     typing.stop();
     void composer.form.handleSubmit(composer.onSubmit)();
-    if (composer.textareaRef.current) {
-      composer.textareaRef.current.style.height = "auto";
-    }
   }
 
   const showModelPicker =
@@ -495,30 +422,22 @@ export function Composer(props: ComposerProps) {
           }
         })}
       >
-        {isKnowledgeCommandPickerOpen ? (
-          <KnowledgeCommandPicker
-            activeIndex={activeKnowledgeCommandIndex}
-            commands={visibleKnowledgeChatCommands}
+        {pickerOpen && (
+          <ChatCommandPicker
+            id={pickerId}
+            activeIndex={activeIndex}
+            commands={commands}
             language={props.language}
-            onSelect={(command) => {
-              selectKnowledgeCommand(command.insertValue || command.value);
-            }}
-            onSkillSelect={selectSkillMention}
-            skills={visibleSlashSkillOptions}
+            onSelect={(option) =>
+              insertCommand(option.insertValue ?? option.value)
+            }
+            onSkillSelect={selectSkill}
+            skills={skills}
+            prefix={prefix}
           />
-        ) : null}
-        {isSkillMentionPickerOpen ? (
-          <SkillMentionPicker
-            activeIndex={activeSkillMentionOptionIndex}
-            isLoading={props.isSkillOptionsLoading}
-            knowledgeOption={visibleKnowledgeMentionOption}
-            language={props.language}
-            skills={[]}
-            onKnowledgeSelect={selectKnowledgeMention}
-            onSelect={selectSkillMention}
-          />
-        ) : null}
+        )}
         <input
+          disabled={!allowAttachments}
           ref={composer.fileInputRef}
           type="file"
           multiple
@@ -573,14 +492,19 @@ export function Composer(props: ComposerProps) {
                 }}
                 aria-label={ru ? "Сообщение" : "Message"}
                 aria-describedby={keyboardHintId}
+                aria-controls={pickerOpen ? pickerId : undefined}
+                aria-autocomplete="list"
                 placeholder={keyboardHint}
-                rows={4}
-                className="h-32 min-h-24 max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-sm leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                maxLength={props.messageInput?.maxTextLength}
+                rows={props.dialog ? 2 : 4}
+                className={cn(
+                  "field-sizing-content max-h-[min(50dvh,480px)] w-full resize-y rounded-lg bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  props.dialog ? "min-h-12" : "min-h-[min(8rem,50dvh)]",
+                )}
                 onChange={(event) => {
+                  setDismissedText(undefined);
                   field.onChange(event);
                   typing.input(event.currentTarget.value);
-                  event.currentTarget.style.height = "auto";
-                  event.currentTarget.style.height = `${event.currentTarget.scrollHeight}px`;
                 }}
                 onBlur={() => {
                   field.onBlur();
@@ -591,23 +515,22 @@ export function Composer(props: ComposerProps) {
             )}
           />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              onClick={() => composer.fileInputRef.current?.click()}
-            >
-              <Paperclip className="size-4" aria-hidden="true" />
-              {ru ? "Прикрепить файлы" : "Attach files"}
-            </button>
+            {allowAttachments && (
+              <button
+                type="button"
+                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                onClick={() => composer.fileInputRef.current?.click()}
+              >
+                <Paperclip className="size-4" aria-hidden="true" />
+                {ru ? "Прикрепить файлы" : "Attach files"}
+              </button>
+            )}
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
               {modelControls?.fixedModelLabel && (
-                <span className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-muted px-3 text-sm">
-                  <span className="text-muted-foreground">
-                    {ru ? "Модель этапа" : "Stage model"}
-                  </span>
-                  <span className="font-medium">
-                    {modelControls.fixedModelLabel}
-                  </span>
+                <span className="text-xs text-muted-foreground opacity-75">
+                  {modelControls.fixedModelLabel}
+                  {modelControls.fixedModelReasoning &&
+                    ` · ${modelControls.fixedModelReasoning.label.toLowerCase()}`}
                 </span>
               )}
               {showModelPicker && !modelControls.fixedModelLabel && (
@@ -656,7 +579,7 @@ export function Composer(props: ComposerProps) {
                 aria-label={ru ? "Отправить сообщение" : "Send message"}
               >
                 <Send className="size-4" aria-hidden="true" />
-                {composer.createMessage.isPending
+                {isSending
                   ? ru
                     ? "Отправляем…"
                     : "Sending…"

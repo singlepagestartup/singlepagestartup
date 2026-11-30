@@ -1,0 +1,9 @@
+{
+  "id": "ee7573bf-6711-4536-b969-7b8d6b380ce6",
+  "createdAt": "2026-11-30T00:58:00.514Z",
+  "updatedAt": "2026-11-30T00:58:00.514Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/conversations"
+}

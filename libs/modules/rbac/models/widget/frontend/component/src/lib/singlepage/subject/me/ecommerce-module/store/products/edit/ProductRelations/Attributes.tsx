@@ -15,7 +15,6 @@ type TAction = NonNullable<IStoreProductUpdate["relation"]>;
 type TValue = string | Record<string, string | undefined>;
 
 const systemAttributeLabels: Record<string, { ru: string; en: string }> = {
-  formula_version: { ru: "Версия формулы цены", en: "Price formula version" },
   price_formula: {
     ru: "Формула расчёта цены",
     en: "Price calculation formula",
@@ -51,6 +50,7 @@ const AttributeRow = memo(function AttributeRow({
   }>();
   const value = draft?.value ?? attribute.value ?? "";
   const isText = attribute.field === "string";
+  const isNumber = attribute.field === "number";
   const baseEntries =
     typeof attribute.value === "object" ? attribute.value : {};
   const draftEntries = typeof draft?.value === "object" ? draft.value : {};
@@ -77,7 +77,9 @@ const AttributeRow = memo(function AttributeRow({
         : attribute.updatedAt;
     const nextValue =
       typeof draft.value === "string"
-        ? draft.value.replace(",", ".")
+        ? isNumber
+          ? draft.value.replace(",", ".")
+          : draft.value
         : Object.fromEntries(
             Object.entries(entries).filter(
               (entry): entry is [string, string] =>
@@ -138,8 +140,8 @@ const AttributeRow = memo(function AttributeRow({
               className={settingsFormStyles.field}
               aria-label={label}
               required
-              inputMode="decimal"
-              pattern="-?[0-9]+([.,][0-9]+)?"
+              inputMode={isNumber ? "decimal" : "text"}
+              pattern={isNumber ? "-?[0-9]+([.,][0-9]+)?" : undefined}
               value={typeof value === "string" ? value : ""}
               onChange={(event) => changeValue(event.currentTarget.value)}
             />
@@ -176,7 +178,7 @@ const AttributeRow = memo(function AttributeRow({
           </div>
         </form>
       ) : (
-        <p className="break-words text-sm text-muted-foreground">
+        <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
           {(typeof value === "string"
             ? value
             : localizedText(value, language)) || "—"}
@@ -190,6 +192,7 @@ interface IProps {
   subjectId: string;
   storeId: string;
   offers: IStoreProductOffer[];
+  offerOptions: { value: string; label: string }[];
   selectedOfferId?: string;
   onOfferChange: (id: string) => void;
   offerLocked: boolean;
@@ -206,6 +209,7 @@ export function Attributes({
   subjectId,
   storeId,
   offers,
+  offerOptions,
   selectedOfferId,
   onOfferChange,
   offerLocked,
@@ -222,7 +226,9 @@ export function Attributes({
   const [keyId, setKeyId] = useState("");
   const [draft, setDraft] = useState("");
   const offer = offers.find(({ id }) => id === selectedOfferId);
-  const common = attributes.filter((attribute) => !attribute.offerId);
+  const common = attributes.filter(
+    ({ offerId, key }) => !offerId && key !== "formula_version",
+  );
   const scoped = offer
     ? attributes.filter((attribute) => attribute.offerId === offer.id)
     : [];
@@ -237,7 +243,9 @@ export function Attributes({
     const value =
       selected.field === "string"
         ? { [language]: draft.trim() }
-        : draft.trim().replace(",", ".");
+        : selected.field === "number"
+          ? draft.trim().replace(",", ".")
+          : draft;
     if (
       await onAction({ kind: "add-attribute", offerId: offer.id, keyId, value })
     ) {
@@ -275,31 +283,24 @@ export function Attributes({
           </ul>
         </div>
       )}
-      {offer && (
+      {offer && offers.length > 1 && (
         <label className={settingsFormStyles.label}>
           {ru ? "Предложение магазина" : "Store offer"}
-          {offers.length > 1 ? (
-            <Select
-              ui="shadcn"
-              className={settingsFormStyles.field}
-              aria-label={
-                ru ? "Предложение для характеристик" : "Offer for attributes"
-              }
-              value={offer.id}
-              disabled={offerLocked || Boolean(draft)}
-              onValueChange={(id) => {
-                setKeyId("");
-                setDraft("");
-                onOfferChange(id);
-              }}
-              options={offers.map(({ id, sku, configurationKey }) => ({
-                value: id,
-                label: configurationKey ? `${configurationKey} · ${sku}` : sku,
-              }))}
-            />
-          ) : (
-            <span>{offer.sku}</span>
-          )}
+          <Select
+            ui="shadcn"
+            className={settingsFormStyles.field}
+            aria-label={
+              ru ? "Предложение для характеристик" : "Offer for attributes"
+            }
+            value={offer.id}
+            disabled={offerLocked || Boolean(draft)}
+            onValueChange={(id) => {
+              setKeyId("");
+              setDraft("");
+              onOfferChange(id);
+            }}
+            options={offerOptions}
+          />
         </label>
       )}
       {scoped.length ? (

@@ -15,12 +15,21 @@ export const OPEN_AI_STAGE_TEXT_DEFAULT = {
   modelId: "gpt-6.2-astra",
   reasoning: "high",
 } as const;
+export const OPEN_AI_STAGE_TEXT_SOL = {
+  modelId: "gpt-6.2-sol",
+  reasoning: "medium",
+} as const;
+export const OPEN_AI_STAGE_TEXT_MODELS = [
+  OPEN_AI_STAGE_TEXT_DEFAULT,
+  OPEN_AI_STAGE_TEXT_SOL,
+] as const;
 export const OPEN_AI_STAGE_TEXT_MODEL_LABEL = "GPT-6.2 Astra";
 export const OPEN_AI_STAGE_TEXT_REASONING = ["medium", "high"] as const;
 
 export const OPEN_AI_WORK_MODELS = {
   text: [
     OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
+    OPEN_AI_STAGE_TEXT_SOL.modelId,
     "gpt-5.4-mini-2026-03-17",
     "gpt-4.1-mini",
   ],

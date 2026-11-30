@@ -8,7 +8,11 @@ import type { IStoreCatalogDirectoryItem } from "@sps/rbac/models/subject/sdk/mo
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { storeProductHref } from "../../paths";
-import { newPriceChanges, PriceFields } from "../edit/PriceFields";
+import {
+  newPriceChanges,
+  PriceFields,
+  type INewPriceDraft,
+} from "../edit/PriceFields";
 import {
   ProductTranslations,
   type TProductTranslations,
@@ -38,7 +42,7 @@ export function ProductForm({
   const [titleError, setTitleError] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<"service" | "physical">("service");
-  const [priceDraft, setPriceDraft] = useState<Record<string, string>>();
+  const [priceDrafts, setPriceDrafts] = useState<INewPriceDraft[]>();
   const [categories, setCategories] = useState<IStoreCatalogDirectoryItem[]>(
     [],
   );
@@ -51,10 +55,18 @@ export function ProductForm({
   const [created, setCreated] = useState(false);
   const currencies = options.data?.currencies ?? [];
   const firstCurrency = currencies[0];
-  const amounts =
-    priceDraft ?? (firstCurrency ? { [firstCurrency.id]: "" } : {});
-  const prices = newPriceChanges(amounts, []);
-  const heading = ru ? "Цены" : "Prices";
+  const drafts =
+    priceDrafts ??
+    (firstCurrency
+      ? [{ key: 0, currencyId: firstCurrency.id, amount: "" }]
+      : []);
+  const prices = newPriceChanges(drafts, []);
+  const canSubmitPrices =
+    !options.isError &&
+    prices.length > 0 &&
+    drafts.every(({ currencyId }) =>
+      currencies.some(({ id }) => id === currencyId),
+    );
 
   function localized(field: "title" | "shortDescription" | "description") {
     const result: Record<string, string> = {};
@@ -67,8 +79,7 @@ export function ProductForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current || !subjectId || !prices.length || options.isError)
-      return;
+    if (submitting.current || !subjectId || !canSubmitPrices) return;
     const title = localized("title");
     const adminTitle = title[language] || Object.values(title)[0];
     if (!adminTitle) {
@@ -84,6 +95,7 @@ export function ProductForm({
         images,
         data: {
           storeId,
+          language,
           product: {
             title,
             adminTitle,
@@ -92,7 +104,7 @@ export function ProductForm({
             kind,
             type: "one_off",
             singleUnitPerOrder: kind === "service",
-            formula: "unit_price * quantity",
+            ...(kind === "service" && { formula: "unit_price * quantity" }),
           },
           prices,
           categoryIds: categories.map(({ id }) => id),
@@ -167,7 +179,15 @@ export function ProductForm({
                   ]}
                 />
               </label>
-              <h2 className={settingsFormStyles.title}>{heading}</h2>
+              <h2 className={settingsFormStyles.title}>
+                {kind === "physical"
+                  ? ru
+                    ? "Цены за единицу"
+                    : "Unit prices"
+                  : ru
+                    ? "Цены"
+                    : "Prices"}
+              </h2>
               {options.isError ? (
                 <div className="grid justify-items-start gap-2">
                   <p role="alert" className="text-sm text-destructive">
@@ -190,24 +210,15 @@ export function ProductForm({
               ) : currencies.length ? (
                 <PriceFields
                   language={language}
-                  heading={heading}
-                  ownerId={storeId}
                   prices={[]}
-                  values={{}}
-                  newValues={amounts}
-                  currencies={currencies
-                    .filter(
-                      ({ id }) =>
-                        prices.length < 20 || amounts[id] !== undefined,
-                    )
-                    .map(({ id, title }) => ({ id, title, symbol: "" }))}
-                  onChange={() => {}}
-                  onNewPriceChange={(_ownerId, currencyId, value) => {
-                    const next = { ...amounts };
-                    if (value === undefined) delete next[currencyId];
-                    else next[currencyId] = value;
-                    setPriceDraft(next);
-                  }}
+                  newValues={drafts}
+                  currencies={currencies.map(({ id, title }) => ({
+                    id,
+                    title,
+                    symbol: "",
+                  }))}
+                  maxNewPrices={20}
+                  onNewPricesChange={setPriceDrafts}
                 />
               ) : (
                 <p role="status" className="text-sm text-muted-foreground">
@@ -257,13 +268,7 @@ export function ProductForm({
         <Button
           type="submit"
           className={`${settingsFormStyles.primary} justify-self-end`}
-          disabled={
-            create.isPending ||
-            created ||
-            options.isError ||
-            !firstCurrency ||
-            !prices.length
-          }
+          disabled={create.isPending || created || !canSubmitPrices}
         >
           {create.isPending
             ? ru

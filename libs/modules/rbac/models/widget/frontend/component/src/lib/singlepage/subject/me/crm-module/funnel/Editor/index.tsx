@@ -1,3 +1,4 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { storeSectionHref } from "../../../ecommerce-module/store/paths";
 import { Select } from "@sps/ui-adapter";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
@@ -176,13 +177,15 @@ export function Editor({
       return stage;
     const {
       operations,
-      resultPricing,
       payerSubjectId,
       imageBrief,
       imageBriefAutoGenerate,
       coverAttachmentRole,
       ...editable
     } = stage;
+    if (!isTokenPaymentMode(editable.resultPricing?.kind)) {
+      delete editable.resultPricing;
+    }
     const ai = options.participants.some(
       (person) =>
         person.id === stage.defaultAssigneeSubjectId && person.kind === "ai",
@@ -192,14 +195,30 @@ export function Editor({
     }
     if (!ai && !stage.workFunding && !savedDefinition?.workFunding)
       return editable;
-    const token = options.currencies.find(
-      ({ slug }) => slug?.toLowerCase() === "token",
-    );
-    const workFunding = customerStageFunding(stage, token?.id ?? "");
-    if (!stageWorkFundingSchema.safeParse(workFunding).success) {
-      throw new Error("Проверьте валюту Token и коэффициент.");
+    const previousStoreFunding =
+      stage.workFunding?.payerSubjectId ||
+      (!stage.workFunding &&
+        savedDefinition?.workFunding?.payer === "store-owner");
+    if (
+      kind === "individual-service" &&
+      previousStoreFunding &&
+      !isTokenPaymentMode(stage.resultPricing?.kind)
+    ) {
+      return stage;
     }
-    return { ...editable, workFunding };
+    const defaultCurrency =
+      options.currencies.find(({ slug }) => slug?.toLowerCase() === "token") ??
+      (options.currencies.length === 1 ? options.currencies[0] : undefined);
+    const workFunding = customerStageFunding(stage, defaultCurrency?.id ?? "");
+    if (!stageWorkFundingSchema.safeParse(workFunding).success) {
+      throw new Error("Проверьте валюту и условия оплаты этапа.");
+    }
+    return {
+      ...editable,
+      ...(original?.workFunding?.payer === "customer" &&
+        operations && { operations }),
+      workFunding,
+    };
   }
 
   const persist = useCallback(

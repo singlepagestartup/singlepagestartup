@@ -11,7 +11,7 @@ Attribute keys define metadata about attribute fields, including type and labels
 - `updatedAt`: last update timestamp.
 - `variant`: display variant.
 - `type`: attribute key type (e.g. feature, price).
-- `field`: field selector (e.g. string, number).
+- `field` selects the attribute value. Use `formula` for the `price_formula` key, `number` for numeric values, and `string` for translated text.
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
 - `title`: localized title.
@@ -26,3 +26,5 @@ Attribute keys define metadata about attribute fields, including type and labels
 - `admin-select-input`: admin select input for choosing a key.
 - `admin-table`: admin table listing attribute keys.
 - `admin-table-row`: admin row showing key fields.
+
+A `topup` attribute credits its wallet currency for each purchased unit. An optional `referral-topup` attribute provides a separate amount per invited profile in its linked currency. A paid order applies the highest eligible referral credit in that currency once per invited profile, regardless of the number of packs. Registration grants receive only the regular credit.

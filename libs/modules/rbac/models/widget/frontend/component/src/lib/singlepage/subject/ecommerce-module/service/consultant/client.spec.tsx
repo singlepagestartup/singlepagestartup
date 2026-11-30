@@ -1,0 +1,117 @@
+/** @jest-environment jsdom */
+
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import type { IModel as ISubject } from "@sps/rbac/models/subject/sdk/model";
+import { Component } from "./client";
+import type { IConsultantThreadProps } from "./interface";
+
+const mockMutate = jest.fn();
+const attachment = new File(["brief"], "brief.txt", { type: "text/plain" });
+
+jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  api: { changeStorefrontConversation: () => ({ mutateAsync: mockMutate }) },
+}));
+
+jest.mock("./Thread", () => ({
+  ConsultantThread: (props: IConsultantThreadProps) => (
+    <>
+      <p>{props.threadId}</p>
+      <button
+        type="button"
+        onClick={() => void props.dialog.onButtonSelect("prompt", "sf:support")}
+      >
+        Support
+      </button>
+      <button
+        type="button"
+        onClick={() => void props.dialog.onSendMessage("Brief", [attachment])}
+      >
+        Send brief
+      </button>
+    </>
+  ),
+}));
+
+const subject = { id: "subject" } as ISubject;
+
+beforeEach(() => mockMutate.mockReset());
+
+it("starts once on open and selects the returned support discussion in place", async () => {
+  mockMutate
+    .mockResolvedValueOnce({
+      conversation: { chatId: "chat", threadId: "consultation" },
+    })
+    .mockResolvedValueOnce({
+      conversation: {
+        chatId: "order-chat",
+        threadId: "support",
+        threadVariant: "support",
+      },
+    })
+    .mockResolvedValueOnce({
+      conversation: { chatId: "order-chat", threadId: "support" },
+    });
+
+  render(
+    <StrictMode>
+      <Component language="en" subject={subject} />
+    </StrictMode>,
+  );
+  await screen.findByText("consultation");
+  expect(mockMutate).toHaveBeenCalledTimes(1);
+  expect(mockMutate).toHaveBeenLastCalledWith({
+    id: "subject",
+    data: {
+      operation: "dialog",
+      turn: { kind: "start", language: "en", operationKey: expect.any(String) },
+    },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Support" }));
+  await screen.findByText("support");
+  expect(screen.queryByText("consultation")).toBeNull();
+  expect(mockMutate).toHaveBeenLastCalledWith({
+    id: "subject",
+    data: {
+      operation: "dialog",
+      turn: {
+        kind: "button",
+        threadId: "consultation",
+        messageId: "prompt",
+        value: "sf:support",
+        language: "en",
+        operationKey: expect.any(String),
+      },
+    },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Send brief" }));
+  await waitFor(() =>
+    expect(mockMutate).toHaveBeenLastCalledWith({
+      id: "subject",
+      data: {
+        operation: "dialog",
+        turn: {
+          kind: "text",
+          threadId: "support",
+          text: "Brief",
+          language: "en",
+          operationKey: expect.any(String),
+        },
+      },
+      files: [attachment],
+    }),
+  );
+});
+
+it("retries a failed start with the same operation key", async () => {
+  mockMutate.mockRejectedValueOnce(new Error("Offline"));
+  mockMutate.mockResolvedValueOnce({
+    conversation: { chatId: "chat", threadId: "consultation" },
+  });
+  render(<Component language="en" subject={subject} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await screen.findByText("consultation");
+  expect(mockMutate.mock.calls[1]).toEqual(mockMutate.mock.calls[0]);
+});

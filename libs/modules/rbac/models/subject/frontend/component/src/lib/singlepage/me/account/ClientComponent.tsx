@@ -28,7 +28,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <Subject
       isServer={false}
-      variant="me-account-ai-chat"
+      variant="me-account-menu-default"
       data={props.data}
       language={language}
       className={props.className}

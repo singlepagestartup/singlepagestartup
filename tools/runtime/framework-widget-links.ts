@@ -8,7 +8,7 @@ import {
   cutoverApiOrigin,
   type IWidgetCutoverAdapter,
   type IWidgetCutoverManifest,
-} from "./ai-chat-widget-links";
+} from "./widget-link-operations";
 
 interface IRecord {
   id: string;
@@ -246,9 +246,8 @@ async function assertSingleContactRoot(
 export async function frameworkGraphReferences(): Promise<
   IFrameworkGraphReference[]
 > {
-  const { listContentEntityDescriptors } = await import(
-    "../../apps/mcp/lib/content-management/registry"
-  );
+  const { listContentEntityDescriptors } =
+    await import("../../apps/mcp/lib/content-management/registry");
   const references: IFrameworkGraphReference[] = [];
   for (const descriptor of await listContentEntityDescriptors()) {
     if (descriptor.kind !== "relation") continue;
@@ -288,8 +287,7 @@ export async function frameworkGraphReferences(): Promise<
 async function privateGraph(
   adapter: IWidgetCutoverAdapter,
   target: IFrameworkWidgetInput["privateArticles"] extends
-    | (infer T)[]
-    | undefined
+    (infer T)[] | undefined
     ? T
     : never,
   references: IFrameworkGraphReference[],
@@ -604,12 +602,9 @@ export async function prepareFrameworkWidgetCutover(
         className: host.className ?? null,
       },
     );
-    if (
-      !(
-        host.externalModule === "rbac" &&
-        host.externalWidgetId === functional.id
-      )
-    ) {
+    if (!(
+      host.externalModule === "rbac" && host.externalWidgetId === functional.id
+    )) {
       if (host.externalModule !== "crm" || host.externalWidgetId !== crm.id)
         throw Error(
           "Host contact binding does not match the selected CRM Widget",
@@ -927,9 +922,8 @@ export async function frameworkWidgetCutoverCli(args = process.argv.slice(2)) {
     API_SERVICE_URL ?? "",
     values["allow-api-origin"],
   );
-  const { getContentEntityDescriptor } = await import(
-    "../../apps/mcp/lib/content-management/registry"
-  );
+  const { getContentEntityDescriptor } =
+    await import("../../apps/mcp/lib/content-management/registry");
   const options = {
     cache: "no-store" as const,
     headers: {
@@ -990,9 +984,8 @@ export async function frameworkWidgetCutoverCli(args = process.argv.slice(2)) {
       else if (mode === "rollback")
         await rollbackFrameworkWidgetCutover(manifest, adapter, persist);
       else {
-        const { api: subjectApi } = await import(
-          "@sps/rbac/models/subject/sdk/server"
-        );
+        const { api: subjectApi } =
+          await import("@sps/rbac/models/subject/sdk/server");
         console.log(
           await applyFrameworkWidgetCutover(
             manifest,

@@ -65,6 +65,7 @@ import {
   ECOMMERCE_ORDER_PROCEED_STATUSES,
   Service,
 } from "./proceed";
+import { Service as OrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service as PeriodService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period";
 
 describe("durable subscription grant revocation", () => {
@@ -1628,6 +1629,55 @@ describe("quantity-aware additive token collection", () => {
       },
     ]);
   });
+  it("adds referral credits only for configured paid products and leaves other currencies untouched", async () => {
+    const { service } = createService();
+    service.module.subjectsToSocialModuleProfiles.find = jest
+      .fn()
+      .mockResolvedValue([{ socialModuleProfileId: "owner-profile" }]);
+    service.modules.social.attribute.find = jest
+      .fn()
+      .mockResolvedValue([
+        { slug: "profile-a-invitedby-owner-profile" },
+        { slug: "profile-a-invitedby-owner-profile" },
+      ]);
+    const referral = topup("3");
+    referral.attribute.attributeKeysToAttribute[0].attributeKey.type =
+      "referral-topup";
+    const ordinary = topup("20", "rub");
+    const props = {
+      extendedOrder: {
+        ordersToProducts: [
+          {
+            quantity: 2,
+            product: {
+              productsToAttributes: [topup("100"), ordinary, referral],
+            },
+          },
+        ],
+      } as any,
+      subjectToEcommerceModuleOrder: {
+        subjectId: "subject",
+        ecommerceModuleOrderId: "order",
+      },
+    };
+    expect(
+      (
+        await service.collectTopupCurrencies({
+          ...props,
+          includeReferralCredit: false,
+        })
+      ).map(({ amount }) => amount),
+    ).toEqual(["200", "40"]);
+    expect(service.modules.social.attribute.find).not.toHaveBeenCalled();
+    expect(
+      (
+        await service.collectTopupCurrencies({
+          ...props,
+          includeReferralCredit: true,
+        })
+      ).map(({ amount }) => amount),
+    ).toEqual(["203", "40"]);
+  });
   it("uses saved paid primary quantities and excludes services or unbilled child records", async () => {
     const { service } = createService();
     const result = await service.collectTopupCurrencies({
@@ -1723,4 +1773,74 @@ describe("quantity-aware additive token collection", () => {
       ).rejects.toThrow("finite and positive");
     },
   );
+});
+
+it("completes scoped formula work once through the common CRM completion callback", async () => {
+  const task = {
+    id: "task",
+    customerId: "buyer",
+    storeId: "store",
+    orderId: "order",
+    stageId: "manager-review",
+    status: "closed",
+    outcome: "completed",
+  } as const;
+  let work = {
+    kind: "individual-service",
+    paymentMode: "work-tokens",
+    workTokenTariff: {},
+    files: [],
+    state: "in-progress",
+    orderId: task.orderId,
+    storeId: task.storeId,
+    customerId: task.customerId,
+    taskId: task.id,
+  };
+  const update = jest.fn();
+  const patchFulfillment = jest.fn(
+    (_id: string, patch: Partial<typeof work>) => {
+      work = { ...work, ...patch };
+    },
+  );
+  const owners = jest
+    .fn()
+    .mockResolvedValue([
+      { subjectId: "stranger", ecommerceModuleOrderId: task.orderId },
+    ]);
+  const orderService = {
+    findById: async () => ({ status: "delivering" }),
+    update,
+    repository: {
+      withLifecycleLock: (_id: string, run: () => unknown) => run(),
+      fulfillmentForOrder: async () => work,
+      patchFulfillment,
+    },
+  };
+  const service = new Service({
+    module: { subjectsToEcommerceModuleOrders: { find: owners } },
+    modules: {
+      ecommerce: {
+        order: { ...orderService, work: new OrderWork(orderService as never) },
+      },
+    },
+  } as never);
+  await service.completeDeliveredTask(task as never);
+  expect(update).not.toHaveBeenCalled();
+  owners.mockResolvedValue([
+    { subjectId: task.customerId, ecommerceModuleOrderId: task.orderId },
+  ]);
+  await service.completeDeliveredTask({
+    ...task,
+    storeId: "other-store",
+  } as never);
+  expect(update).not.toHaveBeenCalled();
+  await service.completeDeliveredTask(task as never);
+  await service.completeDeliveredTask(task as never);
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledWith({
+    id: task.orderId,
+    data: { type: "history", status: "completed" },
+  });
+  expect(patchFulfillment).toHaveBeenCalledTimes(1);
+  expect(work.state).toBe("completed");
 });

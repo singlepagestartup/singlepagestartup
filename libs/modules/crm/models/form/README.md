@@ -19,7 +19,7 @@ Forms define multi-step CRM data collection flows with localized metadata.
 
 ## Variants
 
-- `support-ai-chat`: uses the shared SPS `default` wrapper with the CRM SDK Provider and client/server APIs. `isServer` selects the reader, which loads the Form by `data.id` and forwards `apiProps`. The renderer receives the loaded record, applies its `className`, and displays topic, details and desired-result fields with errors and a submit-control slot. RBAC owns values, validation and submission. Website Builder Help owns the surrounding card and heading; Host supplies the RBAC form through its children.
+- `request-fields-default` renders the selected Form’s steps and inputs in their saved order. RBAC supplies field values, handles submission and renders the submit button. The linked Website Builder Widget supplies the heading and page layout.
 
 - `default`: wrapper that renders child form content.
 - `find`: data-fetch wrapper for querying forms.
@@ -27,6 +27,12 @@ Forms define multi-step CRM data collection flows with localized metadata.
 - `admin-select-input`: admin select input for choosing a form.
 - `admin-table`: admin table listing forms.
 - `admin-table-row`: admin row showing form fields.
+
+When upgrading a project that used the base `support-ai-chat` Form, set
+the existing Form's `variant` to `request-fields-default` in the admin or
+through the Form SDK. Keep its ID and Step relations, then export the Form
+with the standard dump. A project with its own `support-ai-chat` renderer
+registered in Startup can keep that name.
 
 ## Submission transaction
 

@@ -32,6 +32,7 @@ export type TTypedProps =
     }
   | {
       type: "tiptap";
+      emptyValue?: string;
     }
   | {
       type: "textarea";
@@ -54,7 +55,7 @@ export type TTypedProps =
       step?: number;
     }
   | {
-      type: "datetime";
+      type: "date" | "datetime";
     }
   | {
       type: "checkbox";

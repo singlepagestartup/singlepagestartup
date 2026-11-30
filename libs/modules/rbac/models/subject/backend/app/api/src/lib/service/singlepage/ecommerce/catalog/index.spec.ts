@@ -66,6 +66,7 @@ function setup(onCommit?: () => void) {
     },
     entities: {},
     isAdmin: async (subjectId) => subjectId === admin,
+    validateWorkTariff: jest.fn(async () => undefined),
     stock: {
       async withOfferLocks({ offerIds }, operation) {
         locks.push([...offerIds].sort());
@@ -108,9 +109,16 @@ function setup(onCommit?: () => void) {
       },
     };
   }
-  tables.stores.push({ id: storeId }, { id: otherStoreId });
+  tables.stores.push(
+    { id: storeId, title: { en: "Main Store", ru: "Основной магазин" } },
+    { id: otherStoreId, adminTitle: "Outlet" },
+  );
   tables.products.push({ id: productId, title: { en: "Wardrobe" } });
-  tables.currencies.push({ id: currencyId });
+  tables.currencies.push({
+    id: currencyId,
+    slug: "rub",
+    title: "Russian Ruble",
+  });
   tables["subjects-to-ecommerce-module-stores"].push(
     {
       id: randomUUID(),
@@ -171,7 +179,7 @@ function newStoreProduct(onCommit?: () => void) {
   const secondCurrency = randomUUID();
   const categoryId = randomUUID();
   const attributeId = randomUUID();
-  tables.currencies.push({ id: secondCurrency });
+  tables.currencies.push({ id: secondCurrency, slug: "token", title: "Token" });
   tables.categories.push({ id: categoryId, variant: "default" });
   tables.attributes.push({ id: attributeId, string: { en: "Blue" } });
   const findAttributes = jest.fn().mockResolvedValue([{ id: attributeId }]);
@@ -214,7 +222,6 @@ function newStoreProduct(onCommit?: () => void) {
     product: {
       title: { en: "Desk" },
       kind: "physical",
-      formula: "unit_price * quantity",
     },
     prices: [
       { currencyId, amount: "90.25" },
@@ -236,6 +243,38 @@ function newStoreProduct(onCommit?: () => void) {
 }
 
 describe("seller catalogue ownership and atomic writes", () => {
+  test("projects complete Store rate currencies without selecting one from multiple links", async () => {
+    const { service, tables } = setup();
+    const rate = await service.setAttribute({
+      subjectId: owner,
+      data: {
+        owner: { type: "store", id: storeId },
+        key: "dispatch_fee",
+        field: "number",
+        number: "20",
+        currencyId,
+      },
+    });
+    expect((await service.context(owner)).attributes).toMatchObject([
+      { key: "dispatch_fee", currencyId, currencyIds: [currencyId] },
+    ]);
+
+    const secondCurrency = randomUUID();
+    tables.currencies.push({ id: secondCurrency });
+    tables["attributes-to-billing-module-currencies"].push({
+      id: randomUUID(),
+      attributeId: rate.id,
+      billingModuleCurrencyId: secondCurrency,
+    });
+    expect((await service.context(owner)).attributes).toMatchObject([
+      {
+        key: "dispatch_fee",
+        currencyId: undefined,
+        currencyIds: [currencyId, secondCurrency],
+      },
+    ]);
+  });
+
   test("creates two currency prices and links the selected category, existing attribute and ordered photos", async () => {
     const f = newStoreProduct();
     const { product, offer } = await f.storeProducts.createOffer(
@@ -248,6 +287,16 @@ describe("seller catalogue ownership and atomic writes", () => {
         (row) => row.billingModuleCurrencyId,
       ),
     ).toEqual(f.data.prices.map((price) => price.currencyId));
+    expect(f.tables.attributes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          adminTitle: "Основной магазин | Desk | 90.25 RUB",
+        }),
+        expect.objectContaining({
+          adminTitle: "Основной магазин | Desk | 100 Token",
+        }),
+      ]),
+    );
     expect(f.findAttributes).toHaveBeenCalledWith(
       storeId,
       f.data.attributeIds,
@@ -277,6 +326,30 @@ describe("seller catalogue ownership and atomic writes", () => {
       ["second.png", 1],
     ]);
     expect(f.discarded).toEqual([]);
+  });
+
+  test("names a reused product's offer price from its localized title and the store's admin title", async () => {
+    const { service, tables } = setup();
+    tables.products[0].title = { en: "Wardrobe", de: "Kleiderschrank" };
+    const { offer } = await service.createOffer({
+      subjectId: other,
+      data: {
+        storeId: otherStoreId,
+        productId,
+        language: "de",
+        prices: [{ currencyId, amount: "1250" }],
+      },
+    });
+    const link = tables["stores-to-products-to-attributes"].find(
+      ({ storesToProductsId }) => storesToProductsId === offer.id,
+    );
+    expect(tables.attributes).toContainEqual(
+      expect.objectContaining({
+        id: link?.attributeId,
+        number: "1250",
+        adminTitle: "Outlet | Kleiderschrank | 1250 RUB",
+      }),
+    );
   });
 
   test("rolls back the offer and directory links and discards stored bytes if the next photo fails", async () => {
@@ -462,13 +535,35 @@ describe("seller catalogue ownership and atomic writes", () => {
           product: {
             title: { en: "New wardrobe" },
             kind: "physical",
-            formula: "unit_price * quantity",
           },
           prices: [{ currencyId: randomUUID(), amount: "5000" }],
         },
       }),
     ).rejects.toThrow("unavailable");
     expect(tables).toEqual(before);
+  });
+
+  test("creates a physical Product with offer prices and stock and no formula attributes", async () => {
+    const { service, tables } = setup();
+    const { product, offer } = await service.createOffer({
+      subjectId: owner,
+      data: {
+        product: { title: { en: "New wardrobe" }, kind: "physical" },
+        prices: [{ currencyId, amount: "5000" }],
+        stockQuantity: 3,
+      },
+    });
+
+    expect(offer.productId).toBe(product.id);
+    expect(tables["products-to-attributes"]).toEqual([]);
+    expect(tables["attribute-keys"].map(({ slug }) => slug)).toEqual([
+      "price",
+      "stock_quantity",
+    ]);
+    expect(tables.attributes.map(({ number }) => number)).toEqual([
+      "5000",
+      "3",
+    ]);
   });
 
   test("new Product creation assigns ownership to the caller and validates its formula", async () => {
@@ -479,7 +574,7 @@ describe("seller catalogue ownership and atomic writes", () => {
         product: {
           title: { en: "New wardrobe" },
           kind: "physical",
-          formula: "unit_price * quantity",
+          formula: "unit_price * quantity + 5",
         },
         prices: [{ currencyId, amount: "5000" }],
       },
@@ -489,6 +584,25 @@ describe("seller catalogue ownership and atomic writes", () => {
         (row) => row.ecommerceModuleProductId === result.product.id,
       )?.subjectId,
     ).toBe(owner);
+    expect(tables["attribute-keys"]).toContainEqual(
+      expect.objectContaining({ slug: "price_formula", field: "formula" }),
+    );
+    expect(tables.attributes).toContainEqual(
+      expect.objectContaining({
+        adminTitle: "price_formula",
+        formula: "unit_price * quantity + 5",
+      }),
+    );
+    expect(
+      tables.attributes.find(({ adminTitle }) => adminTitle === "price_formula")
+        ?.string,
+    ).toBeUndefined();
+    expect(tables.attributes).toContainEqual(
+      expect.objectContaining({
+        adminTitle: "formula_version",
+        string: { en: "1" },
+      }),
+    );
     await expect(
       service.createOffer({
         subjectId: owner,
@@ -501,7 +615,198 @@ describe("seller catalogue ownership and atomic writes", () => {
           prices: [{ currencyId, amount: "5000" }],
         },
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("Validation error.");
+  });
+
+  test("keeps one canonical price formula through scoped edits and legacy catalogue requests", async () => {
+    const { service, tables } = setup();
+    const scope = {
+      owner: { type: "product" as const, id: productId },
+      key: "price_formula",
+    };
+    const created = await service.setAttribute({
+      subjectId: other,
+      data: { ...scope, field: "formula", formula: "unit_price * quantity" },
+    });
+    const legacy = await service.setAttribute({
+      subjectId: other,
+      data: { ...scope, field: "string", string: "unit_price * quantity + 1" },
+    });
+    expect(legacy).toMatchObject({
+      id: created.id,
+      formula: "unit_price * quantity + 1",
+    });
+    expect(legacy.string).toBeUndefined();
+    const edit = (data: Record<string, unknown>) =>
+      service.mutation({
+        subjectId: other,
+        data: {
+          entity: "attributes",
+          method: "PATCH",
+          recordId: created.id,
+          data,
+        },
+      });
+    await expect(
+      edit({ string: { en: "unit_price * quantity", ru: "unit_price" } }),
+    ).rejects.toThrow("Supply one price formula");
+    await expect(edit({ formula: "process.exit()" })).rejects.toThrow(
+      "Validation error.",
+    );
+    await expect(edit({ formula: null })).rejects.toThrow(
+      "A Product formula is required",
+    );
+    await expect(
+      edit({ formula: "unit_price", string: { en: "unit_price", ru: "" } }),
+    ).resolves.toMatchObject({ formula: "unit_price", string: {} });
+    await expect(
+      edit({ adminTitle: "Unit price", string: { en: "", ru: "" } }),
+    ).resolves.toMatchObject({
+      adminTitle: "Unit price",
+      formula: "unit_price",
+    });
+    await expect(
+      edit({ string: { en: "unit_price", ru: "unit_price" } }),
+    ).resolves.toMatchObject({
+      formula: "unit_price",
+      string: null,
+    });
+    expect(tables.attributes).toHaveLength(1);
+    expect((await service.context(other)).attributes).toEqual([
+      expect.objectContaining({
+        key: "price_formula",
+        field: "formula",
+        formula: "unit_price",
+        text: "",
+      }),
+    ]);
+  });
+
+  test("accepts Admin formula edits and preserves localized text on an attribute with two keys", async () => {
+    const { service, tables } = setup();
+    const created = await service.setAttribute({
+      subjectId: other,
+      data: {
+        owner: { type: "product", id: productId },
+        key: "price_formula",
+        field: "formula",
+        formula: "unit_price",
+      },
+    });
+    const keyId = randomUUID();
+    tables["attribute-keys"].push({
+      id: keyId,
+      slug: "description",
+      field: "string",
+    });
+    tables["attribute-keys-to-attributes"].push({
+      id: randomUUID(),
+      attributeId: created.id,
+      attributeKeyId: keyId,
+    });
+    const edit = (data: Record<string, unknown>) =>
+      service.mutation({
+        subjectId: other,
+        data: {
+          entity: "attributes",
+          method: "PATCH",
+          recordId: created.id,
+          data,
+        },
+      });
+    const string = { en: "Shipping surcharge", ru: "Доплата за доставку" };
+    await expect(
+      edit({ string, formula: "unit_price + 1" }),
+    ).resolves.toMatchObject({
+      string,
+      formula: "unit_price + 1",
+    });
+    await expect(edit({ string: { en: "Delivery" } })).resolves.toMatchObject({
+      string: { en: "Delivery" },
+      formula: "unit_price + 1",
+    });
+    await expect(
+      service.setAttribute({
+        subjectId: other,
+        data: {
+          owner: { type: "product", id: productId },
+          key: "price_formula",
+          field: "formula",
+          formula: "unit_price + 2",
+        },
+      }),
+    ).resolves.toMatchObject({
+      id: created.id,
+      adminTitle: created.adminTitle,
+      string: { en: "Delivery" },
+      formula: "unit_price + 2",
+    });
+  });
+
+  test("accepts offer formulas and rejects formulas attached to stores or currencies", async () => {
+    const { service } = setup();
+    const formula = {
+      key: "price_formula",
+      field: "formula" as const,
+      formula: "unit_price",
+    };
+    for (const data of [
+      { ...formula, owner: { type: "store" as const, id: storeId } },
+      {
+        ...formula,
+        owner: { type: "product" as const, id: productId },
+        currencyId,
+      },
+    ]) {
+      await expect(
+        service.setAttribute({ subjectId: admin, data }),
+      ).rejects.toThrow();
+    }
+    await expect(
+      service.setAttribute({
+        subjectId: admin,
+        data: { ...formula, owner: { type: "offer", id: offerId } },
+      }),
+    ).resolves.toMatchObject({ formula: "unit_price" });
+    const value = await service.setAttribute({
+      subjectId: other,
+      data: { ...formula, owner: { type: "product", id: productId } },
+    });
+    for (const [entity, data] of [
+      ["stores-to-attributes", { storeId }],
+      [
+        "attributes-to-billing-module-currencies",
+        { billingModuleCurrencyId: currencyId },
+      ],
+    ] as const) {
+      await expect(
+        service.mutation({
+          subjectId: admin,
+          data: {
+            entity,
+            method: "POST",
+            data: { ...data, attributeId: value.id },
+          },
+        }),
+      ).rejects.toThrow(
+        "A price formula belongs to a product or offer and has no currency",
+      );
+    }
+  });
+
+  test("allows a non-pricing formula on a store", async () => {
+    const { service } = setup();
+    await expect(
+      service.setAttribute({
+        subjectId: owner,
+        data: {
+          owner: { type: "store", id: storeId },
+          key: "surface_area",
+          field: "formula",
+          formula: "length * width",
+        },
+      }),
+    ).resolves.toMatchObject({ formula: "length * width" });
   });
 
   test("another seller and a buyer cannot modify the offer; admins can", async () => {

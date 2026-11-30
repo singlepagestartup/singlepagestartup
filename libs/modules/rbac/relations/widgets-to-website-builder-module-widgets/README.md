@@ -25,8 +25,4 @@ filter alone is not authorization.
 Generate schema migrations with
 `npx nx run @sps/rbac:relations:widgets-to-website-builder-module-widgets:repository-generate`
 and deploy using the matching `repository-migrate` target. The generated index
-removal preserves records. Use `tools/runtime/ai-chat-widget-links.ts` to move
-existing links to default and fork shared authentication frames into independent
-registration/recovery presentations. The command preserves source content,
-relation IDs, ordering and linked media. See `tools/runtime/README.md` for
-manifest preparation, readback, repeat and rollback. Do not edit seed snapshots.
+removal preserves records. Edit each default association through the owning SDK or Admin and export its records with the standard dump.

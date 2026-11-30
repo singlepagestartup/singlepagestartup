@@ -5,8 +5,8 @@
   "description": {},
   "id": "219564c8-5ea5-4a75-a844-143ebc42d626",
   "createdAt": "2026-10-11T01:54:32.737Z",
-  "updatedAt": "2026-10-11T01:54:32.737Z",
-  "variant": "subject-me-authentication-forgot-password-ai-chat",
+  "updatedAt": "2026-11-30T00:53:31.945Z",
+  "variant": "subject-me-authentication-forgot-password-default",
   "adminTitle": "AI Chat — forgot-password",
   "slug": "ai-chat-forgot-password"
 }

@@ -1,38 +1,61 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@sps/shared-frontend-client-utils";
+import { cn } from "@sps/shared-frontend-client-utils/cn";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 dayjs.extend(customParseFormat);
 
 import { Button } from "../button";
 import { Calendar } from "../calendar";
-import { Input } from "../input";
+import { Input, type InputProps } from "../input";
 
-interface IDateTimePickerProps {
-  value: string;
+interface IDateTimePickerProps extends Pick<
+  InputProps,
+  "name" | "id" | "onBlur" | "placeholder" | "aria-describedby" | "aria-invalid"
+> {
+  value?: Date | string | null;
   onChange: (value: string) => void;
-  placeholder?: string;
+  onClear?: () => void;
+  onInvalid?: () => void;
   className?: string;
 }
 
-export function DateTimePicker(props: IDateTimePickerProps) {
-  const { value, onChange, placeholder, className } = props;
+export const DateTimePicker = React.forwardRef<
+  HTMLInputElement,
+  IDateTimePickerProps
+>((props, ref) => {
+  const {
+    value,
+    onChange,
+    onClear,
+    onInvalid,
+    placeholder,
+    className,
+    ...inputProps
+  } = props;
   const [date, setDate] = React.useState<Date | undefined>(
-    value && value !== "" ? new Date(value) : undefined,
+    value && dayjs(value).isValid() ? dayjs(value).toDate() : undefined,
   );
   const [inputValue, setInputValue] = React.useState<string>(
-    value && value !== "" && dayjs(value).isValid()
-      ? dayjs(value).format("DD.MM.YYYY HH:mm")
-      : "",
+    date ? dayjs(date).format("DD.MM.YYYY HH:mm") : "",
   );
+  const [month, setMonth] = React.useState(date ?? new Date());
 
   React.useEffect(() => {
-    if (!value) return;
-    setDate(new Date(value));
-    if (dayjs(value).isValid()) {
-      setInputValue(dayjs(value).format("DD.MM.YYYY HH:mm"));
+    if (!value) {
+      setDate(undefined);
+      setInputValue("");
+      return;
+    }
+
+    const savedDate = dayjs(value);
+    if (savedDate.isValid()) {
+      setDate(savedDate.toDate());
+      setMonth(savedDate.toDate());
+      setInputValue(savedDate.format("DD.MM.YYYY HH:mm"));
+    } else {
+      setDate(undefined);
     }
   }, [value]);
 
@@ -66,10 +89,20 @@ export function DateTimePicker(props: IDateTimePickerProps) {
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setInputValue(val);
+    if (val === "") {
+      setDate(undefined);
+      onClear?.();
+      return;
+    }
+
     const parsed = dayjs(val, "DD.MM.YYYY HH:mm", true);
     if (parsed.isValid()) {
       setDate(parsed.toDate());
+      setMonth(parsed.toDate());
       onChange(parsed.toISOString());
+    } else {
+      setDate(undefined);
+      onInvalid?.();
     }
   };
 
@@ -79,54 +112,70 @@ export function DateTimePicker(props: IDateTimePickerProps) {
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 border border-input rounded-md p-2",
+        "@container/datetime flex min-w-0 flex-col gap-2 rounded-md border border-input p-2",
         className,
       )}
     >
       <Input
+        {...inputProps}
+        ref={ref}
         value={inputValue}
         onChange={handleInputChange}
         placeholder={placeholder || "ДД.ММ.ГГГГ ЧЧ:мм"}
         type="text"
         className="mb-2"
       />
-      <div className="w-full flex gap-2">
-        <div className="w-1/3 px-2">
-          <Calendar mode="single" selected={date} onSelect={handleDateSelect} />
-        </div>
-        <div className="w-1/3 p-2 flex flex-col gap-2">
+      <div className="grid min-w-0 grid-cols-1 gap-3 @min-[15rem]/datetime:grid-cols-2 @min-[36rem]/datetime:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
+        <Calendar
+          className="@min-[15rem]/datetime:col-span-2 @min-[36rem]/datetime:col-span-1"
+          month={month}
+          onMonthChange={setMonth}
+          mode="single"
+          selected={date}
+          onSelect={handleDateSelect}
+        />
+        <div className="flex min-w-0 flex-col gap-2">
           <p className="text-sm font-medium">Hours</p>
-          <div className="grid grid-cols-4 gap-2">
-            {hours.map((hour) => (
-              <Button
-                key={hour}
-                variant={date && date.getHours() === hour ? "default" : "ghost"}
-                className="w-full h-full border border-input"
-                onClick={() => handleTimeChange("hour", hour.toString())}
-              >
-                {hour.toString().padStart(2, "0")}
-              </Button>
-            ))}
+          <div className="grid grid-cols-4 gap-1">
+            {hours.map((hour) => {
+              const selected = date?.getHours() === hour;
+              return (
+                <Button
+                  key={hour}
+                  type="button"
+                  aria-pressed={selected}
+                  variant={selected ? "default" : "ghost"}
+                  className="h-8 min-w-0 border border-input p-0 tabular-nums focus-visible:ring-inset"
+                  onClick={() => handleTimeChange("hour", hour.toString())}
+                >
+                  {hour.toString().padStart(2, "0")}
+                </Button>
+              );
+            })}
           </div>
         </div>
-        <div className="w-1/3 p-2 flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <p className="text-sm font-medium">Minutes</p>
-          <div className="grid grid-cols-4 gap-2">
-            {minutes.map((minute) => (
-              <Button
-                key={minute}
-                variant={
-                  date && date.getMinutes() === minute ? "default" : "ghost"
-                }
-                className="w-full h-full border border-input"
-                onClick={() => handleTimeChange("minute", minute.toString())}
-              >
-                {minute.toString().padStart(2, "0")}
-              </Button>
-            ))}
+          <div className="grid grid-cols-4 gap-1">
+            {minutes.map((minute) => {
+              const selected = date?.getMinutes() === minute;
+              return (
+                <Button
+                  key={minute}
+                  type="button"
+                  aria-pressed={selected}
+                  variant={selected ? "default" : "ghost"}
+                  className="h-8 min-w-0 border border-input p-0 tabular-nums focus-visible:ring-inset"
+                  onClick={() => handleTimeChange("minute", minute.toString())}
+                >
+                  {minute.toString().padStart(2, "0")}
+                </Button>
+              );
+            })}
           </div>
         </div>
       </div>
     </div>
   );
-}
+});
+DateTimePicker.displayName = "DateTimePicker";

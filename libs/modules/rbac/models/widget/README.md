@@ -54,22 +54,16 @@ scenario registry.
 - `subject-me-social-module-profile-id-settings-ai-chat`: project settings for the explicitly selected Profile/Chat.
 - `subject-me-social-module-profile-id-chat-id-thread-create-ai-chat`: Thread creation within a selected, connected project.
 - `subject-me-social-module-profile-id-chat-id-thread-id-ai-chat`: checks access to the project and opens the corresponding Social thread. New projects and existing bookmarks use the same chat navigation and thread context.
-- `subject-me-authentication-*-ai-chat`: separate authentication pages whose own Widget relation selects the Website Builder frame, containing the corresponding Subject form.
+- `subject-me-authentication-*-default`: the sign-in, registration, recovery and reset Widgets each select their Website Builder frame and pass the matching mode to the Subject authentication form.
 
-AI Chat Widgets use the shared model reader. Auth, project list/create and Help
-read content links by their own Widget ID; the default relation resolves the exact Website
-Builder record and forwards the rendered form slot. Interactive Subject forms
-retain their authenticated SDK scope. Route IDs and locale come from Host;
-Widgets do not select another instance from URL strings, variants or global
-content slugs.
+The authentication, project creation and Help Widgets read content links by their own Widget ID. The default relation resolves the linked Website Builder record and forwards the form slot. Subject handles authenticated SDK calls. Host supplies route IDs and locale.
 
-- `subject-me-crm-module-form-support-ai-chat`: Help owns an explicit Website
+- `subject-me-crm-module-form-request-create`: Help owns an explicit Website
   Builder content link and an explicit CRM Widget link. The latter's
   `widgets-to-forms` selects the exact `crmModuleFormId` passed to the Subject.
   Form → Step → Input owns the fields; RBAC owns authenticated submission.
 
-The admin-v2 Widget form exposes Website Builder and CRM relation tabs. Missing,
-duplicate AI Chat content links report a configuration error.
+The admin-v2 Widget form exposes Website Builder and CRM relation tabs. A Widget that expects one content link displays an error when it finds zero or multiple links.
 The project chooser keeps the original creation photograph, copy and form.
 
 Landing's interactive walkthrough belongs to Website Builder and needs no
@@ -82,6 +76,24 @@ the session, project selector and account controls.
 - `admin-select-input`: admin select input for choosing a widget.
 - `admin-table`: admin table listing widgets.
 - `admin-table-row`: admin row showing widget fields.
+
+### Upgrading saved variants
+
+For projects using a former base variant, set the existing Widget's `variant`
+through the admin or the RBAC Widget SDK, then export it with the standard
+dump. Keep the Widget IDs and their links to content and forms. A project with
+its own renderer registered under the saved name in Startup can keep that name.
+
+| Former RBAC Widget variant                          | Current base variant                                  |
+| --------------------------------------------------- | ----------------------------------------------------- |
+| `subject-me-crm-module-form-support-ai-chat`        | `subject-me-crm-module-form-request-create`           |
+| `subject-me-authentication-select-method-ai-chat`   | `subject-me-authentication-select-method-default`     |
+| `subject-me-authentication-registration-ai-chat`    | `subject-me-authentication-registration-default`      |
+| `subject-me-authentication-forgot-password-ai-chat` | `subject-me-authentication-forgot-password-default`   |
+| `subject-me-authentication-reset-password-ai-chat`  | `subject-me-authentication-reset-password-default`    |
+| `framework-service-list`                            | `subject-ecommerce-module-service-list-default`       |
+| `framework-service-detail`                          | `subject-ecommerce-module-service-detail-default`     |
+| `framework-service-consultant`                      | `subject-ecommerce-module-service-consultant-default` |
 
 ## Functional and presentation composition
 

@@ -27,7 +27,10 @@ import {
   logger,
   getNotificationTemplateChannel,
 } from "@sps/backend-utils";
-import { IModel } from "@sps/notification/models/notification/sdk/model";
+import {
+  type IModel,
+  telegramNotificationReplyIdsKey,
+} from "@sps/notification/models/notification/sdk/model";
 
 type INotificationAttachment = NonNullable<IModel["attachments"]>[number];
 
@@ -78,6 +81,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async createDelivery(data: Parameters<Repository["createDelivery"]>[0]) {
     const notification = await this.repository.createDelivery(data);
     return notification;
+  }
+
+  async findTelegramReplyDelivery(input: {
+    recipient: string;
+    messageId: string;
+  }) {
+    const candidates = await this.repository.findTelegramDeliveryCandidates({
+      ...input,
+      status: "sent",
+      limit: 2,
+    });
+    if (candidates.length === 1) {
+      return candidates[0];
+    }
+    return undefined;
   }
 
   async sendVerificationCode(props: { email: string; code: string }) {
@@ -811,7 +829,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const validAttachments: typeof attachments = [];
     const preparationSignal = AbortSignal.timeout(props.timeoutMs ?? 25000);
 
-    let privateDocument: InputFile | undefined;
+    const privateDocuments = new Map<string, InputFile>();
+    const hasPublicAttachments = attachments.some(
+      ({ type }) => type !== "telegram-document",
+    );
     for (const attachment of attachments) {
       preparationSignal.throwIfAborted();
       if (attachment.type === "telegram-document") {
@@ -825,7 +846,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         const reference = Buffer.from(expected.url);
         if (
           props.method !== "telegram" ||
-          attachments.length !== 1 ||
+          hasPublicAttachments ||
           signature.length !== reference.length ||
           !timingSafeEqual(signature, reference)
         ) {
@@ -840,7 +861,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             "Not Found error. The Telegram document is unavailable",
           );
         }
-        privateDocument = new InputFile(file.bytes, file.name);
+        privateDocuments.set(
+          attachment.url,
+          new InputFile(file.bytes, file.name),
+        );
         validAttachments.push(attachment);
         continue;
       }
@@ -862,6 +886,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
     preparationSignal.throwIfAborted();
     let sourceSystemId: string | undefined;
+    const telegramReplyIds = new Set<string>();
+    const rememberTelegramReplyId = (message: { message_id?: number }) => {
+      if (message.message_id) {
+        telegramReplyIds.add(String(message.message_id));
+      }
+    };
 
     if (props.method === "email") {
       if (props.provider === "Amazon SES") {
@@ -1011,22 +1041,43 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             const finalParseMode = parseMode || "MarkdownV2";
             let replyMarkupDelivered = false;
 
-            if (validAttachments.length === 1) {
-              const attachment = validAttachments[0];
-              const mimeType = privateDocument
-                ? "application/octet-stream"
-                : this.getMimeType(attachment.url);
-              const sendAttachment = async (uploadFile: boolean) => {
-                let media;
-                if (privateDocument) {
-                  media = privateDocument;
-                } else if (uploadFile) {
-                  media = await this.createTelegramAttachmentInputFile({
-                    attachment,
-                  });
-                } else {
-                  media = attachment.url;
+            if (privateDocuments.size) {
+              for (const [index, document] of [
+                ...privateDocuments.values(),
+              ].entries()) {
+                const isFirst = index === 0;
+                const isLast = index === privateDocuments.size - 1;
+                const includeReplyMarkup =
+                  isLast && !captionChunks.length && normalizedReplyMarkup;
+                const response = await bot.api.sendDocument(
+                  entity.reciever,
+                  document,
+                  {
+                    ...baseCaptionOptions,
+                    ...(isFirst && formattedCaption
+                      ? {
+                          caption: formattedCaption,
+                          parse_mode: finalParseMode,
+                        }
+                      : {}),
+                    ...(includeReplyMarkup
+                      ? { reply_markup: normalizedReplyMarkup }
+                      : {}),
+                  },
+                );
+                rememberTelegramReplyId(response);
+                if (!sourceSystemId || includeReplyMarkup) {
+                  sourceSystemId = String(response.message_id);
                 }
+                replyMarkupDelivered = Boolean(includeReplyMarkup);
+              }
+            } else if (validAttachments.length === 1) {
+              const attachment = validAttachments[0];
+              const mimeType = this.getMimeType(attachment.url);
+              const sendAttachment = async (uploadFile: boolean) => {
+                const media = uploadFile
+                  ? await this.createTelegramAttachmentInputFile({ attachment })
+                  : attachment.url;
                 const includeReplyMarkup =
                   !captionChunks.length && normalizedReplyMarkup;
                 const options = {
@@ -1061,16 +1112,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               try {
                 response = await sendAttachment(false);
               } catch (error) {
-                if (
-                  privateDocument ||
-                  !this.isTelegramWebpageMediaFetchFailed(error)
-                ) {
+                if (!this.isTelegramWebpageMediaFetchFailed(error)) {
                   throw error;
                 }
 
                 response = await sendAttachment(true);
               }
 
+              rememberTelegramReplyId(response);
               sourceSystemId = String(response.message_id);
               replyMarkupDelivered = Boolean(
                 !captionChunks.length && normalizedReplyMarkup,
@@ -1112,6 +1161,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                 );
               }
 
+              for (const message of response) {
+                rememberTelegramReplyId(message);
+              }
               if (response.length) {
                 const messageId = response[0].message_id;
 
@@ -1136,17 +1188,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                 const formattedChunk = shouldFormat
                   ? telegramMarkdownFormatter({ input: chunk })
                   : chunk;
-                await bot.api.sendMessage(
+                const response = await bot.api.sendMessage(
                   entity.reciever,
                   formattedChunk,
                   nextOptions,
                 );
+                rememberTelegramReplyId(response);
+                if (isLast && normalizedReplyMarkup) {
+                  sourceSystemId = String(response.message_id);
+                }
               }
             } else if (normalizedReplyMarkup && !replyMarkupDelivered) {
-              await bot.api.sendMessage(entity.reciever, ".", {
+              const response = await bot.api.sendMessage(entity.reciever, ".", {
                 ...baseCaptionOptions,
                 reply_markup: normalizedReplyMarkup,
               });
+              rememberTelegramReplyId(response);
+              sourceSystemId = String(response.message_id);
             }
           } else {
             const rawProps = parsedRenderResult.props || [];
@@ -1210,6 +1268,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                   formattedChunk,
                   nextOptions as any,
                 );
+                rememberTelegramReplyId(response);
                 lastResponse = response;
               }
 
@@ -1223,6 +1282,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                 ...formattedProps,
               );
 
+              rememberTelegramReplyId(response);
               if (response.message_id) {
                 sourceSystemId = String(response.message_id);
               }
@@ -1242,6 +1302,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       id: entity.id,
       data: {
         ...entity,
+        data: telegramReplyIds.size
+          ? {
+              ...entity.data,
+              [telegramNotificationReplyIdsKey]: [...telegramReplyIds],
+            }
+          : entity.data,
         sourceSystemId,
         status: "sent",
       },

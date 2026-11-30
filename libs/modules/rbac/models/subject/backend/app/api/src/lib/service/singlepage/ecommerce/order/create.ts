@@ -13,7 +13,6 @@ export interface IExecuteProps {
   services?: IEcommerceCartSelection["services"];
   comment?: string;
   expectedQuoteVersion?: string;
-  separateService?: boolean;
 }
 
 interface IConstructorProps {
@@ -37,11 +36,14 @@ export class Service {
     props: IExecuteProps,
   ): Promise<{ orderId: string; lineId: string }> {
     const { repository, service } = this.dependencies;
-    const offers =
+    const listedOffers =
       await service.modules.ecommerce.storesToProducts.offersForProduct({
         productId: props.productId,
         ...(props.storeId ? { storeId: props.storeId } : {}),
       });
+    const offers = listedOffers.filter(
+      ({ settings }) => !settings?.closedForNewOrders,
+    );
     let offer;
     if (props.offerId) {
       offer = offers.find((candidate) => candidate.id === props.offerId);
@@ -102,16 +104,14 @@ export class Service {
     return repository.withSubjectLock(
       { subjectId: props.subjectId },
       async () => {
-        if (!props.separateService) {
-          const existingOrderId =
-            await service.ecommerceModuleFindOpenCartOrderWithProduct({
-              subjectId: props.subjectId,
-              productId: props.productId,
-              offerId: offer.id,
-            });
-          if (existingOrderId) {
-            throw new Error("Conflict error. Product is already in the cart");
-          }
+        const existingOrderId =
+          await service.ecommerceModuleFindOpenCartOrderWithProduct({
+            subjectId: props.subjectId,
+            productId: props.productId,
+            offerId: offer.id,
+          });
+        if (existingOrderId) {
+          throw new Error("Conflict error. Product is already in the cart");
         }
         await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.lockOffers(
           {
@@ -125,6 +125,13 @@ export class Service {
             ],
           },
         );
+        const currentOffer =
+          await service.modules.ecommerce.storesToProducts.findById({
+            id: selection.offerId,
+          });
+        if (currentOffer?.settings?.closedForNewOrders) {
+          throw new Error("Conflict error. This offer is closed to new orders");
+        }
         const [lockedQuote] =
           await service.modules.ecommerce.storesToProducts.quotesUnderLock(
             [selection],

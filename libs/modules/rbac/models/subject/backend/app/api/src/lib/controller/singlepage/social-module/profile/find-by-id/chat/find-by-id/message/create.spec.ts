@@ -147,6 +147,7 @@ function createContext(
       },
       formData: jest.fn().mockResolvedValue(formData),
     },
+    get: jest.fn(),
     header: jest.fn(),
     json: jest.fn((payload: unknown) => {
       events.push("response");
@@ -161,11 +162,21 @@ function createService() {
     customerWork: {
       messageFromThread: jest.fn().mockResolvedValue(null),
       sendEmployeeTraining: jest.fn(),
+      orderSupport: { send: jest.fn() },
     },
     socialModuleChatLifecycleAssertThreadBelongsToChat: jest
       .fn()
       .mockResolvedValue(undefined),
+    module: {
+      identity: { find: jest.fn().mockResolvedValue([{ id: "tg-identity" }]) },
+      subjectsToIdentities: {
+        find: jest.fn().mockResolvedValue([{ id: "ownership" }]),
+      },
+    },
     modules: {
+      notification: {
+        notification: { findTelegramReplyDelivery: jest.fn() },
+      },
       social: {
         message: {
           find: jest.fn().mockResolvedValue([]),
@@ -177,10 +188,12 @@ function createService() {
             mockSocialModuleProfilesToMessagesCreate(...args),
         },
         chatsToMessages: {
+          find: jest.fn().mockResolvedValue([{ id: "chat-placement" }]),
           create: (...args: unknown[]) =>
             mockSocialModuleChatsToMessagesCreate(...args),
         },
         threadsToMessages: {
+          find: jest.fn().mockResolvedValue([{ id: "thread-placement" }]),
           create: (...args: unknown[]) =>
             mockSocialModuleThreadsToMessagesCreate(...args),
         },
@@ -235,6 +248,36 @@ describe("Given: rbac social message create author relation", () => {
     mockRbacSubjectNotify.mockResolvedValue({});
   });
 
+  it("uses human support without starting a workflow or dispatching an AI reaction", async () => {
+    const service = createService();
+    const context = createContext([]);
+    context.get.mockReturnValue(true);
+    service.customerWork.orderSupport.send.mockResolvedValue({
+      id: "support-message",
+      variant: "customer-work",
+    });
+    const response = await new Handler(service).execute(context, jest.fn());
+
+    expect(service.customerWork.orderSupport.send).toHaveBeenCalledWith({
+      customerId: "subject-1",
+      profileId: "profile-1",
+      chatId: "chat-1",
+      threadId: "thread-1",
+      text: "Hello",
+      sourceSystemId: undefined,
+      attachments: [],
+    });
+    expect(service.customerWork.messageFromThread).not.toHaveBeenCalled();
+    expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+    expect(context.header).toHaveBeenCalledWith(
+      "X-SPS-SKIP-ACTION-LOGGER",
+      "1",
+    );
+    expect(response).toMatchObject({
+      data: { id: "support-message", authorProfileIds: ["profile-1"] },
+    });
+  });
+
   it("uses the linked customer's workflow before writing an ordinary Social message", async () => {
     const service = createService();
     service.customerWork.messageFromThread.mockResolvedValue({
@@ -264,6 +307,67 @@ describe("Given: rbac social message create author relation", () => {
     });
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["1234", true, "social-prompt"],
+    ["1234", false, null],
+    ["-1001234", true, null],
+  ])(
+    "normalizes a native Telegram quote for chat %s with matching thread %s",
+    async (account, placed, replyToMessageId) => {
+      const service = createService();
+      const { social, notification } = service.modules;
+      social.chat.findById.mockResolvedValue({
+        id: "chat-1",
+        variant: "telegram",
+        sourceSystemId: account,
+      });
+      if (!placed) {
+        social.threadsToMessages.find.mockResolvedValue([]);
+      }
+      notification.notification.findTelegramReplyDelivery.mockResolvedValue({
+        id: "social-prompt",
+        status: "sent",
+        reciever: "1234",
+        sourceSystemId: "79",
+        data: { telegramReplyMessageIds: ["78", "79"] },
+      });
+      service.customerWork.messageFromThread.mockResolvedValue({ id: "saved" });
+      const context = createContext([], {
+        description: "Подтверждаю",
+        sourceSystemId: "80",
+        telegramReplyToMessageId: "78",
+      });
+
+      await expect(
+        new Handler(service).execute(context, jest.fn()),
+      ).resolves.toMatchObject({
+        data: { id: "saved" },
+      });
+      expect(service.customerWork.messageFromThread).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "Подтверждаю",
+          sourceSystemId: "80",
+          replyToMessageId,
+        }),
+      );
+      expect(
+        service.customerWork.messageFromThread.mock.calls[0][0],
+      ).not.toHaveProperty("telegramReplyToMessageId");
+      if (account === "1234") {
+        expect(
+          notification.notification.findTelegramReplyDelivery,
+        ).toHaveBeenCalledWith({
+          recipient: "1234",
+          messageId: "78",
+        });
+      } else {
+        expect(
+          notification.notification.findTelegramReplyDelivery,
+        ).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it.each([
     [

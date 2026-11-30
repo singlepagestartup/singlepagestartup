@@ -1,6 +1,8 @@
 import {
   OPEN_AI_CHAT_REASONING,
   OPEN_AI_STAGE_TEXT_DEFAULT,
+  OPEN_AI_STAGE_TEXT_SOL,
+  OPEN_AI_STAGE_TEXT_MODELS,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
   PROVIDER_MODEL_FAVORITE_ALIASES,
   type TProviderReasoningEffort,
@@ -8,6 +10,8 @@ import {
 
 export {
   OPEN_AI_STAGE_TEXT_DEFAULT,
+  OPEN_AI_STAGE_TEXT_SOL,
+  OPEN_AI_STAGE_TEXT_MODELS,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
   OPEN_AI_STAGE_TEXT_REASONING,
   OPEN_AI_WORK_MODELS,
@@ -27,7 +31,14 @@ export interface IProviderModelReasoning {
   supportsMaxTokens: boolean;
 }
 
+export function openAIStageTextModel(modelId?: string) {
+  return OPEN_AI_STAGE_TEXT_MODELS.find((model) => model.modelId === modelId);
+}
+
 export function providerModelDisplayName(modelId: string) {
+  if (modelId === OPEN_AI_STAGE_TEXT_SOL.modelId) {
+    return "GPT-6.2 Sol";
+  }
   return modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
     ? OPEN_AI_STAGE_TEXT_MODEL_LABEL
     : modelId;

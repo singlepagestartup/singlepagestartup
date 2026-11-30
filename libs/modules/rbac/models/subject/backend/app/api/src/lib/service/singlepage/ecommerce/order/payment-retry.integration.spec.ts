@@ -235,15 +235,18 @@ async function fixture(type = "one_off") {
     ["price_formula", "unit_price * quantity"],
     ["formula_version", "v1"],
   ]) {
+    const field = slug === "price_formula" ? "formula" : "string";
     await db
       .insert(AttributeKeyTable)
-      .values({ slug, field: "string" })
+      .values({ slug, field })
       .onConflictDoNothing();
     const [key] = await db
       .select()
       .from(AttributeKeyTable)
       .where(eq(AttributeKeyTable.slug, slug));
-    const value = await attribute.create({ data: { string: { en: text } } });
+    const value = await attribute.create({
+      data: field === "formula" ? { formula: text } : { string: { en: text } },
+    });
     await attributeKeys.create({
       data: { attributeKeyId: key.id, attributeId: value.id },
     });

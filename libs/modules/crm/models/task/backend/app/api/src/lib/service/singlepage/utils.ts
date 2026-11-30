@@ -85,7 +85,9 @@ export function assertEvidence(
 
   if (
     "orderId" in evidence &&
-    (actorKind !== "system" || !task.orderIds.includes(evidence.orderId))
+    (actorKind !== "system" ||
+      (evidence.kind !== "order-created" &&
+        !task.orderIds.includes(evidence.orderId)))
   ) {
     throw new Error(
       "Forbidden error. Commerce evidence must come from the system for this task's order",

@@ -71,3 +71,20 @@ describe("attribute number display", () => {
     expect(view.props.children[0].props.children).toBe("1.5");
   });
 });
+
+it.each(["en", "ru"])("displays the same formula in %s", (language) => {
+  const formula = "unit_price * quantity";
+  const view = Component({
+    variant: "default",
+    isServer: false,
+    language,
+    data: {
+      id: "attribute-id",
+      formula,
+      string: { en: "Price", ru: "Цена" },
+    },
+    field: "formula",
+  } as any);
+
+  expect(view.props.children[0].props.children).toBe(formula);
+});

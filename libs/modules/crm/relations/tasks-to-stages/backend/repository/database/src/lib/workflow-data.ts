@@ -222,12 +222,12 @@ async function backfillStageStates(tx: TransactionSql) {
   // The task and its old history must describe the same revision while the state is materialized.
   await tx`lock table sps_cm_funnel, sps_cm_task, sps_cm_tasks_to_stages in share row exclusive mode`;
   await tx`with missing as (
-    select t.*, ft.funnel_id from sps_cm_task t
+    select t.*, ft.funnel_id as primary_funnel_id from sps_cm_task t
     join sps_cm_funnels_to_tasks ft on ft.task_id=t.id and ft.variant='primary'
     where not exists (select from sps_cm_tasks_to_stages r where r.task_id=t.id and r.variant <> 'history')
   ), stages as (
     select t.id as task_id, fs.stage_id from missing t
-    join sps_cm_funnels_to_stages fs on fs.funnel_id=t.funnel_id
+    join sps_cm_funnels_to_stages fs on fs.funnel_id=t.primary_funnel_id
     join sps_cm_stage s on s.id=fs.stage_id
     where s.key=t.stage_id or (t.status <> 'closed' and t.opening_key not like 'store-employee-training:%'
         and coalesce((s.configuration->>'archived')::boolean,false)=false)

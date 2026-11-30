@@ -17,6 +17,7 @@ import {
   Button,
 } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
+import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { hasStatus } from "../../../../../../../subject-me-crm-module-store-workspace/view-model";
 import { localizedText } from "../../view-model";
@@ -31,6 +32,7 @@ type TRemoveAction = Extract<
 
 interface IProps {
   offers: IStoreProductOffer[];
+  offerOptions: { value: string; label: string }[];
   selectedOfferId?: string;
   onOfferChange: (id: string) => void;
   offerLocked: boolean;
@@ -46,6 +48,7 @@ interface IProps {
 
 export function ProductRelations({
   offers,
+  offerOptions,
   selectedOfferId,
   onOfferChange,
   offerLocked,
@@ -213,6 +216,7 @@ export function ProductRelations({
             subjectId={subjectId}
             storeId={storeId}
             offers={offers}
+            offerOptions={offerOptions}
             selectedOfferId={selectedOfferId}
             onOfferChange={onOfferChange}
             offerLocked={offerLocked}
@@ -311,7 +315,15 @@ export function ProductRelations({
                       key={widget.id}
                       className="grid min-w-0 gap-1 break-words text-sm"
                     >
-                      <span>{widget.title || widget.widgetId}</span>
+                      <span>
+                        {widget.title &&
+                        widget.title !== widget.widgetId &&
+                        !UUID_VALUE_REGEX.test(widget.title)
+                          ? widget.title
+                          : ru
+                            ? "Без названия"
+                            : "Untitled"}
+                      </span>
                       <span className="text-muted-foreground">
                         {widget.kind === "presentation"
                           ? ru
@@ -363,8 +375,8 @@ export function ProductRelations({
             <AlertDialogDescription className={settingsFormStyles.description}>
               {removalOffer
                 ? ru
-                  ? `Характеристика будет убрана из предложения ${removalOffer.sku}.`
-                  : `The attribute will be removed from offer ${removalOffer.sku}.`
+                  ? "Характеристика исчезнет из выбранного предложения."
+                  : "The attribute will be removed from the selected offer."
                 : ru
                   ? "Эта связь исчезнет из карточки товара."
                   : "This link will disappear from the product."}

@@ -1,0 +1,152 @@
+import { parseExactMonetaryAmount } from "@sps/backend-utils";
+import { userStories } from "@sps/shared-configuration";
+import type { IOrderWorkPayment } from "@sps/ecommerce/models/order/sdk/model";
+import type { Service as Order } from "./index";
+
+const defaultTemplate =
+  userStories.subjectCreateOrder.order.update.approving.receipt;
+type OrderRecord = NonNullable<Awaited<ReturnType<Order["findById"]>>>;
+type ReceiptTemplate = Awaited<
+  ReturnType<Order["modules"]["fileStorage"]["file"]["find"]>
+>[number];
+
+export class OrderReceipts {
+  constructor(private readonly order: Order) {}
+
+  templates() {
+    return this.order.modules.fileStorage.file.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "variant",
+              method: "ilike",
+              value: "generate-template-ecommerce-order-receipt-",
+            },
+          ],
+        },
+        orderBy: { and: [{ column: "id", method: "asc" }] },
+      },
+    });
+  }
+
+  async data(entity: OrderRecord, paid?: IOrderWorkPayment) {
+    const filters = {
+      and: [{ column: "orderId", method: "eq" as const, value: entity.id }],
+    };
+    const [currencyLinks, lines] = await Promise.all([
+      this.order.module.ordersToBillingModuleCurrencies.find({
+        params: { filters },
+      }),
+      this.order.module.ordersToProducts.find({ params: { filters } }),
+    ]);
+    const selectedLinks = paid
+      ? currencyLinks.filter(
+          (link) => link.billingModuleCurrencyId === paid.currencyId,
+        )
+      : currencyLinks;
+    if (!selectedLinks.length || !lines.length) {
+      throw new Error(
+        "Not Found error. The order receipt requires its currency and products",
+      );
+    }
+    const [currencies, products] = await Promise.all([
+      this.order.modules.billing.currency.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "id",
+                method: "inArray",
+                value: selectedLinks.map(
+                  (link) => link.billingModuleCurrencyId,
+                ),
+              },
+            ],
+          },
+        },
+      }),
+      this.order.module.product.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "id",
+                method: "inArray",
+                value: lines.map((line) => line.productId),
+              },
+            ],
+          },
+        },
+      }),
+    ]);
+    const productsById = new Map(
+      products.map((product) => [product.id, product]),
+    );
+    const currenciesById = new Map(
+      currencies.map((currency) => [currency.id, currency]),
+    );
+    const ordersToProducts = lines.map((line) => {
+      const product = productsById.get(line.productId);
+      if (!product) {
+        throw new Error("Not Found error. Order receipt product not found");
+      }
+      return { ...line, product };
+    });
+    const ordersToBillingModuleCurrencies = selectedLinks.map((link) => {
+      const billingModuleCurrency = currenciesById.get(
+        link.billingModuleCurrencyId,
+      );
+      if (!billingModuleCurrency) {
+        throw new Error("Not Found error. Order receipt currency not found");
+      }
+      return { ...link, billingModuleCurrency };
+    });
+    const checkoutAttributesByCurrency = paid
+      ? {
+          amount: parseExactMonetaryAmount(paid.price),
+          type: ordersToProducts[0].product.type,
+        }
+      : await this.order.findByIdCheckoutAttributesByCurrency({
+          id: entity.id,
+          billingModuleCurrencyId: selectedLinks[0].billingModuleCurrencyId,
+        });
+    const { fulfillmentWork, ...order } = entity;
+    return {
+      ...order,
+      checkoutAttributesByCurrency,
+      ordersToProducts,
+      ordersToBillingModuleCurrencies,
+    };
+  }
+
+  async render(
+    order: Awaited<ReturnType<OrderReceipts["data"]>>,
+    file?: ReceiptTemplate,
+  ) {
+    const template = file ?? defaultTemplate;
+    const data = {
+      variant: template.variant,
+      width: template.width ?? undefined,
+      height: template.height ?? undefined,
+      ecommerce: { order },
+      fileStorage: { file },
+    };
+    const bytes =
+      await this.order.modules.fileStorage.file.renderOrderReceipt(data);
+    return { bytes, mimeType: "image/png", name: `receipt-${order.id}.png` };
+  }
+
+  async forPayment(paid: IOrderWorkPayment) {
+    const entity = await this.order.findById({ id: paid.orderId });
+    if (!entity) {
+      throw new Error("Not Found error. Paid order not found");
+    }
+    const templates = await this.templates();
+    const template =
+      templates.find(({ variant }) => variant === defaultTemplate.variant) ??
+      templates[0];
+    const order = await this.data(entity, paid);
+    return this.render(order, template);
+  }
+}

@@ -29,7 +29,7 @@ export interface IComponentProps {
       };
     };
     fileStorage: {
-      file: IFileStorageFile;
+      file?: IFileStorageFile;
     };
   };
 }

@@ -3,21 +3,13 @@
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreProductDetail,
+  IStoreProductOffer,
   IStoreProductPrice,
   IStoreProductUpdate,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   settingsFormStyles,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
-  Input,
   Tabs,
   TabsContent,
   TabsList,
@@ -38,13 +30,17 @@ import { StoreSection } from "../../StoreSection";
 import { StoreSectionStatus } from "../../StoreSectionStatus";
 import type { IProductPageProps } from "../interface";
 import { ProductStatus } from "../ProductStatus";
-import { offerVariantLabel, productName } from "../view-model";
+import { priceIdentifier, productName } from "../view-model";
 import {
   newPriceChanges,
   priceChanges,
-  priceFieldKey,
   PriceFields,
+  storeOfferBillingMode,
+  storeOfferOptions,
+  type INewPriceDraft,
 } from "./PriceFields";
+import { ProductOfferPayment } from "./ProductOfferPayment";
+import { ProductPriceFormula } from "./ProductPriceFormula";
 import { ProductRelations } from "./ProductRelations";
 import {
   ProductTranslations,
@@ -61,10 +57,217 @@ interface IProductEditFormProps {
   reload: () => Promise<IStoreProductDetail | undefined>;
 }
 
-interface IPriceRemoval {
-  owner: "product" | "offer";
-  offerId?: string;
-  price: IStoreProductPrice;
+interface IOfferDraft {
+  base: IStoreProductOffer;
+  values: Record<string, string>;
+  newValues: INewPriceDraft[];
+  plannedCurrencies: Record<string, string>;
+  removed: ReadonlyMap<string, string>;
+}
+
+interface ITranslationDraft {
+  base: IStoreProductDetail["product"];
+  values: TProductTranslations;
+}
+
+const emptyPriceRow: INewPriceDraft[] = [
+  { key: 0, currencyId: "", amount: "" },
+];
+
+function offerPriceChanges(draft: IOfferDraft) {
+  const { base, newValues, plannedCurrencies, removed, values } = draft;
+  const prices = priceChanges(
+    base.prices.filter((price) => {
+      const key = priceIdentifier(price);
+      return !removed.has(key) && !plannedCurrencies[key];
+    }),
+    values,
+  );
+  const newPrices = newPriceChanges(newValues, base.prices);
+  const removedPrices = base.prices.flatMap((price) => {
+    const key = priceIdentifier(price);
+    const currencyId = plannedCurrencies[key];
+    if (!price.editable || (!removed.has(key) && !currencyId)) return [];
+    if (currencyId && !removed.has(key)) {
+      newPrices.push({
+        currencyId,
+        amount: (values[key] ?? price.amount).trim().replace(",", "."),
+      });
+    }
+    return [
+      {
+        attributeId: price.attributeId,
+        currencyId: price.currencyId,
+        expectedAmount: removed.get(key) ?? price.amount,
+      },
+    ];
+  });
+  return { prices, newPrices, removedPrices };
+}
+
+function hasPendingCurrency({ base, newValues }: IOfferDraft) {
+  return newValues.some(
+    ({ currencyId, amount }) =>
+      !currencyId &&
+      (base.prices.length > 0 || newValues.length > 1 || Boolean(amount)),
+  );
+}
+
+function hasOfferDraft(draft: IOfferDraft) {
+  const { prices, newPrices, removedPrices } = offerPriceChanges(draft);
+  return (
+    prices.length > 0 ||
+    newPrices.length > 0 ||
+    removedPrices.length > 0 ||
+    hasPendingCurrency(draft)
+  );
+}
+
+function rebaseOfferDraft(
+  draft: IOfferDraft,
+  base: IStoreProductOffer,
+  currencyOptions: NonNullable<
+    IStoreProductDetail["relations"]
+  >["currencyOptions"] = [],
+) {
+  const values: IOfferDraft["values"] = {};
+  const plannedCurrencies: IOfferDraft["plannedCurrencies"] = {};
+  const removed = new Map<string, string>();
+  const currentCurrencies = new Set(
+    base.prices.map(({ currencyId }) => currencyId),
+  );
+  let needsReview = false;
+  const newValues = draft.newValues.map((row) => {
+    if (!currentCurrencies.has(row.currencyId)) return row;
+    needsReview = true;
+    return { ...row, currencyId: "" };
+  });
+  let nextKey = Math.max(-1, ...newValues.map(({ key }) => key)) + 1;
+
+  for (const original of draft.base.prices) {
+    const originalKey = priceIdentifier(original);
+    const amount = draft.values[originalKey];
+    const replacement = draft.plannedCurrencies[originalKey];
+    const deleting = draft.removed.has(originalKey);
+    const amountChanged =
+      amount !== undefined &&
+      amount.trim().replace(",", ".") !== original.amount;
+    if (!amountChanged && !replacement && !deleting) continue;
+
+    const matches = base.prices.filter(
+      ({ currencyId }) => currencyId === original.currencyId,
+    );
+    if (matches.length === 1 && matches[0].editable) {
+      const currentKey = priceIdentifier(matches[0]);
+      if (deleting) {
+        removed.set(currentKey, matches[0].amount);
+        if (draft.removed.get(originalKey) !== matches[0].amount)
+          needsReview = true;
+      } else if (replacement) {
+        plannedCurrencies[currentKey] = replacement;
+        values[currentKey] = amount ?? original.amount;
+      } else if (amount !== undefined) {
+        values[currentKey] = amount;
+      }
+      continue;
+    }
+
+    if (deleting && !matches.length) continue;
+    needsReview = true;
+    if (!deleting) {
+      const currencyId = replacement ?? original.currencyId;
+      const available =
+        currencyOptions.some(({ id }) => id === currencyId) &&
+        !currentCurrencies.has(currencyId) &&
+        !newValues.some((row) => row.currencyId === currencyId);
+      newValues.push({
+        key: nextKey++,
+        currencyId: available ? currencyId : "",
+        amount: amount ?? original.amount,
+      });
+    }
+  }
+
+  return {
+    draft: { base, values, newValues, plannedCurrencies, removed },
+    needsReview,
+  };
+}
+
+function missingFormulaPrice(draft: IOfferDraft | undefined) {
+  const currencyId = draft?.base.workCurrencyId;
+  if (!draft || !currencyId) return false;
+  const { prices, newPrices, removedPrices } = offerPriceChanges(draft);
+  const amount =
+    newPrices.find((price) => price.currencyId === currencyId)?.amount ??
+    prices.find((price) => price.currencyId === currencyId)?.amount ??
+    (removedPrices.some((price) => price.currencyId === currencyId)
+      ? undefined
+      : draft.base.prices.find((price) => price.currencyId === currencyId)
+          ?.amount);
+  return !/^0(?:\.0+)?$/.test(amount ?? "");
+}
+
+function ProductTariff(
+  props: Pick<IProductEditFormProps, "subjectId" | "storeId" | "language"> & {
+    productId: string;
+    offerId?: string;
+    metered?: boolean;
+    editableOfferId?: string;
+    priceFormula: IStoreProductDetail["priceFormula"];
+    onRefresh: IProductEditFormProps["reload"];
+    onFormulaDirtyChange: (dirty: boolean) => void;
+  },
+) {
+  const catalog = api.ecommerceModuleCatalogContext({ id: props.subjectId });
+  const context = hasStatus(catalog.error, 401, 403) ? undefined : catalog.data;
+  const ru = props.language === "ru";
+  const offer = context?.offers.find(
+    (item) =>
+      item.id === props.editableOfferId &&
+      item.storeId === props.storeId &&
+      item.productId === props.productId,
+  );
+  return (
+    <div className={`${settingsFormStyles.panel} grid gap-5`}>
+      {props.priceFormula && (
+        <ProductPriceFormula
+          subjectId={props.subjectId}
+          storeId={props.storeId}
+          productId={props.productId}
+          offerId={props.offerId}
+          priceFormula={props.priceFormula}
+          language={props.language}
+          context={context}
+          onRefresh={props.onRefresh}
+          onDirtyChange={props.onFormulaDirtyChange}
+        />
+      )}
+      {offer && !props.metered && (
+        <ProductOfferPayment
+          key={offer.id}
+          subjectId={props.subjectId}
+          language={props.language}
+          offer={offer}
+          onRefresh={async () => {
+            await catalog.refetch();
+            await props.onRefresh();
+          }}
+        />
+      )}
+      {props.editableOfferId && !context && (
+        <p role={catalog.isPending ? "status" : "alert"} className="text-sm">
+          {catalog.isPending
+            ? ru
+              ? "Загружаем условия оплаты…"
+              : "Loading payment terms…"
+            : ru
+              ? "Не удалось загрузить условия оплаты."
+              : "Could not load payment terms."}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function ProductEditForm({
@@ -78,33 +281,34 @@ function ProductEditForm({
   const ru = language === "ru";
   const update = api.storeProducts.useUpdate();
   const [tab, setTab] = useState("details");
+  const [tariffVisited, setTariffVisited] = useState(false);
+  const [formulaDirty, setFormulaDirty] = useState(false);
   const [relationsBusy, setRelationsBusy] = useState(false);
-  const [draftBase, setDraftBase] = useState<IStoreProductDetail>();
-  const [translations, setTranslations] = useState<TProductTranslations>({});
+  const [translationDraft, setTranslationDraft] = useState<ITranslationDraft>();
   const [selectedOfferId, setSelectedOfferId] = useState<string>();
-  const [skuValues, setSkuValues] = useState<Record<string, string>>({});
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
-  const [newAmounts, setNewAmounts] = useState<
-    Record<string, Record<string, string>>
-  >({});
-  const [remove, setRemove] = useState<IPriceRemoval>();
-  const removeTrigger = useRef<HTMLElement | null>(null);
-  const editorHeading = useRef<HTMLHeadingElement>(null);
+  const [offerDrafts, setOfferDrafts] = useState<Record<string, IOfferDraft>>(
+    {},
+  );
   const titleInput = useRef<HTMLInputElement>(null);
   const [saved, setSaved] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
+  const [priceRefresh, setPriceRefresh] = useState<"review" | "unavailable">();
   const [validateTitle, setValidateTitle] = useState(false);
-  const baseline = draftBase ?? data;
-  const { product, offers } = baseline;
-  const productPrices = data.canEditProduct
-    ? baseline.productPrices
-    : baseline.productPrices.map((price) => ({ ...price, editable: false }));
+  const product = translationDraft?.base ?? data.product;
+  const translations = translationDraft?.values ?? {};
+  const { offers } = data;
   const offer =
     offers.find(({ id }) => id === selectedOfferId) ??
     offers.find(({ editable }) => editable) ??
     offers[0];
-  const sku = offer ? (skuValues[offer.id] ?? offer.sku) : "";
+  const offerDraft = offer?.editable ? offerDrafts[offer.id] : undefined;
+  const editablePaymentOfferId =
+    product.kind === "service" && product.type === "one_off" && offer?.editable
+      ? offer.id
+      : undefined;
+  const priceFormula = offer?.priceFormula;
+  const hasTariff = Boolean(priceFormula || editablePaymentOfferId);
   const localizedChanges = data.canEditProduct
     ? translationChanges(product, translations)
     : {};
@@ -119,96 +323,129 @@ function ProductEditForm({
       ...product.title,
       ...Object.fromEntries(changedTitles),
     }).some((title) => title?.trim());
-  const inheritedPrices = priceChanges(product.id, productPrices, amounts);
-  const productNewPrices = data.canEditProduct
-    ? newPriceChanges(newAmounts[product.id], productPrices)
-    : [];
-  const offerPrices = offer
-    ? priceChanges(offer.id, offer.prices, amounts)
-    : [];
-  const offerNewPrices = offer
-    ? newPriceChanges(newAmounts[offer.id], offer.prices)
-    : [];
-  const skuChanged = Boolean(offer?.editable && sku.trim() !== offer.sku);
-  const offerDirty =
-    skuChanged || offerPrices.length > 0 || offerNewPrices.length > 0;
-  const dirty =
+  const pendingCurrency = offerDraft && hasPendingCurrency(offerDraft);
+  const formulaPriceMissing = missingFormulaPrice(offerDraft);
+  const billingMode = offer && storeOfferBillingMode(offer);
+  const lockedCurrencyId = offer?.workCurrencyId;
+  const duplicateCurrency =
+    offerDraft &&
+    Object.entries(offerDraft.plannedCurrencies).some(
+      ([key, currencyId]) =>
+        !offerDraft.removed.has(key) &&
+        offerDraft.base.prices.some((price) => price.currencyId === currencyId),
+    );
+  const invalidOffer =
+    pendingCurrency || duplicateCurrency || formulaPriceMissing;
+  const dirty = localizedChanged || Boolean(offerDraft);
+  const hasUnsavedChanges =
     localizedChanged ||
-    inheritedPrices.length > 0 ||
-    productNewPrices.length > 0 ||
-    offerDirty;
+    Object.keys(offerDrafts).length > 0 ||
+    (hasTariff && formulaDirty);
   const catalogCurrencies = data.relations?.currencyOptions;
   const conflict = hasStatus(update.error, 409);
-  const productPricesTitle = ru ? "Цены товара" : "Product prices";
   const offerTitle = ru ? "Предложение магазина" : "Store offer";
-  const resetDrafts = useCallback(() => {
-    setTranslations({});
-    setSkuValues({});
-    setAmounts({});
-    setNewAmounts({});
-    setDraftBase(undefined);
-    setValidateTitle(false);
-  }, []);
+  const offerOptions = storeOfferOptions(offers, language, catalogCurrencies);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!hasUnsavedChanges) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [hasUnsavedChanges]);
 
-  useEffect(() => {
-    if (draftBase && !dirty && !update.isPending && !refreshing) {
-      resetDrafts();
-    }
-  }, [dirty, draftBase, refreshing, resetDrafts, update.isPending]);
+  function selectTab(value: string) {
+    if (value === "tariff") setTariffVisited(true);
+    setTab(value);
+  }
 
-  function editDraft() {
-    setDraftBase((previous) => previous ?? data);
+  const updateOfferDraft = useCallback(
+    (change: (draft: IOfferDraft) => IOfferDraft) => {
+      if (!offer?.editable) return;
+      setSaved(false);
+      setOfferDrafts((previous) => {
+        const { [offer.id]: current, ...others } = previous;
+        const next = change(
+          current ?? {
+            base: offer,
+            values: {},
+            newValues: offer.prices.length ? [] : emptyPriceRow,
+            plannedCurrencies: {},
+            removed: new Map(),
+          },
+        );
+        return hasOfferDraft(next) ? { ...others, [offer.id]: next } : others;
+      });
+    },
+    [offer],
+  );
+
+  const changeAmount = useCallback(
+    (key: string, value: string) => {
+      updateOfferDraft((draft) => ({
+        ...draft,
+        values: { ...draft.values, [key]: value },
+      }));
+    },
+    [updateOfferDraft],
+  );
+
+  const changeCurrency = useCallback(
+    (key: string, currencyId: string) => {
+      updateOfferDraft((draft) => {
+        const { [key]: _previous, ...plannedCurrencies } =
+          draft.plannedCurrencies;
+        const original = draft.base.prices.find(
+          (price) => priceIdentifier(price) === key,
+        );
+        if (original?.currencyId !== currencyId)
+          plannedCurrencies[key] = currencyId;
+        return { ...draft, plannedCurrencies };
+      });
+    },
+    [updateOfferDraft],
+  );
+
+  const changeNewPrices = useCallback(
+    (newValues: INewPriceDraft[]) => {
+      updateOfferDraft((draft) => ({ ...draft, newValues }));
+    },
+    [updateOfferDraft],
+  );
+
+  const removePrice = useCallback(
+    (price: IStoreProductPrice) => {
+      if (price.currencyId === lockedCurrencyId) return;
+      updateOfferDraft((draft) => ({
+        ...draft,
+        removed: new Map(draft.removed).set(
+          priceIdentifier(price),
+          price.amount,
+        ),
+      }));
+    },
+    [lockedCurrencyId, updateOfferDraft],
+  );
+
+  const restorePrice = useCallback(
+    (key: string) => {
+      updateOfferDraft((draft) => {
+        const removed = new Map(draft.removed);
+        removed.delete(key);
+        return { ...draft, removed };
+      });
+    },
+    [updateOfferDraft],
+  );
+
+  function selectOffer(id: string) {
+    setSelectedOfferId(id);
     setSaved(false);
-  }
-
-  function changeAmount(key: string, value: string) {
-    editDraft();
-    setAmounts((previous) => ({ ...previous, [key]: value }));
-  }
-
-  function changeNewAmount(
-    ownerId: string,
-    currencyId: string,
-    value: string | undefined,
-  ) {
-    editDraft();
-    setNewAmounts((previous) => {
-      const owner = { ...previous[ownerId] };
-      if (value === undefined) {
-        delete owner[currencyId];
-      } else {
-        owner[currencyId] = value;
-      }
-      return { ...previous, [ownerId]: owner };
-    });
-  }
-
-  function resetOfferDraft(id: string) {
-    setSkuValues(({ [id]: _sku, ...remaining }) => remaining);
-    setNewAmounts(({ [id]: _amount, ...remaining }) => remaining);
-    setAmounts((previous) =>
-      Object.fromEntries(
-        Object.entries(previous).filter(([key]) => !key.startsWith(`${id}:`)),
-      ),
-    );
-    if (
-      !localizedChanged &&
-      !inheritedPrices.length &&
-      !productNewPrices.length
-    )
-      setDraftBase(undefined);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!dirty || update.isPending || refreshing || conflict) return;
+    if (!dirty || update.isPending || refreshing || conflict || invalidOffer)
+      return;
     if (missingTitle) {
       setValidateTitle(true);
       titleInput.current?.focus();
@@ -221,24 +458,31 @@ function ProductEditForm({
         entries: localizedChanges,
       };
     }
-    if (inheritedPrices.length) changes.productPrices = inheritedPrices;
-    if (productNewPrices.length) changes.productNewPrices = productNewPrices;
-    if (offer?.editable && offerDirty) {
+    if (offerDraft && offer) {
+      const { prices, newPrices, removedPrices } =
+        offerPriceChanges(offerDraft);
+      changes.language = language;
       changes.offer = {
         id: offer.id,
-        prices: offerPrices,
-        ...(offerNewPrices.length && { newPrices: offerNewPrices }),
-        sku: skuChanged
-          ? { expected: offer.sku, value: sku.trim() }
-          : undefined,
+        prices,
+        ...(newPrices.length && { newPrices }),
+        ...(removedPrices.length && { removedPrices }),
       };
     }
     update.mutate(
       { id: subjectId, storeId, productId: product.id, data: changes },
       {
         onSuccess() {
-          resetDrafts();
+          if (localizedChanged) {
+            setTranslationDraft(undefined);
+            setValidateTitle(false);
+          }
+          if (changes.offer) {
+            const { id } = changes.offer;
+            setOfferDrafts(({ [id]: _saved, ...others }) => others);
+          }
           setRefreshError(false);
+          setPriceRefresh(undefined);
           setSaved(true);
         },
       },
@@ -254,8 +498,28 @@ function ProductEditForm({
         setRefreshError(true);
         return;
       }
-      setTranslations(localizedChanges);
-      setDraftBase(latest);
+      const translations = translationChanges(latest.product, localizedChanges);
+      setTranslationDraft(
+        Object.keys(translations).length
+          ? { base: latest.product, values: translations }
+          : undefined,
+      );
+      if (offer && offerDraft) {
+        const current = latest.offers.find(({ id }) => id === offer.id);
+        if (!current?.editable) {
+          setPriceRefresh("unavailable");
+        } else {
+          const { draft, needsReview } = rebaseOfferDraft(
+            offerDraft,
+            current,
+            latest.relations?.currencyOptions,
+          );
+          setPriceRefresh(needsReview ? "review" : undefined);
+          setOfferDrafts(({ [offer.id]: _previous, ...others }) =>
+            hasOfferDraft(draft) ? { ...others, [offer.id]: draft } : others,
+          );
+        }
+      }
       update.reset();
     } catch {
       setRefreshError(true);
@@ -264,77 +528,13 @@ function ProductEditForm({
     }
   }
 
-  function confirmPriceRemoval(removal: IPriceRemoval) {
-    const active = document.activeElement;
-    removeTrigger.current = active instanceof HTMLElement ? active : null;
-    setRemove(removal);
-  }
-
-  function removePrice() {
-    if (!remove || update.isPending || refreshing) return;
-    const { owner, offerId, price } = remove;
-    const ownerId = offerId ?? product.id;
-    update.mutate(
-      {
-        id: subjectId,
-        storeId,
-        productId: product.id,
-        data: {
-          relation: {
-            kind: "remove-price",
-            owner,
-            ...(offerId && { offerId }),
-            attributeId: price.attributeId,
-            currencyId: price.currencyId,
-            expectedAmount: price.amount,
-          },
-        },
-      },
-      {
-        onSuccess() {
-          const removeSelected = (prices: IStoreProductPrice[]) =>
-            prices.filter(
-              (row) =>
-                priceFieldKey(ownerId, row) !== priceFieldKey(ownerId, price),
-            );
-          setDraftBase(
-            (previous) =>
-              previous &&
-              (owner === "product"
-                ? {
-                    ...previous,
-                    productPrices: removeSelected(previous.productPrices),
-                  }
-                : {
-                    ...previous,
-                    offers: previous.offers.map((offer) =>
-                      offer.id === offerId
-                        ? { ...offer, prices: removeSelected(offer.prices) }
-                        : offer,
-                    ),
-                  }),
-          );
-          setAmounts(
-            ({ [priceFieldKey(ownerId, price)]: _amount, ...remaining }) =>
-              remaining,
-          );
-          setSaved(!dirty);
-        },
-      },
-    );
-  }
-
   return (
     <div className="grid w-full min-w-0 gap-4">
-      <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+      <Tabs value={tab} onValueChange={selectTab} className="min-w-0">
         <header
           className={`${settingsFormStyles.panel} grid justify-items-start gap-3`}
         >
-          <h1
-            ref={editorHeading}
-            tabIndex={-1}
-            className="text-2xl font-semibold tracking-tight"
-          >
+          <h1 className="text-2xl font-semibold tracking-tight">
             {ru ? "Редактирование товара" : "Edit product"}
           </h1>
           <Link
@@ -344,7 +544,7 @@ function ProductEditForm({
             {productName(data.product, language)}
           </Link>
 
-          {data.relations && (
+          {(data.relations || hasTariff) && (
             <TabsList
               aria-label={
                 ru ? "Разделы редактирования" : "Product editor sections"
@@ -354,12 +554,22 @@ function ProductEditForm({
               <TabsTrigger value="details" disabled={relationsBusy}>
                 {ru ? "Карточка и цены" : "Details and prices"}
               </TabsTrigger>
-              <TabsTrigger
-                value="relations"
-                disabled={update.isPending || refreshing}
-              >
-                {ru ? "Связи" : "Relations"}
-              </TabsTrigger>
+              {hasTariff && (
+                <TabsTrigger
+                  value="tariff"
+                  disabled={relationsBusy || update.isPending}
+                >
+                  {ru ? "Тариф" : "Pricing formula"}
+                </TabsTrigger>
+              )}
+              {data.relations && (
+                <TabsTrigger
+                  value="relations"
+                  disabled={update.isPending || refreshing}
+                >
+                  {ru ? "Связи" : "Relations"}
+                </TabsTrigger>
+              )}
             </TabsList>
           )}
         </header>
@@ -383,11 +593,19 @@ function ProductEditForm({
                   titleError={validateTitle && missingTitle}
                   titleInputRef={titleInput}
                   onChange={(locale, field, value) => {
-                    editDraft();
-                    setTranslations((previous) => ({
-                      ...previous,
-                      [locale]: { ...previous[locale], [field]: value },
-                    }));
+                    setSaved(false);
+                    setTranslationDraft((previous) => {
+                      const base = previous?.base ?? data.product;
+                      const { [locale]: current, ...values } =
+                        previous?.values ?? {};
+                      const { [field]: _previous, ...entry } = current ?? {};
+                      if (value !== (base[field]?.[locale] ?? ""))
+                        entry[field] = value;
+                      if (Object.keys(entry).length) values[locale] = entry;
+                      return Object.keys(values).length
+                        ? { base, values }
+                        : undefined;
+                    });
                   }}
                 />
               ) : (
@@ -401,141 +619,108 @@ function ProductEditForm({
                       : "The product owner can edit its name and description."}
                 </p>
               )}
-              <div className="grid min-w-0 gap-4">
-                {(data.canEditProduct || productPrices.length > 0) && (
-                  <section
-                    className={`${settingsFormStyles.panel} grid gap-5`}
-                    aria-labelledby="edit-product-prices"
+              {offer && (
+                <section
+                  className={`${settingsFormStyles.panel} grid gap-5`}
+                  aria-labelledby="edit-offer-title"
+                >
+                  <h2
+                    id="edit-offer-title"
+                    className={settingsFormStyles.title}
                   >
-                    <h2
-                      id="edit-product-prices"
-                      className={settingsFormStyles.title}
-                    >
-                      {productPricesTitle}
-                    </h2>
-                    <PriceFields
-                      language={language}
-                      heading={productPricesTitle}
-                      ownerId={product.id}
-                      prices={productPrices}
-                      values={amounts}
-                      newValues={
-                        data.canEditProduct ? newAmounts[product.id] : undefined
-                      }
-                      currencies={
-                        data.canEditProduct ? catalogCurrencies : undefined
-                      }
-                      onChange={changeAmount}
-                      onNewPriceChange={changeNewAmount}
-                      onRemove={
-                        data.canEditProduct
-                          ? (price) =>
-                              confirmPriceRemoval({ owner: "product", price })
-                          : undefined
-                      }
-                    />
-                  </section>
-                )}
-                {offer && (
-                  <section
-                    className={`${settingsFormStyles.panel} grid gap-5`}
-                    aria-labelledby="edit-offer-title"
-                  >
-                    <h2
-                      id="edit-offer-title"
-                      className={settingsFormStyles.title}
-                    >
-                      {offerTitle}
-                    </h2>
-                    {offers.length > 1 && (
-                      <div className="grid min-w-0 gap-2 text-sm">
-                        <label
-                          htmlFor="edit-offer-picker"
-                          className={settingsFormStyles.label}
-                        >
-                          {ru ? "Предложение" : "Offer"}
-                        </label>
-                        <Select
-                          className={settingsFormStyles.field}
-                          ui="shadcn"
-                          id="edit-offer-picker"
-                          aria-label={ru ? "Предложение" : "Offer"}
-                          value={offer.id}
-                          disabled={offerDirty || update.isPending}
-                          onValueChange={(id) => {
-                            if (!offerDirty) setSelectedOfferId(id);
-                          }}
-                          options={offers.map((item) => ({
-                            value: item.id,
-                            label: `${item.configurationKey || offerVariantLabel(item.variant, ru)} · ${item.sku}`,
-                          }))}
-                        />
-                        {offerDirty && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className={`${settingsFormStyles.secondary} w-fit`}
-                            onClick={() => resetOfferDraft(offer.id)}
-                          >
-                            {ru
-                              ? "Сбросить изменения предложения"
-                              : "Reset offer changes"}
-                          </Button>
-                        )}
-                      </div>
+                    {offerTitle}
+                  </h2>
+                  {product.kind === "physical" &&
+                    !offer.settings?.requiresResultAcceptance &&
+                    billingMode !== "formula" &&
+                    priceFormula?.editable &&
+                    priceFormula.expression === null && (
+                      <p className="text-sm text-muted-foreground">
+                        {ru
+                          ? "Стоимость товара равна цене за единицу, умноженной на количество."
+                          : "The product total is the unit price multiplied by the quantity."}
+                      </p>
                     )}
+                  {offers.length > 1 && (
                     <label className={settingsFormStyles.label}>
-                      {ru ? "Артикул" : "SKU"}
-                      <Input
+                      {ru ? "Предложение" : "Offer"}
+                      <Select
                         className={settingsFormStyles.field}
-                        required
-                        maxLength={200}
-                        readOnly={!offer.editable}
-                        value={sku}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          editDraft();
-                          setSkuValues((previous) => ({
-                            ...previous,
-                            [offer.id]: value,
-                          }));
-                        }}
+                        ui="shadcn"
+                        aria-label={ru ? "Предложение" : "Offer"}
+                        value={offer.id}
+                        disabled={update.isPending || refreshing || conflict}
+                        onValueChange={selectOffer}
+                        options={offerOptions.map((option) => ({
+                          ...option,
+                          label: offerDrafts[option.value]
+                            ? `${option.label} · ${ru ? "Есть изменения" : "Unsaved changes"}`
+                            : option.label,
+                        }))}
                       />
                     </label>
-                    <PriceFields
-                      language={language}
-                      heading={offerTitle}
-                      ownerId={offer.id}
-                      prices={offer.prices}
-                      values={amounts}
-                      newValues={newAmounts[offer.id]}
-                      currencies={
-                        offer.editable ? catalogCurrencies : undefined
-                      }
-                      onChange={changeAmount}
-                      onNewPriceChange={changeNewAmount}
-                      onRemove={
-                        offer.editable
-                          ? (price) =>
-                              confirmPriceRemoval({
-                                owner: "offer",
-                                offerId: offer.id,
-                                price,
-                              })
-                          : undefined
-                      }
-                    />
-                  </section>
-                )}
-              </div>
+                  )}
+                  <PriceFields
+                    language={language}
+                    prices={(offerDraft?.base ?? offer).prices}
+                    values={offerDraft?.values}
+                    newValues={
+                      offerDraft?.newValues ??
+                      (offer.editable &&
+                      !offer.prices.length &&
+                      catalogCurrencies?.length
+                        ? emptyPriceRow
+                        : undefined)
+                    }
+                    removed={offerDraft?.removed}
+                    lockedCurrencyId={lockedCurrencyId}
+                    plannedCurrencies={offerDraft?.plannedCurrencies}
+                    optionalFirstPrice={offer.editable && !offer.prices.length}
+                    currencies={catalogCurrencies}
+                    onChange={offer.editable ? changeAmount : undefined}
+                    onCurrencyChange={
+                      offer.editable ? changeCurrency : undefined
+                    }
+                    onNewPricesChange={
+                      offer.editable ? changeNewPrices : undefined
+                    }
+                    onRemove={offer.editable ? removePrice : undefined}
+                    onRestore={offer.editable ? restorePrice : undefined}
+                  />
+                  {duplicateCurrency && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {ru
+                        ? "Цена в этой валюте уже появилась. Выберите другую валюту."
+                        : "A price in this currency already exists. Choose another currency."}
+                    </p>
+                  )}
+                  {formulaPriceMissing && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {ru
+                        ? "Для тарифа по формуле нужна цена 0 в валюте оплаты работы."
+                        : "Formula-based pricing requires a checkout price of 0 in the work currency."}
+                    </p>
+                  )}
+                  {billingMode === "formula" && priceFormula && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto w-fit max-w-full whitespace-normal p-0 text-start text-foreground underline underline-offset-4"
+                      onClick={() => selectTab("tariff")}
+                    >
+                      {ru ? "Формула расчёта цены" : "View pricing formula"}
+                    </Button>
+                  )}
+                </section>
+              )}
             </fieldset>
             {update.isError && (
               <div className="grid gap-2">
                 <p role="alert" className="text-sm text-destructive">
                   {conflict
                     ? ru
-                      ? "Данные изменились или артикул уже занят."
-                      : "The data changed or the SKU is already in use."
+                      ? "Данные изменились. Загрузите их заново."
+                      : "The data changed. Reload current data."
                     : ru
                       ? "Не удалось сохранить изменения."
                       : "Could not save the changes."}
@@ -560,11 +745,31 @@ function ProductEditForm({
                   : "Could not reload current data."}
               </p>
             )}
+            {priceRefresh === "review" && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {ru
+                  ? "Цены предложения изменились. Проверьте свой черновик перед сохранением."
+                  : "The offer prices changed. Review your draft before saving."}
+              </p>
+            )}
+            {priceRefresh === "unavailable" && (
+              <p role="alert" className="text-sm text-destructive">
+                {ru
+                  ? "Предложение больше недоступно для редактирования. Изменения цен не сохранены."
+                  : "This offer is no longer editable. Your price changes were not saved."}
+              </p>
+            )}
             <div className={settingsFormStyles.actions}>
               <Button
                 className={`${settingsFormStyles.primary} w-fit`}
                 type="submit"
-                disabled={!dirty || update.isPending || refreshing || conflict}
+                disabled={
+                  !dirty ||
+                  update.isPending ||
+                  refreshing ||
+                  conflict ||
+                  invalidOffer
+                }
               >
                 {update.isPending
                   ? ru
@@ -582,6 +787,30 @@ function ProductEditForm({
             </div>
           </form>
         </TabsContent>
+        {hasTariff && (
+          <TabsContent
+            value="tariff"
+            forceMount
+            hidden={tab !== "tariff"}
+            className="mt-4"
+          >
+            {tariffVisited && (
+              <ProductTariff
+                key={offer?.id}
+                offerId={offer?.id}
+                metered={billingMode === "formula"}
+                subjectId={subjectId}
+                storeId={storeId}
+                productId={product.id}
+                editableOfferId={editablePaymentOfferId}
+                priceFormula={priceFormula}
+                language={language}
+                onRefresh={reload}
+                onFormulaDirtyChange={setFormulaDirty}
+              />
+            )}
+          </TabsContent>
+        )}
         {data.relations && (
           <TabsContent
             value="relations"
@@ -592,8 +821,9 @@ function ProductEditForm({
             <ProductRelations
               offers={offers}
               selectedOfferId={offer?.id}
-              onOfferChange={setSelectedOfferId}
-              offerLocked={offerDirty || update.isPending}
+              offerOptions={offerOptions}
+              onOfferChange={selectOffer}
+              offerLocked={update.isPending || refreshing || conflict}
               subjectId={subjectId}
               storeId={storeId}
               productId={product.id}
@@ -606,46 +836,6 @@ function ProductEditForm({
           </TabsContent>
         )}
       </Tabs>
-      <AlertDialog
-        open={Boolean(remove)}
-        onOpenChange={(open) => {
-          if (!open) setRemove(undefined);
-        }}
-      >
-        <AlertDialogContent
-          className={`${settingsFormStyles.panel} w-[calc(100%-2rem)] sm:rounded-2xl`}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const focused = removeTrigger.current;
-            (focused?.isConnected && !focused.matches(":disabled")
-              ? focused
-              : editorHeading.current
-            )?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle className={settingsFormStyles.title}>
-              {ru ? "Удалить цену?" : "Remove this price?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription className={settingsFormStyles.description}>
-              {remove?.price.currencyTitle} {remove?.price.currencySymbol}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-3 sm:space-x-0">
-            <AlertDialogCancel
-              className={`${settingsFormStyles.secondary} mt-0 sm:w-fit`}
-            >
-              {ru ? "Отмена" : "Cancel"}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className={`${settingsFormStyles.button} border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-fit`}
-              onClick={removePrice}
-            >
-              {ru ? "Удалить цену" : "Remove price"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

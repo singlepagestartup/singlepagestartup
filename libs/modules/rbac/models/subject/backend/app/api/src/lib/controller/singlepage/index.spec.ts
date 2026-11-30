@@ -305,6 +305,47 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
   });
 });
 
+describe.each([
+  {
+    path: "/telegram/bootstrap",
+    data: { telegram: { fromId: "9", chatId: "9" } },
+  },
+  {
+    path: "/telegram/storefront",
+    data: {
+      kind: "start",
+      fromId: "9",
+      chatId: "9",
+      operationKey: "9f5bd751-6022-4595-9a9c-17c176a6bdbe",
+      language: "ru",
+    },
+  },
+])("Subject route $path", ({ path, data }) => {
+  const service = {
+    telegramBootstrap: jest.fn().mockResolvedValue({}),
+    telegramStorefrontCustomer: jest.fn().mockResolvedValue({ id: "buyer" }),
+    storefront: { dialog: jest.fn().mockResolvedValue({}) },
+  };
+
+  function request(headers: Record<string, string>) {
+    const body = new FormData();
+    body.set("data", JSON.stringify(data));
+    return createApp(service).request(path, { method: "POST", headers, body });
+  }
+
+  it("requires the bot credential even when the caller has a valid session", async () => {
+    const response = await request(await createHeaders("subject-owner"));
+    expect(response.status).toBe(403);
+  });
+
+  it("accepts the bot credential without a buyer session", async () => {
+    const response = await request({
+      "X-RBAC-SECRET-KEY": "test-rbac-secret-key",
+    });
+    expect(response.status).toBe(200);
+  });
+});
+
 const checkoutSubjectId = "subject-owner";
 
 describe.each([

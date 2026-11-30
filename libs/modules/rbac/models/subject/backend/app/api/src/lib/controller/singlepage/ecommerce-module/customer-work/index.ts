@@ -4,10 +4,16 @@ import {
   getHttpErrorType,
 } from "@sps/backend-utils";
 import {
+  storefrontCommandSchema,
   customerWorkCommandSchema,
   customerWorkOfferScopeSchema,
   customerWorkScopeSchema,
+  customerWorkTelegramRateSchema,
 } from "@sps/rbac/models/subject/sdk/model";
+import {
+  customerWorkTelegramCheckoutSchema,
+  customerWorkTelegramFileReviewSchema,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { z } from "zod";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -15,6 +21,76 @@ import type { Service } from "../../../../service";
 
 export class Handler {
   constructor(private readonly subject: Service) {}
+
+  async storefront(c: Context) {
+    try {
+      const customerId = c.req.param("id");
+      if (!customerId) {
+        throw new Error("Validation error. Select the customer");
+      }
+      const store = z
+        .union([z.literal("primary"), z.uuid()])
+        .safeParse(c.req.param("store"));
+      if (!store.success) throw new Error("Validation error. Invalid store ID");
+      const storeId = store.data === "primary" ? undefined : store.data;
+      c.header("Cache-Control", "private, no-store");
+      if (c.req.method === "GET") {
+        const data = await this.subject.storefront.conversations(customerId, {
+          channel: "web",
+          storeId,
+        });
+        return c.json({ data });
+      }
+      const files: File[] = [];
+      let input: unknown;
+      if (c.req.header("content-type")?.startsWith("multipart/form-data")) {
+        const form = await c.req.formData();
+        const raw = form.get("data");
+        if (typeof raw !== "string") {
+          throw new Error("Validation error. Invalid storefront action");
+        }
+        try {
+          input = JSON.parse(raw);
+        } catch {
+          throw new Error("Validation error. Invalid storefront action");
+        }
+        for (const file of form.getAll("files")) {
+          if (!(file instanceof File)) {
+            throw new Error("Validation error. Invalid attachment");
+          }
+          files.push(file);
+        }
+      } else {
+        input = await c.req.json().catch(() => null);
+      }
+      const command = storefrontCommandSchema.safeParse(input);
+      if (!command.success) {
+        throw new Error("Validation error. Invalid storefront action");
+      }
+      if (
+        files.length &&
+        (command.data.operation !== "dialog" ||
+          command.data.turn.kind !== "text")
+      ) {
+        throw new Error("Validation error. Only messages accept attachments");
+      }
+      const data = await this.subject.storefront.execute(
+        customerId,
+        command.data,
+        {
+          channel: "web",
+          storeId,
+          senderAccessToken: authorization(c),
+          files,
+        },
+      );
+      c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+      return c.json({ data });
+    } catch (error) {
+      const { status, message, details } = getHttpErrorType(error);
+      throw new HTTPException(status, { message, cause: details });
+    }
+  }
 
   async attachment(c: Context) {
     try {
@@ -57,6 +133,62 @@ export class Handler {
       );
       c.header("Cache-Control", "private, no-store");
       return c.json({ data });
+    } catch (error) {
+      const { status, message, details } = getHttpErrorType(error);
+      throw new HTTPException(status, { message, cause: details });
+    }
+  }
+
+  async approveTelegramRate(c: Context) {
+    try {
+      const callback = customerWorkTelegramRateSchema.safeParse(
+        await c.req.json().catch(() => null),
+      );
+      if (!callback.success) {
+        throw new Error("Validation error. Invalid Telegram rate callback");
+      }
+      await this.subject.customerWork.approveRateFromTelegram(callback.data);
+      c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+      c.header("Cache-Control", "private, no-store");
+      return c.body(null, 204);
+    } catch (error) {
+      const { status, message, details } = getHttpErrorType(error);
+      throw new HTTPException(status, { message, cause: details });
+    }
+  }
+
+  async telegramFileReview(c: Context) {
+    try {
+      const callback = customerWorkTelegramFileReviewSchema.safeParse(
+        await c.req.json().catch(() => null),
+      );
+      if (!callback.success) {
+        throw new Error(
+          "Validation error. Invalid Telegram result review callback",
+        );
+      }
+      await this.subject.customerWork.reviewFileFromTelegram(callback.data);
+      c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+      c.header("Cache-Control", "private, no-store");
+      return c.body(null, 204);
+    } catch (error) {
+      const { status, message, details } = getHttpErrorType(error);
+      throw new HTTPException(status, { message, cause: details });
+    }
+  }
+
+  async telegramCheckout(c: Context) {
+    try {
+      const callback = customerWorkTelegramCheckoutSchema.safeParse(
+        await c.req.json().catch(() => null),
+      );
+      if (!callback.success) {
+        throw new Error("Validation error. Invalid Telegram checkout callback");
+      }
+      await this.subject.customerWork.checkoutFromTelegram(callback.data);
+      c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+      c.header("Cache-Control", "private, no-store");
+      return c.body(null, 204);
     } catch (error) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });

@@ -1,4 +1,5 @@
 "use client";
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
 import { IComponentPropsExtended } from "./interface";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -33,6 +34,7 @@ const formSchema = z.object({
 export function Component(props: IComponentPropsExtended) {
   const order = props.ecommerceModuleOrder;
   const work = order.cartDetails?.work;
+  if (isTokenPaymentMode(work?.paymentTiming)) return null;
   const discussion = order.cartDetails?.discussion;
   const ongoing =
     discussion &&

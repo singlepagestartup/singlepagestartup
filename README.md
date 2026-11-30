@@ -595,6 +595,59 @@ npm run api:dev
 npm run host:dev
 ```
 
+### Testing Framework agent services locally
+
+The standard seed installs the eight example offers shown at
+`/ru/framework/services` and `/en/framework/services`. To test fulfillment,
+use an existing local seller account and its RBAC Subject ID. With PostgreSQL,
+Redis and the Knowledge embedding provider configured, run the following from
+`apps/api`. Replace `SELLER_SUBJECT_ID` with that account's ID.
+
+```sh
+../../node_modules/.bin/bun --tsconfig-override ./tsconfig.json --env-file=.env ../../tools/testing/framework-agent-services.ts SELLER_SUBJECT_ID
+```
+
+This prepares each expert's profile, knowledge, skill and CRM funnel for the
+seeded store. It also configures the store consultant and three catalog categories.
+Use the same seller ID on repeat runs. Add `--consultant-only` to configure the
+consultant on an installation that already has the service offers.
+The setup loads the example Knowledge cards through the seller’s staff chat.
+To use another authorized manager’s chat, add
+`--consultant-manager=MANAGER_SUBJECT_ID`. The sample includes a separate card
+for each service with its specialist and deliverable, and short summaries with
+links to the Russian blog. Managers can edit these sources in the employee
+profile or send a new note beginning with `Запомни:` in their staff chat.
+
+The consultation stage assigns GPT-6.2 Sol with medium reasoning, the
+consultation skill and Knowledge search. The seller pays for search and
+generation. The initial stage limits spending to 15 wallet tokens per request
+and 150 per consultation.
+The consultant uses one CRM task for the conversation. Opening an order from that
+consultation records the order against the lead. The web consultant and private
+Telegram chats use the same project storefront.
+Set the main Ecommerce store’s variant to `primary` in the store editor. A
+project with a single `default` store can use it without further configuration.
+The catalog includes retail products and standalone services offered by that
+store. Any visible store’s catalog is available by store UUID at `GET /api/ecommerce/stores/:uuid/products`, subject to the project’s RBAC permissions.
+
+Add `--brief-only` to prepare only the business brief. Use `--skip-index` when reusing an already
+indexed local expert profile. The brief uses GPT-6.2 Astra with medium reasoning.
+Existing orders keep their published workflow and agreed terms. Running the
+installer updates the offer binding for future orders.
+
+Sign in as a buyer, fund the Token wallet and book the business brief. Check
+the input and output prices on the purchase form, then confirm the tariff in
+the order chat. The agent charges for measured work and shares the working PDF
+in the conversation. Ask for a change, open the revised file and ask to finish.
+From the completed order, the buyer can save the shared brief in their profile
+knowledge and open the support thread to speak with the store.
+
+The seeded store charges twice the measured provider cost. To change this
+rate, open **Products → Edit → Pricing formula**, select the store rates and edit
+`work_markup_percent`. Enter `200` for twice the cost. The product formula,
+the per-offer checkout price, and the stage funding settings are described in
+the [store offer pricing guide](libs/modules/ecommerce/relations/stores-to-products/README.md).
+
 ## Testing Convention (BDD Required)
 
 All test files in SPS follow a BDD-oriented format (`unit`, `integration`).

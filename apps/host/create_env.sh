@@ -1,57 +1,40 @@
 #!/bin/bash
+set -eu
 . ../../tools/deployer/get_env.sh
 
-add_env() {
-    echo "$1=$2" >> .env.local
+target=.env.development.local
+umask 077
+
+# Preserve local overrides, including public URLs for development tunnels.
+add_missing_env() {
+    if ! grep -qE "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$target"; then
+        printf '\n%s=%s\n' "$1" "$2" >> "$target"
+    fi
 }
 
-# Check is .env.local file exists
-if [ -f .env.local ]; then
-    echo "File .env.local already exists"
-    exit 1
+touch "$target"
+chmod 600 "$target"
+for key in HOST_SERVICE_REVALIDATION_SECRET RBAC_SECRET_KEY; do
+    value=$(get_env "${BASH_SOURCE[0]}" "$key" "../api/.env")
+    if [ -z "$value" ]; then
+        echo "Missing $key in apps/api/.env" >&2
+        exit 1
+    fi
+    add_missing_env "$key" "$value"
+done
+
+if [ -n "${CODESPACE_NAME:-}" ]; then
+    api_host="$CODESPACE_NAME-4000.app.github.dev"
+    host_url="https://$CODESPACE_NAME-3000.app.github.dev"
+elif [ -n "${GITPOD_WORKSPACE_URL:-}" ]; then
+    workspace_host=${GITPOD_WORKSPACE_URL#https://}
+    api_host="4000-$workspace_host"
+    host_url="https://3000-$workspace_host"
+else
+    exit 0
 fi
 
-# Clear env file
-umask 077
-> .env.local
-echo "Created /.env.local file"
-
-if [ ! -z $CODESPACE_NAME ]; then
-    NEXT_PUBLIC_API_SERVICE_URL=https://$CODESPACE_NAME-4000.app.github.dev
-    # add_env "NEXT_PUBLIC_API_SERVICE_URL" $NEXT_PUBLIC_API_SERVICE_URL
-    echo "NEXT_PUBLIC_API_SERVICE_URL=$NEXT_PUBLIC_API_SERVICE_URL" >> .env.development.local
-    echo "NEXT_PUBLIC_API_SERVICE_WS_URL=wss://$CODESPACE_NAME-4000.app.github.dev" >> .env.development.local
-
-    NEXT_PUBLIC_HOST_SERVICE_URL=https://$CODESPACE_NAME-3000.app.github.dev
-    # add_env "NEXT_PUBLIC_HOST_SERVICE_URL" $NEXT_PUBLIC_HOST_SERVICE_URL
-    echo "NEXT_PUBLIC_HOST_SERVICE_URL=$NEXT_PUBLIC_HOST_SERVICE_URL" >> .env.development.local
-    echo "API_SERVICE_URL=http://localhost:4000" >> .env.development.local
-elif [ ! -z $GITPOD_WORKSPACE_URL ]; then
-    # replace https:// with https://3000-
-    REPLACED_WITH_PORT_URL=$(echo $GITPOD_WORKSPACE_URL | sed 's/https:\/\//https:\/\/3000-/g')
-
-    NEXT_PUBLIC_API_SERVICE_URL=$REPLACED_WITH_PORT_URL
-    # add_env "NEXT_PUBLIC_API_SERVICE_URL" $NEXT_PUBLIC_API_SERVICE_URL
-    echo "NEXT_PUBLIC_API_SERVICE_URL=$NEXT_PUBLIC_API_SERVICE_URL" >> .env.development.local
-    echo "NEXT_PUBLIC_API_SERVICE_WS_URL=wss://$REPLACED_WITH_PORT_URL" >> .env.development.local
-
-    NEXT_PUBLIC_HOST_SERVICE_URL=$REPLACED_WITH_PORT_URL
-    # add_env "NEXT_PUBLIC_HOST_SERVICE_URL" $NEXT_PUBLIC_HOST_SERVICE_URL
-    echo "NEXT_PUBLIC_HOST_SERVICE_URL=$NEXT_PUBLIC_HOST_SERVICE_URL" >> .env.development.local
-
-    echo "API_SERVICE_URL=http://localhost:4000" >> .env.development.local
-# else
-    # NEXT_PUBLIC_API_SERVICE_URL=http://localhost:4000
-    # add_env "NEXT_PUBLIC_API_SERVICE_URL" $NEXT_PUBLIC_API_SERVICE_URL
-
-    # NEXT_PUBLIC_HOST_SERVICE_URL=http://localhost:3000
-    # add_env "NEXT_PUBLIC_HOST_SERVICE_URL" $NEXT_PUBLIC_HOST_SERVICE_URL
-fi
-
-HOST_SERVICE_REVALIDATION_SECRET=$(get_env "$BASH_SOURCE" "HOST_SERVICE_REVALIDATION_SECRET" "../api/.env")
-add_env "HOST_SERVICE_REVALIDATION_SECRET" $HOST_SERVICE_REVALIDATION_SECRET
-
-RBAC_SECRET_KEY=$(get_env "$BASH_SOURCE" "RBAC_SECRET_KEY" "../api/.env")
-add_env "RBAC_SECRET_KEY" "$RBAC_SECRET_KEY"
-
-chmod 600 .env.local
+add_missing_env NEXT_PUBLIC_API_SERVICE_URL "https://$api_host"
+add_missing_env NEXT_PUBLIC_API_SERVICE_WS_URL "wss://$api_host"
+add_missing_env NEXT_PUBLIC_HOST_SERVICE_URL "$host_url"
+add_missing_env API_SERVICE_URL "http://localhost:4000"

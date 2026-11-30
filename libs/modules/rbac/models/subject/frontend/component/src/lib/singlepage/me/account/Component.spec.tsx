@@ -25,7 +25,7 @@ it("uses the same account reader and menu as AI Chat within the client subtree",
   );
   expect(mockSubject).toHaveBeenCalledWith(
     expect.objectContaining({
-      variant: "me-account-ai-chat",
+      variant: "me-account-menu-default",
       isServer: false,
       data: { id: "owner" },
     }),

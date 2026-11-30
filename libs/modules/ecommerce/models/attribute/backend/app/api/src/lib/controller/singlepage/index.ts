@@ -1,9 +1,9 @@
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { DI, RESTController } from "@sps/shared-backend-api";
+import { DI, RESTController, UpdateHandler } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/attribute/backend/repository/database";
 import { Service } from "../../service";
-import { Context } from "hono";
+import type { Context, Next } from "hono";
 import { Handler as BillingModuleCurrencyFind } from "./billing-module-currency/find";
 
 @injectable()
@@ -50,6 +50,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: this.delete,
       },
     ]);
+  }
+
+  override async update(c: Context, next: Next): Promise<Response> {
+    const handler = new UpdateHandler<Context, typeof Table.$inferSelect>({
+      repository: this.service.repository,
+      update: (props) => this.service.updateFromHttp(props),
+    });
+    return handler.execute(c, next);
   }
 
   async billingModuleCurrencyFind(c: Context): Promise<Response> {

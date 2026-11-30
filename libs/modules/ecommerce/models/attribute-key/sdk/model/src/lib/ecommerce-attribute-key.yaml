@@ -1,3 +1,9 @@
 allOf:
   - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/model.yaml"
   - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/internationalisation.yaml"
+  - type: object
+    properties:
+      field:
+        type: string
+        description: Attribute value field. The price_formula key selects formula.
+        example: formula

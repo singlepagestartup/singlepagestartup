@@ -41,6 +41,7 @@ describe("attribute admin-v2 select-input component", () => {
     const output = render({
       adminTitle: "Primary color",
       string: { [language]: "Blue" },
+      formula: "unit_price * quantity",
       number: 42,
       boolean: true,
       datetime: "2025-01-01T10:15:00",
@@ -48,6 +49,7 @@ describe("attribute admin-v2 select-input component", () => {
 
     expect(output).toContain("Primary color");
     expect(output).toContain("String: Blue");
+    expect(output).toContain("Formula: unit_price * quantity");
     expect(output).toContain("Number: 42");
     expect(output).toContain("Boolean: true");
     expect(output).toContain("Datetime: 01.01.2025 10:15");

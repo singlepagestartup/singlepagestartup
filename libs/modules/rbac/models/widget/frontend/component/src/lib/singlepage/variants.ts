@@ -1,3 +1,8 @@
+import { Component as ServiceListDefault } from "./subject/ecommerce-module/service/list";
+import { Component as ServiceDetailDefault } from "./subject/ecommerce-module/service/detail";
+import { Component as ServiceConsultantDefault } from "./subject/ecommerce-module/service/consultant";
+import { Component as SubjectMeCustomerOrder } from "./subject/me/ecommerce-module/order/detail";
+import { Component as SubjectMeCustomerOrders } from "./subject/me/ecommerce-module/order/list";
 import { Component as StoreCustomers } from "./subject/me/ecommerce-module/store/customers";
 import { Component as StoreCustomerDetail } from "./subject/me/ecommerce-module/store/customers/detail";
 import { Component as StoreOrderDetail } from "./subject/me/ecommerce-module/store/orders/detail";
@@ -31,16 +36,11 @@ import { Component as SubjectMeEcommerceModuleProductListDefault } from "./subje
 import { Component as SubjectMeEcommerceModuleTokenFind } from "./subject-me-ecommerce-module-token-find";
 import { Component as SubjectEcommerceOrder } from "./subject-ecommerce-order";
 import { Component as SubjectEcommerceProductListDefault } from "./subject-ecommerce-product-list-default";
-import { Component as SubjectMeCrmModuleFormSupportAiChat } from "./subject-me-crm-module-form-support-ai-chat";
-import { Component as SubjectMeAuthenticationResetPasswordAiChat } from "./subject-me-authentication-reset-password-ai-chat";
-import { Component as SubjectMeAuthenticationForgotPasswordAiChat } from "./subject-me-authentication-forgot-password-ai-chat";
-import { Component as SubjectMeAuthenticationRegistrationAiChat } from "./subject-me-authentication-registration-ai-chat";
-import { Component as SubjectMeAuthenticationSelectMethodAiChat } from "./subject-me-authentication-select-method-ai-chat";
+import { Component as SubjectMeAuthenticationResetPasswordDefault } from "./subject-me-authentication-reset-password-default";
+import { Component as SubjectMeAuthenticationForgotPasswordDefault } from "./subject-me-authentication-forgot-password-default";
+import { Component as SubjectMeAuthenticationRegistrationDefault } from "./subject-me-authentication-registration-default";
+import { Component as SubjectMeAuthenticationSelectMethodDefault } from "./subject-me-authentication-select-method-default";
 import { Component as SubjectMeProfileSettings } from "./subject-me-profile-settings";
-import { Component as SubjectMeSocialModuleProfileIdChatIdThreadCreateAiChat } from "./subject-me-social-module-profile-id-chat-id-thread-create-ai-chat";
-import { Component as SubjectMeSocialModuleProfileIdSettingsAiChat } from "./subject-me-social-module-profile-id-settings-ai-chat";
-import { Component as SubjectMeSocialModuleProfileIdChatIdThreadIdAiChat } from "./subject-me-social-module-profile-id-chat-id-thread-id-ai-chat";
-import { Component as SubjectMeSocialModuleProfileCreateAiChat } from "./subject-me-social-module-profile-create-ai-chat";
 import { Component as SubjectListSocialModuleProfileDefault } from "./subject/list/social-module/profile/default";
 import { Component as SubjectOverviewSocialModuleProfileOverviewDefault } from "./subject/overview/social-module/profile/overview/default";
 import { Component as SubjectOverviewEcommerceModuleProductListDefault } from "./subject/overview/ecommerce-module/product/list/default";
@@ -66,6 +66,12 @@ import { Component as SubjectOverviewDefault } from "./subject/overview/default"
 import { Component as SubjectListDefault } from "./subject/list/default";
 
 export const variants = {
+  "subject-ecommerce-module-service-list-default": ServiceListDefault,
+  "subject-ecommerce-module-service-detail-default": ServiceDetailDefault,
+  "subject-ecommerce-module-service-consultant-default":
+    ServiceConsultantDefault,
+  "subject-me-customer-order": SubjectMeCustomerOrder,
+  "subject-me-customer-orders": SubjectMeCustomerOrders,
   "subject-me-ecommerce-module-store-customers": StoreCustomers,
   "subject-me-ecommerce-module-store-customer-detail": StoreCustomerDetail,
   "subject-me-ecommerce-module-store-order-detail": StoreOrderDetail,
@@ -120,25 +126,15 @@ export const variants = {
   "subject-me-ecommerce-module-token-find": SubjectMeEcommerceModuleTokenFind,
   "subject-ecommerce-order": SubjectEcommerceOrder,
   "subject-ecommerce-product-list-default": SubjectEcommerceProductListDefault,
-  "subject-me-crm-module-form-support-ai-chat":
-    SubjectMeCrmModuleFormSupportAiChat,
-  "subject-me-authentication-reset-password-ai-chat":
-    SubjectMeAuthenticationResetPasswordAiChat,
-  "subject-me-authentication-forgot-password-ai-chat":
-    SubjectMeAuthenticationForgotPasswordAiChat,
-  "subject-me-authentication-registration-ai-chat":
-    SubjectMeAuthenticationRegistrationAiChat,
-  "subject-me-authentication-select-method-ai-chat":
-    SubjectMeAuthenticationSelectMethodAiChat,
+  "subject-me-authentication-reset-password-default":
+    SubjectMeAuthenticationResetPasswordDefault,
+  "subject-me-authentication-forgot-password-default":
+    SubjectMeAuthenticationForgotPasswordDefault,
+  "subject-me-authentication-registration-default":
+    SubjectMeAuthenticationRegistrationDefault,
+  "subject-me-authentication-select-method-default":
+    SubjectMeAuthenticationSelectMethodDefault,
   "subject-me-profile-settings": SubjectMeProfileSettings,
-  "subject-me-social-module-profile-id-chat-id-thread-create-ai-chat":
-    SubjectMeSocialModuleProfileIdChatIdThreadCreateAiChat,
-  "subject-me-social-module-profile-id-settings-ai-chat":
-    SubjectMeSocialModuleProfileIdSettingsAiChat,
-  "subject-me-social-module-profile-id-chat-id-thread-id-ai-chat":
-    SubjectMeSocialModuleProfileIdChatIdThreadIdAiChat,
-  "subject-me-social-module-profile-create-ai-chat":
-    SubjectMeSocialModuleProfileCreateAiChat,
   "subject-list-social-module-profile-default":
     SubjectListSocialModuleProfileDefault,
   "subject-overview-social-module-profile-overview-default":

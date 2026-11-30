@@ -3,7 +3,7 @@ import "server-only";
 import { api as storesToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
 import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/server";
 import { api as storeApi } from "@sps/ecommerce/models/store/sdk/server";
-import { selectRetailOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { selectStoreOfferForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 
@@ -24,7 +24,7 @@ export async function Component(props: IComponentProps) {
         },
       })
     : [];
-  const selectedOffer = selectRetailOffer({
+  const selectedOffer = selectStoreOfferForProduct({
     offers: offers ?? [],
     product: props.product,
     storeId: props.storeId,

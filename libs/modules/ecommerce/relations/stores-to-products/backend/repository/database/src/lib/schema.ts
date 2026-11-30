@@ -4,6 +4,8 @@ import { Table as Product } from "@sps/ecommerce/models/product/backend/reposito
 
 export interface IOfferSettings {
   requiresResultAcceptance?: boolean;
+  closedForNewOrders?: boolean;
+  fullTextDraftPreview?: true;
   initialGrant?: boolean;
   initialGrantLegacyHistory?: boolean;
   standalone?: boolean;

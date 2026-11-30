@@ -10,13 +10,15 @@ export function Component(props: IComponentPropsExtended) {
         flexDirection: "column",
       }}
     >
-      <img
-        src={props.backgroundImage}
-        style={{
-          position: "absolute",
-          objectFit: "contain",
-        }}
-      />
+      {props.backgroundImage && (
+        <img
+          src={props.backgroundImage}
+          style={{
+            position: "absolute",
+            objectFit: "contain",
+          }}
+        />
+      )}
       <div
         style={{
           padding: "6rem 0.5rem",

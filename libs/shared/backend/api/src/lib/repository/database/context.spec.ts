@@ -131,6 +131,41 @@ describe("automatic repository dependencies", () => {
     expect(remove).toHaveBeenCalledTimes(1);
   });
 
+  it("dispatches after the outer commit and drops effects from rolled-back savepoints", async () => {
+    const calls: string[] = [];
+    const execute = (db: unknown, operation: () => Promise<void>) =>
+      withConsistencyTransaction(
+        db as Parameters<typeof withConsistencyTransaction>[0],
+        operation,
+      );
+    const savepoint = {
+      transaction: (operation: (tx: unknown) => Promise<void>) => operation({}),
+    };
+    const db = {
+      transaction: async (operation: (tx: unknown) => Promise<void>) => {
+        await operation(savepoint);
+        calls.push("committed");
+      },
+    };
+    await execute(db, async () => {
+      await execute(savepoint, async () => {
+        consistencyContext.getStore()!.commitEffects!.push(async () => {
+          calls.push("sent");
+        });
+      });
+      await expect(
+        execute(savepoint, async () => {
+          consistencyContext.getStore()!.commitEffects!.push(async () => {
+            calls.push("discarded");
+          });
+          throw new Error("rollback");
+        }),
+      ).rejects.toThrow("rollback");
+      expect(calls).toEqual([]);
+    });
+    expect(calls).toEqual(["committed", "sent"]);
+  });
+
   it("records membership even when a read has no results", async () => {
     const scope = context();
     const db = { execute: jest.fn(async () => []) };

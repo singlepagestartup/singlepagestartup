@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
   stageIdSchema,
   stageSchema,
@@ -255,7 +256,13 @@ export function stageWorkFunding(
     payer: stage.workFunding.payer ?? "store-owner",
     currencyId: stage.workFunding.currencyId,
     ...(stage.workFunding.payer === "customer"
-      ? { multiplier: stage.workFunding.multiplier }
+      ? {
+          multiplier: stage.workFunding.multiplier,
+          ...(stage.workFunding.orderFormula && { orderFormula: true }),
+          ...(stage.workFunding.maxRunAmount !== undefined && {
+            maxRunAmount: stage.workFunding.maxRunAmount,
+          }),
+        }
       : {
           maxTaskAmount: stage.workFunding.maxStageAmount,
           maxRunAmount: stage.workFunding.maxRunAmount,
@@ -264,15 +271,34 @@ export function stageWorkFunding(
 }
 
 export function customerStageFunding(
-  stage: Pick<IFunnelStage, "workFunding">,
+  stage: Pick<IFunnelStage, "workFunding" | "resultPricing">,
   tokenCurrencyId: string,
-): IStageWorkFunding {
+): IStageWorkFunding & { payer: "customer" } {
   const existing = stage.workFunding;
+  if (isTokenPaymentMode(stage.resultPricing?.kind)) {
+    return {
+      payer: "customer",
+      orderFormula: true,
+      currencyId: existing?.currencyId ?? tokenCurrencyId,
+      ...(existing?.maxRunAmount !== undefined && {
+        maxRunAmount: existing.maxRunAmount,
+      }),
+    };
+  }
+  if (existing?.payer === "customer") {
+    const { currencyId, multiplier, orderFormula, maxRunAmount } = existing;
+    return {
+      payer: "customer",
+      currencyId,
+      multiplier,
+      ...(orderFormula && { orderFormula }),
+      ...(maxRunAmount !== undefined && { maxRunAmount }),
+    };
+  }
   return {
     payer: "customer",
-    currencyId:
-      existing?.payer === "customer" ? existing.currencyId : tokenCurrencyId,
-    multiplier: existing?.payer === "customer" ? existing.multiplier : "0",
+    currencyId: tokenCurrencyId,
+    multiplier: "0",
   };
 }
 

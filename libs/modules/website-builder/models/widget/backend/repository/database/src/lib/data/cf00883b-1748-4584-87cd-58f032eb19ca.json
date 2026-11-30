@@ -1,0 +1,19 @@
+{
+  "title": {
+    "en": "Consultant",
+    "ru": "Консультант"
+  },
+  "subtitle": {},
+  "description": {
+    "en": "Consultations, services and your orders.",
+    "ru": "Консультации, услуги и ваши заказы."
+  },
+  "anchor": null,
+  "className": null,
+  "id": "cf00883b-1748-4584-87cd-58f032eb19ca",
+  "createdAt": "2026-11-29T01:10:44.307Z",
+  "updatedAt": "2026-11-29T01:10:44.307Z",
+  "variant": "content-consultant",
+  "adminTitle": "Framework service consultant",
+  "slug": "framework-service-consultant"
+}

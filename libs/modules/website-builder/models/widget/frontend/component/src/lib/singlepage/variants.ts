@@ -1,7 +1,9 @@
+import { Component as ContentServiceList } from "./content-service-list";
+import { Component as ContentServiceDetail } from "./content-service-detail";
+import { Component as ContentConsultant } from "./content-consultant";
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
 import { Component as ContentRich } from "./content-rich";
 import { Component as ContentCta } from "./content-cta";
-import { Component as ContentProjectContext } from "./content-project-context";
 import { Component as ContentShowcase } from "./content-showcase";
 import { Component as ContentPageHeader } from "./content-page-header";
 import { Component as ContentFeatureSplit } from "./content-feature-split";
@@ -18,16 +20,10 @@ import { Component as ContentHero } from "./content-hero";
 import { Component as ContentFeatureFindCard } from "./content-feature-find-card";
 import { Component as ContentSocialChatDefault } from "./content/social/chat-default";
 import { Component as ContentEcommerceDefault } from "./content-ecommerce-default";
-import { Component as ContentAiChatResetPassword } from "./content-ai-chat-reset-password";
-import { Component as ContentAiChatForgotPassword } from "./content-ai-chat-forgot-password";
-import { Component as ContentAiChatRegistration } from "./content-ai-chat-registration";
-import { Component as ContentAiChatAuthentication } from "./content-ai-chat-authentication";
-import { Component as ContentAiChatHelp } from "./content-ai-chat-help";
+import { Component as ContentAuthenticationDefault } from "./content-authentication-default";
+import { Component as ContentHelpDefault } from "./content-help-default";
 import { Component as ContentAiChatMaterialsProcessing } from "./content-ai-chat-materials-processing";
-import { Component as ContentAiChatProfileCreate } from "./content-ai-chat-profile-create";
-import { Component as LandingAiChat } from "./landing-ai-chat";
 import { Component as FooterAiChat } from "./footer-ai-chat";
-import { Component as NavbarAiChat } from "./navbar-ai-chat";
 import { Component as AdminV2SidebarItem } from "./admin-v2/sidebar-item";
 import { Component as AdminV2Card } from "./admin-v2/card";
 import { Component as AdminV2Form } from "./admin-v2/form";
@@ -45,10 +41,12 @@ import { Component as FooterDefaultComponent } from "./footer-default";
 import { Component as NavbarDefaultComponent } from "./navbar-default";
 import { Component as ContentFeatureFindRow } from "./content-feature-find-row";
 export const variants = {
+  "content-service-list": ContentServiceList,
+  "content-service-detail": ContentServiceDetail,
+  "content-consultant": ContentConsultant,
   hidden: Hidden,
   "content-rich": ContentRich,
   "content-cta": ContentCta,
-  "content-project-context": ContentProjectContext,
   "content-showcase": ContentShowcase,
   "content-page-header": ContentPageHeader,
   "content-feature-split": ContentFeatureSplit,
@@ -68,16 +66,10 @@ export const variants = {
   "content-feature-find-row": ContentFeatureFindRow,
   "content-social-chat-default": ContentSocialChatDefault,
   "content-ecommerce-default": ContentEcommerceDefault,
-  "content-ai-chat-reset-password": ContentAiChatResetPassword,
-  "content-ai-chat-forgot-password": ContentAiChatForgotPassword,
-  "content-ai-chat-registration": ContentAiChatRegistration,
-  "content-ai-chat-authentication": ContentAiChatAuthentication,
-  "content-ai-chat-help": ContentAiChatHelp,
+  "content-authentication-default": ContentAuthenticationDefault,
+  "content-help-default": ContentHelpDefault,
   "content-ai-chat-materials-processing": ContentAiChatMaterialsProcessing,
-  "content-ai-chat-profile-create": ContentAiChatProfileCreate,
-  "landing-ai-chat": LandingAiChat,
   "footer-ai-chat": FooterAiChat,
-  "navbar-ai-chat": NavbarAiChat,
   find: Find,
   "admin-select-input": AdminSelectInput,
   "admin-table-row": AdminTableRow,

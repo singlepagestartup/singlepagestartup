@@ -996,6 +996,29 @@ it("keeps a paid original private both during inspection and after entering a de
   expect((await f.crm.task.get(f.scope)).revision).toBe(
     inspection.revision + 1,
   );
+  const receiptId = (await f.work.findByOrder(f.orderId))!.receiptFileId!;
+  const [notice, ...duplicates] = await f.subjects.modules.social.message.find(
+    by("workReplyKey", `order-receipt:${paid.id}`),
+  );
+  expect(duplicates).toHaveLength(0);
+  expect(notice?.metadata?.customerWorkAttachments).toEqual([
+    expect.objectContaining({
+      id: receiptId,
+      name: `receipt-${f.orderId}.png`,
+      mimeType: "image/png",
+    }),
+  ]);
+  const receipt = await request(
+    protectedFileContentPath(f.buyer.id, receiptId),
+    { headers: f.buyer.headers },
+  );
+  expect(receipt.status).toBe(200);
+  expect(receipt.headers.get("content-type")).toContain("image/png");
+  expect(
+    Buffer.from(await receipt.arrayBuffer())
+      .subarray(0, 8)
+      .toString("hex"),
+  ).toBe("89504e470d0a1a0a");
 });
 
 it.each(["agent-followup", "agent-terminal", "agent-legacy"] as const)(
@@ -1349,7 +1372,8 @@ it.each(["agent-followup", "agent-terminal", "agent-legacy"] as const)(
         expect(receipts[0]?.metadata?.customerWorkAttachments).toEqual([
           expect.objectContaining({
             id: work!.receiptFileId,
-            mimeType: "application/pdf",
+            name: `receipt-${f.orderId}.png`,
+            mimeType: "image/png",
           }),
         ]);
         expect(await notices()).toHaveLength(1);

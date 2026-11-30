@@ -212,3 +212,30 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
   fireEvent.click(toggle);
   expect(props.onChange).toHaveBeenLastCalledWith({ waiting: undefined });
 });
+
+it("lets a manager fund an individual service stage using its order formula", () => {
+  const props = editorProps();
+  const { rerender } = render(<StageEditor {...props} />);
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Как рассчитывать стоимость работы" }),
+    { key: "Enter" },
+  );
+  expect(
+    screen.queryByRole("option", { name: "Коэффициент этапа" }),
+  ).toBeNull();
+  fireEvent.keyDown(
+    screen.getByRole("option", { name: "По формуле предложения" }),
+    { key: "Enter" },
+  );
+  const patch = (props.onChange as jest.Mock).mock.lastCall[0];
+  expect(patch.workFunding).toMatchObject({
+    payer: "customer",
+    orderFormula: true,
+  });
+  expect(patch.workFunding.multiplier).toBeUndefined();
+  rerender(<StageEditor {...props} stage={{ ...props.stage, ...patch }} />);
+  expect(
+    screen.queryByLabelText("Коэффициент стоимости для клиента"),
+  ).toBeNull();
+});

@@ -1,0 +1,16 @@
+{
+  "id": "89de7cc1-9af1-431b-8291-e4be82e21dc5",
+  "createdAt": "2026-11-30T00:56:57.715Z",
+  "updatedAt": "2026-11-30T00:56:57.715Z",
+  "variant": "default",
+  "type": "referral-topup",
+  "field": "number",
+  "adminTitle": "Wallet credit per invited profile",
+  "slug": "referral-wallet-credit",
+  "title": {
+    "en": "Credit per invited user",
+    "ru": "Бонус за приглашённого пользователя"
+  },
+  "prefix": {},
+  "suffix": {}
+}

@@ -27,6 +27,195 @@ afterAll(async () => {
   resetPostgresClient();
 });
 
+it("returns only fulfillment states for the requested customer's history orders", async () => {
+  const order = createOrder(createAppAssembly());
+  const db = getDrizzle({});
+  const customerId = randomUUID();
+  const create = async (owner: string, type: string) => {
+    const entity = await order.create({ data: {} });
+    cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
+    const scope = {
+      orderId: entity.id,
+      customerId: owner,
+      storeId: randomUUID(),
+      taskId: randomUUID(),
+    };
+    await order.work.register({ ...scope, kind: "individual-service" });
+    if (type === "history") {
+      await order.work.startServiceDiscussion(scope);
+    }
+    return entity.id;
+  };
+  const own = await create(customerId, "history");
+  const foreign = await create(randomUUID(), "history");
+  const cart = await create(customerId, "cart");
+  const outside = await create(customerId, "history");
+  const states = await order.work.statesForCustomer(customerId, [
+    own,
+    foreign,
+    cart,
+  ]);
+  expect(states).toEqual([{ orderId: own, state: "awaiting-result" }]);
+  expect(await order.work.statesForCustomer(customerId, [])).toEqual([]);
+  expect(await order.work.statesForCustomer(customerId, [outside])).toEqual([
+    { orderId: outside, state: "awaiting-result" },
+  ]);
+});
+
+it.each([
+  ["report.pdf", "application/pdf"],
+  ["audio.mp3", "audio/mpeg"],
+  ["source.zip", "application/zip"],
+])(
+  "releases the token-funded %s once on acceptance without opening checkout",
+  async (name, mimeType) => {
+    const order = createOrder(createAppAssembly());
+    const db = getDrizzle({});
+    const entity = await order.create({ data: {} });
+    cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
+    const [currency] = await db
+      .insert(Currency)
+      .values({ slug: `work-${randomUUID()}`, symbol: "T", title: "Token" })
+      .returning();
+    cleanup.push(() => db.delete(Currency).where(eq(Currency.id, currency.id)));
+    const scope = {
+      orderId: entity.id,
+      taskId: randomUUID(),
+      storeId: randomUUID(),
+      customerId: randomUUID(),
+    };
+    const registered = await order.work.register({
+      ...scope,
+      kind: "individual-service",
+      paymentMode: name === "source.zip" ? "work-tokens" : "tokens",
+      workTokenTariff: {
+        currencyId: currency.id,
+        formula: "provider_usd * topup_tokens / topup_usd",
+        formulaVersion: "1",
+        inputs: {},
+      },
+    });
+    expect(registered.paymentMode).toBe("tokens");
+    expect(registered.state).toBe("in-progress");
+    await order.work.startServiceDiscussion(scope);
+    const input = {
+      ...scope,
+      actorId: scope.customerId,
+      operationKey: randomUUID(),
+      currencyId: currency.id,
+      price: "0",
+      priceBasis: {
+        kind: "tokens" as const,
+        publicationId: randomUUID(),
+        stageId: "prepare",
+        quotedAt: new Date().toISOString(),
+      },
+      original: {
+        name,
+        mimeType,
+        bytes: Buffer.from("original"),
+      },
+      preview: {
+        name: "draft.txt",
+        mimeType: "text/plain",
+        bytes: Buffer.from("draft"),
+      },
+    };
+    const result = await order.work.publishResult(input);
+    // The completed CRM transition runs before the buyer's acceptance is persisted.
+    await order.work.completeMeteredDiscussion(scope, async () => true);
+    expect((await order.work.read(scope)).state).toBe("awaiting-result");
+    expect((await order.findById({ id: scope.orderId }))?.status).toBe(
+      "delivering",
+    );
+    for (const fileId of [result.originalFileId, result.previewFileId]) {
+      cleanup.push(() =>
+        order.modules.fileStorage.file.privateContent.delete({ id: fileId }),
+      );
+    }
+    await expect(
+      order.work.publishResult({ ...input, operationKey: randomUUID() }),
+    ).rejects.toThrow("current draft is still awaiting a decision");
+    const selection = {
+      ...scope,
+      fileId: result.id,
+      operationKey: randomUUID(),
+    };
+    const grant = jest.fn(async () => {});
+    await expect(
+      order.work.releaseIncludedFile(selection, grant),
+    ).rejects.toThrow("no accepted token-funded file");
+    await order.work.accept(selection);
+    await expect(
+      order.work.acceptedCheckout({ ...scope, lines: [] }),
+    ).rejects.toThrow("covered by token charges");
+    const released = await order.work.releaseIncludedFile(selection, grant);
+    expect(released).toMatchObject({
+      paid: null,
+      receiptFileId: null,
+      resultFileId: result.originalFileId,
+      state: "delivered",
+    });
+    expect(await order.work.releaseIncludedFile(selection, grant)).toEqual(
+      released,
+    );
+    expect(grant).toHaveBeenCalledTimes(1);
+    expect((await order.findById({ id: scope.orderId }))?.status).toBe(
+      "delivered",
+    );
+  },
+);
+
+it("keeps a completed conversation closed when a new file arrives", async () => {
+  const order = createOrder(createAppAssembly());
+  const db = getDrizzle({});
+  const entity = await order.create({ data: {} });
+  cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
+  const currencyId = randomUUID();
+  const scope = {
+    orderId: entity.id,
+    storeId: randomUUID(),
+    taskId: randomUUID(),
+    customerId: randomUUID(),
+  };
+  await order.work.register({
+    ...scope,
+    kind: "individual-service",
+    paymentMode: "work-tokens",
+    workTokenTariff: {
+      currencyId,
+      formula: "provider_usd * topup_tokens / topup_usd",
+      formulaVersion: "1",
+      inputs: {},
+    },
+  });
+  await order.work.startServiceDiscussion(scope);
+  await order.work.completeMeteredDiscussion(scope, async () => true);
+  await expect(order.work.read(scope)).resolves.toMatchObject({
+    state: "completed",
+    files: [],
+  });
+  await expect(
+    order.work.publishResult({
+      ...scope,
+      operationKey: randomUUID(),
+      actorId: randomUUID(),
+      currencyId,
+      price: "0",
+      original: {
+        name: "source.zip",
+        mimeType: "application/zip",
+        bytes: Buffer.from("source"),
+      },
+      preview: {
+        name: "preview.txt",
+        mimeType: "text/plain",
+        bytes: Buffer.from("preview"),
+      },
+    }),
+  ).rejects.toThrow("cannot accept another result");
+});
+
 async function verifySettlement(hasLegacyArchive: boolean) {
   const order = createOrder(createAppAssembly());
   const db = getDrizzle({});

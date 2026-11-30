@@ -117,19 +117,25 @@ export async function createCartScenarioFixtures(): Promise<TCartScenarioFixture
       { attributeId: price.id, billingModuleCurrencyId: currency.id },
     );
 
-    for (const [slug, text] of [
-      ["price_formula", "unit_price * quantity"],
-      ["formula_version", "1"],
+    for (const { slug, field, data } of [
+      {
+        slug: "price_formula",
+        field: "formula",
+        data: { formula: "unit_price * quantity" },
+      },
+      {
+        slug: "formula_version",
+        field: "string",
+        data: { string: { en: "1" } },
+      },
     ]) {
       // Canonical attribute keys are shared across products and offers.
       const key = await createRecord(
         "/api/ecommerce/attribute-keys/find-or-create",
-        { slug, type: "feature", field: "string" },
+        { slug, type: "feature", field },
         true,
       );
-      const value = await createRecord("/api/ecommerce/attributes", {
-        string: { en: text },
-      });
+      const value = await createRecord("/api/ecommerce/attributes", data);
       await createRecord("/api/ecommerce/attribute-keys-to-attributes", {
         attributeKeyId: key.id,
         attributeId: value.id,

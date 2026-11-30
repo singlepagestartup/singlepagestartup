@@ -32,6 +32,26 @@ passes its live Subject through this mode. Cart reads and mutations still use
 the client Subject SDK and the API's JWT/ownership checks. Guest sessions are
 supported; a supplied Subject does not establish API authorization.
 
+### Store consultant and order conversations
+
+The compact store chat sends a `dialog` command through the Subject SDK.
+A turn is a start, a buyer message with optional files, or a button from a
+specific Social message. A stable operation key identifies retries. RBAC
+checks the buyer and store, resolves the active task and thread, and saves the
+reply and its buttons as a Social message. Catalog browsing and order status
+use store records. Product advice uses the store consultant's knowledge.
+
+An order button uses the buyer's open cart for that offer. Starting work moves
+the order to history. Another recommendation can then open a separate order
+and thread for the same service while the first project is still running.
+Clicking the original button again opens the order saved against that message.
+
+Each messenger adapter identifies the sender, resolves its external reply IDs
+to Social message IDs and supplies its delivery binding. Selection is stored
+per buyer, store and channel. The order, its message history and the support
+thread belong to the same records across channels. The full-size web order
+page can open those threads directly.
+
 ### Attachments in customer conversations
 
 The standard Social thread composer accepts files with or without a message.
@@ -76,8 +96,10 @@ comes from the server quote; clients cannot change it.
 
 `ecommerceModuleOrderCreate` accepts `offerId`, quantity and currency. A legacy
 Product-only request resolves one eligible retail offer; zero or several offers
-require an explicit choice. Repeating the same offer returns HTTP 409. Another
-store's offer for the same Product can have its own Order. Writes share the
+require an explicit choice. Repeating an offer already on a primary line returns
+HTTP 409. A delivery or add-on service attached to another product can also be
+bought separately if its offer supports standalone purchase. Another store's
+offer for the same Product can have its own Order. Writes share the
 Subject lock and transaction, including stock checks across the buyer's other
 editable lines. Opening a cart does not reserve stock.
 
@@ -280,7 +302,8 @@ and footer. An unpublished or missing Page follows normal Host routing.
 The default sign-in and registration links open the localized RBAC pages. After
 success, the form uses `userStories.subjectAuthentication.redirect.success`
 (`/` by default). A link can specify `returnTo` for a destination listed in
-`userStories.subjectAuthentication.redirect.allowedReturnPaths`.
+`userStories.subjectAuthentication.redirect.allowedReturnPaths`. A child project can
+set either option in `libs/shared/configuration/src/lib/user-stories/subject-authentication/startup.ts`.
 
 Recovery email uses Amazon SES and one Notification Template with the
 `reset-password` variant. Its title is the email subject. Host renders a link
@@ -293,13 +316,7 @@ adds `authenticated`, derived from the Subject's Identity links. This field is
 session metadata and is not stored in the Subject table. The authentication
 reader supplies `{ data, authenticated }` to its children. Account menus,
 private workspace entry points and admin controls use that flag before loading
-profiles, projects or roles.
-
-Protected AI Chat entry points pass `unauthenticatedRedirectHref` to the
-authentication reader. A resolved visitor session redirects to the localized
-sign-in page before private project reads. Token restoration and pending session
-queries keep the loading state; an authenticated account still receives the
-project-access result when it opens another owner's workspace.
+profiles or roles.
 
 Email registration reuses the current visitor Subject identified by a verified
 session token. Its Identity and registration roles are attached to that Subject,
@@ -320,9 +337,8 @@ must be available even when the browser's cookie-change event has already fired.
 - `GET /rbac/subjects/authentication/oauth/{provider}/callback`: OAuth provider callback.
 - `POST /rbac/subjects/authentication/oauth/exchange`: exchange one-time code to JWT/refresh.
 
-### Account email changes and project reads
+### Account email changes
 
-- `GET /rbac/subjects/:id/social-module/profiles/projects` returns the caller's assistant profiles with their Chat and its default Thread. Ownership comes from the Subject's `assistant` relation, and the caller's personal Profile must also belong to that Chat. Shared Chat membership does not establish project ownership.
 - `POST /rbac/subjects/:id/identities/:identityId/email-change/code` sends a verification code through the Notification service. An empty data object requests a code for the current address; a new `email` requires the `verificationId` returned by verifying the current address.
 - `POST /rbac/subjects/:id/identities/:identityId/email-change/verify` verifies `challengeId` and the six-digit `code`. Current-address verification returns a `verificationId`; new-address verification saves the email and returns the public Identity fields.
 
@@ -783,8 +799,6 @@ delete action is called.
 
 `GET /api/rbac/subjects/:id/social-module/profiles` returns only Profiles explicitly owned by that Subject. Caller filters apply within this scope; shared Chat membership does not grant ownership.
 
-`POST` at the same URL creates an `artificial-intelligence` Profile from its title. The authenticated registration flow provisions the single personal Profile; callers cannot create another personal Profile through this endpoint. Model defaults generate `slug` and `adminTitle`; caller values for those fields are not forwarded. AI Profile creation also provisions its Chat, default Thread and Agent Subject through the existing bootstrap. The returned model is the created Profile.
-
 ### Publishing an Article
 
 `POST /api/rbac/subjects/:id/blog-module/articles` requires the current Subject's JWT and a registered human Identity. Its strict JSON envelope contains `data.requestId`, localized `title` and TipTap-serialized `description`, optional localized `subtitle`, and an optional `categoryId`. The server chooses the caller's personal Social Profile and atomically creates Article, ownership, authorship and optional category links. A retry with the same request UUID and unchanged payload returns the same Article; a changed or foreign request conflicts. This operation publishes immediately.
@@ -793,17 +807,13 @@ Public author URLs use `/authors/<Social Profile UUID>`. Social's `authors`, `au
 
 ## Variants
 
-- `me-social-module-profile-list-ai-chat`: connected AI Profiles and their workspace context. Its server reader forwards the current JWT through SDKs; its client reader supports seeded data and existing realtime invalidation.
-- `me-social-module-profile-select-ai-chat`: project menu backed by that reader and Social Profile menu rows.
-- `me-social-module-profile-id-navigation-ai-chat`: current project's Documents and topic navigation using Social Profile and Thread presentations.
-- `me-social-module-profile-id-chat-id-thread-id-ai-chat`: selected Thread composition with separate message reader, composer, Knowledge list and export actions.
 - `me-social-module-profile-id-chat-id-thread-id-message-list-ai-chat` and `me-social-module-profile-id-chat-id-thread-id-message-create-ai-chat`: scoped messages and submission with AI reaction and selected Source metadata.
 - `me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-list-document-ai-chat` and `me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-id-update-ai-chat`: document Source creation/attachment and individual Source editing. Creation retries retain the saved Source ID.
 - `me-social-module-profile-id-chat-id-thread-id-download-ai-chat`: scoped Source reader and Thread Markdown export.
 - `me-social-module-profile-list-settings-ai-chat`, `me-social-module-profile-id-update-ai-chat` and `me-social-module-profile-id-avatar-update-ai-chat`: personal Profile reader, text mutation and avatar actions composed in Social Profile settings.
 - `me-identity-list-settings-ai-chat` and `me-identity-id-settings-ai-chat`: connected identity reader and per-identity settings actions.
-- `me-authentication-email-and-password-*-form-ai-chat`: distinct sign-in, registration, forgot-password and reset-password variants sharing private form mechanics.
-- `me-crm-module-form-support-ai-chat`: validates support fields and submits them through the existing Subject CRM request SDK. The CRM Form is loaded by slug `ai-chat-support`; success appears only after the API resolves.
+- `authentication-email-and-password-form-default` handles sign-in, registration and password recovery through its mode. Project redirect settings live in `user-stories/subject-authentication/startup.ts`.
+- `me-crm-module-form-request-create` submits a request for the CRM form linked to the Widget.
 
 - `default`: renders linked identity email and a profile link.
 - `agent`: non-human execution subject linked to an AI or system social profile.
@@ -844,25 +854,17 @@ Public author URLs use `/authors/<Social Profile UUID>`. Social's `authors`, `au
 - `admin-table`: admin table listing subjects.
 - `admin-table-row`: admin row showing subject fields.
 
-### AI Chat projects
+### Personal profile settings
 
 `GET /api/rbac/subjects/:id/social-module/profiles` returns only Profiles
 directly linked to that Subject. With no matching Profiles it returns `[]`.
-Shared Chat membership does not establish Profile ownership. Both GET and POST
-require the requesting Subject to match `:id`; a private owner role grants the
-concrete Subject collection route rather than a public collection template.
+The Subject can read its own collection through its private owner role.
 
 Successful registration creates one personal Profile and its `default` link
 before returning authentication credentials. Repeated authentication preserves
 that Profile. Its initial display name comes from the generated Subject slug;
 the Profile slug and admin title are assigned without user input. Existing
 personal names are preserved.
-
-POST creates an artificial-intelligence Profile from its title and variant,
-then links it to its human owner with `variant="assistant"`. The personal
-Profile is provisioned by authentication and cannot be duplicated through this
-POST route. Account identity and personal settings select the `default` link;
-the project selector requests artificial-intelligence Profiles.
 
 The private owner role also grants GET of the current Subject record by its
 concrete ID, so standard SPS readers can load that record without access to the
@@ -883,19 +885,6 @@ do not need access to general file or relation collections. Profile, Identity
 and avatar mutations patch their acting client's caches and retain WebSocket
 invalidation. Successful email and password edits close their dialogs. Account data
 updates without a page reload.
-
-The Subject project list has distinct pending, error, empty and populated
-states. An empty successful response displays the creation form and a navbar
-Create project action. Errors display a retry action. Studio includes Loading
-and Empty stories for both the Subject selector and the creation page.
-
-Creating a project provisions an assistant Profile, a Chat and one default
-Thread. The project list opens the Thread linked by the Chat’s default
-relation. For a Chat without a default relation, it opens the first available
-Thread in relation order.
-
-Existing Threads retain their IDs and message history. The scoped Profile
-Knowledge routes provide access to the project’s saved Sources.
 
 Social chat and thread lists include `lastMessageAt` and `unreadCount`.
 Messages received after unread tracking begins count toward the badge. A
@@ -1073,8 +1062,8 @@ server readers support request-rendered routes; cookies cannot personalize
 an ISR page shared between users.
 Foreign records are `ecommerceModuleProduct`, `ecommerceModuleStore` and
 `ecommerceModuleOrder`. Product presentation keeps its JSX slots and has no
-RBAC import. `me-navigation-controls-ai-chat` owns the session, project selector
-and account controls; it receives explicit Social IDs and `settingsSelected`.
+RBAC import. `me-account` owns the session and account
+controls. Its `settingsSelected` prop identifies the active settings link.
 
 Public Product details also use the Subject registry:
 `ecommerce-module-product-category-default` and
@@ -1114,16 +1103,19 @@ No additional public permissions or relation graph are needed.
 ### Current-Subject chat readers
 
 The two `me-social-module-profile-chat-*-default` entrypoints use the shared
-reader parent and local client/server session readers. Their loaded views
-compose the owned Profile reader and the scoped Chat operation. Interactive
-views receive explicit Subject and Social resource props; they do not repeat
-session initialization.
+reader parent. The inbox resolves the session, owned Profiles and chats in the
+browser, including when a server Widget embeds it. The overview also supports
+a server session reader. Both pass the verified Subject and Social resources
+to their interactive views.
 
 `socialModuleProfileFindByIdChatFind` accepts `includeSubjectProfiles` and
 `includeParticipants`. Subject expansion validates the requested owned Profile,
 collects all owned Profile memberships, deduplicates Chat IDs and reads one
 collection. Administrative scope uses the existing Chat lifecycle role check.
 Customer order conversations appear only for the customer who owns the linked task. This check also applies to administrators browsing Social. The collection and direct chat link use the same access rule.
+A standalone chat with one thread opens its messages and keeps the inbox in the sidebar. Selecting a chat with multiple threads shows its thread list in the same sidebar. The back arrow returns to the inbox. An owner can create the first additional thread from chat settings.
+
+The account inbox and the thread sidebar request `membershipsOnly=true` so even an administrator sees personal conversations there. Administrative SDK callers can use the existing role scope. The inbox searches stored titles before paging through conversations visible to the current Subject.
 Participant expansion runs in bulk after access validation. Query identity
 includes these parameters, API host and current principal. A loaded list row
 uses `dataSource="props"` and retains the parent collection subscription.
@@ -1157,7 +1149,7 @@ supply arbitrary period timestamps.
 ### Shared account menu and cart
 
 `me-account` resolves the current session and delegates its authenticated view to
-`me-account-ai-chat`, so public pages and AI Chat use the same profile, token
+`me-account-menu-default`, so public pages and AI Chat use the same profile, token
 balance and account actions. Its guest link opens the RBAC email sign-in form.
 
 The cart drawer uses compact Product rows and totals from the authorized
@@ -1188,9 +1180,13 @@ A signed-in Subject creates an offer through `ecommerceModuleOfferCreate`
 (`POST /:id/ecommerce-module/offers`). The operation accepts either an existing
 Product or a new Product, its formula, prices, stock and offer settings. It assigns
 new ownership from the caller and writes the graph in one transaction. A Store
-owner can sell another owner's Product. The Product owner and administrators
-manage its shared description, formula, delivery methods and add-ons. The
-service offer's Store owner controls its price and provider.
+owner can sell another owner's Product. The service offer's Store owner controls
+its price and provider. For a Product sold by one Store, its catalogue manager
+can edit the price formula under **Products → Edit → Pricing formula**.
+The store-product update checks the manager's store access and the saved
+expression. A different saved expression returns a conflict so the manager
+can reload it. The Product owner and administrators manage shared Product
+settings in the catalogue.
 
 The store product form links each selected directory attribute to the new
 offer through `stores-to-products-to-attributes`. The editor uses the offer ID
@@ -1226,6 +1222,8 @@ edits use the model’s validation. The seller’s stock operation also checks
 outstanding reservations.
 
 Buyers read cart and payment details through `GET /api/rbac/subjects/:id/ecommerce-module/orders`.
+The account orders page requests `includeCustomerDetails=true`. Each history order includes its saved lines, known purchase prices and available fulfillment state. The Ecommerce Product `customer-order-line` variant displays the line with the public catalog cover and product link when available. Adding an exact order ID filter returns the saved checkout details for that order, permitted receipt downloads and the existing Social discussion when the buyer can access it. The buyer opens this page at `/{language}/rbac/subjects/orders/{orderId}`.
+
 The purchase view requests `includePurchaseDetails=true` with a history filter.
 It returns each owned order's charges, invoice status and available payment link.
 A shared invoice total and the IDs of its orders are visible only when all billed

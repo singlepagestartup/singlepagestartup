@@ -4,7 +4,7 @@
   "updatedAt": "2026-11-17T07:10:36.979Z",
   "variant": "default",
   "type": "feature",
-  "field": "string",
+  "field": "formula",
   "adminTitle": "price_formula",
   "slug": "price_formula",
   "title": {

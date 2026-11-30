@@ -1,4 +1,6 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
+  customerPaysForWork,
   stageWorkFunding,
   type IFunnelDefinition,
   type TFunnelKind,
@@ -7,6 +9,7 @@ import {
 export function validateFunnelDefinition(
   definition: IFunnelDefinition,
   kind: TFunnelKind,
+  { existing = false } = {},
 ) {
   if (
     definition.maintenanceSourceId &&
@@ -72,6 +75,24 @@ export function validateFunnelDefinition(
         "Validation error. Confirmed-cost pricing requires funded individual work",
       );
     }
+    if (isTokenPaymentMode(stage.resultPricing?.kind)) {
+      const acceptance = stage.actions.filter(
+        (action) =>
+          action.actors.includes("system") &&
+          action.evidence.includes("result-accepted"),
+      );
+      if (
+        kind !== "individual-service" ||
+        !customerPaysForWork(funding) ||
+        (!existing && !funding.orderFormula) ||
+        acceptance.length !== 1 ||
+        acceptance[0].outcome !== "completed"
+      ) {
+        throw new Error(
+          "Validation error. Token-funded work must complete when the customer accepts the result",
+        );
+      }
+    }
     const actionIds = new Set<string>();
     for (const action of stage.actions) {
       if (
@@ -106,7 +127,8 @@ export function validateFunnelDefinition(
             kind === "payment" ||
             kind === "delivery" ||
             kind === "file-access" ||
-            kind === "result-accepted",
+            kind === "result-accepted" ||
+            kind === "order-created",
         ) &&
         !action.actors.includes("system")
       ) {

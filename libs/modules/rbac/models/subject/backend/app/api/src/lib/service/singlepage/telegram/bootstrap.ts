@@ -5,12 +5,16 @@ import { api as rbacModuleIdentityApi } from "@sps/rbac/models/identity/sdk/serv
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
-import { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
+import {
+  CLOSED_THREAD_VARIANT,
+  type IModel as ISocialModuleThread,
+} from "@sps/social/models/thread/sdk/model";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { api as socialModuleProfilesToChatsApi } from "@sps/social/relations/profiles-to-chats/sdk/server";
 import { api as socialModuleChatApi } from "@sps/social/models/chat/sdk/server";
 import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
 import { api as socialModuleChatsToThreadsApi } from "@sps/social/relations/chats-to-threads/sdk/server";
+import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { IModel as ISocialModuleAttributeKey } from "@sps/social/models/attribute-key/sdk/model";
 import { IModel as ISocialModuleAttribute } from "@sps/social/models/attribute/sdk/model";
 import { api as socialModuleAttributeKeyApi } from "@sps/social/models/attribute-key/sdk/server";
@@ -543,12 +547,14 @@ export class Service {
       },
     });
 
-    const threadIds =
-      chatToThreads
-        ?.map((chatToThread: { threadId?: string }) => chatToThread.threadId)
-        .filter((threadId: string | undefined): threadId is string =>
-          Boolean(threadId),
-        ) || [];
+    const threadIds = (chatToThreads ?? [])
+      .filter(({ variant }) => variant !== ORDER_SUPPORT_THREAD_VARIANT)
+      .map(({ threadId }) => threadId);
+    const primaryThreadIds = new Set(
+      (chatToThreads ?? [])
+        .filter(({ variant }) => variant === "default")
+        .map(({ threadId }) => threadId),
+    );
 
     if (threadIds.length) {
       const threads = await this.social.thread.find({
@@ -567,7 +573,11 @@ export class Service {
 
       const defaultThreads =
         threads?.filter((thread: ISocialModuleThread) => {
-          return thread.variant === "default";
+          return (
+            thread.variant === "default" ||
+            (thread.variant === CLOSED_THREAD_VARIANT &&
+              primaryThreadIds.has(thread.id))
+          );
         }) || [];
 
       if (defaultThreads.length > 1) {
@@ -893,52 +903,65 @@ export class Service {
   }
 
   async execute(props: IExecuteProps): Promise<IResult> {
-    const retryDelays = this.getConflictRetryDelays();
+    return this.retryConflict(props, () => this.executeOnce(props));
+  }
 
-    for (let attempt = 0; ; attempt += 1) {
+  async executeCustomer(fromId: string) {
+    const headers = this.getSdkHeaders();
+    const { subject } = await this.retryConflict(fromId, () =>
+      this.resolveSubject(fromId, headers, true),
+    );
+    if (["agent", "hidden", "anonymous"].includes(subject.variant)) {
+      throw new Error(
+        "Forbidden error. Telegram customer identity is unavailable",
+      );
+    }
+    return subject;
+  }
+
+  private async retryConflict<T>(
+    props: IExecuteProps | string,
+    execute: () => Promise<T>,
+  ): Promise<T> {
+    const retryDelays = this.getConflictRetryDelays();
+    let attempt = 0;
+    do {
       try {
-        return await this.executeOnce(props);
+        return await execute();
       } catch (error) {
         const retryDelayMs = retryDelays[attempt];
-
         if (retryDelayMs === undefined || !isUniqueConstraintError(error)) {
           throw error;
         }
-
+        attempt += 1;
         console.warn(
           "telegram/bootstrap: lost a concurrent natural key insert; replaying",
           {
-            attempt: attempt + 1,
+            attempt,
             retryDelayMs,
-            fromId: props.fromId,
-            chatId: props.chatId,
-            messageThreadId: props.messageThreadId,
+            fromId: typeof props === "string" ? props : props.fromId,
+            chatId: typeof props === "string" ? undefined : props.chatId,
+            messageThreadId:
+              typeof props === "string" ? undefined : props.messageThreadId,
           },
         );
-
         await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
       }
-    }
+    } while (attempt <= retryDelays.length);
+    throw new Error("Internal error. Telegram bootstrap retry exhausted");
   }
 
   protected getConflictRetryDelays() {
     return TELEGRAM_BOOTSTRAP_CONFLICT_RETRY_DELAYS_MS;
   }
 
-  protected async executeOnce(props: IExecuteProps): Promise<IResult> {
-    if (!props.fromId) {
-      throw new Error("Validation error. 'fromId' is required");
-    }
-
-    if (!props.chatId) {
-      throw new Error("Validation error. 'chatId' is required");
-    }
-
-    const headers = this.getSdkHeaders();
+  private async resolveSubject(
+    fromId: string,
+    headers: Record<string, string>,
+    storefront = false,
+  ) {
     let registration = false;
-    let subject: IRbacSubject | null = null;
-    let profile: ISocialModuleProfile | null = null;
-    let chat: ISocialModuleChat | null = null;
+    let subject: IRbacSubject | null;
 
     const identities = await this.identity.find({
       params: {
@@ -947,7 +970,7 @@ export class Service {
             {
               column: "account",
               method: "eq",
-              value: props.fromId,
+              value: fromId,
             },
             {
               column: "provider",
@@ -967,6 +990,11 @@ export class Service {
       }
 
       const identity = identities[0];
+      if (storefront && identity.usage === "outbound_api") {
+        throw new Error(
+          "Forbidden error. Telegram customer identity is unavailable",
+        );
+      }
       const subjectsToIdentities = await this.subjectsToIdentities.find({
         params: {
           filters: {
@@ -1006,7 +1034,7 @@ export class Service {
     } else {
       const identity = await rbacModuleIdentityApi.create({
         data: {
-          account: props.fromId,
+          account: fromId,
           provider: "telegram",
         },
         options: { headers },
@@ -1019,6 +1047,24 @@ export class Service {
 
       registration = true;
     }
+
+    return { registration, subject };
+  }
+
+  protected async executeOnce(props: IExecuteProps): Promise<IResult> {
+    if (!props.fromId) {
+      throw new Error("Validation error. 'fromId' is required");
+    }
+    if (!props.chatId) {
+      throw new Error("Validation error. 'chatId' is required");
+    }
+
+    const headers = this.getSdkHeaders();
+    const { registration, subject } = await this.resolveSubject(
+      props.fromId,
+      headers,
+    );
+    let profile: ISocialModuleProfile | null = null;
 
     const subjectToProfiles = await this.subjectsToSocialModuleProfiles.find({
       params: {
@@ -1236,7 +1282,7 @@ export class Service {
       }
     }
 
-    chat = await this.resolveTelegramChat({
+    const chat = await this.resolveTelegramChat({
       privateChatOwnerId:
         props.fromId === props.chatId ? subject.id : undefined,
       chatId: props.chatId,

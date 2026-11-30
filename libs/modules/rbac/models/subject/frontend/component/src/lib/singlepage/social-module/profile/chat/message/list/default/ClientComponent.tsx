@@ -2,6 +2,7 @@
 
 import { toast } from "sonner";
 import { Composer } from "./components/Composer";
+import { CompactChat } from "./components/CompactChat";
 import { KnowledgeSourceDialog } from "./components/KnowledgeSourceDialog";
 import { McpServersDialog } from "./components/McpServersDialog";
 import { MessageTimelineSection } from "./components/MessageTimelineSection";
@@ -11,6 +12,7 @@ import { ProfileSidebarSheet } from "./components/ProfileSidebarSheet";
 import { ThreadContext } from "./components/ThreadContext";
 import { ChatParticipantButton } from "./components/ChatParticipantButton";
 import { useThreadHasFiles } from "./components/ThreadFiles";
+import { useStorefrontDialog } from "./hooks/use-storefront-dialog";
 import { useChatModelControls } from "./hooks/use-chat-model-controls";
 import { useProfileSidebar } from "./hooks/use-profile-sidebar";
 import { useProfileSkills } from "./hooks/use-profile-skills";
@@ -23,6 +25,11 @@ import { ChatThreadPanel } from "@sps/ui-adapter";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model";
 import { Component as SocialModuleSkill } from "@sps/social/models/skill/frontend/component";
+import {
+  CLOSED_THREAD_VARIANT,
+  SUPPORT_THREAD_VARIANT,
+} from "@sps/social/models/thread/sdk/model";
+import Link from "next/link";
 import { useCallback, useImperativeHandle, useRef, useState } from "react";
 import type { IModel as SocialProfile } from "@sps/social/models/profile/sdk/model";
 
@@ -41,7 +48,25 @@ interface SkillDialogTarget {
  * ThreadMessagesCache API.
  */
 export function Component(props: IComponentPropsExtended) {
+  if (props.dialog) {
+    return (
+      <CompactChat
+        dialog={props.dialog}
+        language={props.language}
+        socialModuleChat={props.socialModuleChat}
+        socialModuleProfile={props.socialModuleProfile}
+        socialModuleThread={props.socialModuleThread}
+        socialModuleThreadId={props.socialModuleThreadId}
+        subjectId={props.data.id}
+      />
+    );
+  }
+  return <FullChat {...props} />;
+}
+
+function FullChat(props: IComponentPropsExtended) {
   const threadId = props.socialModuleThreadId;
+  const ru = props.language === "ru";
   const [isSkillDialogOpen, setIsSkillDialogOpen] = useState(false);
   const [isMcpServersDialogOpen, setIsMcpServersDialogOpen] = useState(false);
   const [isProfileEditDialogOpen, setIsProfileEditDialogOpen] = useState(false);
@@ -69,7 +94,9 @@ export function Component(props: IComponentPropsExtended) {
       : undefined;
   const isEmployeeChat =
     props.socialModuleChat.variant === STORE_EMPLOYEE_CHAT_VARIANT;
+  const isSupport = thread?.variant === SUPPORT_THREAD_VARIANT;
   const isCustomerWork =
+    !isSupport &&
     !isEmployeeChat &&
     (props.socialModuleChat.variant === "customer-work" ||
       thread?.hasCustomerWork === true);
@@ -83,20 +110,52 @@ export function Component(props: IComponentPropsExtended) {
   const staffView = Boolean(props.socialModuleChat.taskChatStaff);
   const workResult = api.customerWorkForThread({
     id: props.data.id,
-    threadId: isCustomerWork && !staffView ? threadId : "",
+    threadId:
+      (isCustomerWork ||
+        (isSupport && props.socialModuleChat.variant === "customer-work")) &&
+      !staffView
+        ? threadId
+        : "",
   });
   const work =
-    isCustomerWork &&
+    (isCustomerWork || isSupport) &&
     workResult.data?.chatId === props.socialModuleChat.id &&
     workResult.data.threadId === threadId &&
     !isChatAccessError(workResult.error)
       ? workResult.data
       : undefined;
-  const assistantProfile = isCustomerWork
-    ? null
-    : props.knowledgeAssistantProfile ||
-      props.artificialIntelligenceOpponentProfile ||
-      null;
+  const openThread = props.onOrderThreadOpen;
+  const canNavigate = Boolean(work?.storefrontNavigation && openThread);
+  const showConversation = useCallback<NonNullable<typeof openThread>>(
+    (conversation) => {
+      if (conversation.threadId !== threadId) openThread?.(conversation);
+    },
+    [openThread, threadId],
+  );
+  const navigation = useStorefrontDialog(
+    props.data.id,
+    props.language,
+    showConversation,
+    true,
+  );
+  const sendTurn = navigation.send;
+  const onStorefrontCommand = useCallback(
+    (text: string) => sendTurn({ kind: "text", threadId, text }),
+    [sendTurn, threadId],
+  );
+  const onStorefrontButton = useCallback(
+    async (messageId: string, value: string) => {
+      await sendTurn({ kind: "button", threadId, messageId, value });
+    },
+    [sendTurn, threadId],
+  );
+  const completedThread = thread?.variant === CLOSED_THREAD_VARIANT;
+  const assistantProfile =
+    isCustomerWork || isSupport
+      ? null
+      : props.knowledgeAssistantProfile ||
+        props.artificialIntelligenceOpponentProfile ||
+        null;
   const isArtificialIntelligenceAssistant =
     assistantProfile?.variant === "artificial-intelligence";
   const profileSidebar = useProfileSidebar({
@@ -151,7 +210,7 @@ export function Component(props: IComponentPropsExtended) {
           ? "assistant"
           : undefined,
     catalogRevision: [
-      work?.workflow?.stageTitle,
+      work?.workflow?.stageId ?? work?.workflow?.stageTitle,
       work?.assignment,
       work?.status,
     ].join(":"),
@@ -292,6 +351,12 @@ export function Component(props: IComponentPropsExtended) {
               language={props.language}
               markShouldScrollToBottomRef={markShouldScrollToBottomRef}
               onProfileOpen={openProfile}
+              onDialogButton={canNavigate ? onStorefrontButton : undefined}
+              onOrderThreadOpen={
+                isCustomerWork && !staffView
+                  ? props.onOrderThreadOpen
+                  : undefined
+              }
               socialModuleChatId={props.socialModuleChat.id}
               socialModuleProfileId={props.socialModuleProfile.id}
               socialModuleThreadId={props.socialModuleThreadId}
@@ -419,38 +484,73 @@ export function Component(props: IComponentPropsExtended) {
           </>
         }
         composer={
-          <Composer
-            isCustomerWork={isCustomerWork}
-            isEmployeeChat={isEmployeeChat}
-            onEmployeeMessageSaved={
-              isEmployeeChat
-                ? profileSidebar.refetchKnowledgeSourceQueries
-                : undefined
-            }
-            canUseKnowledge={
-              isArtificialIntelligenceAssistant && !isEmployeeChat
-            }
-            clearSelectedSkills={profileSkills.clearSelectedSkills}
-            isArtificialIntelligenceOpponent={isArtificialIntelligenceAssistant}
-            isSkillOptionsLoading={profileSkills.isLoadingSkills}
-            language={props.language}
-            markShouldScrollToBottom={markShouldScrollToBottom}
-            modelControls={modelControls}
-            onRemoveSelectedSkill={profileSkills.removeSelectedSkill}
-            onSkillSelect={profileSkills.selectSkill}
-            profileSkills={profileSkills.profileSkills}
-            registerFocusComposerTextArea={registerFocusComposerTextArea}
-            selectedSkillIds={profileSkills.selectedSkillIds}
-            selectedSkills={profileSkills.selectedSkills}
-            socialModuleChatId={props.socialModuleChat.id}
-            socialModuleProfileId={props.socialModuleProfile.id}
-            socialModuleThreadId={props.socialModuleThreadId}
-            subjectId={props.data.id}
-            syncSelectedSkillsToDescription={
-              profileSkills.syncSelectedSkillsToDescription
-            }
-            threadMessagesCache={threadMessagesCache}
-          />
+          completedThread ? (
+            <p className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
+              {ru ? "Заказ завершён." : "Order completed."}{" "}
+              {props.supportHref && (
+                <Link
+                  className="underline underline-offset-4"
+                  href={props.supportHref}
+                >
+                  {ru ? "Написать в поддержку" : "Contact support"}
+                </Link>
+              )}
+            </p>
+          ) : (
+            <>
+              {navigation.failed && canNavigate && (
+                <p role="alert" className="px-4 text-sm text-destructive">
+                  {ru
+                    ? "Не удалось выполнить команду магазина. Попробуйте ещё раз."
+                    : "Could not complete the store command. Try again."}
+                </p>
+              )}
+              <Composer
+                messageInput={work?.messageInput}
+                stageSkills={work?.stageSkills}
+                storefrontNavigation={canNavigate}
+                onStorefrontCommand={
+                  canNavigate ? onStorefrontCommand : undefined
+                }
+                navigating={Boolean(navigation.pending)}
+                loadingMessageInput={
+                  isCustomerWork && !staffView && workResult.isPending
+                }
+                isCustomerWork={isCustomerWork}
+                isEmployeeChat={isEmployeeChat}
+                onEmployeeMessageSaved={
+                  isEmployeeChat
+                    ? profileSidebar.refetchKnowledgeSourceQueries
+                    : undefined
+                }
+                canUseKnowledge={
+                  isArtificialIntelligenceAssistant && !isEmployeeChat
+                }
+                clearSelectedSkills={profileSkills.clearSelectedSkills}
+                isArtificialIntelligenceOpponent={
+                  isArtificialIntelligenceAssistant
+                }
+                isSkillOptionsLoading={profileSkills.isLoadingSkills}
+                language={props.language}
+                markShouldScrollToBottom={markShouldScrollToBottom}
+                modelControls={isSupport ? undefined : modelControls}
+                onRemoveSelectedSkill={profileSkills.removeSelectedSkill}
+                onSkillSelect={profileSkills.selectSkill}
+                profileSkills={profileSkills.profileSkills}
+                registerFocusComposerTextArea={registerFocusComposerTextArea}
+                selectedSkillIds={profileSkills.selectedSkillIds}
+                selectedSkills={profileSkills.selectedSkills}
+                socialModuleChatId={props.socialModuleChat.id}
+                socialModuleProfileId={props.socialModuleProfile.id}
+                socialModuleThreadId={props.socialModuleThreadId}
+                subjectId={props.data.id}
+                syncSelectedSkillsToDescription={
+                  profileSkills.syncSelectedSkillsToDescription
+                }
+                threadMessagesCache={threadMessagesCache}
+              />
+            </>
+          )
         }
         context={
           showThreadContext ? (

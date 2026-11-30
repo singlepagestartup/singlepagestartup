@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import Decimal from "decimal.js";
-import { compileTariffFormula } from "@sps/backend-utils";
+import {
+  compileTariffFormula,
+  localizedDecimalAmount,
+} from "@sps/backend-utils";
 import { SINGLE_UNIT_PER_ORDER_MESSAGE } from "@sps/shared-utils";
 import { offerSettingsSchema } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { IOfferAttribute, IOfferCatalog } from "../catalog";
@@ -11,8 +14,15 @@ import type {
   IOfferQuote,
   IOfferServiceOption,
   IOfferServiceSelection,
+  IOfferWorkTokenTariff,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IDeliveryRouting } from "./routing";
+
+const workInputs = { provider_usd: "0", topup_tokens: "1", topup_usd: "1" };
+
+const unitFormula = "unit_price * quantity";
+const unitFormulaPattern = /^unit_price\s*\*\s*quantity$/;
+const decimalAmountPattern = /^\d+(?:\.\d+)?$/;
 
 interface IDependencies {
   catalog: IOfferCatalog;
@@ -52,6 +62,60 @@ export class Service {
   ]);
 
   constructor(private readonly deps: IDependencies) {}
+
+  workTokenTariff(
+    offer: IModel,
+    proposedFormula?: string,
+  ): IOfferWorkTokenTariff | undefined {
+    const { catalog } = this.deps;
+    const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
+    const expression = proposedFormula ?? Service.offerFormula(offerAttrs);
+    if (!expression) {
+      return undefined;
+    }
+    const compiled = compileTariffFormula(expression);
+    if (!compiled.variables.includes("provider_usd")) {
+      return undefined;
+    }
+    const product = catalog.products.get(offer.productId);
+    const currencyId = Service.workCurrencyId(offerAttrs);
+    if (
+      product?.kind !== "service" ||
+      product.type !== "one_off" ||
+      !offer.settings.standalone ||
+      !currencyId ||
+      !catalog.currencies.some(({ id }) => id === currencyId) ||
+      !new Decimal(this.priceFor(offerAttrs, currencyId)).isZero()
+    ) {
+      throw new Error(
+        "Metered work requires a standalone service and exactly one zero price in its wallet currency",
+      );
+    }
+    const version = offerAttrs.find(({ key }) => key === "formula_version");
+    const formulaVersion = version
+      ? Service.textSetting(offerAttrs, "formula_version")
+      : "1";
+    const inputs: Record<string, string> = {};
+    for (const name of compiled.variables) {
+      if (name === "unit_price" || name === "quantity") {
+        inputs[name] = name === "unit_price" ? "0" : "1";
+      } else if (!Object.hasOwn(workInputs, name)) {
+        inputs[name] = this.coefficient(
+          catalog.storeAttributes.get(offer.storeId) ?? [],
+          name,
+          currencyId,
+        );
+      }
+    }
+    if (
+      !compiled.isLinearIn("provider_usd") ||
+      !compiled.evaluate({ ...inputs, ...workInputs }).isZero() ||
+      !compiled.evaluate({ ...inputs, ...workInputs, provider_usd: "1" }).gt(0)
+    ) {
+      throw new Error("The work tariff must be proportional to provider_usd");
+    }
+    return { currencyId, formula: expression, formulaVersion, inputs };
+  }
 
   async execute(request: IOfferQuoteInput): Promise<IOfferQuote> {
     const input: IOfferQuoteInput = {
@@ -150,22 +214,30 @@ export class Service {
     }
     const currenciesByOffer = new Map<string, string[]>();
     const formulas = new Map<string, ReturnType<typeof compileTariffFormula>>();
+    const isFormulaMetered = (offer: IModel) =>
+      Service.isWorkFormula(catalog.offerAttributes.get(offer.id) ?? []);
+    result.workMetered = isFormulaMetered(main);
     const supportedCurrencies = (offer: IModel) => {
       const cached = currenciesByOffer.get(offer.id);
       if (cached) {
         return cached;
       }
-      const productAttrs = catalog.productAttributes.get(offer.productId) ?? [];
       const coefficients = catalog.storeAttributes.get(offer.storeId) ?? [];
       try {
-        const formula = compileTariffFormula(
-          this.textSetting(productAttrs, "price_formula"),
-        );
-        this.textSetting(productAttrs, "formula_version");
+        const workTariff = this.workTokenTariff(offer);
+        const pricing = Service.offerPricing(offer, this.deps.catalog);
+        const formula = compileTariffFormula(pricing.formula);
         formulas.set(offer.id, formula);
         const supported = catalog.currencies
           .filter((entry) => {
             try {
+              if (workTariff && workTariff.currencyId !== entry.id) {
+                return false;
+              }
+              if (pricing.unitPricing) {
+                this.unitPriceFor(offer, entry.id);
+                return true;
+              }
               const pricedCoefficient = coefficients.some(
                 (row) =>
                   formula.variables.includes(row.key) &&
@@ -210,6 +282,7 @@ export class Service {
         !offer ||
         !product ||
         !this.retail(offer) ||
+        isFormulaMetered(offer) ||
         product.kind !== "service" ||
         ambiguous.has(offer.id) ||
         (link.variant !== "delivery" && link.variant !== "add-on")
@@ -322,6 +395,7 @@ export class Service {
         isService &&
         (!link ||
           !this.retail(offer) ||
+          isFormulaMetered(offer) ||
           catalog.products.get(offer.productId)?.kind !== "service")
       ) {
         throw new Error("Service is not available for this product");
@@ -350,9 +424,10 @@ export class Service {
       if (!isService) {
         result.availableQuantity = max;
       }
-      const productAttrs = catalog.productAttributes.get(offer.productId) ?? [];
-      const formula = this.textSetting(productAttrs, "price_formula");
-      const formulaVersion = this.textSetting(productAttrs, "formula_version");
+      const { formula, formulaVersion, unitPricing } = Service.offerPricing(
+        offer,
+        this.deps.catalog,
+      );
       const compiled = compileTariffFormula(formula);
       if (!currency || !supportedCurrencies(offer).includes(currency.id)) {
         throw new Error("Offer cannot be priced in the selected currency");
@@ -396,7 +471,9 @@ export class Service {
         } else if (name === "serviced_qty") {
           inputs[name] = String(choice.quantity);
         } else if (name === "unit_price") {
-          inputs[name] = this.priceFor(attrs(offer.id), currency.id);
+          inputs[name] = unitPricing
+            ? this.unitPriceFor(offer, currency.id)
+            : this.priceFor(attrs(offer.id), currency.id);
         } else if (name === "serviced_subtotal") {
           if (!charge) {
             throw new Error("Missing main product charge");
@@ -419,6 +496,8 @@ export class Service {
             .routing()
             .distance(origin, geocoded, settings.routeProfile ?? "drive");
           inputs[name] = new Decimal(metres).div(1000).toFixed();
+        } else if (Object.hasOwn(workInputs, name)) {
+          inputs[name] = workInputs[name as keyof typeof workInputs];
         } else if (this.isRuntimeInput(name)) {
           inputs[name] = this.packageInput(main, name, input.quantity);
         } else {
@@ -432,6 +511,9 @@ export class Service {
       const amount = compiled
         .evaluate(inputs)
         .toFixed(precision(currency), Decimal.ROUND_HALF_UP);
+      if (isFormulaMetered(offer) && !new Decimal(amount).isZero()) {
+        throw new Error("Metered work cannot include a checkout charge");
+      }
       const role = (link?.variant ?? "product") as IOfferCharge["role"];
       const priced: IOfferCharge = {
         offerId: offer.id,
@@ -621,9 +703,18 @@ export class Service {
       )
       .sort();
     if (currency && !result.issues.length) {
-      result.amount = result.charges
+      const total = result.charges
         .reduce((total, item) => total.plus(item.amount), new Decimal(0))
         .toFixed(precision(currency));
+      if (isFormulaMetered(main) && !new Decimal(total).isZero()) {
+        result.issues.push({
+          code: "pricing_unavailable",
+          offerId: main.id,
+          message: "Metered work cannot include a checkout charge",
+        });
+      } else {
+        result.amount = total;
+      }
     }
     return this.finalize(result, expiryMinutes);
   }
@@ -685,7 +776,15 @@ export class Service {
     return Number(value);
   }
 
-  private textSetting(attributes: IOfferAttribute[], key: string): string {
+  static supportsUnitPricing(offer: IModel, catalog: IOfferCatalog) {
+    try {
+      return this.offerPricing(offer, catalog).unitPricing;
+    } catch {
+      return false;
+    }
+  }
+
+  private static textSetting(attributes: IOfferAttribute[], key: string) {
     const rows = attributes.filter((attribute) => attribute.key === key);
     if (rows.length !== 1 || !rows[0].text?.trim()) {
       throw new Error("Missing or ambiguous " + key);
@@ -693,11 +792,152 @@ export class Service {
     return rows[0].text.trim();
   }
 
+  static offerFormula(attributes: IOfferAttribute[]) {
+    if (!attributes.some(({ key }) => key === "price_formula")) {
+      return undefined;
+    }
+    return this.productFormula(attributes);
+  }
+
+  static isWorkFormula(attributes: IOfferAttribute[]) {
+    return attributes.some(
+      ({ key, formula }) =>
+        key === "price_formula" && /\bprovider_usd\b/.test(formula ?? ""),
+    );
+  }
+
+  static workCurrencyId(attributes: IOfferAttribute[]) {
+    const zeroPrices = attributes.filter(
+      (row) =>
+        row.type === "price" &&
+        row.field === "number" &&
+        row.number != null &&
+        decimalAmountPattern.test(row.number) &&
+        new Decimal(row.number).isZero(),
+    );
+    return zeroPrices.length === 1 && zeroPrices[0].currencyIds.length === 1
+      ? zeroPrices[0].currencyIds[0]
+      : undefined;
+  }
+
+  private static productFormula(attributes: IOfferAttribute[]) {
+    const rows = attributes.filter(({ key }) => key === "price_formula");
+    const [row] = rows;
+    if (rows.length !== 1 || row.field !== "formula" || !row.formula?.trim()) {
+      throw new Error("Missing or ambiguous price_formula");
+    }
+    return row.formula.trim();
+  }
+
+  private static legacyUnitFormula(row: IOfferAttribute) {
+    const expressions = this.localizedValues(row);
+    const nativeFormula = row.formula?.trim();
+    if (
+      !expressions.length ||
+      expressions.some((expression) => !unitFormulaPattern.test(expression)) ||
+      (nativeFormula && !unitFormulaPattern.test(nativeFormula))
+    ) {
+      throw new Error("Missing or ambiguous price_formula");
+    }
+    return row.text?.trim() || unitFormula;
+  }
+
+  private static localizedValues(row: IOfferAttribute) {
+    const values: string[] = [];
+    for (const value of Object.values(row.localizedText ?? { en: row.text })) {
+      if (value != null && typeof value !== "string") {
+        throw new Error("Invalid " + row.key);
+      }
+      const trimmed = value?.trim();
+      if (trimmed) {
+        values.push(trimmed);
+      }
+    }
+    return values;
+  }
+
+  private static offerPricing(offer: IModel, catalog: IOfferCatalog) {
+    const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
+    const specified = Service.offerFormula(offerAttrs);
+    const attributes = specified
+      ? offerAttrs
+      : (catalog.productAttributes.get(offer.productId) ?? []);
+    const kind = catalog.products.get(offer.productId)?.kind;
+    const ordinaryPhysical =
+      kind === "physical" && !offer.settings.requiresResultAcceptance;
+    let formula: string;
+    if (ordinaryPhysical) {
+      const formulas = attributes.filter(({ key }) => key === "price_formula");
+      if (!formulas.length) {
+        formula = unitFormula;
+      } else if (
+        formulas.length === 1 &&
+        (formulas[0].field === "string" ||
+          (formulas[0].field === "formula" && !formulas[0].formula?.trim()))
+      ) {
+        formula = this.legacyUnitFormula(formulas[0]);
+      } else {
+        formula = this.productFormula(attributes);
+      }
+    } else if (attributes.some(({ key }) => key === "price_formula")) {
+      formula = this.productFormula(attributes);
+      if (
+        !specified &&
+        compileTariffFormula(formula).variables.includes("provider_usd")
+      ) {
+        throw new Error("A work price formula must belong to the store offer");
+      }
+    } else {
+      throw new Error("Missing or ambiguous price_formula");
+    }
+    const unitPricing = ordinaryPhysical && unitFormulaPattern.test(formula);
+    const hasVersion = attributes.some(({ key }) => key === "formula_version");
+    return {
+      formula,
+      formulaVersion:
+        !hasVersion && (specified || unitFormulaPattern.test(formula))
+          ? "1"
+          : this.textSetting(attributes, "formula_version"),
+      unitPricing,
+    };
+  }
+
+  private unitPriceFor(offer: IModel, currencyId: string): string {
+    const { offerAttributes, productAttributes } = this.deps.catalog;
+    const offerPrices = (offerAttributes.get(offer.id) ?? []).filter(
+      ({ type }) => type === "price",
+    );
+    const prices = offerPrices.length
+      ? offerPrices
+      : (productAttributes.get(offer.productId) ?? []).filter(
+          ({ type }) => type === "price",
+        );
+    const matches = prices.filter(({ currencyIds }) =>
+      currencyIds.includes(currencyId),
+    );
+    const [row] = matches;
+    if (matches.length !== 1 || row.currencyIds.length !== 1) {
+      throw new Error("Missing or ambiguous unit_price");
+    }
+    if (row.field === "number") {
+      return this.numberSetting(matches, "unit_price");
+    }
+    if (row.field === "string") {
+      const amount = localizedDecimalAmount(
+        Object.values(row.localizedText ?? { en: row.text }),
+      );
+      if (amount !== undefined) {
+        return amount;
+      }
+    }
+    throw new Error("Missing or ambiguous unit_price");
+  }
+
   private numberSetting(rows: IOfferAttribute[], name: string): string {
     if (
       rows.length !== 1 ||
       rows[0].number === null ||
-      !/^\d+(?:\.\d+)?$/.test(rows[0].number) ||
+      !decimalAmountPattern.test(rows[0].number) ||
       rows[0].field !== "number"
     ) {
       throw new Error("Missing or ambiguous " + name);
@@ -817,6 +1057,7 @@ export class Service {
   private isRuntimeInput(name: string) {
     return (
       this.runtimeInputs.has(name) ||
+      Object.hasOwn(workInputs, name) ||
       /^package_[1-9][0-9]*_(length_cm|width_cm|height_cm|weight_kg|count)$/.test(
         name,
       )
@@ -828,10 +1069,8 @@ export class Service {
     const provider = catalog.providers.find(
       (entry) => entry.sourceOfferId === offer.id,
     );
-    const formula = (catalog.productAttributes.get(offer.productId) ?? []).find(
-      (entry) => entry.key === "price_formula",
-    )?.text;
-    const variables = formula ? compileTariffFormula(formula).variables : [];
+    const { formula } = Service.offerPricing(offer, catalog);
+    const { variables } = compileTariffFormula(formula);
     const tariffAttributes = (rows: IOfferAttribute[]) =>
       rows
         .filter(
@@ -887,7 +1126,8 @@ export class Service {
           this.isRuntimeInput(name) &&
           name !== "unit_price" &&
           name !== "distance_km" &&
-          name !== "serviced_subtotal"
+          name !== "serviced_subtotal" &&
+          !Object.hasOwn(workInputs, name)
         ) {
           inputs[name] = this.packageInput(main, name, 1);
         }
@@ -984,6 +1224,8 @@ export class Service {
               props.currency.id,
             ),
           );
+        } else if (Object.hasOwn(workInputs, name)) {
+          inputs[name] = exact(workInputs[name as keyof typeof workInputs]);
         } else if (this.isRuntimeInput(name)) {
           dynamic = true;
           inputs[name] = exact(

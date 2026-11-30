@@ -7,6 +7,8 @@ const measurement = z
 export const offerSettingsSchema = z
   .object({
     requiresResultAcceptance: z.boolean().optional(),
+    closedForNewOrders: z.boolean().optional(),
+    fullTextDraftPreview: z.literal(true).optional(),
     initialGrant: z.boolean().optional(),
     initialGrantLegacyHistory: z.boolean().optional(),
     standalone: z.boolean().optional(),

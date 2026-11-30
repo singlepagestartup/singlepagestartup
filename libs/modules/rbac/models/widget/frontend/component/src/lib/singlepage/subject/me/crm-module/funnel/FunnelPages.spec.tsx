@@ -613,6 +613,101 @@ it("saves the customer multiplier without stage or message limits when a new AI 
   );
 });
 
+it("upgrades the saved token-funded result to the offer formula when editing the stage", async () => {
+  const instruction = "Укажи открытые вопросы в брифе.";
+  const currencyId = "9088eecb-4acd-404f-ae35-9e10dc304c0a";
+  const employeeId = "e08a073b-a7e2-44f7-adfa-71a10459d72d";
+  const options = workspace.useOptions("owner", funnel.storeId);
+  workspace.useOptions.mockReturnValue({
+    ...options,
+    data: {
+      ...options.data!,
+      participants: [{ id: employeeId, name: "Редактор", kind: "ai" }],
+      currencies: [{ id: currencyId, slug: "token", title: "Token", units: 4 }],
+    },
+  });
+  const stage = stageSchema.parse({
+    id: "prepare",
+    name: "Результат и правки",
+    instruction: "Подготовь бриф.",
+    defaultAssigneeSubjectId: employeeId,
+    output: "pdf",
+    workFunding: {
+      payer: "customer",
+      multiplier: "2",
+      currencyId,
+      maxRunAmount: "1200",
+    },
+    operations: ["knowledge-search"],
+    resultPricing: { kind: "work-tokens" },
+    actions: [
+      {
+        id: "accept",
+        name: "Принять версию",
+        actors: ["system"],
+        evidence: ["result-accepted"],
+        outcome: "completed",
+      },
+    ],
+  });
+  const current: ICrmWorkspaceFunnel = {
+    ...funnel,
+    kind: "individual-service",
+    definition: { initialStageId: stage.id, stages: [stage] },
+  };
+  workspace.useFunnel.mockReturnValue({ data: current } as ReturnType<
+    typeof workspace.useFunnel
+  >);
+  execute.mockResolvedValue({ kind: "save-funnel-stage", data: current });
+  render(edit);
+
+  const format = screen.getByRole("combobox", { name: "Формат результата" });
+  expect(format).toBeDisabled();
+  expect(format).toHaveTextContent("PDF");
+  const orderAction = screen.getByRole("combobox", {
+    name: "Действие с заказом",
+  });
+  expect(orderAction).toBeDisabled();
+  expect(orderAction).toHaveAccessibleDescription(/Это последний этап/);
+  expect(screen.queryByText(/с водяным знаком/)).toBeNull();
+  expect(
+    screen.getByText(/Работа оплачивается по формуле предложения/),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("textbox", {
+      name: "Коэффициент стоимости для клиента",
+    }),
+  ).toBeNull();
+  fireEvent.change(screen.getByRole("textbox", { name: "Инструкция" }), {
+    target: { value: instruction },
+  });
+  const save = screen.getByRole("button", { name: "Сохранить этап" });
+  fireEvent.click(save);
+
+  expect(await screen.findByText("Этап сохранён.")).toBeVisible();
+  expect(execute).toHaveBeenCalledWith({
+    kind: "save-funnel-stage",
+    funnel: {
+      storeId: current.storeId,
+      funnelId: current.id,
+      expectedRevision: current.revision,
+      stage: expect.objectContaining({
+        instruction,
+        output: "pdf",
+        resultPricing: stage.resultPricing,
+        workFunding: {
+          payer: "customer",
+          orderFormula: true,
+          currencyId,
+          maxRunAmount: "1200",
+        },
+        operations: stage.operations,
+        actions: stage.actions,
+      }),
+    },
+  });
+});
+
 it("defaults to Astra High and saves an explicit Medium selection", async () => {
   execute.mockResolvedValue({ kind: "save-funnel-stage", data: funnel });
   render(edit);
@@ -1091,12 +1186,52 @@ it("confirms before discarding a draft and protects the only remaining active st
   expect(execute).not.toHaveBeenCalled();
 });
 
+it("preserves store funding and its operations when editing an individual service stage", async () => {
+  const workFunding = {
+    payerSubjectId: "56a89aad-cbbe-424e-b2dc-ad9f4c31a407",
+    currencyId: "9088eecb-4acd-404f-ae35-9e10dc304c0a",
+    maxStageAmount: "120",
+    maxRunAmount: "12",
+  };
+  const current: ICrmWorkspaceFunnel = {
+    ...funnel,
+    kind: "individual-service",
+    definition: {
+      ...funnel.definition,
+      stages: [
+        {
+          ...funnel.definition.stages[0],
+          workFunding,
+          operations: ["knowledge-search"],
+        },
+      ],
+    },
+  };
+  workspace.useFunnel.mockReturnValue({ data: current } as ReturnType<
+    typeof workspace.useFunnel
+  >);
+  execute.mockResolvedValue({ kind: "save-funnel-stage", data: current });
+  render(edit);
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));
+  expect(await screen.findByText("Этап сохранён.")).toBeVisible();
+  const [command] = execute.mock.calls[0];
+  expect(
+    command.kind === "save-funnel-stage" && command.funnel.stage,
+  ).toMatchObject({
+    workFunding,
+    operations: ["knowledge-search"],
+  });
+});
+
 it("uses customer funding for a later AI handoff on a human stage with an inherited store budget", async () => {
   const currencyId = "9088eecb-4acd-404f-ae35-9e10dc304c0a";
   const current: ICrmWorkspaceFunnel = {
     ...funnel,
     definition: {
       ...funnel.definition,
+      stages: [
+        { ...funnel.definition.stages[0], operations: ["knowledge-search"] },
+      ],
       workFunding: {
         payer: "store-owner",
         currencyId,
@@ -1123,7 +1258,10 @@ it("uses customer funding for a later AI handoff on a human stage with an inheri
   const [command] = execute.mock.calls[0];
   expect(
     command.kind === "save-funnel-stage" && command.funnel.stage.workFunding,
-  ).toMatchObject({ payer: "customer", multiplier: "0", currencyId });
+  ).toEqual({ payer: "customer", multiplier: "0", currencyId });
+  expect(
+    command.kind === "save-funnel-stage" && command.funnel.stage.operations,
+  ).toBeUndefined();
 });
 
 it("saves an AI payment contact and its tariff while reserving payment confirmation for the payment service", async () => {

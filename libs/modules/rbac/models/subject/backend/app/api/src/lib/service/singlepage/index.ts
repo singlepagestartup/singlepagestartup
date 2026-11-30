@@ -12,6 +12,8 @@ import type { Service as EcommerceCatalog } from "./ecommerce/catalog";
 import type { Service as SecurityNotifications } from "./security-notifications";
 import { Service as MutateCart } from "../startup/ecommerce/order/mutate-cart";
 import { Service as CartSelection } from "../startup/ecommerce/order/selection";
+import { Service as CustomerOrderDetails } from "../startup/ecommerce/order/customer-details";
+import type { IExecuteProps as ICustomerOrderDetailsProps } from "./ecommerce/order/customer-details";
 import { Service as CartDetails } from "../startup/ecommerce/order/cart-details";
 import type { IExecuteProps as ICartDetailsProps } from "./ecommerce/order/cart-details";
 import type {
@@ -157,6 +159,7 @@ import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./s
 
 import { ProviderConnections } from "./provider-connections";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
+import { Service as Storefront } from "./ecommerce/customer-work/storefront";
 import { WorkLedger } from "@sps/billing/models/transaction/backend/app/api/src/lib/service/singlepage/work-ledger";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
 
@@ -201,6 +204,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get providerConnections() {
     return new ProviderConnections(this);
+  }
+
+  get storefront() {
+    return new Storefront(this);
   }
 
   get customerWork() {
@@ -281,6 +288,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       repository: this.repository,
       service: this,
     }).quote(props);
+  }
+
+  async ecommerceModuleOrderCustomerDetails(props: ICustomerOrderDetailsProps) {
+    return new CustomerOrderDetails({ service: this }).execute(props);
   }
 
   async ecommerceModuleOrderCartDetails(props: ICartDetailsProps) {
@@ -840,7 +851,19 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async telegramBootstrap(
     props: ITelegramBootstrapExecuteProps,
   ): Promise<ITelegramBootstrapResult> {
-    const result = await new TelegramBootstrap({
+    const result = await this.telegramBootstrapService().execute(props);
+    await this.socialModuleProfileOwnershipEnsure({
+      subjectId: result.rbacModuleSubject.id,
+    });
+    return result;
+  }
+
+  async telegramStorefrontCustomer(fromId: string) {
+    return this.telegramBootstrapService().executeCustomer(fromId);
+  }
+
+  private telegramBootstrapService() {
+    return new TelegramBootstrap({
       createOwnedChat: (subjectId, data) =>
         this.chatOwnership.create(subjectId, data),
       findById: ({ id }) => this.findById({ id }),
@@ -853,11 +876,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         this.telegramPersonalAiAgentEnsure(personalAiAgentProps),
       ensureProfileManagementAccess: (accessProps) =>
         this.socialModuleProfileKnowledgeAccessEnsure(accessProps),
-    }).execute(props);
-    await this.socialModuleProfileOwnershipEnsure({
-      subjectId: result.rbacModuleSubject.id,
     });
-    return result;
   }
 
   async telegramPersonalAiAgentEnsure(

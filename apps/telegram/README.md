@@ -63,6 +63,33 @@ channel membership. `API_CORS_ALLOWED_ORIGINS` optionally limits the browser
 origins the service answers for cross-origin requests, as in the API
 (`apps/api/README.md`).
 
+## Private storefront
+
+Private chats use the same Ecommerce store as the web consultant. Select the
+`primary` store in the store editor. If no store is marked `primary`,
+the consultant uses the sole `default` store.
+
+For a single conversation in Telegram, turn off **Threaded Mode** for the
+storefront bot in BotFather. The consultant, orders and support share the
+private chat. SPS keeps the selected Social thread as the buyer switches
+through inline buttons or commands.
+
+In a private chat, `/start` opens the current discussion or greets the buyer
+as the store consultant. Ask what the store sells. A product button opens its description and
+price, with an order action when the store offers checkout in chat. Placing
+an order opens its Social thread. Type `exit`, `/exit` or `выйти` to return
+to the consultant. Ask for your orders to see their statuses. Opening an order
+restores its discussion and shows the latest message. Completed orders use
+their store support thread.
+
+grammY waits for private messages, files and button callbacks in the selected
+discussion. A thread switch ends that grammY conversation. Each turn uses
+`conversation.external` and a stable operation key, so replaying an update
+cannot place a second order. RBAC resolves the buyer, verifies the thread and applies the same
+dialog operation as the web consultant. Notification delivers the stored reply,
+keyboard and attachments to the bound private chat. Group bot commands use the
+Agent command catalog.
+
 ## Webhook and control route authentication
 
 `TELEGRAM_SERVICE_WEBHOOK_SECRET` is the shared secret that makes an incoming
@@ -132,9 +159,8 @@ Allowed responsibilities in `apps/telegram`:
   not choose an AI reply profile; Agent dispatches every automatic profile
   connected to the chat.
 - Forward `/assistant`, `/cancel`, `/exit`, `/stop`, editor text, and persisted
-  image attachments through that same ingestion path. `apps/telegram` does not
-  install `@grammyjs/conversations`, hold session state, or interpret assistant
-  callbacks; the Agent service owns the in-memory conversation state machine.
+  image attachments through that ingestion path in group chats. Agent owns the
+  assistant's state machine and callbacks.
 - Call RBAC/billing APIs only for transport-bound flows such as bootstrap,
   membership sync, checkout/payment webhook forwarding, and incoming message
   ingestion.
@@ -143,7 +169,7 @@ This app must not own domain command logic, chat/thread business rules, billing
 rules, or agent behavior. Telegram normalization only removes transport
 addressing. The Agent command registry decides whether a command belongs to the
 `telegram-bot` profile or an `artificial-intelligence` profile. The
-same startup-overridden registry supplies the Telegram command menu, so command
+same startup-overridden registry supplies the group command menu, so command
 execution and discovery cannot drift into separate BotFather configuration. The
 RBAC/OpenRouter reaction pipeline owns `/learn`, profile-document relations,
 explicit `@knowledge` retrieval, and replies exactly as it does for web-chat
@@ -152,8 +178,8 @@ messages.
 ## Module Boundaries
 
 - `rbac.subject` owns authentication, subject/profile/chat bootstrap, and
-  subject-scoped API access. On the first Telegram interaction it provisions
-  one owner-specific `rbac.subject.variant="agent"` and one empty
+  subject-scoped API access. The first group interaction that needs Agent
+  bootstrap provisions one owner-specific `rbac.subject.variant="agent"` and one empty
   `social.profile.variant="artificial-intelligence"`; later interactions reuse
   those records.
 - `social` owns chats, profiles, messages, actions, threads, and relations.

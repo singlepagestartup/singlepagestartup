@@ -178,13 +178,18 @@ it.each([
   async (receiptMethod, recurrence, destination) => {
     const f = fixture();
     const serviceId = "7341680e-08e1-4984-bc97-c8072d3d968a";
+    const fields: Record<string, string> = {
+      price: "number",
+      price_formula: "formula",
+    };
     const attribute = (key: string, value: string, currencyId?: string) => ({
       id: key,
       key,
       type: key === "price" ? "price" : "feature",
-      field: key === "price" ? "number" : "string",
+      field: fields[key] ?? "string",
       number: key === "price" ? value : null,
-      text: key === "price" ? undefined : value,
+      text: key === "formula_version" ? value : undefined,
+      formula: key === "price_formula" ? value : null,
       currencyIds: currencyId ? [currencyId] : [],
     });
     const formula = [

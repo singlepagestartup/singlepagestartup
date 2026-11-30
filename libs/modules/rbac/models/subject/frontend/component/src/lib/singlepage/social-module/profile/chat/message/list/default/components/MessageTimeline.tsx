@@ -8,30 +8,37 @@ import { areActionRowPropsEqual } from "./action-row-memo";
 import { MessageProfileLoader } from "./MessageProfileLoader";
 import { PrivateMessageAttachments } from "./PrivateMessageAttachments";
 import { CustomerWorkResult } from "./CustomerWorkResult";
+import { DialogMessageKeyboard } from "./DialogMessageKeyboard";
+import { RecommendedServiceOrderButtons } from "./RecommendedServiceOrderButtons";
 import { Component as SocialModuleAction } from "@sps/social/models/action/frontend/component";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import type {
   IChatAttachmentDownload,
   IChatProfileOpen,
+  IOrderThreadOpen,
   ISocialModuleMessagesAndActionsQuery,
 } from "../interface";
 import type { IModel as ISocialModuleMessage } from "@sps/social/models/message/sdk/model";
 import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
-import { AI_EXECUTION_ACTION_VARIANT } from "@sps/rbac/models/subject/sdk/model";
+import {
+  AI_EXECUTION_ACTION_VARIANT,
+  readCustomerWorkRatePrompt,
+  readStorefrontDialogButtons,
+  readStorefrontOrderButtons,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   readOrderFileReview,
   readOrderCheckoutButtons,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { MessageSquare } from "lucide-react";
-import { memo, type RefObject } from "react";
+import { memo, type ReactNode, type RefObject } from "react";
 
 type TimelineItem = ISocialModuleMessagesAndActionsQuery[number];
 type TimelineMessage = Extract<TimelineItem, { type: "message" }>["data"];
 type TimelineAction = Extract<TimelineItem, { type: "action" }>["data"];
 
 interface MessageTimelineProps {
-  reviewMessageId?: string;
-  reviewSlot?: React.ReactNode;
+  interactionSlots?: ReadonlyMap<string, ReactNode>;
   deletingMessageId: string | null;
   items: ISocialModuleMessagesAndActionsQuery | undefined;
   participants?: ISocialModuleProfile[];
@@ -44,11 +51,13 @@ interface MessageTimelineProps {
   onMessageDelete?: (message: ISocialModuleMessage) => void;
   onMessageEdit?: (message: ISocialModuleMessage) => void;
   onProfileOpen?: IChatProfileOpen;
+  onOrderThreadOpen?: IOrderThreadOpen;
+  onDialogButton?: (messageId: string, value: string) => Promise<void>;
   onAttachmentDownload?: IChatAttachmentDownload;
 }
 
 interface MessageRowProps {
-  reviewSlot?: React.ReactNode;
+  interactionSlot?: ReactNode;
   isDeleting: boolean;
   isOwnMessage: boolean;
   language: string;
@@ -59,6 +68,8 @@ interface MessageRowProps {
   onMessageDelete?: (message: ISocialModuleMessage) => void;
   onMessageEdit?: (message: ISocialModuleMessage) => void;
   onProfileOpen?: IChatProfileOpen;
+  onOrderThreadOpen?: IOrderThreadOpen;
+  onDialogButton?: MessageTimelineProps["onDialogButton"];
   onAttachmentDownload?: IChatAttachmentDownload;
 }
 
@@ -71,6 +82,30 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
   props: MessageRowProps,
 ) {
   const privateAttachments = props.message.privateAttachments;
+  const serviceOrderButtons = readStorefrontOrderButtons(props.message);
+  const dialogButtons =
+    readStorefrontDialogButtons(props.message) ?? serviceOrderButtons;
+  const dialogSlot = dialogButtons && props.onDialogButton && (
+    <DialogMessageKeyboard
+      language={props.language}
+      messageId={props.message.id}
+      rows={dialogButtons}
+      onSelect={props.onDialogButton}
+    />
+  );
+  const serviceOrderSlot =
+    serviceOrderButtons &&
+    (props.onOrderThreadOpen ? (
+      <RecommendedServiceOrderButtons
+        subjectId={props.subjectId}
+        language={props.language}
+        messageId={props.message.id}
+        rows={serviceOrderButtons}
+        onOrderThreadOpen={props.onOrderThreadOpen}
+      />
+    ) : (
+      false
+    ));
   const resultFileId =
     props.message.variant === "customer-work"
       ? (props.message.metadata?.orderResultFileId ??
@@ -100,10 +135,6 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
                   messageId={props.message.id}
                   language={props.language}
                   attachments={privateAttachments}
-                  document={Boolean(
-                    props.message.workReplyKey &&
-                    props.message.metadata?.orderDocument,
-                  )}
                   onDownload={props.onAttachmentDownload}
                 />
               ) : undefined
@@ -120,10 +151,15 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
               )
             }
             interactionSlot={
+              props.interactionSlot ??
+              dialogSlot ??
+              serviceOrderSlot ??
+              (dialogButtons ||
               readOrderFileReview(props.message) ||
-              readOrderCheckoutButtons(props.message)
-                ? (props.reviewSlot ?? false)
-                : undefined
+              readOrderCheckoutButtons(props.message) ||
+              readCustomerWorkRatePrompt(props.message)
+                ? false
+                : undefined)
             }
             isDeleting={props.isDeleting}
             onProfileOpen={props.onProfileOpen}
@@ -236,11 +272,7 @@ export function MessageTimeline(props: MessageTimelineProps) {
               key={message.id}
               isDeleting={props.deletingMessageId === message.id}
               isOwnMessage={isOwnMessage}
-              reviewSlot={
-                props.reviewMessageId === message.id
-                  ? props.reviewSlot
-                  : undefined
-              }
+              interactionSlot={props.interactionSlots?.get(message.id)}
               language={props.language}
               message={message}
               subjectId={props.subjectId}
@@ -249,6 +281,8 @@ export function MessageTimeline(props: MessageTimelineProps) {
               onMessageDelete={props.onMessageDelete}
               onMessageEdit={props.onMessageEdit}
               onProfileOpen={props.onProfileOpen}
+              onOrderThreadOpen={props.onOrderThreadOpen}
+              onDialogButton={props.onDialogButton}
               onAttachmentDownload={props.onAttachmentDownload}
             />
           );

@@ -1,5 +1,9 @@
+import { responsePipe } from "@sps/shared-utils";
 import { factory } from "@sps/shared-frontend-server-api";
 import {
+  storeProductsPath,
+  type IStoreProductsRequest,
+  type IStoreProducts,
   serverHost,
   route,
   IModel,
@@ -11,9 +15,25 @@ export type IProps = {};
 
 export type IResult = {};
 
-export const api = factory<IModel>({
-  route,
-  host: serverHost,
+async function products({
+  storeId,
+  host = serverHost,
   options,
-  params: query,
-});
+}: IStoreProductsRequest) {
+  const res = await fetch(host + storeProductsPath(storeId), {
+    ...options,
+    cache: "no-store",
+  });
+  const json = await responsePipe<{ data: IStoreProducts }>({ res });
+  if (!json?.data) throw new Error("The storefront returned no catalog");
+  return json.data;
+}
+export const api = {
+  products,
+  ...factory<IModel>({
+    route,
+    host: serverHost,
+    options,
+    params: query,
+  }),
+};

@@ -1,0 +1,15 @@
+{
+  "id": "ed6e2028-80ed-4093-aaec-654b0927db80",
+  "className": null,
+  "createdAt": "2026-11-29T01:06:09.591Z",
+  "updatedAt": "2026-11-29T01:06:09.591Z",
+  "variant": "default",
+  "adminTitle": "Бренд и дизайн",
+  "slug": "framework-brand",
+  "title": {
+    "en": "Brand and design",
+    "ru": "Бренд и дизайн"
+  },
+  "subtitle": {},
+  "description": {}
+}

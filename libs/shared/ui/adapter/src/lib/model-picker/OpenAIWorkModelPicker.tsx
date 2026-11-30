@@ -2,6 +2,9 @@
 
 import {
   OPEN_AI_STAGE_TEXT_DEFAULT,
+  OPEN_AI_STAGE_TEXT_MODELS,
+  openAIStageTextModel,
+  providerModelDisplayName,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
   OPEN_AI_STAGE_TEXT_REASONING,
   OPEN_AI_WORK_MODELS,
@@ -34,12 +37,10 @@ const modelGroups = {
     {
       id: "text",
       title: "OpenAI",
-      models: [
-        {
-          id: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
-          name: OPEN_AI_STAGE_TEXT_MODEL_LABEL,
-        },
-      ],
+      models: OPEN_AI_STAGE_TEXT_MODELS.map(({ modelId }) => ({
+        id: modelId,
+        name: providerModelDisplayName(modelId),
+      })),
     },
   ],
   image: [
@@ -88,10 +89,10 @@ export function OpenAIWorkModelPicker({
     kind === "text" && useStageTextDefault
       ? `${autoLabel} · ${OPEN_AI_STAGE_TEXT_MODEL_LABEL} · ${defaultEffort}`
       : autoLabel;
-  const isStageTextModel =
-    kind === "text" && modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId;
+  const stageTextModel =
+    kind === "text" ? openAIStageTextModel(modelId) : undefined;
   const savedEffort =
-    kind === "text" && !isStageTextModel && value?.reasoning
+    kind === "text" && !stageTextModel && value?.reasoning
       ? reasoningLabels[value.reasoning][languageLabel]
       : undefined;
   return (
@@ -115,20 +116,18 @@ export function OpenAIWorkModelPicker({
           }
           if (selected === "auto") {
             onChange(undefined);
-          } else if (selected === OPEN_AI_STAGE_TEXT_DEFAULT.modelId) {
-            onChange(OPEN_AI_STAGE_TEXT_DEFAULT);
           } else {
-            onChange({ modelId: selected });
+            onChange(openAIStageTextModel(selected) ?? { modelId: selected });
           }
         }}
         onReasoningChange={(reasoning) => onChange({ modelId, reasoning })}
-        reasoningOptions={isStageTextModel ? stageReasoningOptions : []}
+        reasoningOptions={stageTextModel ? stageReasoningOptions : []}
         selectedModelId={modelId}
-        selectedModelLabel={
-          isStageTextModel ? OPEN_AI_STAGE_TEXT_MODEL_LABEL : modelId
-        }
+        selectedModelLabel={providerModelDisplayName(modelId)}
         selectedReasoning={
-          value?.reasoning ?? OPEN_AI_STAGE_TEXT_DEFAULT.reasoning
+          value?.reasoning ??
+          stageTextModel?.reasoning ??
+          OPEN_AI_STAGE_TEXT_DEFAULT.reasoning
         }
       />
       {savedEffort && (

@@ -2,9 +2,15 @@
 import { useState, type FormEvent } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { catalogCreateOfferSchema } from "@sps/rbac/models/subject/sdk/model";
+import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
+import {
+  getPriceFormulaParameter,
+  getPriceFormulaEditorParameters,
+  getStorePriceFormulaParameter,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/price-formula-parameters";
 import type { IComponentPropsExtended } from "./interface";
 import { Editor } from "./Editor";
-import { PaymentTiming } from "./PaymentTiming";
+import { PaymentTiming, offerPaymentSettings } from "./PaymentTiming";
 
 const field =
   "min-h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-muted disabled:text-muted-foreground";
@@ -13,6 +19,7 @@ const button =
   "min-h-11 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50";
 
 export function Component(props: IComponentPropsExtended) {
+  const language = props.language ?? "en";
   const context = subjectApi.ecommerceModuleCatalogContext({
     id: props.subjectId,
   });
@@ -22,6 +29,7 @@ export function Component(props: IComponentPropsExtended) {
   const [type, setType] = useState("one_off");
   const [productId, setProductId] = useState("");
   const [storeSelection, setStoreSelection] = useState("");
+  const [customFormula, setCustomFormula] = useState(false);
   const [unlimited, setUnlimited] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -74,6 +82,8 @@ export function Component(props: IComponentPropsExtended) {
     mode === "new"
       ? { kind, type }
       : context.data.products.find((product) => product.id === productId);
+  const physical = kind.trim() === "physical";
+  const showFormula = !physical || customFormula;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -99,7 +109,9 @@ export function Component(props: IComponentPropsExtended) {
             },
           ]
         : undefined;
+    const expression = value("formula");
     const parsed = catalogCreateOfferSchema.safeParse({
+      formula: expression || undefined,
       storeId,
       productId: mode === "existing" ? value("productId") : undefined,
       product:
@@ -109,8 +121,6 @@ export function Component(props: IComponentPropsExtended) {
               kind: value("kind"),
               type: value("type"),
               singleUnitPerOrder: values.has("singleUnitPerOrder"),
-              formula: value("formula"),
-              formulaVersion: "1",
             }
           : undefined,
       prices,
@@ -118,10 +128,9 @@ export function Component(props: IComponentPropsExtended) {
       configurationKey: value("configurationKey"),
       settings: {
         packages,
-        ...(value("paymentTiming") === "after-acceptance" && {
-          standalone: true,
-          requiresResultAcceptance: true,
-        }),
+        ...(selectedProduct?.kind === "service" &&
+          /\bprovider_usd\b/.test(expression) && { standalone: true }),
+        ...offerPaymentSettings(value("paymentTiming") || "in-cart"),
       },
     });
     setMessage("");
@@ -216,8 +225,8 @@ export function Component(props: IComponentPropsExtended) {
                 ))}
               </select>
               <span className="text-xs font-normal text-muted-foreground">
-                Its description and formula remain with its owner. You control
-                your prices, stock and services.
+                The product owner manages its description. You control your
+                offer’s prices, formula, stock and services.
               </span>
             </label>
           ) : (
@@ -253,24 +262,48 @@ export function Component(props: IComponentPropsExtended) {
                 <input name="singleUnitPerOrder" type="checkbox" />
                 Limit to one unit per order
               </label>
-              <label className={`${label} sm:col-span-2`}>
-                Product formula
-                <input
-                  name="formula"
-                  className={`${field} font-mono`}
-                  defaultValue="unit_price * quantity"
-                  required
-                />
-                <span className="text-xs font-normal text-muted-foreground">
-                  Version 1. Unit price comes from this offer; quantity comes
-                  from the order.
-                </span>
-              </label>
+              {physical && (
+                <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={customFormula}
+                    onChange={(event) => setCustomFormula(event.target.checked)}
+                  />
+                  {language === "ru"
+                    ? "Задать формулу цены"
+                    : "Use a custom price formula"}
+                </label>
+              )}
             </div>
+          )}
+          {(mode === "existing" || showFormula) && (
+            <FormulaEditor
+              name="formula"
+              label={
+                language === "ru" ? "Формула предложения" : "Offer formula"
+              }
+              language={language}
+              className="sm:col-span-2"
+              defaultValue={mode === "new" ? "unit_price * quantity" : ""}
+              required={mode === "new"}
+              parameters={getPriceFormulaEditorParameters(
+                language,
+                context.data.attributes,
+                storeId,
+                context.data.currencies,
+              )}
+              resolveParameter={(name) =>
+                getPriceFormulaParameter(name, language) ??
+                getStorePriceFormulaParameter(name, language)
+              }
+            />
           )}
           {selectedProduct?.kind === "service" &&
             selectedProduct.type === "one_off" && (
-              <PaymentTiming key={mode === "new" ? "new" : productId} />
+              <PaymentTiming
+                key={mode === "new" ? "new" : productId}
+                language={props.language}
+              />
             )}
           <label className={label}>
             Configuration key
@@ -368,6 +401,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
       <Editor
         key={storeId}
+        language={props.language}
         subjectId={props.subjectId}
         storeId={storeId}
         context={context.data}

@@ -1,4 +1,3 @@
-import type { IComponentProps as INavbarAiChat } from "./navbar-ai-chat/interface";
-import { IComponentProps as INavbarDefaultComponentProps } from "./navbar-default/interface";
+import type { IComponentProps as INavbarDefaultComponentProps } from "./navbar-default/interface";
 
-export type IComponentProps = INavbarAiChat | INavbarDefaultComponentProps;
+export type IComponentProps = INavbarDefaultComponentProps;

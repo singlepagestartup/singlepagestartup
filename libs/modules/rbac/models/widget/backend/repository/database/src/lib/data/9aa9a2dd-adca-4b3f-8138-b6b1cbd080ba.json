@@ -5,8 +5,8 @@
   "description": {},
   "id": "9aa9a2dd-adca-4b3f-8138-b6b1cbd080ba",
   "createdAt": "2026-10-11T01:54:31.197Z",
-  "updatedAt": "2026-10-11T01:54:31.197Z",
-  "variant": "subject-me-authentication-registration-ai-chat",
+  "updatedAt": "2026-11-30T00:53:31.754Z",
+  "variant": "subject-me-authentication-registration-default",
   "adminTitle": "AI Chat — create-account",
   "slug": "ai-chat-create-account"
 }

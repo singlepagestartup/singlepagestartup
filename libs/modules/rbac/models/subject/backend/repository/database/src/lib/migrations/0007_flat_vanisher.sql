@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_subject" ADD COLUMN "agent_services_selections" jsonb DEFAULT '{}'::jsonb NOT NULL;

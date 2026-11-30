@@ -1,75 +1,70 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DayPicker } from "react-day-picker";
 
 import { buttonVariants } from "../button";
-import { cn } from "@sps/shared-frontend-client-utils";
+import { cn } from "@sps/shared-frontend-client-utils/cn";
+
+const navigationButtonClassName = cn(
+  buttonVariants({ variant: "outline" }),
+  "size-8 p-0 aria-disabled:cursor-default aria-disabled:opacity-50",
+);
 
 function Calendar({
   className,
   classNames,
+  hideNavigation,
+  navLayout,
   showOutsideDays = true,
   ...props
 }: React.ComponentProps<typeof DayPicker>) {
   return (
     <DayPicker
+      hideNavigation={hideNavigation}
+      navLayout={navLayout}
       showOutsideDays={showOutsideDays}
-      className={cn("", className)}
+      className={cn("w-full min-w-0", className)}
       classNames={{
-        months: "flex flex-col sm:flex-row items-start gap-2 relative",
-        month: "flex flex-col gap-4",
-        month_caption: "flex pt-1 pl-1 relative items-center w-fit",
-        caption_label: "font-medium",
-        nav: "flex items-center gap-1 absolute right-0 top-0 z-10",
-        month_grid: "w-full border-collapse space-x-1",
-        weekdays: "flex",
-        weekday:
-          "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
-        week: "flex w-full mt-2",
-        day: cn(
-          "relative text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent [&:has([aria-selected].day-range-end)]:rounded-r-md",
-          props.mode === "range"
-            ? "[&:has(>.day-range-end)]:rounded-r-md [&:has(>.day-range-start)]:rounded-l-md first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md"
-            : "[&:has([aria-selected])]:rounded-md",
+        months: "relative flex flex-wrap items-start gap-4",
+        month: "relative flex min-w-0 flex-[1_1_15rem] flex-col gap-2",
+        month_caption: cn(
+          "flex min-h-8 min-w-0 items-center text-sm",
+          !hideNavigation &&
+            (navLayout === "around" ? "justify-center px-9" : "pe-18"),
         ),
+        caption_label: "font-medium wrap-anywhere",
+        nav: "absolute end-0 top-0 z-10 flex items-center gap-1",
+        button_previous: cn(
+          navigationButtonClassName,
+          navLayout === "around" && "absolute start-0 top-0",
+        ),
+        button_next: cn(
+          navigationButtonClassName,
+          navLayout === "around" && "absolute end-0 top-0",
+        ),
+        chevron: "size-4 fill-current",
+        month_grid: "w-full table-fixed border-separate border-spacing-0",
+        weekday: "h-8 text-center text-xs font-normal text-muted-foreground",
+        week_number_header: "text-center text-xs text-muted-foreground",
+        week_number: "text-center text-xs font-normal text-muted-foreground",
+        day: "relative h-9 p-0 text-center text-sm focus-within:z-10",
         day_button: cn(
           buttonVariants({ variant: "ghost" }),
-          "border border-input p-3 font-normal aria-selected:opacity-100 rounded-md hover:border-primary hover:bg-primary hover:text-primary-foreground aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground",
+          "h-8 w-[calc(100%-0.25rem)] border border-input p-0 font-normal hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:ring-inset aria-disabled:opacity-50",
         ),
-        range_start:
-          "day-range-start aria-selected:bg-primary aria-selected:text-primary-foreground",
-        range_end:
-          "day-range-end aria-selected:bg-primary aria-selected:text-primary-foreground",
-        selected:
-          "[&>button]:bg-primary [&>button]:border-primary text-primary-foreground",
-        today: "[&>button]:bg-input text-accent-foreground",
-        outside:
-          "day-outside text-muted-foreground aria-selected:text-muted-foreground",
-        disabled: "text-muted-foreground opacity-50",
+        range_start: "rounded-s-md bg-accent",
+        range_end: "rounded-e-md bg-accent",
         range_middle:
-          "aria-selected:bg-accent aria-selected:text-accent-foreground",
+          "day-range-middle bg-accent text-accent-foreground [&>button]:border-transparent",
+        selected:
+          "[&:not(.day-range-middle)>button]:border-primary [&:not(.day-range-middle)>button]:bg-primary [&:not(.day-range-middle)>button]:text-primary-foreground",
+        today:
+          "[&>button]:font-medium [&:not([data-selected])>button]:border-primary",
+        outside: "text-muted-foreground",
+        disabled: "text-muted-foreground",
         hidden: "invisible",
         ...classNames,
-      }}
-      components={{
-        Chevron: (props) => {
-          if (props.orientation === "left") {
-            return (
-              <div
-                className={cn(buttonVariants({ variant: "outline" }), "p-1")}
-              >
-                <ChevronLeft className={cn("size-3", className)} {...props} />
-              </div>
-            );
-          }
-          return (
-            <div className={cn(buttonVariants({ variant: "outline" }), "p-1")}>
-              <ChevronRight className={cn("size-3", className)} {...props} />
-            </div>
-          );
-        },
       }}
       {...props}
     />

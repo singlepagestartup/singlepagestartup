@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { z } from "zod";
 import {
-  OPEN_AI_STAGE_TEXT_DEFAULT,
+  openAIStageTextModel,
   OPEN_AI_STAGE_TEXT_REASONING,
   OPEN_AI_WORK_MODELS,
   openAIChatReasoning,
@@ -17,6 +17,7 @@ export const evidenceKindSchema = z.enum([
   "payment",
   "delivery",
   "file-access",
+  "order-created",
 ]);
 
 export const actorKindSchema = z.enum(["manager", "human", "ai", "system"]);
@@ -38,7 +39,7 @@ const waitingSchema = z.object({
   expectedEvent: evidenceKindSchema.exclude(["manual", "model-result"]),
   deadlineSeconds: z.number().int().positive().max(31_536_000),
   reminderSeconds: z.array(z.number().int().positive()).max(20).default([]),
-  completionEvidence: z.array(evidenceKindSchema).max(7).default([]),
+  completionEvidence: z.array(evidenceKindSchema).max(8).default([]),
   silenceOutcome: outcomeSchema
     .optional()
     .transform((value) =>
@@ -84,6 +85,13 @@ const resultConversionSchema = z
 const resultPricingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("offer") }),
   z.object({
+    kind: z
+      .enum(["tokens", "work-tokens"])
+      .transform((kind) =>
+        kind === "work-tokens" ? ("tokens" as const) : kind,
+      ),
+  }),
+  z.object({
     kind: z.literal("confirmed-cost"),
     multiplier: positiveAmount,
     conversions: z
@@ -107,6 +115,7 @@ export const stageWorkFundingSchema = z
   .object({
     payer: z.literal("customer").optional(),
     multiplier: nonnegativeAmount.optional(),
+    orderFormula: z.literal(true).optional(),
     payerSubjectId: z.uuid().optional(),
     currencyId: z.uuid(),
     maxStageAmount: nonnegativeAmount.optional(),
@@ -114,8 +123,11 @@ export const stageWorkFundingSchema = z
   })
   .refine((value) =>
     value.payer === "customer"
-      ? value.multiplier !== undefined && !value.payerSubjectId
-      : Boolean(value.payerSubjectId) && value.multiplier === undefined,
+      ? (value.multiplier !== undefined) !== Boolean(value.orderFormula) &&
+        !value.payerSubjectId
+      : Boolean(value.payerSubjectId) &&
+        value.multiplier === undefined &&
+        !value.orderFormula,
   )
   .refine(
     ({ payer, maxStageAmount, maxRunAmount }) =>
@@ -199,10 +211,9 @@ export const stageSchema = z
       });
     }
     if (provider.reasoning) {
-      const allowedEfforts =
-        provider.modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
-          ? OPEN_AI_STAGE_TEXT_REASONING
-          : openAIChatReasoning(provider.modelId)?.supportedEfforts;
+      const allowedEfforts = openAIStageTextModel(provider.modelId)
+        ? OPEN_AI_STAGE_TEXT_REASONING
+        : openAIChatReasoning(provider.modelId)?.supportedEfforts;
       if (
         kind !== "text" ||
         !allowedEfforts?.some((effort) => effort === provider.reasoning)
@@ -273,11 +284,12 @@ export function stageWorkModelSelection(
   if (!configured) {
     return requested;
   }
-  if (configured.modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId) {
+  const model = openAIStageTextModel(configured.modelId);
+  if (model) {
     return {
       ...configured,
       provider: "openai",
-      reasoning: configured.reasoning ?? OPEN_AI_STAGE_TEXT_DEFAULT.reasoning,
+      reasoning: configured.reasoning ?? model.reasoning,
     };
   }
   return { ...configured, provider: "openai" };
@@ -326,6 +338,7 @@ export interface IWorkFunding extends Omit<
   maxTaskAmount?: string;
   maxRunAmount?: string;
   multiplier?: string;
+  orderFormula?: true;
 }
 
 export function customerPaysForWork(

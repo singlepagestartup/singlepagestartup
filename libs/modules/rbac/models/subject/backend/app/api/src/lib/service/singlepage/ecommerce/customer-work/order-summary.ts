@@ -1,7 +1,9 @@
+import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { addMoney, getHttpErrorType, logger } from "@sps/backend-utils";
 import { currencyPrecision } from "@sps/shared-utils";
 import type { ICustomerWorkOrderSummary } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../index";
+import { Service as TokenExpenses } from "../order/token-expenses";
 import { criteria } from "./utils";
 
 interface IFindProps {
@@ -73,6 +75,10 @@ export class Service {
   async total(orderId: string, type: string) {
     const ecommerce = this.subject.modules.ecommerce;
     try {
+      const work = await ecommerce.order.work?.findByOrder?.(orderId);
+      if (isTokenPaymentMode(work?.paymentMode)) {
+        return await new TokenExpenses(this.subject).forOrder(work);
+      }
       if (type === "history") {
         const [payments, resultPrice] = await Promise.all([
           ecommerce.ordersToBillingModulePaymentIntents.find(

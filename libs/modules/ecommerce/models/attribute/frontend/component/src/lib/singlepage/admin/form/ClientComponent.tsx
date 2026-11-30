@@ -2,8 +2,15 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { api } from "@sps/ecommerce/models/attribute/sdk/client";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
+import { useParams } from "next/navigation";
 import { FormField } from "@sps/ui-adapter";
+import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
+import {
+  getPriceFormulaParameter,
+  getPriceFormulaEditorParameters,
+  getStorePriceFormulaParameter,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/price-formula-parameters";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -17,6 +24,9 @@ import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { randomWordsGenerator } from "@sps/shared-utils";
 
 export function Component(props: IComponentPropsExtended) {
+  const language =
+    useParams<{ language: string }>()?.language ??
+    internationalization.defaultLanguage.code;
   const updateEntity = api.update();
   const createEntity = api.create();
 
@@ -34,6 +44,7 @@ export function Component(props: IComponentPropsExtended) {
       datetime: props.data?.datetime ? new Date(props.data.datetime) : null,
       number: props.data?.number || null,
       string: props.data?.string ?? {},
+      formula: props.data?.formula ?? null,
       adminTitle:
         props.data?.adminTitle ||
         randomWordsGenerator({
@@ -47,7 +58,11 @@ export function Component(props: IComponentPropsExtended) {
     },
   });
 
-  async function onSubmit(data: z.infer<typeof insertSchema>) {
+  async function onSubmit(values: z.infer<typeof insertSchema>) {
+    const data = {
+      ...values,
+      formula: values.formula?.trim() ? values.formula : null,
+    };
     if (props.data?.id) {
       updateEntity.mutate({ id: props.data?.id, data });
       return;
@@ -77,6 +92,28 @@ export function Component(props: IComponentPropsExtended) {
           label="Admin title"
           form={form}
           placeholder="Type admin title"
+        />
+
+        <Controller
+          name="formula"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <FormulaEditor
+              label="Formula"
+              language={language}
+              name={field.name}
+              value={field.value ?? ""}
+              inputRef={field.ref}
+              onValueChange={field.onChange}
+              onBlur={field.onBlur}
+              error={fieldState.error?.message}
+              parameters={getPriceFormulaEditorParameters(language)}
+              resolveParameter={(name) =>
+                getPriceFormulaParameter(name, language) ??
+                getStorePriceFormulaParameter(name, language)
+              }
+            />
+          )}
         />
 
         <AgregatedInput title="String">
@@ -124,7 +161,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <FormField
           ui="shadcn"
-          type="datetime"
+          type="date"
           name="date"
           label="Date"
           form={form}

@@ -13,6 +13,8 @@ import type { IModel as IStore } from "@sps/ecommerce/models/store/sdk/model";
 import { cloneElement, type ReactNode } from "react";
 import { ClientComponent } from "./ClientComponent";
 
+const mockCatalog = jest.fn();
+const mockChangeOffer = jest.fn();
 const mockUpdate = jest.fn();
 const mockRead = jest.fn();
 const mockUpdateRelation = jest.fn();
@@ -28,6 +30,8 @@ jest.mock("next/link", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    ecommerceModuleCatalogMutation: () => ({ mutateAsync: mockChangeOffer }),
+    ecommerceModuleCatalogContext: (...args: unknown[]) => mockCatalog(...args),
     storeCatalogDirectories: {
       useList: () => ({
         data: {
@@ -88,31 +92,41 @@ jest.mock("@sps/ui-adapter", () => ({
   Select: ({
     id,
     ui,
+    name,
     disabled,
     value,
+    defaultValue,
     options,
     onValueChange,
     "aria-label": label,
   }: {
     id: string;
     ui: string;
+    name?: string;
     disabled: boolean;
-    value: string;
-    options: { label: string; value: string }[];
-    onValueChange: (value: string) => void;
+    value?: string;
+    defaultValue?: string;
+    options: { label: string; value: string; disabled?: boolean }[];
+    onValueChange?: (value: string) => void;
     "aria-label": string;
   }) => (
     <select
       id={id}
+      name={name}
       aria-label={label}
       data-ui={ui}
       disabled={disabled}
       value={value}
-      onChange={(event) => onValueChange(event.currentTarget.value)}
+      defaultValue={defaultValue}
+      onChange={(event) => onValueChange?.(event.currentTarget.value)}
     >
       <option value="" />
       {options.map((option) => (
-        <option key={option.value} value={option.value}>
+        <option
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+        >
           {option.label}
         </option>
       ))}
@@ -148,6 +162,7 @@ function detail(): IStoreProductDetail {
       {
         id: "offer-a",
         sku: "SKU-A",
+        priceFormula: { expression: "base_price", editable: true },
         variant: "default",
         configurationKey: "",
         editable: true,
@@ -211,9 +226,20 @@ function detail(): IStoreProductDetail {
           attributeId: "formula",
           key: "price_formula",
           label: "price_formula",
-          field: "string",
+          field: "formula",
           type: "formula",
           value: "base_price",
+          editable: false,
+          updatedAt: "2026-11-02T00:00:00Z",
+        },
+        {
+          id: "formula-version-link",
+          attributeId: "formula-version",
+          key: "formula_version",
+          label: "Price formula version",
+          field: "string",
+          type: "feature",
+          value: { en: "1" },
           editable: false,
           updatedAt: "2026-11-02T00:00:00Z",
         },
@@ -269,94 +295,104 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockMutationState = {};
+  mockCatalog.mockReturnValue({
+    data: { attributes: [], currencies: [], offers: [] },
+  });
   mockRead.mockReturnValue({ data: detail() });
   mockUpload.mockResolvedValue(detail());
   mockUpdateRelation.mockResolvedValue(detail());
 });
 
-it("keeps the edited offer selected until its changes are reset and saves the next offer's exact currency", () => {
-  const detail: IStoreProductDetail = {
-    product: {
-      id: "product",
-      slug: "product",
-      title: { en: "Product" },
-      adminTitle: "Product",
-      shortDescription: null,
-      description: null,
-      kind: "physical",
-      type: "one_off",
-      updatedAt: "2026-11-01T00:00:00Z",
+it("labels offers with their saved prices and only saves the selected offer's draft", () => {
+  const data = detail();
+  data.offers = [
+    {
+      ...data.offers[0],
+      sku: "INTERNAL SKU",
+      configurationKey: "05335294-1bdc-4191-adb3-814d1a88e985",
+      prices: [
+        {
+          currencyId: "rub",
+          currencyTitle: "RUB",
+          currencySymbol: "₽",
+          attributeId: "price-a",
+          amount: "100",
+          editable: true,
+        },
+      ],
     },
-    sharedProduct: false,
-    canEditProduct: true,
-    productPrices: [],
-    offers: [
-      {
-        id: "a",
-        sku: "Offer A",
-        variant: "default",
-        configurationKey: "",
-        editable: true,
-        prices: [],
-      },
-      {
-        id: "b",
-        sku: "Offer B",
-        variant: "default",
-        configurationKey: "",
-        editable: true,
-        prices: [
-          {
-            currencyId: "currency-b",
-            currencyTitle: "USD",
-            currencySymbol: "$",
-            attributeId: "price-b",
-            amount: "20.00",
-            editable: true,
-          },
-        ],
-      },
-    ],
-  };
-  mockRead.mockReturnValue({ data: detail });
-  render(
-    <ClientComponent
-      widgetId="store-widget"
-      ecommerceModuleStore={{ id: "store", slug: "shop" } as IStore}
-      ecommerceModuleProductId="product"
-      language="en"
-    />,
-  );
+    {
+      ...data.offers[0],
+      id: "offer-b",
+      prices: [
+        {
+          currencyId: "usd",
+          currencyTitle: "USD",
+          currencySymbol: "$",
+          attributeId: "price-b",
+          amount: "20.00",
+          editable: true,
+        },
+      ],
+    },
+    {
+      ...data.offers[0],
+      id: "offer-formula",
+      billingMode: "formula",
+      editable: false,
+    },
+  ];
+  mockRead.mockReturnValue({ data });
+  render(editor);
+
   const select = screen.getByRole("combobox", { name: "Offer" });
   expect(select).toHaveAttribute("data-ui", "shadcn");
-  expect(select).toHaveValue("a");
+  expect(select).toHaveValue("offer-a");
+  expect(
+    within(select).getByRole("option", { name: "100 ₽ · Fixed price" }),
+  ).toBeInTheDocument();
+  expect(
+    within(select).getByRole("option", { name: "20.00 $ · Fixed price" }),
+  ).toBeInTheDocument();
+  expect(
+    within(select).getByRole("option", {
+      name: "No price set · Formula-based pricing",
+    }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/INTERNAL SKU|05335294/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: "SKU" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Reset offer changes" }),
+  ).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole("textbox", { name: "SKU" }), {
-    target: { value: "Draft SKU" },
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
+    target: { value: "125" },
   });
-  expect(select).toBeDisabled();
-  fireEvent.change(select, { target: { value: "b" } });
-  expect(select).toHaveValue("a");
-  fireEvent.click(screen.getByRole("button", { name: "Reset offer changes" }));
-  expect(screen.getByRole("textbox", { name: "SKU" })).toHaveValue("Offer A");
-  expect(select).toBeEnabled();
+  fireEvent.change(select, { target: { value: "offer-b" } });
+  const save = screen.getByRole("button", { name: "Save changes" });
+  expect(save).toBeDisabled();
+  expect(
+    within(select).getByRole("option", { name: /100 ₽.*Unsaved changes/ }),
+  ).toBeInTheDocument();
 
-  fireEvent.change(select, { target: { value: "b" } });
-  fireEvent.change(screen.getByRole("textbox", { name: /Price.*USD/ }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · USD" }), {
     target: { value: "22.25" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  fireEvent.click(save);
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
       storeId: "store",
       productId: "product",
       data: {
+        language: "en",
         offer: {
-          id: "b",
+          id: "offer-b",
           prices: [
             {
-              currencyId: "currency-b",
+              currencyId: "usd",
               attributeId: "price-b",
               expectedAmount: "20.00",
               amount: "22.25",
@@ -367,6 +403,12 @@ it("keeps the edited offer selected until its changes are reset and saves the ne
     },
     expect.any(Object),
   );
+  act(() => mockUpdate.mock.calls[0][1].onSuccess());
+  fireEvent.change(select, { target: { value: "offer-a" } });
+  expect(screen.getByRole("textbox", { name: "Price · RUB" })).toHaveValue(
+    "125",
+  );
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
 it("preserves translation drafts across tabs and sends only the edited locales and fields", () => {
@@ -459,6 +501,7 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   expect(screen.getByText("Price calculation formula")).toBeVisible();
   expect(screen.getByText("base_price")).toBeVisible();
   expect(screen.queryByText("price_formula")).toBeNull();
+  expect(screen.queryByText("Price formula version")).toBeNull();
   expect(screen.queryByRole("heading", { name: "Funnels" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Orders" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Linked offers" })).toBeNull();
@@ -533,30 +576,55 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   );
 });
 
-it("adds a price in a new currency to the exact product", () => {
+it("starts with a blank offer price and leaves the inherited price out of the editor", () => {
+  const data = detail();
+  data.productPrices = [
+    {
+      attributeId: "legacy-price",
+      currencyId: "usd",
+      currencyTitle: "USD",
+      currencySymbol: "$",
+      amount: "350",
+      editable: true,
+    },
+  ];
+  mockRead.mockReturnValue({ data });
   render(editor);
-  fireEvent.change(
-    screen.getByRole("combobox", { name: "Product prices: add price" }),
-    { target: { value: "rub" } },
-  );
-  fireEvent.change(screen.getByRole("textbox", { name: /Price.*RUB/ }), {
-    target: { value: "950,50" },
+  const offer = screen.getByRole("region", { name: "Store offer" });
+  expect(screen.queryByRole("heading", { name: "Product prices" })).toBeNull();
+  expect(within(offer).queryByRole("combobox", { name: "Offer" })).toBeNull();
+  expect(within(offer).getByRole("textbox", { name: "Price" })).toHaveValue("");
+  fireEvent.change(within(offer).getByRole("combobox", { name: "Currency" }), {
+    target: { value: "rub" },
   });
+  fireEvent.change(
+    within(offer).getByRole("textbox", { name: "Price · RUB" }),
+    {
+      target: { value: "950,50" },
+    },
+  );
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
       storeId: "store",
       productId: "product",
-      data: { productNewPrices: [{ currencyId: "rub", amount: "950.50" }] },
+      data: {
+        language: "en",
+        offer: {
+          id: "offer-a",
+          prices: [],
+          newPrices: [{ currencyId: "rub", amount: "950.50" }],
+        },
+      },
     },
     expect.any(Object),
   );
 });
 
-it("confirms removal of a specific currency and restores keyboard focus on cancel", async () => {
+it("stages a removal, permits undo and saves the visible revision with other price changes", () => {
   const data = detail();
-  data.productPrices = [
+  data.offers[0].prices = [
     {
       attributeId: "price-rub",
       currencyId: "rub",
@@ -574,39 +642,216 @@ it("confirms removal of a specific currency and restores keyboard focus on cance
       editable: true,
     },
   ];
+  data.relations!.currencyOptions.push({
+    id: "eur",
+    title: "EUR",
+    symbol: "€",
+  });
   mockRead.mockReturnValue({ data });
-  render(editor);
+  const { rerender } = render(editor);
   const remove = screen.getByRole("button", { name: "Remove price · USD" });
   remove.focus();
   fireEvent.click(remove);
-  const dialog = screen.getByRole("alertdialog", {
-    name: "Remove this price?",
-  });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(remove).toHaveFocus());
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  const undo = screen.getByRole("button", { name: "Undo removal · USD" });
+  expect(undo).toHaveFocus();
+  fireEvent.click(undo);
+  expect(screen.getByRole("textbox", { name: "Price · USD" })).toHaveValue("5");
   expect(mockUpdate).not.toHaveBeenCalled();
 
-  fireEvent.click(remove);
-  fireEvent.click(
-    within(screen.getByRole("alertdialog")).getByRole("button", {
-      name: "Remove price",
-    }),
-  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
+    target: { value: "600" },
+  });
+  const latest = {
+    ...data,
+    offers: [
+      {
+        ...data.offers[0],
+        prices: [
+          data.offers[0].prices[0],
+          { ...data.offers[0].prices[1], amount: "7" },
+        ],
+      },
+    ],
+  };
+  mockRead.mockReturnValue({ data: latest });
+  rerender(cloneElement(editor));
+  expect(screen.getByRole("textbox", { name: "Price · USD" })).toHaveValue("5");
+  fireEvent.click(screen.getByRole("button", { name: "Remove price · USD" }));
+  expect(
+    screen.getByRole("button", { name: "Undo removal · USD" }),
+  ).toBeVisible();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Add another currency" }));
+  const save = screen.getByRole("button", { name: "Save changes" });
+  expect(save).toBeDisabled();
+  const newCurrency = screen.getAllByRole("combobox", { name: "Currency" })[1];
+  fireEvent.change(newCurrency, { target: { value: "eur" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · EUR" }), {
+    target: { value: "12" },
+  });
+  fireEvent.click(save);
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
   expect(mockUpdate).toHaveBeenCalledWith(
     {
       id: "seller",
       storeId: "store",
       productId: "product",
       data: {
-        relation: {
-          kind: "remove-price",
-          owner: "product",
-          attributeId: "price-usd",
-          currencyId: "usd",
-          expectedAmount: "5",
+        language: "en",
+        offer: {
+          id: "offer-a",
+          prices: [
+            {
+              attributeId: "price-rub",
+              currencyId: "rub",
+              expectedAmount: "500",
+              amount: "600",
+            },
+          ],
+          newPrices: [{ currencyId: "eur", amount: "12" }],
+          removedPrices: [
+            {
+              attributeId: "price-usd",
+              currencyId: "usd",
+              expectedAmount: "5",
+            },
+          ],
         },
       },
     },
+    expect.any(Object),
+  );
+});
+
+it("replaces the original currency and retains the changed amount on the same row", () => {
+  const data = detail();
+  data.offers[0].prices = [
+    {
+      attributeId: "price-rub",
+      currencyId: "rub",
+      currencyTitle: "RUB",
+      currencySymbol: "₽",
+      amount: "500",
+      editable: true,
+    },
+  ];
+  data.relations!.currencyOptions.push({
+    id: "eur",
+    title: "EUR",
+    symbol: "€",
+  });
+  mockRead.mockReturnValue({ data });
+  render(editor);
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
+    target: { value: "600,50" },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Currency" }), {
+    target: { value: "eur" },
+  });
+  expect(screen.getByRole("textbox", { name: "Price · EUR" })).toHaveValue(
+    "600,50",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(mockUpdate).toHaveBeenCalledWith(
+    {
+      id: "seller",
+      storeId: "store",
+      productId: "product",
+      data: {
+        language: "en",
+        offer: {
+          id: "offer-a",
+          prices: [],
+          newPrices: [{ currencyId: "eur", amount: "600.50" }],
+          removedPrices: [
+            {
+              attributeId: "price-rub",
+              currencyId: "rub",
+              expectedAmount: "500",
+            },
+          ],
+        },
+      },
+    },
+    expect.any(Object),
+  );
+});
+
+it("hides legacy currency identifiers and keeps a formula offer's zero price in its work currency", () => {
+  const data = detail();
+  const currencyId = "f9c02c39-fe79-4df8-9d9d-a78360ee43f2";
+  data.offers[0].billingMode = "formula";
+  data.offers[0].workCurrencyId = currencyId;
+  data.offers[0].prices = [
+    {
+      attributeId: "legacy-price",
+      currencyId,
+      currencyTitle: currencyId,
+      currencySymbol: "",
+      amount: "0",
+      editable: true,
+    },
+  ];
+  mockRead.mockReturnValue({ data });
+  render(cloneElement(editor, { language: "ru" }));
+
+  const offer = screen.getByRole("region", { name: "Предложение магазина" });
+  expect(offer).not.toHaveTextContent(currencyId);
+  expect(
+    within(offer).getByRole("button", { name: "Формула расчёта цены" }),
+  ).toBeVisible();
+  expect(within(offer).queryByRole("combobox", { name: "Валюта" })).toBeNull();
+  fireEvent.change(
+    within(offer).getByRole("textbox", { name: "Цена · Валюта неизвестна" }),
+    {
+      target: { value: "10" },
+    },
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Для тарифа по формуле нужна цена 0",
+  );
+  expect(
+    screen.getByRole("button", { name: "Сохранить изменения" }),
+  ).toBeDisabled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it("lets managers change fixed prices paid in their own wallet currency", () => {
+  const data = detail();
+  data.offers[0].prices = [
+    {
+      attributeId: "credits-price",
+      currencyId: "wallet",
+      currencyTitle: "Credits",
+      currencySymbol: "",
+      amount: "8",
+      editable: true,
+    },
+  ];
+  mockRead.mockReturnValue({ data });
+  render(editor);
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · Credits" }), {
+    target: { value: "9" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(mockUpdate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        offer: {
+          id: "offer-a",
+          prices: [
+            {
+              attributeId: "credits-price",
+              currencyId: "wallet",
+              expectedAmount: "8",
+              amount: "9",
+            },
+          ],
+        },
+      }),
+    }),
     expect.any(Object),
   );
 });
@@ -660,6 +905,139 @@ it("retains changed translations when a conflict requires a fresh revision", asy
     expect.any(Object),
   );
 });
+
+it("releases the product revision after reverting the last translation while keeping the offer draft", () => {
+  const initial = detail();
+  initial.offers[0].prices = [
+    {
+      attributeId: "price-rub",
+      currencyId: "rub",
+      currencyTitle: "RUB",
+      currencySymbol: "₽",
+      amount: "500",
+      editable: true,
+    },
+  ];
+  mockRead.mockReturnValue({ data: initial });
+  const { rerender } = render(editor);
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "My draft title" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
+    target: { value: "550" },
+  });
+
+  const latest = {
+    ...initial,
+    product: {
+      ...initial.product,
+      title: { ...initial.product.title, en: "Latest product title" },
+      updatedAt: "2026-11-03T00:00:00Z",
+    },
+  };
+  mockRead.mockReturnValue({ data: latest });
+  rerender(cloneElement(editor));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: "" },
+  });
+  expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
+    "Latest product title",
+  );
+  expect(screen.getByRole("textbox", { name: "Price · RUB" })).toHaveValue(
+    "550",
+  );
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Short description" }), {
+    target: { value: "New summary" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(mockUpdate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        translations: {
+          expectedUpdatedAt: latest.product.updatedAt,
+          entries: { en: { shortDescription: "New summary" } },
+        },
+        offer: expect.objectContaining({
+          id: "offer-a",
+          prices: [expect.objectContaining({ amount: "550" })],
+        }),
+      }),
+    }),
+    expect.any(Object),
+  );
+});
+
+it.each(["relinked", "removed"])(
+  "preserves an edited amount when its saved price was %s during a conflict",
+  async (operation) => {
+    const initial = detail();
+    const original = {
+      attributeId: "price-rub",
+      currencyId: "rub",
+      currencyTitle: "RUB",
+      currencySymbol: "₽",
+      amount: "500",
+      editable: true,
+    };
+    initial.offers[0].prices = [original];
+    const latest = {
+      ...initial,
+      offers: [
+        {
+          ...initial.offers[0],
+          prices:
+            operation === "relinked"
+              ? [{ ...original, attributeId: "price-copy", amount: "510" }]
+              : [],
+        },
+      ],
+    };
+    const refetch = jest
+      .fn()
+      .mockResolvedValue({ isSuccess: true, data: latest });
+    mockRead.mockReturnValue({ data: initial, refetch });
+    const { rerender } = render(editor);
+    fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
+      target: { value: "550" },
+    });
+    mockMutationState = { isError: true, error: { status: 409 } };
+    rerender(cloneElement(editor));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reload current data" }),
+    );
+    await waitFor(() => expect(mockReset).toHaveBeenCalled());
+    mockMutationState = {};
+    mockRead.mockReturnValue({ data: latest, refetch });
+    rerender(cloneElement(editor));
+    expect(screen.getByRole("textbox", { name: "Price · RUB" })).toHaveValue(
+      "550",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const changes =
+      operation === "relinked"
+        ? {
+            prices: [
+              {
+                attributeId: "price-copy",
+                currencyId: "rub",
+                expectedAmount: "510",
+                amount: "550",
+              },
+            ],
+          }
+        : { prices: [], newPrices: [{ currencyId: "rub", amount: "550" }] };
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          language: "en",
+          offer: { id: "offer-a", ...changes },
+        },
+      }),
+      expect.any(Object),
+    );
+  },
+);
 
 it("shows a title error only while clearing the last nonempty locale", () => {
   render(cloneElement(editor, { language: "ru" }));
@@ -770,4 +1148,187 @@ it("retains only unsaved photos after an interrupted multiple upload", async () 
     "second.png",
     "second.png",
   ]);
+});
+
+it("opens one formula editor from the offer and saves the formula for that store's product", async () => {
+  const data = detail();
+  data.offers[0].billingMode = "formula";
+  const expression = "provider_usd * topup_tokens / topup_usd * 2";
+  data.offers[0].priceFormula = { expression, editable: true };
+  mockRead.mockReturnValue({ data });
+  mockCatalog.mockReturnValue({
+    data: {
+      offers: [],
+      currencies: [],
+      attributes: [
+        {
+          key: "work_markup_percent",
+          field: "number",
+          number: "180",
+          owner: { type: "store", id: "store" },
+        },
+      ],
+    },
+  });
+  render(cloneElement(editor, { language: "ru" }));
+  expect(mockCatalog).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Формула расчёта цены" }));
+  const field = screen.getByRole("textbox", { name: "Формула расчёта цены" });
+  expect(field).toHaveValue(expression);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Сохранить тариф" })).toBeNull();
+  const help = screen.getByRole("button", { name: "Параметры формулы" });
+  fireEvent.click(help);
+  expect(screen.getByText("180%")).toBeVisible();
+  fireEvent.click(help);
+  const updated = "provider_usd * topup_tokens / topup_usd * 3";
+  fireEvent.change(field, { target: { value: updated } });
+  chooseTab("Карточка и цены");
+  chooseTab("Тариф");
+  expect(field).toHaveValue(updated);
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить формулу" }));
+  await screen.findByText("Формула сохранена.");
+  expect(mockUpdateRelation).toHaveBeenCalledWith({
+    id: "seller",
+    storeId: "store",
+    productId: "product",
+    data: {
+      priceFormula: {
+        offerId: "offer-a",
+        expected: expression,
+        expression: updated,
+      },
+    },
+  });
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it.each(["unit_price * quantity", null])(
+  "saves a formula that starts at %s using the exact saved value as its expected expression",
+  async (expected) => {
+    const data = detail();
+    data.offers[0].priceFormula = { expression: expected, editable: true };
+    mockRead.mockReturnValue({ data });
+    render(editor);
+    if (expected === null) {
+      expect(
+        screen.getByText(
+          "The product total is the unit price multiplied by the quantity.",
+        ),
+      ).toBeVisible();
+    }
+    chooseTab("Pricing formula");
+
+    const field = screen.getByRole("textbox", { name: "Price formula" });
+    const save = screen.getByRole("button", { name: "Save formula" });
+    const expression = "unit_price * quantity";
+    expect(field).toHaveValue(expected ?? "");
+    if (expected === null) {
+      expect(save).toBeDisabled();
+      fireEvent.change(field, { target: { value: expression } });
+    }
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await screen.findByText("Formula saved.");
+    expect(mockUpdateRelation).toHaveBeenCalledWith({
+      id: "seller",
+      storeId: "store",
+      productId: "product",
+      data: { priceFormula: { offerId: "offer-a", expected, expression } },
+    });
+  },
+);
+
+it("shows a read-only offer formula when the seller has view access", () => {
+  const data = detail();
+  data.sharedProduct = true;
+  data.canEditProduct = false;
+  data.offers[0].priceFormula = {
+    expression: "unit_price * quantity",
+    editable: false,
+  };
+  mockRead.mockReturnValue({ data });
+  render(editor);
+  chooseTab("Pricing formula");
+
+  const field = screen.getByRole("textbox", { name: "Price formula" });
+  expect(field).toBeDisabled();
+  expect(field).toHaveValue("unit_price * quantity");
+  expect(screen.queryByRole("button", { name: "Save formula" })).toBeNull();
+});
+
+it("keeps the draft and blocks a save when a background read changes its starting formula", () => {
+  const { rerender } = render(editor);
+  chooseTab("Pricing formula");
+  const field = screen.getByRole("textbox", { name: "Price formula" });
+  fireEvent.change(field, { target: { value: "unit_price * quantity * 3" } });
+  const data = detail();
+  data.offers[0].priceFormula = {
+    expression: "unit_price * quantity * 2",
+    editable: true,
+  };
+  mockRead.mockReturnValue({ data });
+  rerender(cloneElement(editor));
+
+  expect(field).toHaveValue("unit_price * quantity * 3");
+  expect(screen.getByRole("button", { name: "Save formula" })).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "The saved formula changed.",
+  );
+  expect(mockUpdateRelation).not.toHaveBeenCalled();
+});
+
+it("sets an ordinary service to payment after acceptance and preserves its other settings", async () => {
+  const service = detail();
+  service.product.kind = "service";
+  mockRead.mockReturnValue({ data: service });
+  const offer = {
+    ...service.offers[0],
+    storeId: "store",
+    productId: "product",
+    settings: { receiptMethod: "electronic" },
+  };
+  mockCatalog.mockReturnValue({
+    data: {
+      offers: [offer],
+      ownedProductIds: ["product"],
+      currencies: [{ id: "wallet", slug: "token", title: "Token" }],
+      attributes: [
+        {
+          owner: { type: "offer", id: offer.id },
+          id: "price",
+          key: "price",
+          type: "price",
+          field: "number",
+          currencyId: "wallet",
+          number: "0.00",
+        },
+      ],
+    },
+    refetch: jest.fn(),
+  });
+  render(editor);
+  chooseTab("Pricing formula");
+  fireEvent.change(screen.getByLabelText("When the customer pays"), {
+    target: { value: "after-acceptance" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save payment terms" }));
+  await waitFor(() =>
+    expect(mockChangeOffer).toHaveBeenCalledWith({
+      id: "seller",
+      data: {
+        entity: "stores-to-products",
+        method: "PATCH",
+        recordId: offer.id,
+        data: {
+          settings: {
+            receiptMethod: "electronic",
+            requiresResultAcceptance: true,
+            standalone: true,
+          },
+        },
+      },
+    }),
+  );
 });

@@ -1,0 +1,9 @@
+{
+  "id": "516a77de-bf5b-474e-9716-a2fd8983fd8a",
+  "createdAt": "2026-11-30T00:58:00.601Z",
+  "updatedAt": "2026-11-30T00:58:00.601Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/[ecommerce.orders.id]/work/artifacts/[file-storage.files.id]/knowledge"
+}

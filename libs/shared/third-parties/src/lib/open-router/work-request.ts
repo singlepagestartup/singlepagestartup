@@ -24,7 +24,7 @@ import {
 export { ProviderRejected, WorkInputFileRejected, type IWorkInputFile };
 import {
   ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS,
-  OPEN_AI_STAGE_TEXT_DEFAULT,
+  openAIStageTextModel,
   OPEN_AI_WORK_MODELS,
   type TProviderReasoningEffort,
 } from "@sps/shared-utils";
@@ -135,7 +135,7 @@ export function supportsStrictStageDecision(
 ) {
   return (
     request.provider === "openai" &&
-    (request.model === OPEN_AI_STAGE_TEXT_DEFAULT.modelId ||
+    (Boolean(openAIStageTextModel(request.model)) ||
       /^gpt-(?:4\.1|4o|5)(?:[.-]|$)/.test(request.model))
   );
 }

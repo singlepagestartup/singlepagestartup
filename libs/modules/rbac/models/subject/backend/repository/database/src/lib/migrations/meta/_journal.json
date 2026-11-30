@@ -50,6 +50,13 @@
       "when": 1795126153892,
       "tag": "0006_medical_colossus",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795914240828,
+      "tag": "0007_flat_vanisher",
+      "breakpoints": true
     }
   ]
 }

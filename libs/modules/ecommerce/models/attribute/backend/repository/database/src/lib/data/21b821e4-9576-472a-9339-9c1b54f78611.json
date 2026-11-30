@@ -1,0 +1,14 @@
+{
+  "id": "21b821e4-9576-472a-9339-9c1b54f78611",
+  "createdAt": "2026-11-30T01:20:41.938Z",
+  "updatedAt": "2026-11-30T01:20:41.938Z",
+  "variant": "default",
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "business-brief-cash-offer-price-formula"
+}

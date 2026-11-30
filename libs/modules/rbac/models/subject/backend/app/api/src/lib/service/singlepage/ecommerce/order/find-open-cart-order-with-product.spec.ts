@@ -64,6 +64,25 @@ function createTestContext(props?: {
 }
 
 describe("Given: a subject and a product the add-to-cart flow is about to write", () => {
+  it("matches the selected offer on a line without a parent", async () => {
+    const { service, dependencies } = createTestContext();
+    await service.execute({
+      subjectId: SUBJECT_ID,
+      productId: PRODUCT_ID,
+      offerId: "service-offer",
+    });
+    expect(dependencies.ordersToProducts.find).toHaveBeenCalledWith({
+      params: {
+        filters: {
+          and: expect.arrayContaining([
+            { column: "parentLineId", method: "isNull", value: null },
+            { column: "offerId", method: "eq", value: "service-offer" },
+          ]),
+        },
+      },
+    });
+  });
+
   /**
    * BDD Scenario: the product already sits in an open cart.
    *
@@ -204,6 +223,7 @@ describe("Given: a subject and a product the add-to-cart flow is about to write"
               value: [OPEN_CART_ORDER_ID, "order-second"],
             },
             { column: "productId", method: "eq", value: PRODUCT_ID },
+            { column: "parentLineId", method: "isNull", value: null },
           ],
         },
       },

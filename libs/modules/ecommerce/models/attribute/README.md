@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Attributes store typed values (string/number/boolean/date) that describe products and stores.
+Attributes store translated descriptions, typed values, and pricing formulas for products and stores.
 
 ## Fields
 
@@ -12,11 +12,18 @@ Attributes store typed values (string/number/boolean/date) that describe product
 - `variant`: display variant.
 - `number`: numeric value.
 - `boolean`: boolean value.
-- `date`: date value.
-- `datetime`: datetime value.
+- `date` represents a calendar day. The admin form sends the selected day at midnight UTC and displays its UTC date in every time zone. API clients can send `YYYY-MM-DD` for a calendar day.
+- `datetime` represents an instant. The admin form displays the date and time in the user’s local time zone.
 - `string`: localized string value.
+- `formula` holds a language-independent pricing expression such as `unit_price * quantity`. The `price_formula` key selects this field. Use `null` when the attribute has no expression.
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
+
+## Seeding pricing formulas
+
+Save the expression in `Attribute.formula` and select `formula` in the
+`price_formula` key's `field`. The standard seed loads the saved attribute,
+key and product links from their repository snapshots.
 
 ## Variants
 

@@ -13,7 +13,10 @@ export class Handler<
   C extends Context,
   SCHEMA extends Record<string, unknown>,
 > {
-  constructor(@inject(DI.IService) private service: IService<SCHEMA>) {}
+  constructor(
+    @inject(DI.IService)
+    private service: Pick<IService<SCHEMA>, "repository" | "update">,
+  ) {}
 
   async execute(c: C, next: Next) {
     try {

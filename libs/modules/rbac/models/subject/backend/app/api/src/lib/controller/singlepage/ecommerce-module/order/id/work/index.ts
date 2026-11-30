@@ -17,6 +17,19 @@ export class Handler {
       const actorId = z.uuid().parse(c.get("signedInSubjectId"));
       const orderId = z.uuid().parse(c.req.param("orderId"));
       const artifactId = c.req.param("artifactId");
+      if (
+        artifactId &&
+        (c.req.method === "POST" || c.req.method === "DELETE")
+      ) {
+        c.header("Cache-Control", "private, no-store");
+        const data = await this.service.setArtifactKnowledge(
+          actorId,
+          orderId,
+          z.uuid().parse(artifactId),
+          c.req.method,
+        );
+        return c.json({ data });
+      }
       if (artifactId && (c.req.method === "GET" || c.req.method === "HEAD")) {
         const file = await this.service.artifact(
           actorId,
@@ -30,9 +43,14 @@ export class Handler {
         headers.set("Vary", "Authorization, Cookie");
         headers.set("Content-Type", file.mimeType);
         headers.set("Content-Length", String(file.size));
+        const disposition =
+          headers.get("Content-Disposition") ??
+          (file.mimeType === "application/octet-stream"
+            ? "attachment"
+            : "inline");
         headers.set(
           "Content-Disposition",
-          `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+          `${disposition}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
         );
         const body =
           c.req.method === "HEAD" ? null : Uint8Array.from(file.bytes);

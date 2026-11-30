@@ -61,7 +61,7 @@ function reset() {
 }
 
 function request(file = { id, file: "http://169.254.169.254/latest/meta-data/" }, requestedVariant = variant) {
-  const data = Buffer.from(deflate(JSON.stringify({ fileStorage: { file } }))).toString("base64");
+  const data = Buffer.from(deflate(JSON.stringify({ fileStorage: file === null ? {} : { file } }))).toString("base64");
   const query = new URLSearchParams({ variant: requestedVariant, data, backgroundImage: "http://127.0.0.1/secret" });
   return new NextRequest("http://localhost/api/image-generator/image.png?" + query);
 }
@@ -78,6 +78,12 @@ for (const requestedVariant of [variant, "generate-template-ecommerce-product-at
     assert.equal(props.options?.headers, undefined);
   }
 }
+
+reset();
+assert.equal((await GET(request(null))).status, 200);
+assert.equal(rendered.backgroundImage, undefined);
+assert.equal(calls.length, 0);
+assert.equal((await GET(request(null, "generate-template-ecommerce-product-attachment-default"))).status, 404);
 
 for (const invalid of ["../secret", "http://127.0.0.1/secret", "00000000-0000-4000-8000-000000000001/../../secret"]) {
   reset();
@@ -109,7 +115,7 @@ reset();
 assert.equal((await GET(request(undefined, "generate-template-opengraph-image-default"))).status, 200);
 assert(rendered.backgroundImage.startsWith("data:image/svg+xml;base64,"));
 assert.equal(calls.length, 0);
-console.log("PASS: 13 image-source boundary scenarios");
+console.log("PASS: image-source boundary scenarios");
 `;
   const result = spawnSync(
     "bun",
@@ -125,5 +131,5 @@ console.log("PASS: 13 image-source boundary scenarios");
     throw new Error(result.stderr || result.stdout || String(result.error));
   }
 
-  expect(result.stdout).toContain("PASS: 13 image-source boundary scenarios");
+  expect(result.stdout).toContain("PASS: image-source boundary scenarios");
 }, 35000);

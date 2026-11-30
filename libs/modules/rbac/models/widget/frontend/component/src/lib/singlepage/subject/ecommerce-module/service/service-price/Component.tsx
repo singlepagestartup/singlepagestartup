@@ -1,0 +1,51 @@
+import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
+import { ServicePaymentTiming } from "@sps/website-builder/models/widget/frontend/component";
+import { ServiceTokenPrice } from "./ClientComponent";
+import type { IServicePriceProps } from "./interface";
+
+export function ServicePrice({
+  ecommerceModuleProduct,
+  ecommerceModuleOffer,
+  language,
+  showPaymentTiming,
+}: IServicePriceProps) {
+  return (
+    <EcommerceModuleStore
+      isServer={false}
+      variant="product-price-default"
+      product={ecommerceModuleProduct}
+      storeId={ecommerceModuleOffer.storeId}
+      offerId={ecommerceModuleOffer.id}
+      language={language}
+      workPriceSlot={
+        <>
+          <ServiceTokenPrice
+            ecommerceModuleOfferId={ecommerceModuleOffer.id}
+            ecommerceModuleStoreId={ecommerceModuleOffer.storeId}
+            ecommerceModuleProductId={ecommerceModuleProduct.id}
+            language={language}
+          />
+          {showPaymentTiming && (
+            <ServicePaymentTiming
+              language={language}
+              workMetered
+              afterAcceptance={false}
+            />
+          )}
+        </>
+      }
+      fixedPriceNoteSlot={
+        showPaymentTiming && (
+          <ServicePaymentTiming
+            language={language}
+            workMetered={false}
+            afterAcceptance={Boolean(
+              ecommerceModuleOffer.settings?.requiresResultAcceptance,
+            )}
+          />
+        )
+      }
+      readOnly
+    />
+  );
+}

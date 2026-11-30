@@ -1,5 +1,7 @@
 import { render } from "@testing-library/react";
 import Component from "./client";
+import type { IChatDialog, IOrderThreadOpen } from "./interface";
+import type { OpenRouterReasoningValue } from "./types";
 
 export const mockMessageCreateMutate = jest.fn();
 export const mockMessageDeleteMutate = jest.fn();
@@ -23,13 +25,17 @@ export const mockProfilesToSkillsCreateMutateAsync = jest.fn();
 export const mockToastError = jest.fn();
 export const mockToastSuccess = jest.fn();
 export const mockCustomerWork = jest.fn();
+export const mockChangeCustomerWork = jest.fn();
+export const mockChangeAgentServices = jest.fn();
 export const mockOrderWorkRead = jest.fn();
+export const mockOrderWorkContent = jest.fn();
 
 jest.mock("client-only", () => ({}), { virtual: true });
 export const mockChatComponentState = {
   favoriteModelIds: [] as string[],
   knowledgeSources: [] as any[],
   fixedStageModelId: undefined as string | undefined,
+  fixedStageModelReasoning: undefined as OpenRouterReasoningValue | undefined,
   orderModelIds: ["openai/gpt-5.2"] as string[],
   profileMessageRelations: [] as any[],
   profiles: [] as any[],
@@ -418,9 +424,13 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
       customerWorkForThread: (...args: unknown[]) => mockCustomerWork(...args),
       orderWork: {
         read: (...args: unknown[]) => mockOrderWorkRead(...args),
+        content: (...args: unknown[]) => mockOrderWorkContent(...args),
         decision: jest.fn(() => ({})),
       },
-      changeCustomerWork: jest.fn(() => ({})),
+      changeCustomerWork: () => ({ mutateAsync: mockChangeCustomerWork }),
+      changeStorefrontConversation: () => ({
+        mutateAsync: mockChangeAgentServices,
+      }),
       socialModuleChatFindByIdThreadTyping: jest
         .fn()
         .mockResolvedValue({ active: true }),
@@ -521,6 +531,8 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
           return {
             data: {
               stageModelId: mockChatComponentState.fixedStageModelId,
+              stageModelReasoning:
+                mockChatComponentState.fixedStageModelReasoning,
               stageModelFixed: Boolean(
                 mockChatComponentState.fixedStageModelId,
               ),
@@ -719,6 +731,10 @@ interface RenderComponentOptions {
   knowledgeAssistantProfile?: any | null;
   socialModuleMessagesAndActionsQuery?: any[];
   socialModuleThread?: any;
+  supportHref?: string;
+  onOrderThreadOpen?: IOrderThreadOpen;
+  dialog?: IChatDialog;
+  staffView?: boolean;
 }
 
 export function renderComponent(
@@ -781,11 +797,15 @@ export function renderComponent(
           id: "chat-1",
           variant: chatVariant,
           canManageChat: options.canManageChat ?? true,
+          taskChatStaff: options.staffView,
           participants: mockChatComponentState.profiles,
         } as any
       }
       socialModuleThread={activeThread}
       socialModuleThreadId={activeThread.id}
+      supportHref={options.supportHref}
+      onOrderThreadOpen={options.onOrderThreadOpen}
+      dialog={options.dialog}
     />
   );
   const result = render(view(thread));
@@ -803,7 +823,9 @@ export function resetChatComponentMocks() {
   // queries do not leak across cache specs (issue #195).
   mockSharedApiQueryClient.clear();
   mockCustomerWork.mockReset().mockReturnValue({});
+  mockChangeCustomerWork.mockReset().mockResolvedValue(undefined);
   mockOrderWorkRead.mockReset().mockReturnValue({});
+  mockOrderWorkContent.mockReset();
   mockMessageCreateMutate.mockReset();
   mockMessageDeleteMutate.mockReset();
   mockMessageUpdateMutate.mockReset();
@@ -832,6 +854,7 @@ export function resetChatComponentMocks() {
   mockToastSuccess.mockReset();
   mockChatComponentState.favoriteModelIds = [];
   mockChatComponentState.fixedStageModelId = undefined;
+  mockChatComponentState.fixedStageModelReasoning = undefined;
   mockChatComponentState.orderModelIds = ["openai/gpt-5.2"];
   window.localStorage.removeItem("sps.openrouter.modelFavorites.subject-1");
   mockChatComponentState.knowledgeSources = [];

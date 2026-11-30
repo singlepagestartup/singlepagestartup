@@ -43,7 +43,9 @@ export interface ICatalogAttributeValue {
   field: string;
   number: string | null;
   text: string;
+  formula: string | null;
   currencyId?: string;
+  currencyIds?: readonly string[];
 }
 
 export interface ICatalogContext {
@@ -60,7 +62,12 @@ const money = z
   .string()
   .max(100)
   .regex(/^(0|[1-9]\d*)(\.\d{1,8})?$/);
+const priceCurrencyId = z.uuid().transform((id) => id.toLowerCase());
+const newPriceSchema = z
+  .object({ currencyId: priceCurrencyId, amount: money })
+  .strict();
 const localized = z.record(z.string(), z.string().max(100000));
+const pricingFormula = z.string().trim().min(1).max(1024);
 
 export function storeProductOfferVariants(canReadCosts: boolean) {
   return canReadCosts
@@ -81,11 +88,12 @@ export const storeProductDetailSchema = z.object({
 const storePriceUpdateSchema = z
   .object({
     attributeId: z.uuid(),
-    currencyId: z.uuid(),
+    currencyId: priceCurrencyId,
     expectedAmount: money,
     amount: money,
   })
   .strict();
+const storePriceRemovalSchema = storePriceUpdateSchema.omit({ amount: true });
 const priceUpdates = z
   .array(storePriceUpdateSchema)
   .max(20)
@@ -96,8 +104,18 @@ const priceUpdates = z
   )
   .default([]);
 
+const removedPrices = z
+  .array(storePriceRemovalSchema)
+  .max(20)
+  .refine(
+    (prices) =>
+      new Set(prices.map(({ currencyId }) => currencyId)).size ===
+      prices.length,
+  )
+  .default([]);
+
 const newPrices = z
-  .array(z.object({ currencyId: z.uuid(), amount: money }).strict())
+  .array(newPriceSchema)
   .max(20)
   .refine(
     (prices) =>
@@ -129,6 +147,7 @@ const translationsSchema = z
 
 export const storeProductUpdateSchema = z
   .object({
+    language: storeProductLocaleSchema.optional(),
     product: z
       .object({
         expectedUpdatedAt: z.iso.datetime(),
@@ -140,6 +159,14 @@ export const storeProductUpdateSchema = z
       .strict()
       .optional(),
     translations: translationsSchema.optional(),
+    priceFormula: z
+      .object({
+        offerId: z.uuid().optional(),
+        expected: z.string().nullable(),
+        expression: pricingFormula,
+      })
+      .strict()
+      .optional(),
     productPrices: priceUpdates,
     productNewPrices: newPrices,
     relation: storeProductRelationSchema.optional(),
@@ -155,11 +182,15 @@ export const storeProductUpdateSchema = z
           .optional(),
         prices: priceUpdates,
         newPrices,
+        removedPrices,
       })
       .strict()
       .refine(
-        ({ sku, prices, newPrices }) =>
-          Boolean(sku) || prices.length > 0 || newPrices.length > 0,
+        ({ sku, prices, newPrices, removedPrices }) =>
+          Boolean(sku) ||
+          prices.length > 0 ||
+          newPrices.length > 0 ||
+          removedPrices.length > 0,
       )
       .optional(),
   })
@@ -170,6 +201,7 @@ export const storeProductUpdateSchema = z
       product,
       translations,
       offer,
+      priceFormula,
       productPrices,
       productNewPrices,
       relation,
@@ -178,6 +210,7 @@ export const storeProductUpdateSchema = z
         product ||
         translations ||
         offer ||
+        priceFormula ||
         productPrices.length ||
         productNewPrices.length ||
         relation,
@@ -200,6 +233,10 @@ export interface IStoreProductOffer {
   sku: string;
   variant: IOffer["variant"];
   configurationKey: string;
+  billingMode?: "fixed" | "formula";
+  priceFormula?: { expression: string | null; editable: boolean };
+  workCurrencyId?: string;
+  settings?: IOffer["settings"];
   editable: boolean;
   prices: IStoreProductPrice[];
 }
@@ -237,6 +274,7 @@ export interface IStoreProductOrder {
 export interface IStoreProductDetail extends IStoreProduct {
   canEditProduct: boolean;
   sharedProduct: boolean;
+  priceFormula?: { expression: string | null; editable: boolean };
   orders?: { items: IStoreProductOrder[]; nextOffset?: number };
   funnels?: IStoreProductFunnel[];
   relations?: IStoreProductRelations;
@@ -246,6 +284,7 @@ export const catalogCreateOfferSchema = z
   .object({
     storeId: z.uuid().optional(),
     productId: z.uuid().optional(),
+    language: storeProductLocaleSchema.optional(),
     product: z
       .object({
         title: localized.refine((value) =>
@@ -262,15 +301,17 @@ export const catalogCreateOfferSchema = z
         kind: productInsertSchema.shape.kind.unwrap(),
         type: z.enum(["one_off", "subscription"]).default("one_off"),
         singleUnitPerOrder: productInsertSchema.shape.singleUnitPerOrder,
-        formula: z.string().min(1).max(2000),
-        formulaVersion: z.string().min(1).max(100).default("1"),
+        formula: pricingFormula.optional(),
+        formulaVersion: z.string().min(1).max(100).optional(),
       })
       .strict()
+      .refine(({ formula, formulaVersion }) => !formulaVersion || formula, {
+        message: "A formula version requires a price formula",
+        path: ["formulaVersion"],
+      })
       .optional(),
-    prices: z
-      .array(z.object({ currencyId: z.uuid(), amount: money }).strict())
-      .min(1)
-      .max(20),
+    formula: pricingFormula.optional(),
+    prices: z.array(newPriceSchema).min(1).max(20),
     stockQuantity: z
       .union([
         z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
@@ -288,6 +329,9 @@ export const catalogCreateOfferSchema = z
   .strict()
   .refine((input) => Boolean(input.productId) !== Boolean(input.product), {
     message: "Choose an existing product or supply a new product",
+  })
+  .refine((input) => !(input.formula && input.product?.formula), {
+    message: "Supply one offer price formula",
   })
   .refine(
     (input) =>
@@ -327,18 +371,20 @@ export const catalogSetAttributeSchema = z
       .object({ type: z.enum(["store", "product", "offer"]), id: z.uuid() })
       .strict(),
     key: z.string().regex(/^[a-z][a-z0-9_-]{0,99}$/),
-    field: z.enum(["number", "string"]),
+    field: z.enum(["number", "string", "formula"]),
     type: z.string().max(100).default("feature"),
     number: z.union([money, z.number().finite().min(0)]).optional(),
     string: z.string().max(2000).optional(),
+    formula: pricingFormula.optional(),
     currencyId: z.uuid().optional(),
   })
   .strict()
   .refine(
     (input) =>
-      input.field === "number"
-        ? input.number !== undefined && input.string === undefined
-        : input.string !== undefined && input.number === undefined,
+      input[input.field] !== undefined &&
+      [input.number, input.string, input.formula].filter(
+        (value) => value !== undefined,
+      ).length === 1,
     { message: "Supply exactly one value matching the field" },
   )
   .superRefine((input, context) => {
@@ -356,15 +402,28 @@ export const catalogSetAttributeSchema = z
           "Stock requires an exact integer on one offer without a currency",
       });
     }
-    if (
-      input.key === "price_formula" &&
-      (input.owner.type !== "product" || input.field !== "string")
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "A formula belongs to the shared Product",
-      });
+    if (input.key === "price_formula") {
+      if (
+        input.owner.type === "store" ||
+        input.currencyId ||
+        (input.field !== "formula" &&
+          (input.field !== "string" ||
+            !pricingFormula.safeParse(input.string).success))
+      ) {
+        context.addIssue({
+          code: "custom",
+          message:
+            "A price formula belongs to a product or offer and has no currency",
+        });
+      }
     }
+  })
+  .transform((input) => {
+    if (input.key === "price_formula" && input.field === "string") {
+      const { string, ...rest } = input;
+      return { ...rest, field: "formula" as const, formula: string!.trim() };
+    }
+    return input;
   });
 export type ICatalogSetAttributeInput = z.input<
   typeof catalogSetAttributeSchema

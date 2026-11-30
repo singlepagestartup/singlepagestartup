@@ -55,7 +55,8 @@ function editableKey(
 
 function showKey(key: IAttributeKey) {
   return (
-    ["feature", "interval", "topup"].includes(key.type) &&
+    (key.slug === "price_formula" ||
+      ["feature", "interval", "topup"].includes(key.type)) &&
     !/(^|[-_])(password|secret|credential|api[-_]key)([-_]|$)/i.test(
       key.slug,
     ) &&
@@ -79,6 +80,8 @@ function fieldValue(
   switch (field) {
     case "string":
       return attribute.string;
+    case "formula":
+      return attribute.formula;
     case "number":
       return attribute.number;
     case "boolean":

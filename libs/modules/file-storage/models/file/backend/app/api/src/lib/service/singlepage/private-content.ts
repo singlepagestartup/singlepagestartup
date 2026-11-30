@@ -18,23 +18,31 @@ interface IPrivateUpload {
   variant?: string;
 }
 
+const privateFileTypes = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "audio/wav",
+  "text/plain",
+]);
+
 export class PrivateContent {
   private readonly directory = new PrivateDirectory();
   constructor(private readonly repository: Repository) {}
 
   async write(input: IPrivateUpload) {
-    if (
-      ![
-        "application/pdf",
-        "image/png",
-        "image/jpeg",
-        "image/webp",
-        "audio/wav",
-      ].includes(input.mimeType)
-    ) {
+    if (!privateFileTypes.has(input.mimeType)) {
       throw new Error("Validation error. Unsupported private file type");
     }
     return this.store(input);
+  }
+
+  writeAttachment(input: IPrivateUpload) {
+    if (privateFileTypes.has(input.mimeType)) {
+      return this.store(input);
+    }
+    return this.store({ ...input, mimeType: "application/octet-stream" });
   }
 
   writeKnowledgeMaterial(

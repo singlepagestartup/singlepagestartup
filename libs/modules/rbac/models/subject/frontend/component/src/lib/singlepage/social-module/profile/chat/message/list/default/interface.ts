@@ -1,5 +1,8 @@
 export { type IModel } from "@sps/rbac/models/subject/sdk/model";
-import { IModel } from "@sps/rbac/models/subject/sdk/model";
+import type {
+  ICustomerWorkView,
+  IModel,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   IModel as ISocialModuleProfile,
   type IProfileAvatar,
@@ -20,10 +23,23 @@ export interface IComponentProps extends ISpsComponentBase {
   socialModuleChat: IResult["ISocialModuleProfileFindByIdChatFindByIdResult"];
   socialModuleThread: IResult["ISocialModuleChatFindByIdThreadFindResult"][number];
   socialModuleThreadId: string;
+  supportHref?: string;
   navigation?: ReactNode;
+  dialog?: IChatDialog;
+  onOrderThreadOpen?: IOrderThreadOpen;
   profileOpenRef?: Ref<IChatProfileOpen>;
   variant: typeof variant;
   className?: string;
+}
+
+export interface IChatDialog {
+  onSendMessage: (text: string, files: File[]) => Promise<boolean>;
+  onButtonSelect: (messageId: string, value: string) => Promise<boolean>;
+  isSending: boolean;
+}
+
+export interface IOrderThreadOpen {
+  (order: Pick<ICustomerWorkView, "chatId" | "threadId">): void;
 }
 
 /**

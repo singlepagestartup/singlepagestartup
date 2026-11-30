@@ -6,6 +6,7 @@ import { Service as SubjectsToRolesService } from "@sps/rbac/relations/subjects-
 export interface IEnsureSocialProfileKnowledgeAccessProps {
   ownerRbacSubjectId: string;
   socialModuleProfileId: string;
+  employeeChat?: { chatId: string; actorProfileId: string };
 }
 
 export interface IKnowledgePermissionDescriptor {
@@ -26,8 +27,8 @@ export function getSocialProfileKnowledgePermissionDescriptors(
   const chatProfilesPath = [
     "/api/rbac/subjects",
     props.ownerRbacSubjectId,
-    "social-module/profiles/[social.profiles.id]",
-    "chats/[social.chats.id]",
+    `social-module/profiles/${props.employeeChat?.actorProfileId ?? "[social.profiles.id]"}`,
+    `chats/${props.employeeChat?.chatId ?? "[social.chats.id]"}`,
   ].join("/");
   const targetProfilePath = `${chatProfilesPath}/profiles/${props.socialModuleProfileId}`;
   const skillsPath = `${targetProfilePath}/skills`;
@@ -134,12 +135,17 @@ export class Service {
       );
     }
 
-    const roleSlug = `social-profile-${props.socialModuleProfileId}-knowledge-owner`;
+    const roleSlug = props.employeeChat
+      ? `store-employee-chat-${props.employeeChat.chatId}-profile-manager`
+      : `social-profile-${props.socialModuleProfileId}-knowledge-owner`;
+    const title = props.employeeChat
+      ? `Profile manager for store employee chat ${props.employeeChat.chatId}`
+      : `Knowledge owner for social.profile ${props.socialModuleProfileId}`;
     const role = await this.ensureEntity({
       service: this.role,
       filters: [{ column: "slug", method: "eq", value: roleSlug }],
       data: {
-        title: `Knowledge owner for social.profile ${props.socialModuleProfileId}`,
+        title,
         slug: roleSlug,
         variant: "default",
         availableOnRegistration: false,

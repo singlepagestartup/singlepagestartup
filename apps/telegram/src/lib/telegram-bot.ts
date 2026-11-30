@@ -20,7 +20,14 @@ import {
   webhookCallback,
   Context as GrammyContext,
 } from "grammy";
-import { IModel as IRbacSubject } from "@sps/rbac/models/subject/sdk/model";
+import {
+  isCustomerWorkRateCallback,
+  type IModel as IRbacSubject,
+} from "@sps/rbac/models/subject/sdk/model";
+import {
+  isOrderCheckoutTelegramCallback,
+  isOrderFileReviewCallback,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { api as agentModuleAgentApi } from "@sps/agent/models/agent/sdk/server";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
@@ -39,7 +46,14 @@ import {
   type TelegramVoiceMessageData,
 } from "./telegram-voice-message";
 
-export type TelegramBotContext = GrammyContext;
+import {
+  installTelegramStorefront,
+  isTelegramStorefrontCallback,
+  telegramStorefrontCommands,
+  type TelegramStorefrontContext,
+} from "./telegram-storefront";
+
+export type TelegramBotContext = TelegramStorefrontContext;
 
 type TelegramAttachmentCandidate = {
   fileId: string;
@@ -849,6 +863,25 @@ export class TelegarmBot {
    * Should be called after routes are added
    */
   init() {
+    installTelegramStorefront(this.instance, {
+      messageData: async (ctx) => {
+        const voice = extractTelegramVoiceMessageData(ctx.message);
+        if (voice) {
+          const file = await this.downloadTelegramVoiceFile({ ctx, voice });
+          return {
+            description: ctx.message?.caption || "",
+            files: [file],
+          };
+        }
+        return this.buildTelegramMessageData({ ctx });
+      },
+      logError: (error) => {
+        console.error(
+          "Telegram storefront update failed",
+          getTelegramBackgroundErrorMetadata(error),
+        );
+      },
+    });
     this.instance.on("chat_member", async (ctx) => {
       console.log("🚀 ~ init ~ ctx:", ctx);
       //
@@ -860,6 +893,86 @@ export class TelegarmBot {
     });
 
     this.instance.on("callback_query:data", async (ctx) => {
+      const callback = ctx.callbackQuery;
+      if (isTelegramStorefrontCallback(callback.data)) {
+        await ctx.answerCallbackQuery({
+          text: callback.from.language_code?.startsWith("ru")
+            ? "Эта кнопка недоступна."
+            : "This button is unavailable.",
+          show_alert: true,
+        });
+        return;
+      }
+      const rateCallback = isCustomerWorkRateCallback(callback.data);
+      const checkoutCallback = isOrderCheckoutTelegramCallback(callback.data);
+      if (
+        rateCallback ||
+        checkoutCallback ||
+        isOrderFileReviewCallback(callback.data)
+      ) {
+        const { from, message } = callback;
+        const ru = from.language_code?.startsWith("ru");
+        let approved = false;
+        if (
+          RBAC_SECRET_KEY &&
+          !from.is_bot &&
+          message?.date &&
+          message?.chat.type === "private" &&
+          from.id === message.chat.id
+        ) {
+          try {
+            let submit = rbacModuleSubjectApi.customerWorkTelegramFileReview;
+            if (rateCallback) {
+              submit = rbacModuleSubjectApi.approveCustomerWorkTelegramRate;
+            } else if (checkoutCallback) {
+              submit = rbacModuleSubjectApi.customerWorkTelegramCheckout;
+            }
+            await submit({
+              data: {
+                callbackData: callback.data,
+                fromId: from.id,
+                chatId: message.chat.id,
+                chatType: message.chat.type,
+                telegramMessageId: message.message_id,
+              },
+              options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
+            });
+            approved = true;
+          } catch (error) {
+            console.error(
+              "Telegram customer work callback failed",
+              getTelegramBackgroundErrorMetadata(error),
+            );
+          }
+        }
+        let accepted = ru ? "Готово" : "Done";
+        let rejected = ru
+          ? "Действие недоступно. Проверьте последнее сообщение с файлом."
+          : "Action unavailable. Check the latest message with the file.";
+        if (rateCallback) {
+          accepted = ru ? "Тариф подтверждён" : "Rate approved";
+          rejected = ru
+            ? "Не удалось подтвердить тариф. Проверьте последнее сообщение с тарифом."
+            : "Could not approve the rate. Check the latest rate message.";
+        } else if (checkoutCallback) {
+          rejected = ru
+            ? "Действие недоступно. Проверьте последнее сообщение об оплате."
+            : "Action unavailable. Check the latest payment message.";
+        }
+        await ctx.answerCallbackQuery({
+          text: approved ? accepted : rejected,
+          show_alert: !approved,
+        });
+        return;
+      }
+      if (ctx.chat?.type === "private") {
+        await ctx.answerCallbackQuery({
+          text: ctx.from?.language_code?.startsWith("ru")
+            ? "Откройте чат магазина командой /start."
+            : "Open the store chat with /start.",
+        });
+        return;
+      }
       console.log(
         "🚀 ~ TelegarmBot ~ init ~ ctx.callbackQuery:",
         ctx.callbackQuery,
@@ -1196,6 +1309,10 @@ export class TelegarmBot {
       secret_token: TELEGRAM_SERVICE_WEBHOOK_SECRET,
     });
 
+    await this.instance.api.setMyCommands(telegramStorefrontCommands, {
+      scope: { type: "all_private_chats" },
+    });
+
     const commands = await agentModuleAgentApi.telegramCommands({
       options: {
         headers: {
@@ -1208,11 +1325,6 @@ export class TelegarmBot {
 
     await Promise.all([
       this.instance.api.setMyCommands(commands),
-      this.instance.api.setMyCommands(commands, {
-        scope: {
-          type: "all_private_chats",
-        },
-      }),
       this.instance.api.setMyCommands(commands, {
         scope: {
           type: "all_group_chats",
@@ -2133,6 +2245,11 @@ export class TelegarmBot {
             data: {
               ...props.data,
               description: sanitizedDescription,
+              ...(props.ctx.message?.reply_to_message?.message_id && {
+                telegramReplyToMessageId: String(
+                  props.ctx.message.reply_to_message.message_id,
+                ),
+              }),
             },
             options: {
               headers: {

@@ -38,6 +38,7 @@ import {
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { projectCustomerWorkAttachments } from "../../../../../../../../service/singlepage/ecommerce/customer-work/media";
+import { resolveTelegramCustomerWorkReply } from "../../../../../../../../service/singlepage/telegram/customer-work-reply";
 
 export class Handler {
   service: Service;
@@ -174,6 +175,29 @@ export class Handler {
       if (sourceSystemId.startsWith(CRM_WORKSPACE_STAFF_MESSAGE_PREFIX)) {
         throw new Error("Validation error. This message key is reserved");
       }
+      if (c.get("isOrderSupport")) {
+        operation.stage = "order-support.message";
+        const message = await this.service.customerWork.orderSupport.send({
+          customerId: id,
+          chatId: socialModuleChatId,
+          threadId: socialModuleThreadId,
+          profileId: socialModuleProfileId,
+          text: parsedBody.data?.description,
+          sourceSystemId: sourceSystemId || undefined,
+          attachments: files,
+        });
+        if (!message) {
+          throw new Error("Not Found error. Order support is unavailable");
+        }
+        c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+        return c.json({
+          data: {
+            ...projectCustomerWorkAttachments(message),
+            authorProfileIds: [socialModuleProfileId],
+            attachments: [],
+          },
+        });
+      }
       const chat = await this.service.modules.social.chat.findById({
         id: socialModuleChatId,
       });
@@ -218,6 +242,24 @@ export class Handler {
           return c.json({ data: existingMessage });
         }
       }
+      let replyToMessageId: string | null | undefined;
+      if (parsedBody.data && "telegramReplyToMessageId" in parsedBody.data) {
+        const telegramMessageId: unknown =
+          parsedBody.data.telegramReplyToMessageId;
+        delete parsedBody.data.telegramReplyToMessageId;
+        replyToMessageId = null;
+        if (chat?.variant === "telegram") {
+          replyToMessageId = await resolveTelegramCustomerWorkReply(
+            this.service,
+            {
+              customerId: id,
+              chatId: socialModuleChatId,
+              threadId: socialModuleThreadId,
+              telegramMessageId,
+            },
+          );
+        }
+      }
       const workMessage = await this.service.customerWork.messageFromThread({
         senderAccessToken: authorization(c),
         customerId: id,
@@ -225,6 +267,7 @@ export class Handler {
         threadId: socialModuleThreadId,
         profileId: socialModuleProfileId,
         text: parsedBody.data?.description,
+        ...(replyToMessageId !== undefined && { replyToMessageId }),
         ...(requestMetadata ? { metadata: requestMetadata } : {}),
         sourceSystemId: sourceSystemId || undefined,
         hasAttachments: files.length > 0,
