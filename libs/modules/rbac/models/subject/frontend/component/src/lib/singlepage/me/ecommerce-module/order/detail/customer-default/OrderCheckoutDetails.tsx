@@ -61,13 +61,18 @@ export function OrderCheckoutDetails({
         )}
         {checkout?.tokenExpenses && (
           <Field label={ru ? "Списано за работу" : "Charged for work"}>
-            {checkout.tokenExpenses.currencySlug === "token"
-              ? formatWalletTokens(checkout.tokenExpenses.amount, language, {
-                  approximate: true,
-                })
-              : new Intl.NumberFormat(language, {
-                  maximumFractionDigits: checkout.tokenExpenses.precision,
-                }).format(checkout.tokenExpenses.amount)}
+            {checkout.tokenExpenses.exactAmount !== undefined
+              ? formatCurrencyAmount(
+                  checkout.tokenExpenses.exactAmount,
+                  language,
+                )
+              : checkout.tokenExpenses.currencySlug === "token"
+                ? formatWalletTokens(checkout.tokenExpenses.amount, language, {
+                    approximate: true,
+                  })
+                : new Intl.NumberFormat(language, {
+                    maximumFractionDigits: checkout.tokenExpenses.precision,
+                  }).format(checkout.tokenExpenses.amount)}
              {checkout.tokenExpenses.symbol}
           </Field>
         )}

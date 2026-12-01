@@ -248,7 +248,7 @@ RBAC Subject подаёт заявку с одним полем `quantity`, ег
 
 **Автоматическая проверка**
 
-- [ ] На исходных данных до #448 и на схеме ветки `a92ff3dd80` выполнить `npx nx run api:db:migrate` и `npx nx run @sps/providers-db:consistency-check`. Сверить число и значения наблюдений, суммы по валютам и заказам, открытые резервы, старые квитанции, прежних владельцев и основные кошельки. Проверить, что миграция не назначила банки по истории платежей и не открыла новых направлений обмена. Повторная миграция даёт те же результаты.
+- [x] На исходных данных до #448 и на схеме ветки `a92ff3dd80` выполнить `npx nx run api:db:migrate` и `npx nx run @sps/providers-db:consistency-check`. Сверить число и значения наблюдений, суммы по валютам и заказам, открытые резервы, старые квитанции, прежних владельцев и основные кошельки. Проверить, что миграция не назначила банки по истории платежей и не открыла новых направлений обмена. Повторная миграция даёт те же результаты.
 - [ ] Запустить `npm run check:module-dependencies`, `npx tsc -p libs/modules/billing/tsconfig.json --noEmit` и `npx tsc -p apps/host/tsconfig.json --noEmit`. Запустить Jest для Billing, Ecommerce, RBAC и задействованного cron с `node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config <путь к конфигурации>`. Для модулей использовать `libs/modules/<модуль>/jest.config.ts`, для проверок с PostgreSQL — соответствующий `jest.integration.config.ts`. Проверить также существующие checkout, возвраты, задачи ИИ и чтение истории старым SDK.
 
 **Ручная проверка**

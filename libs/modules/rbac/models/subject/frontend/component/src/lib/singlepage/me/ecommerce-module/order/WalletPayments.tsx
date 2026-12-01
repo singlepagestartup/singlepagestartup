@@ -1,6 +1,7 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
+import Decimal from "decimal.js";
 import { useRef, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
@@ -27,6 +28,8 @@ export function WalletPayments({
     enabled: Boolean(reading.data?.length),
   });
   const ru = language === "ru";
+  const code = (id: string) =>
+    overview.data?.currencies.find((c) => c.id === id)?.code ?? id;
   if (reading.isError)
     return (
       <p role="status" className="text-sm">
@@ -66,12 +69,62 @@ export function WalletPayments({
                   : "Task expense"
                 : purposes[row.purpose] || row.purpose}{" "}
             · {formatCurrencyAmount(row.amount, language)}{" "}
-            {overview.data?.currencies.find((c) => c.id === row.currencyId)
-              ?.code ?? row.currencyId}
+            {code(row.currencyId)}
           </strong>
           <p className="break-all">
             {ru ? "Квитанция" : "Receipt"} № {row.receiptId}
           </p>
+          {row.exchangeTerms && (
+            <dl className="grid gap-1 rounded-md bg-[#f4f6ef] p-3">
+              {[
+                [ru ? "Банк" : "Bank", row.exchangeTerms.storeId],
+                ["SKU", row.exchangeTerms.sku],
+                [
+                  ru ? "Версия предложения" : "Offer version",
+                  row.exchangeTerms.versionId,
+                ],
+                [
+                  ru ? "Сторона банка" : "Bank side",
+                  row.exchangeTerms.side === "bid"
+                    ? ru
+                      ? "Покупка"
+                      : "Buy"
+                    : ru
+                      ? "Продажа"
+                      : "Sell",
+                ],
+                [
+                  ru ? "Принятый курс" : "Accepted rate",
+                  formatCurrencyAmount(row.exchangeTerms.rate, language) +
+                    " " +
+                    (row.exchangeTerms.side === "bid"
+                      ? code(row.exchangeTerms.targetCurrencyId) +
+                        " / " +
+                        code(row.exchangeTerms.sourceCurrencyId)
+                      : code(row.exchangeTerms.sourceCurrencyId) +
+                        " / " +
+                        code(row.exchangeTerms.targetCurrencyId)),
+                ],
+                [
+                  ru ? "Списано" : "Debited",
+                  formatCurrencyAmount(row.exchangeTerms.debit, language) +
+                    " " +
+                    code(row.exchangeTerms.sourceCurrencyId),
+                ],
+                [
+                  ru ? "Зачислено" : "Credited",
+                  formatCurrencyAmount(row.exchangeTerms.credit, language) +
+                    " " +
+                    code(row.exchangeTerms.targetCurrencyId),
+                ],
+              ].map(([label, value]) => (
+                <div key={label} className="flex flex-wrap gap-2">
+                  <dt>{label}</dt>
+                  <dd className="break-all">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {row.originalReceiptId && (
             <p className="break-all">
               {ru ? "Исходная квитанция" : "Original receipt"} №{" "}
@@ -94,9 +147,7 @@ export function WalletPayments({
                       <dt>{label}</dt>
                       <dd>
                         {formatCurrencyAmount(amount, language)}{" "}
-                        {overview.data?.currencies.find(
-                          (c) => c.id === row.currencyId,
-                        )?.code ?? row.currencyId}
+                        {code(row.currencyId)}
                       </dd>
                     </div>
                   ),
@@ -146,6 +197,20 @@ function Refund({
     inFlight = useRef(false);
   async function submit() {
     if (inFlight.current) return;
+    const value = amount.trim().replace(",", ".");
+    if (
+      !/^\d+(?:\.\d+)?$/.test(value) ||
+      !new Decimal(value).gt(0) ||
+      (row.remainingRefundable !== undefined &&
+        new Decimal(value).gt(row.remainingRefundable))
+    ) {
+      setMessage(
+        ru
+          ? "Укажите положительную сумму в пределах остатка к возврату."
+          : "Enter a positive amount within the remaining refundable balance.",
+      );
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setMessage("");
@@ -158,7 +223,7 @@ function Refund({
           orderId,
           storeId,
           transactionId: row.receiptId,
-          amount: amount.trim().replace(",", "."),
+          amount: value,
           operationKey: key.current,
         },
       });
@@ -197,6 +262,7 @@ function Refund({
           {ru ? "Сумма возврата" : "Refund amount"}
           <input
             inputMode="decimal"
+            maxLength={100}
             required
             className="mt-1 h-11 w-full rounded-md border px-3"
             value={amount}

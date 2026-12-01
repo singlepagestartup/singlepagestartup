@@ -284,6 +284,21 @@ it("retains a published FX price, atomically links the exchange order, and honor
       orderId: accepted.orderId!,
       includeExpenses: false,
     });
+    expect(
+      history.items.find((row) => row.purpose === "exchange-debit")
+        ?.exchangeTerms,
+    ).toEqual({
+      storeId: f.store.id,
+      sku: f.service.sku,
+      offerId: f.service.id,
+      versionId: first.id,
+      rate: "90.25",
+      side: "bid",
+      sourceCurrencyId: f.base.id,
+      targetCurrencyId: f.target.id,
+      debit: "10",
+      credit: "902.5",
+    });
     expect(history.items.map((a) => [a.purpose, a.amount]).sort()).toEqual([
       ["exchange-credit", "902.5"],
       ["exchange-debit", "10"],

@@ -3,7 +3,7 @@ import { Button } from "@sps/shared-ui-shadcn/button";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Decimal from "decimal.js";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Select } from "@sps/ui-adapter";
 import type {
@@ -55,7 +55,10 @@ export function WalletCheckout({
   const [pending, setPending] = useState(false),
     [error, setError] = useState("");
   const [accepted, setAccepted] = useState<
-    IWalletCommandResults["preparePayment"] | null
+    | (IWalletCommandResults["preparePayment"] & {
+        service?: { offerId: string; sku: string };
+      })
+    | null
   >(null);
   const [payment, setPayment] = useState<IAccountPayment | null>(null);
   const retry = useRef<{
@@ -136,7 +139,7 @@ export function WalletCheckout({
             currencyId,
           },
         });
-        setAccepted(quote);
+        setAccepted({ ...quote, service });
         return;
       }
       retry.current ??= {
@@ -168,6 +171,9 @@ export function WalletCheckout({
         {ru ? "С кошелька" : "Pay from wallet"} · {terms.storeTitle}
       </summary>
       <div className="mt-4 grid gap-3">
+        <p className="break-all">
+          {ru ? "Заказ" : "Order"} № {orderId}
+        </p>
         <Select
           ui="shadcn"
           aria-label={ru ? "Счёт оплаты" : "Payment account"}
@@ -185,32 +191,42 @@ export function WalletCheckout({
             }),
           )}
         />
-        {Boolean(account?.bankOffers?.length) && (
-          <label className="grid gap-1">
-            {ru ? "Банковская услуга" : "Bank service"}
-            <Select
-              ui="shadcn"
-              aria-label={ru ? "Банковская услуга" : "Bank service"}
-              value={service?.offerId ?? "direct"}
-              disabled={pending || Boolean(accepted)}
-              onValueChange={(id) => {
-                setOfferId(id === "direct" ? "" : id);
-                setError("");
-              }}
-              options={[
-                {
-                  value: "direct",
-                  label: ru
-                    ? "Прямая оплата без комиссии"
-                    : "Direct payment without a fee",
-                },
-                ...(account?.bankOffers ?? []).map((offer) => ({
-                  value: offer.offerId,
-                  label: offer.sku,
-                })),
-              ]}
-            />
-          </label>
+        {accepted ? (
+          <p>
+            {ru ? "Банковская услуга" : "Bank service"} ·{" "}
+            {accepted.service?.sku ??
+              (ru
+                ? "Прямая оплата без комиссии"
+                : "Direct payment without a fee")}
+          </p>
+        ) : (
+          Boolean(account?.bankOffers?.length) && (
+            <label className="grid gap-1">
+              {ru ? "Банковская услуга" : "Bank service"}
+              <Select
+                ui="shadcn"
+                aria-label={ru ? "Банковская услуга" : "Bank service"}
+                value={service?.offerId ?? "direct"}
+                disabled={pending || Boolean(accepted)}
+                onValueChange={(id) => {
+                  setOfferId(id === "direct" ? "" : id);
+                  setError("");
+                }}
+                options={[
+                  {
+                    value: "direct",
+                    label: ru
+                      ? "Прямая оплата без комиссии"
+                      : "Direct payment without a fee",
+                  },
+                  ...(account?.bankOffers ?? []).map((offer) => ({
+                    value: offer.offerId,
+                    label: offer.sku,
+                  })),
+                ]}
+              />
+            </label>
+          )
         )}
         {chosen ? (
           <dl className="grid gap-1">

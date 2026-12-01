@@ -2,7 +2,10 @@ import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import type { IWalletPosting } from "@sps/billing/models/transaction/sdk/model";
-import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
+import type {
+  IOrderExchangeTerms,
+  IWalletPurchaseQuote,
+} from "@sps/ecommerce/models/order/sdk/model";
 import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as Order } from "./index";
@@ -36,6 +39,7 @@ interface IRefund {
   operationKey: string;
 }
 interface IMovement {
+  exchangeTerms?: IOrderExchangeTerms;
   originalReceiptId?: string;
   refundableAmount?: string;
   refundedAmount?: string;
@@ -948,6 +952,44 @@ export class WalletSettlement {
         amount: new Money(row.amount).toFixed(),
         originalReceiptId: original?.transactionId,
       };
+      if (
+        posting?.operationType === "exchange" &&
+        row.purpose === "exchange-debit"
+      ) {
+        const {
+          sku,
+          offerId,
+          versionId,
+          rate,
+          side,
+          targetCurrencyId,
+          debit,
+          credit,
+        } = posting.acceptedTerms;
+        if (
+          typeof sku === "string" &&
+          typeof offerId === "string" &&
+          typeof versionId === "string" &&
+          typeof rate === "string" &&
+          (side === "bid" || side === "ask") &&
+          typeof targetCurrencyId === "string" &&
+          typeof debit === "string" &&
+          typeof credit === "string"
+        ) {
+          item.exchangeTerms = {
+            storeId: posting.storeId,
+            sku,
+            offerId,
+            versionId,
+            rate,
+            side,
+            sourceCurrencyId: posting.currencyId,
+            targetCurrencyId,
+            debit,
+            credit,
+          };
+        }
+      }
       if (
         posting?.operationType === "checkout" &&
         (row.purpose === "purchase" || row.purpose === "service-fee")

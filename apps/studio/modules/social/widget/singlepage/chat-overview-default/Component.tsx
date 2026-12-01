@@ -21,12 +21,11 @@ import {
   type SocialMessageBubbleDefaultProps,
 } from "../../../message/index";
 import {
-  SocialThreadListDefault as ThreadList,
+  Component as Thread,
   defaultSocialThreadListDefaultProps,
   defaultSocialProfiles,
-} from "../../../thread/singlepage/list-default/Component";
+} from "../../../thread";
 import type { SocialThreadListDefaultProps } from "../../../thread/singlepage/list-default/interface";
-import { Component as ThreadSettings } from "../../../thread/singlepage/chat-settings";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   createPreviewAttachmentStore,
@@ -218,7 +217,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
       data-variant={props.variant ?? "chat-overview-default"}
     >
       <div className="grid w-full overflow-hidden rounded-3xl border border-border bg-card md:h-[calc(100vh-10rem)] md:min-h-[760px] md:grid-cols-[300px_minmax(0,1fr)]">
-        <ThreadList
+        <Thread
           variant="list-default"
           chatImage={chatImage}
           title={chat.name}
@@ -406,7 +405,7 @@ export function SocialWidgetChatOverviewDefault(props: IComponentProps = {}) {
         </div>
       </div>
       {settings && (
-        <ThreadSettings
+        <Thread
           variant="chat-settings"
           profiles={defaultSocialProfiles}
           open

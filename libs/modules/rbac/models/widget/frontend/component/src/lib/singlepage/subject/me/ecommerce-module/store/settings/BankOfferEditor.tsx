@@ -237,6 +237,15 @@ function BankTerms({
   const [bid, setBid] = useState(latest?.bid ?? "");
   const [ask, setAsk] = useState(latest?.ask ?? "");
   const [seconds, setSeconds] = useState(String(latest?.quoteSeconds ?? 60));
+  const [validUntil, setValidUntil] = useState(() => {
+    if (!latest?.validUntil) return "";
+    const expiry = new Date(latest.validUntil);
+    if (expiry.getTime() <= Date.now()) return "";
+    return new Date(expiry.getTime() - expiry.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 19);
+  });
+  const [observation, setObservation] = useState("");
   const [fees, setFees] = useState<{ key: string; fee: IBankFee }[]>(() =>
     (latest?.fees ?? []).map((fee, i) => ({ key: String(i), fee })),
   );
@@ -261,6 +270,12 @@ function BankTerms({
             ? { pairId, bid: decimal(bid) || null, ask: decimal(ask) || null }
             : { currencyId }),
           quoteSeconds: Number(seconds),
+          ...(validUntil
+            ? { validUntil: new Date(validUntil).toISOString() }
+            : {}),
+          ...(kind === "exchange" && observation.trim()
+            ? { sourceObservationId: observation.trim() }
+            : {}),
           fees: fees.map(({ fee }) => ({ ...fee, value: decimal(fee.value) })),
         },
       });
@@ -353,6 +368,26 @@ function BankTerms({
             onChange={(e) => setSeconds(e.target.value)}
           />
         </label>
+        <label className={field}>
+          {ru ? "Предложение действует до" : "Offer expires on"}
+          <Input
+            type="datetime-local"
+            step="1"
+            value={validUntil}
+            onChange={(e) => setValidUntil(e.target.value)}
+          />
+        </label>
+        {kind === "exchange" && (
+          <label className={field}>
+            {ru
+              ? "ID справочного наблюдения (необязательно)"
+              : "Reference observation ID (optional)"}
+            <Input
+              value={observation}
+              onChange={(e) => setObservation(e.target.value)}
+            />
+          </label>
+        )}
       </fieldset>
       {fees.map(({ key, fee }) => (
         <BankFeeFields

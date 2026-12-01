@@ -1,5 +1,5 @@
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccountSelect } from "../subject-me-profile-settings/AccountSelect";
 
 const button =
@@ -46,6 +46,13 @@ export function AccountOperationPreview(props: {
     "input",
   );
   const [expires, setExpires] = useState(0);
+  const [refreshQuote, setRefreshQuote] = useState(false);
+  const quoteButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!refreshQuote) return;
+    const timer = setTimeout(() => quoteButton.current?.click(), 450);
+    return () => clearTimeout(timer);
+  }, [refreshQuote, quantity, mode, recipient, purpose]);
   const [error, setError] = useState("");
   const [committed, setCommitted] = useState(false);
   const [receiptId] = useState(() => crypto.randomUUID().slice(0, 8));
@@ -60,7 +67,7 @@ export function AccountOperationPreview(props: {
       : exchange
         ? sellsUsd
           ? (quantityMinor + rate - 1n) / rate
-          : quantityMinor * rate
+          : ((2n * quantityMinor - 1n) * rate + 1n) / 2n
         : quantityMinor + fee;
   const credit =
     mode === "credit"
@@ -68,13 +75,15 @@ export function AccountOperationPreview(props: {
       : exchange
         ? sellsUsd
           ? quantityMinor * rate
-          : quantityMinor / rate
+          : (quantityMinor + rate / 2n) / rate
         : quantityMinor - fee;
   function reset() {
+    if (stage === "quote" || stage === "expired") setRefreshQuote(true);
     setStage("input");
     setError("");
   }
   function quote() {
+    setRefreshQuote(false);
     if (
       exchange &&
       mode === "credit" &&
@@ -84,6 +93,8 @@ export function AccountOperationPreview(props: {
       setError("Такую сумму нельзя получить с точностью исходной валюты.");
     } else if (!exchange && recipientCode !== props.currency) {
       setError("Счёт получателя принимает только USD.");
+    } else if (!exchange && !purpose.trim()) {
+      setError("Укажите основание перевода.");
     } else if (quantityMinor <= 0n || credit <= 0n) {
       setError("Укажите положительную сумму, достаточную для оплаты комиссии.");
     } else if (debit > minor(props.available)) {
@@ -225,6 +236,15 @@ export function AccountOperationPreview(props: {
                       recipient === "boris" ? "Борис К." : "Счёт в USD",
                     ],
                   ]),
+              [
+                "Сумма до комиссии",
+                money(exchange ? debit : credit, props.currency),
+              ],
+              [
+                "Режим ввода",
+                mode === "debit" ? "Списать ровно" : "Получить ровно",
+              ],
+              ["Основание", exchange ? "Обмен валюты" : purpose],
               ["Спишется", money(debit, props.currency)],
               ["Поступит", money(credit, target)],
               ["Комиссия", money(fee, props.currency)],
@@ -259,6 +279,7 @@ export function AccountOperationPreview(props: {
           variant="ghost"
           type="button"
           className={button}
+          ref={quoteButton}
           onClick={quote}
         >
           Получить котировку

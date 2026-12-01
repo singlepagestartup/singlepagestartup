@@ -121,7 +121,8 @@ export function walletRead<C extends IWalletRead>(
   const location = path(props.id);
   const enabled = props.enabled !== false && Boolean(props.id);
   useEffect(() => {
-    if (enabled) return subscription(location, queryClient);
+    if (!enabled) return;
+    return subscription(location, queryClient);
   }, [enabled, location]);
   return useQuery({
     queryKey: consistencyQueryKey(

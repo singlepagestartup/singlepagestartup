@@ -59,11 +59,10 @@ describe("subject cart aggregate cache policy", () => {
         cache: "no-store",
         credentials: "include",
         method: "GET",
-        headers: {
-          Authorization: "Bearer test",
-          "Cache-Control": "no-store",
-        },
       });
+      const headers = new Headers(options.headers);
+      expect(headers.get("Authorization")).toBe("Bearer test");
+      expect(headers.get("Cache-Control")).toBe("no-store");
     }
   });
 });

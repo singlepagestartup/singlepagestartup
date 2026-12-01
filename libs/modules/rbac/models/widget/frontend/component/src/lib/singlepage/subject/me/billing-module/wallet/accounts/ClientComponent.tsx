@@ -1,7 +1,7 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -348,6 +348,7 @@ function Accounts({
                   key={wallet.id + balance.currencyId + detail}
                   subjectId={subjectId}
                   wallet={wallet}
+                  wallets={data.wallets}
                   currencyId={balance.currencyId}
                   kind={detail}
                   language={language}

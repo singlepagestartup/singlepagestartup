@@ -1,12 +1,23 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Component as Widget } from "../../../widget";
 import { Component as Thread } from "../..";
 import { strategyFiles } from "./fixture";
 import type { IComponentProps } from "./interface";
 
-function Preview(props: IComponentProps) {
+function Preview(props: Omit<IComponentProps, "renderChat">) {
   return (
     <div className="mx-auto max-w-6xl p-4 sm:p-8" lang="ru">
-      <Thread {...props} variant="customer-work" />
+      <Thread
+        {...props}
+        variant="customer-work"
+        renderChat={(chat) => (
+          <Widget
+            variant="chat-overview-default"
+            key={props.reference}
+            {...chat}
+          />
+        )}
+      />
     </div>
   );
 }

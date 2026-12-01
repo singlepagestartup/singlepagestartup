@@ -31,6 +31,7 @@ const filter = (column: string, value: string) => ({
 });
 type Actor = { id: string; token: string };
 async function seed() {
+  console.log("Checkout seed: creating four user accounts");
   const [role] = await r.role.find(filter("slug", "user"));
   assert(role);
   const suffix = randomUUID();
@@ -73,6 +74,7 @@ async function seed() {
   const seller = await person("checkout-seller");
   const banker = await person("checkout-banker");
   const issuer = await person("checkout-issuer");
+  console.log("Checkout seed: linking merchant, bank and issuer to their owners");
   const merchant = await store(seller, "Checkout merchant");
   const bank = await store(banker, "Checkout bank");
   const issuingStore = await store(issuer, "Payout issuer");
@@ -115,6 +117,7 @@ async function seed() {
     });
     return offer;
   }
+  console.log("Checkout seed: publishing the three transfer offers");
   const free = await publish("checkout-free");
   const senderFee = await publish("checkout-sender-2", "sender");
   const recipientFee = await publish("checkout-recipient-2", "recipient");
@@ -133,6 +136,7 @@ async function seed() {
     });
     return row.id;
   }
+  console.log("Checkout seed: creating and assigning five serviced wallets");
   const source = await wallet(customer, "Checkout buyer");
   const revenue = await wallet(seller, "Checkout revenue");
   const replacement = await wallet(seller, "Replacement revenue");
@@ -151,8 +155,11 @@ async function seed() {
       currencyId,
     });
   }
-  await billing.walletsToCurrencies.applyDelta(source, currencyId, "500");
-  await billing.walletsToCurrencies.applyDelta(issuerWallet, currencyId, "20");
+  console.log("Checkout seed: funding buyer and issuer and setting catalog prices");
+  await withConsistencyTransaction(getDrizzle({}), async () => {
+    await billing.walletsToCurrencies.applyDelta(source, currencyId, "500");
+    await billing.walletsToCurrencies.applyDelta(issuerWallet, currencyId, "20");
+  });
   const key = await ecommerce.attributeKey.create({
     data: { slug: "checkout-price-" + suffix, type: "price", field: "number" },
   });
@@ -166,6 +173,7 @@ async function seed() {
     data: { attributeId: price.id, billingModuleCurrencyId: currencyId },
   });
   async function sale(name: string) {
+    console.log("Checkout seed: creating catalog offer for", name);
     const product = await ecommerce.product.create({
       data: {
         kind: "physical",
@@ -184,6 +192,7 @@ async function seed() {
     await ecommerce.storesToProductsToAttributes.create({
       data: { storesToProductsId: offer.id, attributeId: price.id },
     });
+    console.log("Checkout seed: adding", name, "to the buyer cart");
     const { orderId } = await subject.ecommerceModuleOrderCreate({
       subjectId: customer.id,
       productId: product.id,
@@ -206,6 +215,7 @@ async function seed() {
       stores.map((row) => row.storeId),
       [merchant.id],
     );
+    console.log("Checkout seed: verified buyer and merchant for", name, orderId);
     return orderId;
   }
   const directOrder = await sale("direct");
@@ -289,6 +299,7 @@ async function http(f: Fixture) {
     [f.directOrder, undefined, "100"],
     [f.recipientOrder, f.recipientFeeId, "98"],
   ] as const) {
+    console.log("Checkout HTTP: checking order", orderId);
     const currencyId = f.currencyId,
       walletId = f.source;
     const options = await cmd(f.customer, {
@@ -348,6 +359,7 @@ async function http(f: Fixture) {
   assert.equal(await balance(f, f.customer, f.source), "300");
   assert.equal(await balance(f, f.seller, f.revenue), "198");
   assert.equal(await balance(f, f.banker, f.fees), "2");
+  console.log("Checkout HTTP: confirming payout and allocating to two orders");
   const q = await cmd(f.issuer, {
     operation: "quote",
     kind: "transfer",
@@ -460,7 +472,7 @@ async function verify(f: Fixture) {
 try {
   const mode = process.argv[2] ?? "seed";
   if (mode === "seed") {
-    const fixture = await withConsistencyTransaction(getDrizzle({}), seed);
+    const fixture = await seed();
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, JSON.stringify(fixture), { mode: 0o600 });
     console.log(
@@ -473,5 +485,7 @@ try {
     else throw Error("Unknown checkout CI phase");
   }
 } finally {
+  console.log("Checkout CI: closing the Postgres connection");
   await getPostgresClient().end();
 }
+process.exit(0);

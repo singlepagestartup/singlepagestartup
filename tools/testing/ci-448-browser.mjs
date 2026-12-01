@@ -16,7 +16,14 @@ try {
   const start = Date.now();
   page.on("websocket", ws => {
     ws.on("framereceived", frame => {
-      if (typeof frame.payload === "string" && frame.payload.includes("revalidation") && records.length < 60) records.push([Date.now()-start,"WS revalidation"]);
+      if (typeof frame.payload !== "string" || records.length >= 100) return;
+      try {
+        const f=JSON.parse(frame.payload);
+        if (f.slug==="revalidation" || f.protocol===1) {
+          const info=f.result ?? f;
+          records.push([Date.now()-start,"WS",f.slug ?? f.type,typeof info.payload==="string" ? info.payload.split("?")[0] : undefined,info.topics ?? [],f.refs?.length, f.degraded]);
+        }
+      } catch {}
     });
   });
   const errors = [];

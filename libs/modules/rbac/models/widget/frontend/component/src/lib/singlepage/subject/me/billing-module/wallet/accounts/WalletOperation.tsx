@@ -2,7 +2,7 @@
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountOffer,
@@ -23,6 +23,7 @@ interface IProps {
   language: string;
   kind: "transfer" | "exchange";
   wallet: IAccountWallet;
+  wallets: IAccountWallet[];
   currencyId: string;
   offers: IAccountOffer[];
   currencies: IWalletOverview["currencies"];
@@ -35,6 +36,7 @@ export function WalletOperation({
   language,
   kind,
   wallet,
+  wallets,
   currencyId,
   offers,
   currencies,
@@ -59,6 +61,9 @@ export function WalletOperation({
     exchange ? (ru ? "Обмен валюты" : "Currency exchange") : "",
   );
   const [recipient, setRecipient] = useState("");
+  const [recipientChoice, setRecipientChoice] = useState("external");
+  const savedRecipients = wallets.filter((w) => w.id !== wallet.id);
+  const knownRecipient = savedRecipients.find((w) => w.id === recipientChoice);
   const [quote, setQuote] = useState<IAccountQuote | null>(null);
   const [receipt, setReceipt] = useState<IAccountPayment | null>(null);
   const [expired, setExpired] = useState(false);
@@ -74,7 +79,15 @@ export function WalletOperation({
       if (form.current?.checkValidity()) form.current.requestSubmit();
     }, 450);
     return () => clearTimeout(timer);
-  }, [refreshQuote, quantity, mode, purpose, recipient, offerId]);
+  }, [
+    refreshQuote,
+    quantity,
+    mode,
+    purpose,
+    recipient,
+    recipientChoice,
+    offerId,
+  ]);
   const submitting = useRef(false);
   useEffect(() => {
     if (!quote) return;
@@ -117,7 +130,9 @@ export function WalletOperation({
             operation: "quote",
             kind,
             walletId: wallet.id,
-            recipientWalletId: exchange ? wallet.id : recipient.trim(),
+            recipientWalletId: exchange
+              ? wallet.id
+              : (knownRecipient?.id ?? recipient.trim()),
             offerId: offer?.id,
             currencyId,
             targetCurrencyId,
@@ -206,7 +221,31 @@ export function WalletOperation({
             : "Transfer"}
       </h3>
       <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
-        {!exchange && (
+        {!exchange && savedRecipients.length > 0 && (
+          <label className={field}>
+            {ru ? "Получатель" : "Recipient"}
+            <Select
+              ui="shadcn"
+              aria-label={ru ? "Получатель" : "Recipient"}
+              value={knownRecipient?.id ?? "external"}
+              onValueChange={(id) => {
+                setRecipientChoice(id);
+                changed();
+              }}
+              options={[
+                {
+                  value: "external",
+                  label: ru ? "Другой получатель" : "Other recipient",
+                },
+                ...savedRecipients.map((w) => ({
+                  value: w.id,
+                  label: w.title,
+                })),
+              ]}
+            />
+          </label>
+        )}
+        {!exchange && !knownRecipient && (
           <label className={field}>
             {ru ? "Счёт получателя" : "Recipient account"}
             <input

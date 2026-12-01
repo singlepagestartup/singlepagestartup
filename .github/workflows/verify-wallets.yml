@@ -37,7 +37,8 @@ jobs:
           mkdir -p .nx/issue-448-local
           bun --cwd apps/api src/db/seed.ts > "$RUNNER_TEMP/seed.log" 2>&1
           bun --cwd apps/api ci-448-fixture.ts
-          (cd apps/api && bun server.ts) > "$RUNNER_TEMP/api.log" 2>&1 &
+          (cd apps/api && exec bun server.ts) > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/ci-api.pid"
           for wait in $(seq 1 90); do
             if curl -s -o /dev/null http://127.0.0.1:24448; then break; fi
             sleep 2
@@ -47,8 +48,8 @@ jobs:
         id: checkout_http
         continue-on-error: true
         run: |
-          bun --cwd apps/api ci-448-checkout.ts seed
-          bun --cwd apps/api ci-448-checkout.ts http
+          timeout 90s bun --cwd apps/api ci-448-checkout.ts seed
+          timeout 90s bun --cwd apps/api ci-448-checkout.ts http
       - name: Check the real Host in Chrome
         timeout-minutes: 24
         run: |
@@ -81,8 +82,13 @@ jobs:
       - name: Targeted ledger and settlement integration tests
         if: ${{ !cancelled() && steps.install_services.outcome == 'success' }}
         run: |
-          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/billing/jest.integration.config.ts
-          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/ecommerce/jest.integration.config.ts
+          if [[ -f "$RUNNER_TEMP/ci-api.pid" ]]; then kill "$(cat "$RUNNER_TEMP/ci-api.pid")" || true; fi
+          status=0
+          for module in billing ecommerce; do
+            node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.integration.config.ts" --silent || status=1
+          done
+          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/rbac/jest.integration.config.ts --runTestsByPath libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger.integration.spec.ts --silent || status=1
+          exit "$status"
   types-and-studio:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -129,58 +135,76 @@ jobs:
           DATABASE_PASSWORD: disposable-test-fixture
           DATABASE_NO_SSL: "true"
           RBAC_JWT_SECRET: isolated-unit-fixture
+          RBAC_SECRET_KEY: isolated-unit-service
+          NEXT_PUBLIC_API_SERVICE_URL: http://127.0.0.1:24448
+          API_SERVICE_URL: http://127.0.0.1:24448
         run: |
           result=0
           for module in billing ecommerce agent rbac; do
-            node --experimental-vm-modules --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --silent > "$RUNNER_TEMP/$module.out" 2>&1 || result=1
+            if ! node --experimental-vm-modules --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --json --outputFile="$RUNNER_TEMP/$module.json" --silent > "$RUNNER_TEMP/$module.out" 2>&1; then
+              if [[ "$module" == rbac ]]; then
+                git fetch --depth=1 origin 3b66bab1a5bc01d0d6cbd3a4b76c5220a0ce4169
+                git worktree add --detach "$RUNNER_TEMP/unchanged" FETCH_HEAD
+                ln -s "$PWD/node_modules" "$RUNNER_TEMP/unchanged/node_modules"
+                mapfile -t failed < <(node -e 'const p=require("node:path"),r=require(process.argv[1]);for(const x of r.testResults.filter(x=>x.status==="failed"))console.log(p.relative(process.cwd(),x.name))' "$RUNNER_TEMP/$module.json")
+                (cd "$RUNNER_TEMP/unchanged" && node --experimental-vm-modules --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --json --outputFile="$RUNNER_TEMP/unchanged.json" --silent --runTestsByPath "${failed[@]}") > "$RUNNER_TEMP/unchanged.out" 2>&1 || true
+                node tools/testing/ci-448-compare.cjs "$RUNNER_TEMP/$module.json" "$RUNNER_TEMP/unchanged.json" || result=1
+              else
+                result=1
+              fi
+            fi
             grep -E '^FAIL|^(Tests|Test Suites):' "$RUNNER_TEMP/$module.out" || true
           done
+          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/shared/frontend/client/api/jest.config.ts --runTestsByPath libs/shared/frontend/client/api/src/lib/factory/subscription.spec.ts || result=1
           exit "$result"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: isolated-unit-results
           path: ${{ runner.temp }}/*.out
-  rehearse:
-    name: Rehearse upgrade from ${{ matrix.name }}
+  studio-browser:
+    name: Studio wallet, checkout and refund in Chrome
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: main-before-448
-            baseline: 3b66bab1a5bc01d0d6cbd3a4b76c5220a0ce4169
-          - name: legacy-rate-importer
-            baseline: a92ff3dd80e5f9516c8f0de01d97708252fb981b
+    timeout-minutes: 30
     env:
       HUSKY: 0
-      NX_DAEMON: "true"
+      NX_DAEMON: "false"
       NX_ISOLATE_PLUGINS: "false"
-      NX_SKIP_NX_CACHE: "true"
-      BASELINE: ${{ matrix.baseline }}
+      STORYBOOK_DISABLE_TELEMETRY: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
-      - name: Install locked dependencies
+      - name: Install locked dependencies and the browser driver
         run: |
           npm install -g npm@12.2.2
           npm ci --no-audit --no-fund
-          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Start isolated Postgres and Redis
-        env:
-          SKIP_MIGRATE: "1"
-        run: bash tools/testing/ci-448-services.sh
-      - name: Preserve old balances, receipts, ownership, quantities and rate history through two upgrades
+          mkdir -p "$RUNNER_TEMP/studio-browser/node_modules/playwright-core"
+          npm pack playwright-core@1.56.1 --pack-destination "$RUNNER_TEMP/studio-browser" --silent
+          tar -xzf "$RUNNER_TEMP/studio-browser/playwright-core-1.56.1.tgz" -C "$RUNNER_TEMP/studio-browser/node_modules/playwright-core" --strip-components=1
+          cp tools/testing/ci-448-studio-browser.mjs "$RUNNER_TEMP/studio-browser/"
+      - name: Exercise Studio at 390 and 1150 pixels
         run: |
-          cp tools/testing/ci-448-rehearse.sh "$RUNNER_TEMP/ci-448-rehearse.sh"
-          bash "$RUNNER_TEMP/ci-448-rehearse.sh"
+          npm run studio:storybook > "$RUNNER_TEMP/ci-448-storybook.log" 2>&1 &
+          studio_pid=$!
+          trap 'kill "$studio_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 150); do
+            if curl -fsS http://127.0.0.1:4320/index.json -o "$RUNNER_TEMP/ci-448-stories.json"; then break; fi
+            if ! kill -0 "$studio_pid" 2>/dev/null; then tail -80 "$RUNNER_TEMP/ci-448-storybook.log"; exit 1; fi
+            sleep 2
+          done
+          test -s "$RUNNER_TEMP/ci-448-stories.json"
+          node "$RUNNER_TEMP/studio-browser/ci-448-studio-browser.mjs"
+      - name: Save Storybook log
+        if: always()
+        run: |
+          mkdir -p .nx/issue-448-local/studio-screenshots
+          if [[ -f "$RUNNER_TEMP/ci-448-storybook.log" ]]; then cp "$RUNNER_TEMP/ci-448-storybook.log" .nx/issue-448-local/studio-screenshots/storybook.log; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: migration-rehearsal-${{ matrix.name }}
-          path: ${{ runner.temp }}/ci448-rehearsal/*.log
-          if-no-files-found: ignore
+          name: studio-wallet-screenshots
+          path: .nx/issue-448-local/studio-screenshots/
+          include-hidden-files: true

@@ -8,7 +8,7 @@ import {
 } from "../../../shared/workflow-ui";
 import { timestampLabel } from "../../../shared/workflows";
 import type { IComponentProps } from "./interface";
-import { Component as SocialMessage } from "../../../../social/message";
+import { Component as SocialModuleMessage } from "../../../../social/message";
 
 const stageIndicators = {
   current: { label: "Текущий этап", color: "bg-primary" },
@@ -372,7 +372,7 @@ export function Component({
                   aria-label="Сообщения"
                   className="flex min-h-60 min-w-0 flex-col justify-end p-4"
                 >
-                  <SocialMessage
+                  <SocialModuleMessage
                     variant="bubble-default"
                     author={task.customer}
                     role="Клиент"

@@ -10,8 +10,8 @@ export interface IRecord {
   boolean: boolean | null;
   date: string | null;
   datetime: string | null;
-  string: JsonValue | null;
   formula: string | null;
+  string: JsonValue | null;
   adminTitle: string;
   slug: string;
 }

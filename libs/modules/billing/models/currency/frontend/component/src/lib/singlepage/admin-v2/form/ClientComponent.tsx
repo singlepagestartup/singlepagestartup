@@ -7,11 +7,21 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { variants, insertSchema } from "@sps/billing/models/currency/sdk/model";
+import {
+  variants,
+  insertSchema,
+  currencyPrecision,
+} from "@sps/billing/models/currency/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { randomWordsGenerator } from "@sps/shared-utils";
 import {
+  FormField as ControlledField,
+  FormItem,
+  FormLabel,
+  FormControl,
+  FormMessage,
+  Input,
   Tabs,
   TabsContent,
   TabsList,
@@ -37,6 +47,7 @@ export function Component(props: IComponentPropsExtended) {
     defaultValues: {
       variant: props.data?.variant || "default",
       isDefault: props.data?.isDefault || false,
+      minorUnitDigits: props.data?.minorUnitDigits ?? null,
       rateFetchEnabled: props.data?.rateFetchEnabled ?? false,
       rateFetchIntervalSeconds: props.data?.rateFetchIntervalSeconds ?? 86400,
       rateProvider: props.data?.rateProvider ?? null,
@@ -52,6 +63,7 @@ export function Component(props: IComponentPropsExtended) {
       ? {
           variant: values.variant,
           isDefault: values.isDefault,
+          minorUnitDigits: values.minorUnitDigits,
           slug: values.slug,
           symbol: values.symbol,
           title: values.title,
@@ -183,6 +195,38 @@ export function Component(props: IComponentPropsExtended) {
               form={form}
             />
 
+            <ControlledField
+              control={form.control}
+              name="minorUnitDigits"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    {props.language === "ru"
+                      ? "Знаков после запятой"
+                      : "Decimal places"}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      type="number"
+                      min={0}
+                      max={18}
+                      step={1}
+                      placeholder={String(
+                        currencyPrecision(props.data?.slug ?? ""),
+                      )}
+                      value={field.value ?? ""}
+                      onChange={(e) =>
+                        field.onChange(
+                          e.target.value === "" ? null : e.target.valueAsNumber,
+                        )
+                      }
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             {props.renderCurrencySources ? (
               !props.data?.id ? (
                 <p className="text-sm">

@@ -4,6 +4,18 @@ import type {
   IOfferCharge,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IOrderWorkCheckout } from "./work";
+export interface IOrderExchangeTerms {
+  storeId: string;
+  sku: string;
+  offerId: string;
+  versionId: string;
+  rate: string;
+  side: "bid" | "ask";
+  sourceCurrencyId: string;
+  targetCurrencyId: string;
+  debit: string;
+  credit: string;
+}
 export interface IWalletPurchaseQuote {
   id: string;
   actorId: string;

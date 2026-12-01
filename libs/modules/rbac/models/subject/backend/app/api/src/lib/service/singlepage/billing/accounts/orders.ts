@@ -263,6 +263,7 @@ export class AccountOrders {
           amount: row.amount,
           currencyId: row.currencyId,
           originalReceiptId: row.originalReceiptId,
+          exchangeTerms: row.exchangeTerms,
           refundableAmount: row.refundableAmount,
           refundedAmount: row.refundedAmount,
           remainingRefundable: row.remainingRefundable,
