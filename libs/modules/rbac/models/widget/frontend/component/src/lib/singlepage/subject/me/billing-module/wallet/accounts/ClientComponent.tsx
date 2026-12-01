@@ -1,11 +1,11 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import type { IPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
+import type { IWalletPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
 import { Icon, Select } from "@sps/ui-adapter";
 import { WalletReceipt } from "./WalletReceipt";
 import { WalletOperation } from "./WalletOperation";
@@ -114,7 +114,7 @@ function Accounts({
       pay: ru ? "Оплата" : "Payment",
       refund: ru ? "Возврат" : "Refund",
     })[kind] ?? kind;
-  let slots: IPresentationSlots | undefined;
+  let slots: IWalletPresentationSlots | undefined;
   if (wallet && data && !reading.isError)
     slots = {
       walletAccounts: {

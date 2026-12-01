@@ -1,4 +1,4 @@
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
 export function WalletReceipt({
   receipt,

@@ -1,4 +1,4 @@
-import { type SVGProps, type ReactNode } from "react";
+import type { ForwardRefExoticComponent, ReactNode, RefAttributes, SVGProps } from "react";
 
 export const variant = "content-feature-find-row";
 

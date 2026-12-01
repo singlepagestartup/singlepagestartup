@@ -1,3 +1,5 @@
+import type { IPresentationSlots as IServiceDetailPresentationSlots } from "./content-service-detail/interface";
+import type { IWalletPresentationSlots } from "./content-wallet-accounts/interface";
 import type { IComponentProps as IContentWalletAccounts } from "./content-wallet-accounts/interface";
 import type { IComponentProps as IContentServiceList } from "./content-service-list/interface";
 import type { IComponentProps as IContentServiceDetail } from "./content-service-detail/interface";
@@ -86,3 +88,6 @@ export type IComponentProps =
   | IAdminV2TableComponentProps
   | IAdminV2TableRowComponentProps
   | never;
+
+export interface IPresentationSlots
+  extends IServiceDetailPresentationSlots, IWalletPresentationSlots {}

@@ -2,7 +2,7 @@
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountOffer,

@@ -7,8 +7,7 @@ import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-transac
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   constructor(@inject(DI.IService) service: import("../../service").Service) {
     super(service);
-    this.bindHttpRoutes(
-      this.httpRoutes.filter((route) => route.method === "GET"),
-    );
+    // Financial reads and writes go through the acting Subject's authorization.
+    this.bindHttpRoutes([]);
   }
 }

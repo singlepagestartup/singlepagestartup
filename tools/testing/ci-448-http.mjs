@@ -41,3 +41,18 @@ try{
  await req(f.recipient,{...confirm,quoteId:delegated.id,operationKey:randomUUID()},f.recipient.id,403);
  console.log('PASS revocation after quote prevents delegated debit');
 }finally{await req(f,{...grant,granted:false});}
+const catalogue=await req(f.operator,{operation:'storePairs',storeId:f.storeId});
+assert(catalogue.some(p=>p.baseCurrencyId===f.usdId && p.quoteCurrencyId===f.rubId));
+await req(f,{operation:'storePairs',storeId:f.storeId},f.id,403);
+const versions=await req(f,{operation:'priceHistory',storeId:f.storeId,offerId:f.fxOfferId,from:'2000-01-01T00:00:00Z',to:'2100-01-01T00:00:00Z',limit:1});
+assert.equal(versions[0].bid,'90');
+assert.equal(versions[0].ask,'92');
+assert.equal(versions[0].sku,'fx448');
+const published=(await req(f)).servicingBanks;
+assert(published.some(b=>b.id===f.storeId && Object.keys(b).length===2));
+await req(f,{...quote,quantity:'0.001'},f.id,400);
+for(const relation of ['stores-to-billing-module-wallets','orders-to-billing-module-transactions']) {
+ const res=await fetch(host+'/api/ecommerce/'+relation,{headers:{Authorization:'Bearer '+f.token}});
+ assert([401,403,404].includes(res.status),'Private relation '+relation+' returned '+res.status);
+}
+console.log('PASS scoped operator pairs, immutable published SKU history, public bank directory, currency precision and private relation endpoints');

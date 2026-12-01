@@ -26,4 +26,4 @@ done
 if [[ "${SKIP_MIGRATE:-0}" == 1 ]]; then exit 0; fi
 # Use the repository target and retain only progress markers in the runner output.
 export NX_SKIP_NX_CACHE=true
-bash migrate.sh > "$RUNNER_TEMP/migrations.log" 2>&1 || { tail -45 "$RUNNER_TEMP/migrations.log"; exit 1; }
+bash tools/testing/ci-448-migrate-current.sh

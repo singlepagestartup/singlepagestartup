@@ -1,6 +1,6 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils/currency-amount";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import Decimal from "decimal.js";
 import { useRef, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";

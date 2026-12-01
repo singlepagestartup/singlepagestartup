@@ -23,8 +23,23 @@ async function select(page, name, label) {
   await combo(page, name).click();
   await page.getByRole("option", { name: label, exact: true }).click();
 }
+async function changeAccountByKeyboard(page, from, to, key) {
+  const trigger = combo(page, "Счёт");
+  const list = page.getByRole("listbox");
+  const focused = page.locator(":focus");
+  await trigger.filter({hasText: from}).focus();
+  await page.keyboard.press("Space");
+  // Radix focuses the selected item after positioning, then moves focus
+  // asynchronously on Home/End. Enter activates the item that has focus.
+  await list.getByRole("option", {name: from, exact: true}).and(focused).waitFor();
+  await page.keyboard.press(key);
+  await list.getByRole("option", {name: to, exact: true}).and(focused).waitFor();
+  await page.keyboard.press("Enter");
+  await list.waitFor({state: "hidden"});
+  await trigger.filter({hasText: to}).and(focused).waitFor();
+}
 async function textIncludes(locator, expected) {
-  await locator.waitFor();
+  await locator.filter({hasText: expected}).waitFor();
   const actual = (await locator.innerText()).replace(/\s+/gu, " ");
   assert(actual.includes(expected), JSON.stringify({actual, expected}));
 }
@@ -79,18 +94,13 @@ async function accountFlow(page,width) {
   const selector=combo(page,"Счёт");
   // Exercise Radix focus, listbox and activation solely through keyboard events.
   assert.equal(await selector.evaluate(el=>el.tagName),"BUTTON");
-  await selector.focus();
-  await page.keyboard.press("Space");
-  await page.getByRole("listbox").waitFor();
-  await page.keyboard.press("End");
-  await page.keyboard.press("Enter");
+  const personal = "Личный счёт · 4821";
+  const reserve = "Резервный счёт · 2064";
+  await changeAccountByKeyboard(page, personal, reserve, "End");
   await balance.getByText("Без обслуживающего банка",{exact:true}).waitFor();
   assert(await button(page,"Перевести").isDisabled());
-  await selector.focus();
-  await page.keyboard.press("Space");
-  await page.getByRole("listbox").waitFor();
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Enter");
+  await changeAccountByKeyboard(page, reserve, personal, "Home");
+  await balance.getByText("Банк А",{exact:true}).waitFor();
 
   await region(page,"Валюты счёта").getByRole("button",{name:/EUR/}).click();
   assert(await button(page,"Обменять").isDisabled());
@@ -161,6 +171,7 @@ async function extraStates(page) {
 async function settlements(page,width) {
   await page.goto(story(order+"--external-only"));
   await combo(page,"Способ оплаты").click();
+  await page.getByRole("option", {name: "Банковская карта", exact: true}).waitFor();
   assert.equal(await page.getByRole("option").count(),1);
   await page.keyboard.press("Escape");
   await page.goto(story(order+"--internal"));
@@ -210,6 +221,16 @@ try {
       console.log("PASS Studio account, transfer, FX, retry, checkout, refund and operator at",width);
     } catch (error) {
       await page.screenshot({path:out+"/failure-"+width+".png",fullPage:true}).catch(()=>{});
+      const accessibility = await page.locator("body").ariaSnapshot().catch(String);
+      await writeFile(out+"/failure-"+width+".yaml",accessibility);
+      console.error("Focused control", await page.evaluate(() => {
+        const el = document.activeElement;
+        return el && {
+          role: el.getAttribute("role") || el.tagName,
+          label: el.getAttribute("aria-label"),
+          text: el.textContent?.trim().slice(0,200),
+        };
+      }).catch(String));
       console.error("Studio errors",errors);
       throw error;
     } finally {await page.close();}

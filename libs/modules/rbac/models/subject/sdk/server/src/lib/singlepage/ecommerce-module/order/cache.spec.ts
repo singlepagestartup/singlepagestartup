@@ -35,34 +35,44 @@ describe("subject cart aggregate cache policy", () => {
    * When: list, quantity, total, and order lines are fetched.
    * Then: caller headers are preserved while no-store remains enforced.
    */
-  it("forces no-store for list, quantity, total, and order line requests", async () => {
-    const props = {
-      id: "subject-id",
-      host: "http://api.test",
-      options: {
-        cache: "force-cache" as const,
-        headers: {
-          Authorization: "Bearer test",
+  const callerHeaders = {
+    Authorization: "Bearer test",
+    "cache-control": "private",
+  };
+  it.each([
+    ["record", callerHeaders],
+    ["Headers", new Headers(callerHeaders)],
+  ] as const)(
+    "forces no-store on every cart aggregate with %s headers",
+    async (_kind, headers) => {
+      const props = {
+        id: "subject-id",
+        host: "http://api.test",
+        options: {
+          cache: "force-cache" as const,
+          next: { revalidate: 60 },
+          headers,
         },
-      },
-    };
+      };
 
-    await list(props);
-    await quantity(props);
-    await total(props);
-    await ordersToProducts(props);
+      await list(props);
+      await quantity(props);
+      await total(props);
+      await ordersToProducts(props);
 
-    expect(global.fetch).toHaveBeenCalledTimes(4);
+      expect(global.fetch).toHaveBeenCalledTimes(4);
 
-    for (const [, options] of (global.fetch as jest.Mock).mock.calls) {
-      expect(options).toMatchObject({
-        cache: "no-store",
-        credentials: "include",
-        method: "GET",
-      });
-      const headers = new Headers(options.headers);
-      expect(headers.get("Authorization")).toBe("Bearer test");
-      expect(headers.get("Cache-Control")).toBe("no-store");
-    }
-  });
+      for (const [, options] of (global.fetch as jest.Mock).mock.calls) {
+        expect(options).toMatchObject({
+          cache: "no-store",
+          next: { revalidate: 0 },
+          credentials: "include",
+          method: "GET",
+        });
+        const headers = new Headers(options.headers);
+        expect(headers.get("Authorization")).toBe("Bearer test");
+        expect(headers.get("Cache-Control")).toBe("no-store");
+      }
+    },
+  );
 });

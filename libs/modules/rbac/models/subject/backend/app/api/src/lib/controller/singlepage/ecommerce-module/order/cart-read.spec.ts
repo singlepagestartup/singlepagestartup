@@ -387,7 +387,9 @@ describe("Subject order history", () => {
     const order = { id: "order-1", type: "history", status: "paying" };
     orderFind.mockResolvedValue([order, { id: "foreign" }]);
     service.modules.ecommerce.ordersToProducts = {
-      find: jest.fn().mockResolvedValue([{ orderId: order.id, offerId: "offer" }]),
+      find: jest
+        .fn()
+        .mockResolvedValue([{ orderId: order.id, offerId: "offer" }]),
     };
     service.modules.ecommerce.storesToProducts = {
       find: jest.fn().mockResolvedValue([{ id: "offer", settings: {} }]),

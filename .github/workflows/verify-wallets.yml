@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: verify-wallets-448
+  group: verify-wallets-448-final
   cancel-in-progress: true
 jobs:
   verify:
