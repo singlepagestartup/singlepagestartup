@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: verify-wallets-448-units
+  group: verify-wallets-448-extra
   cancel-in-progress: true
 jobs:
   verify:
@@ -44,5 +44,118 @@ jobs:
             sleep 2
           done
           node tools/testing/ci-448-http.mjs
-      - name: Post the minimum denomination at four currency precisions through the signed SDK
-        run: timeout 120s bun --cwd apps/api ci-448-units.ts
+      - name: Seed accounts for display of fractional currencies
+        run: timeout 120s bun --cwd apps/api ci-448-precision-fixture.ts
+      - name: Start the single Host process on the isolated runner
+        timeout-minutes: 30
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright-core --no-audit --no-fund
+          cp tools/testing/ci-448-{precision,operator}-browser.mjs "$RUNNER_TEMP/browser/"
+          (cd apps/host && exec node --max-old-space-size=7000 ../../node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 24449) > "$RUNNER_TEMP/host.log" 2>&1 &
+          HOST_PID=$!
+          echo "$HOST_PID" > "$RUNNER_TEMP/extra-host.pid"
+          for wait in $(seq 1 60); do
+            if (echo >/dev/tcp/127.0.0.1/24449) 2>/dev/null; then break; fi
+            sleep 2
+          done
+      - name: Exercise single and multicurrency account settings, 18-place precision and incompatible transfers
+        id: accounts
+        run: node "$RUNNER_TEMP/browser/ci-448-precision-browser.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: precision-evidence
+          path: .nx/issue-448-local/screenshots/precision*
+          if-no-files-found: ignore
+      - name: Publish the bank's tariff and FX price, then open the original order
+        if: ${{ !cancelled() && steps.accounts.outcome != 'skipped' }}
+        run: node "$RUNNER_TEMP/browser/ci-448-operator-browser.mjs"
+      - name: Stop the verification Host
+        if: always()
+        run: if [[ -f "$RUNNER_TEMP/extra-host.pid" ]]; then kill "$(cat "$RUNNER_TEMP/extra-host.pid")" || true; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: additional-bank-browser
+          path: .nx/issue-448-local/screenshots/
+          if-no-files-found: ignore
+  studio-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm install -g npm@12.2.2 && npm ci --no-audit --no-fund
+      - name: Compare existing duplicate-instruction diagnostics and run the complete Studio validation
+        run: |
+          node --max-old-space-size=9000 node_modules/typescript/bin/tsc --noEmit --incremental false -p apps/host/tsconfig.json
+          git fetch --depth=1 origin 3b66bab1a5bc01d0d6cbd3a4b76c5220a0ce4169
+          mkdir -p "$RUNNER_TEMP/main-corpus"
+          git archive FETCH_HEAD .agents .claude/commands .codex/skills AGENTS.md CLAUDE.md tools/agents/duplicate-sentences.ts | tar -xf - -C "$RUNNER_TEMP/main-corpus"
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          bun "$RUNNER_TEMP/main-corpus/tools/agents/duplicate-sentences.ts" --repository-root "$RUNNER_TEMP/main-corpus" > "$RUNNER_TEMP/baseline.txt" 2>&1 || true
+          status=0
+          while IFS= read -r command; do
+            if [[ "$command" == 'npm run agents:duplicates:check' ]]; then
+              bun tools/agents/duplicate-sentences.ts > "$RUNNER_TEMP/feature.txt" 2>&1 || true
+              diff -u "$RUNNER_TEMP/baseline.txt" "$RUNNER_TEMP/feature.txt" || status=1
+              tail -1 "$RUNNER_TEMP/feature.txt"
+            else
+              echo "Checking: $command"
+              bash -c "$command" || status=1
+            fi
+          done < <(node -p "require('./project.json').targets['studio:validate'].options.commands.join('\n')")
+          exit "$status"
+  studio-browser:
+    name: Studio wallet, checkout and refund in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+      STORYBOOK_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies and the browser driver
+        run: |
+          npm install -g npm@12.2.2
+          npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/studio-browser/node_modules/playwright-core"
+          npm pack playwright-core@1.56.1 --pack-destination "$RUNNER_TEMP/studio-browser" --silent
+          tar -xzf "$RUNNER_TEMP/studio-browser/playwright-core-1.56.1.tgz" -C "$RUNNER_TEMP/studio-browser/node_modules/playwright-core" --strip-components=1
+          cp tools/testing/ci-448-studio-browser.mjs "$RUNNER_TEMP/studio-browser/"
+      - name: Exercise Studio at 390 and 1150 pixels
+        run: |
+          npm run studio:storybook > "$RUNNER_TEMP/ci-448-storybook.log" 2>&1 &
+          studio_pid=$!
+          trap 'kill "$studio_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 150); do
+            if curl -fsS http://127.0.0.1:4320/index.json -o "$RUNNER_TEMP/ci-448-stories.json"; then break; fi
+            if ! kill -0 "$studio_pid" 2>/dev/null; then tail -80 "$RUNNER_TEMP/ci-448-storybook.log"; exit 1; fi
+            sleep 2
+          done
+          test -s "$RUNNER_TEMP/ci-448-stories.json"
+          node "$RUNNER_TEMP/studio-browser/ci-448-studio-browser.mjs"
+      - name: Save Storybook log
+        if: always()
+        run: |
+          mkdir -p .nx/issue-448-local/studio-screenshots
+          if [[ -f "$RUNNER_TEMP/ci-448-storybook.log" ]]; then cp "$RUNNER_TEMP/ci-448-storybook.log" .nx/issue-448-local/studio-screenshots/storybook.log; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-wallet-screenshots
+          path: .nx/issue-448-local/studio-screenshots/
+          include-hidden-files: true
