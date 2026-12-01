@@ -1,6 +1,7 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { useState } from "react";
+import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
+import { useId, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IWalletOverview,
@@ -180,6 +181,7 @@ function SourceForm({
   done: () => void;
 }) {
   const ru = language === "ru";
+  const scheduleId = useId();
   const [base, setBase] = useState(
       source?.baseCurrencyId ?? currencyId ?? currencies[0]?.id ?? "",
     ),
@@ -193,7 +195,7 @@ function SourceForm({
     [interval, setInterval] = useState(
       String(source?.intervalSeconds ?? 86400),
     ),
-    [enabled, setEnabled] = useState(source?.enabled ?? true),
+    [enabled, setEnabled] = useState(source?.enabled ?? false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const options = currencies.map((c) => ({ value: c.id, label: c.code }));
@@ -284,12 +286,12 @@ function SourceForm({
           onChange={(e) => setInterval(e.target.value)}
         />
       </label>
-      <label>
-        <input
-          type="checkbox"
+      <label htmlFor={scheduleId} className="flex items-center gap-2">
+        <Checkbox
+          id={scheduleId}
           checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-        />{" "}
+          onCheckedChange={(checked) => setEnabled(checked === true)}
+        />
         {ru ? "Загружать по расписанию" : "Enable scheduled loading"}
       </label>
       <Button

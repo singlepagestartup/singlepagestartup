@@ -1,5 +1,6 @@
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { useState } from "react";
+import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
+import { useId, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import {
   Select,
@@ -24,6 +25,7 @@ function SettlementPreview({
   const [service, setService] = useState("direct");
   const [payer, setPayer] = useState("sender");
   const [refundable, setRefundable] = useState(false);
+  const refundableId = useId();
   const [refund, setRefund] = useState("20"),
     [returned, setReturned] = useState(0n);
   const [error, setError] = useState(""),
@@ -31,7 +33,9 @@ function SettlementPreview({
   const [kind, setKind] = useState("fixed"),
     [value, setValue] = useState("2"),
     [basis, setBasis] = useState("source");
-  const [history, setHistory] = useState<string[]>([]),
+  const [history, setHistory] = useState<
+      { label: string; refundable: boolean }[]
+    >([]),
     [wallet, setWallet] = useState("store");
   const parse = (v: string) => {
     const m = /^(\d+)(?:[,.](\d{1,2}))?$/.exec(v);
@@ -107,14 +111,16 @@ function SettlementPreview({
               ["recipient", "Получатель"],
             ])}
             <p>Получатель комиссии · Банк А</p>
-            <label>
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={refundableId}
                 checked={refundable}
-                onChange={(e) => setRefundable(e.target.checked)}
-              />{" "}
-              Возвращать комиссию при возврате
-            </label>
+                onCheckedChange={(checked) => setRefundable(checked === true)}
+              />
+              <label htmlFor={refundableId} className="cursor-pointer py-2">
+                Возвращать комиссию при возврате
+              </label>
+            </div>
             {parse(value) >= 0n && (
               <p>Комиссия за операцию на 100 ₽ · {money(parse(value))}</p>
             )}
@@ -133,7 +139,10 @@ function SettlementPreview({
                 setVersion(version + 1);
                 setHistory([
                   ...history,
-                  `Версия ${version + 1} · ${value} ${kind === "fixed" ? "₽" : "%"}`,
+                  {
+                    label: `Версия ${version + 1} · ${value} ${kind === "fixed" ? "₽" : "%"}`,
+                    refundable,
+                  },
                 ]);
                 setError("");
               }}
@@ -141,7 +150,14 @@ function SettlementPreview({
               Опубликовать условия
             </Button>
             {history.map((v) => (
-              <p key={v}>{v}</p>
+              <div key={v.label}>
+                <p>{v.label}</p>
+                <p>
+                  {v.refundable
+                    ? "Комиссия возвращается"
+                    : "Комиссия не возвращается"}
+                </p>
+              </div>
             ))}
           </>
         ) : paid ? (

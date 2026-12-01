@@ -354,7 +354,7 @@ export function WalletOperation({
               ? [
                   [
                     ru ? "Запрошенная сумма" : "Requested amount",
-                    quote.quantity +
+                    amount(quote.quantity) +
                       " " +
                       code(mode === "debit" ? currencyId : targetCurrencyId),
                   ],

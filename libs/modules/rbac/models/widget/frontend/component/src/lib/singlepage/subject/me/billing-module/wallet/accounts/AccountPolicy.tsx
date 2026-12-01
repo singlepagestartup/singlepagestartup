@@ -1,6 +1,8 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { useState } from "react";
+import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
+import { RadioGroup, RadioGroupItem } from "@sps/shared-ui-shadcn/radio-group";
+import { useId, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountWallet,
@@ -25,6 +27,7 @@ export function AccountPolicy({
   onSuccess: () => void;
 }) {
   const ru = language === "ru";
+  const currencyGroupId = useId();
   const [creating, setCreating] = useState(!wallet);
   const own = wallet?.ownerId === subjectId;
   const policyCurrencies =
@@ -69,6 +72,35 @@ export function AccountPolicy({
       setBusy(false);
     }
   }
+  const currencyChoices = currencies.map(({ id, code }) => {
+    const controlId = currencyGroupId + "-" + id;
+    const selected = ids.includes(id);
+    return (
+      <label
+        key={id}
+        htmlFor={controlId}
+        data-selected={selected}
+        className="inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-md border border-[#a6b0a7] px-3 py-2 has-focus-visible:ring-2 has-focus-visible:ring-[#476341] data-[selected=true]:border-[#476341] data-[selected=true]:bg-[#eef4e8]"
+      >
+        {mode === "single" ? (
+          <RadioGroupItem id={controlId} value={id} className="shrink-0" />
+        ) : (
+          <Checkbox
+            id={controlId}
+            checked={selected}
+            onCheckedChange={(checked) =>
+              setIds((previous) =>
+                checked === true
+                  ? [...previous, id]
+                  : previous.filter((value) => value !== id),
+              )
+            }
+          />
+        )}
+        <span className="min-w-0 break-all">{code}</span>
+      </label>
+    );
+  });
   return (
     <details
       className="rounded-xl border border-[#dce2d8] bg-white p-4"
@@ -173,28 +205,21 @@ export function AccountPolicy({
             ]}
           />
           <fieldset>
-            <legend>{ru ? "Разрешённые валюты" : "Allowed currencies"}</legend>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {currencies.map((c) => (
-                <label key={c.id} className="flex items-center gap-1">
-                  <input
-                    type={mode === "single" ? "radio" : "checkbox"}
-                    name="wallet-currency"
-                    checked={ids.includes(c.id)}
-                    onChange={(e) =>
-                      setIds(
-                        e.target.checked
-                          ? mode === "single"
-                            ? [c.id]
-                            : [...ids, c.id]
-                          : ids.filter((id) => id !== c.id),
-                      )
-                    }
-                  />
-                  {c.code}
-                </label>
-              ))}
-            </div>
+            <legend id={currencyGroupId}>
+              {ru ? "Разрешённые валюты" : "Allowed currencies"}
+            </legend>
+            {mode === "single" ? (
+              <RadioGroup
+                aria-labelledby={currencyGroupId}
+                value={ids[0] ?? ""}
+                onValueChange={(id) => setIds([id])}
+                className="mt-2 flex flex-wrap gap-2"
+              >
+                {currencyChoices}
+              </RadioGroup>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2">{currencyChoices}</div>
+            )}
           </fieldset>
           <Button
             variant="ghost"

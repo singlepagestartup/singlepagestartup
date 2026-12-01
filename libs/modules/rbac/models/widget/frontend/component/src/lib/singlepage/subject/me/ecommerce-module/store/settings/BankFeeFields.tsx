@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import Decimal from "decimal.js";
 import type { IBankFee } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IWalletOverview } from "@sps/rbac/models/subject/sdk/model";
-import { Button, Input } from "@sps/shared-ui-shadcn";
+import { Button, Checkbox, Input } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 
 const Money = Decimal.clone({
@@ -32,6 +32,7 @@ export function BankFeeFields({
   onRemove,
 }: IProps) {
   const ru = language === "ru";
+  const refundableId = useId();
   const [sample, setSample] = useState("1000");
   const currency = currencies.find(
     (c) => c.id === (fee.basis === "source" ? sourceId : targetId),
@@ -149,14 +150,21 @@ export function BankFeeFields({
           }
         />
       </label>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={refundableId}
+          disabled={disabled}
           checked={fee.refundable}
-          onChange={(e) => onChange({ ...fee, refundable: e.target.checked })}
+          onCheckedChange={(checked) =>
+            onChange({ ...fee, refundable: checked === true })
+          }
         />
-        {ru ? "Возвращать комиссию при возврате" : "Refund the fee on returns"}
-      </label>
+        <label htmlFor={refundableId} className="cursor-pointer py-2">
+          {ru
+            ? "Возвращать комиссию при возврате"
+            : "Refund the fee on returns"}
+        </label>
+      </div>
       {fee.kind === "percentage" && (
         <label className="grid gap-1">
           {ru ? "Сумма до комиссии для примера" : "Example amount before fees"}{" "}
