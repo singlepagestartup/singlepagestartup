@@ -36,6 +36,9 @@ console.log('PASS FX quote, posted exchange order, both order allocations');
 const grant={operation:'delegate',walletId:f.walletId,subjectId:f.recipient.id,granted:true};
 try{
  await req(f,grant);
+ const fulfilled=await req(f.recipient,{...quote,recipientWalletId:f.savingsId,quantity:'0.03'});
+ const authorized=await req(f.recipient,{...confirm,quoteId:fulfilled.id,operationKey:randomUUID()});
+ assert(authorized.receiptId);
  const delegated=await req(f.recipient,{...quote,recipientWalletId:f.savingsId});
  await req(f,{...grant,granted:false});
  await req(f.recipient,{...confirm,quoteId:delegated.id,operationKey:randomUUID()},f.recipient.id,403);
@@ -56,3 +59,7 @@ for(const relation of ['stores-to-billing-module-wallets','orders-to-billing-mod
  assert([401,403,404].includes(res.status),'Private relation '+relation+' returned '+res.status);
 }
 console.log('PASS scoped operator pairs, immutable published SKU history, public bank directory, currency precision and private relation endpoints');
+
+await req(f.recipient,{operation:'history',walletId:f.walletId,limit:10},f.recipient.id,403);
+await req(f.recipient,{...quote,actorId:f.id},f.recipient.id,400);
+console.log('PASS authorized delegated payment, rejection of foreign receipt and injected actor');

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { inArray, eq } from "drizzle-orm";
+import { signJwt } from "@sps/backend-utils";
+import { RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Funds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
@@ -320,14 +322,16 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
   }
 });
 
-it("charges the accepted funding wallet and allocates actual settled work including advances once", async () => {
+it("shows the seller 8 spent from a reservation of 12 separately from the buyer payment of 15 after funding changes", async () => {
   const db = getDrizzle({});
   const complete = new Error("fixture rollback");
   await expect(
     withConsistencyTransaction(db, async () => {
       const db = consistencyContext.getStore()!.database!;
       const orderId = randomUUID();
-      await db.insert(Order).values({ id: orderId });
+      await db
+        .insert(Order)
+        .values({ id: orderId, type: "history", status: "paid" });
       const owners = service.module.subjectsToBillingModuleWallets;
       const assignments =
         service.modules.ecommerce.storesToBillingModuleWallets;
@@ -462,6 +466,88 @@ it("charges the accepted funding wallet and allocates actual settled work includ
           currencyId,
         ),
       ).toBe("0");
+      const { billing, ecommerce } = service.modules;
+      const intent = await billing.paymentIntent.create({
+        data: {
+          amount: 15,
+          status: "succeeded",
+          checkoutCurrencyId: currencyId,
+        },
+      });
+      const invoice = await billing.invoice.create({
+        data: { amount: 15, status: "paid", provider: "dummy" },
+      });
+      await billing.paymentIntentsToInvoices.create({
+        data: { paymentIntentId: intent.id, invoiceId: invoice.id },
+      });
+      await ecommerce.ordersToBillingModulePaymentIntents.create({
+        data: { orderId, billingModulePaymentIntentId: intent.id },
+      });
+      await ecommerce.ordersToBillingModuleCurrencies.create({
+        data: { orderId, billingModuleCurrencyId: currencyId, amount: "15" },
+      });
+      await ecommerce.storesToOrders.create({ data: { storeId, orderId } });
+      await service.module.subjectsToEcommerceModuleOrders.create({
+        data: { subjectId: recipientId, ecommerceModuleOrderId: orderId },
+      });
+      await service.module.subjectsToEcommerceModuleStores.create({
+        data: {
+          subjectId: senderId,
+          ecommerceModuleStoreId: storeId,
+          variant: "owner",
+        },
+      });
+      async function session(subjectId: string) {
+        const identity = await service.module.identity.create({
+          data: { email: randomUUID() + "@example.test" },
+        });
+        await service.module.subjectsToIdentities.create({
+          data: { subjectId, identityId: identity.id },
+        });
+        return signJwt(
+          { subjectId, type: "access", lifetimeInSeconds: 300 },
+          RBAC_JWT_SECRET!,
+        );
+      }
+      const command = { operation: "orderPayments", orderId } as const;
+      const accounts = service.walletAccounts;
+      const sellerHistory = await accounts.execute(
+        senderId,
+        await session(senderId),
+        { ...command, storeId },
+      );
+      const purchaseRow = expect.objectContaining({
+        purpose: "purchase",
+        source: "external",
+        receiptId: invoice.id,
+        amount: "15",
+      });
+      expect(sellerHistory).toHaveLength(2);
+      expect(sellerHistory).toEqual(
+        expect.arrayContaining([
+          purchaseRow,
+          expect.objectContaining({
+            purpose: "work-expense",
+            source: "wallet",
+            receiptId: held.id,
+            amount: "8",
+          }),
+        ]),
+      );
+      const buyerToken = await session(recipientId);
+      expect(await accounts.execute(recipientId, buyerToken, command)).toEqual([
+        purchaseRow,
+      ]);
+      await expect(
+        accounts.execute(recipientId, buyerToken, { ...command, storeId }),
+      ).rejects.toThrow("Store ownership required");
+      await expect(
+        accounts.execute(
+          providerSubjectId,
+          await session(providerSubjectId),
+          command,
+        ),
+      ).rejects.toThrow("Purchase is unavailable");
       throw complete;
     }),
   ).rejects.toBe(complete);

@@ -46,7 +46,7 @@ try {
   const heights = await cards.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().height));
   assert.equal(heights.length, 2);
   assert(Math.abs(heights[0]-heights[1])<=1);
-  await page.screenshot({path:out+"/host-wallet-desktop.png"});
+  
   // Sample past initial selection and pending hydration requests, through two idle windows.
   await page.waitForTimeout(3000);
   const before = reads;
@@ -55,6 +55,7 @@ try {
   await page.waitForTimeout(6000);
   console.log("Idle read counts", mid-before, reads-mid, "request timeline", JSON.stringify(records));
   const idleStable = reads-mid <= 1 && mid-before <= 2;
+  await page.screenshot({path:out+"/host-wallet-desktop.png"});
   const command = async (name, action) => {
     const [response] = await Promise.all([page.waitForResponse(r => r.url().endsWith("/billing-module/accounts") && r.request().postDataJSON()?.data?.operation === name), action()]);
     assert.equal(response.status(),200);
@@ -76,6 +77,8 @@ try {
   assert.equal(fx.rate,"90");
   await page.getByRole("button",{name:"Подтвердить"}).waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth));
+  const acceptedTerms=page.locator("dl").filter({has:page.getByText("Курс предложения",{exact:true})});
+  await acceptedTerms.evaluate(el => el.scrollIntoView({block:"start"}));
   await page.screenshot({path:out+"/host-exchange-mobile.png"});
   assert((await command("confirm",()=>page.getByRole("button",{name:"Подтвердить"}).click())).receiptId);
   assert.deepEqual(errors,[]);

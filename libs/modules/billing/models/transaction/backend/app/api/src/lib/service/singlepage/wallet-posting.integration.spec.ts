@@ -334,3 +334,46 @@ it("rolls back the client debit when the operator cannot fund the counter curren
     (await billing.transaction.listWalletOperations([client])).items,
   ).toHaveLength(0);
 });
+
+it("records an exact 18-place credit and its one-unit fee without losing the fractional part of the debit", async () => {
+  const coin = await currency(18);
+  const a = await wallet([coin]);
+  const b = await wallet([coin]);
+  const feeWallet = await wallet([coin]);
+  const amount = "123456789.000000000000000001";
+  const singleUnit = "0.000000000000000001";
+  const total = "123456789.000000000000000002";
+  await db
+    .insert(Balance)
+    .values({ walletId: a, currencyId: coin, amount: total });
+  const input = transfer(a, b, coin, amount);
+  input.charges = [
+    {
+      id: "fee",
+      amount: singleUnit,
+      currencyId: coin,
+      payerWalletId: a,
+      recipientWalletId: feeWallet,
+    },
+  ];
+  input.legs.push({
+    chargeId: "fee",
+    amount: singleUnit,
+    currencyId: coin,
+    fromWalletId: a,
+    toWalletId: feeWallet,
+  });
+  const receipt = await billing.transaction.postWalletOperation(input);
+  expect(receipt.walletPosting?.totals).toContainEqual({
+    walletId: a,
+    currencyId: coin,
+    debited: total,
+    credited: "0",
+    net: "-" + total,
+  });
+  expect(await billing.walletsToCurrencies.total(b, coin)).toBe(amount);
+  expect(await billing.walletsToCurrencies.total(feeWallet, coin)).toBe(
+    singleUnit,
+  );
+  expect(await billing.walletsToCurrencies.total(a, coin)).toBe("0");
+});

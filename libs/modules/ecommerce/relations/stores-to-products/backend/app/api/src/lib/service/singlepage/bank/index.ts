@@ -443,6 +443,16 @@ export class BankOffers {
       exchangeSourceAssignmentId = source.id;
       exchangeTargetAssignmentId = target.id;
     }
+    const issuedAt = Date.now();
+    const confirmationDeadline = issuedAt + v.quoteSeconds * 1000;
+    const expiresAt = v.validUntil
+      ? Math.min(confirmationDeadline, v.validUntil.getTime())
+      : confirmationDeadline;
+    if (expiresAt <= issuedAt) {
+      throw new Error(
+        "Conflict error. The bank offer expired while preparing the quote",
+      );
+    }
     const terms: IBankQuote = {
       ...request,
       ...amounts,
@@ -460,7 +470,7 @@ export class BankOffers {
       targetPrecision,
       sourceObservationId: v.sourceObservationId,
       publishedAt: v.startsAt.toISOString(),
-      expiresAt: new Date(Date.now() + v.quoteSeconds * 1000).toISOString(),
+      expiresAt: new Date(expiresAt).toISOString(),
       payoutAssignmentId,
       senderAssignmentId: bank.id,
       recipientAssignmentId: payee.id,

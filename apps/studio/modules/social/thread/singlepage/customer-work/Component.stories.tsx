@@ -12,9 +12,9 @@ function Preview(props: Omit<IComponentProps, "renderChat">) {
         variant="customer-work"
         renderChat={(chat) => (
           <Widget
-            variant="chat-overview-default"
             key={props.reference}
             {...chat}
+            variant="chat-overview-default"
           />
         )}
       />

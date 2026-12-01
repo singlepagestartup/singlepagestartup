@@ -369,8 +369,8 @@ function Preview({ scenario }: IPreviewProps) {
             renderChat={(chat) => (
               <SocialModuleWidget
                 key={activeConversation.id}
-                variant="chat-overview-default"
                 {...chat}
+                variant="chat-overview-default"
               />
             )}
             title={offer.title}

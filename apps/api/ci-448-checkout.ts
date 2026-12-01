@@ -74,7 +74,9 @@ async function seed() {
   const seller = await person("checkout-seller");
   const banker = await person("checkout-banker");
   const issuer = await person("checkout-issuer");
-  console.log("Checkout seed: linking merchant, bank and issuer to their owners");
+  console.log(
+    "Checkout seed: linking merchant, bank and issuer to their owners",
+  );
   const merchant = await store(seller, "Checkout merchant");
   const bank = await store(banker, "Checkout bank");
   const issuingStore = await store(issuer, "Payout issuer");
@@ -155,10 +157,16 @@ async function seed() {
       currencyId,
     });
   }
-  console.log("Checkout seed: funding buyer and issuer and setting catalog prices");
+  console.log(
+    "Checkout seed: funding buyer and issuer and setting catalog prices",
+  );
   await withConsistencyTransaction(getDrizzle({}), async () => {
     await billing.walletsToCurrencies.applyDelta(source, currencyId, "500");
-    await billing.walletsToCurrencies.applyDelta(issuerWallet, currencyId, "20");
+    await billing.walletsToCurrencies.applyDelta(
+      issuerWallet,
+      currencyId,
+      "20",
+    );
   });
   const key = await ecommerce.attributeKey.create({
     data: { slug: "checkout-price-" + suffix, type: "price", field: "number" },
@@ -215,7 +223,11 @@ async function seed() {
       stores.map((row) => row.storeId),
       [merchant.id],
     );
-    console.log("Checkout seed: verified buyer and merchant for", name, orderId);
+    console.log(
+      "Checkout seed: verified buyer and merchant for",
+      name,
+      orderId,
+    );
     return orderId;
   }
   const directOrder = await sale("direct");
@@ -410,6 +422,198 @@ async function http(f: Fixture) {
   assert.equal(await balance(f, f.customer, f.source), "310");
   console.log(
     "PASS HTTP purchases 100 / 100 with merchant fee 2, retry, wrong seller, issuer payout 10 allocated 6 + 4",
+  );
+  await accountTransfers(f);
+}
+async function accountTransfers(f: Fixture) {
+  const browser: { recipient: Actor; usdId: string; rubId: string } =
+    JSON.parse(
+      await fs.readFile(
+        path.join(path.dirname(file), "browser-user.json"),
+        "utf8",
+      ),
+    );
+  assert.equal(browser.rubId, f.currencyId);
+  const suffix = randomUUID();
+  const bank = await ecommerce.store.create({
+    data: { slug: "sdk-bank-" + suffix, title: { en: "SDK transfer bank" } },
+  });
+  await subject.module.subjectsToEcommerceModuleStores.create({
+    data: {
+      subjectId: f.banker.id,
+      ecommerceModuleStoreId: bank.id,
+      variant: "owner",
+    },
+  });
+  const instrument = await ecommerce.product.create({
+    data: { slug: "sdk-transfer-" + suffix, kind: "service", type: "one_off" },
+  });
+  async function offer(currencyId: string, code: string) {
+    const row = await ecommerce.storesToProducts.create({
+      data: {
+        storeId: bank.id,
+        productId: instrument.id,
+        sku: "sdk-transfer-" + code + "-" + suffix,
+        settings: { standalone: true },
+      },
+    });
+    await cmd(f.banker, {
+      operation: "publish",
+      storeId: bank.id,
+      offerId: row.id,
+      currencyId,
+      fees: [],
+      quoteSeconds: 1800,
+    });
+    return row.id;
+  }
+  async function account(
+    owner: Actor,
+    title: string,
+    mode: "single" | "multi",
+    currencyIds: string[],
+  ) {
+    const row = await cmd(owner, {
+      operation: "create",
+      title,
+      mode,
+      currencyIds,
+    });
+    await cmd(owner, {
+      operation: "assign",
+      storeId: bank.id,
+      walletId: row.id,
+      role: "servicing",
+    });
+    return row.id;
+  }
+  const rubOffer = await offer(f.currencyId, "rub");
+  const usdOffer = await offer(browser.usdId, "usd");
+  const sender = await account(f.issuer, "SDK transfer source", "single", [
+    f.currencyId,
+  ]);
+  const receiver = await account(
+    browser.recipient,
+    "SDK transfer recipient",
+    "multi",
+    [f.currencyId, browser.usdId],
+  );
+  const commission = await account(
+    f.banker,
+    "SDK transfer commission",
+    "single",
+    [f.currencyId],
+  );
+  await cmd(f.banker, {
+    operation: "assign",
+    storeId: bank.id,
+    walletId: commission,
+    role: "commission",
+    currencyId: f.currencyId,
+  });
+  const fund = (walletId: string, currencyId: string, amount: string) =>
+    withConsistencyTransaction(getDrizzle({}), () =>
+      billing.walletsToCurrencies.applyDelta(walletId, currencyId, amount),
+    );
+  const history = (owner: Actor, walletId: string) =>
+    cmd(owner, { operation: "history", walletId, limit: 50 });
+  const transfer = {
+    operation: "quote",
+    kind: "transfer",
+    mode: "credit",
+    walletId: sender,
+    recipientWalletId: receiver,
+    currencyId: f.currencyId,
+    targetCurrencyId: f.currencyId,
+    offerId: rubOffer,
+    purpose: "SDK transfer",
+    quantity: "50",
+  } as const;
+  const post = (quoteId: string) =>
+    cmd(f.issuer, {
+      operation: "confirm",
+      walletId: sender,
+      quoteId,
+      operationKey: randomUUID(),
+    });
+  const overview = await walletAccounts({
+    id: browser.recipient.id,
+    host: process.env.API_SERVICE_URL || "http://127.0.0.1:24448",
+    options: {
+      headers: { Authorization: "Bearer " + browser.recipient.token },
+    },
+  });
+  const empty = overview.wallets.find((row) => row.id === receiver);
+  assert.equal(empty?.mode, "multi");
+  assert.deepEqual(
+    empty?.allowedCurrencyIds?.slice().sort(),
+    [f.currencyId, browser.usdId].sort(),
+  );
+  assert(empty && empty.balances.every((row) => row.total === "0"));
+  assert.equal((await history(browser.recipient, receiver)).items.length, 0);
+  await fund(sender, f.currencyId, "1065");
+  const free = await cmd(f.issuer, transfer);
+  assert.deepEqual(
+    [free.debit.amount, free.credit.amount, free.fees.length],
+    ["50", "50", 0],
+  );
+  const first = await post(free.id);
+  assert.equal(await balance(f, f.issuer, sender), "1015");
+  assert.equal(await balance(f, browser.recipient, receiver), "50");
+  await fund(receiver, browser.usdId, "1");
+  const beforeSender = await history(f.issuer, sender);
+  const beforeReceiver = await history(browser.recipient, receiver);
+  assert(beforeSender.items.some((row) => row.id === first.receiptId));
+  assert(beforeReceiver.items.some((row) => row.id === first.receiptId));
+  await assert.rejects(
+    () =>
+      cmd(browser.recipient, {
+        ...transfer,
+        offerId: usdOffer,
+        walletId: receiver,
+        recipientWalletId: sender,
+        currencyId: browser.usdId,
+        targetCurrencyId: browser.usdId,
+        quantity: "1",
+      }),
+    /Recipient wallet accepts: RUB/i,
+  );
+  assert.deepEqual(await history(f.issuer, sender), beforeSender);
+  assert.deepEqual(await history(browser.recipient, receiver), beforeReceiver);
+  const tariff = await cmd(f.banker, {
+    operation: "publish",
+    storeId: bank.id,
+    offerId: rubOffer,
+    currencyId: f.currencyId,
+    fees: [
+      {
+        kind: "percentage",
+        value: "1.5",
+        basis: "source",
+        payer: "sender",
+        refundable: true,
+      },
+    ],
+    quoteSeconds: 1800,
+  });
+  const paid = await cmd(f.issuer, { ...transfer, quantity: "1000" });
+  assert.equal(paid.versionId, tariff.id);
+  assert.deepEqual([paid.debit.amount, paid.credit.amount], ["1015", "1000"]);
+  assert.deepEqual(
+    paid.fees.map((fee) => [
+      fee.amount,
+      fee.currencyId,
+      fee.payer,
+      fee.recipientWalletId,
+    ]),
+    [["15", f.currencyId, "sender", commission]],
+  );
+  await post(paid.id);
+  assert.equal(await balance(f, f.issuer, sender), "0");
+  assert.equal(await balance(f, browser.recipient, receiver), "1050");
+  assert.equal(await balance(f, f.banker, commission), "15");
+  console.log(
+    "PASS HTTP signed RUB 50 to empty multicurrency wallet, rejected USD to RUB-only preserves history, published SKU charges RUB 15 on 1000",
   );
 }
 async function verify(f: Fixture) {
