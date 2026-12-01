@@ -42,4 +42,5 @@ jobs:
             node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --forceExit --config "libs/modules/$module/jest.integration.config.ts" --silent || status=1
           done
           node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --forceExit --config libs/modules/rbac/jest.integration.config.ts --runTestsByPath libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger.integration.spec.ts --silent || status=1
+          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/rbac/jest.integration.config.ts --runTestsByPath libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/payment-retry.integration.spec.ts --testNamePattern="checks out at a store without a revenue wallet|posts only one buyer debit" --silent || status=1
           exit "$status"

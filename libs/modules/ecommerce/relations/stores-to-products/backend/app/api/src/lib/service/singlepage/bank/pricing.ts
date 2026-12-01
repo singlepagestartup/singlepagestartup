@@ -46,7 +46,6 @@ export class BankPricing {
       mode === "credit" ? terms.targetPrecision : terms.sourcePrecision,
     );
     const rate = new Money(terms.rate);
-    const conversion = terms.side === "ask" ? new Money(1).div(rate) : rate;
     const fees = terms.fees.map((fee) => {
       if (fee.kind === "fixed") {
         BankPricing.amount(
@@ -64,9 +63,13 @@ export class BankPricing {
     });
     const calculate = (units: bigint) => {
       const source = new Money(units.toString()).times(sourceUnit);
-      const target = source
-        .times(conversion)
-        .toDecimalPlaces(terms.targetPrecision);
+      // Deliver only whole target units covered by the published bank price.
+      const converted =
+        terms.side === "ask" ? source.div(rate) : source.times(rate);
+      const target = converted.toDecimalPlaces(
+        terms.targetPrecision,
+        Decimal.ROUND_DOWN,
+      );
       let debit = source;
       let credit = target;
       const charges = fees.map(({ fee, formula, expression }) => {
@@ -137,21 +140,18 @@ export class BankPricing {
         );
       const uncertainty = targetUnit.times(percentages.length).div(2);
       const factor = new Money(1).minus(rateTotal);
-      const rawUnits = (v: Decimal) => v.div(conversion).div(sourceUnit);
+      const rawUnits = (target: Decimal) =>
+        (terms.side === "ask" ? target.times(rate) : target.div(rate)).div(
+          sourceUnit,
+        );
       const min = rawUnits(
-        wanted
-          .plus(fixed)
-          .minus(uncertainty)
-          .div(factor)
-          .minus(targetUnit.div(2)),
+        wanted.plus(fixed).minus(uncertainty).div(factor),
       ).ceil();
       const max = rawUnits(
-        wanted
-          .plus(fixed)
-          .plus(uncertainty)
-          .div(factor)
-          .plus(targetUnit.div(2)),
-      ).floor();
+        wanted.plus(fixed).plus(uncertainty).div(factor).plus(targetUnit),
+      )
+        .ceil()
+        .minus(1);
       low = BigInt(Money.max(1, min).toFixed(0));
       high = BigInt(Money.min(high.toString(), max).toFixed(0));
     }

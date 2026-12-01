@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { inArray, eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
-import { RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { Provider as KvProvider } from "@sps/providers-kv";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Funds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
@@ -121,6 +122,8 @@ afterAll(async () => {
   await db.delete(Currency).where(eq(Currency.id, currencyId));
   await getPostgresClient().end();
   resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 it("serializes last-balance reservations, posts each transfer once and releases the unused amount", async () => {
@@ -468,17 +471,21 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
       ).toBe("0");
       const { billing, ecommerce } = service.modules;
       const intent = await billing.paymentIntent.create({
-        data: {
-          amount: 15,
-          status: "succeeded",
-          checkoutCurrencyId: currencyId,
-        },
+        data: { amount: 15, type: "one_off", status: "processing" },
       });
       const invoice = await billing.invoice.create({
-        data: { amount: 15, status: "paid", provider: "dummy" },
+        data: { amount: 15, status: "open", provider: "dummy" },
       });
       await billing.paymentIntentsToInvoices.create({
         data: { paymentIntentId: intent.id, invoiceId: invoice.id },
+      });
+      await billing.paymentIntentsToCurrencies.create({
+        data: { paymentIntentId: intent.id, currencyId },
+      });
+      await billing.paymentIntent.settlePayment({
+        invoiceId: invoice.id,
+        provider: "dummy",
+        amount: 15,
       });
       await ecommerce.ordersToBillingModulePaymentIntents.create({
         data: { orderId, billingModulePaymentIntentId: intent.id },

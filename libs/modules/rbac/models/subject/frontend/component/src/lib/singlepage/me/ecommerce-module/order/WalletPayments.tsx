@@ -28,6 +28,10 @@ export function WalletPayments({
     enabled: Boolean(reading.data?.length),
   });
   const ru = language === "ru";
+  const feePayers = {
+    sender: ru ? "Покупатель" : "Buyer",
+    recipient: ru ? "Магазин" : "Store",
+  };
   const code = (id: string) =>
     overview.data?.currencies.find((c) => c.id === id)?.code ?? id;
   if (reading.isError)
@@ -74,6 +78,22 @@ export function WalletPayments({
           <p className="break-all">
             {ru ? "Квитанция" : "Receipt"} № {row.receiptId}
           </p>
+          {(row.feePayer || row.feeRecipientStoreId) && (
+            <dl className="grid gap-1">
+              {row.feePayer && (
+                <div className="flex flex-wrap gap-2">
+                  <dt>{ru ? "Плательщик комиссии" : "Fee payer"}</dt>
+                  <dd>{feePayers[row.feePayer]}</dd>
+                </div>
+              )}
+              {row.feeRecipientStoreId && (
+                <div className="flex flex-wrap gap-2">
+                  <dt>{ru ? "Получатель комиссии" : "Fee recipient"}</dt>
+                  <dd className="break-all">{row.feeRecipientStoreId}</dd>
+                </div>
+              )}
+            </dl>
+          )}
           {row.exchangeTerms && (
             <dl className="grid gap-1 rounded-md bg-[#f4f6ef] p-3">
               {[

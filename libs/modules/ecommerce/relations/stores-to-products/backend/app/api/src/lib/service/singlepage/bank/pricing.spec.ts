@@ -99,7 +99,26 @@ describe("bank offer monetary quantity", () => {
       rate: "0.1",
       targetCurrencyId: "RUB",
     });
-    expect(price.calculate("0.01", "credit").debit).toBe("0.05");
+    expect(price.calculate("0.01", "credit").debit).toBe("0.1");
+    expect(() => price.calculate("0.09", "debit")).toThrow("cannot be settled");
+  });
+  it("charges the published ask for whole target units in both quote modes", () => {
+    const price = new BankPricing({
+      ...terms,
+      side: "ask",
+      rate: "91",
+      currencyId: "RUB",
+      targetCurrencyId: "USD",
+    });
+    expect(price.calculate("10", "credit")).toMatchObject({
+      debit: "910",
+      credit: "10",
+    });
+    expect(price.calculate("910", "debit")).toMatchObject({
+      debit: "910",
+      credit: "10",
+    });
+    expect(price.calculate("909.99", "debit").credit).toBe("9.99");
   });
   it("accounts for independent fee rounding at a shared threshold", () => {
     const fee = {

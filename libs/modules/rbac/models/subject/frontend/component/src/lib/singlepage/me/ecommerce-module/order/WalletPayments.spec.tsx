@@ -28,6 +28,30 @@ const purchase = {
   refundedAmount: "20",
   remainingRefundable: "80",
 };
+it("shows the recorded parties only on the fee that identifies them", () => {
+  const fee = { ...movement, purpose: "service-fee", amount: "2" };
+  mockRead.mockReturnValue({
+    data: [
+      purchase,
+      {
+        ...fee,
+        id: "buyer-fee",
+        receiptId: "paid",
+        feePayer: "sender",
+        feeRecipientStoreId: "accepted-provider",
+      },
+      { ...fee, id: "legacy-fee", receiptId: "older" },
+    ],
+  });
+  render(<WalletPayments language="ru" orderId="order" subjectId="buyer" />);
+  expect(
+    screen.getByText("Плательщик комиссии").parentElement,
+  ).toHaveTextContent("Покупатель");
+  expect(
+    screen.getByText("Получатель комиссии").parentElement,
+  ).toHaveTextContent("accepted-provider");
+  expect(screen.queryByText("Частичный возврат")).toBeNull();
+});
 it("shows the seller the remaining refundable amount, partial expense allocations and original refund receipt", () => {
   mockRead.mockReturnValue({
     data: [

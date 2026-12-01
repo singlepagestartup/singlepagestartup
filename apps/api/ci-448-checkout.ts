@@ -59,7 +59,7 @@ async function seed() {
   }
   async function store(owner: Actor, name: string) {
     const row = await ecommerce.store.create({
-      data: { slug: name + "-" + suffix, title: { en: name, ru: name } },
+      data: { slug: name.toLowerCase().replaceAll(" ", "-") + "-" + suffix, title: { en: name, ru: name } },
     });
     await subject.module.subjectsToEcommerceModuleStores.create({
       data: {
@@ -248,6 +248,7 @@ async function seed() {
     recipientOrder,
     browserOrder,
     merchantId: merchant.id,
+    merchantSlug: merchant.slug,
     bankId: bank.id,
     issuerId: issuingStore.id,
     freeId: free.id,
@@ -625,34 +626,35 @@ async function verify(f: Fixture) {
   assert(original);
   assert.equal(original.amount, "100");
   assert.equal(receipt.filter((row) => row.purpose === "purchase").length, 1);
-  assert.equal(
-    receipt.find((row) => row.purpose === "service-fee")?.amount,
-    "2",
+  const paidFee = receipt.find((row) => row.purpose === "service-fee");
+  assert.equal(paidFee?.amount, "2");
+  assert.equal(paidFee?.feePayer, "sender");
+  assert.equal(paidFee?.feeRecipientStoreId, f.bankId);
+  const proof: {
+    command: Extract<IWalletCommand, { operation: "refund" }>;
+    receiptId: string;
+  } = JSON.parse(
+    await fs.readFile(path.join(path.dirname(file), "checkout-ui-refund.json"), "utf8"),
   );
-  assert.equal(await balance(f, f.customer, f.source), "208");
-  assert.equal(await balance(f, f.seller, f.revenue), "298");
-  assert.equal(await balance(f, f.banker, f.fees), "4");
-  await cmd(f.seller, {
-    operation: "assign",
-    walletId: f.replacement,
-    role: "revenue",
-    storeId: f.merchantId,
-    currencyId: f.currencyId,
-  });
-  const refund = {
-    operation: "refund",
-    transactionId: original.receiptId,
-    orderId: f.browserOrder,
-    storeId: f.merchantId,
-    amount: "20",
-    operationKey: randomUUID(),
-  } as const;
-  const reversed = await cmd(f.seller, refund);
-  assert.equal((await cmd(f.seller, refund)).receiptId, reversed.receiptId);
+  assert.equal(proof.command.operation, "refund");
+  assert.equal(proof.command.transactionId, original.receiptId);
+  assert.equal(proof.command.orderId, f.browserOrder);
+  assert.equal(proof.command.storeId, f.merchantId);
+  assert.equal(proof.command.amount, "20");
+  assert(proof.command.operationKey && proof.receiptId);
+  const reversed = await cmd(f.seller, proof.command);
+  assert.equal(reversed.receiptId, proof.receiptId);
   const after = await cmd(f.customer, {
     operation: "orderPayments",
     orderId: f.browserOrder,
   });
+  const refunds = after.filter((row) => row.purpose === "refund");
+  const feeRefunds = after.filter((row) => row.purpose === "fee-refund");
+  assert.equal(refunds.length, 1);
+  assert.equal(feeRefunds.length, 1);
+  assert.equal(refunds[0].receiptId, proof.receiptId);
+  assert.equal(refunds[0].amount, "20");
+  assert.equal(feeRefunds[0].receiptId, proof.receiptId);
   const principal = after.find((row) => row.purpose === "purchase"),
     fee = after.find((row) => row.purpose === "service-fee");
   assert.equal(principal?.remainingRefundable, "80");

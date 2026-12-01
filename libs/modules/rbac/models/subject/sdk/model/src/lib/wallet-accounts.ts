@@ -291,6 +291,8 @@ export interface IAccountPayment {
 }
 export interface IAccountOrderMovement {
   exchangeTerms?: IOrderExchangeTerms;
+  feePayer?: "sender" | "recipient";
+  feeRecipientStoreId?: string;
   originalReceiptId?: string;
   refundableAmount?: string;
   refundedAmount?: string;

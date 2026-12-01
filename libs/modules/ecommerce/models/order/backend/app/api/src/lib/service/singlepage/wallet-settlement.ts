@@ -40,6 +40,8 @@ interface IRefund {
 }
 interface IMovement {
   exchangeTerms?: IOrderExchangeTerms;
+  feePayer?: "sender" | "recipient";
+  feeRecipientStoreId?: string;
   originalReceiptId?: string;
   refundableAmount?: string;
   refundedAmount?: string;
@@ -997,6 +999,14 @@ export class WalletSettlement {
         const fee = posting.charges.find(
           (charge) => charge.id === row.chargeId,
         );
+        if (row.purpose === "service-fee" && fee) {
+          if (fee.payer === "sender" || fee.payer === "recipient") {
+            item.feePayer = fee.payer;
+          }
+          if (typeof fee.recipientStoreId === "string") {
+            item.feeRecipientStoreId = fee.recipientStoreId;
+          }
+        }
         const refundable =
           row.purpose === "purchase" || fee?.refundable === true;
         const limit = refundable ? new Money(row.amount) : new Money(0);

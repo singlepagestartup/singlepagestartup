@@ -555,6 +555,8 @@ it.each([
       expect(
         history.items.find((row) => row.purpose === "service-fee"),
       ).toMatchObject({
+        feePayer: payer,
+        feeRecipientStoreId: f.store.id,
         refundableAmount: refundable ? "2" : "0",
         refundedAmount: refundable ? "2" : "0",
         remainingRefundable: "0",

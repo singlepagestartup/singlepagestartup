@@ -148,6 +148,9 @@ const paymentProviderNames: Readonly<Record<string, string>> = {
 };
 
 export function orderPaymentProviderLabel(provider: string, language: string) {
+  if (provider === "wallet") {
+    return language === "ru" ? "С кошелька" : "Wallet payment";
+  }
   if (provider === "dummy") {
     return language === "ru" ? "Тестовая оплата" : "Test payment";
   }
