@@ -92,6 +92,24 @@ describe("durable subscription grant revocation", () => {
     expect(mockLoggerError).toHaveBeenCalledTimes(1);
   });
 
+  it.each([true, false])(
+    "grants a one-off product without a provider invoice only for the buyer's posted wallet purchase (%s)",
+    async (posted) => {
+      const { service, order } = lifecycle("paid", false, false);
+      order().checkoutAttributesByCurrency = { type: "one_off", amount: 100 };
+      order().ordersToBillingModulePaymentIntents = [];
+      const purchase = jest
+        .spyOn(
+          service.modules.ecommerce.order.walletSettlement,
+          "hasPostedPurchase",
+        )
+        .mockResolvedValue(posted);
+      await service.execute({ subjectId: "subject" });
+      expect(purchase).toHaveBeenCalledWith("subscription", "subject");
+      expect(mockSubjectsToRolesCreate).toHaveBeenCalledTimes(posted ? 1 : 0);
+    },
+  );
+
   function lifecycle(
     status: string,
     granted: boolean,
@@ -748,6 +766,9 @@ function createService(props?: {
         ordersToProducts: { find: jest.fn().mockResolvedValue([]) },
         order: {
           find: ecommerceModuleOrderFind,
+          walletSettlement: {
+            hasPostedPurchase: jest.fn().mockResolvedValue(false),
+          },
           findByIdExtended: jest.fn(),
           lockForLifecycle: async () => undefined,
           hasSharedSubscriptionRenewal: jest.fn().mockResolvedValue(false),

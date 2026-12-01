@@ -148,11 +148,34 @@ it.each(["cart", "history"])(
     ];
     tasks.find.mockResolvedValue(links);
     billing.transaction.find.mockResolvedValue([
-      { amount: "0.055", currencyId: "rub", taskId: "main" },
-      { amount: "0.06", currencyId: "rub", taskId: "extra" },
+      {
+        amount: "0.055",
+        currencyId: "rub",
+        taskId: "main",
+        kind: "transfer",
+        state: "posted",
+      },
+      {
+        id: "partially-advanced",
+        amount: "0.12",
+        currencyId: "rub",
+        taskId: "extra",
+        kind: "reserve",
+        state: "settled",
+        settlement: { workAmount: "0.06" },
+      },
+      {
+        reservationId: "partially-advanced",
+        amount: "0.02",
+        currencyId: "rub",
+        taskId: "extra",
+        kind: "transfer",
+        state: "posted",
+      },
     ]);
     await expect(service.total("order", type)).resolves.toEqual({
       amount: 0.115,
+      exactAmount: "0.115",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,
@@ -166,8 +189,6 @@ it.each(["cart", "history"])(
           storeId: "store",
           senderId: "buyer",
           purpose: "agent-work",
-          kind: "transfer",
-          state: "posted",
         }).map(([column, value]) => ({ column, method: "eq", value })),
       ]),
     );
@@ -182,6 +203,7 @@ it.each(["cart", "history"])(
     billing.transaction.find.mockResolvedValue([]);
     await expect(service.total("order", type)).resolves.toEqual({
       amount: 0,
+      exactAmount: "0",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,

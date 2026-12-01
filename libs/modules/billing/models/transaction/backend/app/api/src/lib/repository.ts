@@ -107,6 +107,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(Parties.senderWalletId, walletId),
             eq(Parties.recipientWalletId, walletId),
             eq(Parties.advanceRecipientWalletId, walletId),
+            sql`${Table.workFunding}->'provider'->>'walletId' = ${walletId}`,
           ),
           sql`(coalesce((${Table.workFunding}->>'precision')::integer,12)>${digits}::integer OR exists(select from unnest(ARRAY[${Table.amount},${Table.advanceAmount},${Table.runBudget},${Table.budget}]) quantity where trunc(quantity,${digits}::integer)<>quantity))`,
         ),
@@ -131,6 +132,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(Parties.senderWalletId, walletId),
             eq(Parties.recipientWalletId, walletId),
             eq(Parties.advanceRecipientWalletId, walletId),
+            sql`${Table.workFunding}->'provider'->>'walletId' = ${walletId}`,
           ),
         ),
       );

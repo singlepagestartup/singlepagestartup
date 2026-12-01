@@ -47,6 +47,7 @@ export interface IWorkFundingSnapshot {
   payer: "customer" | "store-owner";
   payerWalletId: string;
   recipientWalletId: string;
+  provider?: { subjectId: string; walletId: string };
   precision: number;
   assignmentId?: string;
   orderId?: string;

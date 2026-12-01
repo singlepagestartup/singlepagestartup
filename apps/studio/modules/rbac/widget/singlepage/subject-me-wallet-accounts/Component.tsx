@@ -1,3 +1,4 @@
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
 import type { IComponentProps } from "./interface";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
@@ -17,7 +18,7 @@ function rubles(kopecks: bigint) {
   return `${kopecks / 100n},${String(kopecks % 100n).padStart(2, "0")} ₽`;
 }
 
-const balances = [
+const openingBalances = [
   {
     code: "RUB",
     symbol: "₽",
@@ -43,7 +44,7 @@ const balances = [
     total: "375,20",
   },
 ];
-const history = [
+const openingHistory = [
   {
     id: "0418",
     name: "Борис К.",
@@ -79,22 +80,47 @@ const history = [
 const field =
   "flex items-center justify-between gap-4 border-b border-[#e8ebe4] py-3 last:border-0";
 const actionButton =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-45 sm:px-5";
+  "inline-flex w-fit min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-45 sm:px-5";
 
 export function Component({
   variant = "subject-me-wallet-accounts",
+  scenario,
 }: IComponentProps) {
   const [account, setAccount] = useState("personal");
   const [currency, setCurrency] = useState("RUB");
   const [detail, setDetail] = useState<string | null>(null);
   const served = account === "personal";
+  const singleSide = scenario === "bid-only";
+  const [balances, setBalances] = useState(openingBalances);
+  const [history, setHistory] = useState<
+    {
+      id: string;
+      name: string;
+      detail: string;
+      icon: (typeof openingHistory)[number]["icon"];
+      debit: string;
+      credit: string;
+      fee: string;
+      bank: string;
+    }[]
+  >([...openingHistory]);
+  function localizedMinor(amount: bigint) {
+    return (
+      (amount / 100n).toLocaleString("ru-RU") +
+      "," +
+      String(amount % 100n).padStart(2, "0")
+    );
+  }
+  function parseBalance(s: string) {
+    return BigInt(s.replace(/\s/g, "").replace(",", ""));
+  }
   const active = served
     ? balances.find((item) => item.code === currency)!
     : balances[0];
   const receipt = history.find((item) => item.id === detail);
   const isExchange = detail === "exchange";
   const actionsAvailable =
-    served && (active.code === "USD" || active.code === "RUB");
+    served && (active.code === "USD" || (active.code === "RUB" && !singleSide));
   function chooseAccount(value: string) {
     setAccount(value);
     setCurrency("RUB");
@@ -144,7 +170,8 @@ export function Component({
               резерве {served ? active.reserved : "0,00"} {active.symbol}
             </p>
             <div className="mt-auto flex flex-wrap gap-2 pt-5">
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 className={actionButton + " bg-[#173b26] text-white"}
                 disabled={!served}
@@ -156,8 +183,9 @@ export function Component({
                   size={20}
                 />
                 Перевести
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="ghost"
                 type="button"
                 className={actionButton + " bg-white text-[#203722]"}
                 disabled={!actionsAvailable}
@@ -169,7 +197,7 @@ export function Component({
                   size={20}
                 />
                 Обменять
-              </button>
+              </Button>
             </div>
             {!served && (
               <p className="mt-3 text-sm">
@@ -178,7 +206,9 @@ export function Component({
             )}
             {served && !actionsAvailable && (
               <p className="mt-3 text-sm">
-                У банка пока нет предложения обмена EUR.
+                {singleSide && active.code === "RUB"
+                  ? "Банк временно не продаёт USD."
+                  : "У банка пока нет предложения обмена EUR."}
               </p>
             )}
           </>
@@ -186,12 +216,13 @@ export function Component({
         currencies={
           <>
             {(served ? balances : balances.slice(0, 1)).map((item) => (
-              <button
+              <Button
+                variant="ghost"
                 key={item.code}
                 type="button"
                 aria-pressed={active.code === item.code}
                 onClick={() => selectCurrency(item.code)}
-                className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-[#f5f7f1] aria-pressed:bg-[#f0f5e8]"
+                className="flex w-full justify-start items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-[#f5f7f1] aria-pressed:bg-[#f0f5e8]"
               >
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#e0e8d5] text-lg font-semibold">
                   {item.symbol}
@@ -205,7 +236,7 @@ export function Component({
                 <span className="text-sm font-semibold tabular-nums">
                   {served ? item.available : "400,00"}
                 </span>
-              </button>
+              </Button>
             ))}
           </>
         }
@@ -213,11 +244,12 @@ export function Component({
           <>
             {served ? (
               history.map((item) => (
-                <button
+                <Button
+                  variant="ghost"
                   key={item.id}
                   type="button"
                   onClick={() => setDetail(item.id)}
-                  className="flex w-full items-center gap-3 border-b border-[#e8ebe4] py-3 text-left last:border-0 hover:bg-[#f6f8f3]"
+                  className="flex w-full justify-start items-center gap-3 whitespace-normal px-0 border-b border-[#e8ebe4] py-3 text-left last:border-0 hover:bg-[#f6f8f3]"
                 >
                   <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eef2e8]">
                     <SharedIcon variant="phosphor" name={item.icon} size={20} />
@@ -236,7 +268,7 @@ export function Component({
                       </span>
                     )}
                   </span>
-                </button>
+                </Button>
               ))
             ) : (
               <p className="py-4 text-sm text-[#53645a]">
@@ -262,7 +294,7 @@ export function Component({
                   <div>
                     <p className="text-xs text-[#53645a]">Банк продаёт</p>
                     <strong className="text-xl tabular-nums">
-                      {rubles(offer.askKopecks)}
+                      {singleSide ? "—" : rubles(offer.askKopecks)}
                     </strong>
                   </div>
                 </div>
@@ -288,14 +320,15 @@ export function Component({
                       ? "Котировка банка"
                       : "Условия перевода"}
                 </h2>
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   aria-label="Закрыть детали"
-                  className="rounded-md bg-[#f0f3ed] p-2"
+                  className="w-fit rounded-md bg-[#f0f3ed] p-2"
                   onClick={() => setDetail(null)}
                 >
                   <SharedIcon variant="phosphor" name="x" size={20} />
-                </button>
+                </Button>
               </div>
               {!receipt && (
                 <AccountOperationPreview
@@ -303,7 +336,53 @@ export function Component({
                   kind={isExchange ? "exchange" : "transfer"}
                   currency={active.code}
                   available={active.available}
+                  lostResponse={scenario === "lost-response"}
                   symbol={active.symbol}
+                  onComplete={({
+                    id,
+                    debit,
+                    credit,
+                    creditCode,
+                    purpose,
+                    recipientName,
+                    fee,
+                  }) => {
+                    setBalances((previous) =>
+                      previous.map((b) => {
+                        const delta =
+                          (b.code === active.code ? -debit : 0n) +
+                          (isExchange && b.code === creditCode ? credit : 0n);
+                        return delta === 0n
+                          ? b
+                          : {
+                              ...b,
+                              available: localizedMinor(
+                                parseBalance(b.available) + delta,
+                              ),
+                              total: localizedMinor(
+                                parseBalance(b.total) + delta,
+                              ),
+                            };
+                      }),
+                    );
+                    setHistory((previous) => [
+                      {
+                        id,
+                        name: isExchange
+                          ? `Обмен ${active.code} → ${creditCode}`
+                          : recipientName,
+                        detail: purpose || (isExchange ? "Обмен" : "Перевод"),
+                        icon: isExchange
+                          ? "currency-circle-dollar"
+                          : "paper-plane-tilt",
+                        debit: "−" + localizedMinor(debit) + " " + active.code,
+                        credit: "+" + localizedMinor(credit) + " " + creditCode,
+                        fee: localizedMinor(fee) + " " + active.code,
+                        bank: offer.bank,
+                      },
+                      ...previous,
+                    ]);
+                  }}
                 />
               )}
               {receipt && (

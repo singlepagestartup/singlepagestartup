@@ -42,6 +42,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     walletIds: string[],
     currencyId: string,
     amounts: string[],
+    acceptedPrecision?: number,
   ) {
     const [currency] = await this.lockCurrencies([currencyId]);
     const wallets = await this.lockWallets(walletIds);
@@ -55,13 +56,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
         );
       }
     }
-    // Existing work holds can carry sub-cent units from installations predating wallet policy.
-    if (
-      wallets.some((wallet) => wallet.currencyMode) &&
-      amounts.some(
-        (amount) => new Decimal(amount).dp() > currencyPrecision(currency),
-      )
-    ) {
+    const configured = wallets.some((wallet) => wallet.currencyMode);
+    const digits = configured ? currencyPrecision(currency) : 12;
+    if (acceptedPrecision !== undefined && acceptedPrecision !== digits) {
+      throw new Error(
+        "Conflict error. Work currency precision changed before reservation",
+      );
+    }
+    if (amounts.some((amount) => new Decimal(amount).dp() > digits)) {
       throw new Error("Validation error. Amount exceeds currency precision");
     }
   }

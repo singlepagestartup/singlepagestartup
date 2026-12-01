@@ -10,6 +10,7 @@ function fixture() {
   const paymentLinks = { find: jest.fn().mockResolvedValue([]) };
   const ecommerce = {
     order: {
+      walletSettlement: { paidCheckouts: jest.fn().mockResolvedValue([]) },
       work: {
         statesForCustomer: jest.fn().mockResolvedValue([]),
         findByOrder: jest.fn(),
@@ -94,6 +95,39 @@ function fixture() {
 const subjectId = "subject";
 
 describe("Customer order details", () => {
+  it("reads exact payment and line amounts from a completed wallet checkout after the cart changes", async () => {
+    const { reader, ecommerce } = fixture();
+    ecommerce.ordersToProducts.find.mockResolvedValue([]);
+    const amount = "123456789.000000000000000001";
+    ecommerce.order.walletSettlement.paidCheckouts.mockResolvedValue([
+      {
+        terms: {
+          orderId: "order",
+          currencyId: "rub",
+          amount,
+          lines: [
+            {
+              lineId: "saved-line",
+              productId: "saved-product",
+              amount,
+              quantity: 3,
+            },
+          ],
+        },
+      },
+    ]);
+    const result = await reader.execute({
+      subjectId,
+      requestedOrderId: "order",
+      ownedHistoryOrderIds: ["order"],
+    });
+    expect(result.get("order")).toMatchObject({
+      lines: [
+        { id: "saved-line", quantity: 3, price: { exactAmount: amount } },
+      ],
+      checkout: { paymentProvider: "wallet", total: { exactAmount: amount } },
+    });
+  });
   it("reads saved quantities, purchase labels, and old lines in bulk", async () => {
     const { reader, ecommerce, line, service } = fixture();
     ecommerce.ordersToProducts.find.mockResolvedValue([
@@ -578,7 +612,38 @@ describe("Customer order details", () => {
       savedToKnowledge: false,
     };
     service.modules.billing.transaction.find.mockResolvedValue([
-      { taskId: "order-task", currencyId: "wallet", amount: "14.5625" },
+      {
+        taskId: "order-task",
+        currencyId: "wallet",
+        kind: "reserve",
+        state: "settled",
+        amount: "16",
+        settlement: { workAmount: "14.562500000000000001" },
+      },
+      {
+        taskId: "order-task",
+        currencyId: "wallet",
+        kind: "transfer",
+        state: "posted",
+        amount: "10.562500000000000001",
+        reservationId: "partially-advanced",
+      },
+      {
+        taskId: "order-task",
+        currencyId: "wallet",
+        kind: "reserve",
+        state: "held",
+        amount: "5",
+      },
+      {
+        taskId: "order-task",
+        currencyId: "wallet",
+        kind: "reserve",
+        state: "settled",
+        amount: "25",
+        workFunding: { payer: "store-owner" },
+        settlement: { workAmount: "20" },
+      },
     ]);
     service.orderWork.profileKnowledgeResult.mockResolvedValue(deliveredResult);
     const result = await reader.execute({
@@ -590,7 +655,11 @@ describe("Customer order details", () => {
       deliveredResult,
       checkout: {
         delivery: [{ kind: "digital" }],
-        tokenExpenses: { amount: 14.5625, symbol: "T" },
+        tokenExpenses: {
+          amount: 14.5625,
+          exactAmount: "14.562500000000000001",
+          symbol: "T",
+        },
       },
       discussion: { chatId: "chat", threadId: "thread" },
     });

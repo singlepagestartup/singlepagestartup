@@ -18,7 +18,14 @@ interface IAcceptedWork {
   payer: "store-owner" | "customer";
   payerId: string;
   recipientId: string;
+  providerSubjectId?: string;
   currencyId: string;
+}
+
+interface IWorkWallet {
+  walletId: string;
+  ownerId: string;
+  assignmentId: string;
 }
 
 export class WorkPayment {
@@ -31,34 +38,52 @@ export class WorkPayment {
     const orderId = orderIds.length === 1 ? orderIds[0] : undefined;
     const key = [input.storeId, "work-funding", input.currencyId].join(":");
     return assignments.repository.withLocks([key], async () => {
-      let assigned:
-        { walletId: string; ownerId: string; assignmentId: string } | undefined;
+      let assigned: IWorkWallet | undefined;
       if (input.payer === "store-owner") {
-        const accepted = orderId
-          ? await ecommerce.order.work.findByOrder(orderId)
-          : undefined;
-        if (accepted && accepted.storeId !== input.storeId) {
-          throw new Error(
-            "Conflict error. Work order belongs to a different store",
-          );
-        }
-        if (accepted?.workFundingWallets) {
-          assigned = accepted.workFundingWallets.find(
-            (item) => item.currencyId === input.currencyId,
-          );
-        } else {
-          const current = await assignments.settlement(
+        const acceptedOrders = await Promise.all(
+          orderIds.map((id) => ecommerce.order.work.findByOrder(id)),
+        );
+        let current: IWorkWallet | undefined;
+        if (!orderIds.length || acceptedOrders.some((work) => !work)) {
+          const assignment = await assignments.settlement(
             input.storeId,
             "work-funding",
             input.currencyId,
           );
-          if (current) {
-            assigned = {
-              walletId: current.walletId,
-              ownerId: current.ownerId,
-              assignmentId: current.id,
+          if (assignment) {
+            current = {
+              walletId: assignment.walletId,
+              ownerId: assignment.ownerId,
+              assignmentId: assignment.id,
             };
           }
+        }
+        const sources = acceptedOrders.map((work) => {
+          if (!work) {
+            return current;
+          }
+          if (work.storeId !== input.storeId) {
+            throw new Error(
+              "Conflict error. Work order belongs to a different store",
+            );
+          }
+          // Orders accepted before explicit funding keep their original default payer.
+          return work.workFundingWallets?.find(
+            (item) => item.currencyId === input.currencyId,
+          );
+        });
+        assigned = sources.length ? sources[0] : current;
+        if (
+          sources.some(
+            (source) =>
+              source?.walletId !== assigned?.walletId ||
+              source?.ownerId !== assigned?.ownerId ||
+              source?.assignmentId !== assigned?.assignmentId,
+          )
+        ) {
+          throw new Error(
+            "Conflict error. Work orders have different funding wallets",
+          );
         }
       }
       const ownership = this.subject.module.subjectsToBillingModuleWallets;
@@ -76,11 +101,29 @@ export class WorkPayment {
       const required = assigned
         ? [input.recipientId]
         : [payerId, input.recipientId];
+      if (input.providerSubjectId) {
+        if ([payerId, input.recipientId].includes(input.providerSubjectId)) {
+          throw new Error(
+            "Conflict error. Provider funds require a distinct recipient",
+          );
+        }
+        required.push(input.providerSubjectId);
+      }
       for (const id of [...new Set(required)].sort()) {
         defaults.set(id, await ownership.ensureDefaultWallet(id));
       }
       const payerWalletId = assigned?.walletId ?? defaults.get(payerId)!;
       const recipientWalletId = defaults.get(input.recipientId)!;
+      const provider = input.providerSubjectId
+        ? {
+            subjectId: input.providerSubjectId,
+            walletId: defaults.get(input.providerSubjectId)!,
+          }
+        : undefined;
+      const walletIds = [payerWalletId, recipientWalletId];
+      if (provider) {
+        walletIds.push(provider.walletId);
+      }
       const [currency, wallets] = await Promise.all([
         billing.currency.findById({ id: input.currencyId }),
         billing.wallet.find({
@@ -90,7 +133,7 @@ export class WorkPayment {
                 {
                   column: "id",
                   method: "inArray",
-                  value: [payerWalletId, recipientWalletId],
+                  value: walletIds,
                 },
               ],
             },
@@ -110,6 +153,17 @@ export class WorkPayment {
           "Conflict error. Work funding wallet does not support this currency",
         );
       }
+      if (
+        wallets.some(
+          (wallet) =>
+            wallet.currencyMode &&
+            !wallet.allowedCurrencyIds?.includes(currency.id),
+        )
+      ) {
+        throw new Error(
+          "Conflict error. Work wallet does not support this currency",
+        );
+      }
       const precision = wallets.some((wallet) => wallet.currencyMode !== null)
         ? currencyPrecision(currency)
         : 12;
@@ -118,6 +172,7 @@ export class WorkPayment {
         payerWalletId,
         recipientWalletId,
         precision,
+        ...(provider && { provider }),
         ...(assigned && { assignmentId: assigned.assignmentId }),
         ...(orderId && { orderId }),
       };
@@ -130,9 +185,14 @@ export class WorkPayment {
     orderId: string,
   ): Promise<IAccountOrderMovement[]> {
     const { crm, ecommerce, billing } = this.subject.modules;
-    const [links,work]=await Promise.all([crm.tasksToEcommerceModuleOrders.find(criteria({orderId})),ecommerce.order.work.findByOrder(orderId)]);
+    const [links, work] = await Promise.all([
+      crm.tasksToEcommerceModuleOrders.find(criteria({ orderId })),
+      ecommerce.order.work.findByOrder(orderId),
+    ]);
     const taskIds = links.map((link) => link.taskId);
-    if(work?.storeId===storeId) {taskIds.push(work.taskId);}
+    if (work?.storeId === storeId) {
+      taskIds.push(work.taskId);
+    }
     if (!taskIds.length) {
       return [];
     }

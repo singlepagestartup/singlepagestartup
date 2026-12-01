@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IWalletCommand } from "@sps/rbac/models/subject/sdk/model";
@@ -89,9 +90,10 @@ export function StoreWalletSettings({
                 {wallets.find((w) => w.id === a.walletId)?.title || a.walletId}{" "}
                 {a.currencyId ? code(a.currencyId) : ""}
               </span>
-              <button
+              <Button
+                variant="ghost"
                 type="button"
-                className="rounded-md border px-3 py-2"
+                className="w-fit rounded-md border px-3 py-2"
                 disabled={Boolean(busy)}
                 onClick={() =>
                   void save(
@@ -106,7 +108,7 @@ export function StoreWalletSettings({
                 }
               >
                 {ru ? "Отключить" : "Disconnect"}
-              </button>
+              </Button>
             </div>
           ))
       )}
@@ -175,12 +177,13 @@ export function StoreWalletSettings({
               }))}
             />
           </label>
-          <button
+          <Button
+            variant="ghost"
             className="self-end min-h-11 w-fit rounded-md bg-[#173b26] px-4 font-semibold text-white"
             disabled={Boolean(busy) || !currency}
           >
             {ru ? "Назначить счёт" : "Assign account"}
-          </button>
+          </Button>
         </form>
       ) : (
         <p className="text-sm">

@@ -29,7 +29,11 @@ jest.mock("../../../../../authentication/me-default/client", () => ({
 let mockAuthenticated = true;
 const mockRead = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { ecommerceModuleOrderList: (input: unknown) => mockRead(input) },
+  api: {
+    ecommerceModuleOrderList: (input: unknown) => mockRead(input),
+    walletRead: () => ({ data: [], isPending: false }),
+    walletAccounts: () => ({ data: undefined, isPending: false }),
+  },
 }));
 jest.mock("@sps/shared-ui-shadcn", () => ({
   Button: ({ variant, ...props }: any) => <button {...props} />,

@@ -437,7 +437,11 @@ export class Service {
         ? await this.walletPayment?.(order.id)
         : undefined;
     const checkoutAttributesByCurrency = walletPayment
-      ? { type: "one_off" as const, amount: Number(walletPayment.amount) }
+      ? {
+          type: "one_off" as const,
+          amount: Number(walletPayment.amount),
+          exactAmount: walletPayment.amount,
+        }
       : await this.checkoutPresentation({
           order,
           currency: ordersToBillingModuleCurrencies[0],

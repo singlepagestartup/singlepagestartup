@@ -1,6 +1,8 @@
 "use client";
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountOffer,
@@ -15,7 +17,7 @@ const field = "grid min-w-0 content-start gap-1 text-sm font-medium";
 const input =
   "h-11 w-full rounded-md border border-[#dce2d8] bg-white px-3 text-sm";
 const primary =
-  "min-h-11 rounded-md bg-[#173b26] px-4 py-2 text-sm font-semibold text-white disabled:opacity-45";
+  "min-h-11 w-fit rounded-md bg-[#173b26] px-4 py-2 text-sm font-semibold text-white disabled:opacity-45";
 interface IProps {
   subjectId: string;
   language: string;
@@ -25,6 +27,7 @@ interface IProps {
   offers: IAccountOffer[];
   currencies: IWalletOverview["currencies"];
   onSuccess: () => void;
+  onReceipt: (id: string) => void;
 }
 
 export function WalletOperation({
@@ -36,6 +39,7 @@ export function WalletOperation({
   offers,
   currencies,
   onSuccess,
+  onReceipt,
 }: IProps) {
   const ru = language === "ru",
     exchange = kind === "exchange";
@@ -47,6 +51,7 @@ export function WalletOperation({
         ? offer.quoteCurrencyId
         : offer.baseCurrencyId
       : currencyId;
+  const amount = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) => currencies.find((c) => c.id === id)?.code ?? id;
   const [mode, setMode] = useState<"debit" | "credit">("debit");
   const [quantity, setQuantity] = useState("");
@@ -61,6 +66,15 @@ export function WalletOperation({
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const key = useRef("");
+  const form = useRef<HTMLFormElement>(null);
+  const [refreshQuote, setRefreshQuote] = useState(false);
+  useEffect(() => {
+    if (!refreshQuote) return;
+    const timer = setTimeout(() => {
+      if (form.current?.checkValidity()) form.current.requestSubmit();
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [refreshQuote, quantity, mode, purpose, recipient, offerId]);
   const submitting = useRef(false);
   useEffect(() => {
     if (!quote) return;
@@ -69,6 +83,7 @@ export function WalletOperation({
     return () => clearTimeout(timer);
   }, [quote]);
   function changed() {
+    if (quote) setRefreshQuote(true);
     setQuote(null);
     setSent(false);
     setExpired(false);
@@ -78,6 +93,7 @@ export function WalletOperation({
   async function submit(confirm: boolean) {
     if (submitting.current) return;
     submitting.current = true;
+    setRefreshQuote(false);
     setPending(true);
     setError("");
     try {
@@ -116,13 +132,26 @@ export function WalletOperation({
         setExpired(Date.parse(result.expiresAt) <= Date.now());
       }
     } catch (e) {
-      setError(
+      const message =
         e instanceof Error
           ? e.message
           : ru
             ? "Не удалось выполнить операцию."
-            : "The operation failed.",
-      );
+            : "The operation failed.";
+      const acceptedCurrencies =
+        /Recipient wallet accepts: ([A-Z0-9_ ,.-]+)/i.exec(message);
+      if (ru && acceptedCurrencies)
+        setError(
+          "Счёт получателя принимает только " +
+            acceptedCurrencies[1].trim().replace(/\.$/, "") +
+            ".",
+        );
+      else if (
+        ru &&
+        message.includes("Recipient wallet has no configured currencies")
+      )
+        setError("Получатель ещё не настроил валюты счёта.");
+      else setError(message);
     } finally {
       submitting.current = false;
       setPending(false);
@@ -136,10 +165,18 @@ export function WalletOperation({
         </h3>
         <p>{wallet.bank?.title}</p>
         <p>
-          {ru ? "Списано" : "Debited"} {quote.debit.amount}{" "}
+          {ru ? "Списано" : "Debited"} {amount(quote.debit.amount)}{" "}
           {code(quote.debit.currencyId)} · {ru ? "Поступило" : "Credited"}{" "}
-          {quote.credit.amount} {code(quote.credit.currencyId)}
+          {amount(quote.credit.amount)} {code(quote.credit.currencyId)}
         </p>
+        <Button
+          variant="ghost"
+          type="button"
+          className="w-fit rounded-md border px-3 py-2"
+          onClick={() => onReceipt(receipt.receiptId)}
+        >
+          {ru ? "Открыть квитанцию" : "View receipt"}
+        </Button>
         {receipt.orderId && (
           <Link
             className="underline"
@@ -152,6 +189,7 @@ export function WalletOperation({
     );
   return (
     <form
+      ref={form}
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -196,7 +234,7 @@ export function WalletOperation({
               }}
               options={offers.map((o) => ({
                 value: o.id,
-                label: `${o.storeTitle} · ${code(o.baseCurrencyId)}${o.pairId ? "/" + code(o.quoteCurrencyId) : ""} · ${o.versionId}`,
+                label: `${o.sku ?? o.storeTitle} · ${code(o.baseCurrencyId)}${o.pairId ? "/" + code(o.quoteCurrencyId) : ""} · ${o.versionId}`,
               }))}
             />
           </label>
@@ -228,6 +266,8 @@ export function WalletOperation({
             className={input}
             inputMode="decimal"
             value={quantity}
+            pattern="[0-9]+([.,][0-9]+)?"
+            maxLength={100}
             required
             onChange={(e) => {
               setQuantity(e.target.value);
@@ -241,7 +281,7 @@ export function WalletOperation({
             className={input}
             value={purpose}
             required
-            maxLength={500}
+            maxLength={180}
             onChange={(e) => {
               setPurpose(e.target.value);
               changed();
@@ -253,7 +293,24 @@ export function WalletOperation({
         <dl className="grid gap-2 rounded-xl bg-[#f4f6ef] p-4 text-sm">
           {[
             [ru ? "Исполнитель" : "Bank", wallet.bank?.title || quote.storeId],
+            ...(quote.sku ? [["SKU", quote.sku]] : []),
             [ru ? "Версия предложения" : "Offer version", quote.versionId],
+            ...(quote.sourceAmount && quote.targetAmount
+              ? [
+                  [
+                    ru ? "Сумма до комиссии" : "Debit before fees",
+                    amount(quote.sourceAmount) +
+                      " " +
+                      code(quote.debit.currencyId),
+                  ],
+                  [
+                    ru ? "Зачисление до комиссии" : "Credit before fees",
+                    amount(quote.targetAmount) +
+                      " " +
+                      code(quote.credit.currencyId),
+                  ],
+                ]
+              : []),
             ...(quote.quantity
               ? [
                   [
@@ -282,17 +339,17 @@ export function WalletOperation({
               ? [
                   [
                     ru ? "Курс предложения" : "Offer price",
-                    `${quote.rate ?? "—"} ${code(offer.quoteCurrencyId)} / ${code(offer.baseCurrencyId)}`,
+                    `${quote.rate ? amount(quote.rate) : "—"} ${code(offer.quoteCurrencyId)} / ${code(offer.baseCurrencyId)}`,
                   ],
                 ]
               : []),
             [
               ru ? "Спишется" : "Debit",
-              quote.debit.amount + " " + code(quote.debit.currencyId),
+              amount(quote.debit.amount) + " " + code(quote.debit.currencyId),
             ],
             [
               ru ? "Поступит" : "Credit",
-              quote.credit.amount + " " + code(quote.credit.currencyId),
+              amount(quote.credit.amount) + " " + code(quote.credit.currencyId),
             ],
             [
               ru ? "Действует до" : "Valid until",
@@ -308,7 +365,8 @@ export function WalletOperation({
           {quote.fees.map((fee, i) => (
             <div key={i}>
               <dt>
-                {ru ? "Комиссия" : "Fee"} {fee.amount} {code(fee.currencyId)}
+                {ru ? "Комиссия" : "Fee"} {amount(fee.amount)}{" "}
+                {code(fee.currencyId)}
               </dt>
               <dd>
                 {ru ? "Плательщик" : "Payer"} ·{" "}
@@ -320,7 +378,30 @@ export function WalletOperation({
                     ? "получатель"
                     : "recipient"}{" "}
                 · {ru ? "Получатель комиссии" : "Fee recipient"} ·{" "}
-                {fee.recipientWalletId || wallet.bank?.title}
+                {fee.recipientStoreId ||
+                  fee.recipientWalletId ||
+                  wallet.bank?.title}
+                {fee.refundable !== undefined && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    {fee.refundable
+                      ? ru
+                        ? "возвратная"
+                        : "refundable"
+                      : ru
+                        ? "невозвратная"
+                        : "nonrefundable"}
+                  </>
+                )}
+                {fee.formula && (
+                  <span className="block">
+                    {fee.formula}
+                    {fee.quantity
+                      ? " · " + fee.quantity + " " + code(fee.currencyId)
+                      : ""}
+                  </span>
+                )}
               </dd>
             </div>
           ))}
@@ -338,7 +419,12 @@ export function WalletOperation({
             : "The quote has expired. Request a new quote."}
         </p>
       )}
-      <button type="submit" className={primary} disabled={pending || !offer}>
+      <Button
+        variant="ghost"
+        type="submit"
+        className={primary}
+        disabled={pending || !offer}
+      >
         {sent
           ? ru
             ? "Проверить операцию"
@@ -350,15 +436,16 @@ export function WalletOperation({
             : ru
               ? "Получить котировку"
               : "Get quote"}
-      </button>
+      </Button>
       {sent && error && (
-        <button
+        <Button
+          variant="ghost"
           type="button"
           className="ml-2 min-h-11 rounded-md border px-3 text-sm"
           onClick={changed}
         >
           {ru ? "Новая котировка" : "New quote"}
-        </button>
+        </Button>
       )}
     </form>
   );

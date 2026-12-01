@@ -2,6 +2,7 @@ import type { TWorkFulfillmentState } from "@sps/ecommerce/models/order/sdk/mode
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 
 export interface ICustomerOrderMoney {
+  exactAmount?: string;
   amount: number;
   symbol: string;
   precision: number;

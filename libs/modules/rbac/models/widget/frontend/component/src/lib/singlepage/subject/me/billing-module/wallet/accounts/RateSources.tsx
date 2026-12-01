@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
@@ -8,14 +9,37 @@ import type {
 import { Select } from "@sps/ui-adapter";
 type Source = IWalletCommandResults["rateSources"][number];
 
+export function CurrencyRateSources({
+  subjectId,
+  currencyId,
+  language,
+}: {
+  subjectId: string;
+  currencyId: string;
+  language: string;
+}) {
+  const overview = api.walletAccounts({ id: subjectId });
+  if (!overview.data || !overview.data.canManageRateSources || overview.isError)
+    return null;
+  return (
+    <RateSources
+      subjectId={subjectId}
+      language={language}
+      currencies={overview.data.currencies}
+      currencyId={currencyId}
+    />
+  );
+}
 export function RateSources({
   subjectId,
   language,
   currencies,
+  currencyId,
 }: {
   subjectId: string;
   language: string;
   currencies: IWalletOverview["currencies"];
+  currencyId?: string;
 }) {
   const ru = language === "ru",
     reading = api.walletRead({
@@ -43,7 +67,10 @@ export function RateSources({
     }
   }
   return (
-    <details className="space-y-4 rounded-xl border bg-white p-4">
+    <details
+      open={currencyId ? true : undefined}
+      className="space-y-4 rounded-xl border bg-white p-4"
+    >
       <summary className="cursor-pointer font-semibold">
         {ru ? "Источники курсов" : "Rate sources"}
       </summary>
@@ -52,54 +79,72 @@ export function RateSources({
           {ru ? "Источники недоступны." : "Rate sources unavailable."}
         </p>
       )}
-      {reading.data?.map((row) => (
-        <article
-          key={row.id}
-          className="flex flex-wrap items-center justify-between gap-3 border-b py-3 text-sm"
-        >
-          <div>
-            <strong>
-              {code(row.baseCurrencyId)} / {code(row.quoteCurrencyId)} ·{" "}
-              {row.provider}
-            </strong>
-            <p>
-              {row.intervalSeconds} {ru ? "с" : "s"} ·{" "}
-              {row.enabled
-                ? ru
-                  ? "Включён"
-                  : "Enabled"
-                : ru
-                  ? "Отключён"
-                  : "Disabled"}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="rounded-md border px-3 py-2"
-              onClick={() => setEdit(row)}
-            >
-              {ru ? "Изменить" : "Edit"}
-            </button>
-            <button
-              className="rounded-md border px-3 py-2"
-              disabled={pendingId === row.id}
-              onClick={() => void refresh(row.id)}
-            >
-              {ru ? "Загрузить курс" : "Fetch rate"}
-            </button>
-            <button
-              className="rounded-md border px-3 py-2"
-              onClick={() => setChart(row)}
-            >
-              {ru ? "История" : "History"}
-            </button>
-          </div>
-        </article>
-      ))}
+      {reading.data
+        ?.filter((row) => !currencyId || row.baseCurrencyId === currencyId)
+        .map((row) => (
+          <article
+            key={row.id}
+            className="flex flex-wrap items-center justify-between gap-3 border-b py-3 text-sm"
+          >
+            <div>
+              <strong>
+                {code(row.baseCurrencyId)} / {code(row.quoteCurrencyId)} ·{" "}
+                {row.provider}
+              </strong>
+              <p>
+                {row.intervalSeconds} {ru ? "с" : "s"} ·{" "}
+                {row.enabled
+                  ? ru
+                    ? "Включён"
+                    : "Enabled"
+                  : ru
+                    ? "Отключён"
+                    : "Disabled"}
+              </p>
+            </div>
+            {row.through && (
+              <p className="text-sm">
+                {ru ? "Наблюдения загружены по" : "Coverage through"}{" "}
+                {new Date(row.through).toLocaleString(language)}
+              </p>
+            )}
+            {row.pendingThrough && (
+              <p className="text-sm">
+                {ru ? "Идёт загрузка по" : "Loading through"}{" "}
+                {new Date(row.pendingThrough).toLocaleString(language)}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                className="w-fit rounded-md border px-3 py-2"
+                onClick={() => setEdit(row)}
+              >
+                {ru ? "Изменить" : "Edit"}
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-fit rounded-md border px-3 py-2"
+                disabled={pendingId === row.id}
+                onClick={() => void refresh(row.id)}
+              >
+                {ru ? "Загрузить курс" : "Fetch rate"}
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-fit rounded-md border px-3 py-2"
+                onClick={() => setChart(row)}
+              >
+                {ru ? "История" : "History"}
+              </Button>
+            </div>
+          </article>
+        ))}
       {message && <p role="status">{message}</p>}
       <SourceForm
         key={edit?.id ?? "new"}
         source={edit}
+        currencyId={currencyId}
         subjectId={subjectId}
         currencies={currencies}
         language={language}
@@ -124,20 +169,25 @@ function SourceForm({
   currencies,
   source,
   language,
+  currencyId,
   done,
 }: {
   subjectId: string;
   currencies: IWalletOverview["currencies"];
   source: Source | null;
+  currencyId?: string;
   language: string;
   done: () => void;
 }) {
   const ru = language === "ru";
   const [base, setBase] = useState(
-      source?.baseCurrencyId ?? currencies[0]?.id ?? "",
+      source?.baseCurrencyId ?? currencyId ?? currencies[0]?.id ?? "",
     ),
     [quote, setQuote] = useState(
-      source?.quoteCurrencyId ?? currencies[1]?.id ?? "",
+      source?.quoteCurrencyId ??
+        currencies.find((c) => c.id !== (currencyId ?? currencies[0]?.id))
+          ?.id ??
+        "",
     );
   const [provider, setProvider] = useState(source?.provider ?? "simulated"),
     [interval, setInterval] = useState(
@@ -193,9 +243,13 @@ function SourceForm({
           ui="shadcn"
           aria-label={ru ? "Базовая валюта" : "Base currency"}
           value={base}
-          onValueChange={setBase}
+          onValueChange={(v) => {
+            setBase(v);
+            if (quote === v)
+              setQuote(currencies.find((c) => c.id !== v)?.id ?? "");
+          }}
           options={options}
-          disabled={!!source}
+          disabled={!!source || !!currencyId}
         />
       </label>
       <label>
@@ -238,12 +292,13 @@ function SourceForm({
         />{" "}
         {ru ? "Загружать по расписанию" : "Enable scheduled loading"}
       </label>
-      <button
+      <Button
+        variant="ghost"
         className="w-fit rounded-md bg-[#173b26] px-4 py-2 text-white"
         disabled={busy || base === quote || !quote}
       >
         {ru ? "Сохранить источник" : "Save source"}
-      </button>
+      </Button>
       {message && (
         <p role="status" className="break-all">
           {message}

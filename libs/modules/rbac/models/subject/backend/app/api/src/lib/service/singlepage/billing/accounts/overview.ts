@@ -43,6 +43,10 @@ export class AccountOverview {
     );
     return versions.map((v) => ({
       id: v.offerId,
+      sku: v.sku,
+      fees: v.fees,
+      quoteSeconds: v.quoteSeconds,
+      validUntil: v.validUntil?.toISOString() ?? null,
       storeId: v.storeId,
       storeTitle: names.get(v.storeId) || v.storeId,
       versionId: v.id,
@@ -55,6 +59,21 @@ export class AccountOverview {
       endsAt: v.endsAt?.toISOString() ?? null,
     }));
   }
+  private async servicingBanks() {
+    const ids = await this.ecommerce.storesToProducts.bank.servicingStoreIds();
+    if (!ids.length) {
+      return [];
+    }
+    const stores = await this.ecommerce.store.find(inIds("id", ids));
+    return stores
+      .map((store) => ({
+        id: store.id,
+        title: store.title?.ru || store.title?.en || store.slug,
+      }))
+      .sort(
+        (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
+      );
+  }
   async read(actorId: string): Promise<IWalletOverview> {
     const billing = this.subject.modules.billing;
     const ownerships =
@@ -62,14 +81,16 @@ export class AccountOverview {
         actorId,
       );
     const ownedIds = new Set(ownerships.map((x) => x.billingModuleWalletId));
-    const [currencies, accounts, balanceRows, history] = await Promise.all([
-      billing.currency.find(),
-      ownedIds.size ? billing.wallet.find(inIds("id", ownedIds)) : [],
-      ownedIds.size
-        ? billing.walletsToCurrencies.find(inIds("walletId", ownedIds))
-        : [],
-      this.history(ownedIds),
-    ]);
+    const [currencies, accounts, balanceRows, history, servicingBanks] =
+      await Promise.all([
+        billing.currency.find(),
+        ownedIds.size ? billing.wallet.find(inIds("id", ownedIds)) : [],
+        ownedIds.size
+          ? billing.walletsToCurrencies.find(inIds("walletId", ownedIds))
+          : [],
+        this.history(ownedIds),
+        this.servicingBanks(),
+      ]);
     const visibleCurrencies = currencies.map((c) => this.currency(c));
     const byId = new Map(accounts.map((x) => [x.id, x] as const));
     const memberships = await Promise.all(
@@ -112,9 +133,11 @@ export class AccountOverview {
             ownerId: owner.subjectId,
             primary: owner.variant === "default",
             mode: wallet.currencyMode,
+            allowedCurrencyIds: wallet.allowedCurrencyIds,
             bank: bank
               ? {
                   id: bank.id,
+                  assignmentId: service.id,
                   title:
                     bank.title?.ru ||
                     bank.title?.en ||
@@ -132,6 +155,7 @@ export class AccountOverview {
       memberships.flatMap((m) => m.versions).map((v) => [v.id, v]),
     );
     return {
+      servicingBanks,
       canManageRateSources: await this.subject.isAdmin(actorId),
       wallets: memberships.map((m) => m.wallet),
       currencies: visibleCurrencies,

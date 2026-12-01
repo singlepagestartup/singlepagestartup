@@ -1,4 +1,6 @@
 "use client";
+import { Button } from "@sps/shared-ui-shadcn/button";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { useRef, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
@@ -54,17 +56,59 @@ export function WalletPayments({
           className="grid gap-2 border-b pb-3 last:border-0"
         >
           <strong>
-            {purposes[row.purpose] || row.purpose} · {row.amount}{" "}
+            {row.allocationStatus === "unallocated"
+              ? ru
+                ? "Требует распределения"
+                : "Awaiting allocation"
+              : row.allocationStatus === "legacy"
+                ? ru
+                  ? "Расход по задаче"
+                  : "Task expense"
+                : purposes[row.purpose] || row.purpose}{" "}
+            · {formatCurrencyAmount(row.amount, language)}{" "}
             {overview.data?.currencies.find((c) => c.id === row.currencyId)
               ?.code ?? row.currencyId}
           </strong>
           <p className="break-all">
             {ru ? "Квитанция" : "Receipt"} № {row.receiptId}
           </p>
+          {row.originalReceiptId && (
+            <p className="break-all">
+              {ru ? "Исходная квитанция" : "Original receipt"} №{" "}
+              {row.originalReceiptId}
+            </p>
+          )}
+          {row.refundableAmount !== undefined && (
+            <dl className="grid gap-1">
+              {[
+                [ru ? "Подлежит возврату" : "Refundable", row.refundableAmount],
+                [ru ? "Возвращено" : "Refunded", row.refundedAmount],
+                [
+                  ru ? "Осталось к возврату" : "Remaining refundable",
+                  row.remainingRefundable,
+                ],
+              ].map(
+                ([label, amount]) =>
+                  amount !== undefined && (
+                    <div key={label} className="flex flex-wrap gap-2">
+                      <dt>{label}</dt>
+                      <dd>
+                        {formatCurrencyAmount(amount, language)}{" "}
+                        {overview.data?.currencies.find(
+                          (c) => c.id === row.currencyId,
+                        )?.code ?? row.currencyId}
+                      </dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+          )}
           {allowRefund &&
             storeId &&
             row.purpose === "purchase" &&
-            row.source === "wallet" && (
+            row.source === "wallet" &&
+            (row.remainingRefundable === undefined ||
+              /[1-9]/.test(row.remainingRefundable)) && (
               <Refund
                 subjectId={subjectId}
                 storeId={storeId}
@@ -164,12 +208,13 @@ function Refund({
             }}
           />
         </label>
-        <button
+        <Button
+          variant="ghost"
           className="min-h-11 w-fit rounded-md bg-[#173b26] px-4 font-semibold text-white"
           disabled={busy}
         >
           {ru ? "Подтвердить возврат" : "Confirm refund"}
-        </button>
+        </Button>
         {message && (
           <p role="status" className="break-all">
             {message}

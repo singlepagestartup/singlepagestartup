@@ -271,7 +271,7 @@ in `archived_sps_ee_order_work`.
 
 ## Wallet checkout
 
-A merchant assigns a revenue wallet for the purchase currency. A buyer uses the Subject SDK's `checkoutOptions` command with the Order and currency. Each eligible payer wallet receives a quote with its expiry, gross debit, net credit and fee rows. The `pay` command accepts that quote ID and an operation key. Retrying the same confirmation returns its receipt. A change to the cart, the selected revenue account or the accepted result file requires a new quote.
+A merchant assigns a revenue wallet for the purchase currency. The buyer's Subject calls `checkoutOptions` with `orderId` and `currencyId` to see accounts serviced by the same bank as the merchant's wallet. The response includes the order price and the bank's optional transfer offers. Call `preparePayment` with the selected `walletId` and optional `offerId` to receive the expiring quote. It records the gross debit, net credit and fee rows. The `pay` command accepts its `quoteId` and an operation key. Retrying the same confirmation returns its receipt. A change to the cart, bank assignments, selected revenue account or accepted result file requires a new quote.
 
 A successful checkout records the posted transaction, its purchase and fee allocations, inventory changes and the paid Order within one database transaction. An existing provider attempt prevents another collection from a wallet. Provider-only stores can still check out through their configured payment provider.
 

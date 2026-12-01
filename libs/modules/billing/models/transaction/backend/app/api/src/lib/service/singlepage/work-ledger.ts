@@ -104,6 +104,10 @@ export class WorkLedger {
       [reservation.senderId, saved.senderWalletId],
       [reservation.recipientId, saved.recipientWalletId],
     ]);
+    const provider = reservation.workFunding?.provider;
+    if (provider) {
+      ids.set(provider.subjectId, provider.walletId);
+    }
     if (reservation.advanceRecipientId && saved.advanceRecipientWalletId) {
       ids.set(reservation.advanceRecipientId, saved.advanceRecipientWalletId);
     }
@@ -177,8 +181,12 @@ export class WorkLedger {
       );
     }
     const parties = await this.parties(input, workFunding);
+    const walletIds = [walletId, parties.recipientWalletId];
+    if (workFunding?.provider) {
+      walletIds.push(workFunding.provider.walletId);
+    }
     await this.balances.repository.checkWorkCurrency(
-      [walletId, parties.recipientWalletId],
+      walletIds,
       input.currencyId,
       [
         input.amount,
@@ -186,6 +194,7 @@ export class WorkLedger {
           (v): v is string => v !== undefined,
         ),
       ],
+      workFunding?.precision,
     );
     const total = await this.balances.total(walletId, input.currencyId);
     const obligations = await this.records.obligations(
@@ -230,8 +239,20 @@ export class WorkLedger {
     } else {
       parties = await this.parties(input);
     }
+    const walletIds = new Set([
+      parties.senderWalletId,
+      parties.recipientWalletId,
+    ]);
+    const funding = reservation?.workFunding;
+    if (funding) {
+      walletIds.add(funding.payerWalletId);
+      walletIds.add(funding.recipientWalletId);
+      if (funding.provider) {
+        walletIds.add(funding.provider.walletId);
+      }
+    }
     await this.balances.repository.checkWorkCurrency(
-      [parties.senderWalletId, parties.recipientWalletId],
+      [...walletIds],
       input.currencyId,
       [input.amount],
     );
@@ -298,6 +319,10 @@ export class WorkLedger {
             payer: z.enum(["customer", "store-owner"]),
             payerWalletId: z.uuid(),
             recipientWalletId: z.uuid(),
+            provider: z
+              .object({ subjectId: z.uuid(), walletId: z.uuid() })
+              .strict()
+              .optional(),
             precision: z.number().int().min(0).max(18),
             assignmentId: z.uuid().optional(),
             orderId: z.uuid().optional(),
@@ -422,6 +447,8 @@ export class WorkLedger {
         const advanced = new Money(row.advanceAmount).plus(input.amount);
         if (
           row.providerWork?.providerMode === "server" ||
+          (row.workFunding?.provider &&
+            row.workFunding.provider.subjectId !== input.recipientId) ||
           row.state !== "held" ||
           row.senderId !== input.senderId ||
           row.currencyId !== input.currencyId ||
@@ -542,6 +569,8 @@ export class WorkLedger {
       (server
         ? Boolean(input.providerSubjectId || input.providerAmount)
         : !input.providerSubjectId || input.providerAmount === undefined) ||
+      (row.workFunding?.provider &&
+        row.workFunding.provider.subjectId !== input.providerSubjectId) ||
       row.recipientId !== input.recipientId ||
       work.gt(row.amount) ||
       compute.gt(work) ||

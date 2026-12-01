@@ -120,10 +120,11 @@ export class WalletAccounts {
               true,
             );
             if (command.role === "servicing") {
-              if (!(await bank.forStore(command.storeId)).length)
+              if (!(await bank.servicingStoreIds(command.storeId)).length) {
                 throw new Error(
                   "Validation error. Choose a bank with a published service",
                 );
+              }
             } else {
               await this.access.store(actorId, command.storeId);
               const wallet = await billing.wallet.findById({
@@ -197,21 +198,37 @@ export class WalletAccounts {
         return { id: row.id };
       }
       case "priceHistory": {
+        if (
+          command.from &&
+          command.to &&
+          Date.parse(command.from) >= Date.parse(command.to)
+        ) {
+          throw new Error(
+            "Validation error. The price-history period must end after it starts",
+          );
+        }
         return this.overview.offers(
           await bank.history({
             storeId: command.storeId,
             offerId: command.offerId,
             at: command.at,
+            from: command.from,
+            to: command.to,
+            limit: command.limit,
           }),
         );
       }
       case "quote": {
+        if (command.payoutStoreId) {
+          await this.access.store(actorId, command.payoutStoreId);
+        }
         const owner = await this.access.wallet(actorId, command.walletId);
         const payee = await ownership.forWallet(command.recipientWalletId);
         if (!payee)
           throw new Error("Validation error. Recipient account is unavailable");
         const q = await bank.quote({
           actorId,
+          payoutStoreId: command.payoutStoreId,
           senderId: owner.subjectId,
           recipientId: payee.subjectId,
           senderWalletId: command.walletId,
@@ -239,6 +256,9 @@ export class WalletAccounts {
               },
               {
                 authorize: async (q) => {
+                  if (q.payoutStoreId) {
+                    await this.access.store(actorId, q.payoutStoreId);
+                  }
                   if (
                     q.senderWalletId !== owner.billingModuleWalletId ||
                     q.senderId !== owner.subjectId
@@ -272,6 +292,15 @@ export class WalletAccounts {
       case "orderPayments":
       case "allocate":
         return this.orders.execute(actorId, command);
+      case "storePairs": {
+        await this.access.store(actorId, command.storeId);
+        const pairs = await billing.currency.currencyPairs();
+        return pairs.map(({ id, baseCurrencyId, quoteCurrencyId }) => ({
+          id,
+          baseCurrencyId,
+          quoteCurrencyId,
+        }));
+      }
       case "rateSources": {
         await this.access.administrator(actorId);
         const pairs = await billing.currency.currencyPairs();
@@ -290,6 +319,8 @@ export class WalletAccounts {
               provider,
               enabled,
               intervalSeconds,
+              through,
+              pendingThrough,
             }) => ({
               id,
               pairId,
@@ -298,6 +329,8 @@ export class WalletAccounts {
               provider,
               enabled,
               intervalSeconds,
+              through: through?.toISOString() ?? null,
+              pendingThrough: pendingThrough?.toISOString() ?? null,
             }),
           );
       }
@@ -336,18 +369,29 @@ export class WalletAccounts {
       versionId: q.versionId,
       expiresAt: q.expiresAt,
       quantity: q.quantity,
+      mode: q.mode,
+      sourceAmount: q.sourceAmount,
+      targetAmount: q.targetAmount,
+      sourcePrecision: q.sourcePrecision,
+      targetPrecision: q.targetPrecision,
+      offerId: q.offerId,
+      sku: q.sku,
+      sourceObservationId: q.sourceObservationId,
       rate: q.rate,
       side: q.side,
       debit: { currencyId: q.currencyId, amount: q.debit },
       credit: { currencyId: q.targetCurrencyId, amount: q.credit },
-      fees: q.charges.map(
-        ({ amount, currencyId, payer, recipientWalletId }) => ({
-          amount,
-          currencyId,
-          payer,
-          recipientWalletId,
-        }),
-      ),
+      fees: q.charges.map((fee) => ({
+        amount: fee.amount,
+        currencyId: fee.currencyId,
+        payer: fee.payer,
+        formula: fee.formula,
+        quantity: fee.quantity,
+        refundable: fee.refundable,
+        recipientStoreId: fee.recipientStoreId ?? q.storeId,
+        offerId: fee.offerId ?? q.offerId,
+        recipientWalletId: fee.recipientWalletId,
+      })),
     };
   }
 }

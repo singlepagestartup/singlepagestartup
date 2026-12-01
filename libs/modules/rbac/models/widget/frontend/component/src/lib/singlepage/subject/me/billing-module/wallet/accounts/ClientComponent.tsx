@@ -1,5 +1,7 @@
 "use client";
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -12,7 +14,7 @@ import { AccountPolicy } from "./AccountPolicy";
 import type { IComponentPropsExtended } from "./interface";
 
 const action =
-  "inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-sm font-semibold disabled:opacity-45";
+  "inline-flex w-fit min-h-11 items-center gap-2 rounded-md px-4 text-sm font-semibold disabled:opacity-45";
 export function Component({ data, language = "en" }: IComponentPropsExtended) {
   return (
     <Subject
@@ -68,6 +70,7 @@ function Accounts({
     wallet?.balances[0];
   const currency = data?.currencies.find((c) => c.id === balance?.currencyId);
   const ru = language === "ru";
+  const amount = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) =>
     data?.currencies.find((c) => c.id === id)?.code ?? id;
   const receipts =
@@ -77,7 +80,11 @@ function Accounts({
       : (data?.receipts.filter(
           (r) => wallet && r.walletIds.includes(wallet.id),
         ) ?? []));
-  const receipt = receipts.find((r) => r.id === detail);
+  const receipt =
+    receipts.find((r) => r.id === detail) ??
+    data?.receipts.find(
+      (r) => r.id === detail && wallet && r.walletIds.includes(wallet.id),
+    );
   const bankOffers =
     data?.offers.filter((o) => wallet?.bank?.id === o.storeId) ?? [];
   const offers = bankOffers.filter(
@@ -137,16 +144,18 @@ function Accounts({
               {ru ? "Доступно" : "Available"} · {currency?.code}
             </p>
             <p className="my-1 break-words text-[clamp(2rem,4.7vw,4.3rem)] font-semibold leading-[1.12] tracking-[-0.06em] tabular-nums">
-              {balance?.available ?? "—"} {currency?.code}
+              {balance ? amount(balance.available) : "—"} {currency?.code}
             </p>
             {balance && (
               <p className="text-sm text-[#415733]">
-                {ru ? "На счёте" : "Balance"} {balance.total} {currency?.code} ·{" "}
-                {ru ? "В резерве" : "Held"} {balance.held} {currency?.code}
+                {ru ? "На счёте" : "Balance"} {amount(balance.total)}{" "}
+                {currency?.code} · {ru ? "В резерве" : "Held"}{" "}
+                {amount(balance.held)} {currency?.code}
               </p>
             )}
             <div className="mt-auto flex flex-wrap gap-2 pt-5">
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 className={action + " bg-[#173b26] text-white"}
                 disabled={!transfers.length}
@@ -154,8 +163,9 @@ function Accounts({
               >
                 <Icon name="paper-plane-tilt" className="size-5" />
                 {ru ? "Перевести" : "Transfer"}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="ghost"
                 type="button"
                 className={action + " bg-white text-[#203722]"}
                 disabled={!tradable.length}
@@ -163,7 +173,7 @@ function Accounts({
               >
                 <Icon name="currency-circle-dollar" className="size-5" />
                 {ru ? "Обменять" : "Exchange"}
-              </button>
+              </Button>
             </div>
             {(!wallet.bank || !transfers.length || !tradable.length) && (
               <p className="mt-3 text-sm">
@@ -183,7 +193,8 @@ function Accounts({
           </>
         ),
         currencies: wallet.balances.map((b) => (
-          <button
+          <Button
+            variant="ghost"
             type="button"
             key={b.currencyId}
             aria-pressed={balance?.currencyId === b.currencyId}
@@ -191,7 +202,7 @@ function Accounts({
               setCurrency(b.currencyId);
               setDetail("");
             }}
-            className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-[#f5f7f1] aria-pressed:bg-[#f0f5e8]"
+            className="flex w-full justify-start items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-[#f5f7f1] aria-pressed:bg-[#f0f5e8]"
           >
             <span className="min-w-0 flex-1">
               <strong className="block text-sm">{code(b.currencyId)}</strong>
@@ -199,18 +210,21 @@ function Accounts({
                 {data.currencies.find((c) => c.id === b.currencyId)?.title}
               </span>
             </span>
-            <strong className="text-sm tabular-nums">{b.available}</strong>
-          </button>
+            <strong className="text-sm tabular-nums">
+              {amount(b.available)}
+            </strong>
+          </Button>
         )),
         history: (
           <>
             {receipts.length ? (
               receipts.map((r) => (
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   key={r.id}
                   onClick={() => setDetail(r.id)}
-                  className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-[#e8ebe4] py-3 text-left text-sm last:border-0"
+                  className="flex min-h-12 w-full px-0 whitespace-normal items-center justify-between gap-3 border-b border-[#e8ebe4] py-3 text-left text-sm last:border-0"
                 >
                   <span>
                     <strong>{name(r.kind)}</strong>
@@ -223,11 +237,11 @@ function Accounts({
                       .filter((m) => m.walletId === wallet.id)
                       .map((m, i) => (
                         <span key={i} className="block">
-                          {m.amount} {code(m.currencyId)}
+                          {amount(m.amount)} {code(m.currencyId)}
                         </span>
                       ))}
                   </span>
-                </button>
+                </Button>
               ))
             ) : (
               <p className="py-4 text-sm">
@@ -236,19 +250,21 @@ function Accounts({
             )}
             <div className="flex flex-wrap gap-2 text-sm">
               {historyPages.length > 0 && (
-                <button
-                  className="rounded-md border px-3 py-2"
+                <Button
+                  variant="ghost"
+                  className="w-fit rounded-md border px-3 py-2"
                   onClick={() => {
                     setHistoryPages(historyPages.slice(0, -1));
                     setDetail("");
                   }}
                 >
                   {ru ? "Назад" : "Back"}
-                </button>
+                </Button>
               )}
               {history.data?.nextCursor && (
-                <button
-                  className="rounded-md border px-3 py-2"
+                <Button
+                  variant="ghost"
+                  className="w-fit rounded-md border px-3 py-2"
                   onClick={() => {
                     setHistoryPages([
                       ...historyPages,
@@ -258,7 +274,7 @@ function Accounts({
                   }}
                 >
                   {ru ? "Предыдущие операции" : "Older activity"}
-                </button>
+                </Button>
               )}
             </div>
           </>
@@ -273,11 +289,15 @@ function Accounts({
               <div className="grid grid-cols-2 divide-x rounded-xl bg-[#f4f6ef] py-3 text-center">
                 <div>
                   {ru ? "Банк покупает" : "Bank buys"}
-                  <strong className="block text-lg">{o.bid ?? "—"}</strong>
+                  <strong className="block text-lg">
+                    {o.bid ? amount(o.bid) : "—"}
+                  </strong>
                 </div>
                 <div>
                   {ru ? "Банк продаёт" : "Bank sells"}
-                  <strong className="block text-lg">{o.ask ?? "—"}</strong>
+                  <strong className="block text-lg">
+                    {o.ask ? amount(o.ask) : "—"}
+                  </strong>
                 </div>
               </div>
               <p className="break-all text-xs">
@@ -293,14 +313,15 @@ function Accounts({
         ),
         operation: detail && (
           <div className="space-y-3">
-            <button
+            <Button
+              variant="ghost"
               type="button"
-              className="float-right rounded-md bg-[#f0f3ed] p-2"
+              className="float-right w-fit rounded-md bg-[#f0f3ed] p-2"
               aria-label={ru ? "Закрыть детали" : "Close details"}
               onClick={() => setDetail("")}
             >
               <Icon name="x" className="size-5" />
-            </button>
+            </Button>
             {receipt ? (
               <WalletReceipt
                 receipt={receipt}
@@ -311,9 +332,18 @@ function Accounts({
                     ?.storeTitle ?? receipt.storeId
                 }
               />
+            ) : detail !== "transfer" && detail !== "exchange" ? (
+              <p role="status">
+                {history.isFetching
+                  ? ru
+                    ? "Загружаем квитанцию…"
+                    : "Loading receipt…"
+                  : ru
+                    ? "Квитанция недоступна."
+                    : "Receipt unavailable."}
+              </p>
             ) : (
-              balance &&
-              (detail === "transfer" || detail === "exchange") && (
+              balance && (
                 <WalletOperation
                   key={wallet.id + balance.currencyId + detail}
                   subjectId={subjectId}
@@ -323,7 +353,12 @@ function Accounts({
                   language={language}
                   currencies={data.currencies}
                   offers={detail === "exchange" ? tradable : transfers}
-                  onSuccess={() => void reading.refetch()}
+                  onSuccess={() => {
+                    setHistoryPages([]);
+                    void reading.refetch();
+                    if (!historyPages.length) void history.refetch();
+                  }}
+                  onReceipt={setDetail}
                 />
               )
             )}
@@ -358,13 +393,14 @@ function Accounts({
                 {ru
                   ? "Не удалось загрузить счета."
                   : "Could not load accounts."}{" "}
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   className="underline"
                   onClick={() => void reading.refetch()}
                 >
                   {ru ? "Повторить" : "Retry"}
-                </button>
+                </Button>
               </p>
             ) : !data ? (
               <p role="status">
@@ -377,6 +413,7 @@ function Accounts({
                   wallet={wallet}
                   subjectId={subjectId}
                   currencies={data.currencies}
+                  servicingBanks={data.servicingBanks ?? []}
                   language={language}
                   onSuccess={() => void reading.refetch()}
                 />

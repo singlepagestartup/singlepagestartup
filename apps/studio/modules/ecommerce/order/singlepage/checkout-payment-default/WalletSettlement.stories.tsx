@@ -1,3 +1,4 @@
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import {
@@ -11,12 +12,18 @@ import {
 function SettlementPreview({
   internal = true,
   operator = false,
+  paidBuyer = false,
 }: {
   internal?: boolean;
   operator?: boolean;
+  paidBuyer?: boolean;
 }) {
-  const [method, setMethod] = useState("external"),
-    [paid, setPaid] = useState(false);
+  const [method, setMethod] = useState(paidBuyer ? "wallet" : "external"),
+    [paid, setPaid] = useState(paidBuyer);
+  const [viewer, setViewer] = useState(paidBuyer ? "buyer" : "seller");
+  const [service, setService] = useState("direct");
+  const [payer, setPayer] = useState("sender");
+  const [refundable, setRefundable] = useState(false);
   const [refund, setRefund] = useState("20"),
     [returned, setReturned] = useState(0n);
   const [error, setError] = useState(""),
@@ -32,6 +39,9 @@ function SettlementPreview({
   };
   const money = (v: bigint) =>
     `${v / 100n},${String(v % 100n).padStart(2, "0")} ₽`;
+  const fee = method === "wallet" && service !== "direct" ? 200n : 0n;
+  const debit = 10000n + (service === "buyer" ? fee : 0n);
+  const credit = 10000n - (service === "seller" ? fee : 0n);
   const button =
     "min-h-11 w-fit rounded-md bg-[#173b26] px-4 text-sm font-semibold text-white";
   const input = "h-11 w-full rounded-md border px-3";
@@ -92,10 +102,24 @@ function SettlementPreview({
                 }}
               />
             </label>
+            {choice("Плательщик комиссии", payer, setPayer, [
+              ["sender", "Отправитель"],
+              ["recipient", "Получатель"],
+            ])}
+            <p>Получатель комиссии · Банк А</p>
+            <label>
+              <input
+                type="checkbox"
+                checked={refundable}
+                onChange={(e) => setRefundable(e.target.checked)}
+              />{" "}
+              Возвращать комиссию при возврате
+            </label>
             {parse(value) >= 0n && (
               <p>Комиссия за операцию на 100 ₽ · {money(parse(value))}</p>
             )}
-            <button
+            <Button
+              variant="ghost"
               type="button"
               className={button}
               onClick={() => {
@@ -115,48 +139,63 @@ function SettlementPreview({
               }}
             >
               Опубликовать условия
-            </button>
+            </Button>
             {history.map((v) => (
               <p key={v}>{v}</p>
             ))}
           </>
         ) : paid ? (
           <>
+            {choice("Кабинет", viewer, setViewer, [
+              ["buyer", "Покупатель"],
+              ["seller", "Продавец"],
+            ])}
             <p>Магазин «Бумага» · оплата проведена</p>
             <p>
               Квитанция № 4101 ·{" "}
               {method === "wallet" ? "С кошелька" : "Внешний провайдер"}
             </p>
-            <p>Зачислено 100,00 ₽ · Возвращено {money(returned)}</p>
+            <p>
+              Списано {money(debit)} · Зачислено {money(credit)} · Возвращено{" "}
+              {money(returned)}
+            </p>
+            {fee > 0n && (
+              <p>Банковская комиссия {money(fee)} · удержана банком</p>
+            )}
             <p>Осталось к возврату {money(10000n - returned)}</p>
-            <label className="grid gap-1">
-              Сумма возврата
-              <input
-                className={input}
-                inputMode="decimal"
-                value={refund}
-                onChange={(e) => {
-                  setRefund(e.target.value);
-                  setError("");
-                }}
-              />
-            </label>
-            <button
-              className={button}
-              onClick={() => {
-                const amount = parse(refund);
-                if (amount <= 0n || amount > 10000n - returned) {
-                  setError(
-                    "Сумма превышает доступный остаток или указана неверно.",
-                  );
-                  return;
-                }
-                setReturned(returned + amount);
-                setError("");
-              }}
-            >
-              Вернуть часть оплаты
-            </button>
+            {viewer === "seller" && method === "wallet" && (
+              <>
+                <label className="grid gap-1">
+                  Сумма возврата
+                  <input
+                    className={input}
+                    inputMode="decimal"
+                    value={refund}
+                    onChange={(e) => {
+                      setRefund(e.target.value);
+                      setError("");
+                    }}
+                  />
+                </label>
+                <Button
+                  variant="ghost"
+                  className={button}
+                  onClick={() => {
+                    const amount = parse(refund);
+                    if (amount <= 0n || amount > 10000n - returned) {
+                      setError(
+                        "Сумма превышает доступный остаток или указана неверно.",
+                      );
+                      return;
+                    }
+                    setReturned(returned + amount);
+                    setError("");
+                  }}
+                >
+                  Вернуть часть оплаты
+                </Button>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -172,11 +211,19 @@ function SettlementPreview({
                   ["reserve", "Резерв · 2064"],
                 ])}
                 <p>Доступно {wallet === "store" ? "150,00" : "40,00"} ₽</p>
-                <p>Товары 100,00 ₽ · Банковская комиссия 0,00 ₽</p>
+                {choice("Банковская услуга", service, setService, [
+                  ["direct", "Прямая оплата"],
+                  ["buyer", "PAY-SENDER · 2 ₽ с покупателя"],
+                  ["seller", "PAY-STORE · 2 ₽ с магазина"],
+                ])}
+                <p>Товары 100,00 ₽ · Банковская комиссия {money(fee)}</p>
+                {fee > 0n && <p>Получатель комиссии · Банк А</p>}
+                <p>Магазину поступит {money(credit)}</p>
               </>
             )}
-            <p>Итого к оплате 100,00 ₽</p>
-            <button
+            <p>Итого к оплате {money(debit)}</p>
+            <Button
+              variant="ghost"
               className={button}
               onClick={() => {
                 if (method === "wallet" && wallet === "reserve") {
@@ -188,7 +235,7 @@ function SettlementPreview({
               }}
             >
               Оплатить
-            </button>
+            </Button>
           </>
         )}
         {error && (
@@ -218,4 +265,9 @@ export const ExternalOnly: StoryObj<typeof meta> = {
 export const Operator: StoryObj<typeof meta> = {
   name: "Настройки оператора",
   args: { operator: true },
+};
+
+export const BuyerReceipt: StoryObj<typeof meta> = {
+  name: "Квитанция в кабинете покупателя",
+  args: { paidBuyer: true },
 };

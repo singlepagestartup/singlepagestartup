@@ -43,9 +43,11 @@ export function walletAccounts(props: IAccountRequest & { enabled?: boolean }) {
     enabled,
     meta: {
       topics: [
+        "billing.currencies",
         "billing.wallets",
         "billing.wallets-to-currencies",
         "billing.transactions",
+        "ecommerce.stores",
         "ecommerce.stores-to-products",
         "ecommerce.stores-to-billing-module-wallets",
         "rbac.subjects-to-billing-module-wallets",
@@ -77,6 +79,42 @@ export async function walletCommand<C extends IWalletCommand>(
   return result;
 }
 
+const readTopics = {
+  history: [
+    "billing.transactions",
+    "billing.transactions-to-wallets",
+    "rbac.subjects-to-billing-module-wallets",
+  ],
+  storeAccounts: [
+    "ecommerce.stores-to-billing-module-wallets",
+    "rbac.subjects-to-ecommerce-module-stores",
+  ],
+  storePairs: [
+    "billing.currency-pairs",
+    "rbac.subjects-to-ecommerce-module-stores",
+  ],
+  priceHistory: ["ecommerce.stores-to-products", "ecommerce.stores"],
+  rateSources: ["billing.currency-pairs", "billing.currency-rate-sources"],
+  candles: ["billing.currencies-to-currencies"],
+  orderPayments: [
+    "ecommerce.orders",
+    "billing.transactions",
+    "billing.invoices",
+    "ecommerce.orders-to-billing-module-transactions",
+    "rbac.subjects-to-ecommerce-module-orders",
+  ],
+  checkoutOptions: [
+    "ecommerce.orders",
+    "ecommerce.orders-to-products",
+    "billing.wallets",
+    "billing.wallets-to-currencies",
+    "billing.transactions",
+    "ecommerce.stores-to-products",
+    "ecommerce.stores-to-billing-module-wallets",
+    "rbac.subjects-to-billing-module-wallets",
+  ],
+} satisfies Record<IWalletRead["operation"], string[]>;
+
 export function walletRead<C extends IWalletRead>(
   props: IWalletCommandRequest<C> & { enabled?: boolean },
 ) {
@@ -92,16 +130,7 @@ export function walletRead<C extends IWalletRead>(
       props.host ?? clientHost,
     ),
     enabled,
-    meta: {
-      topics: [
-        "billing.transactions",
-        "ecommerce.orders",
-        "ecommerce.orders-to-billing-module-transactions",
-        "ecommerce.stores-to-products",
-        "ecommerce.stores-to-billing-module-wallets",
-        "rbac.subjects-to-billing-module-wallets",
-      ],
-    },
+    meta: { topics: readTopics[props.data.operation] },
     queryFn: () =>
       api.walletCommand({ ...authorized(props), data: props.data }),
     staleTime: 0,

@@ -24,5 +24,10 @@ export interface IWalletPurchaseQuote {
   offerVersion: string;
   lines: IOfferCharge[];
   work: IOrderWorkCheckout | null;
+  servicing?: {
+    storeId: string;
+    senderAssignmentId: string;
+    recipientAssignmentId: string;
+  };
   bank?: IBankQuote;
 }

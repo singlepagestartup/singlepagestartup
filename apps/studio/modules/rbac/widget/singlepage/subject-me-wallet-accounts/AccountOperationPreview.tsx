@@ -1,12 +1,13 @@
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { useState } from "react";
 import { AccountSelect } from "../subject-me-profile-settings/AccountSelect";
 
 const button =
-  "min-h-11 rounded-md bg-[#173b26] px-4 py-2 text-sm font-semibold text-white disabled:opacity-45";
+  "min-h-11 w-fit rounded-md bg-[#173b26] px-4 py-2 text-sm font-semibold text-white disabled:opacity-45";
 const input =
   "h-11 w-full rounded-md border border-[#dce2d8] bg-white px-3 text-sm";
 function minor(value: string) {
-  const match = /^(\d+)(?:[,.](\d{1,2}))?$/.exec(value.replaceAll(" ", ""));
+  const match = /^(\d+)(?:[,.](\d{1,2}))?$/.exec(value.replace(/\s/g, ""));
   return match
     ? BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"))
     : 0n;
@@ -20,7 +21,16 @@ export function AccountOperationPreview(props: {
   currency: string;
   symbol: string;
   available: string;
-  onComplete?: (debit: bigint, credit: bigint, creditCode: string) => void;
+  lostResponse?: boolean;
+  onComplete?: (result: {
+    id: string;
+    debit: bigint;
+    credit: bigint;
+    creditCode: string;
+    purpose: string;
+    recipientName: string;
+    fee: bigint;
+  }) => void;
 }) {
   const exchange = props.kind === "exchange";
   const target = exchange
@@ -37,6 +47,7 @@ export function AccountOperationPreview(props: {
   );
   const [expires, setExpires] = useState(0);
   const [error, setError] = useState("");
+  const [committed, setCommitted] = useState(false);
   const [receiptId] = useState(() => crypto.randomUUID().slice(0, 8));
   const recipientCode = recipient === "boris" ? props.currency : "USD";
   const quantityMinor = minor(quantity);
@@ -64,7 +75,14 @@ export function AccountOperationPreview(props: {
     setError("");
   }
   function quote() {
-    if (!exchange && recipientCode !== props.currency) {
+    if (
+      exchange &&
+      mode === "credit" &&
+      sellsUsd &&
+      quantityMinor % rate !== 0n
+    ) {
+      setError("Такую сумму нельзя получить с точностью исходной валюты.");
+    } else if (!exchange && recipientCode !== props.currency) {
       setError("Счёт получателя принимает только USD.");
     } else if (quantityMinor <= 0n || credit <= 0n) {
       setError("Укажите положительную сумму, достаточную для оплаты комиссии.");
@@ -77,11 +95,29 @@ export function AccountOperationPreview(props: {
     }
   }
   function confirm() {
-    if (Date.now() >= expires) {
+    if (!committed && Date.now() >= expires) {
       setStage("expired");
       return;
     }
-    props.onComplete?.(debit, credit, target);
+    if (!committed) {
+      props.onComplete?.({
+        id: receiptId,
+        debit,
+        credit,
+        creditCode: target,
+        purpose,
+        recipientName: recipient === "boris" ? "Борис К." : "Счёт в USD",
+        fee,
+      });
+      setCommitted(true);
+      if (props.lostResponse) {
+        setError(
+          "Ответ банка не получен. Проверьте уже отправленную операцию.",
+        );
+        return;
+      }
+    }
+    setError("");
     setStage("receipt");
   }
   if (stage === "receipt") {
@@ -105,7 +141,7 @@ export function AccountOperationPreview(props: {
   }
   return (
     <div className="mt-4 space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset disabled={committed} className="grid gap-3 sm:grid-cols-2">
         {!exchange && (
           <label className="grid gap-1 text-sm">
             Получатель
@@ -164,7 +200,7 @@ export function AccountOperationPreview(props: {
             />
           </label>
         )}
-      </div>
+      </fieldset>
       {error && (
         <p role="alert" className="text-sm text-red-800">
           {error}
@@ -209,14 +245,24 @@ export function AccountOperationPreview(props: {
               </div>
             ))}
           </dl>
-          <button type="button" className={button} onClick={confirm}>
-            Подтвердить
-          </button>
+          <Button
+            variant="ghost"
+            type="button"
+            className={button}
+            onClick={confirm}
+          >
+            {committed ? "Проверить операцию" : "Подтвердить"}
+          </Button>
         </div>
       ) : (
-        <button type="button" className={button} onClick={quote}>
+        <Button
+          variant="ghost"
+          type="button"
+          className={button}
+          onClick={quote}
+        >
           Получить котировку
-        </button>
+        </Button>
       )}
     </div>
   );

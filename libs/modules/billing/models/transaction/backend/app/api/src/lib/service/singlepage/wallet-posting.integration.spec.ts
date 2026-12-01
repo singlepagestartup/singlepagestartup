@@ -277,3 +277,60 @@ it("requires the full transfer and fee, then posts both exactly once", async () 
     }),
   ).rejects.toThrow("Charge differs");
 });
+
+it.each([
+  [0, "1"],
+  [2, "0.01"],
+  [8, "0.00000001"],
+  [18, "0.000000000000000001"],
+] as const)(
+  "posts the smallest unit at precision %i and rejects a smaller amount",
+  async (digits, unit) => {
+    const coin = await currency(digits);
+    const a = await wallet([coin]);
+    const b = await wallet([coin]);
+    await db
+      .insert(Balance)
+      .values({ walletId: a, currencyId: coin, amount: unit });
+    const tooSmall = digits ? unit.replace("1", "01") : "0.1";
+    await expect(
+      billing.transaction.postWalletOperation(transfer(a, b, coin, tooSmall)),
+    ).rejects.toThrow("precision");
+    expect(await billing.walletsToCurrencies.total(a, coin)).toBe(unit);
+    expect(await billing.walletsToCurrencies.total(b, coin)).toBe("0");
+    const receipt = await billing.transaction.postWalletOperation(
+      transfer(a, b, coin, unit),
+    );
+    expect(receipt.walletPosting?.amount).toBe(unit);
+    expect(await billing.walletsToCurrencies.total(b, coin)).toBe(unit);
+  },
+);
+
+it("rolls back the client debit when the operator cannot fund the counter currency", async () => {
+  const rub = await currency(2);
+  const usd = await currency(2);
+  const client = await wallet([usd, rub]);
+  const bank = await wallet([usd, rub]);
+  await db.insert(Balance).values([
+    { walletId: client, currencyId: usd, amount: "10" },
+    { walletId: bank, currencyId: rub, amount: "900" },
+  ]);
+  const input = transfer(client, bank, usd, "10");
+  input.operationType = "exchange";
+  input.legs.push({
+    fromWalletId: bank,
+    toWalletId: client,
+    currencyId: rub,
+    amount: "902.5",
+  });
+  await expect(billing.transaction.postWalletOperation(input)).rejects.toThrow(
+    "Insufficient",
+  );
+  expect(await billing.walletsToCurrencies.total(client, usd)).toBe("10");
+  expect(await billing.walletsToCurrencies.total(bank, rub)).toBe("900");
+  expect(await billing.walletsToCurrencies.total(client, rub)).toBe("0");
+  expect(await billing.walletsToCurrencies.total(bank, usd)).toBe("0");
+  expect(
+    (await billing.transaction.listWalletOperations([client])).items,
+  ).toHaveLength(0);
+});

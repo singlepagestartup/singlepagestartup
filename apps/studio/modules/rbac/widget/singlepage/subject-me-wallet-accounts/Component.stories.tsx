@@ -16,3 +16,12 @@ const meta = {
 
 export default meta;
 export const Default: StoryObj<typeof meta> = { name: "Обзор счёта" };
+
+export const BidOnly: StoryObj<typeof meta> = {
+  name: "Банк покупает только USD",
+  args: { scenario: "bid-only" },
+};
+export const LostResponse: StoryObj<typeof meta> = {
+  name: "Потерянный ответ на подтверждение",
+  args: { scenario: "lost-response" },
+};

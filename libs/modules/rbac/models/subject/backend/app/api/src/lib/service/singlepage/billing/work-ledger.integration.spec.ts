@@ -363,13 +363,17 @@ it("charges the accepted funding wallet and allocates actual settled work includ
         payer: "store-owner" as const,
         payerId: senderId,
         recipientId,
+        providerSubjectId,
         currencyId,
       };
+      const providerWalletId =
+        await owners.ensureDefaultWallet(providerSubjectId);
       const selected = await service.workPayment.select(task);
       expect(selected.workFunding).toMatchObject({
         payerWalletId: opening.id,
         assignmentId: assigned.id,
         precision: 2,
+        provider: { subjectId: providerSubjectId, walletId: providerWalletId },
         orderId,
       });
       const reservationKey = randomUUID(),
@@ -380,6 +384,23 @@ it("charges the accepted funding wallet and allocates actual settled work includ
         amount: "12",
         workFunding: selected.workFunding,
       });
+      const [other] = await db
+        .insert(Currency)
+        .values({ title: "Other", symbol: "O", slug: randomUUID() })
+        .returning();
+      await expect(
+        wallets.updateCurrencyPolicy(providerWalletId, "single", [other.id]),
+      ).rejects.toThrow("open obligation");
+      await expect(
+        ledger.settle({
+          storeId,
+          reservationKey,
+          recipientId,
+          workAmount: "8",
+          providerSubjectId: randomUUID(),
+          providerAmount: "3",
+        }),
+      ).rejects.toThrow("differs from funded work");
       const { budget, ...payment } = input;
       await ledger.advance(
         {

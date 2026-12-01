@@ -21,6 +21,7 @@ export interface IBankPublication {
   quoteSeconds: number;
 }
 export interface IBankQuoteRequest {
+  payoutStoreId?: string;
   actorId: string;
   senderId: string;
   recipientId: string;
@@ -36,6 +37,7 @@ export interface IBankQuoteRequest {
   purpose: string;
 }
 export interface IBankCharge extends IBankFee {
+  orderLineId?: string;
   id: string;
   amount: string;
   currencyId: string;
@@ -67,6 +69,7 @@ export interface IBankQuote extends IBankQuoteRequest {
   credit: string;
   senderAssignmentId: string;
   recipientAssignmentId: string;
+  payoutAssignmentId?: string;
   exchangeSourceAssignmentId?: string;
   exchangeTargetAssignmentId?: string;
   charges: IBankCharge[];

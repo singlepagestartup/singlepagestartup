@@ -18,7 +18,9 @@ Transfers, purchases and refunds have one principal movement. An exchange debits
 
 ## Work funding and order expenses
 
-A store can select a funding wallet for a work currency. When accepting work, Subject resolves the store’s assignment or the order’s previously recorded assignment. Customer-funded work uses the customer’s wallet. Billing keeps the payer and recipient wallets on the reservation. Advances, settlement and any unused advance refund follow those recorded wallets after the store changes its settings.
+A store can select a funding wallet for a work currency. When accepting work, Subject resolves the store’s assignment or the order’s previously recorded assignment. Customer-funded work uses the customer’s wallet. Orders accepted before store funding wallets were introduced use the original payer’s default wallet. Work shared by several orders requires a common funding assignment.
+
+Billing records the payer and worker wallets on the reservation. For work billed through a provider identity, it also records the provider’s subject and wallet. All three wallets must support the work currency before dispatch. Advances, final charges and refunds use the saved wallets. An open reservation keeps that currency available on the provider’s wallet until the work settles or the hold is released.
 
 The store’s order expense uses the settled work amount. For example, a reservation of 12 with a final charge of 8 produces one expense of 8, including any consumed advance. Charging the customer 15 for the order produces a separate payment of 15. An unresolved provider result leaves the hold open. Seller history identifies the undistributed portion of older receipts shared by several order tasks. An explicit allocation reduces that remainder.
 
@@ -36,3 +38,7 @@ bun src/db/order-receipts.ts --list
 ```
 
 The migration preserves each balance row, receipt ID, operation key, provider connection ID and credential version. Old tables remain available with a `_legacy` suffix. Any conflicting ID or missing provider connection rolls back the cutover. The previous clients’ subject–currency route reads and writes the corresponding Billing balances. Install the API and workers together so all transfers use the same ledger.
+
+For the wallet settlement upgrade, run both manifest commands with the new checkout's script against the same database. The manifest also records counts and checksums for existing wallet owners, per-wallet currency balances, reservations and posted receipts, transaction parties, observed rates, currency precision and retail line quantities. It checks that migration alone creates no Store wallet assignments or published bank prices. Repeat migration and verification before resuming payments. Manifests prepared by the earlier script still verify the fields they recorded.
+
+After migration, select each account's currencies and assign its servicing Store using the Subject SDK. Configure revenue and funding wallets in each participating Store and publish its own service offer. During a rollback, pause new confirmations and keep the upgraded ledger and accepted terms available for historical reads and reconciliation.

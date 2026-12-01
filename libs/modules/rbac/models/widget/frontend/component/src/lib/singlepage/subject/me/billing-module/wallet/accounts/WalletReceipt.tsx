@@ -1,3 +1,4 @@
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
 export function WalletReceipt({
   receipt,
@@ -11,6 +12,7 @@ export function WalletReceipt({
   currencyCode: (id: string) => string;
 }) {
   const ru = language === "ru";
+  const amount = (value: string) => formatCurrencyAmount(value, language);
   return (
     <article className="space-y-2 break-words">
       <h3 className="break-all text-xl font-semibold">
@@ -47,13 +49,13 @@ export function WalletReceipt({
       )}
       {receipt.rate && (
         <p>
-          {ru ? "Принятый курс" : "Accepted rate"} · {receipt.rate}
+          {ru ? "Принятый курс" : "Accepted rate"} · {amount(receipt.rate)}
         </p>
       )}
       {receipt.monetaryQuantity && (
         <p>
           {ru ? "Принятая сумма" : "Accepted quantity"} ·{" "}
-          {receipt.monetaryQuantity}
+          {amount(receipt.monetaryQuantity)}
         </p>
       )}
       {receipt.totals?.length
@@ -66,21 +68,21 @@ export function WalletReceipt({
                 {line.walletId} · {currencyCode(line.currencyId)}
               </strong>
               <p>
-                {ru ? "Списано" : "Debited"} {line.debited} ·{" "}
-                {ru ? "Зачислено" : "Credited"} {line.credited} ·{" "}
-                {ru ? "Изменение" : "Net change"} {line.net}
+                {ru ? "Списано" : "Debited"} {amount(line.debited)} ·{" "}
+                {ru ? "Зачислено" : "Credited"} {amount(line.credited)} ·{" "}
+                {ru ? "Изменение" : "Net change"} {amount(line.net)}
               </p>
             </div>
           ))
         : receipt.movements.map((m, i) => (
             <p key={i} className="break-all">
-              {m.walletId} · {m.amount} {currencyCode(m.currencyId)}
+              {m.walletId} · {amount(m.amount)} {currencyCode(m.currencyId)}
             </p>
           ))}
       {receipt.fees?.map((fee) => (
         <div key={fee.id} className="rounded-md border p-3 text-sm">
           <strong>
-            {ru ? "Комиссия" : "Fee"} {fee.amount}{" "}
+            {ru ? "Комиссия" : "Fee"} {amount(fee.amount)}{" "}
             {currencyCode(fee.currencyId)}
           </strong>
           <p>{fee.formula}</p>

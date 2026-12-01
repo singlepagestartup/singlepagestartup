@@ -29,7 +29,11 @@ export function Component(props: IComponentPropsExtended) {
   });
 
   const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(rateFetchFormSchema(props.language)),
+    resolver: zodResolver(
+      props.renderCurrencySources
+        ? insertSchema
+        : rateFetchFormSchema(props.language),
+    ),
     defaultValues: {
       variant: props.data?.variant || "default",
       isDefault: props.data?.isDefault || false,
@@ -43,7 +47,16 @@ export function Component(props: IComponentPropsExtended) {
     },
   });
 
-  async function onSubmit(data: z.infer<typeof insertSchema>) {
+  async function onSubmit(values: z.infer<typeof insertSchema>) {
+    const data = props.renderCurrencySources
+      ? {
+          variant: values.variant,
+          isDefault: values.isDefault,
+          slug: values.slug,
+          symbol: values.symbol,
+          title: values.title,
+        }
+      : values;
     if (props.data?.id) {
       updateEntity.mutate({ id: props.data?.id, data });
       return;
@@ -170,11 +183,23 @@ export function Component(props: IComponentPropsExtended) {
               form={form}
             />
 
-            <RateFetchFields
-              form={form}
-              currencyId={props.data?.id}
-              language={props.language}
-            />
+            {props.renderCurrencySources ? (
+              !props.data?.id ? (
+                <p className="text-sm">
+                  {props.language === "ru"
+                    ? "Сохраните валюту, чтобы настроить источники курсов."
+                    : "Save the currency to configure rate sources."}
+                </p>
+              ) : (
+                props.renderCurrencySources(props.data.id)
+              )
+            ) : (
+              <RateFetchFields
+                form={form}
+                currencyId={props.data?.id}
+                language={props.language}
+              />
+            )}
 
             <FormField
               ui="shadcn"

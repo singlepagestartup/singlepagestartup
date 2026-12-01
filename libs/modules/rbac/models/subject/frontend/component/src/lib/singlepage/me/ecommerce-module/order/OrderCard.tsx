@@ -68,7 +68,7 @@ export const OrderCard = memo(function OrderCard({
                 coverUrl={line.coverUrl}
                 priceLabel={
                   line.price
-                    ? `${formatCurrencyAmount(line.price.amount, language)} ${line.price.symbol}`
+                    ? `${formatCurrencyAmount(line.price.exactAmount ?? line.price.amount, language)} ${line.price.symbol}`
                     : displayStatus === "awaiting-result"
                       ? ru
                         ? "Цена при согласовании результата"

@@ -3,7 +3,7 @@ import type { AccountServices, WalletAccess } from "./access";
 
 it("recomputes checkout options without saving quotes and prepares only the selected account", async () => {
   const currencyId = "usd";
-  const wallets = ["first", "second"];
+  const wallets = ["first", "second", "another-bank"];
   const reads: string[] = [],
     writes: string[] = [];
   const quote = (walletId: string) => ({
@@ -36,13 +36,38 @@ it("recomputes checkout options without saving quotes and prepares only the sele
         },
       },
       ecommerce: {
+        storesToBillingModuleWallets: {
+          current: async () => [
+            { walletId: "shop", ownerId: "merchant", storeId: "bank" },
+            {
+              walletId: "another-bank",
+              ownerId: "buyer",
+              storeId: "foreign-bank",
+            },
+            ...["first", "second"].map((walletId) => ({
+              walletId,
+              storeId: "bank",
+              ownerId: "buyer",
+            })),
+          ],
+        },
         storesToProducts: {
-          bank: { available: async () => [{ offerId: "instrument" }] },
+          bank: {
+            forStore: async () => [
+              {
+                offerId: "instrument",
+                sku: "transfer",
+                pairId: null,
+                baseCurrencyId: currencyId,
+              },
+            ],
+          },
         },
         order: {
           walletSettlement: {
             options: async () => ({
               settlementWalletId: "shop",
+              settlementOwnerId: "merchant",
               storeId: "store",
               currencyId,
               amount: "10",
@@ -83,7 +108,12 @@ it("recomputes checkout options without saving quotes and prepares only the sele
   expect(reads).toEqual([]);
   expect(first).toMatchObject({
     wallets: [
-      { walletId: "first", totalDebit: "10", fees: [] },
+      {
+        walletId: "first",
+        totalDebit: "10",
+        fees: [],
+        bankOffers: [{ offerId: "instrument", sku: "transfer" }],
+      },
       { walletId: "second", netCredit: "10", fees: [] },
     ],
   });
@@ -100,4 +130,77 @@ it("recomputes checkout options without saving quotes and prepares only the sele
     walletId: "second",
   });
   expect(writes).toEqual(["second"]);
+});
+
+it("allocates a payout only for its recorded issuer and the holder's order", async () => {
+  const sources: string[] = [];
+  const subject = {
+    modules: {
+      ecommerce: {
+        order: { walletSettlement: {} },
+        ordersToBillingModuleTransactions: {
+          allocate: async () => ({ id: "allocation" }),
+        },
+      },
+      billing: {
+        transaction: {
+          findById: async () => ({
+            walletPosting: {
+              operationType: "transfer",
+              purpose: "payout",
+              senderWalletId: "issuer-wallet",
+              recipientId: "holder",
+              acceptedTerms: {
+                payoutStoreId: "issuer",
+                payoutAssignmentId: "issuer-account",
+              },
+            },
+          }),
+        },
+      },
+    },
+    module: {
+      subjectsToEcommerceModuleOrders: {
+        find: async (query: {
+          params: { filters: { and: { value: string }[] } };
+        }) =>
+          query.params.filters.and.some(
+            (filter) => filter.value === "holder-order",
+          )
+            ? [{ id: "link" }]
+            : [],
+      },
+    },
+  };
+  const orders = new AccountOrders(
+    subject as unknown as AccountServices,
+    {
+      store: async () => {},
+      wallet: async (_actor: string, id: string) => {
+        sources.push(id);
+      },
+    } as unknown as WalletAccess,
+    {
+      fulfillPaidOrderInTransaction: async () => undefined,
+      dispatchPaidEffects: async () => {},
+    },
+  );
+  const input = {
+    operation: "allocate",
+    purpose: "payout",
+    storeId: "issuer",
+    orderId: "holder-order",
+    transactionId: "paid",
+    amount: "6",
+    currencyId: "rub",
+    allocationKey: "a",
+  } as const;
+  expect(await orders.execute("operator", input)).toEqual({ id: "allocation" });
+  expect(sources).toEqual(["issuer-wallet"]);
+  await expect(
+    orders.execute("operator", { ...input, storeId: "broker" }),
+  ).rejects.toThrow("funded by another Store");
+  await expect(
+    orders.execute("operator", { ...input, orderId: "foreign" }),
+  ).rejects.toThrow("payout recipient");
 });

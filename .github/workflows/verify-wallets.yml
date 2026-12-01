@@ -43,11 +43,17 @@ jobs:
             sleep 2
           done
           node tools/testing/ci-448-http.mjs
+      - name: Exercise Store checkout, refunds and issuer payouts through Subject
+        id: checkout_http
+        continue-on-error: true
+        run: |
+          bun --cwd apps/api ci-448-checkout.ts seed
+          bun --cwd apps/api ci-448-checkout.ts http
       - name: Check the real Host in Chrome
         timeout-minutes: 24
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" playwright-core --no-audit --no-fund
-          cp tools/testing/ci-448-browser.mjs "$RUNNER_TEMP/browser/"
+          cp tools/testing/ci-448-{checkout-browser,browser}.mjs "$RUNNER_TEMP/browser/"
           (cd apps/host && exec node --max-old-space-size=7000 ../../node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 24449) > "$RUNNER_TEMP/host.log" 2>&1 &
           HOST_PID=$!
           trap 'kill "$HOST_PID" 2>/dev/null || true' EXIT
@@ -55,7 +61,17 @@ jobs:
             if (echo >/dev/tcp/127.0.0.1/24449) 2>/dev/null; then break; fi
             sleep 2
           done
-          node "$RUNNER_TEMP/browser/ci-448-browser.mjs"
+          result=0
+          node "$RUNNER_TEMP/browser/ci-448-browser.mjs" || {
+            grep -Ei 'compiled|error|failed|out of memory|fatal|not found|^ *at ' "$RUNNER_TEMP/host.log" | grep -viE 'eyJ|token|password|secret|authorization' | tail -40 || true
+            result=1
+          }
+          if [[ "${{ steps.checkout_http.outcome }}" == success ]]; then
+            node "$RUNNER_TEMP/browser/ci-448-checkout-browser.mjs" && bun --cwd apps/api ci-448-checkout.ts verify || result=1
+          else
+            result=1
+          fi
+          exit "$result"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,10 +81,30 @@ jobs:
       - name: Targeted ledger and settlement integration tests
         if: ${{ !cancelled() && steps.install_services.outcome == 'success' }}
         run: |
-          node node_modules/jest/bin/jest.js --runInBand --config libs/modules/billing/jest.integration.config.ts
-          node node_modules/jest/bin/jest.js --runInBand --config libs/modules/ecommerce/jest.integration.config.ts
-      - name: Typecheck Host
-        run: node --max-old-space-size=9000 node_modules/typescript/bin/tsc --noEmit --incremental false -p apps/host/tsconfig.json
+          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/billing/jest.integration.config.ts
+          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/ecommerce/jest.integration.config.ts
+  types-and-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm install -g npm@12.2.2 && npm ci --no-audit --no-fund
+      - name: Typecheck Host and Billing and validate Studio
+        run: |
+          status=0
+          for pkg in apps/host libs/modules/billing; do
+            node --max-old-space-size=9000 node_modules/typescript/bin/tsc --noEmit --incremental false -p "$pkg/tsconfig.json" || status=1
+          done
+          npm run studio:validate || status=1
+          exit "$status"
   regression:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -85,10 +121,66 @@ jobs:
       - run: npm install -g npm@12.2.2 && npm ci --no-audit --no-fund
       - run: npm run check:module-dependencies
       - name: Run unit tests for each affected module
+        env:
+          DATABASE_HOST: 127.0.0.1
+          DATABASE_PORT: 25448
+          DATABASE_NAME: wallets
+          DATABASE_USERNAME: unit_app
+          DATABASE_PASSWORD: disposable-test-fixture
+          DATABASE_NO_SSL: "true"
+          RBAC_JWT_SECRET: isolated-unit-fixture
         run: |
           result=0
           for module in billing ecommerce agent rbac; do
-            node --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --silent > "$RUNNER_TEMP/$module.out" 2>&1 || result=1
+            node --experimental-vm-modules --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --silent > "$RUNNER_TEMP/$module.out" 2>&1 || result=1
             grep -E '^FAIL|^(Tests|Test Suites):' "$RUNNER_TEMP/$module.out" || true
           done
           exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-unit-results
+          path: ${{ runner.temp }}/*.out
+  rehearse:
+    name: Rehearse upgrade from ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: main-before-448
+            baseline: 3b66bab1a5bc01d0d6cbd3a4b76c5220a0ce4169
+          - name: legacy-rate-importer
+            baseline: a92ff3dd80e5f9516c8f0de01d97708252fb981b
+    env:
+      HUSKY: 0
+      NX_DAEMON: "true"
+      NX_ISOLATE_PLUGINS: "false"
+      NX_SKIP_NX_CACHE: "true"
+      BASELINE: ${{ matrix.baseline }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: |
+          npm install -g npm@12.2.2
+          npm ci --no-audit --no-fund
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Start isolated Postgres and Redis
+        env:
+          SKIP_MIGRATE: "1"
+        run: bash tools/testing/ci-448-services.sh
+      - name: Preserve old balances, receipts, ownership, quantities and rate history through two upgrades
+        run: |
+          cp tools/testing/ci-448-rehearse.sh "$RUNNER_TEMP/ci-448-rehearse.sh"
+          bash "$RUNNER_TEMP/ci-448-rehearse.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: migration-rehearsal-${{ matrix.name }}
+          path: ${{ runner.temp }}/ci448-rehearsal/*.log
+          if-no-files-found: ignore

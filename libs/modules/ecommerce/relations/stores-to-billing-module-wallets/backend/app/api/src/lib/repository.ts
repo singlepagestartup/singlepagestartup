@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   DatabaseRepository,
   consistencyContext,
@@ -12,6 +12,7 @@ import {
 } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 
 export interface IAssignmentFilter {
+  walletIds?: string[];
   walletId?: string;
   storeId?: string;
   role?: TWalletRole;
@@ -36,6 +37,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           isNull(Table.endsAt),
           filter.walletId ? eq(Table.walletId, filter.walletId) : undefined,
+          filter.walletIds
+            ? inArray(Table.walletId, filter.walletIds)
+            : undefined,
           filter.storeId ? eq(Table.storeId, filter.storeId) : undefined,
           filter.role ? eq(Table.role, filter.role) : undefined,
           filter.currencyId

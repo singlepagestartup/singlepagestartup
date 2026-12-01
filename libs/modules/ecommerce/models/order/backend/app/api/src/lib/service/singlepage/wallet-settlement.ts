@@ -4,6 +4,7 @@ import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import type { IWalletPosting } from "@sps/billing/models/transaction/sdk/model";
 import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
+import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as Order } from "./index";
 
 const Money = Decimal.clone({ precision: 100 });
@@ -27,6 +28,7 @@ interface IPay extends IPrepare {
   operationKey: string;
 }
 interface IRefund {
+  storeId: string;
   actorId: string;
   orderId: string;
   transactionId: string;
@@ -34,6 +36,10 @@ interface IRefund {
   operationKey: string;
 }
 interface IMovement {
+  originalReceiptId?: string;
+  refundableAmount?: string;
+  refundedAmount?: string;
+  remainingRefundable?: string;
   id: string;
   transactionId: string | null;
   orderId: string;
@@ -58,6 +64,54 @@ export class WalletSettlement {
   private get allocations() {
     return this.order.module.ordersToBillingModuleTransactions;
   }
+  async paidCheckouts(orderIds: string[]) {
+    const rows = await this.allocations.find({
+      params: {
+        filters: {
+          and: [
+            { column: "orderId", method: "inArray", value: orderIds },
+            { column: "purpose", method: "eq", value: "purchase" },
+          ],
+        },
+      },
+    });
+    if (!rows.length) {
+      return [];
+    }
+    const ids = [...new Set(rows.map((row) => row.transactionId))];
+    const receipts = await this.ledger.find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    });
+    const quoteIds = receipts.flatMap((receipt) => {
+      const id = receipt.walletPosting?.acceptedTerms.id;
+      return typeof id === "string" ? [id] : [];
+    });
+    return this.order.repository.paidWalletCheckouts(orderIds, quoteIds);
+  }
+  async hasPostedPurchase(orderId: string, buyerId: string) {
+    const [allocation] = await this.allocations.find({
+      params: {
+        filters: {
+          and: [
+            { column: "orderId", method: "eq", value: orderId },
+            { column: "purpose", method: "eq", value: "purchase" },
+          ],
+        },
+      },
+    });
+    if (!allocation) return false;
+    const receipt = await this.ledger.findById({
+      id: allocation.transactionId,
+    });
+    return (
+      receipt?.state === "posted" &&
+      receipt.operationType === "checkout" &&
+      receipt.actorId === buyerId &&
+      receipt.walletPosting?.acceptedTerms.orderId === orderId
+    );
+  }
   async savedPayment(orderId: string) {
     const rows = await this.allocations.find({
       params: {
@@ -75,6 +129,13 @@ export class WalletSettlement {
     });
     const row = rows[0];
     if (row) {
+      if (row.purpose === "purchase") {
+        const receipt = await this.ledger.findById({ id: row.transactionId });
+        const total = receipt?.walletPosting?.acceptedTerms.amount;
+        if (typeof total === "string") {
+          return { amount: total, currencyId: row.currencyId };
+        }
+      }
       return { amount: row.amount, currencyId: row.currencyId };
     }
     return undefined;
@@ -87,16 +148,6 @@ export class WalletSettlement {
     const lines = await this.order.module.ordersToProducts.find(
       orderFilter(orderId),
     );
-    const selection = this.order.module.ordersToProducts.offerSelection(
-      lines,
-      currencyId,
-    );
-    const offer = await this.order.module.storesToProducts.findById({
-      id: selection.offerId,
-    });
-    if (!offer) {
-      throw new Error("Not Found error. The order offer is unavailable");
-    }
     const work = await this.order.repository.fulfillmentForOrder(orderId);
     const customerId = payerId ?? work?.customerId;
     const accepted =
@@ -116,6 +167,16 @@ export class WalletSettlement {
         work: accepted.checkout,
         expiresAt: new Date(Date.now() + 300000).toISOString(),
       };
+    }
+    const selection = this.order.module.ordersToProducts.offerSelection(
+      lines,
+      currencyId,
+    );
+    const offer = await this.order.module.storesToProducts.findById({
+      id: selection.offerId,
+    });
+    if (!offer) {
+      throw new Error("Not Found error. The order offer is unavailable");
     }
     const quote = await this.order.module.storesToProducts.quote(
       selection,
@@ -146,7 +207,7 @@ export class WalletSettlement {
       });
     }
     return {
-      storeId: offer.storeId,
+      storeId: snapshot?.storeId ?? offer.storeId,
       amount,
       offerVersion: quote.version,
       lines: quote.charges,
@@ -171,16 +232,23 @@ export class WalletSettlement {
     if (!main?.offerId) {
       return null;
     }
-    const [product, offer] = await Promise.all([
-      this.order.module.product.findById({ id: main.productId }),
-      this.order.module.storesToProducts.findById({ id: main.offerId }),
-    ]);
-    if (
-      product?.type !== "one_off" ||
-      !offer ||
-      !(await this.assignments.settlement(offer.storeId, "revenue", currencyId))
-    ) {
-      return null;
+    const work = await this.order.repository.fulfillmentForOrder(orderId);
+    if (!work?.acceptedFileId) {
+      const [product, offer] = await Promise.all([
+        this.order.module.product.findById({ id: main.productId }),
+        this.order.module.storesToProducts.findById({ id: main.offerId }),
+      ]);
+      if (
+        product?.type !== "one_off" ||
+        !offer ||
+        !(await this.assignments.settlement(
+          work?.storeId ?? offer.storeId,
+          "revenue",
+          currencyId,
+        ))
+      ) {
+        return null;
+      }
     }
     const { amount, storeId } = await this.purchase(orderId, currencyId);
     const [store, settlement] = await Promise.all([
@@ -201,8 +269,105 @@ export class WalletSettlement {
       storeTitle,
       currencyId,
       amount,
-      settlementWalletId: settlement?.walletId ?? null,
+      settlementWalletId: settlement.walletId,
+      settlementOwnerId: settlement.ownerId,
     };
+  }
+  private async servicing(
+    senderId: string,
+    recipientId: string,
+    senderOwner: string,
+    recipientOwner: string,
+  ) {
+    const assignments = await this.assignments.current({
+      walletIds: [senderId, recipientId],
+      role: "servicing",
+    });
+    const sender = assignments.find(
+      (row) => row.walletId === senderId && row.ownerId === senderOwner,
+    );
+    const recipient = assignments.find(
+      (row) => row.walletId === recipientId && row.ownerId === recipientOwner,
+    );
+    if (!sender || !recipient || sender.storeId !== recipient.storeId) {
+      return undefined;
+    }
+    return {
+      storeId: sender.storeId,
+      senderAssignmentId: sender.id,
+      recipientAssignmentId: recipient.id,
+    };
+  }
+  private async purchaseBankQuote(
+    input: IPrepare,
+    recipientId: string,
+    recipientWalletId: string,
+    amount: string,
+    lines: IOfferCharge[],
+  ) {
+    const quote = (quantity: string) =>
+      this.order.module.storesToProducts.bank.quote(
+        {
+          actorId: input.actorId,
+          offerId: input.offerId,
+          senderId: input.payerId,
+          recipientId,
+          senderWalletId: input.payerWalletId,
+          recipientWalletId,
+          currencyId: input.currencyId,
+          targetCurrencyId: input.currencyId,
+          quantity,
+          mode: "debit",
+          operationType: "transfer",
+          purpose: "purchase",
+        },
+        true,
+      );
+    let bank = await quote(amount);
+    const embedded = lines.filter(
+      (line) =>
+        line.role !== "product" &&
+        bank.charges.some((fee) => fee.offerId === line.offerId),
+    );
+    let merchandise = new Money(amount);
+    for (const line of embedded) {
+      const charges = bank.charges.filter(
+        (fee) => fee.offerId === line.offerId,
+      );
+      if (!line.lineId || charges.length !== 1) {
+        throw new Error(
+          "Conflict error. A commercial fee must identify one order line and one bank charge",
+        );
+      }
+      if (charges[0].payer === "sender") {
+        merchandise = merchandise.minus(line.amount);
+      }
+    }
+    if (!merchandise.eq(amount)) {
+      const revised = await quote(merchandise.toFixed());
+      if (revised.versionId !== bank.versionId) {
+        throw new Error(
+          "Conflict error. The bank changed its fee during checkout preview",
+        );
+      }
+      bank = revised;
+    }
+    for (const line of embedded) {
+      const charge = bank.charges.find((fee) => fee.offerId === line.offerId);
+      if (
+        !charge ||
+        charge.orderLineId ||
+        !new Money(charge.amount).eq(line.amount) ||
+        charge.currencyId !== input.currencyId ||
+        charge.recipientStoreId !== line.providerStoreId
+      ) {
+        throw new Error(
+          "Conflict error. The order fee differs from the accepted bank charge",
+        );
+      }
+      charge.orderLineId = line.lineId;
+    }
+    return bank;
   }
   async preview(input: IPrepare) {
     await this.assertUnpaid(input.orderId);
@@ -242,23 +407,24 @@ export class WalletSettlement {
       purchase.amount,
       currencyPrecision(currency),
     ).toFixed();
+    const servicing = await this.servicing(
+      input.payerWalletId,
+      assignment.walletId,
+      input.payerId,
+      assignment.ownerId,
+    );
+    if (!servicing) {
+      throw new Error(
+        "Conflict error. Both selected wallets must have active service at the same bank",
+      );
+    }
     const bank = input.offerId
-      ? await this.order.module.storesToProducts.bank.quote(
-          {
-            actorId: input.actorId,
-            offerId: input.offerId,
-            senderId: input.payerId,
-            recipientId: assignment.ownerId,
-            senderWalletId: input.payerWalletId,
-            recipientWalletId: assignment.walletId,
-            currencyId: input.currencyId,
-            targetCurrencyId: input.currencyId,
-            quantity: amount,
-            mode: "debit",
-            operationType: "transfer",
-            purpose: "purchase",
-          },
-          true,
+      ? await this.purchaseBankQuote(
+          input,
+          assignment.ownerId,
+          assignment.walletId,
+          amount,
+          purchase.lines,
         )
       : undefined;
     const expiresAt =
@@ -282,6 +448,7 @@ export class WalletSettlement {
       debit: bank?.debit ?? amount,
       credit: bank?.credit ?? amount,
       expiresAt,
+      servicing,
       bank,
     };
     return quote;
@@ -360,7 +527,14 @@ export class WalletSettlement {
       }
       await this.assertUnpaid(q.orderId);
       const revenueKey = [q.storeId, "revenue", q.currencyId].join(":");
-      return this.assignments.repository.withLocks([revenueKey], async () => {
+      const keys = [revenueKey];
+      if (!q.bank) {
+        keys.push(
+          "servicing:" + q.payerWalletId,
+          "servicing:" + q.recipientWalletId,
+        );
+      }
+      return this.assignments.repository.withLocks(keys, async () => {
         const recipient = await this.assignments.settlement(
           q.storeId,
           "revenue",
@@ -368,11 +542,33 @@ export class WalletSettlement {
         );
         if (
           recipient?.id !== q.assignmentId ||
+          recipient.walletId !== q.recipientWalletId ||
+          recipient.ownerId !== q.recipientId ||
           Date.parse(q.expiresAt) <= Date.now()
         ) {
           throw new Error(
             "Conflict error. Checkout expired or the revenue wallet changed",
           );
+        }
+        if (!q.bank) {
+          const servicing = await this.servicing(
+            q.payerWalletId,
+            q.recipientWalletId,
+            q.payerId,
+            q.recipientId,
+          );
+          if (
+            !q.servicing ||
+            !servicing ||
+            servicing.storeId !== q.servicing.storeId ||
+            servicing.senderAssignmentId !== q.servicing.senderAssignmentId ||
+            servicing.recipientAssignmentId !==
+              q.servicing.recipientAssignmentId
+          ) {
+            throw new Error(
+              "Conflict error. The checkout bank assignment changed. Request a new quote",
+            );
+          }
         }
         const reservations = this.order.ordersToBillingModulePaymentIntents;
         await reservations.lockOffers({
@@ -382,6 +578,16 @@ export class WalletSettlement {
         if (
           current.offerVersion !== q.offerVersion ||
           current.storeId !== q.storeId ||
+          current.lines.length !== q.lines.length ||
+          !current.lines.every((line) =>
+            q.lines.some(
+              (savedLine) =>
+                savedLine.offerId === line.offerId &&
+                savedLine.lineId === line.lineId &&
+                savedLine.productId === line.productId &&
+                savedLine.quantity === line.quantity,
+            ),
+          ) ||
           !new Money(current.amount).eq(q.amount) ||
           (current.work?.fileId ?? null) !== (q.work?.fileId ?? null)
         ) {
@@ -399,7 +605,7 @@ export class WalletSettlement {
             orderId: q.orderId,
             transactionId: receipt.id,
             currencyId: q.currencyId,
-            amount: q.amount,
+            amount: posting.amount,
             purpose: "purchase",
             allocationKey: "purchase",
           });
@@ -411,10 +617,11 @@ export class WalletSettlement {
               amount: charge.amount,
               purpose: "service-fee",
               chargeId: charge.id,
+              orderLineId: charge.orderLineId,
               allocationKey: charge.id,
             });
           }
-          await reservations.consumeWalletPurchase(q.lines);
+          await reservations.consumeWalletPurchase(current.lines);
           const currencies = this.order.module.ordersToBillingModuleCurrencies;
           const existing = await currencies.find(orderFilter(q.orderId));
           const link = existing.find(
@@ -462,7 +669,7 @@ export class WalletSettlement {
         }
         return post({
           actorId: input.actorId,
-          storeId: q.storeId,
+          storeId: q.servicing!.storeId,
           operationKey: input.operationKey,
           operationType: "checkout",
           purpose: "purchase",
@@ -501,6 +708,29 @@ export class WalletSettlement {
           "Validation error. Select the original wallet purchase receipt",
         );
       }
+      if (posting.acceptedTerms.storeId !== input.storeId) {
+        throw new Error(
+          "Permission error. Only the original selling Store can refund this receipt",
+        );
+      }
+      const prior = await this.ledger.walletOperationByKey(
+        input.actorId,
+        "refund",
+        input.operationKey,
+      );
+      if (prior) {
+        const requested = new Money(input.amount);
+        if (
+          prior.walletPosting?.acceptedTerms.originalReceiptId !==
+            original.id ||
+          !requested.eq(prior.amount)
+        ) {
+          throw new Error(
+            "Conflict error. Refund key identifies different terms",
+          );
+        }
+        return prior;
+      }
       const currency = await this.order.modules.billing.currency.findById({
         id: original.currencyId,
       });
@@ -511,23 +741,6 @@ export class WalletSettlement {
         input.amount,
         currencyPrecision(currency),
       );
-      const prior = await this.ledger.walletOperationByKey(
-        input.actorId,
-        "refund",
-        input.operationKey,
-      );
-      if (prior) {
-        if (
-          prior.walletPosting?.acceptedTerms.originalReceiptId !==
-            original.id ||
-          !amount.eq(prior.amount)
-        ) {
-          throw new Error(
-            "Conflict error. Refund key identifies different terms",
-          );
-        }
-        return prior;
-      }
       const allocations = await this.allocations.find(
         orderFilter(input.orderId),
       );
@@ -560,6 +773,7 @@ export class WalletSettlement {
         chargeId: string;
         amount: string;
         currencyId: string;
+        orderLineId?: string;
       }[] = [];
       const retained: {
         chargeId: string;
@@ -592,7 +806,8 @@ export class WalletSettlement {
               .times(cumulative)
               .div(principal.amount)
               .toDecimalPlaces(
-                currencyPrecision(feeCurrency),
+                posting.currencyPrecisions?.[charge.currencyId] ??
+                  currencyPrecision(feeCurrency),
                 Decimal.ROUND_HALF_UP,
               )
           : new Money(0);
@@ -623,6 +838,7 @@ export class WalletSettlement {
         });
         feeAllocations.push({
           originalAllocationId: originalCharge.id,
+          orderLineId: originalCharge.orderLineId ?? undefined,
           chargeId: id,
           amount: delta.toFixed(),
           currencyId: charge.currencyId,
@@ -644,6 +860,7 @@ export class WalletSettlement {
         charges,
         acceptedTerms: {
           originalReceiptId: original.id,
+          storeId: input.storeId,
           orderId: input.orderId,
           retained,
         },
@@ -672,18 +889,82 @@ export class WalletSettlement {
   async history({
     orderId,
     includeExpenses,
+    sellerStoreId,
+    soleSeller = false,
   }: {
     orderId: string;
     includeExpenses: boolean;
+    sellerStoreId?: string;
+    soleSeller?: boolean;
   }) {
     const allocations = await this.allocations.find(orderFilter(orderId));
-    const items: IMovement[] = allocations
-      .filter((a) => includeExpenses || a.purpose !== "work-expense")
-      .map((a) => ({
-        ...a,
+    const visible = allocations.filter(
+      (a) => includeExpenses || a.purpose !== "work-expense",
+    );
+    const ids = [...new Set(visible.map((row) => row.transactionId))];
+    const receipts = ids.length
+      ? await this.ledger.find({
+          params: {
+            filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+          },
+        })
+      : [];
+    const byReceipt = new Map(receipts.map((row) => [row.id, row]));
+    const byAllocation = new Map(visible.map((row) => [row.id, row]));
+    const refunded = new Map<string, Decimal>();
+    for (const row of visible) {
+      if (
+        row.originalAllocationId &&
+        (row.purpose === "refund" || row.purpose === "fee-refund")
+      ) {
+        refunded.set(
+          row.originalAllocationId,
+          (refunded.get(row.originalAllocationId) ?? new Money(0)).plus(
+            row.amount,
+          ),
+        );
+      }
+    }
+    const items: IMovement[] = [];
+    for (const row of visible) {
+      const receipt = byReceipt.get(row.transactionId);
+      const original = row.originalAllocationId
+        ? byAllocation.get(row.originalAllocationId)
+        : undefined;
+      const source = original ? byReceipt.get(original.transactionId) : receipt;
+      const posting = source?.walletPosting;
+      let storeId: unknown = source?.storeId;
+      if (posting?.operationType === "checkout") {
+        storeId = posting.acceptedTerms.storeId;
+      } else if (row.purpose === "payout") {
+        storeId = posting?.acceptedTerms.payoutStoreId;
+      }
+      if (sellerStoreId && storeId !== sellerStoreId) {
+        continue;
+      }
+      const item: IMovement = {
+        ...row,
         source: "wallet",
-        amount: new Money(a.amount).toFixed(),
-      }));
+        amount: new Money(row.amount).toFixed(),
+        originalReceiptId: original?.transactionId,
+      };
+      if (
+        posting?.operationType === "checkout" &&
+        (row.purpose === "purchase" || row.purpose === "service-fee")
+      ) {
+        const fee = posting.charges.find(
+          (charge) => charge.id === row.chargeId,
+        );
+        const refundable =
+          row.purpose === "purchase" || fee?.refundable === true;
+        const limit = refundable ? new Money(row.amount) : new Money(0);
+        const returned = refunded.get(row.id) ?? new Money(0);
+        item.refundableAmount = limit.toFixed();
+        item.refundedAmount = returned.toFixed();
+        item.remainingRefundable = limit.minus(returned).toFixed();
+      }
+      items.push(item);
+    }
     const links = await this.order.ordersToBillingModulePaymentIntents.find(
       orderFilter(orderId),
     );
@@ -713,9 +994,18 @@ export class WalletSettlement {
         if (invoice?.status !== "paid") {
           continue;
         }
-        const snapshot = links.find(
+        const snapshots = links.filter(
           (l) => l.billingModulePaymentIntentId === id && l.purchaseSnapshot,
-        )?.purchaseSnapshot;
+        );
+        const snapshot =
+          snapshots.find((l) => l.purchaseSnapshot?.charge.role === "product")
+            ?.purchaseSnapshot ?? snapshots[0]?.purchaseSnapshot;
+        if (
+          sellerStoreId &&
+          (snapshot ? snapshot.charge.storeId !== sellerStoreId : !soleSeller)
+        ) {
+          continue;
+        }
         const allocation =
           await this.order.module.ordersToBillingModuleCurrencies.find(
             orderFilter(orderId),

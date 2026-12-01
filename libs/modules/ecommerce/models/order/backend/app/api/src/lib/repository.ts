@@ -76,14 +76,12 @@ function storedWork(record: IOrderWork): IOrderWork {
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async saveWalletCheckout(terms: IWalletPurchaseQuote) {
-    await this.db
-      .insert(WalletCheckout)
-      .values({
-        id: terms.id,
-        orderId: terms.orderId,
-        actorId: terms.actorId,
-        terms,
-      });
+    await this.db.insert(WalletCheckout).values({
+      id: terms.id,
+      orderId: terms.orderId,
+      actorId: terms.actorId,
+      terms,
+    });
     return terms;
   }
   async walletCheckout(id: string, orderId: string, actorId: string) {
@@ -98,6 +96,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       );
     return row;
+  }
+  async paidWalletCheckouts(orderIds: string[], quoteIds: string[]) {
+    if (!quoteIds.length || !orderIds.length) {
+      return [];
+    }
+    await this.trackRead({
+      and: [{ column: "id", method: "inArray", value: orderIds }],
+    });
+    return this.db
+      .select({ terms: WalletCheckout.terms })
+      .from(WalletCheckout)
+      .where(
+        and(
+          inArray(WalletCheckout.id, quoteIds),
+          inArray(WalletCheckout.orderId, orderIds),
+          isNotNull(WalletCheckout.receiptId),
+        ),
+      );
   }
   async acceptWalletCheckout(id: string, receiptId: string) {
     await this.db

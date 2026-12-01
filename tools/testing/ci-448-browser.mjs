@@ -6,16 +6,25 @@ const out = ".nx/issue-448-local/screenshots";
 await fs.mkdir(out, { recursive: true });
 const host = "http://127.0.0.1:24449";
 const browser = await chromium.launch({executablePath:"/usr/bin/google-chrome", args:["--no-sandbox","--disable-dev-shm-usage"]});
+let page;
 try {
-  const page = await browser.newPage({viewport:{width:1150,height:890}});
+  page = await browser.newPage({viewport:{width:1150,height:890}});
   page.setDefaultTimeout(45000);
   await page.context().addCookies([{name:"rbac.subject.jwt", value:fixture.token, url:host}]);
   let reads = 0;
+  const records = [];
+  const start = Date.now();
+  page.on("websocket", ws => {
+    ws.on("framereceived", frame => {
+      if (typeof frame.payload === "string" && frame.payload.includes("revalidation") && records.length < 60) records.push([Date.now()-start,"WS revalidation"]);
+    });
+  });
   const errors = [];
   page.on("pageerror", e => errors.push(e.message.slice(0,200)));
   page.on("response", r => {
     if (new URL(r.url()).pathname.endsWith("/billing-module/accounts")) {
       reads++;
+      if (records.length < 100) records.push([Date.now()-start,r.request().postDataJSON()?.data?.operation ?? "overview",r.status()]);
       if (r.status()>=400) errors.push("Wallet HTTP "+r.status());
     }
   });
@@ -31,9 +40,14 @@ try {
   assert.equal(heights.length, 2);
   assert(Math.abs(heights[0]-heights[1])<=1);
   await page.screenshot({path:out+"/host-wallet-desktop.png"});
-  const before = reads;
+  // Sample past initial selection and pending hydration requests, through two idle windows.
   await page.waitForTimeout(3000);
-  assert(reads - before <= 2, "Wallet queries should settle while idle");
+  const before = reads;
+  await page.waitForTimeout(6000);
+  const mid = reads;
+  await page.waitForTimeout(6000);
+  console.log("Idle read counts", mid-before, reads-mid, "request timeline", JSON.stringify(records));
+  const idleStable = reads-mid <= 1 && mid-before <= 2;
   const command = async (name, action) => {
     const [response] = await Promise.all([page.waitForResponse(r => r.url().endsWith("/billing-module/accounts") && r.request().postDataJSON()?.data?.operation === name), action()]);
     assert.equal(response.status(),200);
@@ -58,5 +72,12 @@ try {
   await page.screenshot({path:out+"/host-exchange-mobile.png"});
   assert((await command("confirm",()=>page.getByRole("button",{name:"Подтвердить"}).click())).receiptId);
   assert.deepEqual(errors,[]);
+  assert(idleStable, "Repeated wallet queries continue while idle");
   console.log("PASS Host browser 1150px/390px, equal cards",heights,"transfer 1.23, exchange 1.11, idle reads",reads);
+} catch (error) {
+  if (page) {
+    await page.screenshot({path:out+"/host-diagnostic.png",timeout:10000}).catch(()=>{});
+    console.log("Visible controls",await page.locator("h1,h2,h3,button,[role=alert]").allTextContents().then(x=>x.slice(0,40)).catch(()=>[]));
+  }
+  throw error;
 } finally { await browser.close(); }

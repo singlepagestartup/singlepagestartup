@@ -23,4 +23,7 @@ for wait in $(seq 1 90); do
   if PGPASSWORD="$DATABASE_PASSWORD" psql -h 127.0.0.1 -p 25448 -U "$DATABASE_USERNAME" -d "$DATABASE_NAME" -tAc 'SELECT 1' > /dev/null 2>&1; then break; fi
   sleep 2
 done
+if [[ "${SKIP_MIGRATE:-0}" == 1 ]]; then exit 0; fi
+# Use the repository target and retain only progress markers in the runner output.
+export NX_SKIP_NX_CACHE=true
 bash migrate.sh > "$RUNNER_TEMP/migrations.log" 2>&1 || { tail -45 "$RUNNER_TEMP/migrations.log"; exit 1; }

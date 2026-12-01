@@ -56,7 +56,7 @@ export function OrderCheckoutDetails({
       <dl className="grid min-w-0 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
         {checkout?.total && (
           <Field label={ru ? "Сумма заказа" : "Order total"}>
-            {`${formatCurrencyAmount(checkout.total.amount, language)} ${checkout.total.symbol}`}
+            {`${formatCurrencyAmount(checkout.total.exactAmount ?? checkout.total.amount, language)} ${checkout.total.symbol}`}
           </Field>
         )}
         {checkout?.tokenExpenses && (
@@ -99,7 +99,7 @@ export function OrderCheckoutDetails({
               item.pickupPointId &&
                 `${ru ? "Пункт выдачи" : "Pickup point"} · ${item.pickupPointId}`,
               item.price &&
-                `${formatCurrencyAmount(item.price.amount, language)} ${item.price.symbol}`,
+                `${formatCurrencyAmount(item.price.exactAmount ?? item.price.amount, language)} ${item.price.symbol}`,
             ]
               .filter(Boolean)
               .join("\n")}

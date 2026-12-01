@@ -11,7 +11,18 @@ import {
   BankQuote,
 } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank";
-import { and, eq, gt, inArray, lte, isNull, lt, or, desc } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  lte,
+  isNull,
+  isNotNull,
+  lt,
+  or,
+  desc,
+} from "drizzle-orm";
 
 @injectable()
 @injectFromBase()
@@ -34,6 +45,40 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(BankVersion)
       .where(inArray(BankVersion.offerId, offerIds));
     return rows.map((row) => row.id);
+  }
+  async servicingStoreIds(storeId?: string) {
+    await this.trackRead(
+      storeId
+        ? { and: [{ column: "storeId", method: "eq", value: storeId }] }
+        : undefined,
+    );
+    const now = new Date();
+    const rows = await this.db
+      .selectDistinct({ id: BankVersion.storeId })
+      .from(BankVersion)
+      .innerJoin(
+        Table,
+        and(
+          eq(Table.id, BankVersion.offerId),
+          eq(Table.storeId, BankVersion.storeId),
+          eq(Table.sku, BankVersion.sku),
+        ),
+      )
+      .where(
+        and(
+          storeId ? eq(BankVersion.storeId, storeId) : undefined,
+          lte(BankVersion.startsAt, now),
+          isNull(BankVersion.endsAt),
+          or(isNull(BankVersion.validUntil), gt(BankVersion.validUntil, now)),
+          or(
+            isNull(BankVersion.pairId),
+            isNotNull(BankVersion.bid),
+            isNotNull(BankVersion.ask),
+          ),
+        ),
+      )
+      .orderBy(BankVersion.storeId);
+    return rows.map(({ id }) => id);
   }
   async publishBankVersion(data: typeof BankVersion.$inferInsert) {
     return this.atomic(async () => {
@@ -126,14 +171,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .limit(filter.limit ?? 1000);
   }
   async saveBankQuote(terms: IBankQuote) {
-    await this.db
-      .insert(BankQuote)
-      .values({
-        id: terms.id,
-        actorId: terms.actorId,
-        versionId: terms.versionId,
-        terms,
-      });
+    await this.db.insert(BankQuote).values({
+      id: terms.id,
+      actorId: terms.actorId,
+      versionId: terms.versionId,
+      terms,
+    });
     return terms;
   }
   async bankQuote(id: string, actorId: string, lock = false) {

@@ -14,8 +14,43 @@ import { Table as OrderFile } from "@sps/ecommerce/relations/orders-to-file-stor
 
 const money = z.string().regex(/^-?\d+(\.\d+)?$/);
 const payment = z.object({ id: z.uuid(), status: z.string(), amount: money });
+// Include the original operands and normalize numeric scale across schema versions.
+const ledgerGroups = [
+  {
+    table: "sps_bg_currency",
+    fields: sql`id, slug, to_jsonb(src)->>'minor_unit_digits'`,
+  },
+  {
+    table: "sps_bg_currency_rate",
+    fields: sql`id, base_currency_id, quote_currency_id, provider, extract(epoch from observed_at), trim_scale(rate)`,
+  },
+  {
+    table: "sps_rc_subject_wallet",
+    fields: sql`id, subject_id, wallet_id, variant`,
+  },
+  {
+    table: "sps_bg_wallet_currency",
+    fields: sql`id, wallet_id, currency_id, trim_scale(amount)`,
+  },
+  {
+    table: "sps_bg_transaction",
+    fields: sql`id, store_id, task_id, actor_id, sender_id, recipient_id, currency_id, operation_key, reservation_id, purpose, kind, state, trim_scale(amount), trim_scale(advance_amount), advance_recipient_id, trim_scale(budget), trim_scale(run_budget), provider_work, settlement`,
+  },
+  {
+    table: "sps_bg_transaction_wallet",
+    fields: sql`id, transaction_id, sender_wallet_id, recipient_wallet_id, advance_recipient_wallet_id, currency_id`,
+  },
+  { table: "sps_ee_os_to_ps_d4c", fields: sql`id, or_id, pt_id, quantity` },
+  { table: "sps_ee_store_wallet", fields: sql`id`, startsEmpty: true },
+  { table: "sps_ee_bank_offer_version", fields: sql`id`, startsEmpty: true },
+];
+const fingerprint = z.object({
+  count: z.string(),
+  checksum: z.string().nullable(),
+});
 const snapshot = z.object({
   version: z.literal(1),
+  ledger: z.record(z.string(), fingerprint).optional(),
   database: z.string(),
   wallets: z.array(
     z.object({ subjectId: z.uuid(), currencyId: z.uuid(), amount: money }),
@@ -72,7 +107,26 @@ async function readSnapshot() {
         .from(OrderFile)
         .where(eq(OrderFile.variant, "receipt-default"))
         .orderBy(OrderFile.orderId, OrderFile.fileStorageModuleFileId);
+      const ledger: Record<string, z.infer<typeof fingerprint>> = {};
+      for (const group of ledgerGroups) {
+        const [exists] = await tx.execute(
+          sql`SELECT to_regclass(${"public." + group.table}) IS NOT NULL AS installed`,
+        );
+        if (!exists.installed) {
+          if (group.startsEmpty)
+            ledger[group.table] = { count: "0", checksum: null };
+          continue;
+        }
+        // One aggregate per table keeps the private manifest bounded for long histories.
+        const [result] = await tx.execute(sql`
+          SELECT count(*)::text AS count,
+            bit_xor(('x' || md5(jsonb_build_array(${group.fields})::text))::bit(128))::text AS checksum
+          FROM ${sql.identifier(group.table)} AS src
+        `);
+        ledger[group.table] = fingerprint.parse(result);
+      }
       return snapshot.parse({
+        ledger,
         version: 1,
         database: database.name,
         wallets,
@@ -125,11 +179,20 @@ async function main() {
       );
     }
   }
+  for (const [table, saved] of Object.entries(before.ledger ?? {})) {
+    const actual = current.ledger?.[table];
+    if (actual?.count !== saved.count || actual?.checksum !== saved.checksum) {
+      differences++;
+      console.error(
+        `Review ${table} before reopening traffic. Saved rows: ${saved.count}, current rows: ${actual?.count ?? "table missing"}.`,
+      );
+    }
+  }
   if (differences) {
     process.exitCode = 1;
   } else {
     console.log(
-      "Opening balances, payments, stores and linked receipts match the saved snapshot.",
+      "Balances, payments, stores, receipt links and the ledger groups in the saved manifest match.",
     );
   }
 }

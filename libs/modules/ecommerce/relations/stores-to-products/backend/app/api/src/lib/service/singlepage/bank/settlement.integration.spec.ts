@@ -181,6 +181,60 @@ it("binds a no-fee transfer to the common bank and returns its receipt after rea
     expect((await service.confirm(input)).receipt.id).toBe(posted.receipt.id);
     await expect(service.quote(f.request)).rejects.toThrow("same bank");
   }));
+it("lists each bank with an executable publication once and exposes recipient currency codes only after checking service", () =>
+  isolated(async () => {
+    const f = await fixture();
+    const bank = commerce.storesToProducts.bank;
+    expect(await bank.servicingStoreIds(f.store.id)).toEqual([]);
+    const first = await bank.publish({
+      ...f.published,
+      currencyId: f.target.id,
+    });
+    const extra = await commerce.storesToProducts.create({
+      data: { storeId: f.store.id, productId: f.product.id, sku: randomUUID() },
+    });
+    const second = await bank.publish({
+      ...f.published,
+      offerId: extra.id,
+      currencyId: f.base.id,
+    });
+    expect(
+      (await bank.servicingStoreIds()).filter((id) => id === f.store.id),
+    ).toEqual([f.store.id]);
+    const request = {
+      ...f.request,
+      currencyId: f.target.id,
+      targetCurrencyId: f.target.id,
+    };
+    await expect(
+      bank.quote({ ...request, storeId: randomUUID() }),
+    ).rejects.toThrow("same bank");
+    await expect(bank.quote(request)).rejects.toThrow(
+      "Recipient wallet accepts: " + f.base.slug.toUpperCase(),
+    );
+    const unconfigured = await billing.wallet.create({
+      data: { variant: "default" },
+    });
+    await f.wallets.assign({
+      storeId: f.store.id,
+      ownerId: f.recipientId,
+      walletId: unconfigured.id,
+      role: "servicing",
+    });
+    await expect(
+      bank.quote({ ...request, recipientWalletId: unconfigured.id }),
+    ).rejects.toThrow("Recipient wallet has no configured currencies");
+    const db = commerce.storesToProducts.repository.db;
+    await db
+      .update(BankVersion)
+      .set({ validUntil: new Date(0) })
+      .where(eq(BankVersion.id, first.id));
+    await db
+      .update(BankVersion)
+      .set({ endsAt: new Date() })
+      .where(eq(BankVersion.id, second.id));
+    expect(await bank.servicingStoreIds(f.store.id)).toEqual([]);
+  }));
 it("retains a published FX price, atomically links the exchange order, and honors its old quote", () =>
   isolated(async () => {
     const f = await fixture();
@@ -241,6 +295,9 @@ it("retains a published FX price, atomically links the exchange order, and honor
   }));
 async function sale() {
   const f = await fixture();
+  const merchant = await commerce.store.create({
+    data: { slug: randomUUID() },
+  });
   const order = await commerce.order.create({
     data: { type: "cart", status: "new" },
   });
@@ -248,7 +305,7 @@ async function sale() {
     data: { kind: "physical", type: "one_off", slug: randomUUID() },
   });
   const offer = await commerce.storesToProducts.create({
-    data: { storeId: f.store.id, productId: product.id, sku: randomUUID() },
+    data: { storeId: merchant.id, productId: product.id, sku: randomUUID() },
   });
   const attr = await commerce.attribute.create({
     data: { number: "100", slug: randomUUID() },
@@ -274,13 +331,13 @@ async function sale() {
     },
   });
   await f.wallets.assign({
-    storeId: f.store.id,
+    storeId: merchant.id,
     ownerId: f.recipientId,
     walletId: f.recipient.id,
     role: "revenue",
     currencyId: f.base.id,
   });
-  return { ...f, order, attr };
+  return { ...f, order, attr, merchant };
 }
 it("settles a merchandise sale and partial refund once and preserves the price after a catalog change", () =>
   isolated(async () => {
@@ -312,11 +369,28 @@ it("settles a merchandise sale and partial refund once and preserves the price a
     await commerce.attribute.update({ id: attr.id, data: { number: "120" } });
     const refund = {
       actorId: f.recipientId,
+      storeId: f.merchant.id,
       orderId: order.id,
       transactionId: posted.id,
       amount: "20",
       operationKey: randomUUID(),
     };
+    await commerce.storesToOrders.create({
+      data: { storeId: f.store.id, orderId: order.id },
+    });
+    await commerce.storesToOrders.create({
+      data: { storeId: f.merchant.id, orderId: order.id },
+    });
+    await expect(
+      service.refund({ ...refund, storeId: f.store.id }),
+    ).rejects.toThrow("original selling Store");
+    await f.wallets.assign({
+      storeId: f.merchant.id,
+      ownerId: f.bankOwnerId,
+      walletId: f.bank.id,
+      role: "revenue",
+      currencyId: f.base.id,
+    });
     const reversed = await service.refund(refund);
     expect((await service.refund(refund)).id).toBe(reversed.id);
     await expect(
@@ -372,14 +446,42 @@ it.each([
         (await billing.transaction.availableBalance(f.bank.id, f.base.id))
           .available,
       ).toBe("2");
+      expect(receipt.storeId).toBe(f.store.id);
+      expect(receipt.walletPosting?.acceptedTerms.storeId).toBe(f.merchant.id);
       const refund = await commerce.order.walletSettlement.refund({
         actorId: f.recipientId,
+        storeId: f.merchant.id,
         orderId: f.order.id,
         transactionId: receipt.id,
         amount: "100",
         operationKey: randomUUID(),
       });
       expect(refund.walletPosting?.charges.length).toBe(refundable ? 1 : 0);
+      const history = await commerce.order.walletSettlement.history({
+        orderId: f.order.id,
+        includeExpenses: true,
+        sellerStoreId: f.merchant.id,
+      });
+      expect(
+        history.items.find((row) => row.purpose === "service-fee"),
+      ).toMatchObject({
+        refundableAmount: refundable ? "2" : "0",
+        refundedAmount: refundable ? "2" : "0",
+        remainingRefundable: "0",
+      });
+      expect(
+        history.items.find((row) => row.purpose === "refund")
+          ?.originalReceiptId,
+      ).toBe(receipt.id);
+      expect(
+        (
+          await commerce.order.walletSettlement.history({
+            orderId: f.order.id,
+            includeExpenses: true,
+            sellerStoreId: f.store.id,
+          })
+        ).items,
+      ).toEqual([]);
       expect(
         (await billing.transaction.availableBalance(f.client.id, f.base.id))
           .available,
@@ -390,6 +492,37 @@ it.each([
       ).toBe(refundable ? "0" : "2");
     }),
 );
+it("rejects direct checkout when servicing changes and leaves the order unpaid", () =>
+  isolated(async () => {
+    const f = await sale();
+    const settlement = commerce.order.walletSettlement;
+    const input = {
+      actorId: f.actorId,
+      payerId: f.actorId,
+      payerWalletId: f.client.id,
+      orderId: f.order.id,
+      currencyId: f.base.id,
+    };
+    const q = await settlement.prepare(input);
+    expect(q.servicing?.storeId).toBe(f.store.id);
+    await f.wallets.assign({
+      storeId: f.merchant.id,
+      walletId: f.client.id,
+      ownerId: f.actorId,
+      role: "servicing",
+    });
+    await expect(
+      settlement.pay({ ...input, quoteId: q.id, operationKey: randomUUID() }),
+    ).rejects.toThrow("bank assignment changed");
+    await expect(settlement.prepare(input)).rejects.toThrow("same bank");
+    expect(
+      (await billing.transaction.availableBalance(f.client.id, f.base.id))
+        .available,
+    ).toBe("150");
+    expect((await commerce.order.findById({ id: f.order.id }))?.status).toBe(
+      "new",
+    );
+  }));
 it("rolls back a debit and order allocation when delivery fails, then accepts the same confirmation", () =>
   isolated(async () => {
     const f = await sale();
@@ -427,11 +560,25 @@ it("caps payout allocations across orders and validates every allocated currency
     const f = await fixture();
     const service = commerce.storesToProducts.bank;
     await service.publish({ ...f.published, currencyId: f.base.id });
-    const quote = await service.quote({
+    const issuer = await commerce.store.create({
+      data: { slug: randomUUID() },
+    });
+    const payout = {
       ...f.request,
       quantity: "10",
-      purpose: "holder payout",
+      purpose: "payout",
+      payoutStoreId: issuer.id,
+    };
+    await expect(service.quote(payout)).rejects.toThrow("settlement wallet");
+    await f.wallets.assign({
+      storeId: issuer.id,
+      walletId: f.client.id,
+      ownerId: f.actorId,
+      currencyId: f.base.id,
+      role: "revenue",
     });
+    const quote = await service.quote(payout);
+    expect(quote.payoutStoreId).toBe(issuer.id);
     const { receipt } = await service.confirm({
       actorId: f.actorId,
       quoteId: quote.id,

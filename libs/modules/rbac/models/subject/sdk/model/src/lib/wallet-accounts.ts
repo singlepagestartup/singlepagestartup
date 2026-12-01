@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IBankFee } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
 const id = z.uuid();
 const decimal = z
@@ -61,6 +62,7 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
   z.strictObject({
     operation: z.literal("quote"),
     kind: z.enum(["exchange", "transfer"]),
+    payoutStoreId: id.optional(),
     walletId: id,
     recipientWalletId: id,
     offerId: id.optional(),
@@ -94,6 +96,9 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     storeId: id,
     offerId: id,
     at: z.iso.datetime().optional(),
+    from: z.iso.datetime().optional(),
+    to: z.iso.datetime().optional(),
+    limit: z.number().int().min(1).max(1000).optional(),
   }),
   z.strictObject({
     operation: z.literal("history"),
@@ -147,6 +152,7 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     orderId: id,
     storeId: id.optional(),
   }),
+  z.strictObject({ operation: z.literal("storePairs"), storeId: id }),
   z.strictObject({ operation: z.literal("rateSources") }),
   z.strictObject({
     operation: z.literal("rateSource"),
@@ -181,7 +187,8 @@ export interface IAccountWallet {
   ownerId: string;
   primary: boolean;
   title: string;
-  bank: { id: string; title: string } | null;
+  bank: { id: string; title: string; assignmentId?: string } | null;
+  allowedCurrencyIds?: string[] | null;
   mode: "single" | "multi" | null;
   balances: {
     currencyId: string;
@@ -192,6 +199,10 @@ export interface IAccountWallet {
 }
 export interface IAccountOffer {
   id: string;
+  sku?: string;
+  fees?: IBankFee[];
+  quoteSeconds?: number;
+  validUntil?: string | null;
   storeId: string;
   storeTitle: string;
   versionId: string;
@@ -236,6 +247,7 @@ export interface IAccountReceipt {
   movements: { walletId: string; currencyId: string; amount: string }[];
 }
 export interface IWalletOverview {
+  servicingBanks?: { id: string; title: string }[];
   canManageRateSources?: boolean;
   wallets: IAccountWallet[];
   currencies: { id: string; code: string; title: string; precision: number }[];
@@ -248,6 +260,14 @@ export interface IAccountQuote {
   versionId: string;
   expiresAt: string;
   quantity?: string;
+  mode?: "debit" | "credit";
+  sourceAmount?: string;
+  targetAmount?: string;
+  sourcePrecision?: number;
+  targetPrecision?: number;
+  offerId?: string;
+  sku?: string;
+  sourceObservationId?: string | null;
   rate?: string;
   side?: "bid" | "ask" | "transfer";
   debit: { currencyId: string; amount: string };
@@ -256,6 +276,11 @@ export interface IAccountQuote {
     currencyId: string;
     amount: string;
     payer: "sender" | "recipient";
+    formula?: string;
+    quantity?: string;
+    refundable?: boolean;
+    recipientStoreId?: string;
+    offerId?: string;
     recipientWalletId?: string;
   }[];
 }
@@ -264,6 +289,10 @@ export interface IAccountPayment {
   orderId?: string;
 }
 export interface IAccountOrderMovement {
+  originalReceiptId?: string;
+  refundableAmount?: string;
+  refundedAmount?: string;
+  remainingRefundable?: string;
   allocationStatus?: "unallocated" | "legacy";
   id: string;
   receiptId: string;
@@ -273,6 +302,7 @@ export interface IAccountOrderMovement {
   currencyId: string;
 }
 export interface IAccountPaymentPreview {
+  bankOffers?: { offerId: string; sku: string }[];
   walletId: string;
   totalDebit: string;
   netCredit: string;
@@ -315,6 +345,7 @@ export interface IWalletCommandResults {
   refund: IAccountPayment;
   orderPayments: IAccountOrderMovement[];
   priceHistory: IAccountOffer[];
+  storePairs: { id: string; baseCurrencyId: string; quoteCurrencyId: string }[];
   rateSources: {
     id: string;
     pairId: string;
@@ -323,6 +354,8 @@ export interface IWalletCommandResults {
     provider: string;
     enabled: boolean;
     intervalSeconds: number;
+    through?: string | null;
+    pendingThrough?: string | null;
   }[];
   rateSource: { id: string };
   refreshSource: { id: string };
@@ -338,6 +371,7 @@ export interface IWalletCommandResults {
 const walletReadOperations = [
   "history",
   "rateSources",
+  "storePairs",
   "storeAccounts",
   "orderPayments",
   "candles",

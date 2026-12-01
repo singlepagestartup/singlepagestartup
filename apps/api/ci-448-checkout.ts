@@ -1,0 +1,477 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { signJwt } from "@sps/backend-utils";
+import {
+  defaultAppAssembly,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
+import {
+  getDrizzle,
+  getPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { createServices } from "@sps/rbac/backend/app/api/src/lib/services";
+import type {
+  IWalletCommand,
+  IWalletCommandResults,
+} from "@sps/rbac/models/subject/sdk/model";
+import {
+  walletAccounts,
+  walletCommand,
+} from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/wallet-accounts";
+
+const file = path.resolve("../../.nx/issue-448-local/checkout-user.json");
+const r = createServices(defaultAppAssembly);
+const subject = r.subject;
+const { ecommerce, billing } = subject.modules;
+const filter = (column: string, value: string) => ({
+  params: { filters: { and: [{ column, method: "eq" as const, value }] } },
+});
+type Actor = { id: string; token: string };
+async function seed() {
+  const [role] = await r.role.find(filter("slug", "user"));
+  assert(role);
+  const suffix = randomUUID();
+  async function person(name: string): Promise<Actor> {
+    const row = await subject.create({ data: { variant: "default" } });
+    const identity = await r.identity.create({
+      data: {
+        provider: "email",
+        email: name + "-" + suffix + "@example.invalid",
+      },
+    });
+    await subject.module.subjectsToIdentities.create({
+      data: { subjectId: row.id, identityId: identity.id },
+    });
+    await subject.module.subjectsToRoles.create({
+      data: { subjectId: row.id, roleId: role.id },
+    });
+    return {
+      id: row.id,
+      token: await signJwt(
+        { subjectId: row.id, type: "access", lifetimeInSeconds: 86400 },
+        process.env.RBAC_JWT_SECRET!,
+      ),
+    };
+  }
+  async function store(owner: Actor, name: string) {
+    const row = await ecommerce.store.create({
+      data: { slug: name + "-" + suffix, title: { en: name, ru: name } },
+    });
+    await subject.module.subjectsToEcommerceModuleStores.create({
+      data: {
+        subjectId: owner.id,
+        ecommerceModuleStoreId: row.id,
+        variant: "owner",
+      },
+    });
+    return row;
+  }
+  const customer = await person("checkout-buyer");
+  const seller = await person("checkout-seller");
+  const banker = await person("checkout-banker");
+  const issuer = await person("checkout-issuer");
+  const merchant = await store(seller, "Checkout merchant");
+  const bank = await store(banker, "Checkout bank");
+  const issuingStore = await store(issuer, "Payout issuer");
+  const [currency] = await billing.currency.find(filter("slug", "rub"));
+  assert(currency, "Seed the basic wallet fixture first");
+  const currencyId = currency.id;
+  const instrument = await ecommerce.product.create({
+    data: {
+      slug: "checkout-transfer-" + suffix,
+      kind: "service",
+      type: "one_off",
+    },
+  });
+  async function publish(sku: string, payer?: "sender" | "recipient") {
+    const offer = await ecommerce.storesToProducts.create({
+      data: {
+        storeId: bank.id,
+        productId: instrument.id,
+        sku,
+        settings: { standalone: true },
+      },
+    });
+    await subject.walletAccounts.execute(banker.id, banker.token, {
+      operation: "publish",
+      storeId: bank.id,
+      offerId: offer.id,
+      currencyId,
+      quoteSeconds: 1800,
+      fees: payer
+        ? [
+            {
+              kind: "fixed",
+              value: "2",
+              basis: "source",
+              payer,
+              refundable: true,
+            },
+          ]
+        : [],
+    });
+    return offer;
+  }
+  const free = await publish("checkout-free");
+  const senderFee = await publish("checkout-sender-2", "sender");
+  const recipientFee = await publish("checkout-recipient-2", "recipient");
+  async function wallet(owner: Actor, title: string) {
+    const row = (await subject.walletAccounts.execute(owner.id, owner.token, {
+      operation: "create",
+      title,
+      mode: "single",
+      currencyIds: [currencyId],
+    })) as { id: string };
+    await subject.walletAccounts.execute(owner.id, owner.token, {
+      operation: "assign",
+      role: "servicing",
+      storeId: bank.id,
+      walletId: row.id,
+    });
+    return row.id;
+  }
+  const source = await wallet(customer, "Checkout buyer");
+  const revenue = await wallet(seller, "Checkout revenue");
+  const replacement = await wallet(seller, "Replacement revenue");
+  const fees = await wallet(banker, "Bank fees");
+  const issuerWallet = await wallet(issuer, "Issuer account");
+  for (const [owner, storeId, walletId, assignRole] of [
+    [seller, merchant.id, revenue, "revenue"],
+    [banker, bank.id, fees, "bank-settlement"],
+    [issuer, issuingStore.id, issuerWallet, "revenue"],
+  ] as const) {
+    await subject.walletAccounts.execute(owner.id, owner.token, {
+      operation: "assign",
+      storeId,
+      walletId,
+      role: assignRole,
+      currencyId,
+    });
+  }
+  await billing.walletsToCurrencies.applyDelta(source, currencyId, "500");
+  await billing.walletsToCurrencies.applyDelta(issuerWallet, currencyId, "20");
+  const key = await ecommerce.attributeKey.create({
+    data: { slug: "checkout-price-" + suffix, type: "price", field: "number" },
+  });
+  const price = await ecommerce.attribute.create({
+    data: { slug: "checkout-price-" + suffix, number: "100" },
+  });
+  await ecommerce.attributeKeysToAttributes.create({
+    data: { attributeId: price.id, attributeKeyId: key.id },
+  });
+  await ecommerce.attributesToBillingModuleCurrencies.create({
+    data: { attributeId: price.id, billingModuleCurrencyId: currencyId },
+  });
+  async function sale(name: string) {
+    const product = await ecommerce.product.create({
+      data: {
+        kind: "physical",
+        type: "one_off",
+        slug: "checkout-" + name + "-" + suffix,
+        title: { ru: "Товар " + name, en: "Merchandise " + name },
+      },
+    });
+    const offer = await ecommerce.storesToProducts.create({
+      data: {
+        storeId: merchant.id,
+        productId: product.id,
+        sku: "checkout-" + name,
+      },
+    });
+    await ecommerce.storesToProductsToAttributes.create({
+      data: { storesToProductsId: offer.id, attributeId: price.id },
+    });
+    const { orderId } = await subject.ecommerceModuleOrderCreate({
+      subjectId: customer.id,
+      productId: product.id,
+      storeId: merchant.id,
+      offerId: offer.id,
+      quantity: 1,
+      billingModuleCurrencyId: currencyId,
+    });
+    const owners = await subject.module.subjectsToEcommerceModuleOrders.find(
+      filter("ecommerceModuleOrderId", orderId),
+    );
+    const stores = await ecommerce.storesToOrders.find(
+      filter("orderId", orderId),
+    );
+    assert.deepEqual(
+      owners.map((row) => row.subjectId),
+      [customer.id],
+    );
+    assert.deepEqual(
+      stores.map((row) => row.storeId),
+      [merchant.id],
+    );
+    return orderId;
+  }
+  const directOrder = await sale("direct");
+  const recipientOrder = await sale("recipient");
+  const browserOrder = await sale("browser");
+  return {
+    customer,
+    seller,
+    banker,
+    issuer,
+    currencyId,
+    source,
+    revenue,
+    replacement,
+    fees,
+    issuerWallet,
+    directOrder,
+    recipientOrder,
+    browserOrder,
+    merchantId: merchant.id,
+    bankId: bank.id,
+    issuerId: issuingStore.id,
+    freeId: free.id,
+    senderFeeId: senderFee.id,
+    recipientFeeId: recipientFee.id,
+  };
+}
+type Fixture = Awaited<ReturnType<typeof seed>>;
+async function request(actor: Actor, command?: IWalletCommand, expected = 200) {
+  const response = await fetch(
+    (process.env.API_SERVICE_URL ?? "http://127.0.0.1:24448") +
+      "/api/rbac/subjects/" +
+      actor.id +
+      "/billing-module/accounts",
+    {
+      method: command ? "POST" : "GET",
+      headers: {
+        authorization: "Bearer " + actor.token,
+        "content-type": "application/json",
+      },
+      body: command ? JSON.stringify({ data: command }) : undefined,
+    },
+  );
+  const result = await response.json();
+  assert.equal(
+    response.status,
+    expected,
+    JSON.stringify({
+      operation: command?.operation,
+      status: response.status,
+      message: result.message,
+    }),
+  );
+  return result.data;
+}
+async function cmd<T extends IWalletCommand>(
+  actor: Actor,
+  command: T,
+): Promise<IWalletCommandResults[T["operation"]]> {
+  return walletCommand({
+    id: actor.id,
+    host: process.env.API_SERVICE_URL || "http://127.0.0.1:24448",
+    data: command,
+    options: { headers: { Authorization: "Bearer " + actor.token } },
+  });
+}
+async function balance(f: Fixture, actor: Actor, walletId: string) {
+  const overview = await walletAccounts({
+    id: actor.id,
+    host: process.env.API_SERVICE_URL || "http://127.0.0.1:24448",
+    options: { headers: { Authorization: "Bearer " + actor.token } },
+  });
+  const wallet = overview.wallets.find((w) => w.id === walletId);
+  assert(wallet);
+  const row = wallet.balances.find((b) => b.currencyId === f.currencyId);
+  assert(row);
+  return row.total;
+}
+async function http(f: Fixture) {
+  for (const [orderId, offerId, netCredit] of [
+    [f.directOrder, undefined, "100"],
+    [f.recipientOrder, f.recipientFeeId, "98"],
+  ] as const) {
+    const currencyId = f.currencyId,
+      walletId = f.source;
+    const options = await cmd(f.customer, {
+      operation: "checkoutOptions",
+      orderId,
+      currencyId,
+      offerId,
+    });
+    assert.equal(options?.storeId, f.merchantId);
+    const q = await cmd(f.customer, {
+      operation: "preparePayment",
+      orderId,
+      currencyId,
+      walletId,
+      offerId,
+    });
+    assert.equal(q.amount, "100");
+    assert.equal(q.totalDebit, "100");
+    assert.equal(q.netCredit, netCredit);
+    assert.deepEqual(
+      q.fees.map((row) => [row.amount, row.payer]),
+      offerId ? [["2", "recipient"]] : [],
+    );
+    const confirm = {
+      operation: "pay",
+      orderId,
+      currencyId,
+      walletId,
+      quoteId: q.quoteId,
+      operationKey: randomUUID(),
+    } as const;
+    const receipt = await cmd(f.customer, confirm);
+    assert.equal((await cmd(f.customer, confirm)).receiptId, receipt.receiptId);
+    const history = await cmd(f.seller, {
+      operation: "orderPayments",
+      storeId: f.merchantId,
+      orderId,
+    });
+    assert.equal(history.filter((row) => row.purpose === "purchase").length, 1);
+    assert.equal(
+      history.find((row) => row.purpose === "purchase")?.amount,
+      "100",
+    );
+    await request(
+      f.banker,
+      {
+        operation: "refund",
+        storeId: f.bankId,
+        orderId,
+        transactionId: receipt.receiptId,
+        amount: "1",
+        operationKey: randomUUID(),
+      },
+      403,
+    );
+  }
+  assert.equal(await balance(f, f.customer, f.source), "300");
+  assert.equal(await balance(f, f.seller, f.revenue), "198");
+  assert.equal(await balance(f, f.banker, f.fees), "2");
+  const q = await cmd(f.issuer, {
+    operation: "quote",
+    kind: "transfer",
+    offerId: f.freeId,
+    walletId: f.issuerWallet,
+    recipientWalletId: f.source,
+    currencyId: f.currencyId,
+    targetCurrencyId: f.currencyId,
+    quantity: "10",
+    mode: "credit",
+    purpose: "payout",
+    payoutStoreId: f.issuerId,
+  });
+  const posted = await cmd(f.issuer, {
+    operation: "confirm",
+    quoteId: q.id,
+    walletId: f.issuerWallet,
+    operationKey: randomUUID(),
+  });
+  for (const [orderId, amount] of [
+    [f.directOrder, "6"],
+    [f.recipientOrder, "4"],
+  ]) {
+    const entry = {
+      operation: "allocate",
+      storeId: f.issuerId,
+      transactionId: posted.receiptId,
+      orderId,
+      amount,
+      currencyId: f.currencyId,
+      purpose: "payout",
+      allocationKey: orderId,
+    } as const;
+    assert.equal(
+      (await cmd(f.issuer, entry)).id,
+      (await cmd(f.issuer, entry)).id,
+    );
+    const holder = await cmd(f.customer, {
+      operation: "orderPayments",
+      orderId,
+    });
+    assert.equal(
+      holder.find((row) => row.receiptId === posted.receiptId)?.amount,
+      amount,
+    );
+  }
+  assert.equal(await balance(f, f.issuer, f.issuerWallet), "10");
+  assert.equal(await balance(f, f.customer, f.source), "310");
+  console.log(
+    "PASS HTTP purchases 100 / 100 with merchant fee 2, retry, wrong seller, issuer payout 10 allocated 6 + 4",
+  );
+}
+async function verify(f: Fixture) {
+  const receipt = await cmd(f.customer, {
+    operation: "orderPayments",
+    orderId: f.browserOrder,
+  });
+  const original = receipt.find((row) => row.purpose === "purchase");
+  assert(original);
+  assert.equal(original.amount, "100");
+  assert.equal(receipt.filter((row) => row.purpose === "purchase").length, 1);
+  assert.equal(
+    receipt.find((row) => row.purpose === "service-fee")?.amount,
+    "2",
+  );
+  assert.equal(await balance(f, f.customer, f.source), "208");
+  assert.equal(await balance(f, f.seller, f.revenue), "298");
+  assert.equal(await balance(f, f.banker, f.fees), "4");
+  await cmd(f.seller, {
+    operation: "assign",
+    walletId: f.replacement,
+    role: "revenue",
+    storeId: f.merchantId,
+    currencyId: f.currencyId,
+  });
+  const refund = {
+    operation: "refund",
+    transactionId: original.receiptId,
+    orderId: f.browserOrder,
+    storeId: f.merchantId,
+    amount: "20",
+    operationKey: randomUUID(),
+  } as const;
+  const reversed = await cmd(f.seller, refund);
+  assert.equal((await cmd(f.seller, refund)).receiptId, reversed.receiptId);
+  const after = await cmd(f.customer, {
+    operation: "orderPayments",
+    orderId: f.browserOrder,
+  });
+  const principal = after.find((row) => row.purpose === "purchase"),
+    fee = after.find((row) => row.purpose === "service-fee");
+  assert.equal(principal?.remainingRefundable, "80");
+  assert.equal(fee?.remainingRefundable, "1.6");
+  assert.equal(
+    after.find((row) => row.purpose === "refund")?.originalReceiptId,
+    original.receiptId,
+  );
+  assert.equal(
+    after.find((row) => row.purpose === "fee-refund")?.amount,
+    "0.4",
+  );
+  assert.equal(await balance(f, f.customer, f.source), "228.4");
+  assert.equal(await balance(f, f.seller, f.revenue), "278");
+  assert.equal(await balance(f, f.seller, f.replacement), "0");
+  assert.equal(await balance(f, f.banker, f.fees), "3.6");
+  console.log(
+    "PASS HTTP partial refund 20 + 0.4, wallet replacement, party balances, per-line remainder, immutable original receipt and idempotent retry",
+  );
+}
+try {
+  const mode = process.argv[2] ?? "seed";
+  if (mode === "seed") {
+    const fixture = await withConsistencyTransaction(getDrizzle({}), seed);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify(fixture), { mode: 0o600 });
+    console.log(
+      "PASS checkout fixtures with buyer, seller, bank and a separate payout issuer",
+    );
+  } else {
+    const f = JSON.parse(await fs.readFile(file, "utf8")) as Fixture;
+    if (mode === "http") await http(f);
+    else if (mode === "verify") await verify(f);
+    else throw Error("Unknown checkout CI phase");
+  }
+} finally {
+  await getPostgresClient().end();
+}

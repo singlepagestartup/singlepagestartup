@@ -922,6 +922,8 @@ export class Service extends CRUDService<IModel> {
               payer: funding.payer === "customer" ? "customer" : "store-owner",
               payerId,
               recipientId: assigneeId,
+              providerSubjectId:
+                binding.mode === "identity" ? binding.executorId : undefined,
               currencyId: funding.currencyId,
             });
             payerId = selected.payerId;

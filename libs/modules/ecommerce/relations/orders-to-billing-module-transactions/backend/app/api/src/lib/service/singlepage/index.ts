@@ -48,6 +48,25 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (row.kind !== "transfer" || row.state !== "posted") {
       throw new Error("Conflict error. Allocate a posted receipt");
     }
+    const posting = row.walletPosting;
+    if (
+      entry.purpose === "payout" &&
+      (posting?.operationType !== "transfer" ||
+        posting.purpose !== "payout" ||
+        !posting.acceptedTerms.payoutStoreId ||
+        !posting.acceptedTerms.payoutAssignmentId)
+    ) {
+      throw new Error(
+        "Validation error. Select a payout from a Store settlement wallet",
+      );
+    }
+    if (
+      posting &&
+      ["checkout", "refund", "exchange"].includes(posting.operationType) &&
+      posting.acceptedTerms.orderId !== entry.orderId
+    ) {
+      throw new Error("Validation error. Receipt was posted for another order");
+    }
     if (entry.chargeId) {
       const charge = row.walletPosting?.charges.find(
         (c) => c.id === entry.chargeId,
@@ -55,7 +74,12 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (
         !charge ||
         charge.currencyId !== entry.currencyId ||
-        !["fee-refund", "service-fee"].includes(entry.purpose)
+        !(
+          (entry.purpose === "fee-refund" &&
+            posting?.operationType === "refund") ||
+          (entry.purpose === "service-fee" &&
+            posting?.operationType === "checkout")
+        )
       ) {
         throw new Error("Validation error. Invalid receipt charge allocation");
       }
