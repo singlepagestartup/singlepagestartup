@@ -66,7 +66,7 @@ export type TCoverAttachmentRole = z.infer<typeof coverAttachmentRoleSchema>;
 
 const nonnegativeAmount = z
   .string()
-  .regex(/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/);
+  .regex(/^(?:0|[1-9][0-9]{0,25})(?:\.[0-9]{1,18})?$/);
 const positiveAmount = nonnegativeAmount.refine((amount) =>
   /[1-9]/.test(amount),
 );

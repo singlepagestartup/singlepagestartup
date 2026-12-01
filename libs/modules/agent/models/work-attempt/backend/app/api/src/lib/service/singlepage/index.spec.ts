@@ -387,6 +387,17 @@ async function prepareStageReply(
           resolveWork: jest.fn().mockResolvedValue(binding),
           workCredential: jest.fn().mockResolvedValue("test-credential"),
         },
+        workPayment: {
+          select: jest.fn(async ({ payerId, payer }) => ({
+            payerId,
+            workFunding: {
+              payer,
+              payerWalletId: "wallet",
+              recipientWalletId: "recipient",
+              precision: 12,
+            },
+          })),
+        },
         workLedger: { reserve: jest.fn(), changeProviderWork: jest.fn() },
       },
     },

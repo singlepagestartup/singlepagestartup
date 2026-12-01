@@ -1,0 +1,109 @@
+"use client";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@sps/rbac/models/subject/sdk/server";
+import {
+  clientHost,
+  route,
+  isWalletRead,
+  type IWalletCommand,
+  type IWalletRead,
+} from "@sps/rbac/models/subject/sdk/model";
+import {
+  queryClient,
+  subscription,
+  consistencyQueryKey,
+} from "@sps/shared-frontend-client-api";
+import { saturateHeaders } from "@sps/shared-frontend-client-utils";
+import type {
+  IAccountRequest,
+  IWalletCommandRequest,
+} from "../../../../server/src/lib/singlepage/wallet-accounts";
+
+function authorized(props: IAccountRequest) {
+  return {
+    ...props,
+    host: props.host ?? clientHost,
+    options: {
+      ...props.options,
+      headers: saturateHeaders(props.options?.headers),
+    },
+  };
+}
+const path = (id: string) => `${route}/${id}/billing-module/accounts`;
+export function walletAccounts(props: IAccountRequest & { enabled?: boolean }) {
+  const location = path(props.id);
+  const enabled = props.enabled !== false && Boolean(props.id);
+  const result = useQuery({
+    queryKey: consistencyQueryKey(
+      location,
+      undefined,
+      props.host ?? clientHost,
+    ),
+    enabled,
+    meta: {
+      topics: [
+        "billing.wallets",
+        "billing.wallets-to-currencies",
+        "billing.transactions",
+        "ecommerce.stores-to-products",
+        "ecommerce.stores-to-billing-module-wallets",
+        "rbac.subjects-to-billing-module-wallets",
+      ],
+    },
+    queryFn: () => api.walletAccounts(authorized(props)),
+    staleTime: 0,
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    return subscription(location, queryClient);
+  }, [enabled, location]);
+  return result;
+}
+export async function walletCommand<C extends IWalletCommand>(
+  props: IWalletCommandRequest<C>,
+) {
+  const result = await api.walletCommand({
+    ...authorized(props),
+    data: props.data,
+  });
+  if (
+    !isWalletRead(props.data) &&
+    props.data.operation !== "quote" &&
+    props.data.operation !== "preparePayment"
+  ) {
+    await queryClient.invalidateQueries({ queryKey: [path(props.id)] });
+  }
+  return result;
+}
+
+export function walletRead<C extends IWalletRead>(
+  props: IWalletCommandRequest<C> & { enabled?: boolean },
+) {
+  const location = path(props.id);
+  const enabled = props.enabled !== false && Boolean(props.id);
+  useEffect(() => {
+    if (enabled) return subscription(location, queryClient);
+  }, [enabled, location]);
+  return useQuery({
+    queryKey: consistencyQueryKey(
+      location,
+      props.data,
+      props.host ?? clientHost,
+    ),
+    enabled,
+    meta: {
+      topics: [
+        "billing.transactions",
+        "ecommerce.orders",
+        "ecommerce.orders-to-billing-module-transactions",
+        "ecommerce.stores-to-products",
+        "ecommerce.stores-to-billing-module-wallets",
+        "rbac.subjects-to-billing-module-wallets",
+      ],
+    },
+    queryFn: () =>
+      api.walletCommand({ ...authorized(props), data: props.data }),
+    staleTime: 0,
+  });
+}

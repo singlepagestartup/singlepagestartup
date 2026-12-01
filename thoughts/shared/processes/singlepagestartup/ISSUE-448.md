@@ -5,7 +5,7 @@ repository: singlepagestartup
 created_at: 2026-11-28T10:38:12Z
 last_updated: 2026-11-30T23:20:31Z
 status: active
-current_phase: plan
+current_phase: implement
 ---
 
 # Process Log: ISSUE-448 — Связать магазины с расчётными кошельками, а заказы — с денежными операциями
@@ -19,9 +19,9 @@ current_phase: plan
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: not_started
-- Current phase: plan
-- Next step: проверка полного плана владельцем, после утверждения — core/30-implement
+- Implement: in_progress
+- Current phase: implement
+- Next step: реализовать утверждённые этапы, проверить в браузере и отправить PR на ревью
 
 ## Phase Notes
 
@@ -84,7 +84,7 @@ current_phase: plan
 
 ### Implement
 
-Реализация по плану ожидает его проверки владельцем. Код загрузчика, написанный до планирования, входит в объём повторной проверки.
+План утверждён 1 декабря с уточнением компонентов кабинета. Реализация и проверка идут в отдельной ветке issue. [Ход работы](../../handoffs/singlepagestartup/ISSUE-448-progress.md)
 
 ## Incident Log
 

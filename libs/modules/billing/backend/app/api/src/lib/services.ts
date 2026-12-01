@@ -1,3 +1,5 @@
+import { createService as createCurrencyRateSourceService } from "@sps/billing/relations/currency-rate-sources/backend/app/api/src/lib/bootstrap";
+import { createService as createCurrencyPairService } from "@sps/billing/relations/currency-pairs/backend/app/api/src/lib/bootstrap";
 import { createService as createCurrencyRatesService } from "@sps/billing/relations/currencies-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createWalletsToCurrenciesService } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactionsToWalletsService } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
@@ -14,6 +16,12 @@ import { createService as createWidgetService } from "@sps/billing/models/widget
 
 export function createServices(assembly: IAppAssembly) {
   return {
+    get currencyRateSource() {
+      return createCurrencyRateSourceService(assembly);
+    },
+    get currencyPair() {
+      return createCurrencyPairService(assembly);
+    },
     get currenciesToCurrencies() {
       return createCurrencyRatesService(assembly);
     },

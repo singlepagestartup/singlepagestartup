@@ -20,3 +20,19 @@ export const Table = pgTable(
       .on(table.subscriptionProviderInvoiceId),
   ],
 );
+
+export const WalletCheckout = pgTable("order_wallet_checkout", {
+  id: pgCore.uuid("id").primaryKey(),
+  actorId: pgCore.uuid("actor_id").notNull(),
+  orderId: pgCore
+    .uuid("order_id")
+    .notNull()
+    .references(() => Table.id, { onDelete: "cascade" }),
+  terms: pgCore
+    .jsonb("terms")
+    .$type<
+      import("@sps/ecommerce/models/order/sdk/model/src/lib/wallet-settlement").IWalletPurchaseQuote
+    >()
+    .notNull(),
+  receiptId: pgCore.uuid("receipt_id"),
+});

@@ -1,0 +1,1 @@
+ALTER TABLE "sps_agent_work_attempt" ALTER COLUMN "maximum" SET DATA TYPE numeric(44, 18);

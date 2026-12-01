@@ -43,10 +43,62 @@ export interface IProviderWork {
       }
   ) & { actorId: string; recordedAt: string };
 }
+export interface IWorkFundingSnapshot {
+  payer: "customer" | "store-owner";
+  payerWalletId: string;
+  recipientWalletId: string;
+  precision: number;
+  assignmentId?: string;
+  orderId?: string;
+}
 export interface ISettlementTerms {
   providerSubjectId?: string;
   workAmount: string;
   providerAmount?: string;
+}
+export type IWalletOperationType =
+  "transfer" | "exchange" | "checkout" | "refund" | "payout";
+export interface IWalletLeg {
+  fromWalletId: string;
+  toWalletId: string;
+  currencyId: string;
+  amount: string;
+  chargeId?: string;
+}
+export interface IWalletCharge {
+  id: string;
+  currencyId: string;
+  amount: string;
+  payerWalletId?: string;
+  recipientWalletId?: string;
+  providerConfirmation?: string;
+  [key: string]: unknown;
+}
+export interface IWalletPosting {
+  actorId: string;
+  storeId: string;
+  operationType: IWalletOperationType;
+  operationKey: string;
+  purpose: string;
+  senderId: string;
+  recipientId: string;
+  senderWalletId: string;
+  recipientWalletId: string;
+  currencyId: string;
+  amount: string;
+  legs: IWalletLeg[];
+  charges: IWalletCharge[];
+  acceptedTerms: Record<string, unknown>;
+}
+export interface IWalletPostingReceipt extends IWalletPosting {
+  currencyPrecisions: Record<string, number>;
+  totals: Array<{
+    walletId: string;
+    currencyId: string;
+    debited: string;
+    credited: string;
+    net: string;
+  }>;
 }
 export const Table = pg.pgTable(
   "sps_bg_transaction",
@@ -61,7 +113,11 @@ export const Table = pg.pgTable(
       .defaultNow()
       .notNull(),
     storeId: pg.uuid("store_id").notNull(),
-    taskId: pg.uuid("task_id").notNull(),
+    taskId: pg.uuid("task_id"),
+    operationType: pg.text("operation_type", {
+      enum: ["transfer", "exchange", "checkout", "refund", "payout"],
+    }),
+    walletPosting: pg.jsonb("wallet_posting").$type<IWalletPostingReceipt>(),
     actorId: pg.uuid("actor_id").notNull(),
     senderId: pg.uuid("sender_id").notNull(),
     recipientId: pg.uuid("recipient_id").notNull(),
@@ -73,21 +129,35 @@ export const Table = pg.pgTable(
     state: pg
       .text("state", { enum: ["held", "released", "settled", "posted"] })
       .notNull(),
-    amount: pg.numeric("amount", { precision: 38, scale: 12 }).notNull(),
+    amount: pg.numeric("amount", { precision: 44, scale: 18 }).notNull(),
     advanceAmount: pg
-      .numeric("advance_amount", { precision: 38, scale: 12 })
+      .numeric("advance_amount", { precision: 44, scale: 18 })
       .default("0")
       .notNull(),
     advanceRecipientId: pg.uuid("advance_recipient_id"),
+    workFunding: pg.jsonb("work_funding").$type<IWorkFundingSnapshot>(),
     providerWork: pg.jsonb("provider_work").$type<IProviderWork>(),
     settlement: pg.jsonb("settlement").$type<ISettlementTerms>(),
     eventId: pg.uuid("event_id"),
     stageId: pg.text("stage_id"),
-    runBudget: pg.numeric("run_budget", { precision: 38, scale: 12 }),
-    budget: pg.numeric("budget", { precision: 38, scale: 12 }),
+    runBudget: pg.numeric("run_budget", { precision: 44, scale: 18 }),
+    budget: pg.numeric("budget", { precision: 44, scale: 18 }),
   },
   (t) => [
-    pg.uniqueIndex("sps_bg_transaction_key").on(t.storeId, t.operationKey),
+    pg
+      .uniqueIndex("sps_bg_transaction_key")
+      .on(t.storeId, t.operationKey)
+      .where(sql`${t.operationType} IS NULL`),
+    pg
+      .uniqueIndex("sps_bg_wallet_operation_key")
+      .on(t.actorId, t.operationType, t.operationKey)
+      .where(sql`${t.operationType} IS NOT NULL`),
+    pg.check(
+      "sps_bg_wallet_operation_terms",
+      sql`
+       (${t.operationType} IS NULL AND ${t.taskId} IS NOT NULL AND ${t.walletPosting} IS NULL)
+       OR (${t.operationType} IS NOT NULL AND ${t.taskId} IS NULL AND ${t.kind}='transfer' AND ${t.walletPosting} IS NOT NULL)`,
+    ),
     pg
       .index("sps_bg_wallet_active_reserves")
       .on(t.senderId, t.currencyId)
@@ -104,7 +174,7 @@ export const Table = pg.pgTable(
     ),
     pg.check(
       "sps_bg_wallet_distinct_parties",
-      sql`${t.senderId} <> ${t.recipientId}`,
+      sql`${t.operationType} IS NOT NULL OR ${t.senderId} <> ${t.recipientId}`,
     ),
     pg.check(
       "sps_bg_wallet_valid_kind",

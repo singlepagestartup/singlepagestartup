@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { IRateSourceSettings } from "@sps/billing/models/currency/sdk/model";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
@@ -67,8 +69,72 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.rates.refresh(currencyId, new Date(), true);
   }
 
+  private schedules(range?: { from: Date; to: Date }) {
+    return new RateRefreshService(
+      {
+        dueRateCurrencyIds: (asOf) => this.repository.dueRateSourceIds(asOf),
+        withRateRefresh: (id, asOf, manual, fetch) =>
+          this.repository.withSourceRefresh(id, asOf, manual, fetch, range),
+      },
+      this.rateSources,
+    );
+  }
+
+  currencyPair(id: string) {
+    return this.repository.currencyPair(id);
+  }
+  currencyPairs(baseCurrencyId?: string) {
+    return this.repository.currencyPairs(baseCurrencyId);
+  }
+  rateSourcesForPair(pairId: string) {
+    return this.repository.rateSourcesForPair(pairId);
+  }
+  dailyCandles(input: Parameters<Repository["dailyCandles"]>[0]) {
+    const { from, to, limit } = input;
+    const day = 86400000;
+    if (
+      !Number.isFinite(+from) ||
+      !Number.isFinite(+to) ||
+      +from % day ||
+      +to % day ||
+      to <= from ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 1000
+    ) {
+      throw new Error(
+        "Validation error. Choose a UTC day range and a limit from 1 to 1000",
+      );
+    }
+    return this.repository.dailyCandles(input);
+  }
+  async configureRateSource(data: IRateSourceSettings) {
+    const input = z
+      .object({
+        baseCurrencyId: z.uuid(),
+        quoteCurrencyId: z.uuid(),
+        provider: z.string().trim().min(1).max(100),
+        enabled: z.boolean().default(false),
+        intervalSeconds: z
+          .number()
+          .int()
+          .min(60)
+          .max(2147483647)
+          .default(86400),
+      })
+      .strict()
+      .refine((input) => input.baseCurrencyId !== input.quoteCurrencyId)
+      .parse(data);
+    if (input.enabled) {
+      this.checkRateProvider(input.provider);
+    }
+    return this.repository.configureRateSource(input);
+  }
+  refreshRateSource(id: string, range?: { from: Date; to: Date }) {
+    return this.schedules(range).refresh(id, new Date(), true);
+  }
   refreshDueRates() {
-    return this.rates.refreshDue(new Date());
+    return this.schedules().refreshDue(new Date());
   }
 
   rateHistory(input: Parameters<Repository["rateHistory"]>[0]) {

@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isTokenPaymentMode,orderWorkPaymentId } from "@sps/ecommerce/models/order/sdk/model";
 import { McpCatalogUnavailable } from "../../social-module/profile/mcp/catalog";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -4165,6 +4165,7 @@ export class Service {
           orderId: payment.orderId,
           invoiceId: payment.invoiceId,
           paymentIntentId: payment.paymentIntentId,
+          transactionId: payment.transactionId,
           amount: payment.price,
           currency: code,
         },
@@ -4219,7 +4220,7 @@ export class Service {
       messageId,
       eventId: payment.id,
       orderId: payment.orderId,
-      paymentIntentId: payment.paymentIntentId,
+      paymentId: orderWorkPaymentId(payment),
     });
     return event;
   }

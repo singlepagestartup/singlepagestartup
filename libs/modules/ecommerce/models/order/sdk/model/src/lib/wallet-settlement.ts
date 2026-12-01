@@ -1,0 +1,28 @@
+import type {
+  IBankQuote,
+  IBankCharge,
+  IOfferCharge,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import type { IOrderWorkCheckout } from "./work";
+export interface IWalletPurchaseQuote {
+  id: string;
+  actorId: string;
+  payerId: string;
+  payerWalletId: string;
+  orderId: string;
+  storeId: string;
+  storeTitle: string;
+  recipientId: string;
+  recipientWalletId: string;
+  assignmentId: string;
+  currencyId: string;
+  amount: string;
+  debit: string;
+  credit: string;
+  charges: IBankCharge[];
+  expiresAt: string;
+  offerVersion: string;
+  lines: IOfferCharge[];
+  work: IOrderWorkCheckout | null;
+  bank?: IBankQuote;
+}

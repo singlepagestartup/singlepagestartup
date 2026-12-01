@@ -221,3 +221,130 @@ it("remaps the quote currency during seed without importing the source installat
       .where(inArray(Currency.slug, [baseSlug, quoteSlug]));
   }
 });
+
+it("keeps inverse histories and independent sources on the same permanent pair, with UTC candles by price kind", async () => {
+  const usd = await currency(),
+    rub = await currency(),
+    eur = await currency();
+  const settings = {
+    baseCurrencyId: usd,
+    quoteCurrencyId: rub,
+    provider: "simulated",
+    enabled: true,
+    intervalSeconds: 86400,
+  };
+  const source = await repository.configureRateSource(settings);
+  const other = await repository.configureRateSource({
+    ...settings,
+    provider: "reference-feed",
+    intervalSeconds: 300,
+  });
+  const inverse = await repository.configureRateSource({
+    ...settings,
+    baseCurrencyId: rub,
+    quoteCurrencyId: usd,
+    enabled: false,
+  });
+  const cross = await repository.configureRateSource({
+    ...settings,
+    quoteCurrencyId: eur,
+    enabled: false,
+  });
+  expect(inverse.pairId).toBe(source.pairId);
+  expect(cross.pairId).not.toBe(source.pairId);
+  expect(await repository.dueRateSourceIds(asOf)).toEqual(
+    expect.arrayContaining([source.id, other.id]),
+  );
+  const midnight = new Date("2026-04-04T00:00:00Z");
+  const morning = new Date("2026-04-04T01:00:00Z");
+  const evening = new Date("2026-04-04T20:00:00Z");
+  const next = new Date("2026-04-05T00:00:00Z");
+  await repository.withSourceRefresh(source.id, evening, true, async () => [
+    { observedAt: morning, rate: "21.1234567890123456789" },
+    { observedAt: evening, rate: "20.01" },
+    { observedAt: morning, rate: "22", priceKind: "ask" },
+    { observedAt: midnight, rate: "20.55" },
+  ]);
+  await repository.withSourceRefresh(source.id, next, true, async () => [
+    { observedAt: next, rate: "30" },
+  ]);
+  await repository.withSourceRefresh(other.id, morning, true, async () => [
+    { observedAt: morning, rate: "100" },
+  ]);
+  const query = {
+    pairId: source.pairId,
+    baseCurrencyId: usd,
+    provider: "simulated",
+    priceKind: "reference" as const,
+    from: midnight,
+    to: next,
+    limit: 10,
+  };
+  expect(await repository.dailyCandles(query)).toEqual([
+    {
+      day: "2026-04-04",
+      open: "20.55",
+      high: "21.1234567890123456789",
+      low: "20.01",
+      close: "20.01",
+      count: 3,
+    },
+  ]);
+  expect(await repository.dailyCandles({ ...query, priceKind: "ask" })).toEqual(
+    [
+      {
+        day: "2026-04-04",
+        open: "22",
+        high: "22",
+        low: "22",
+        close: "22",
+        count: 1,
+      },
+    ],
+  );
+  expect(
+    await repository.dailyCandles({ ...query, baseCurrencyId: rub }),
+  ).toEqual([]);
+  expect(
+    await repository.rateHistory({
+      baseCurrencyId: usd,
+      quoteCurrencyId: rub,
+      provider: "simulated",
+      from: midnight,
+      to: next,
+      limit: 100,
+    }),
+  ).toHaveLength(3);
+  const late = new Date("2026-04-04T22:00:00Z");
+  const window = { from: midnight, to: late };
+  await repository.withSourceRefresh(
+    source.id,
+    next,
+    true,
+    async () => [{ observedAt: late, rate: "30.5" }],
+    window,
+  );
+  expect(await repository.dailyCandles(query)).toEqual([
+    {
+      day: "2026-04-04",
+      open: "20.55",
+      high: "30.5",
+      low: "20.01",
+      close: "30.5",
+      count: 4,
+    },
+  ]);
+  await expect(
+    repository.withSourceRefresh(
+      source.id,
+      next,
+      true,
+      async () => [{ observedAt: late, rate: "31" }],
+      window,
+    ),
+  ).rejects.toThrow("saved observation");
+  const schedule = (await repository.rateSourcesForPair(source.pairId)).find(
+    (row) => row.id === source.id,
+  );
+  expect(schedule?.through).toEqual(next);
+});

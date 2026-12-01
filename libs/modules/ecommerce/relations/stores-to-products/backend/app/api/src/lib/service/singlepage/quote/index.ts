@@ -161,6 +161,19 @@ export class Service {
       version: "",
       expiresAt: "",
     };
+    const bankInstrument = [
+      input.offerId,
+      ...services.map((service) => service.offerId),
+    ].find((id) => catalog.bankOfferIds?.has(id));
+    if (bankInstrument) {
+      result.issues.push({
+        code: "bank_quote_required",
+        offerId: bankInstrument,
+        message:
+          "Request a bank quote for this service before confirming the transfer or exchange.",
+      });
+      return this.finalize(result, main.settings.quoteMinutes ?? 15);
+    }
     if (primaryProduct?.singleUnitPerOrder && input.quantity !== 1) {
       result.issues.push({
         code: "single_unit_per_order",
@@ -172,7 +185,10 @@ export class Service {
     }
     const retailLinks = catalog.links.filter((link) => {
       const source = catalog.offers.get(link.sourceOfferId);
-      return source?.productId === main.productId;
+      return (
+        source?.productId === main.productId &&
+        !catalog.bankOfferIds?.has(link.targetOfferId)
+      );
     });
     const configurations = new Map<string, IOfferCatalog["links"][number]>();
     const ambiguous = new Set<string>();

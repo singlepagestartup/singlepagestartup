@@ -60,6 +60,9 @@ export type IResult = IEcommerceModuleOrder & {
 };
 
 type IConstructorProps = {
+  walletPayment?: (
+    orderId: string,
+  ) => Promise<{ amount: string; currencyId: string } | undefined>;
   findById: (props: {
     id: IEcommerceModuleOrder["id"];
   }) => Promise<IEcommerceModuleOrder | null>;
@@ -80,6 +83,7 @@ type IConstructorProps = {
 };
 
 export class Service {
+  walletPayment: IConstructorProps["walletPayment"];
   findById: IConstructorProps["findById"];
   findByIdCheckoutAttributes: FindByIdCheckoutAttributesService;
   findByIdExtendedProduct: IConstructorProps["findByIdExtendedProduct"];
@@ -95,6 +99,7 @@ export class Service {
   file: IConstructorProps["file"];
 
   constructor(props: IConstructorProps) {
+    this.walletPayment = props.walletPayment;
     this.findById = props.findById;
     this.findByIdCheckoutAttributes = props.findByIdCheckoutAttributes;
     this.findByIdExtendedProduct = props.findByIdExtendedProduct;
@@ -427,11 +432,17 @@ export class Service {
           );
         return { ...item, billingModulePaymentIntent };
       });
-    const checkoutAttributesByCurrency = await this.checkoutPresentation({
-      order,
-      currency: ordersToBillingModuleCurrencies[0],
-      payments: extendedPaymentIntents,
-    });
+    const walletPayment =
+      order.type === "history" && !extendedPaymentIntents.length
+        ? await this.walletPayment?.(order.id)
+        : undefined;
+    const checkoutAttributesByCurrency = walletPayment
+      ? { type: "one_off" as const, amount: Number(walletPayment.amount) }
+      : await this.checkoutPresentation({
+          order,
+          currency: ordersToBillingModuleCurrencies[0],
+          payments: extendedPaymentIntents,
+        });
 
     return {
       ...order,
@@ -448,16 +459,20 @@ export class Service {
           product,
         };
       }),
-      ordersToBillingModuleCurrencies: ordersToBillingModuleCurrencies.map(
-        (item) => {
+      ordersToBillingModuleCurrencies: ordersToBillingModuleCurrencies
+        .filter(
+          (link) =>
+            !walletPayment ||
+            link.billingModuleCurrencyId === walletPayment.currencyId,
+        )
+        .map((item) => {
           return {
             ...item,
             billingModuleCurrency: billingModuleCurrenciesById.get(
               item.billingModuleCurrencyId,
             ),
           };
-        },
-      ),
+        }),
       ordersToFileStorageModuleFiles:
         ordersToFileStorageModuleFiles?.map((item) => {
           return {

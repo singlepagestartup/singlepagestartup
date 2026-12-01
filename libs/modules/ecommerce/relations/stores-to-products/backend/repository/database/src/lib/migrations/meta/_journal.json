@@ -22,6 +22,27 @@
       "when": 1794871901588,
       "tag": "0002_keen_ender_wiggin",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796081436506,
+      "tag": "0003_amusing_silver_sable",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796082282659,
+      "tag": "0004_yielding_misty_knight",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796082730784,
+      "tag": "0005_parallel_jack_flag",
+      "breakpoints": true
     }
   ]
 }

@@ -43,6 +43,7 @@ export interface IWorkResult {
 }
 
 export interface IWorkBudget {
+  precision?: number;
   stageAmount?: string;
   taskAmount?: string;
   runAmount?: string;
@@ -88,7 +89,7 @@ export const fields = {
   externalAccount: pg.text("external_account").notNull(),
   model: pg.text("model").notNull(),
   terms: pg.jsonb("terms").$type<IProviderTerms>().notNull(),
-  maximum: pg.numeric("maximum", { precision: 38, scale: 12 }).notNull(),
+  maximum: pg.numeric("maximum", { precision: 44, scale: 18 }).notNull(),
   budget: pg.jsonb("budget").$type<IWorkBudget>(),
   state: pg.text("state").$type<TAttemptState>().notNull(),
   result: pg.jsonb("result").$type<IWorkResult>(),

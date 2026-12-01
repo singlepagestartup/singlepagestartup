@@ -13,6 +13,13 @@ export class Service extends CRUDService<IModel> {
   defaultWallet(subjectId: string) {
     return this.repository.defaultWallet(subjectId);
   }
+  accessible(subjectId: string) {
+    return this.repository.accessible(subjectId);
+  }
+
+  forWallet(walletId: string) {
+    return this.repository.forWallet(walletId);
+  }
 
   ensureDefaultWallet(subjectId: string) {
     return this.repository.ensureDefaultWallet(subjectId);

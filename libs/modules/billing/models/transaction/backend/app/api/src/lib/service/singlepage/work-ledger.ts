@@ -1,12 +1,16 @@
+import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import { z } from "zod";
 import type { Service as Transactions } from "../index";
 import type { Service as Balances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/service";
 import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
-import type { IModel as IReceipt } from "@sps/billing/models/transaction/sdk/model";
+import type {
+  IModel as IReceipt,
+  IWorkFundingSnapshot,
+} from "@sps/billing/models/transaction/sdk/model";
 
 const Money = Decimal.clone({ precision: 56 });
-const amount = z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,12})?$/);
+const amount = z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/);
 const key = z.string().trim().min(1).max(180);
 const operation = z
   .object({
@@ -23,6 +27,7 @@ const operation = z
   .strict();
 type IOperation = z.infer<typeof operation>;
 interface IReservation extends IOperation {
+  workFunding?: IWorkFundingSnapshot;
   eventId?: string;
   stageId?: string;
   runBudget?: string;
@@ -53,9 +58,17 @@ export class WorkLedger {
       keys: string[],
       run: () => Promise<T>,
     ) => Promise<T>,
+    private readonly allocateWorkExpense?: (receipt: IReceipt) => Promise<void>,
   ) {}
 
-  private async parties(input: IOperation) {
+  private async parties(input: IOperation, funding?: IWorkFundingSnapshot) {
+    if (funding) {
+      return {
+        senderWalletId: funding.payerWalletId,
+        recipientWalletId: funding.recipientWalletId,
+        currencyId: input.currencyId,
+      };
+    }
     const owners = this.owners;
     // Take first-use ownership locks in a stable order across currencies.
     const ids = [input.senderId, input.recipientId].sort();
@@ -64,6 +77,44 @@ export class WorkLedger {
     return {
       senderWalletId: ids[0] === input.senderId ? first : second,
       recipientWalletId: ids[0] === input.recipientId ? first : second,
+      currencyId: input.currencyId,
+    };
+  }
+
+  private async savedWallets(reservation: IReceipt) {
+    const [parties] = await this.transactionWallets.find({
+      params: {
+        filters: {
+          and: [
+            { column: "transactionId", method: "eq", value: reservation.id },
+          ],
+        },
+        limit: 1,
+      },
+    });
+    if (!parties) {
+      throw new Error("Data integrity error. Reservation wallets are missing");
+    }
+    return parties;
+  }
+
+  private async reservedParties(input: IOperation, reservation: IReceipt) {
+    const saved = await this.savedWallets(reservation);
+    const ids = new Map([
+      [reservation.senderId, saved.senderWalletId],
+      [reservation.recipientId, saved.recipientWalletId],
+    ]);
+    if (reservation.advanceRecipientId && saved.advanceRecipientWalletId) {
+      ids.set(reservation.advanceRecipientId, saved.advanceRecipientWalletId);
+    }
+    for (const id of [input.senderId, input.recipientId].sort()) {
+      if (!ids.has(id)) {
+        ids.set(id, await this.owners.ensureDefaultWallet(id));
+      }
+    }
+    return {
+      senderWalletId: ids.get(input.senderId)!,
+      recipientWalletId: ids.get(input.recipientId)!,
       currencyId: input.currencyId,
     };
   }
@@ -115,13 +166,27 @@ export class WorkLedger {
     runBudget?: string,
     stageId?: string,
     taskBudget?: string,
+    workFunding?: IWorkFundingSnapshot,
   ) {
-    const walletId = await this.owners.defaultWallet(input.senderId);
+    const walletId =
+      workFunding?.payerWalletId ??
+      (await this.owners.defaultWallet(input.senderId));
     if (!walletId) {
       throw new Error(
         "Payment required. Insufficient available wallet balance",
       );
     }
+    const parties = await this.parties(input, workFunding);
+    await this.balances.repository.checkWorkCurrency(
+      [walletId, parties.recipientWalletId],
+      input.currencyId,
+      [
+        input.amount,
+        ...[budget, runBudget, taskBudget].filter(
+          (v): v is string => v !== undefined,
+        ),
+      ],
+    );
     const total = await this.balances.total(walletId, input.currencyId);
     const obligations = await this.records.obligations(
       walletId,
@@ -158,8 +223,18 @@ export class WorkLedger {
     }
   }
 
-  private async post(input: IOperation, reservationId?: string) {
-    const parties = await this.parties(input);
+  private async post(input: IOperation, reservation?: IReceipt) {
+    let parties;
+    if (reservation) {
+      parties = await this.reservedParties(input, reservation);
+    } else {
+      parties = await this.parties(input);
+    }
+    await this.balances.repository.checkWorkCurrency(
+      [parties.senderWalletId, parties.recipientWalletId],
+      input.currencyId,
+      [input.amount],
+    );
     await this.balances.applyDelta(
       parties.senderWalletId,
       input.currencyId,
@@ -171,7 +246,12 @@ export class WorkLedger {
       input.amount,
     );
     const receipt = await this.records.create({
-      data: { ...input, kind: "transfer", state: "posted", reservationId },
+      data: {
+        ...input,
+        kind: "transfer",
+        state: "posted",
+        reservationId: reservation?.id,
+      },
     });
     await this.transactionWallets.create({
       data: { transactionId: receipt.id, ...parties },
@@ -203,16 +283,34 @@ export class WorkLedger {
   }
 
   async reserve(data: IReservation) {
-    const { budget, taskBudget, runBudget, eventId, stageId, ...input } =
-      operation
-        .extend({
-          budget: amount.optional(),
-          taskBudget: amount.optional(),
-          runBudget: amount.optional(),
-          eventId: z.uuid().optional(),
-          stageId: key.optional(),
-        })
-        .parse(data);
+    const {
+      budget,
+      taskBudget,
+      runBudget,
+      eventId,
+      stageId,
+      workFunding,
+      ...input
+    } = operation
+      .extend({
+        workFunding: z
+          .object({
+            payer: z.enum(["customer", "store-owner"]),
+            payerWalletId: z.uuid(),
+            recipientWalletId: z.uuid(),
+            precision: z.number().int().min(0).max(18),
+            assignmentId: z.uuid().optional(),
+            orderId: z.uuid().optional(),
+          })
+          .strict()
+          .optional(),
+        budget: amount.optional(),
+        taskBudget: amount.optional(),
+        runBudget: amount.optional(),
+        eventId: z.uuid().optional(),
+        stageId: key.optional(),
+      })
+      .parse(data);
     if (runBudget !== undefined && eventId === undefined) {
       throw new Error(
         "Validation error. A run limit and event ID are required together",
@@ -231,6 +329,10 @@ export class WorkLedger {
         );
         if (prior) {
           if (
+            !isDeepStrictEqual(
+              prior.workFunding ?? null,
+              workFunding ? JSON.parse(JSON.stringify(workFunding)) : null,
+            ) ||
             (prior.eventId ?? undefined) !== eventId ||
             Boolean(prior.budget) !== Boolean(budget) ||
             (prior.stageId ?? undefined) !== stageId ||
@@ -250,8 +352,9 @@ export class WorkLedger {
           runBudget,
           stageId,
           taskBudget,
+          workFunding,
         );
-        const parties = await this.parties(input);
+        const parties = await this.parties(input, workFunding);
         const receipt = await this.records.create({
           data: {
             ...input,
@@ -259,6 +362,7 @@ export class WorkLedger {
             eventId,
             stageId,
             runBudget,
+            workFunding,
             kind: "reserve",
             state: "held",
           },
@@ -330,7 +434,7 @@ export class WorkLedger {
             "Conflict error. Advance differs from the funded reservation",
           );
         }
-        const receipt = await this.post(input, row.id);
+        const receipt = await this.post(input, row);
         const [link] = await this.transactionWallets.find({
           params: {
             filters: {
@@ -343,9 +447,8 @@ export class WorkLedger {
             "Data integrity error. Reservation wallets are missing",
           );
         }
-        const advanceRecipientWalletId = await this.owners.ensureDefaultWallet(
-          input.recipientId,
-        );
+        const advanceWallets = await this.savedWallets(receipt);
+        const advanceRecipientWalletId = advanceWallets.recipientWalletId;
         await this.transactionWallets.update({
           id: link.id,
           data: { advanceRecipientWalletId },
@@ -369,7 +472,7 @@ export class WorkLedger {
     }
     return {
       storeId: row.storeId,
-      taskId: row.taskId,
+      taskId: row.taskId!,
       currencyId: row.currencyId,
       senderId: row.advanceRecipientId,
       recipientId: row.senderId,
@@ -400,10 +503,7 @@ export class WorkLedger {
           return row;
         }
         if (row.advanceRecipientId && new Money(row.advanceAmount).gt(0)) {
-          await this.post(
-            this.refund(row, new Money(row.advanceAmount)),
-            row.id,
-          );
+          await this.post(this.refund(row, new Money(row.advanceAmount)), row);
         }
         return this.records.update({
           id: row.id,
@@ -454,7 +554,7 @@ export class WorkLedger {
     const providerKey = `settlement:${row.id}:provider`;
     const workLeg: IOperation = {
       storeId: row.storeId,
-      taskId: row.taskId,
+      taskId: row.taskId!,
       currencyId: row.currencyId,
       actorId: row.actorId,
       senderId: row.senderId,
@@ -522,15 +622,16 @@ export class WorkLedger {
             throw new Error("Conflict error. Settlement amount changed");
           }
         }
+        await this.allocateWorkExpense?.(current);
         return receipts;
       }
       const receipts: IReceipt[] = [];
       for (const leg of legs) {
         if (new Money(leg.amount).gt(0)) {
-          receipts.push(await this.post(leg, row.id));
+          receipts.push(await this.post(leg, current));
         }
       }
-      await this.records.update({
+      const settled = await this.records.update({
         id: row.id,
         data: {
           state: "settled",
@@ -542,6 +643,10 @@ export class WorkLedger {
           updatedAt: new Date(),
         },
       });
+      if (!settled) {
+        throw new Error("Not found. Work reservation");
+      }
+      await this.allocateWorkExpense?.(settled);
       return receipts;
     });
   }

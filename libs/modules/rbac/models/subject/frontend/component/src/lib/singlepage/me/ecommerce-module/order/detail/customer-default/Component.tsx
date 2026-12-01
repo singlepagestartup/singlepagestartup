@@ -1,3 +1,4 @@
+import { WalletPayments } from "../../WalletPayments";
 import { OrderCheckoutDetails } from "./OrderCheckoutDetails";
 import { OrderResultKnowledge } from "./OrderResultKnowledge";
 import { OrderCard } from "../../OrderCard";
@@ -32,6 +33,12 @@ export function Component(props: IComponentPropsExtended) {
               />
             )}
           </OrderCard>
+          <WalletPayments
+            key={props.subjectId + order.id}
+            subjectId={props.subjectId}
+            orderId={order.id}
+            language={props.language}
+          />
           {discussion ? (
             props.renderDiscussion(discussion)
           ) : (

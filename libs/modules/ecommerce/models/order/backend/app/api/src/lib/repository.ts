@@ -6,7 +6,11 @@ import {
   consistencyContext,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
+import {
+  Table,
+  WalletCheckout,
+} from "@sps/ecommerce/models/order/backend/repository/database";
+import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model/src/lib/wallet-settlement";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type {
   IOrderWork,
@@ -71,6 +75,36 @@ function storedWork(record: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async saveWalletCheckout(terms: IWalletPurchaseQuote) {
+    await this.db
+      .insert(WalletCheckout)
+      .values({
+        id: terms.id,
+        orderId: terms.orderId,
+        actorId: terms.actorId,
+        terms,
+      });
+    return terms;
+  }
+  async walletCheckout(id: string, orderId: string, actorId: string) {
+    const [row] = await this.db
+      .select()
+      .from(WalletCheckout)
+      .where(
+        and(
+          eq(WalletCheckout.id, id),
+          eq(WalletCheckout.orderId, orderId),
+          eq(WalletCheckout.actorId, actorId),
+        ),
+      );
+    return row;
+  }
+  async acceptWalletCheckout(id: string, receiptId: string) {
+    await this.db
+      .update(WalletCheckout)
+      .set({ receiptId })
+      .where(eq(WalletCheckout.id, id));
+  }
   async fulfillmentForOrder(orderId: string) {
     await this.trackRead({
       and: [{ column: "id", method: "eq", value: orderId }],

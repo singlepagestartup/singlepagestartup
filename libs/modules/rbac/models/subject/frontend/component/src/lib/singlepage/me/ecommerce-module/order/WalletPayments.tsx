@@ -1,0 +1,181 @@
+"use client";
+import { useRef, useState } from "react";
+import { api } from "@sps/rbac/models/subject/sdk/client";
+import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
+
+export function WalletPayments({
+  subjectId,
+  orderId,
+  storeId,
+  language,
+  allowRefund = false,
+}: {
+  subjectId: string;
+  orderId: string;
+  storeId?: string;
+  language: string;
+  allowRefund?: boolean;
+}) {
+  const reading = api.walletRead({
+    id: subjectId,
+    data: { operation: "orderPayments", orderId, storeId },
+  });
+  const overview = api.walletAccounts({
+    id: subjectId,
+    enabled: Boolean(reading.data?.length),
+  });
+  const ru = language === "ru";
+  if (reading.isError)
+    return (
+      <p role="status" className="text-sm">
+        {ru
+          ? "Расчёты по заказу недоступны."
+          : "Order settlements are unavailable."}
+      </p>
+    );
+  if (!reading.data?.length) return null;
+  const purposes: Record<string, string> = {
+    purchase: ru ? "Оплата" : "Payment",
+    refund: ru ? "Возврат" : "Refund",
+    "work-expense": ru ? "Расход по работе" : "Work expense",
+    "service-fee": ru ? "Комиссия" : "Fee",
+    "fee-refund": ru ? "Возврат комиссии" : "Fee refund",
+    "exchange-debit": ru ? "Списано при обмене" : "Exchange debit",
+    "exchange-credit": ru ? "Зачислено при обмене" : "Exchange credit",
+  };
+  return (
+    <section className="grid gap-3 rounded-xl border bg-white p-4 text-sm">
+      <h2 className="text-lg font-semibold">
+        {ru ? "Расчёты по заказу" : "Order settlements"}
+      </h2>
+      {reading.data.map((row) => (
+        <article
+          key={row.id}
+          className="grid gap-2 border-b pb-3 last:border-0"
+        >
+          <strong>
+            {purposes[row.purpose] || row.purpose} · {row.amount}{" "}
+            {overview.data?.currencies.find((c) => c.id === row.currencyId)
+              ?.code ?? row.currencyId}
+          </strong>
+          <p className="break-all">
+            {ru ? "Квитанция" : "Receipt"} № {row.receiptId}
+          </p>
+          {allowRefund &&
+            storeId &&
+            row.purpose === "purchase" &&
+            row.source === "wallet" && (
+              <Refund
+                subjectId={subjectId}
+                storeId={storeId}
+                orderId={orderId}
+                row={row}
+                language={language}
+                onSuccess={() => void reading.refetch()}
+              />
+            )}
+        </article>
+      ))}
+    </section>
+  );
+}
+function Refund({
+  subjectId,
+  orderId,
+  storeId,
+  row,
+  language,
+  onSuccess,
+}: {
+  subjectId: string;
+  storeId: string;
+  orderId: string;
+  row: IAccountOrderMovement;
+  language: string;
+  onSuccess: () => void;
+}) {
+  const ru = language === "ru";
+  const [amount, setAmount] = useState(""),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
+  const key = useRef(""),
+    inFlight = useRef(false);
+  async function submit() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setMessage("");
+    if (!key.current) key.current = crypto.randomUUID();
+    try {
+      const result = await api.walletCommand({
+        id: subjectId,
+        data: {
+          operation: "refund",
+          orderId,
+          storeId,
+          transactionId: row.receiptId,
+          amount: amount.trim().replace(",", "."),
+          operationKey: key.current,
+        },
+      });
+      setMessage(
+        (ru ? "Квитанция возврата № " : "Refund receipt #") + result.receiptId,
+      );
+      key.current = "";
+      setAmount("");
+      onSuccess();
+    } catch (e) {
+      setMessage(
+        e instanceof Error
+          ? e.message
+          : ru
+            ? "Не удалось вернуть средства."
+            : "Refund failed.",
+      );
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <details>
+      <summary className="cursor-pointer font-medium">
+        {ru ? "Частичный возврат" : "Partial refund"}
+      </summary>
+      <form
+        className="mt-2 grid max-w-sm gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label>
+          {ru ? "Сумма возврата" : "Refund amount"}
+          <input
+            inputMode="decimal"
+            required
+            className="mt-1 h-11 w-full rounded-md border px-3"
+            value={amount}
+            disabled={busy}
+            onChange={(e) => {
+              key.current = "";
+              setAmount(e.target.value);
+              setMessage("");
+            }}
+          />
+        </label>
+        <button
+          className="min-h-11 w-fit rounded-md bg-[#173b26] px-4 font-semibold text-white"
+          disabled={busy}
+        >
+          {ru ? "Подтвердить возврат" : "Confirm refund"}
+        </button>
+        {message && (
+          <p role="status" className="break-all">
+            {message}
+          </p>
+        )}
+      </form>
+    </details>
+  );
+}

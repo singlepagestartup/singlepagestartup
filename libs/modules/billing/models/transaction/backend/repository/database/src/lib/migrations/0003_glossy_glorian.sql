@@ -1,0 +1,1 @@
+ALTER TABLE "sps_bg_transaction" ADD COLUMN "work_funding" jsonb;

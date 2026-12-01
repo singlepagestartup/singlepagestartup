@@ -14,12 +14,17 @@ import {
 import { rateHistory, type IRateHistoryProps } from "./rate-history";
 import { refreshRates, type IRefreshRatesProps } from "./refresh-rates";
 
+import type { IDailyCandle } from "@sps/billing/models/currency/sdk/model";
+import { dailyCandles, type IDailyCandlesProps } from "./daily-candles";
+
 export interface IProps {
+  IDailyCandlesProps: IDailyCandlesProps;
   IRateHistoryProps: IRateHistoryProps;
   IRefreshRatesProps: IRefreshRatesProps;
 }
 
 export interface IResult {
+  IDailyCandlesResult: IDailyCandle[];
   IRateHistoryResult: ICurrencyRateHistoryEntry[];
   IRefreshRatesResult: ICurrencyRateRefreshResult;
 }
@@ -31,6 +36,7 @@ export const api = {
     options,
     params: query,
   }),
+  dailyCandles,
   rateHistory,
   refreshRates,
 };

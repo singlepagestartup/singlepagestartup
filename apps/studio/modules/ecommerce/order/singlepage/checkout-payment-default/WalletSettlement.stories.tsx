@@ -1,0 +1,221 @@
+import { useState } from "react";
+import type { Meta, StoryObj } from "@storybook/react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@sps/shared-ui-shadcn/select/primitives";
+
+function SettlementPreview({
+  internal = true,
+  operator = false,
+}: {
+  internal?: boolean;
+  operator?: boolean;
+}) {
+  const [method, setMethod] = useState("external"),
+    [paid, setPaid] = useState(false);
+  const [refund, setRefund] = useState("20"),
+    [returned, setReturned] = useState(0n);
+  const [error, setError] = useState(""),
+    [version, setVersion] = useState(1);
+  const [kind, setKind] = useState("fixed"),
+    [value, setValue] = useState("2"),
+    [basis, setBasis] = useState("source");
+  const [history, setHistory] = useState<string[]>([]),
+    [wallet, setWallet] = useState("store");
+  const parse = (v: string) => {
+    const m = /^(\d+)(?:[,.](\d{1,2}))?$/.exec(v);
+    return m ? BigInt(m[1]) * 100n + BigInt((m[2] ?? "").padEnd(2, "0")) : -1n;
+  };
+  const money = (v: bigint) =>
+    `${v / 100n},${String(v % 100n).padStart(2, "0")} ₽`;
+  const button =
+    "min-h-11 w-fit rounded-md bg-[#173b26] px-4 text-sm font-semibold text-white";
+  const input = "h-11 w-full rounded-md border px-3";
+  function choice(
+    label: string,
+    current: string,
+    change: (v: string) => void,
+    items: string[][],
+  ) {
+    return (
+      <label className="grid gap-1 text-sm">
+        {label}
+        <Select value={current} onValueChange={change}>
+          <SelectTrigger aria-label={label} className="rounded-md">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="bg-white">
+            {items.map(([id, text]) => (
+              <SelectItem key={id} value={id}>
+                {text}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+    );
+  }
+  return (
+    <main className="min-h-screen bg-[#f5f7f2] px-4 py-8 text-[#192a21]">
+      <section className="mx-auto grid max-w-xl gap-4 rounded-2xl border bg-white p-5">
+        <h1 className="text-2xl font-semibold">
+          {operator ? "Банковские услуги магазина" : "Заказ № 410 · 100,00 ₽"}
+        </h1>
+        {operator ? (
+          <>
+            {choice("Расчётный кошелёк", wallet, setWallet, [
+              ["store", "Выручка магазина"],
+              ["reserve", "Резерв магазина"],
+            ])}
+            <p>Услуга TRANSFER-RUB · версия {version}</p>
+            {choice("Цена услуги", kind, setKind, [
+              ["fixed", "Фиксированная сумма"],
+              ["percentage", "Процент"],
+            ])}
+            {choice("База расчёта", basis, setBasis, [
+              ["source", "Сумма списания"],
+              ["target", "Сумма зачисления"],
+            ])}
+            <label className="grid gap-1">
+              {kind === "fixed" ? "Сумма комиссии, ₽" : "Ставка, %"}
+              <input
+                className={input}
+                inputMode="decimal"
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  setError("");
+                }}
+              />
+            </label>
+            {parse(value) >= 0n && (
+              <p>Комиссия за операцию на 100 ₽ · {money(parse(value))}</p>
+            )}
+            <button
+              type="button"
+              className={button}
+              onClick={() => {
+                if (
+                  parse(value) < 0n ||
+                  (kind === "percentage" && parse(value) > 10000n)
+                ) {
+                  setError("Проверьте ставку комиссии.");
+                  return;
+                }
+                setVersion(version + 1);
+                setHistory([
+                  ...history,
+                  `Версия ${version + 1} · ${value} ${kind === "fixed" ? "₽" : "%"}`,
+                ]);
+                setError("");
+              }}
+            >
+              Опубликовать условия
+            </button>
+            {history.map((v) => (
+              <p key={v}>{v}</p>
+            ))}
+          </>
+        ) : paid ? (
+          <>
+            <p>Магазин «Бумага» · оплата проведена</p>
+            <p>
+              Квитанция № 4101 ·{" "}
+              {method === "wallet" ? "С кошелька" : "Внешний провайдер"}
+            </p>
+            <p>Зачислено 100,00 ₽ · Возвращено {money(returned)}</p>
+            <p>Осталось к возврату {money(10000n - returned)}</p>
+            <label className="grid gap-1">
+              Сумма возврата
+              <input
+                className={input}
+                inputMode="decimal"
+                value={refund}
+                onChange={(e) => {
+                  setRefund(e.target.value);
+                  setError("");
+                }}
+              />
+            </label>
+            <button
+              className={button}
+              onClick={() => {
+                const amount = parse(refund);
+                if (amount <= 0n || amount > 10000n - returned) {
+                  setError(
+                    "Сумма превышает доступный остаток или указана неверно.",
+                  );
+                  return;
+                }
+                setReturned(returned + amount);
+                setError("");
+              }}
+            >
+              Вернуть часть оплаты
+            </button>
+          </>
+        ) : (
+          <>
+            <p>Магазин «Бумага»</p>
+            {choice("Способ оплаты", method, setMethod, [
+              ["external", "Банковская карта"],
+              ...(internal ? [["wallet", "С кошелька"]] : []),
+            ])}
+            {method === "wallet" && (
+              <>
+                {choice("Счёт", wallet, setWallet, [
+                  ["store", "Личный счёт · 4821"],
+                  ["reserve", "Резерв · 2064"],
+                ])}
+                <p>Доступно {wallet === "store" ? "150,00" : "40,00"} ₽</p>
+                <p>Товары 100,00 ₽ · Банковская комиссия 0,00 ₽</p>
+              </>
+            )}
+            <p>Итого к оплате 100,00 ₽</p>
+            <button
+              className={button}
+              onClick={() => {
+                if (method === "wallet" && wallet === "reserve") {
+                  setError("На счёте недостаточно средств.");
+                  return;
+                }
+                setPaid(true);
+                setError("");
+              }}
+            >
+              Оплатить
+            </button>
+          </>
+        )}
+        {error && (
+          <p role="alert" className="text-red-800">
+            {error}
+          </p>
+        )}
+      </section>
+    </main>
+  );
+}
+const meta = {
+  id: "modules-ecommerce-order-wallet-settlement",
+  title:
+    "Modules/Ecommerce/Order/Singlepage/checkout-payment-default/Оплата и возврат",
+  component: SettlementPreview,
+  parameters: { layout: "fullscreen" },
+} satisfies Meta<typeof SettlementPreview>;
+export default meta;
+export const Internal: StoryObj<typeof meta> = {
+  name: "Оплата с кошелька и частичный возврат",
+};
+export const ExternalOnly: StoryObj<typeof meta> = {
+  name: "Только внешний провайдер",
+  args: { internal: false },
+};
+export const Operator: StoryObj<typeof meta> = {
+  name: "Настройки оператора",
+  args: { operator: true },
+};

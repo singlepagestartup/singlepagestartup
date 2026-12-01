@@ -1,5 +1,6 @@
 "use client";
 
+import { WalletPayments } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/order/WalletPayments";
 import { OrderContents } from "./OrderContents";
 import { OrderStatusBadge } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/OrderStatusBadge";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -156,6 +157,15 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
           storeSlug={store.slug}
         />
       </section>
+      {store.canReadCosts && (
+        <WalletPayments
+          subjectId={subjectId}
+          orderId={orderId}
+          storeId={store.id}
+          language={language}
+          allowRefund={store.canManageProviderSettings}
+        />
+      )}
       <section className={storeList.panel} aria-labelledby="order-tasks-title">
         <div className={storeList.heading}>
           <h2 id="order-tasks-title" className="text-xl font-semibold">

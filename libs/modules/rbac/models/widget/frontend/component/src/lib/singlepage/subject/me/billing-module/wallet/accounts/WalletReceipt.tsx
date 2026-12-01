@@ -1,0 +1,120 @@
+import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
+export function WalletReceipt({
+  receipt,
+  language,
+  bankTitle,
+  currencyCode,
+}: {
+  receipt: IAccountReceipt;
+  language: string;
+  bankTitle: string;
+  currencyCode: (id: string) => string;
+}) {
+  const ru = language === "ru";
+  return (
+    <article className="space-y-2 break-words">
+      <h3 className="break-all text-xl font-semibold">
+        {ru ? "Квитанция" : "Receipt"} № {receipt.id}
+      </h3>
+      <p>
+        {new Date(receipt.createdAt).toLocaleString(language)} ·{" "}
+        {receipt.status}
+      </p>
+      <p>
+        {ru ? "Исполнитель" : "Bank"} · {bankTitle || receipt.storeId || "—"}
+      </p>
+      {receipt.purpose && (
+        <p>
+          {ru ? "Основание" : "Purpose"} · {receipt.purpose}
+        </p>
+      )}
+      {receipt.historicalTerms === "unknown" && (
+        <p>
+          {ru
+            ? "Исторические условия операции не записаны."
+            : "The historical terms were not recorded."}
+        </p>
+      )}
+      {receipt.offerId && (
+        <p className="break-all">
+          {ru ? "Предложение" : "Offer"} · {receipt.offerId}
+        </p>
+      )}
+      {receipt.versionId && (
+        <p className="break-all">
+          {ru ? "Версия" : "Version"} · {receipt.versionId}
+        </p>
+      )}
+      {receipt.rate && (
+        <p>
+          {ru ? "Принятый курс" : "Accepted rate"} · {receipt.rate}
+        </p>
+      )}
+      {receipt.monetaryQuantity && (
+        <p>
+          {ru ? "Принятая сумма" : "Accepted quantity"} ·{" "}
+          {receipt.monetaryQuantity}
+        </p>
+      )}
+      {receipt.totals?.length
+        ? receipt.totals.map((line) => (
+            <div
+              key={line.walletId + line.currencyId}
+              className="rounded-md bg-[#f4f6ef] p-3 text-sm"
+            >
+              <strong className="break-all">
+                {line.walletId} · {currencyCode(line.currencyId)}
+              </strong>
+              <p>
+                {ru ? "Списано" : "Debited"} {line.debited} ·{" "}
+                {ru ? "Зачислено" : "Credited"} {line.credited} ·{" "}
+                {ru ? "Изменение" : "Net change"} {line.net}
+              </p>
+            </div>
+          ))
+        : receipt.movements.map((m, i) => (
+            <p key={i} className="break-all">
+              {m.walletId} · {m.amount} {currencyCode(m.currencyId)}
+            </p>
+          ))}
+      {receipt.fees?.map((fee) => (
+        <div key={fee.id} className="rounded-md border p-3 text-sm">
+          <strong>
+            {ru ? "Комиссия" : "Fee"} {fee.amount}{" "}
+            {currencyCode(fee.currencyId)}
+          </strong>
+          <p>{fee.formula}</p>
+          {fee.payer && (
+            <p>
+              {ru ? "Плательщик" : "Payer"} ·{" "}
+              {fee.payer === "sender"
+                ? ru
+                  ? "отправитель"
+                  : "sender"
+                : ru
+                  ? "получатель"
+                  : "recipient"}
+            </p>
+          )}
+          {fee.recipientStoreId && (
+            <p className="break-all">
+              {ru ? "Получатель комиссии" : "Fee recipient"} ·{" "}
+              {fee.recipientStoreId}
+            </p>
+          )}
+          {fee.refundable !== null && (
+            <p>
+              {fee.refundable
+                ? ru
+                  ? "Подлежит возврату"
+                  : "Refundable"
+                : ru
+                  ? "Удерживается при возврате"
+                  : "Nonrefundable"}
+            </p>
+          )}
+        </div>
+      ))}
+    </article>
+  );
+}

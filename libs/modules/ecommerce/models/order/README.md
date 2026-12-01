@@ -268,3 +268,13 @@ Each Order receives its historical fulfillment record, including existing file r
 decisions, settlement data, receipt IDs and dispatch state. The former tables
 are archived. Histories whose Order was previously deleted remain available
 in `archived_sps_ee_order_work`.
+
+## Wallet checkout
+
+A merchant assigns a revenue wallet for the purchase currency. A buyer uses the Subject SDK's `checkoutOptions` command with the Order and currency. Each eligible payer wallet receives a quote with its expiry, gross debit, net credit and fee rows. The `pay` command accepts that quote ID and an operation key. Retrying the same confirmation returns its receipt. A change to the cart, the selected revenue account or the accepted result file requires a new quote.
+
+A successful checkout records the posted transaction, its purchase and fee allocations, inventory changes and the paid Order within one database transaction. An existing provider attempt prevents another collection from a wallet. Provider-only stores can still check out through their configured payment provider.
+
+A seller issues a partial or full `refund` against the original receipt. The `orderPayments` command returns payment and refund amounts as decimal strings. A separately authorized seller can also read work expenses for the Order.
+
+[Allocation and refund rules](../../relations/orders-to-billing-module-transactions/README.md) · [Store wallet assignments](../../relations/stores-to-billing-module-wallets/README.md)

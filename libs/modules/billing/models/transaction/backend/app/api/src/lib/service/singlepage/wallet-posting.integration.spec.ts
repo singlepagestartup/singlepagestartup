@@ -1,0 +1,279 @@
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import {
+  defaultAppAssembly,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
+import {
+  getDrizzle,
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { createServices } from "@sps/billing/backend/app/api/src/lib/services";
+import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
+import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import type { IWalletPosting } from "@sps/billing/models/transaction/sdk/model";
+
+const db = getDrizzle({});
+const billing = createServices(defaultAppAssembly);
+const actorId = randomUUID(),
+  storeId = randomUUID(),
+  senderId = randomUUID(),
+  recipientId = randomUUID();
+const createdWallets: string[] = [];
+const createdCurrencies: string[] = [];
+async function currency(digits: number) {
+  const [currency] = await db
+    .insert(Currency)
+    .values({
+      slug: randomUUID(),
+      symbol: "T",
+      adminTitle: "test",
+      title: "test",
+      minorUnitDigits: digits,
+    })
+    .returning();
+  createdCurrencies.push(currency.id);
+  return currency.id;
+}
+async function wallet(currencyIds: string[]) {
+  const [row] = await db.insert(Wallet).values({}).returning();
+  createdWallets.push(row.id);
+  await billing.wallet.updateCurrencyPolicy(
+    row.id,
+    currencyIds.length === 1 ? "single" : "multi",
+    currencyIds,
+  );
+  return row.id;
+}
+function transfer(
+  senderWalletId: string,
+  recipientWalletId: string,
+  currencyId: string,
+  amount: string,
+): IWalletPosting {
+  return {
+    actorId,
+    storeId,
+    senderId,
+    recipientId,
+    senderWalletId,
+    recipientWalletId,
+    currencyId,
+    amount,
+    operationType: "transfer",
+    operationKey: randomUUID(),
+    purpose: "transfer",
+    legs: [
+      {
+        fromWalletId: senderWalletId,
+        toWalletId: recipientWalletId,
+        currencyId,
+        amount,
+      },
+    ],
+    charges: [],
+    acceptedTerms: { serviceId: randomUUID() },
+  };
+}
+afterEach(async () => {
+  await db.delete(Transaction).where(eq(Transaction.storeId, storeId));
+  await db.delete(Balance).where(inArray(Balance.walletId, createdWallets));
+  await db.delete(Wallet).where(inArray(Wallet.id, createdWallets));
+  await db.delete(Currency).where(inArray(Currency.id, createdCurrencies));
+  createdWallets.length = 0;
+  createdCurrencies.length = 0;
+});
+afterAll(async () => {
+  await getPostgresClient().end();
+  resetPostgresClient();
+});
+
+it("posts all FX and fee movements once, at 18 places and under the caller's transaction", async () => {
+  const rub = await currency(2),
+    token = await currency(18);
+  const a = await wallet([rub, token]),
+    bank = await wallet([rub, token]),
+    fee = await wallet([token]);
+  const tiny = "0.000000000000000001";
+  await db.insert(Balance).values([
+    { walletId: a, currencyId: rub, amount: "100" },
+    { walletId: bank, currencyId: token, amount: "1.000000000000000001" },
+  ]);
+  const input = transfer(a, bank, rub, "50");
+  input.operationType = "exchange";
+  input.legs.push(
+    {
+      fromWalletId: bank,
+      toWalletId: a,
+      currencyId: token,
+      amount: "1.000000000000000001",
+    },
+    {
+      fromWalletId: a,
+      toWalletId: fee,
+      currencyId: token,
+      amount: tiny,
+      chargeId: "trade-fee",
+    },
+  );
+  input.charges.push({
+    id: "trade-fee",
+    currencyId: token,
+    amount: tiny,
+    payerWalletId: a,
+    recipientWalletId: fee,
+    refundPolicy: "nonrefundable",
+  });
+  await expect(
+    withConsistencyTransaction(db, async () => {
+      await billing.transaction.postWalletOperation(input);
+      throw new Error("allocation failed");
+    }),
+  ).rejects.toThrow("allocation failed");
+  expect(await billing.walletsToCurrencies.total(a, rub)).toBe("100");
+  const [first, retry] = await Promise.all([
+    billing.transaction.postWalletOperation(input),
+    billing.transaction.postWalletOperation(input),
+  ]);
+  expect(retry.id).toBe(first.id);
+  expect(first.walletPosting?.currencyPrecisions).toEqual({
+    [token]: 18,
+    [rub]: 2,
+  });
+  expect(first.walletPosting?.totals).toContainEqual({
+    walletId: a,
+    currencyId: token,
+    debited: tiny,
+    credited: "1.000000000000000001",
+    net: "1",
+  });
+  expect(first.walletPosting?.charges[0].refundPolicy).toBe("nonrefundable");
+  expect(await billing.walletsToCurrencies.total(a, token)).toBe("1");
+  expect(await billing.walletsToCurrencies.total(fee, token)).toBe(tiny);
+  expect(
+    (await billing.transaction.listWalletOperations([fee])).items.map(
+      (i) => i.id,
+    ),
+  ).toEqual([first.id]);
+  await expect(
+    billing.transaction.postWalletOperation({
+      ...input,
+      storeId: randomUUID(),
+    }),
+  ).rejects.toThrow("different terms");
+  await expect(
+    billing.wallet.updateCurrencyPolicy(a, "single", [rub]),
+  ).rejects.toThrow("open obligation");
+  await expect(
+    billing.currency.update({ id: token, data: { minorUnitDigits: 12 } }),
+  ).rejects.toThrow("precision");
+});
+
+it("counts held work and serializes concurrent debits of an explicitly selected wallet", async () => {
+  const rub = await currency(2),
+    usd = await currency(2);
+  const a = await wallet([rub]),
+    b = await wallet([rub, usd]),
+    c = await wallet([usd]);
+  await db
+    .insert(Balance)
+    .values({ walletId: a, currencyId: rub, amount: "100" });
+  const [hold] = await db
+    .insert(Transaction)
+    .values({
+      storeId,
+      actorId,
+      senderId,
+      recipientId,
+      currencyId: rub,
+      taskId: randomUUID(),
+      operationKey: "work",
+      kind: "reserve",
+      state: "held",
+      purpose: "work",
+      amount: "40",
+    })
+    .returning();
+  await db.insert(Parties).values({
+    transactionId: hold.id,
+    senderWalletId: a,
+    recipientWalletId: b,
+    currencyId: rub,
+  });
+  await expect(
+    billing.wallet.updateCurrencyPolicy(b, "single", [usd]),
+  ).rejects.toThrow("open obligation");
+  await expect(
+    billing.transaction.postWalletOperation(transfer(a, c, rub, "1")),
+  ).rejects.toThrow("support this currency");
+  await expect(
+    billing.transaction.postWalletOperation(transfer(a, b, rub, "0.001")),
+  ).rejects.toThrow("precision");
+  const results = await Promise.allSettled([
+    billing.transaction.postWalletOperation(transfer(a, b, rub, "50")),
+    billing.transaction.postWalletOperation(transfer(a, b, rub, "50")),
+  ]);
+  expect(
+    results.filter((result) => result.status === "fulfilled"),
+  ).toHaveLength(1);
+  expect(await billing.transaction.availableBalance(a, rub)).toEqual({
+    total: "50",
+    held: "40",
+    available: "10",
+  });
+  expect(await billing.walletsToCurrencies.total(b, rub)).toBe("50");
+});
+
+it("requires the full transfer and fee, then posts both exactly once", async () => {
+  const rub = await currency(2);
+  const a = await wallet([rub]),
+    b = await wallet([rub]),
+    fee = await wallet([rub]);
+  await db
+    .insert(Balance)
+    .values({ walletId: a, currencyId: rub, amount: "51" });
+  const input = transfer(a, b, rub, "50.00");
+  input.charges = [
+    {
+      id: "operator-fee",
+      currencyId: rub,
+      amount: "2",
+      payerWalletId: a,
+      recipientWalletId: fee,
+      serviceId: randomUUID(),
+    },
+  ];
+  input.legs.push({
+    fromWalletId: a,
+    toWalletId: fee,
+    currencyId: rub,
+    amount: "2.00",
+    chargeId: "operator-fee",
+  });
+  await expect(billing.transaction.postWalletOperation(input)).rejects.toThrow(
+    "Insufficient",
+  );
+  expect(await billing.walletsToCurrencies.total(a, rub)).toBe("51");
+  expect(
+    (await billing.transaction.listWalletOperations([b])).items,
+  ).toHaveLength(0);
+  await db
+    .insert(Balance)
+    .values({ walletId: a, currencyId: rub, amount: "1" });
+  const receipt = await billing.transaction.postWalletOperation(input);
+  const retry = await billing.transaction.postWalletOperation(input);
+  expect(retry.id).toBe(receipt.id);
+  expect(await billing.walletsToCurrencies.total(a, rub)).toBe("0");
+  expect(await billing.walletsToCurrencies.total(b, rub)).toBe("50");
+  expect(await billing.walletsToCurrencies.total(fee, rub)).toBe("2");
+  await expect(
+    billing.transaction.postWalletOperation({
+      ...input,
+      charges: [{ ...input.charges[0], amount: "3" }],
+    }),
+  ).rejects.toThrow("Charge differs");
+});

@@ -29,7 +29,9 @@ export class Service {
     );
     // The ledger records task-level charges. A shared task needs an explicit
     // allocation before its charges can be attributed to any individual order.
-    const chargedTaskIds = new Set(transfers.map(({ taskId }) => taskId));
+    const chargedTaskIds = new Set(
+      transfers.flatMap(({ taskId }) => (taskId ? [taskId] : [])),
+    );
     if (chargedTaskIds.size) {
       const orders = await crm.tasksToEcommerceModuleOrders.find(
         inIds("taskId", chargedTaskIds),

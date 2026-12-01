@@ -15,7 +15,7 @@ Currencies define symbols, titles, and default settings used across billing flow
 - `title`: display title.
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
-- `minorUnitDigits`: optional configured decimal precision, from zero to eight.
+- `minorUnitDigits`: optional configured decimal precision, from zero to eighteen.
 
 The public SDK model exports `currencyPrecision(currency)`. It accepts a slug
 or a record with `slug` and optional `minorUnitDigits`. Unconfigured currencies
@@ -24,18 +24,30 @@ places than the currency configuration and rejects an unrepresentable amount.
 
 ## Scheduled rate imports
 
-The currency being edited is the base. Choose a quote currency to express the value of one base unit. For example, configure USD with RUB as its quote to collect rubles per dollar. Both admin currency forms expose these settings at creation and on later edits.
+A permanent pair records how many units of the quote currency equal one unit of the base. Registering the currencies in the opposite order reuses the pair. Each source retains the direction it actually observed.
 
-| Field | Meaning |
-| --- | --- |
-| `rateFetchEnabled` | Enables collection for this currency. Defaults to false, including for currencies created before the migration. |
-| `rateQuoteCurrencyId` | ID of the other currency in the pair. Required when collection is enabled. |
-| `rateProvider` | Registered source name. Select or enter `simulated` for repeatable test data. |
-| `rateFetchIntervalSeconds` | Time between scheduled imports. Defaults to 86400 seconds (one day). The minimum is 60 seconds. |
+An authorized operator configures a source with the base and quote currency IDs, provider, polling interval in seconds and enabled flag. Each direction and provider has its own schedule and cursor. The default interval is 86,400 seconds and the minimum is 60. New schedules start disabled. The former `rateProvider`, `rateQuoteCurrencyId`, `rateFetchEnabled` and `rateFetchIntervalSeconds` fields still configure the currency’s original schedule.
 
-Agent cron checks for due currencies on its existing minute tick. A currency is eligible on the first tick at or after its interval elapses. With a one-day interval a run can import all observations for the elapsed day. The simulator publishes one observation each UTC hour and needs no network access. Turning collection off preserves the history. A failed import keeps its previous checkpoint for retry.
+Agent cron polls each due source. A source may publish at a different interval. The simulator emits one observation per UTC hour. A successful import commits its observations and cursor together. A failed import retains the prior cursor. After downtime each pass covers up to 31 days. The operator’s manual refresh uses the same service and respects the enabled flag. A historical refresh accepts an explicit past interval of up to 31 days and preserves the scheduled cursor.
 
-The operator can also request one refresh with the server Currency SDK. Call `api.refreshRates({ id, options: { headers: { "X-RBAC-SECRET-KEY": operatorKey } } })` from trusted server code. Read observations with `api.rateHistory({ id, params: { quoteCurrencyId, provider, from, to, limit } })` in the server SDK or the corresponding client hook. The read window includes `from` and excludes `to`. Dates carry a timezone. The response is ordered by observation time, with up to 1000 rows and each rate represented by a decimal string.
+Read reference observations through the existing Currency SDK. The query includes `from`, excludes `to` and returns up to 1,000 observations in chronological order. Rates are decimal strings.
+
+```ts
+await api.rateHistory({
+  id: usdId,
+  params: { quoteCurrencyId: rubId, provider, from, to, limit: 100 },
+});
+
+await api.dailyCandles({
+  id: usdId,
+  params: {
+    pairId, provider, priceKind: "reference",
+    from: "2026-03-01T00:00:00Z", to: "2026-04-01T00:00:00Z",
+  },
+});
+```
+
+The candle query accepts UTC midnight boundaries. Each row gives the UTC date, first, highest, lowest and last observed rate and observation count. A missing date has no observations. A day with one observation has four identical prices. A late observation changes the candle for its original day. Use `bid` or `ask` to read those series separately. Ecommerce publishes the executable prices in the bank’s offer versions.
 
 ### Adding a source
 

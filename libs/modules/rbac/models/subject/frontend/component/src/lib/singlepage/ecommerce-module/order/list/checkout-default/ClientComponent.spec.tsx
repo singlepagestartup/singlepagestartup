@@ -57,6 +57,8 @@ jest.mock("next/link", () => ({
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    walletRead: () => ({ data: null, isPending: false }),
+    walletAccounts: () => ({ data: undefined, isPending: false }),
     customerWork: () => ({ data: undefined }),
     customerWorkAvailability: () => ({
       data: { consultation: false, order: false, payAfterAcceptance: false },

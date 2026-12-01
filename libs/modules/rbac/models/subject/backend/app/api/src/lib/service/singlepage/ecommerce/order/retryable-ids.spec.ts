@@ -17,6 +17,7 @@ function history(id: string, status: string): IExecuteProps["orders"][number] {
 function setup() {
   const finds = {
     owners: jest.fn().mockResolvedValue([]),
+    walletPayments:jest.fn().mockResolvedValue([]),
     reservations: jest.fn().mockResolvedValue([]),
     orderPayments: jest.fn().mockResolvedValue([]),
     paymentInvoices: jest.fn().mockResolvedValue([]),
@@ -26,6 +27,7 @@ function setup() {
   const module = assembly.getOrCreate(createModule);
   const modules = assembly.getOrCreate(createModules);
   const order = modules.ecommerce.order;
+  jest.spyOn(modules.ecommerce.ordersToBillingModuleTransactions,"find").mockImplementation(finds.walletPayments);
   jest
     .spyOn(module.subjectsToEcommerceModuleOrders, "find")
     .mockImplementation(finds.owners);
@@ -72,7 +74,9 @@ describe("retrying payment from order history", () => {
       history("rejected", "failed"),
       history("settled", "paying"),
       history("paid invoice", "canceled"),
+      history("wallet purchase","paying"),
     ];
+    finds.walletPayments.mockResolvedValue([{orderId:"wallet purchase"}]);
     finds.reservations.mockResolvedValue([
       { orderId: "pending", billingModulePaymentIntentId: "open" },
       { orderId: "rejected", billingModulePaymentIntentId: "declined" },

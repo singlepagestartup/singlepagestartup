@@ -10,7 +10,10 @@ export interface ICurrencyRateRequest {
   intervalSeconds: number;
 }
 
+export type ICurrencyPriceKind = "reference" | "bid" | "ask";
+
 export interface ICurrencyRateObservation {
+  priceKind?: ICurrencyPriceKind;
   observedAt: Date;
   rate: string;
 }
@@ -40,4 +43,29 @@ export interface ICurrencyRateHistoryQuery {
 export interface ICurrencyRateHistoryEntry {
   observedAt: string;
   rate: string;
+}
+
+export interface IRateSourceSettings {
+  baseCurrencyId: string;
+  quoteCurrencyId: string;
+  provider: string;
+  enabled: boolean;
+  intervalSeconds: number;
+}
+export interface IDailyCandleQuery {
+  pairId: string;
+  baseCurrencyId: string;
+  provider: string;
+  priceKind: ICurrencyPriceKind;
+  from: string;
+  to: string;
+  limit?: number;
+}
+export interface IDailyCandle {
+  day: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  count: number;
 }

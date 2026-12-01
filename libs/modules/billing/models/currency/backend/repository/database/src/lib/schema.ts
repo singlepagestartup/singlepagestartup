@@ -14,6 +14,10 @@ export const Table = pgTable(
   },
   (t) => [
     pgCore.check(
+      "sps_bg_currency_precision",
+      sql`${t.minorUnitDigits} BETWEEN 0 AND 18`,
+    ),
+    pgCore.check(
       "sps_bg_currency_rate_interval",
       sql`${t.rateFetchIntervalSeconds} >= 60`,
     ),

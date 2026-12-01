@@ -1,0 +1,94 @@
+name: Verify wallet settlements on an isolated runner
+on:
+  push:
+    branches: [codex/verify-448-wallets]
+permissions:
+  contents: read
+concurrency:
+  group: verify-wallets-448
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+      SPS_HOST_WEBPACK_CACHE: "false"
+      SPS_HOST_BUILD_CPUS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies
+        run: |
+          npm install -g npm@12.2.2
+          npm ci --no-audit --no-fund
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Start private services and migrate
+        id: install_services
+        run: bash tools/testing/ci-448-services.sh
+      - name: Seed accounts and verify the live Subject API
+        run: |
+          mkdir -p .nx/issue-448-local
+          bun --cwd apps/api src/db/seed.ts > "$RUNNER_TEMP/seed.log" 2>&1
+          bun --cwd apps/api ci-448-fixture.ts
+          (cd apps/api && bun server.ts) > "$RUNNER_TEMP/api.log" 2>&1 &
+          for wait in $(seq 1 90); do
+            if curl -s -o /dev/null http://127.0.0.1:24448; then break; fi
+            sleep 2
+          done
+          node tools/testing/ci-448-http.mjs
+      - name: Check the real Host in Chrome
+        timeout-minutes: 24
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright-core --no-audit --no-fund
+          cp tools/testing/ci-448-browser.mjs "$RUNNER_TEMP/browser/"
+          (cd apps/host && exec node --max-old-space-size=7000 ../../node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 24449) > "$RUNNER_TEMP/host.log" 2>&1 &
+          HOST_PID=$!
+          trap 'kill "$HOST_PID" 2>/dev/null || true' EXIT
+          for wait in $(seq 1 75); do
+            if (echo >/dev/tcp/127.0.0.1/24449) 2>/dev/null; then break; fi
+            sleep 2
+          done
+          node "$RUNNER_TEMP/browser/ci-448-browser.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: authenticated-wallet-browser
+          path: .nx/issue-448-local/screenshots/
+          if-no-files-found: ignore
+      - name: Targeted ledger and settlement integration tests
+        if: ${{ !cancelled() && steps.install_services.outcome == 'success' }}
+        run: |
+          node node_modules/jest/bin/jest.js --runInBand --config libs/modules/billing/jest.integration.config.ts
+          node node_modules/jest/bin/jest.js --runInBand --config libs/modules/ecommerce/jest.integration.config.ts
+      - name: Typecheck Host
+        run: node --max-old-space-size=9000 node_modules/typescript/bin/tsc --noEmit --incremental false -p apps/host/tsconfig.json
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm install -g npm@12.2.2 && npm ci --no-audit --no-fund
+      - run: npm run check:module-dependencies
+      - name: Run unit tests for each affected module
+        run: |
+          result=0
+          for module in billing ecommerce agent rbac; do
+            node --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --silent > "$RUNNER_TEMP/$module.out" 2>&1 || result=1
+            grep -E '^FAIL|^(Tests|Test Suites):' "$RUNNER_TEMP/$module.out" || true
+          done
+          exit "$result"

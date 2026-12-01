@@ -37,3 +37,4 @@ export const options = {
     revalidate: REVALIDATE,
   },
 } as NextRequestOptions;
+export type * from "./bank";

@@ -18,6 +18,7 @@ export interface IExecuteProps {
 }
 
 interface IBillingRecords {
+  walletPaidOrderIds:string[];
   orderIntents: IOrderIntent[];
   intents: IPaymentIntent[];
   invoiceLinks: IIntentInvoice[];
@@ -100,15 +101,14 @@ export class Service {
         settled.add(link.paymentIntentId);
       }
     }
-    return new Set(
-      records.orderIntents
+    return new Set([...records.walletPaidOrderIds,...records.orderIntents
         .filter((link) => settled.has(link.billingModulePaymentIntentId))
-        .map((link) => link.orderId),
-    );
+        .map((link) => link.orderId)]);
   }
 
   private async billingRecords(orderIds: string[]): Promise<IBillingRecords> {
     const records: IBillingRecords = {
+      walletPaidOrderIds:[],
       orderIntents: [],
       intents: [],
       invoiceLinks: [],
@@ -118,6 +118,8 @@ export class Service {
       return records;
     }
     const { ecommerce, billing } = this.dependencies.modules;
+    const allocations=await ecommerce.ordersToBillingModuleTransactions.find({params:{filters:{and:[{column:"orderId",method:"inArray",value:orderIds},{column:"purpose",method:"eq",value:"purchase"}]}}});
+    records.walletPaidOrderIds=allocations.map(row=>row.orderId);
     records.orderIntents =
       await ecommerce.order.ordersToBillingModulePaymentIntents.find(
         this.filterByIds("orderId", orderIds),

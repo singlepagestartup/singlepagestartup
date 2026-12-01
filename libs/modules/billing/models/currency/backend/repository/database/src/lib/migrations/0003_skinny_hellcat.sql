@@ -1,0 +1,1 @@
+ALTER TABLE "sps_bg_currency" ADD CONSTRAINT "sps_bg_currency_precision" CHECK ("sps_bg_currency"."minor_unit_digits" BETWEEN 0 AND 18);

@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_bank_offer_version" ADD COLUMN "valid_until" timestamp with time zone;

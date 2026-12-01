@@ -1,0 +1,43 @@
+import fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const f=JSON.parse(await fs.readFile('.nx/issue-448-local/browser-user.json'));
+const host='http://127.0.0.1:24448';
+async function req(actor,body,id=actor.id,status=200) {
+ const response=await fetch(host+'/api/rbac/subjects/'+id+'/billing-module/accounts',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+actor.token,'Content-Type':'application/json'},body:body?JSON.stringify({data:body}):undefined});
+ const payload=await response.json();
+ if(response.status!==status){console.error(body?.operation??'overview',response.status,String(payload.message??JSON.stringify(payload)).slice(0,480));throw Error('Expected HTTP '+status);}
+ return payload.data;
+}
+const before=await req(f);
+assert(before.wallets.some(w=>w.id===f.walletId && w.bank.id===f.storeId));
+console.log('PASS authenticated overview, two accounts, assigned bank');
+await req(f,undefined,f.recipient.id,403);
+await req(f,{operation:'storeAccounts',storeId:f.storeId},f.id,403);
+await req(f,{operation:'policy',walletId:f.recipientWalletId,mode:'multi',currencyIds:[f.usdId]},f.id,403);
+await req(f,{operation:'rateSources'},f.id,403);
+console.log('PASS cross-subject, cross-owner, operator and rate administration checks');
+const quote={operation:'quote',kind:'transfer',walletId:f.walletId,recipientWalletId:f.recipientWalletId,offerId:f.transferOfferId,currencyId:f.usdId,targetCurrencyId:f.usdId,quantity:'1.01',mode:'credit',purpose:'integration'};
+const q=await req(f,quote);
+assert.equal(q.credit.amount,'1.01');
+const confirm={operation:'confirm',quoteId:q.id,walletId:f.walletId,operationKey:randomUUID()};
+const receipts=await Promise.all([req(f,confirm),req(f,confirm)]);
+assert.equal(receipts[0].receiptId,receipts[1].receiptId);
+const hist=await req(f,{operation:'history',walletId:f.walletId,limit:10});
+assert(hist.items.some(r=>r.id===receipts[0].receiptId && r.movements.some(m=>m.amount==='-1.01')));
+console.log('PASS exact 1.01 transfer, parallel confirmation, authorized receipt');
+const quoteFx=await req(f,{...quote,kind:'exchange',recipientWalletId:f.walletId,offerId:f.fxOfferId,targetCurrencyId:f.rubId,mode:'debit',quantity:'1.00'});
+assert.equal(quoteFx.rate,'90');
+const fx=await req(f,{...confirm,quoteId:quoteFx.id,operationKey:randomUUID()});
+const movements=await req(f,{operation:'orderPayments',orderId:fx.orderId});
+assert(movements.some(m=>m.purpose==='exchange-credit' && m.amount==='90'));
+assert(movements.some(m=>m.purpose==='exchange-debit' && m.amount==='1'));
+console.log('PASS FX quote, posted exchange order, both order allocations');
+const grant={operation:'delegate',walletId:f.walletId,subjectId:f.recipient.id,granted:true};
+try{
+ await req(f,grant);
+ const delegated=await req(f.recipient,{...quote,recipientWalletId:f.savingsId});
+ await req(f,{...grant,granted:false});
+ await req(f.recipient,{...confirm,quoteId:delegated.id,operationKey:randomUUID()},f.recipient.id,403);
+ console.log('PASS revocation after quote prevents delegated debit');
+}finally{await req(f,{...grant,granted:false});}

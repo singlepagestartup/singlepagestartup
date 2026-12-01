@@ -1,3 +1,4 @@
+import { WorkPayment } from "./billing/work-payment";
 import { ProtectedFile } from "./protected-file";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
@@ -158,6 +159,7 @@ import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-mo
 import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./social-module/profile/avatar";
 
 import { ProviderConnections } from "./provider-connections";
+import { WalletAccounts } from "./billing/accounts";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
 import { Service as Storefront } from "./ecommerce/customer-work/storefront";
 import { WorkLedger } from "@sps/billing/models/transaction/backend/app/api/src/lib/service/singlepage/work-ledger";
@@ -206,6 +208,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new ProviderConnections(this);
   }
 
+  get walletAccounts() {
+    return new WalletAccounts(this,this.ecommerceOrderProceedService);
+  }
+
   get storefront() {
     return new Storefront(this);
   }
@@ -218,6 +224,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.customerWorkWakeup = wake;
   }
 
+  get workPayment() { return new WorkPayment(this); }
+
   get workLedger() {
     return new WorkLedger(
       this.modules.billing.transaction,
@@ -225,6 +233,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.modules.billing.transactionsToWallets,
       this.module.subjectsToBillingModuleWallets,
       (keys, run) => this.repository.withWalletLocks(keys, run),
+      (receipt) => this.workPayment.allocate(receipt),
     );
   }
 

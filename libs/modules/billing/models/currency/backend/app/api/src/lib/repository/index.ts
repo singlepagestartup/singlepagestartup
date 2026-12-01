@@ -58,7 +58,9 @@ export class Repository extends CurrencyRateRepository {
       await this.lockRateConfiguration();
       const config = insertSchema.partial().parse(data);
       await this.checkRateConfiguration(config);
-      return super.insert(data);
+      const row = await super.insert(data);
+      await this.syncLegacySchedule(row);
+      return row;
     });
   }
 
@@ -67,10 +69,35 @@ export class Repository extends CurrencyRateRepository {
     value: unknown,
     data: Partial<CurrencyInput>,
   ) {
+    try {
+      return await this.updateCurrency(field, value, data);
+    } catch (error) {
+      // Drizzle retains the database trigger's domain error as the cause.
+      if (
+        error instanceof Error &&
+        error.cause instanceof Error &&
+        error.cause.message.startsWith(
+          "Conflict error. Balance or open obligation",
+        )
+      ) {
+        throw error.cause;
+      }
+      throw error;
+    }
+  }
+
+  private async updateCurrency(
+    field: string,
+    value: unknown,
+    data: Partial<CurrencyInput>,
+  ) {
     if (
-      !["rateQuoteCurrencyId", "rateFetchEnabled", "rateProvider"].some((key) =>
-        Object.hasOwn(data, key),
-      )
+      ![
+        "rateFetchIntervalSeconds",
+        "rateQuoteCurrencyId",
+        "rateFetchEnabled",
+        "rateProvider",
+      ].some((key) => Object.hasOwn(data, key))
     ) {
       return super.updateFirstByField(field, value, data);
     }
@@ -92,7 +119,18 @@ export class Repository extends CurrencyRateRepository {
         .partial()
         .parse(data);
       await this.checkRateConfiguration({ ...current, ...settings });
-      return super.updateFirstByField(field, value, data);
+      const row: Currency = await super.updateFirstByField(field, value, data);
+      if (
+        [
+          "rateQuoteCurrencyId",
+          "rateFetchEnabled",
+          "rateProvider",
+          "rateFetchIntervalSeconds",
+        ].some((key) => Object.hasOwn(data, key))
+      ) {
+        await this.syncLegacySchedule(row, current);
+      }
+      return row;
     });
   }
 

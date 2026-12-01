@@ -46,3 +46,30 @@ export class RateHandler {
     return c.json({ data });
   }
 }
+
+export class CandleHandler {
+  constructor(private readonly service: Pick<Service, "dailyCandles">) {}
+  async read(c: Context) {
+    const parsed = z
+      .object({
+        pairId: z.uuid(),
+        baseCurrencyId: z.uuid(),
+        provider: z.string().trim().min(1).max(100),
+        priceKind: z.enum(["reference", "bid", "ask"]).default("reference"),
+        from: z.iso
+          .datetime({ offset: true })
+          .transform((value) => new Date(value)),
+        to: z.iso
+          .datetime({ offset: true })
+          .transform((value) => new Date(value)),
+        limit: z.coerce.number().int().min(1).max(1000).default(1000),
+      })
+      .safeParse({ ...c.req.query(), baseCurrencyId: c.req.param("uuid") });
+    if (!parsed.success) {
+      throw new HTTPException(400, { message: "Invalid daily candle query" });
+    }
+    const data = await this.service.dailyCandles(parsed.data);
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ data });
+  }
+}

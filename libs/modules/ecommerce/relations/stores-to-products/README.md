@@ -145,3 +145,15 @@ seed; the relation's seed configuration remaps both endpoint IDs.
 - `admin-select-input`: admin select input for choosing a relation.
 - `admin-table`: admin table listing relations.
 - `admin-table-row`: admin row showing relation fields.
+
+## Bank offers
+
+Publish the terms for one Store's service SKU with the Subject SDK's bank publication command. A transfer instrument specifies one currency. An exchange instrument specifies a Billing currency pair and offers a bid, an ask or both. Prices express quote currency per unit of base currency. An omitted bid or ask closes that side to new quotes. A reference observation may identify the source of a price and must belong to the same pair.
+
+Publication closes the preceding version and records the new terms, publishing Subject, time, quote lifetime and optional `validUntil`. History queries can select the version valid at an instant or versions overlapping an interval. A posted receipt retains the accepted version and quoted amounts. A quote issued before a replacement remains valid until its own confirmation deadline if its wallet assignments still apply.
+
+Each tariff specifies fixed or percentage charges, their payer, currency side and refund policy. A percentage uses the principal quantity on the tariff's chosen side. Entering an exact debit fixes the total taken from the source wallet. Entering an exact credit fixes the recipient's net amount. The quote returns the principal, charges, debit and credit as exact decimal strings. The server rejects an exact result that the currency increments cannot represent.
+
+A banking SKU uses the published price throughout its history. Retail quotation returns `bank_quote_required` for this SKU and directs the caller to bank quotation. Product price attributes and Billing reference observations cannot execute an exchange.
+
+[Store wallet assignments](../stores-to-billing-module-wallets/README.md) · [Order transaction allocations](../orders-to-billing-module-transactions/README.md)

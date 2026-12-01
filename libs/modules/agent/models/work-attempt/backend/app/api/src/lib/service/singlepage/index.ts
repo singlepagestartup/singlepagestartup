@@ -1,3 +1,4 @@
+import type { IWorkFundingSnapshot } from "@sps/billing/models/transaction/sdk/model";
 import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
 import { TokenTopupRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/token-topup-rate";
@@ -137,7 +138,10 @@ export class Service extends CRUDService<IModel> {
         checkedAt: previous?.checkedAt,
         uncoveredCostSps:
           compute && compute.gt(attempt.maximum)
-            ? compute.minus(attempt.maximum).toDecimalPlaces(12).toFixed()
+            ? compute
+                .minus(attempt.maximum)
+                .toDecimalPlaces(attempt.budget?.precision ?? 12)
+                .toFixed()
             : undefined,
         attemptId: attempt.id,
         stepKey: attempt.stepKey,
@@ -565,21 +569,6 @@ export class Service extends CRUDService<IModel> {
               );
             }
           }
-          const payerId =
-            funding.payer === "customer" ? task.customerId : binding.ownerId;
-          if (isStoreTest(task.openingKey) && payerId !== task.customerId) {
-            throw new Error(
-              "Permission error. A store test must use the initiating owner's token balance",
-            );
-          }
-          if (
-            isStoreEmployeeTraining(task.openingKey) &&
-            (funding.payer !== "store-owner" || payerId !== task.customerId)
-          ) {
-            throw new Error(
-              "Permission error. Employee training must use the initiating owner's token balance",
-            );
-          }
           const stageBudget =
             stage.workFunding?.payer === "customer"
               ? undefined
@@ -915,10 +904,46 @@ export class Service extends CRUDService<IModel> {
               secret,
             );
           }
-          const maximum = TokenTopupRate.workCharge(
+          const estimatedCharge = TokenTopupRate.workCharge(
             estimate.usd.toFixed(),
             terms,
-          ).toDecimalPlaces(12, Decimal.ROUND_UP);
+          );
+          let payerId =
+            funding.payer === "customer" ? task.customerId : binding.ownerId;
+          let workFunding: IWorkFundingSnapshot | undefined;
+          if (estimatedCharge.gt(0)) {
+            const orderIds = task.orderIds?.length
+              ? task.orderIds
+              : [task.orderId].filter((id): id is string => Boolean(id));
+            const selected = await rbac.workPayment.select({
+              storeId,
+              taskId,
+              orderIds,
+              payer: funding.payer === "customer" ? "customer" : "store-owner",
+              payerId,
+              recipientId: assigneeId,
+              currencyId: funding.currencyId,
+            });
+            payerId = selected.payerId;
+            workFunding = selected.workFunding;
+          }
+          if (isStoreTest(task.openingKey) && payerId !== task.customerId) {
+            throw new Error(
+              "Permission error. A store test must use the initiating owner's token balance",
+            );
+          }
+          if (
+            isStoreEmployeeTraining(task.openingKey) &&
+            (funding.payer !== "store-owner" || payerId !== task.customerId)
+          ) {
+            throw new Error(
+              "Permission error. Employee training must use the initiating owner's token balance",
+            );
+          }
+          const maximum = estimatedCharge.toDecimalPlaces(
+            workFunding?.precision ?? 12,
+            Decimal.ROUND_UP,
+          );
           if (
             estimate.input > terms.maxInputTokens ||
             estimate.usd.gt(terms.maxCostUsd) ||
@@ -961,6 +986,7 @@ export class Service extends CRUDService<IModel> {
               model: binding.model,
               terms,
               budget: {
+                precision: workFunding?.precision,
                 stageAmount: stageBudget,
                 taskAmount: taskBudget,
                 runAmount: funding.maxRunAmount,
@@ -976,6 +1002,7 @@ export class Service extends CRUDService<IModel> {
               actorId: assigneeId,
               senderId: payerId,
               recipientId: assigneeId,
+              workFunding,
               operationKey: reservationKey(attempt.id),
               purpose: "agent-work",
               currencyId: funding.currencyId,
@@ -1051,9 +1078,9 @@ export class Service extends CRUDService<IModel> {
       const work = Money.min(
         current.maximum,
         TokenTopupRate.workCharge(current.result.usage.usd, current.terms),
-      ).toDecimalPlaces(12, Decimal.ROUND_HALF_UP);
+      ).toDecimalPlaces(current.budget?.precision ?? 12, Decimal.ROUND_HALF_UP);
       const cost = Money.min(work, compute).toDecimalPlaces(
-        12,
+        current.budget?.precision ?? 12,
         Decimal.ROUND_HALF_UP,
       );
       if (current.providerMode === "identity" && !current.executorId) {

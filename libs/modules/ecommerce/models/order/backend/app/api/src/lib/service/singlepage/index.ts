@@ -1,3 +1,4 @@
+import { WalletSettlement } from "./wallet-settlement";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import { Service as FulfillmentQuoteOptionsService } from "../startup/fulfillment-quote-options";
@@ -86,6 +87,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get module() {
     return this.appAssembly.getOrCreate(createModule);
+  }
+
+  get walletSettlement() {
+    return new WalletSettlement(this);
   }
 
   get receipts() {
@@ -465,6 +470,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     props: IGetExtendedExecuteProps,
   ): Promise<IGetExtendedResult> {
     return new GetExtendedService({
+      walletPayment: (orderId) => this.walletSettlement.savedPayment(orderId),
       findById: ({ id }) => this.findById({ id }),
       findByIdCheckoutAttributes: this.findByIdCheckoutAttributesService,
       findByIdExtendedProduct: ({ id }) =>
@@ -524,7 +530,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         filters: { and: [{ column: "orderId", method: "eq", value: id }] },
       },
     });
-    if (!payments.some((payment) => payment.purchaseSnapshot)) {
+    if (
+      !payments.some((payment) => payment.purchaseSnapshot) &&
+      !(await this.walletSettlement.savedPayment(id))
+    ) {
       return;
     }
     const extended = await this.findByIdExtended({ id });
