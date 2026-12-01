@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: verify-wallets-448-store-scope
+  group: verify-wallets-448-units
   cancel-in-progress: true
 jobs:
   verify:
@@ -44,7 +44,5 @@ jobs:
             sleep 2
           done
           node tools/testing/ci-448-http.mjs
-      - name: Settle an order for one of two merchants managed by the same Subject
-        run: |
-          timeout 90s bun --cwd apps/api ci-448-checkout.ts seed
-          timeout 120s bun --cwd apps/api ci-448-checkout.ts store-scope
+      - name: Post the minimum denomination at four currency precisions through the signed SDK
+        run: timeout 120s bun --cwd apps/api ci-448-units.ts
