@@ -3,9 +3,9 @@ issue_number: 448
 issue_title: "Связать магазины с расчётными кошельками, а заказы — с денежными операциями"
 repository: singlepagestartup
 created_at: 2026-11-28T10:38:12Z
-last_updated: 2026-11-30T23:20:31Z
-status: active
-current_phase: implement
+last_updated: 2026-12-01T02:13:07Z
+status: complete
+current_phase: complete
 ---
 
 # Process Log: ISSUE-448 — Связать магазины с расчётными кошельками, а заказы — с денежными операциями
@@ -19,9 +19,9 @@ current_phase: implement
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: реализовать утверждённые этапы, проверить в браузере и отправить PR на ревью
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -84,9 +84,13 @@ current_phase: implement
 
 ### Implement
 
-План утверждён 1 декабря с уточнением компонентов кабинета. Реализация и проверка идут в отдельной ветке issue. [Ход работы](../../handoffs/singlepagestartup/ISSUE-448-progress.md)
+Переводы, обмен и расчёты по заказам реализованы в ветке `codex/issue-448-wallet-settlements`. В PR приведены действия для зависимых проектов и результаты испытаний. [PR #453](https://github.com/singlepagestartup/singlepagestartup/pull/453) · [Протокол приёмки](../../plans/singlepagestartup/ISSUE-448.md#результаты-приёмки)
 
 1 декабря на двух отдельных установках проверили обновление с `3b66bab1a5` и `a92ff3dd80`. На каждой дважды применили миграции и проверили Consistency. Совпали остатки, владельцы, первоначальные квитанции, открытый резерв, количество товара и сохранённые наблюдения. Данные прежнего загрузчика сохранили свои направление, ID и отметки успешной загрузки. [Протокол CI](https://github.com/singlepagestartup/singlepagestartup/actions/runs/46550132850)
+
+Покупатель в Chrome подтвердил перевод и обмен с телефона, получил ту же квитанцию после потери ответа и оплатил товар с учётом комиссии банка. Продавец оформил частичный возврат после смены своего счёта. На PostgreSQL прошли 110 интеграционных проверок. В отдельной проверке четыре упавших теста и две ошибки импорта в RBAC воспроизвелись на исходном `main`. Полная последовательность команд Studio прошла при сравнении с теми же 11 повторами в неизменённых документах агентов. [Host и интеграции](https://github.com/singlepagestartup/singlepagestartup/actions/runs/46554596600/job/142326357562) · [Модульные тесты](https://github.com/singlepagestartup/singlepagestartup/actions/runs/46554596600/job/142326358003) · [Studio](https://github.com/singlepagestartup/singlepagestartup/actions/runs/46555557689/job/142329589510)
+
+В финальном прогоне все четыре задания CI завершились успешно. На действующем Host за два шестисекундных интервала простоя не было повторных чтений счёта. CodeQL подтвердил исправление двух авторизованных серверных запросов корзины. [Итоговый CI](https://github.com/singlepagestartup/singlepagestartup/actions/runs/46558099283) · [Проверка безопасности](https://github.com/singlepagestartup/singlepagestartup/runs/142338424387)
 
 ## Incident Log
 
