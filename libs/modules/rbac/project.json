@@ -169,6 +169,9 @@
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-billing-module-wallets:repository-generate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:subjects-to-billing-module-transactions:repository-generate"
           }
         ]
       }
@@ -256,6 +259,9 @@
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-billing-module-wallets:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:subjects-to-billing-module-transactions:repository-migrate"
           }
         ]
       }
@@ -1003,6 +1009,36 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/rbac/relations/subjects-to-social-module-chats/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:subjects-to-billing-module-transactions:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:subjects-to-billing-module-transactions:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

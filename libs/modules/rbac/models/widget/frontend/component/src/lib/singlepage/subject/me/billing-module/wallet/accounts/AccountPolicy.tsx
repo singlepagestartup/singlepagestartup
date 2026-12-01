@@ -42,14 +42,12 @@ export function AccountPolicy({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [bank, setBank] = useState(wallet?.bank?.id ?? "");
-  const [delegate, setDelegate] = useState("");
-  const [grant, setGrant] = useState("grant");
   async function submit(
     command: Extract<
       IWalletCommand,
       {
         operation:
-          "create" | "policy" | "assign" | "endAssignment" | "delegate";
+          "create" | "policy" | "assign" | "endAssignment";
       }
     >,
   ) {
@@ -291,55 +289,6 @@ export function AccountPolicy({
               {ru ? "Отключить обслуживание" : "Disconnect servicing bank"}
             </Button>
           )}
-          <form
-            className="mt-5 grid max-w-xl gap-2 text-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit({
-                operation: "delegate",
-                walletId: wallet.id,
-                subjectId: delegate.trim(),
-                granted: grant === "grant",
-              });
-            }}
-          >
-            <label>
-              {ru ? "ID представителя" : "Representative ID"}
-              <input
-                required
-                className="mt-1 h-11 w-full rounded-md border px-3"
-                value={delegate}
-                onChange={(e) => setDelegate(e.target.value)}
-              />
-            </label>
-            <Select
-              ui="shadcn"
-              aria-label={
-                ru ? "Полномочие представителя" : "Representative access"
-              }
-              value={grant}
-              onValueChange={setGrant}
-              options={[
-                {
-                  value: "grant",
-                  label: ru
-                    ? "Разрешить операции по счёту"
-                    : "Authorize account operations",
-                },
-                {
-                  value: "revoke",
-                  label: ru ? "Отозвать полномочие" : "Revoke authorization",
-                },
-              ]}
-            />
-            <Button
-              className="w-fit rounded-md"
-              variant="outline"
-              disabled={busy}
-            >
-              {ru ? "Сохранить полномочие" : "Save authorization"}
-            </Button>
-          </form>
         </>
       )}
       {message && (

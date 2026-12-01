@@ -1,23 +1,23 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Assignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
-import { WalletCheckout } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
-import {
-  Table as Offer,
-  BankQuote,
-  BankVersion,
-} from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
+import { Table as Attribute } from "@sps/ecommerce/models/attribute/backend/repository/database";
+import { Table as PriceCurrency } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/backend/repository/database";
+import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/repository/database";
+import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { randomUUID } from "node:crypto";
 import {
   getDrizzle,
   getPostgresClient,
 } from "@sps/shared-backend-database-config";
 import {
+  consistencyContext,
   withConsistencyTransaction,
   defaultAppAssembly,
 } from "@sps/shared-backend-api";
@@ -42,10 +42,28 @@ async function isolated(run: () => Promise<void>) {
 afterAll(async () => {
   await getPostgresClient().end();
 });
+async function expectReadOnlyQuote(id: string, variant: string, type: string) {
+  await expect(
+    commerce.order.update({
+      id,
+      data: {
+        variant: "default",
+        type: "cart",
+        status: "canceled",
+        comment: "changed",
+      },
+    }),
+  ).rejects.toThrow("No editable Order");
+  await expect(commerce.order.delete({ id })).rejects.toThrow(
+    "No editable Order",
+  );
+  expect(await commerce.order.findById({ id })).toMatchObject({
+    id,
+    variant,
+    type,
+  });
+}
 async function fixture() {
-  const actorId = randomUUID();
-  const recipientId = randomUUID();
-  const bankOwnerId = randomUUID();
   const store = await commerce.store.create({ data: { slug: randomUUID() } });
   const base = await billing.currency.create({
     data: {
@@ -73,14 +91,10 @@ async function fixture() {
     data: { currencyMode: "multi", allowedCurrencyIds: [base.id, target.id] },
   });
   const wallets = commerce.storesToBillingModuleWallets;
-  for (const [walletId, ownerId] of [
-    [client.id, actorId],
-    [recipient.id, recipientId],
-  ]) {
+  for (const walletId of [client.id, recipient.id]) {
     await wallets.assign({
       storeId: store.id,
       walletId,
-      ownerId,
       role: "servicing",
     });
   }
@@ -88,7 +102,6 @@ async function fixture() {
     await wallets.assign({
       storeId: store.id,
       walletId: bank.id,
-      ownerId: bankOwnerId,
       currencyId,
       role: "bank-settlement",
     });
@@ -107,16 +120,12 @@ async function fixture() {
     },
   });
   const published = {
-    actorId: bankOwnerId,
     storeId: store.id,
     offerId: service.id,
     fees: [],
     quoteSeconds: 60,
   };
   const request: IBankQuoteRequest = {
-    actorId,
-    senderId: actorId,
-    recipientId,
     senderWalletId: client.id,
     recipientWalletId: recipient.id,
     currencyId: base.id,
@@ -127,9 +136,6 @@ async function fixture() {
     purpose: "test transfer",
   };
   return {
-    actorId,
-    bankOwnerId,
-    recipientId,
     store,
     base,
     target,
@@ -163,13 +169,13 @@ it("binds a no-fee transfer to the common bank and returns its receipt after rea
     ).rejects.toThrow("bank quote");
     const quote = await service.quote(f.request);
     const input = {
-      actorId: f.actorId,
+      senderWalletId: f.client.id,
       quoteId: quote.id,
       operationKey: randomUUID(),
     };
     const posted = await service.confirm(input);
     expect(posted.orderId).toBeNull();
-    expect(posted.receipt.walletPosting?.legs).toHaveLength(1);
+    expect(posted.receipt.walletPosting?.movements).toHaveLength(1);
     expect(
       (await billing.transaction.availableBalance(f.client.id, f.base.id))
         .available,
@@ -218,41 +224,36 @@ it("lists each bank with an executable publication once and exposes recipient cu
     });
     await f.wallets.assign({
       storeId: f.store.id,
-      ownerId: f.recipientId,
       walletId: unconfigured.id,
       role: "servicing",
     });
     await expect(
       bank.quote({ ...request, recipientWalletId: unconfigured.id }),
     ).rejects.toThrow("Recipient wallet has no configured currencies");
-    const db = commerce.storesToProducts.repository.db;
-    await db
-      .update(BankVersion)
-      .set({ validUntil: new Date(0) })
-      .where(eq(BankVersion.id, first.id));
-    await db
-      .update(BankVersion)
-      .set({ endsAt: new Date() })
-      .where(eq(BankVersion.id, second.id));
+    // Publishing a closed exchange supersedes both transfer offers.
+    for (const offer of [first, second]) {
+      await bank.publish({
+        ...f.published,
+        offerId: offer.offerId,
+        baseCurrencyId: f.base.id,
+        quoteCurrencyId: f.target.id,
+      });
+    }
     expect(await bank.servicingStoreIds(f.store.id)).toEqual([]);
   }));
 it("retains a published FX price, atomically links the exchange order, and honors its old quote", () =>
   isolated(async () => {
     const f = await fixture();
     const offers = commerce.storesToProducts.bank;
-    const pair = await billing.currency.ensurePair({
-      baseCurrencyId: f.base.id,
-      quoteCurrencyId: f.target.id,
-    });
     const first = await offers.publish({
       ...f.published,
-      pairId: pair.id,
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
       bid: "90.25",
       ask: "91",
     });
     const quote = await offers.quote({
       ...f.request,
-      recipientId: f.actorId,
       recipientWalletId: f.client.id,
       targetCurrencyId: f.target.id,
       operationType: "exchange",
@@ -261,7 +262,8 @@ it("retains a published FX price, atomically links the exchange order, and honor
     });
     await offers.publish({
       ...f.published,
-      pairId: pair.id,
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
       bid: "100",
       ask: "101",
     });
@@ -270,29 +272,57 @@ it("retains a published FX price, atomically links the exchange order, and honor
         .length,
     ).toBe(2);
     const input = {
-      actorId: f.actorId,
+      senderWalletId: f.client.id,
       quoteId: quote.id,
       operationKey: randomUUID(),
     };
-    const db = commerce.storesToProducts.repository.db;
-    const [saved] = await db
-      .select()
-      .from(BankQuote)
-      .where(eq(BankQuote.id, quote.id));
-    expect(saved.terms).not.toHaveProperty("versionId");
-    // Previously issued quotes included these keys in the JSON document.
-    await db
-      .update(BankQuote)
-      .set({ terms: quote })
-      .where(eq(BankQuote.id, quote.id));
+    const attribute = await commerce.attribute.findById({ id: first.id });
+    expect(attribute).toMatchObject({
+      variant: "bank-price",
+      bankPrice: { bid: "90.25", ask: "91" },
+    });
+    await expect(
+      commerce.attribute.update({ id: first.id, data: { bankPrice: null } }),
+    ).rejects.toThrow("Publish a new bank price");
+    const values = await commerce.attributesToBillingModuleCurrencies.find({
+      params: {
+        filters: {
+          and: [{ column: "attributeId", method: "eq", value: first.id }],
+        },
+      },
+    });
+    expect(
+      values.map((row) => [row.variant, row.billingModuleCurrencyId]).sort(),
+    ).toEqual([
+      ["bank-base-currency", f.base.id],
+      ["bank-quote-currency", f.target.id],
+    ]);
+    const safeOrder = await commerce.order.findById({ id: quote.id });
+    expect(safeOrder).not.toHaveProperty("bankQuote");
+    await expect(
+      commerce.order.count({
+        params: {
+          filters: {
+            and: [{ column: "bankQuote", method: "isNotNull", value: null }],
+          },
+        },
+      }),
+    ).rejects.toThrow("Unknown public Order column");
+    await expect(
+      offers.confirm({ ...input, senderWalletId: f.recipient.id }),
+    ).rejects.toThrow("Quote not found");
+    await expectReadOnlyQuote(quote.id, "bank-quote", "quote");
     const accepted = await offers.confirm(input);
+    await expectReadOnlyQuote(quote.id, "currency-exchange", "history");
     expect(accepted.orderId).toEqual(expect.any(String));
-    expect(accepted.receipt.walletPosting?.acceptedTerms).toMatchObject({
+    expect(accepted.receipt.walletPosting).not.toHaveProperty("acceptedTerms");
+    expect(accepted.receipt.walletPosting).not.toHaveProperty("storeId");
+    expect(accepted.quote).toMatchObject({
       versionId: first.id,
       rate: "90.25",
       credit: "902.5",
     });
-    expect((await offers.confirm(input)).orderId).toBe(accepted.orderId);
+    expect((await offers.confirm(input)).receipt.id).toBe(accepted.receipt.id);
     const history = await commerce.order.walletSettlement.history({
       orderId: accepted.orderId!,
       includeExpenses: false,
@@ -322,6 +352,15 @@ it("retains a published FX price, atomically links the exchange order, and honor
       (await billing.transaction.availableBalance(f.client.id, f.target.id))
         .available,
     ).toBe("902.5");
+    const otherStore = await commerce.store.create({
+      data: { slug: randomUUID() },
+    });
+    await expect(
+      commerce.storesToProducts.update({
+        id: f.service.id,
+        data: { storeId: otherStore.id },
+      }),
+    ).rejects.toThrow("issuing Store");
     await commerce.storesToProducts.update({
       id: f.service.id,
       data: { sku: randomUUID() },
@@ -375,20 +414,18 @@ async function sale() {
   });
   await f.wallets.assign({
     storeId: merchant.id,
-    ownerId: f.recipientId,
     walletId: f.recipient.id,
     role: "revenue",
     currencyId: f.base.id,
   });
-  return { ...f, order, attr, merchant };
+  return { ...f, order, attr, merchant, customerId: randomUUID() };
 }
 it("settles a merchandise sale and partial refund once and preserves the price after a catalog change", () =>
   isolated(async () => {
     const f = await sale();
     const { order, attr } = f;
     const input = {
-      actorId: f.actorId,
-      payerId: f.actorId,
+      customerId: f.customerId,
       payerWalletId: f.client.id,
       orderId: order.id,
       currencyId: f.base.id,
@@ -399,22 +436,23 @@ it("settles a merchandise sale and partial refund once and preserves the price a
       await commerce.order.repository.walletCheckout(
         preview.id,
         input.orderId,
-        input.actorId,
+        input.payerWalletId,
       ),
     ).toBeUndefined();
     const quote = await service.prepare(input);
-    const db = commerce.order.repository.db;
-    const [saved] = await db
+    const [saved] = await commerce.order.repository.db
       .select()
-      .from(WalletCheckout)
-      .where(eq(WalletCheckout.id, quote.id));
-    expect(saved.terms).not.toHaveProperty("actorId");
-    await db
-      .update(WalletCheckout)
-      .set({ terms: quote })
-      .where(eq(WalletCheckout.id, quote.id));
+      .from(Order)
+      .where(eq(Order.id, quote.id));
+    expect(saved.checkoutOrderId).toBe(order.id);
+    expect(saved.walletCheckout).toMatchObject({
+      payerWalletId: input.payerWalletId,
+    });
+    await expectReadOnlyQuote(quote.id, "wallet-checkout", "quote");
+    expect(saved.walletReceiptId).toBeNull();
     const cmd = { ...input, quoteId: quote.id, operationKey: randomUUID() };
     const posted = await service.pay(cmd);
+    await expectReadOnlyQuote(quote.id, "wallet-checkout", "quote");
     expect((await service.pay(cmd)).id).toBe(posted.id);
     expect(await service.paidCheckouts([order.id])).toEqual([{ terms: quote }]);
     await expect(
@@ -422,7 +460,6 @@ it("settles a merchandise sale and partial refund once and preserves the price a
     ).rejects.toThrow("already");
     await commerce.attribute.update({ id: attr.id, data: { number: "120" } });
     const refund = {
-      actorId: f.recipientId,
       storeId: f.merchant.id,
       orderId: order.id,
       transactionId: posted.id,
@@ -440,13 +477,22 @@ it("settles a merchandise sale and partial refund once and preserves the price a
     ).rejects.toThrow("original selling Store");
     await f.wallets.assign({
       storeId: f.merchant.id,
-      ownerId: f.bankOwnerId,
       walletId: f.bank.id,
       role: "revenue",
       currencyId: f.base.id,
     });
-    const reversed = await service.refund(refund);
-    expect((await service.refund(refund)).id).toBe(reversed.id);
+    const verifyWallet = jest.fn(async (_walletId: string) => {});
+    const reversed = await service.refund(refund, verifyWallet);
+    expect((await service.refund(refund, verifyWallet)).id).toBe(reversed.id);
+    expect(verifyWallet.mock.calls).toEqual([
+      [f.recipient.id],
+      [f.recipient.id],
+    ]);
+    await expect(
+      service.refund(refund, async () => {
+        throw new Error("Wallet access revoked");
+      }),
+    ).rejects.toThrow("Wallet access revoked");
     await expect(
       service.refund({ ...refund, amount: "81", operationKey: randomUUID() }),
     ).rejects.toThrow("exceeds");
@@ -475,13 +521,7 @@ it.each([
       const f = await sale();
       const hold = await billing.transaction.create({
         data: {
-          storeId: f.store.id,
-          actorId: f.actorId,
-          senderId: f.actorId,
-          recipientId: f.recipientId,
           currencyId: f.base.id,
-          taskId: randomUUID(),
-          operationKey: randomUUID(),
           kind: "reserve",
           state: "held",
           purpose: "agent-work",
@@ -506,8 +546,7 @@ it.each([
         ],
       });
       const input = {
-        actorId: f.actorId,
-        payerId: f.actorId,
+        customerId: f.customerId,
         payerWalletId: f.client.id,
         orderId: f.order.id,
         currencyId: f.base.id,
@@ -551,8 +590,11 @@ it.each([
         (await billing.transaction.availableBalance(f.bank.id, f.base.id))
           .available,
       ).toBe("2");
-      expect(receipt.storeId).toBe(f.store.id);
-      expect(receipt.walletPosting?.acceptedTerms.storeId).toBe(f.merchant.id);
+      const terms = await commerce.order.walletSettlement.acceptedForReceipts([
+        receipt.id,
+      ]);
+      expect(terms.get(receipt.id)?.storeId).toBe(f.merchant.id);
+      expect(terms.get(receipt.id)?.bank?.storeId).toBe(f.store.id);
       expect(
         await billing.transaction.availableBalance(f.client.id, f.base.id),
       ).toEqual({
@@ -564,7 +606,6 @@ it.each([
         await billing.walletsToCurrencies.total(f.recipient.id, f.base.id),
       ).toBe(quote.credit);
       const refund = await commerce.order.walletSettlement.refund({
-        actorId: f.recipientId,
         storeId: f.merchant.id,
         orderId: f.order.id,
         transactionId: receipt.id,
@@ -572,13 +613,6 @@ it.each([
         operationKey: randomUUID(),
       });
       expect(refund.walletPosting?.charges.length).toBe(refundable ? 1 : 0);
-      expect(refund.walletPosting?.acceptedTerms.retained).toEqual([
-        {
-          chargeId: receipt.walletPosting?.charges[0].id,
-          currencyId: f.base.id,
-          amount: refundable ? "0" : "2",
-        },
-      ]);
       expect(refund.walletPosting?.totals).toContainEqual({
         walletId: f.client.id,
         currencyId: f.base.id,
@@ -637,8 +671,7 @@ it("rejects direct checkout when servicing changes and leaves the order unpaid",
     const f = await sale();
     const settlement = commerce.order.walletSettlement;
     const input = {
-      actorId: f.actorId,
-      payerId: f.actorId,
+      customerId: f.customerId,
       payerWalletId: f.client.id,
       orderId: f.order.id,
       currencyId: f.base.id,
@@ -648,7 +681,6 @@ it("rejects direct checkout when servicing changes and leaves the order unpaid",
     await f.wallets.assign({
       storeId: f.merchant.id,
       walletId: f.client.id,
-      ownerId: f.actorId,
       role: "servicing",
     });
     await expect(
@@ -668,8 +700,7 @@ it("rolls back a debit and order allocation when delivery fails, then accepts th
     const f = await sale();
     const service = commerce.order.walletSettlement;
     const input = {
-      actorId: f.actorId,
-      payerId: f.actorId,
+      customerId: f.customerId,
       payerWalletId: f.client.id,
       orderId: f.order.id,
       currencyId: f.base.id,
@@ -713,14 +744,13 @@ it("caps payout allocations across orders and validates every allocated currency
     await f.wallets.assign({
       storeId: issuer.id,
       walletId: f.client.id,
-      ownerId: f.actorId,
       currencyId: f.base.id,
       role: "revenue",
     });
     const quote = await service.quote(payout);
     expect(quote.payoutStoreId).toBe(issuer.id);
     const { receipt } = await service.confirm({
-      actorId: f.actorId,
+      senderWalletId: f.client.id,
       quoteId: quote.id,
       operationKey: randomUUID(),
     });
@@ -766,8 +796,7 @@ it("reads a confirmed external invoice once and refuses a second/internal collec
     const f = await sale();
     const service = commerce.order.walletSettlement;
     const input = {
-      actorId: f.actorId,
-      payerId: f.actorId,
+      customerId: f.customerId,
       payerWalletId: f.client.id,
       orderId: f.order.id,
       currencyId: f.base.id,
@@ -836,7 +865,6 @@ it("serializes parallel confirmations, publications and servicing periods while 
       role: "commission",
       storeId: nextBank.id,
       walletId: feeWallet.id,
-      ownerId: randomUUID(),
       currencyId: initial.base.id,
     });
     await commerce.storesToProducts.bank.publish({
@@ -867,7 +895,7 @@ it("serializes parallel confirmations, publications and servicing periods while 
     const request = { ...f.request, quantity: "100" };
     const quote = await service.quote(request);
     const input = {
-      actorId: f.actorId,
+      senderWalletId: f.client.id,
       quoteId: quote.id,
       operationKey: randomUUID(),
     };
@@ -901,7 +929,6 @@ it("serializes parallel confirmations, publications and servicing periods while 
         storeId,
         walletId: f.client.id,
         role: "servicing",
-        ownerId: f.actorId,
       });
     const additions = await Promise.all([
       assign(f.store.id),
@@ -926,7 +953,6 @@ it("serializes parallel confirmations, publications and servicing periods while 
     expect(previous.startsAt.getTime()).toBeLessThanOrEqual(
       previous.endsAt!.getTime(),
     );
-    expect(periods.every((p) => p.ownerId === f.actorId)).toBe(true);
     await assign(f.nextBank.id);
     expect(
       (
@@ -935,14 +961,12 @@ it("serializes parallel confirmations, publications and servicing periods while 
     ).toEqual([f.nextBank.id]);
     const replay = await service.confirm(input);
     expect(replay.receipt.id).toBe(a.receipt.id);
-    expect(replay.receipt.walletPosting).toMatchObject({
+    expect(replay.quote).toMatchObject({
       storeId: f.store.id,
-      acceptedTerms: {
-        senderAssignmentId: original.id,
-        versionId: quote.versionId,
-        debit: "102",
-        credit: "100",
-      },
+      senderAssignmentId: original.id,
+      versionId: quote.versionId,
+      debit: "102",
+      credit: "100",
       charges: [
         {
           amount: "2",
@@ -981,11 +1005,31 @@ it("serializes parallel confirmations, publications and servicing periods while 
     expect(replaced?.endsAt).toEqual(live[0].startsAt);
   } finally {
     await db.transaction(async (tx) => {
-      await tx.delete(BankQuote).where(eq(BankQuote.actorId, f.actorId));
-      await tx.delete(Transaction).where(eq(Transaction.actorId, f.actorId));
       await tx
-        .delete(BankVersion)
-        .where(inArray(BankVersion.storeId, [f.store.id, f.nextBank.id]));
+        .delete(Order)
+        .where(sql`${Order.bankQuote}->>'senderWalletId' = ${f.client.id}`);
+      await tx
+        .delete(Transaction)
+        .where(
+          sql`${Transaction.walletPosting}->>'senderWalletId' = ${f.client.id}`,
+        );
+      const attributes = await tx
+        .select({ id: OfferAttribute.attributeId })
+        .from(OfferAttribute)
+        .where(
+          inArray(OfferAttribute.storesToProductsId, [
+            f.service.id,
+            f.feeOffer.id,
+          ]),
+        );
+      const priceIds = attributes.map((attribute) => attribute.id);
+      await tx
+        .delete(OfferAttribute)
+        .where(inArray(OfferAttribute.attributeId, priceIds));
+      await tx
+        .delete(PriceCurrency)
+        .where(inArray(PriceCurrency.attributeId, priceIds));
+      await tx.delete(Attribute).where(inArray(Attribute.id, priceIds));
       await tx
         .delete(Assignment)
         .where(inArray(Assignment.storeId, [f.store.id, f.nextBank.id]));
@@ -1038,12 +1082,12 @@ it("preserves the transfer tariff when the bank republishes, including rounded f
       charges: [{ amount: "20" }],
     });
     const input = {
-      actorId: f.actorId,
+      senderWalletId: f.client.id,
       quoteId: accepted.id,
       operationKey: randomUUID(),
     };
     const sent = await bank.confirm(input);
-    expect(sent.receipt.walletPosting?.acceptedTerms).toMatchObject({
+    expect(sent.quote).toMatchObject({
       versionId: first.id,
       debit: "1015",
       credit: "1000",
@@ -1084,32 +1128,19 @@ it("preserves the transfer tariff when the bank republishes, including rounded f
     );
   }));
 
-it("honors the bank and historical version across reference changes, closed sides and expiry", () =>
+it("honors the bank and historical version across new publications, closed sides and expiry", () =>
   isolated(async () => {
     const f = await fixture();
     const other = await fixture();
     const bank = commerce.storesToProducts.bank;
-    const pair = await billing.currency.ensurePair({
+    const offer = {
+      ...f.published,
       baseCurrencyId: f.base.id,
       quoteCurrencyId: f.target.id,
-    });
-    const observe = (rate: string, observedAt: Date) =>
-      billing.currenciesToCurrencies.create({
-        data: {
-          pairId: pair.id,
-          baseCurrencyId: f.base.id,
-          quoteCurrencyId: f.target.id,
-          provider: "fixture",
-          rate,
-          observedAt,
-        },
-      });
-    const firstObs = await observe("94", new Date("2026-03-01T00:00:00Z"));
-    const offer = { ...f.published, pairId: pair.id };
+    };
     const first = await bank.publish({
       ...offer,
       ask: "90",
-      sourceObservationId: firstObs.id,
     });
     const validUntil = new Date(Date.now() + 30_000).toISOString();
     const middle = await bank.publish({
@@ -1120,13 +1151,13 @@ it("honors the bank and historical version across reference changes, closed side
     });
     const otherVersion = await bank.publish({
       ...other.published,
-      pairId: pair.id,
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
       ask: "93",
     });
     const buy = {
       ...f.request,
       operationType: "exchange" as const,
-      recipientId: f.actorId,
       recipientWalletId: f.client.id,
       currencyId: f.target.id,
       targetCurrencyId: f.base.id,
@@ -1141,7 +1172,6 @@ it("honors the bank and historical version across reference changes, closed side
     await billing.walletsToCurrencies.applyDelta(f.bank.id, f.base.id, "100");
     const q = await bank.quote(buy);
     expect(q.expiresAt).toBe(validUntil);
-    await observe("95", new Date("2026-03-02T00:00:00Z"));
     expect(await bank.quote(buy)).toMatchObject({
       versionId: middle.id,
       rate: "91",
@@ -1182,15 +1212,11 @@ it("honors the bank and historical version across reference changes, closed side
         storeId: other.store.id,
         role: "bank-settlement",
         walletId: other.bank.id,
-        ownerId: other.bankOwnerId,
         currencyId,
       });
     }
     const buyFromOther = {
       ...buy,
-      actorId: other.actorId,
-      senderId: other.actorId,
-      recipientId: other.actorId,
       senderWalletId: other.client.id,
       recipientWalletId: other.client.id,
     };
@@ -1201,11 +1227,11 @@ it("honors the bank and historical version across reference changes, closed side
     });
     const cmd = {
       quoteId: q.id,
-      actorId: f.actorId,
+      senderWalletId: f.client.id,
       operationKey: randomUUID(),
     };
     const posted = await bank.confirm(cmd);
-    expect(posted.receipt.walletPosting?.acceptedTerms).toMatchObject({
+    expect(posted.quote).toMatchObject({
       versionId: middle.id,
       debit: "910",
       credit: "10",
@@ -1224,9 +1250,9 @@ it("honors the bank and historical version across reference changes, closed side
     const db = commerce.storesToProducts.repository.db;
     for (const terms of [q, expiring]) {
       await db
-        .update(BankQuote)
-        .set({ terms: { ...terms, expiresAt: new Date(0).toISOString() } })
-        .where(eq(BankQuote.id, terms.id));
+        .update(Order)
+        .set({ bankQuote: { ...terms, expiresAt: new Date(0).toISOString() } })
+        .where(eq(Order.id, terms.id));
     }
     await expect(
       bank.confirm({
@@ -1244,10 +1270,6 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
   isolated(async () => {
     const f = await fixture();
     const bank = commerce.storesToProducts.bank;
-    const pair = await billing.currency.ensurePair({
-      baseCurrencyId: f.base.id,
-      quoteCurrencyId: f.target.id,
-    });
     const receiver = await billing.wallet.create({
       data: { currencyMode: "single", allowedCurrencyIds: [f.target.id] },
     });
@@ -1255,7 +1277,6 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
     await f.wallets.assign({
       storeId: third.id,
       walletId: receiver.id,
-      ownerId: f.recipientId,
       role: "commission",
       currencyId: f.target.id,
     });
@@ -1267,7 +1288,13 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
       refundable: true,
       recipientStoreId: third.id,
     };
-    const offer = { ...f.published, pairId: pair.id, bid: "90", ask: "91" };
+    const offer = {
+      ...f.published,
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
+      bid: "90",
+      ask: "91",
+    };
     const first = await bank.publish({ ...offer, fees: [fee] });
     await billing.walletsToCurrencies.applyDelta(
       f.client.id,
@@ -1278,7 +1305,6 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
     const buy = {
       ...f.request,
       operationType: "exchange" as const,
-      recipientId: f.actorId,
       recipientWalletId: f.client.id,
       currencyId: f.target.id,
       targetCurrencyId: f.base.id,
@@ -1299,12 +1325,12 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
       ],
     });
     const cmd = {
-      actorId: f.actorId,
+      senderWalletId: f.client.id,
       quoteId: original.id,
       operationKey: randomUUID(),
     };
     const paid = await bank.confirm(cmd);
-    expect(paid.receipt.walletPosting?.acceptedTerms).toMatchObject({
+    expect(paid.quote).toMatchObject({
       versionId: first.id,
       debit: "919.1",
       credit: "10",
@@ -1322,7 +1348,7 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
     const quote = await bank.quote(buy);
     expect(quote.charges.map(({ amount }) => amount)).toEqual(["9.1", "5"]);
     const retry = { ...cmd, quoteId: quote.id, operationKey: randomUUID() };
-    const repository = commerce.storesToProducts.repository;
+    const repository = commerce.order.repository;
     const failure = jest
       .spyOn(repository, "acceptBankQuote")
       .mockRejectedValueOnce(new Error("receipt link failed"));
@@ -1336,7 +1362,7 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
     expect(await balances()).toEqual(before);
     expect(
       await billing.transaction.walletOperationByKey(
-        f.actorId,
+        f.client.id,
         "exchange",
         retry.operationKey,
       ),
@@ -1372,15 +1398,16 @@ it("settles the net amount of a sale against a fixed target fee and leaves no or
   isolated(async () => {
     const f = await fixture();
     const bank = commerce.storesToProducts.bank;
-    const pair = await billing.currency.ensurePair({
+    const offer = {
+      ...f.published,
       baseCurrencyId: f.base.id,
       quoteCurrencyId: f.target.id,
-    });
-    const offer = { ...f.published, pairId: pair.id, bid: "90", ask: "91.25" };
+      bid: "90",
+      ask: "91.25",
+    };
     const sell = {
       ...f.request,
       operationType: "exchange" as const,
-      recipientId: f.actorId,
       recipientWalletId: f.client.id,
       targetCurrencyId: f.target.id,
     };
@@ -1415,7 +1442,7 @@ it("settles the net amount of a sale against a fixed target fee and leaves no or
       });
       if (mode === "credit") {
         const paid = await bank.confirm({
-          actorId: f.actorId,
+          senderWalletId: f.client.id,
           quoteId: quote.id,
           operationKey: randomUUID(),
         });
@@ -1448,4 +1475,76 @@ it("settles the net amount of a sale against a fixed target fee and leaves no or
       },
     });
     expect(rows).toHaveLength(1);
+  }));
+
+it("preserves published prices when a catalog parent or a quoted currency is deleted", () =>
+  isolated(async () => {
+    const store = await commerce.store.create({ data: { slug: randomUUID() } });
+    const product = await commerce.product.create({
+      data: { slug: randomUUID(), kind: "service", type: "one_off" },
+    });
+    const createCurrency = () =>
+      billing.currency.create({
+        data: {
+          slug: randomUUID(),
+          symbol: "U",
+          title: "Test unit",
+          minorUnitDigits: 2,
+        },
+      });
+    const base = await createCurrency();
+    const quote = await createCurrency();
+    const offer = await commerce.storesToProducts.create({
+      data: { storeId: store.id, productId: product.id, sku: randomUUID() },
+    });
+    const filter = { storeId: store.id, offerId: offer.id };
+    const price = await commerce.storesToProducts.bank.publish({
+      ...filter,
+      baseCurrencyId: base.id,
+      quoteCurrencyId: quote.id,
+      bid: "1",
+      ask: "2",
+      fees: [],
+      quoteSeconds: 60,
+    });
+    for (const remove of [
+      () => commerce.store.delete({ id: store.id }),
+      () => commerce.product.delete({ id: product.id }),
+      () => billing.currency.delete({ id: base.id }),
+      () => billing.currency.delete({ id: quote.id }),
+    ]) {
+      const tx = consistencyContext.getStore()!.database!;
+      await tx.execute(sql`SAVEPOINT before_catalog_delete`);
+      await expect(remove()).rejects.toMatchObject({
+        cause: {
+          code: "23503",
+          message:
+            "Conflict error. Deleting this record would erase a published bank price",
+        },
+      });
+      await tx.execute(sql`ROLLBACK TO SAVEPOINT before_catalog_delete`);
+      await tx.execute(sql`RELEASE SAVEPOINT before_catalog_delete`);
+      expect(
+        await commerce.storesToProducts.bank.history(filter),
+      ).toMatchObject([
+        { id: price.id, baseCurrencyId: base.id, quoteCurrencyId: quote.id },
+      ]);
+    }
+    const ordinaryStore = await commerce.store.create({
+      data: { slug: randomUUID() },
+    });
+    const ordinaryProduct = await commerce.product.create({
+      data: { slug: randomUUID() },
+    });
+    await commerce.storesToProducts.create({
+      data: {
+        storeId: ordinaryStore.id,
+        productId: ordinaryProduct.id,
+        sku: randomUUID(),
+      },
+    });
+    await commerce.store.delete({ id: ordinaryStore.id });
+    await commerce.product.delete({ id: ordinaryProduct.id });
+    const unused = await createCurrency();
+    await billing.currency.delete({ id: unused.id });
   }));

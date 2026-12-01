@@ -1177,7 +1177,7 @@ export class Service {
       | undefined;
     if (canReadCosts) {
       const { items: receipts } =
-        await this.subject.modules.billing.transaction.history(
+        await this.subject.module.subjectsToBillingModuleTransactions.history(
           input.storeId,
           undefined,
           input.taskId,

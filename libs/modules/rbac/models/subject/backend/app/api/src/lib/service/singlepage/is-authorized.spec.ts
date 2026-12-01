@@ -30,6 +30,8 @@ import { dataDirectory as roleDataDirectory } from "@sps/rbac/models/role/backen
 import { dataDirectory as permissionDataDirectory } from "@sps/rbac/models/permission/backend/repository/database";
 import { dataDirectory as rolesToPermissionsDataDirectory } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Service } from "./is-authorized";
+import { Controller as SubjectTransactionsController } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/controller";
+import { Controller as TaskTransactionsController } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/controller";
 
 /**
  * A real permission service, so the sensitive-route policy under test is the
@@ -676,6 +678,63 @@ describe("roleless Chat access", () => {
         await expect(check).resolves.toEqual({ ok: true });
       } else {
         await expect(check).rejects.toThrow("Permission error.");
+      }
+    },
+  );
+});
+
+describe.each([
+  [
+    "/api/rbac/subjects-to-billing-module-transactions",
+    SubjectTransactionsController,
+  ],
+  ["/api/crm/tasks-to-billing-module-transactions", TaskTransactionsController],
+] as const)("administrative reads of %s", (collection, Controller) => {
+  it("registers only the read-only admin endpoint", () => {
+    const controller = new Controller({} as never);
+    expect(
+      controller.httpRoutes.map(({ method, path }) => [method, path]),
+    ).toEqual([["GET", "/admin-records"]]);
+  });
+
+  it.each([
+    ["anonymous", undefined, undefined, false, false],
+    ["ordinary subject", "member", undefined, false, false],
+    ["unrelated grant", "member", "auditor", false, false],
+    ["explicit grant", "auditor", "auditor", false, true],
+    ["root", "operator", "operator", true, true],
+  ] as const)(
+    "applies GET and HEAD grants for %s",
+    async (name, actorRole, grantedRole, root, allowed) => {
+      const actor = collection + name;
+      (verify as jest.Mock).mockResolvedValue({ subject: { id: actor } });
+      const route = collection + "/admin-records";
+      const permission = { id: "grant-" + actor, path: root ? "*" : route };
+      const service = new Service(
+        createSubjectRepository({ tokensValidAfter: null }) as any,
+        {
+          permission: createPermissionService(
+            root ? { rootPermission: permission } : { permission },
+          ) as any,
+          rolesToPermissions: {
+            find: jest
+              .fn()
+              .mockResolvedValue(grantedRole ? [{ roleId: grantedRole }] : []),
+          } as any,
+          subjectsToRoles: {
+            find: jest
+              .fn()
+              .mockResolvedValue(actorRole ? [{ roleId: actorRole }] : []),
+          } as any,
+        },
+      );
+      for (const method of ["GET", "HEAD"]) {
+        const check = service.execute({
+          permission: { type: "HTTP", method, route },
+          authorization: { value: actorRole ? "jwt-" + actor : undefined },
+        });
+        if (allowed) await expect(check).resolves.toEqual({ ok: true });
+        else await expect(check).rejects.toThrow("Permission error.");
       }
     },
   );

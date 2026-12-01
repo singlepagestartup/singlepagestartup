@@ -258,6 +258,21 @@ describe("util — HTTP error classification", () => {
 
   // ------------------- 409 CONFLICT ERROR -------------------
   describe("409 - Conflict error", () => {
+    test("returns a conflict when a foreign key protects an existing reference", () => {
+      const cause = Object.assign(
+        new Error("private constraint and record IDs"),
+        { code: "23503" },
+      );
+      const result = util(
+        new Error("Failed query: delete from a private table", { cause }),
+      );
+      expect(result).toMatchObject({
+        status: 409,
+        category: "Conflict error",
+        message:
+          "Conflict error. The operation conflicts with a related record",
+      });
+    });
     const constraint = "sps_blog_article_slug_unique";
     const driverMessage = `duplicate key value violates unique constraint "${constraint}"`;
 

@@ -25,7 +25,6 @@ export function Component(props: IComponentProps) {
               isServer={false}
               data={adminProps.data}
               language={props.language}
-              renderCurrencySources={props.renderCurrencySources}
               variant="admin-v2-form"
             />
           );

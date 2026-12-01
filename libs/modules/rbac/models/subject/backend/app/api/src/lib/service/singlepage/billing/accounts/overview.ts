@@ -50,7 +50,6 @@ export class AccountOverview {
       storeId: v.storeId,
       storeTitle: names.get(v.storeId) || v.storeId,
       versionId: v.id,
-      pairId: v.pairId,
       baseCurrencyId: v.baseCurrencyId,
       quoteCurrencyId: v.quoteCurrencyId,
       bid: v.bid,
@@ -156,7 +155,6 @@ export class AccountOverview {
     );
     return {
       servicingBanks,
-      canManageRateSources: await this.subject.isAdmin(actorId),
       wallets: memberships.map((m) => m.wallet),
       currencies: visibleCurrencies,
       offers: await this.offers([...versions.values()]),
@@ -169,6 +167,49 @@ export class AccountOverview {
         [...ownedIds],
         { before, limit },
       );
+    const receiptIds = history.items.map((row) => row.id);
+    if (!receiptIds.length)
+      return { items: [], nextCursor: history.nextCursor };
+    const [refunds, quotes, work] = await Promise.all([
+      this.ecommerce.ordersToBillingModuleTransactions.refundOrigins(
+        receiptIds,
+      ),
+      this.ecommerce.storesToProducts.bank.acceptedForReceipts(receiptIds),
+      this.subject.module.subjectsToBillingModuleTransactions.find(
+        inIds("transactionId", receiptIds),
+      ),
+    ]);
+    const checkouts =
+      await this.ecommerce.order.walletSettlement.acceptedForReceipts([
+        ...receiptIds,
+        ...refunds.values(),
+      ]);
+    const allocation = this.ecommerce.ordersToBillingModuleTransactions;
+    const returnedFees = refunds.size
+      ? await allocation.find(
+          inIds("transactionId", refunds.keys(), { purpose: "fee-refund" }),
+        )
+      : [];
+    const originalIds = returnedFees.flatMap((row) =>
+      row.originalAllocationId ? [row.originalAllocationId] : [],
+    );
+    const originals = originalIds.length
+      ? await allocation.find(inIds("id", originalIds))
+      : [];
+    const byAllocation = new Map(
+      originals.map((row) => [row.id, row.feeIndex]),
+    );
+    const originalFeeIndex = new Map(
+      returnedFees.map((row) => [
+        row.transactionId + ":" + row.feeIndex,
+        row.originalAllocationId
+          ? byAllocation.get(row.originalAllocationId)
+          : null,
+      ]),
+    );
+    const workStore = new Map(
+      work.map((row) => [row.transactionId, row.storeId]),
+    );
     const receipts: IAccountReceipt[] = [];
     for (const row of history.items) {
       const post = row.walletPosting;
@@ -193,7 +234,7 @@ export class AccountOverview {
         }
         receipts.push({
           id: row.id,
-          storeId: row.storeId,
+          storeId: workStore.get(row.id),
           createdAt: new Date(row.createdAt).toISOString(),
           kind: row.kind,
           status: row.state,
@@ -204,67 +245,64 @@ export class AccountOverview {
         });
         continue;
       }
-      const movements = post.legs.flatMap((leg) => [
-        ...(ownedIds.has(leg.fromWalletId)
+      const movements = post.movements.flatMap((movement) => [
+        ...(ownedIds.has(movement.fromWalletId)
           ? [
               {
-                walletId: leg.fromWalletId,
-                currencyId: leg.currencyId,
-                amount: "-" + leg.amount,
+                walletId: movement.fromWalletId,
+                currencyId: movement.currencyId,
+                amount: "-" + movement.amount,
               },
             ]
           : []),
-        ...(ownedIds.has(leg.toWalletId)
+        ...(ownedIds.has(movement.toWalletId)
           ? [
               {
-                walletId: leg.toWalletId,
-                currencyId: leg.currencyId,
-                amount: leg.amount,
+                walletId: movement.toWalletId,
+                currencyId: movement.currencyId,
+                amount: movement.amount,
               },
             ]
           : []),
       ]);
-      const terms = post.acceptedTerms;
-      const bank =
-        terms.bank && typeof terms.bank === "object"
-          ? (terms.bank as Record<string, unknown>)
-          : terms;
-      const string = (key: string) =>
-        typeof bank[key] === "string" ? bank[key] : undefined;
-      const fees = post.charges
-        .filter(
-          (f) =>
-            (f.payerWalletId && ownedIds.has(f.payerWalletId)) ||
-            (f.recipientWalletId && ownedIds.has(f.recipientWalletId)),
+      const checkout = checkouts.get(refunds.get(row.id) ?? row.id);
+      const bank = quotes.get(row.id) ?? checkout?.bank;
+      const acceptedFees = checkout?.charges ?? bank?.charges ?? [];
+      const fees = post.charges.flatMap((charge, index) => {
+        if (
+          !(charge.payerWalletId && ownedIds.has(charge.payerWalletId)) &&
+          !(charge.recipientWalletId && ownedIds.has(charge.recipientWalletId))
         )
-        .map((f) => ({
-          id: f.id,
-          amount: f.amount,
-          currencyId: f.currencyId,
-          refundable: typeof f.refundable === "boolean" ? f.refundable : null,
-          formula: typeof f.formula === "string" ? f.formula : undefined,
-          payer:
-            f.payer === "sender" || f.payer === "recipient"
-              ? f.payer
-              : undefined,
-          recipientStoreId:
-            typeof f.recipientStoreId === "string"
-              ? f.recipientStoreId
-              : undefined,
-        })) as IAccountReceipt["fees"];
+          return [];
+        const feeIndex = refunds.has(row.id)
+          ? originalFeeIndex.get(row.id + ":" + index)
+          : index;
+        const fee = feeIndex == null ? undefined : acceptedFees[feeIndex];
+        return [
+          {
+            id: charge.id,
+            amount: charge.amount,
+            currencyId: charge.currencyId,
+            refundable: fee?.refundable ?? null,
+            formula: fee?.formula,
+            payer: fee?.payer,
+            recipientStoreId: fee?.recipientStoreId,
+          },
+        ];
+      });
       if (movements.length)
         receipts.push({
           id: row.id,
           kind: post.operationType,
           createdAt: new Date(row.createdAt).toISOString(),
-          storeId: post.storeId,
+          storeId: bank?.storeId ?? checkout?.servicing?.storeId,
           purpose: post.purpose,
           status: row.state,
-          historicalTerms: "recorded",
-          versionId: string("versionId"),
-          offerId: string("offerId"),
-          rate: string("rate"),
-          monetaryQuantity: string("quantity"),
+          historicalTerms: bank || checkout ? "recorded" : "unknown",
+          versionId: bank?.versionId,
+          offerId: bank?.offerId,
+          rate: bank?.rate,
+          monetaryQuantity: bank?.quantity,
           fees,
           totals: post.totals?.filter((t) => ownedIds.has(t.walletId)),
           walletIds: [...new Set(movements.map((m) => m.walletId))],

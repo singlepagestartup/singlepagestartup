@@ -42,12 +42,6 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
   }),
   z.strictObject({ operation: z.literal("policy"), walletId: id, ...policy }),
   z.strictObject({
-    operation: z.literal("delegate"),
-    walletId: id,
-    subjectId: id,
-    granted: z.boolean(),
-  }),
-  z.strictObject({
     operation: z.literal("assign"),
     storeId: id,
     walletId: id,
@@ -83,14 +77,14 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     operation: z.literal("publish"),
     storeId: id,
     offerId: id,
-    pairId: id.optional(),
+    baseCurrencyId: id.optional(),
+    quoteCurrencyId: id.optional(),
     currencyId: id.optional(),
     bid: quantity.nullish(),
     ask: quantity.nullish(),
     fees: z.array(fee).max(16),
     quoteSeconds: z.number().int().positive(),
     validUntil: z.iso.datetime().optional(),
-    sourceObservationId: id.optional(),
   }),
   z.strictObject({
     operation: z.literal("priceHistory"),
@@ -153,39 +147,6 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     orderId: id,
     storeId: id.optional(),
   }),
-  z.strictObject({ operation: z.literal("storePairs"), storeId: id }),
-  z.strictObject({ operation: z.literal("ratePairs") }),
-  z.strictObject({
-    operation: z.literal("registerPair"),
-    baseCurrencyId: id,
-    quoteCurrencyId: id,
-  }),
-  z.strictObject({ operation: z.literal("rateSources") }),
-  z.strictObject({
-    operation: z.literal("rateSource"),
-    baseCurrencyId: id,
-    quoteCurrencyId: id,
-    provider: key,
-    enabled: z.boolean(),
-    intervalSeconds: z.number().int().min(60),
-  }),
-  z.strictObject({
-    operation: z.literal("refreshSource"),
-    sourceId: id,
-    range: z
-      .strictObject({ from: z.iso.datetime(), to: z.iso.datetime() })
-      .optional(),
-  }),
-  z.strictObject({
-    operation: z.literal("candles"),
-    pairId: id,
-    baseCurrencyId: id,
-    provider: key,
-    priceKind: z.enum(["reference", "bid", "ask"]),
-    from: z.iso.datetime(),
-    to: z.iso.datetime(),
-    limit: z.number().int().min(1).max(1000),
-  }),
 ]);
 
 export type IWalletCommand = z.infer<typeof walletCommandSchema>;
@@ -213,7 +174,6 @@ export interface IAccountOffer {
   storeId: string;
   storeTitle: string;
   versionId: string;
-  pairId: string | null;
   baseCurrencyId: string;
   quoteCurrencyId: string;
   startsAt?: string;
@@ -225,7 +185,7 @@ export interface IAccountReceipt {
   id: string;
   kind: string;
   createdAt: string;
-  storeId: string;
+  storeId?: string;
   walletIds: string[];
   status?: string;
   purpose?: string;
@@ -255,7 +215,6 @@ export interface IAccountReceipt {
 }
 export interface IWalletOverview {
   servicingBanks?: { id: string; title: string }[];
-  canManageRateSources?: boolean;
   wallets: IAccountWallet[];
   currencies: { id: string; code: string; title: string; precision: number }[];
   offers: IAccountOffer[];
@@ -274,7 +233,6 @@ export interface IAccountQuote {
   targetPrecision?: number;
   offerId?: string;
   sku?: string;
-  sourceObservationId?: string | null;
   rate?: string;
   side?: "bid" | "ask" | "transfer";
   debit: { currencyId: string; amount: string };
@@ -345,7 +303,6 @@ export interface IWalletCommandResults {
   } | null;
   create: { id: string };
   policy: { id: string };
-  delegate: { id: string };
   assign: { id: string };
   endAssignment: { id: string };
   publish: { id: string };
@@ -355,39 +312,12 @@ export interface IWalletCommandResults {
   refund: IAccountPayment;
   orderPayments: IAccountOrderMovement[];
   priceHistory: IAccountOffer[];
-  storePairs: { id: string; baseCurrencyId: string; quoteCurrencyId: string }[];
-  ratePairs: IWalletCommandResults["storePairs"];
-  registerPair: { id: string };
-  rateSources: {
-    id: string;
-    pairId: string;
-    baseCurrencyId: string;
-    quoteCurrencyId: string;
-    provider: string;
-    enabled: boolean;
-    intervalSeconds: number;
-    through?: string | null;
-    pendingThrough?: string | null;
-  }[];
-  rateSource: { id: string };
-  refreshSource: { id: string };
-  candles: {
-    day: string;
-    open: string;
-    high: string;
-    low: string;
-    close: string;
-  }[];
 }
 
 const walletReadOperations = [
   "history",
-  "rateSources",
-  "ratePairs",
-  "storePairs",
   "storeAccounts",
   "orderPayments",
-  "candles",
   "priceHistory",
   "checkoutOptions",
 ] as const satisfies readonly IWalletCommand["operation"][];

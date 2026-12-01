@@ -57,7 +57,7 @@ it("recomputes checkout options without saving quotes and prepares only the sele
               {
                 offerId: "instrument",
                 sku: "transfer",
-                pairId: null,
+                quoteCurrencyId: currencyId,
                 baseCurrencyId: currencyId,
               },
             ],
@@ -138,6 +138,20 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
     modules: {
       ecommerce: {
         order: { walletSettlement: {} },
+        storesToProducts: {
+          bank: {
+            acceptedForReceipts: async () =>
+              new Map([
+                [
+                  "paid",
+                  {
+                    payoutStoreId: "issuer",
+                    payoutAssignmentId: "issuer-account",
+                  },
+                ],
+              ]),
+          },
+        },
         ordersToBillingModuleTransactions: {
           allocate: async () => ({ id: "allocation" }),
         },
@@ -145,21 +159,21 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
       billing: {
         transaction: {
           findById: async () => ({
+            id: "paid",
             walletPosting: {
-              operationType: "transfer",
+              operationType: "payout",
               purpose: "payout",
               senderWalletId: "issuer-wallet",
-              recipientId: "holder",
-              acceptedTerms: {
-                payoutStoreId: "issuer",
-                payoutAssignmentId: "issuer-account",
-              },
+              recipientWalletId: "holder-wallet",
             },
           }),
         },
       },
     },
     module: {
+      subjectsToBillingModuleWallets: {
+        forWallet: async () => ({ subjectId: "holder" }),
+      },
       subjectsToEcommerceModuleOrders: {
         find: async (query: {
           params: { filters: { and: { value: string }[] } };
@@ -176,6 +190,10 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
     subject as unknown as AccountServices,
     {
       store: async () => {},
+      buyer: async (id: string, order: string) => {
+        if (id !== "holder" || order !== "holder-order")
+          throw Error("Purchase is unavailable to the subject");
+      },
       wallet: async (_actor: string, id: string) => {
         sources.push(id);
       },
@@ -202,5 +220,5 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
   ).rejects.toThrow("funded by another Store");
   await expect(
     orders.execute("operator", { ...input, orderId: "foreign" }),
-  ).rejects.toThrow("payout recipient");
+  ).rejects.toThrow("unavailable to the subject");
 });

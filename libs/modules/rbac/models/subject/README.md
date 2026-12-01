@@ -20,6 +20,8 @@ same paths from `this.service`. For checkout, use the resolved Order's
 `paymentIntent` and `ordersToBillingModulePaymentIntents` so both payment and
 reservation handling respect its overrides.
 
+The Agent route mounted in `apps/api/app.ts` at `/api/rbac/subjects/:id/stores/:storeId/provider-connections` can be removed once clients send `reservationId` for funding and reconciliation and no longer read Agent trace fields from wallet history.
+
 ### Current-Subject cart components
 
 The cart sheet, Product cart actions and Product checkout use the public variants

@@ -31,11 +31,11 @@ export class Service extends CRUDService<IModel> {
     return this.walletPostingService.post(input);
   }
   walletOperationByKey(
-    actorId: string,
+    senderWalletId: string,
     kind: IWalletOperationType,
     key: string,
   ) {
-    return this.repository.walletOperationByKey(actorId, kind, key);
+    return this.repository.walletOperationByKey(senderWalletId, kind, key);
   }
   availableBalance(walletId: string, currencyId: string) {
     return this.walletPostingService.availableBalance(walletId, currencyId);
@@ -67,44 +67,7 @@ export class Service extends CRUDService<IModel> {
     }
   }
 
-  pendingReconciliations(limit: number, storeId?: string) {
-    return this.repository.pendingReconciliations(limit, storeId);
-  }
-  history(storeId: string, before?: string, taskId?: string) {
-    return this.repository.history(storeId, before, taskId);
-  }
-
-  obligations(
-    walletId: string,
-    currencyId: string,
-    storeId?: string,
-    taskId?: string,
-    eventId?: string,
-    stageId?: string,
-  ) {
-    return this.repository.obligations(
-      walletId,
-      currencyId,
-      storeId,
-      taskId,
-      eventId,
-      stageId,
-    );
-  }
-
-  async byKey(storeId: string, operationKey: string) {
-    const records = await this.find({
-      params: {
-        filters: {
-          and: [
-            { column: "storeId", method: "eq", value: storeId },
-            { column: "operationType", method: "isNull", value: null },
-            { column: "operationKey", method: "eq", value: operationKey },
-          ],
-        },
-        limit: 1,
-      },
-    });
-    return records[0];
+  obligations(walletId: string, currencyId: string) {
+    return this.repository.obligations(walletId, currencyId);
   }
 }

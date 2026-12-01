@@ -138,7 +138,6 @@ export class Service {
               {
                 assignmentId: assignment.id,
                 walletId: assignment.walletId,
-                ownerId: assignment.ownerId,
                 currencyId: assignment.currencyId,
               },
             ]
@@ -997,12 +996,17 @@ export class Service {
       const record = await this.order.modules.billing.transaction.findById({
         id: work.paid.transactionId,
       });
+      const terms = (
+        await this.order.walletSettlement.acceptedForReceipts([
+          work.paid.transactionId,
+        ])
+      ).get(work.paid.transactionId);
       if (
         record?.state !== "posted" ||
         record.operationType !== "checkout" ||
-        record.walletPosting?.acceptedTerms.orderId !== work.orderId ||
+        terms?.orderId !== work.orderId ||
         record.currencyId !== work.paid.currencyId ||
-        !new Decimal(record.amount).eq(work.paid.price)
+        !new Decimal(terms.amount).eq(work.paid.price)
       ) {
         throw new Error(
           "Conflict error. Wallet receipt no longer matches the order",

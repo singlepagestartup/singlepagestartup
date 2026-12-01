@@ -125,6 +125,7 @@ export interface IConstructorProps {
     | "subjectsToEcommerceModuleOrders"
     | "subjectsToRoles"
     | "subjectsToSocialModuleProfiles"
+    | "subjectsToBillingModuleWallets"
     | "subjectsToBillingModuleCurrencies"
     | "subjectsToIdentities"
   >;
@@ -984,7 +985,9 @@ export class Service {
       props.extendedOrder.checkoutAttributesByCurrency.type === "one_off" &&
       (await this.modules.ecommerce.order.walletSettlement.hasPostedPurchase(
         props.order.id,
-        props.subjectToEcommerceModuleOrder.subjectId,
+        async (walletId) =>
+          (await this.module.subjectsToBillingModuleWallets.forWallet(walletId))
+            ?.subjectId === props.subjectToEcommerceModuleOrder.subjectId,
       ));
     if (!paidInvoices.length && !walletPurchase) {
       this.reportUnconfirmedPayment({

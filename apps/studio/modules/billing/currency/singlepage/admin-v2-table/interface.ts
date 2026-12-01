@@ -8,11 +8,6 @@ export interface IRecord {
   variant: string;
   isDefault: boolean;
   minorUnitDigits: number | null;
-  rateFetchEnabled: boolean;
-  rateFetchIntervalSeconds: number;
-  rateProvider: string | null;
-  rateQuoteCurrencyId: string | null;
-  rateFetchCheckpoint: JsonValue | null;
   symbol: string;
   title: string;
   adminTitle: string;

@@ -18,13 +18,10 @@ export interface IOrderExchangeTerms {
 }
 export interface IWalletPurchaseQuote {
   id: string;
-  actorId: string;
-  payerId: string;
   payerWalletId: string;
   orderId: string;
   storeId: string;
   storeTitle: string;
-  recipientId: string;
   recipientWalletId: string;
   assignmentId: string;
   currencyId: string;

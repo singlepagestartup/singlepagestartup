@@ -1,4 +1,4 @@
-import type { IWorkFundingSnapshot } from "@sps/billing/models/transaction/sdk/model";
+import type { IWorkFundingSnapshot } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
 import { TokenTopupRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/token-topup-rate";
@@ -8,7 +8,7 @@ import {
   assertApprovedWorkRate,
   type ICustomerWorkFunding,
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
-import type { IModel as IWalletOperation } from "@sps/billing/models/transaction/sdk/model";
+import type { IWorkReceipt as IWalletOperation } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import type {
   ICustomerWorkReply,
   ICustomerWorkRunAttachment,
@@ -116,6 +116,34 @@ export class Service extends CRUDService<IModel> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
+  byBillingReservationIds(reservationIds: string[]) {
+    if (!reservationIds.length) {
+      return Promise.resolve([]);
+    }
+    return this.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "billingReservationId",
+              method: "inArray",
+              value: reservationIds,
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  private billingReservationId(attempt: IModel) {
+    if (!attempt.billingReservationId) {
+      throw new Error(
+        "Data integrity error. Funded work attempt has no reservation",
+      );
+    }
+    return attempt.billingReservationId;
+  }
+
   private async change(props: { id: string; data: Partial<IModel> }) {
     const updated = await this.update(props);
     if (!updated) throw new Error("Not found. Provider attempt");
@@ -130,9 +158,9 @@ export class Service extends CRUDService<IModel> {
     const compute =
       attempt.result &&
       TokenTopupRate.providerCost(attempt.result.usage.usd, attempt.terms);
-    return this.modules.rbac.subject.workLedger.changeProviderWork(
+    return this.modules.rbac.subject.workLedger.changeProviderWorkByReservationId(
       attempt.storeId,
-      reservationKey(attempt.id),
+      this.billingReservationId(attempt),
       (previous) => ({
         resolution: previous?.resolution,
         checkedAt: previous?.checkedAt,
@@ -143,10 +171,6 @@ export class Service extends CRUDService<IModel> {
                 .toDecimalPlaces(attempt.budget?.precision ?? 12)
                 .toFixed()
             : undefined,
-        attemptId: attempt.id,
-        stepKey: attempt.stepKey,
-        eventId: attempt.eventId,
-        publicationId: attempt.publicationId ?? undefined,
         providerMode: attempt.providerMode,
         executorId: attempt.executorId ?? undefined,
         connectionId: attempt.connectionId ?? undefined,
@@ -962,7 +986,7 @@ export class Service extends CRUDService<IModel> {
             );
           }
 
-          const attempt = await this.create({
+          let attempt = await this.create({
             data: {
               ...input,
               capability,
@@ -998,7 +1022,7 @@ export class Service extends CRUDService<IModel> {
             },
           });
           if (maximum.gt(0)) {
-            await rbac.workLedger.reserve({
+            const reservation = await rbac.workLedger.reserve({
               storeId,
               taskId,
               actorId: assigneeId,
@@ -1015,8 +1039,11 @@ export class Service extends CRUDService<IModel> {
               eventId,
               runBudget: funding.maxRunAmount,
             });
+            attempt = await this.change({
+              id: attempt.id,
+              data: { billingReservationId: reservation.id },
+            });
           }
-          await this.projectExpense(attempt);
           const imageActionId =
             !deliverFileInChat && capability === "image" && actions.length === 1
               ? actions[0].id
@@ -1101,18 +1128,19 @@ export class Service extends CRUDService<IModel> {
           current.credentialVersion,
         );
       }
-      const receipts = await this.modules.rbac.subject.workLedger.settle({
-        storeId: current.storeId,
-        reservationKey: reservationKey(current.id),
-        recipientId: current.assigneeId,
-        workAmount: work.toFixed(),
-        ...(current.providerMode === "identity" && current.executorId
-          ? {
-              providerSubjectId: current.executorId,
-              providerAmount: cost.toFixed(),
-            }
-          : {}),
-      });
+      const receipts =
+        await this.modules.rbac.subject.workLedger.settleByReservationId({
+          storeId: current.storeId,
+          reservationId: this.billingReservationId(current),
+          recipientId: current.assigneeId,
+          workAmount: work.toFixed(),
+          ...(current.providerMode === "identity" && current.executorId
+            ? {
+                providerSubjectId: current.executorId,
+                providerAmount: cost.toFixed(),
+              }
+            : {}),
+        });
       return this.change({
         id: current.id,
         data: {
@@ -1665,9 +1693,9 @@ export class Service extends CRUDService<IModel> {
       const state = rejected ? "failed" : "unknown";
       await this.repository.atomic(attempt.id, async () => {
         if (rejected && new Money(attempt.maximum).gt(0)) {
-          await this.modules.rbac.subject.workLedger.release(
+          await this.modules.rbac.subject.workLedger.releaseByReservationId(
             attempt.storeId,
-            reservationKey(attempt.id),
+            this.billingReservationId(attempt),
           );
         }
         if (error instanceof WorkInputFileRejected) {
@@ -1842,9 +1870,9 @@ export class Service extends CRUDService<IModel> {
           storeId: record.storeId,
           operationId: record.id,
         });
-        await ledger.changeProviderWork(
+        await ledger.changeProviderWorkByReservationId(
           record.storeId,
-          record.operationKey,
+          record.id,
           (previous) => {
             if (!previous) throw new Error("Not found. Provider work receipt");
             return { ...previous, checkedAt: now().toISOString() };
@@ -1858,7 +1886,7 @@ export class Service extends CRUDService<IModel> {
     const ledger = this.modules.rbac.subject.workLedger;
     const info = record.providerWork;
     if (!info) return;
-    const attempt = await this.findById({ id: info.attemptId });
+    const [attempt] = await this.byBillingReservationIds([record.id]);
     if (
       !attempt ||
       attempt.storeId !== record.storeId ||
@@ -1901,7 +1929,7 @@ export class Service extends CRUDService<IModel> {
         await this.repository.atomic(attempt.id, async () => {
           const latest = await this.findById({ id: attempt.id });
           if (latest?.state !== "unknown") return;
-          await ledger.release(record.storeId, record.operationKey);
+          await ledger.releaseByReservationId(record.storeId, record.id);
           await this.change({
             id: latest.id,
             data: { state: "failed", updatedAt: now() },
@@ -1942,9 +1970,9 @@ export class Service extends CRUDService<IModel> {
         return;
       }
     }
-    await ledger.changeProviderWork(
+    await ledger.changeProviderWorkByReservationId(
       record.storeId,
-      record.operationKey,
+      record.id,
       (previous) => {
         if (!previous) throw new Error("Not found. Provider operation");
         return {

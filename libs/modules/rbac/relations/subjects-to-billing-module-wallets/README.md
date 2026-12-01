@@ -2,11 +2,11 @@
 
 The default relation links a subject to its primary Billing wallet. Each subject has at most one default wallet, and each wallet belongs to one subject. Creating a default wallet for the first time locks the subject so concurrent operations use the same wallet.
 
-The relation also records a display title and the RBAC Subject IDs of delegates in `delegateIds`. The `subjectId` column identifies the owner. A delegate can spend from the specified account. The owner controls delegation and currency policy. The servicing bank and Store settlement roles live in Ecommerce. Historical receipts keep the accepted Store, offer version and wallet movements for the original operation.
+The relation stores the display title. Only the Subject identified by `subjectId` can use the account to initiate an operation.
 
 ## Account operations through the Subject SDK
 
-Use the signed-in Subject's ID for `api.walletAccounts({ id })` and `api.walletCommand({ id, data })`. On the server, pass the caller's bearer token in `options.headers.Authorization`. The user role has permission for the accounts endpoint. The Subject verifies the owner, delegate or Store operator for each command.
+Use the signed-in Subject's ID for `api.walletAccounts({ id })` and `api.walletCommand({ id, data })`. On the server, pass the caller's bearer token in `options.headers.Authorization`. The user role has permission for the accounts endpoint. The Subject verifies ownership before debiting the account. Store operations also require access to that Store.
 
 For a bank transfer, request a quote with `kind: "transfer"`, the two wallet IDs, source and target currency IDs, and a decimal string such as `quantity: "29.90"`. With `mode: "debit"` the input specifies the total to debit the sender. With `mode: "credit"` it specifies the net amount the recipient should receive. The quote returns the debit, credit, fees, expiration and bank offer version. To execute it, send `confirm` with the source wallet ID, the quote ID and an operation key. Reuse that key to recover the receipt after a lost response.
 
@@ -50,4 +50,4 @@ const receipt = await api.walletCommand({
 });
 ```
 
-For RUB and a token, publish a one-off service SKU at the bank for the registered pair. The customer requests `kind: "exchange"`, supplies the same multicurrency wallet on both sides, the two distinct currency IDs, and the offer ID. The quote returns the entered `quantity`, its `mode`, the principal `sourceAmount` and `targetAmount`, and the final `debit` and `credit`. Confirming returns both `receiptId` and `orderId`. Use `priceHistory` with the Store and offer IDs and either `at` or the time range `from`, `to` to look up that bank's published prices. Use `candles` to read a Billing observation series.
+For RUB and a token, publish a one-off service SKU at the bank with the two currencies and the bank’s prices. The customer requests `kind: "exchange"`, supplies the same multicurrency wallet on both sides, the two distinct currency IDs, and the offer ID. The quote returns the entered `quantity`, its `mode`, the principal `sourceAmount` and `targetAmount`, and the final `debit` and `credit`. Confirming returns both `receiptId` and `orderId`. Use `priceHistory` with the Store and offer IDs and either `at` or the time range `from`, `to` to look up that bank's published prices.

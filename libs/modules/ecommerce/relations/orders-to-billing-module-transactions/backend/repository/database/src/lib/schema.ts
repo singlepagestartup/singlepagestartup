@@ -42,7 +42,7 @@ export const Table = pg.pgTable(
     originalAllocationId: pg
       .uuid("original_allocation_id")
       .references((): pg.AnyPgColumn => Table.id, { onDelete: "restrict" }),
-    chargeId: pg.text("charge_id"),
+    feeIndex: pg.integer("fee_index"),
   },
   (t) => [
     pg

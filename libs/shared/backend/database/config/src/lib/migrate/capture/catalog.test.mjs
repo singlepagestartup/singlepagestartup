@@ -29,7 +29,7 @@ test("migration catalog follows effective project schemas without rewriting inhe
     await mkdir(join(entity, "sdk/model"), { recursive: true });
     await writeFile(
       join(entity, "backend/repository/database/src/lib/schema.ts"),
-      `import { pgTable, uuid } from "drizzle-orm/pg-core"; export const Table = pgTable("project_calendar", { id: uuid("id"), blogModuleArticleId: uuid("blog_module_article_id") }); export const captureTables = [pgTable("project_calendar_history", { id: uuid("id"), calendarId: uuid("calendar_id") })];`,
+      `import { pgTable, uuid } from "drizzle-orm/pg-core"; export const Table = pgTable("project_calendar", { id: uuid("id"), blogModuleArticleId: uuid("blog_module_article_id") });`,
     );
     await writeFile(
       join(entity, "sdk/model/index.ts"),
@@ -53,11 +53,6 @@ test("migration catalog follows effective project schemas without rewriting inhe
         resource: "public.project_calendar",
         topic: "social.project-placements",
         columns: { id: "id", blogModuleArticleId: "blog_module_article_id" },
-      },
-      {
-        resource: "public.project_calendar_history",
-        topic: "social.project-placements",
-        columns: { id: "id", calendarId: "calendar_id" },
       },
     ]);
     assert.equal(await readFile(manifest, "utf8"), inherited);

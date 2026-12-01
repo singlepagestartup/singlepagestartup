@@ -760,6 +760,9 @@
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
+          },
+          {
+            "command": "bun run ./src/lib/protect-bank-price-history.ts"
           }
         ]
       }
@@ -960,6 +963,9 @@
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
+          },
+          {
+            "command": "bun run ./src/lib/protect-bank-price-history.ts"
           }
         ]
       }

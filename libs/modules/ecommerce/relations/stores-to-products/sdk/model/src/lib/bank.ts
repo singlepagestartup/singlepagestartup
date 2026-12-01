@@ -8,23 +8,19 @@ export interface IBankFee {
   refundable: boolean;
 }
 export interface IBankPublication {
-  actorId: string;
   storeId: string;
   offerId: string;
   currencyId?: string;
-  pairId?: string;
+  baseCurrencyId?: string;
+  quoteCurrencyId?: string;
   bid?: string;
   ask?: string;
-  sourceObservationId?: string;
   validUntil?: string;
   fees: IBankFee[];
   quoteSeconds: number;
 }
 export interface IBankQuoteRequest {
   payoutStoreId?: string;
-  actorId: string;
-  senderId: string;
-  recipientId: string;
   senderWalletId: string;
   recipientWalletId: string;
   storeId?: string;
@@ -55,10 +51,8 @@ export interface IBankQuote extends IBankQuoteRequest {
   sku: string;
   productId: string;
   versionId: string;
-  pairId: string | null;
   side: "bid" | "ask" | "transfer";
   rate: string;
-  sourceObservationId: string | null;
   publishedAt: string;
   expiresAt: string;
   sourcePrecision: number;

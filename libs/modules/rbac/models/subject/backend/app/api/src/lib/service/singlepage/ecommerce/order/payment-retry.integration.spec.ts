@@ -12,6 +12,7 @@ import { Handler as ProviderWebhook } from "@sps/rbac/models/subject/backend/app
 import { Table as Allocation } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as WalletAssignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as WalletFunds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import { Table as ReceiptWallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import { Table as WalletReceipt } from "@sps/billing/models/transaction/backend/repository/database";
 import { Handler as ProviderHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider";
 import { Service as Checkout } from "./checkout";
@@ -32,7 +33,10 @@ import { serviceBootstrap as identitiesBootstrap } from "@sps/rbac/relations/sub
 import { serviceBootstrap as storeBootstrap } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeOrdersBootstrap } from "@sps/ecommerce/relations/stores-to-orders/backend/app/api/src/lib/bootstrap";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { getPostgresClient, resetPostgresClient } from "@sps/shared-backend-database-config";
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
 import { logger, signJwt } from "@sps/backend-utils";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { Service as PasswordAuthentication } from "../../../startup/authentication/email-and-password";
@@ -52,7 +56,7 @@ import { Service as Balances } from "@sps/rbac/relations/subjects-to-billing-mod
 import { Handler as PaymentCheck } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 import { Handler as OrderUpdate } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/singlepage/update";
 import { db } from "@sps/providers-db";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { Table as AttributeKeyTable } from "@sps/ecommerce/models/attribute-key/backend/repository/database";
 import { createService as createOfferService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/bootstrap";
 import { Repository as OfferAttributeRepository } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/app/api/src/lib/repository";
@@ -306,7 +310,6 @@ async function fixture(type = "one_off") {
   jest.spyOn(proceed, "notifyOrderOwner").mockResolvedValue(undefined);
   const subject = new SubjectService(
     subjectRepository,
-    {} as any,
     {} as any,
     {} as any,
     proceed,
@@ -737,11 +740,16 @@ it("checks out at a store without a revenue wallet and records one external purc
       where("orderId", order.id),
     ),
   ).toHaveLength(0);
+  const wallets =
+    await f.subject.module.subjectsToBillingModuleWallets.accessible(
+      f.buyer.id,
+    );
   expect(
-    await billing.transaction.find(where("actorId", f.buyer.id)),
-  ).toHaveLength(0);
-  expect(
-    await billing.transaction.find(where("storeId", f.store.id)),
+    (
+      await billing.transaction.listWalletOperations(
+        wallets.map((owner) => owner.billingModuleWalletId),
+      )
+    ).items,
   ).toHaveLength(0);
   expect(await revenue()).toEqual([]);
 });
@@ -759,28 +767,44 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
   const storeWallet = await wallet();
   cleanup.push(async () => {
     await db.delete(Allocation).where(eq(Allocation.orderId, order.id));
-    await db.delete(WalletReceipt).where(eq(WalletReceipt.actorId, f.buyer.id));
+    await db
+      .delete(WalletReceipt)
+      .where(
+        inArray(
+          WalletReceipt.id,
+          db
+            .select({ id: ReceiptWallets.transactionId })
+            .from(ReceiptWallets)
+            .where(eq(ReceiptWallets.senderWalletId, buyerWallet.id)),
+        ),
+      );
     await db
       .delete(WalletAssignment)
       .where(eq(WalletAssignment.storeId, f.store.id));
     await db.delete(WalletFunds).where(eq(WalletFunds.currencyId, f.money.id));
   });
   const assignments = ecommerce.storesToBillingModuleWallets;
+  const ownership = track(f.subject.module.subjectsToBillingModuleWallets);
   for (const [walletId, ownerId] of [
     [buyerWallet.id, f.buyer.id],
     [storeWallet.id, f.stranger.id],
   ]) {
+    await ownership.create({
+      data: {
+        subjectId: ownerId,
+        billingModuleWalletId: walletId,
+        variant: "secondary",
+      },
+    });
     await assignments.assign({
       storeId: f.store.id,
       walletId,
-      ownerId,
       role: "servicing",
     });
   }
   await assignments.assign({
     storeId: f.store.id,
     walletId: storeWallet.id,
-    ownerId: f.stranger.id,
     role: "revenue",
     currencyId: f.money.id,
   });
@@ -790,8 +814,7 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
     "250",
   );
   const input = {
-    actorId: f.buyer.id,
-    payerId: f.buyer.id,
+    customerId: f.buyer.id,
     payerWalletId: buyerWallet.id,
     currencyId: f.money.id,
     orderId: order.id,
@@ -825,7 +848,9 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
   expect(
     await billing.walletsToCurrencies.total(storeWallet.id, f.money.id),
   ).toBe("100");
-  const receipts = await billing.transaction.find(where("actorId", f.buyer.id));
+  const { items: receipts } = await billing.transaction.listWalletOperations([
+    buyerWallet.id,
+  ]);
   expect(receipts).toHaveLength(1);
   const history = await settlement.history({
     orderId: order.id,

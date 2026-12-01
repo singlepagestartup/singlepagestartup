@@ -506,6 +506,7 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
         },
       },
       module: {
+        subjectsToBillingModuleTransactions: { history:jest.fn().mockResolvedValue({items:[],nextCursor:null}) },
         subjectsToEcommerceModuleStores: {
           find: jest.fn(async (query: IFind) => {
             const store = filter(query, "ecommerceModuleStoreId");
@@ -524,15 +525,6 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
         subjectsToIdentities: {
           providerAssignments: assignments,
           providerConnections: connections,
-        },
-      },
-      modules: {
-        billing: {
-          transaction: {
-            history: jest
-              .fn()
-              .mockResolvedValue({ items: [], nextCursor: null }),
-          },
         },
       },
       findById: jest.fn(async ({ id }: { id: string }) =>

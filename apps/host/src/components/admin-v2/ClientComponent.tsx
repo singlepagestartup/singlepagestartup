@@ -1,6 +1,5 @@
 "use client";
 
-import { CurrencyRateSources } from "@sps/rbac/models/widget/frontend/component";
 import { Component as RbacRole } from "@sps/rbac/models/role/frontend/component";
 import { Component as RbacSubject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as RbacSubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/frontend/component";
@@ -69,14 +68,6 @@ export function Component(props: IClientComponentProps) {
                           isServer={false}
                           url={props.url}
                           language={props.language}
-                          renderCurrencySources={(id) => (
-                            <CurrencyRateSources
-                              key={id ?? "all"}
-                              subjectId={me.id}
-                              currencyId={id}
-                              language={props.language}
-                            />
-                          )}
                           className={props.className}
                         />
                       );

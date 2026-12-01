@@ -8,7 +8,7 @@ export function WalletReceipt({
 }: {
   receipt: IAccountReceipt;
   language: string;
-  bankTitle: string;
+  bankTitle?: string;
   currencyCode: (id: string) => string;
 }) {
   const ru = language === "ru";

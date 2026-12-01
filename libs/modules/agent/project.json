@@ -192,6 +192,9 @@
         "cwd": "libs/modules/agent/models/work-attempt/backend/repository/database",
         "commands": [
           {
+            "command": "bun run ../../../../../../../../apps/api/src/db/work-transaction-cutover.ts agent"
+          },
+          {
             "command": "bun run ./src/lib/migrate.ts"
           }
         ]

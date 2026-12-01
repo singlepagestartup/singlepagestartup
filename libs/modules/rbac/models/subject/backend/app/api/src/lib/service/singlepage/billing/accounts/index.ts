@@ -44,7 +44,7 @@ export class WalletAccounts {
             let walletId: string;
             if (!(await ownership.defaultWallet(actorId))) {
               walletId = await ownership.ensureDefaultWallet(actorId);
-              const owner = await this.access.wallet(actorId, walletId, true);
+              const owner = await this.access.wallet(actorId, walletId);
               await ownership.update({
                 id: owner.id,
                 data: { title: command.title },
@@ -75,7 +75,7 @@ export class WalletAccounts {
         return this.subject.repository.withWalletLocks(
           [command.walletId],
           async () => {
-            await this.access.wallet(actorId, command.walletId, true);
+            await this.access.wallet(actorId, command.walletId);
             await billing.wallet.updateCurrencyPolicy(
               command.walletId,
               command.mode,
@@ -84,39 +84,11 @@ export class WalletAccounts {
             return { id: command.walletId };
           },
         );
-      case "delegate":
-        return this.subject.repository.withWalletLocks(
-          [command.walletId],
-          async () => {
-            const owner = await this.access.wallet(
-              actorId,
-              command.walletId,
-              true,
-            );
-            if (
-              actorId === command.subjectId ||
-              !(await this.subject.findById({ id: command.subjectId }))
-            )
-              throw new Error(
-                "Validation error. Choose another existing subject",
-              );
-            await ownership.setDelegateAccess(
-              owner,
-              command.subjectId,
-              command.granted,
-            );
-            return { id: command.walletId };
-          },
-        );
       case "assign":
         return this.subject.repository.withWalletLocks(
           [command.walletId],
           async () => {
-            const owner = await this.access.wallet(
-              actorId,
-              command.walletId,
-              true,
-            );
+            await this.access.wallet(actorId, command.walletId);
             if (command.role === "servicing") {
               if (!(await bank.servicingStoreIds(command.storeId)).length) {
                 throw new Error(
@@ -139,7 +111,6 @@ export class WalletAccounts {
             const { id } = await assignments.assign({
               storeId: command.storeId,
               walletId: command.walletId,
-              ownerId: owner.subjectId,
               role: command.role,
               currencyId: command.currencyId,
             });
@@ -158,7 +129,7 @@ export class WalletAccounts {
             )
               throw new Error("Permission error. Assignment unavailable");
             if (row.role === "servicing")
-              await this.access.wallet(actorId, row.walletId, true);
+              await this.access.wallet(actorId, row.walletId);
             else await this.access.store(actorId, row.storeId);
             await assignments.endAssignment({ id: row.id });
             return { id: row.id };
@@ -189,7 +160,6 @@ export class WalletAccounts {
         const { operation, bid, ask, ...terms } = command;
         const row = await bank.publish({
           ...terms,
-          actorId,
           bid: bid ?? undefined,
           ask: ask ?? undefined,
         });
@@ -220,15 +190,12 @@ export class WalletAccounts {
         if (command.payoutStoreId) {
           await this.access.store(actorId, command.payoutStoreId);
         }
-        const owner = await this.access.wallet(actorId, command.walletId);
+        await this.access.wallet(actorId, command.walletId);
         const payee = await ownership.forWallet(command.recipientWalletId);
         if (!payee)
           throw new Error("Validation error. Recipient account is unavailable");
         const q = await bank.quote({
-          actorId,
           payoutStoreId: command.payoutStoreId,
-          senderId: owner.subjectId,
-          recipientId: payee.subjectId,
           senderWalletId: command.walletId,
           recipientWalletId: command.recipientWalletId,
           operationType: command.kind,
@@ -243,24 +210,30 @@ export class WalletAccounts {
       }
       case "confirm":
         return this.subject.repository.withWalletLocks(
-          [command.walletId],
+          [
+            command.walletId,
+            "operation:" + actorId + ":" + command.operationKey,
+          ],
           async () => {
             const owner = await this.access.wallet(actorId, command.walletId);
             const result = await bank.confirm(
               {
-                actorId,
+                senderWalletId: command.walletId,
                 quoteId: command.quoteId,
                 operationKey: command.operationKey,
               },
               {
                 authorize: async (q) => {
+                  await this.access.verifyOperationKey(
+                    actorId,
+                    command.walletId,
+                    q.payoutStoreId ? "payout" : q.operationType,
+                    command.operationKey,
+                  );
                   if (q.payoutStoreId) {
                     await this.access.store(actorId, q.payoutStoreId);
                   }
-                  if (
-                    q.senderWalletId !== owner.billingModuleWalletId ||
-                    q.senderId !== owner.subjectId
-                  )
+                  if (q.senderWalletId !== owner.billingModuleWalletId)
                     throw new Error(
                       "Permission error. Quote belongs to another account",
                     );
@@ -290,77 +263,6 @@ export class WalletAccounts {
       case "orderPayments":
       case "allocate":
         return this.orders.execute(actorId, command);
-      case "registerPair": {
-        await this.access.administrator(actorId);
-        const pair = await billing.currency.ensurePair(command);
-        return { id: pair.id };
-      }
-      case "storePairs":
-      case "ratePairs": {
-        if (command.operation === "storePairs") {
-          await this.access.store(actorId, command.storeId);
-        } else {
-          await this.access.administrator(actorId);
-        }
-        const pairs = await billing.currency.currencyPairs();
-        return pairs.map(({ id, baseCurrencyId, quoteCurrencyId }) => ({
-          id,
-          baseCurrencyId,
-          quoteCurrencyId,
-        }));
-      }
-      case "rateSources": {
-        await this.access.administrator(actorId);
-        const sources = await billing.currency.listRateSources();
-        return sources.map(
-          ({
-            id,
-            pairId,
-            baseCurrencyId,
-            quoteCurrencyId,
-            provider,
-            enabled,
-            intervalSeconds,
-            through,
-            pendingThrough,
-          }) => ({
-            id,
-            pairId,
-            baseCurrencyId,
-            quoteCurrencyId,
-            provider,
-            enabled,
-            intervalSeconds,
-            through: through?.toISOString() ?? null,
-            pendingThrough: pendingThrough?.toISOString() ?? null,
-          }),
-        );
-      }
-      case "rateSource": {
-        await this.access.administrator(actorId);
-        const { operation, ...settings } = command;
-        const row = await billing.currency.configureRateSource(settings);
-        return { id: row.id };
-      }
-      case "refreshSource": {
-        await this.access.administrator(actorId);
-        await billing.currency.refreshRateSource(
-          command.sourceId,
-          command.range
-            ? {
-                from: new Date(command.range.from),
-                to: new Date(command.range.to),
-              }
-            : undefined,
-        );
-        return { id: command.sourceId };
-      }
-      case "candles":
-        return billing.currency.dailyCandles({
-          ...command,
-          from: new Date(command.from),
-          to: new Date(command.to),
-        });
     }
   }
 
@@ -378,7 +280,6 @@ export class WalletAccounts {
       targetPrecision: q.targetPrecision,
       offerId: q.offerId,
       sku: q.sku,
-      sourceObservationId: q.sourceObservationId,
       rate: q.rate,
       side: q.side,
       debit: { currencyId: q.currencyId, amount: q.debit },

@@ -36,6 +36,13 @@
       "when": 1795888236897,
       "tag": "0004_right_vision",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796162869353,
+      "tag": "0005_silly_satana",
+      "breakpoints": true
     }
   ]
 }

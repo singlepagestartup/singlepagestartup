@@ -11,7 +11,7 @@ try {
         IF digits < previous AND (
           EXISTS (SELECT 1 FROM sps_bg_wallet_currency WHERE currency_id=NEW.id AND trunc(amount,digits)<>amount)
           OR EXISTS (SELECT 1 FROM sps_bg_transaction t WHERE t.currency_id=NEW.id AND t.state='held' AND
-            (coalesce((t.work_funding->>'precision')::integer,12)>digits OR EXISTS (SELECT FROM unnest(ARRAY[t.amount,t.advance_amount,t.run_budget,t.budget]) quantity WHERE trunc(quantity,digits)<>quantity)))
+            (coalesce(t.funding_precision,12)>digits OR EXISTS (SELECT FROM unnest(ARRAY[t.amount,t.advance_amount]) quantity WHERE trunc(quantity,digits)<>quantity)))
         ) THEN RAISE EXCEPTION 'Conflict error. Balance or open obligation exceeds the proposed currency precision' USING ERRCODE='23514';
         END IF;
         RETURN NEW;

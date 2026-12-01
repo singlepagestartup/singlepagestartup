@@ -1,3 +1,4 @@
+import { createService as createSubjectsToBillingModuleTransactionsService } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToCrmModuleTasksService } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToSocialModuleChatsService } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBillingModuleWalletsService } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
@@ -29,6 +30,9 @@ import { createService as createWidgetsToWebsiteBuilderModuleWidgetsService } fr
 
 export function createServices(assembly: IAppAssembly) {
   return {
+    get subjectsToBillingModuleTransactions() {
+      return createSubjectsToBillingModuleTransactionsService(assembly);
+    },
     get subjectsToBillingModuleWallets() {
       return createSubjectsToBillingModuleWalletsService(assembly);
     },

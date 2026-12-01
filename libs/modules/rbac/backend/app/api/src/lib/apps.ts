@@ -1,3 +1,4 @@
+import { serviceBootstrap as SubjectsToBillingModuleTransactionsApp } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToCrmModuleTasks } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToSocialModuleChats } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToBillingModuleWalletsApp } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
@@ -45,6 +46,11 @@ export class Apps {
   }
 
   bindApps() {
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-billing-module-transactions",
+      app: createModuleChildApp(SubjectsToBillingModuleTransactionsApp, this.assembly),
+    });
     this.apps.push({
       type: "relation",
       route: "/subjects-to-crm-module-tasks",

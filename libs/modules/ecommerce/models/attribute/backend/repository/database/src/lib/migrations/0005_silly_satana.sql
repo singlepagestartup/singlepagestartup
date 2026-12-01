@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_attribute" ADD COLUMN "bank_price" jsonb;

@@ -24,6 +24,9 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
+import { Table as TaskTransactions } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/repository/database";
+import { Table as SubjectTransactions } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
+
 const service = createService(createAppAssembly());
 const storeId = randomUUID(),
   currencyId = randomUUID(),
@@ -68,20 +71,28 @@ it("pages through every receipt even when wallet operations share a timestamp", 
       .insert(Operation)
       .values(
         Array.from({ length: 103 }, (_, i) => ({
-          storeId: historyStore,
           currencyId,
-          taskId,
-          actorId: senderId,
-          senderId,
-          recipientId,
           amount: "1",
           purpose: "history",
-          operationKey: String(i),
           kind: "transfer" as const,
           state: "posted" as const,
         })),
       )
       .returning({ id: Operation.id });
+    await db
+      .insert(TaskTransactions)
+      .values(receipts.map(({ id }) => ({ id, transactionId: id, taskId })));
+    await db.insert(SubjectTransactions).values(
+      receipts.map(({ id }, i) => ({
+        id,
+        transactionId: id,
+        storeId: historyStore,
+        actorId: senderId,
+        senderId,
+        recipientId,
+        operationKey: String(i),
+      })),
+    );
     const owners = service.module.subjectsToBillingModuleWallets;
     const senderWalletId = await owners.ensureDefaultWallet(senderId);
     const recipientWalletId = await owners.ensureDefaultWallet(recipientId);
@@ -93,7 +104,7 @@ it("pages through every receipt even when wallet operations share a timestamp", 
         currencyId,
       })),
     );
-    const ledger = service.modules.billing.transaction;
+    const ledger = service.module.subjectsToBillingModuleTransactions;
     const first = await ledger.history(historyStore);
     expect(first.items).toHaveLength(100);
     if (!first.nextCursor) throw new Error("Expected a second ledger page");
@@ -105,13 +116,33 @@ it("pages through every receipt even when wallet operations share a timestamp", 
     ).toBe(103);
     expect((await ledger.history(storeId, first.nextCursor)).items).toEqual([]);
   } finally {
-    await db.delete(Operation).where(eq(Operation.storeId, historyStore));
+    await db
+      .delete(Operation)
+      .where(
+        inArray(
+          Operation.id,
+          db
+            .select({ id: SubjectTransactions.transactionId })
+            .from(SubjectTransactions)
+            .where(eq(SubjectTransactions.storeId, historyStore)),
+        ),
+      );
     await db.delete(Store).where(eq(Store.id, historyStore));
   }
 });
 afterAll(async () => {
   const db = getDrizzle({});
-  await db.delete(Operation).where(eq(Operation.storeId, storeId));
+  await db
+    .delete(Operation)
+    .where(
+      inArray(
+        Operation.id,
+        db
+          .select({ id: SubjectTransactions.transactionId })
+          .from(SubjectTransactions)
+          .where(eq(SubjectTransactions.storeId, storeId)),
+      ),
+    );
   await db
     .delete(Balance)
     .where(eq(Balance.billingModuleCurrencyId, currencyId));
@@ -137,6 +168,13 @@ it("serializes last-balance reservations, posts each transfer once and releases 
   if (winner?.status !== "fulfilled")
     throw new Error("Expected one reservation");
   const reservationKey = winner.value.operationKey;
+  await expect(
+    ledger.reservationById(storeId, winner.value.id),
+  ).resolves.toMatchObject({ operationKey: reservationKey });
+  await expect(
+    ledger.reservationById(randomUUID(), winner.value.id),
+  ).rejects.toThrow("Not found");
+
   const claim = {
     storeId,
     reservationKey,
@@ -147,9 +185,19 @@ it("serializes last-balance reservations, posts each transfer once and releases 
   };
   const [first, retry] = await Promise.all([
     ledger.settle(claim),
-    ledger.settle(claim),
+    ledger.settleByReservationId({
+      storeId,
+      reservationId: winner.value.id,
+      recipientId,
+      providerSubjectId,
+      workAmount: claim.workAmount,
+      providerAmount: claim.providerAmount,
+    }),
   ]);
   expect(first.map((x) => x.id)).toEqual(retry.map((x) => x.id));
+  await expect(ledger.reservationById(storeId, first[0].id)).rejects.toThrow(
+    "Not found",
+  );
   await expect(
     ledger.settle({ ...claim, providerAmount: "19" }),
   ).rejects.toThrow("Conflict");
@@ -183,9 +231,9 @@ it("serializes last-balance reservations, posts each transfer once and releases 
     operationKey: "followup",
     amount: "24",
   });
-  expect((await ledger.release(storeId, followup.operationKey))?.state).toBe(
-    "released",
-  );
+  expect(
+    (await ledger.releaseByReservationId(storeId, followup.id))?.state,
+  ).toBe("released");
   const transfer = { ...input, operationKey: "new-transfer", amount: "24" };
   const { budget, ...terms } = transfer;
   expect((await ledger.transfer(terms)).id).toEqual(
@@ -254,7 +302,17 @@ it("credits a targeted advance once and returns its unused part on settlement", 
       ),
     ).toBe(19);
   } finally {
-    await db.delete(Operation).where(eq(Operation.taskId, task));
+    await db
+      .delete(Operation)
+      .where(
+        inArray(
+          Operation.id,
+          db
+            .select({ id: TaskTransactions.transactionId })
+            .from(TaskTransactions)
+            .where(eq(TaskTransactions.taskId, task)),
+        ),
+      );
     await db.delete(Balance).where(eq(Balance.subjectId, payer));
     await db.delete(Subject).where(eq(Subject.id, payer));
   }
@@ -319,7 +377,17 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
       }),
     ).rejects.toThrow("Task spending limit");
   } finally {
-    await db.delete(Operation).where(eq(Operation.taskId, task));
+    await db
+      .delete(Operation)
+      .where(
+        inArray(
+          Operation.id,
+          db
+            .select({ id: TaskTransactions.transactionId })
+            .from(TaskTransactions)
+            .where(eq(TaskTransactions.taskId, task)),
+        ),
+      );
     await db.delete(Balance).where(inArray(Balance.subjectId, payers));
     await db.delete(Subject).where(inArray(Subject.id, payers));
   }
@@ -359,7 +427,6 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
       const assigned = await assignments.assign({
         storeId,
         walletId: opening.id,
-        ownerId: senderId,
         role: "work-funding",
         currencyId,
       });
@@ -422,7 +489,6 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
       await assignments.assign({
         storeId,
         walletId: next.id,
-        ownerId: senderId,
         role: "work-funding",
         currencyId,
       });

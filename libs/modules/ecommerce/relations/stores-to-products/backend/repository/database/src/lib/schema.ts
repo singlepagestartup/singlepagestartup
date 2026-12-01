@@ -1,14 +1,3 @@
-import {
-  Observation,
-  Table as Pair,
-} from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
-import type {
-  IBankFee,
-  IBankQuote,
-} from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank";
-import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
-import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
-import { sql } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
@@ -62,71 +51,4 @@ export const Table = pgTable(table, {
     .uuid("pt_id")
     .notNull()
     .references(() => Product.id, { onDelete: "cascade" }),
-});
-
-// The issuing Store and SKU identify this publication even if the catalog offer changes.
-export const BankVersion = pgTable(
-  "bank_offer_version",
-  {
-    id: pgCore.uuid("id").primaryKey().defaultRandom(),
-    storeId: pgCore
-      .uuid("store_id")
-      .notNull()
-      .references(() => Store.id, { onDelete: "restrict" }),
-    offerId: pgCore
-      .uuid("offer_id")
-      .notNull()
-      .references(() => Table.id, { onDelete: "restrict" }),
-    sku: pgCore.text("sku").notNull(),
-    pairId: pgCore
-      .uuid("pair_id")
-      .references(() => Pair.id, { onDelete: "restrict" }),
-    baseCurrencyId: pgCore
-      .uuid("base_currency_id")
-      .notNull()
-      .references(() => Currency.id, { onDelete: "restrict" }),
-    quoteCurrencyId: pgCore
-      .uuid("quote_currency_id")
-      .notNull()
-      .references(() => Currency.id, { onDelete: "restrict" }),
-    bid: pgCore.numeric("bid"),
-    ask: pgCore.numeric("ask"),
-    fees: pgCore.jsonb("fees").$type<IBankFee[]>().notNull(),
-    quoteSeconds: pgCore.integer("quote_seconds").notNull(),
-    actorId: pgCore.uuid("actor_id").notNull(),
-    sourceObservationId: pgCore
-      .uuid("source_observation_id")
-      .references(() => Observation.id, { onDelete: "restrict" }),
-    validUntil: pgCore.timestamp("valid_until", { withTimezone: true }),
-    startsAt: pgCore
-      .timestamp("starts_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    endsAt: pgCore.timestamp("ends_at", { withTimezone: true }),
-  },
-  (t) => [
-    pgCore
-      .uniqueIndex("sps_ee_bank_offer_active")
-      .on(t.offerId)
-      .where(sql`${t.endsAt} is null`),
-    pgCore
-      .index("sps_ee_bank_offer_history")
-      .on(t.storeId, t.offerId, t.startsAt),
-  ],
-);
-
-export const BankQuote = pgTable("bank_quote", {
-  id: pgCore.uuid("id").primaryKey(),
-  versionId: pgCore
-    .uuid("version_id")
-    .notNull()
-    .references(() => BankVersion.id, { onDelete: "restrict" }),
-  actorId: pgCore.uuid("actor_id").notNull(),
-  terms: pgCore
-    .jsonb("terms")
-    .$type<Omit<IBankQuote, "id" | "actorId" | "versionId">>()
-    .notNull(),
-  receiptId: pgCore
-    .uuid("receipt_id")
-    .references(() => Transaction.id, { onDelete: "restrict" }),
 });

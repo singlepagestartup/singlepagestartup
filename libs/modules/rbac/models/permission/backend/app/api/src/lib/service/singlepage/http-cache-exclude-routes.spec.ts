@@ -24,6 +24,8 @@ it.each([
   "/api/billing/payment-intents",
   "/api/ecommerce/orders",
   "/api/rbac/subjects-to-ecommerce-module-orders",
+  "/api/rbac/subjects-to-billing-module-transactions/admin-records",
+  "/api/crm/tasks-to-billing-module-transactions/admin-records",
   `${commerce}/catalogue-context`,
   `${commerce}/orders-to-products`,
   `${commerce}/orders`,

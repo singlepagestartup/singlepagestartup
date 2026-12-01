@@ -138,6 +138,9 @@
           },
           {
             "command": "nx run @sps/crm:relations:funnels-to-ecommerce-module-stores-to-products:repository-generate"
+          },
+          {
+            "command": "nx run @sps/crm:relations:tasks-to-billing-module-transactions:repository-generate"
           }
         ]
       }
@@ -222,6 +225,9 @@
           },
           {
             "command": "nx run @sps/crm:relations:funnels-to-ecommerce-module-stores-to-products:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/crm:relations:tasks-to-billing-module-transactions:repository-migrate"
           }
         ]
       }
@@ -937,6 +943,36 @@
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts --through=4"
+          }
+        ]
+      }
+    },
+    "relations:tasks-to-billing-module-transactions:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/crm/relations/tasks-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:tasks-to-billing-module-transactions:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/crm/relations/tasks-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
           }
         ]
       }

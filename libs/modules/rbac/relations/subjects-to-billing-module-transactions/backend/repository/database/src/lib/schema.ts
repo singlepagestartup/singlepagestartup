@@ -1,0 +1,87 @@
+import * as pg from "drizzle-orm/pg-core";
+import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
+
+export interface IProviderWork {
+  providerMode?: "identity" | "server";
+  executorId?: string;
+  connectionId?: string;
+  provider: "openrouter" | "openai";
+  externalAccount: string;
+  model: string;
+  state:
+    | "dispatching"
+    | "unknown"
+    | "received"
+    | "settled"
+    | "delivered"
+    | "stale"
+    | "failed";
+  providerRequestId?: string;
+  usd?: string;
+  basis?: "provider" | "rate-card" | "owner-statement";
+  inputTokens?: number;
+  outputTokens?: number;
+  audioSeconds?: string;
+  reconcileRequested?: boolean;
+  checkedAt?: string;
+  uncoveredCostSps?: string;
+  resolution?: (
+    | { kind: "no-charge"; reference: string }
+    | {
+        kind: "charged";
+        reference: string;
+        usd: string;
+        inputTokens: number;
+        outputTokens: number;
+      }
+  ) & { actorId: string; recordedAt: string };
+}
+export interface IWorkFundingSnapshot {
+  payer: "customer" | "store-owner";
+  payerWalletId: string;
+  recipientWalletId: string;
+  provider?: { subjectId: string; walletId: string };
+  precision: number;
+  assignmentId?: string;
+  orderId?: string;
+}
+export interface IWorkFundingSource {
+  payer: IWorkFundingSnapshot["payer"];
+  providerSubjectId?: string;
+  assignmentId?: string;
+  orderId?: string;
+}
+
+export const moduleName = "sps_rc";
+export const table = "subject_transaction";
+export const Table = pg.pgTable(
+  `${moduleName}_${table}`,
+  {
+    id: pg.uuid("id").primaryKey().defaultRandom(),
+    transactionId: pg
+      .uuid("transaction_id")
+      .notNull()
+      .unique()
+      .references(() => Transaction.id, { onDelete: "cascade" }),
+    createdAt: pg
+      .timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: pg
+      .timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    storeId: pg.uuid("store_id").notNull(),
+    actorId: pg.uuid("actor_id").notNull(),
+    senderId: pg.uuid("sender_id").notNull(),
+    recipientId: pg.uuid("recipient_id").notNull(),
+    advanceRecipientId: pg.uuid("advance_recipient_id"),
+    settlementProviderSubjectId: pg.uuid("settlement_provider_subject_id"),
+    operationKey: pg.text("operation_key").notNull(),
+    providerWork: pg.jsonb("provider_work").$type<IProviderWork>(),
+    workFunding: pg.jsonb("work_funding").$type<IWorkFundingSource>(),
+  },
+  (t) => [
+    pg.uniqueIndex("rc_work_transaction_key").on(t.storeId, t.operationKey),
+  ],
+);

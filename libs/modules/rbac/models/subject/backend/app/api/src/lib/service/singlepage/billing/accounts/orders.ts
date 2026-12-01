@@ -70,6 +70,39 @@ export class AccountOrders {
       ),
     };
   }
+  private async workReceipts(
+    storeId: string,
+    orderId: string,
+    candidateId?: string,
+  ) {
+    const [tasks, work, allocations] = await Promise.all([
+      this.subject.modules.crm.tasksToEcommerceModuleOrders.find(
+        criteria({ orderId }),
+      ),
+      this.ecommerce.order.work.findByOrder(orderId),
+      this.ecommerce.ordersToBillingModuleTransactions.find(
+        criteria({ orderId, purpose: "work-expense" }),
+      ),
+    ]);
+    const taskIds = new Set(tasks.map((task) => task.taskId));
+    if (work?.storeId === storeId) taskIds.add(work.taskId);
+    const receipts = this.subject.module.subjectsToBillingModuleTransactions;
+    const allocated = new Set(allocations.map((row) => row.transactionId));
+    const [taskReceipts, funded] = await Promise.all([
+      receipts.forTasks(storeId, [...taskIds]),
+      receipts.byTransactionIds(
+        storeId,
+        candidateId ? [...allocated, candidateId] : [...allocated],
+      ),
+    ]);
+    return [
+      ...taskReceipts,
+      ...funded.filter(
+        (row) => allocated.has(row.id) || row.workFunding?.orderId === orderId,
+      ),
+    ];
+  }
+
   async execute(actorId: string, c: Command) {
     const settlement = this.ecommerce.order.walletSettlement;
     switch (c.operation) {
@@ -107,27 +140,25 @@ export class AccountOrders {
             role: "servicing",
           });
         const recipient = servicing.find(
-          (row) =>
-            row.walletId === options.settlementWalletId &&
-            row.ownerId === options.settlementOwnerId,
+          (row) => row.walletId === options.settlementWalletId,
         );
         if (!recipient) {
           return null;
         }
         const clients = new Set(
           servicing
-            .filter(
-              (row) =>
-                row.storeId === recipient.storeId &&
-                row.ownerId === payers.get(row.walletId),
-            )
+            .filter((row) => row.storeId === recipient.storeId)
             .map((row) => row.walletId),
         );
         const versions = await this.ecommerce.storesToProducts.bank.forStore(
           recipient.storeId,
         );
         const bankOffers = versions
-          .filter((v) => !v.pairId && v.baseCurrencyId === c.currencyId)
+          .filter(
+            (v) =>
+              v.baseCurrencyId === v.quoteCurrencyId &&
+              v.baseCurrencyId === c.currencyId,
+          )
           .map(({ offerId, sku }) => ({ offerId, sku }));
         for (const wallet of wallets) {
           if (
@@ -150,8 +181,7 @@ export class AccountOrders {
             continue;
           }
           const q = await settlement.preview({
-            actorId,
-            payerId: payers.get(wallet.id)!,
+            customerId: actorId,
             payerWalletId: wallet.id,
             orderId: c.orderId,
             currencyId: c.currencyId,
@@ -169,10 +199,9 @@ export class AccountOrders {
       }
       case "preparePayment": {
         await this.access.buyer(actorId, c.orderId);
-        const owner = await this.access.wallet(actorId, c.walletId);
+        await this.access.wallet(actorId, c.walletId);
         const q = await settlement.prepare({
-          actorId,
-          payerId: owner.subjectId,
+          customerId: actorId,
           payerWalletId: c.walletId,
           orderId: c.orderId,
           currencyId: c.currencyId,
@@ -191,14 +220,13 @@ export class AccountOrders {
       case "pay": {
         let effect: IPaidFulfillmentEffect | undefined;
         const receipt = await this.subject.repository.withWalletLocks(
-          [c.walletId],
+          [c.walletId, "operation:" + actorId + ":" + c.operationKey],
           async () => {
             await this.access.buyer(actorId, c.orderId);
-            const wallet = await this.access.wallet(actorId, c.walletId);
+            await this.access.wallet(actorId, c.walletId);
             return settlement.pay(
               {
-                actorId,
-                payerId: wallet.subjectId,
+                customerId: actorId,
                 payerWalletId: c.walletId,
                 orderId: c.orderId,
                 currencyId: c.currencyId,
@@ -207,6 +235,12 @@ export class AccountOrders {
               },
               {
                 authorize: async () => {
+                  await this.access.verifyOperationKey(
+                    actorId,
+                    c.walletId,
+                    "checkout",
+                    c.operationKey,
+                  );
                   await this.access.buyer(actorId, c.orderId);
                 },
                 onPaid: async (orderId) => {
@@ -223,16 +257,28 @@ export class AccountOrders {
         return { receiptId: receipt.id, orderId: c.orderId };
       }
       case "refund": {
-        const receipt = await settlement.refund(
-          {
-            actorId,
-            storeId: c.storeId,
-            orderId: c.orderId,
-            transactionId: c.transactionId,
-            amount: c.amount,
-            operationKey: c.operationKey,
-          },
-          () => this.access.seller(actorId, c.storeId, c.orderId),
+        const receipt = await this.subject.repository.withWalletLocks(
+          ["operation:" + actorId + ":" + c.operationKey],
+          () =>
+            settlement.refund(
+              {
+                storeId: c.storeId,
+                orderId: c.orderId,
+                transactionId: c.transactionId,
+                amount: c.amount,
+                operationKey: c.operationKey,
+              },
+              async (walletId) => {
+                await this.access.seller(actorId, c.storeId, c.orderId);
+                await this.access.wallet(actorId, walletId);
+                await this.access.verifyOperationKey(
+                  actorId,
+                  walletId,
+                  "refund",
+                  c.operationKey,
+                );
+              },
+            ),
         );
         return { receiptId: receipt.id, orderId: c.orderId };
       }
@@ -254,6 +300,11 @@ export class AccountOrders {
           includeExpenses: Boolean(c.storeId),
           sellerStoreId: c.storeId,
           soleSeller,
+          permittedWorkReceiptIds: c.storeId
+            ? (await this.workReceipts(c.storeId, c.orderId)).map(
+                (row) => row.id,
+              )
+            : [],
         });
         const rows = history.items.map((row) => ({
           id: row.id,
@@ -288,40 +339,36 @@ export class AccountOrders {
         if (!receipt) throw new Error("Permission error. Receipt unavailable");
         if (c.purpose === "work-expense") {
           await this.access.seller(actorId, c.storeId, c.orderId);
-          if (receipt.storeId !== c.storeId || !receipt.taskId)
-            throw new Error("Permission error. Work receipt unavailable");
-          const linked =
-            await this.subject.modules.crm.tasksToEcommerceModuleOrders.find(
-              criteria({ taskId: receipt.taskId, orderId: c.orderId }),
-            );
-          if (!linked.length)
+          if (
+            !(await this.workReceipts(c.storeId, c.orderId, receipt.id)).some(
+              (row) => row.id === receipt.id,
+            )
+          )
             throw new Error(
-              "Permission error. The task is unavailable for this order",
+              "Permission error. Work receipt unavailable for this Store and order",
             );
         } else {
           const post = receipt.walletPosting;
-          if (post?.operationType !== "transfer" || post.purpose !== "payout")
+          if (post?.operationType !== "payout")
             throw new Error("Validation error. Select a posted payout");
-          if (
-            post.acceptedTerms.payoutStoreId !== c.storeId ||
-            !post.acceptedTerms.payoutAssignmentId
-          ) {
+          const quote = (
+            await this.ecommerce.storesToProducts.bank.acceptedForReceipts([
+              receipt.id,
+            ])
+          ).get(receipt.id);
+          if (quote?.payoutStoreId !== c.storeId || !quote.payoutAssignmentId) {
             throw new Error(
               "Permission error. Payout was funded by another Store",
             );
           }
           await this.access.wallet(actorId, post.senderWalletId);
-          const holder =
-            await this.subject.module.subjectsToEcommerceModuleOrders.find(
-              criteria({
-                subjectId: post.recipientId,
-                ecommerceModuleOrderId: c.orderId,
-              }),
+          const recipient =
+            await this.subject.module.subjectsToBillingModuleWallets.forWallet(
+              post.recipientWalletId,
             );
-          if (!holder.length)
-            throw new Error(
-              "Permission error. Order is unavailable to the payout recipient",
-            );
+          if (!recipient)
+            throw new Error("Permission error. Payout recipient unavailable");
+          await this.access.buyer(recipient.subjectId, c.orderId);
         }
         const { operation, storeId, ...entry } = c;
         const row = await allocation.allocate(entry);

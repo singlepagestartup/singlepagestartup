@@ -6,17 +6,8 @@ allOf:
         type: string
       symbol:
         type: string
-      rateFetchEnabled:
-        type: boolean
-        default: false
-      rateFetchIntervalSeconds:
+      minorUnitDigits:
         type: integer
-        minimum: 60
-        default: 86400
-      rateProvider:
-        type: string
-        nullable: true
-      rateQuoteCurrencyId:
-        type: string
-        format: uuid
+        minimum: 0
+        maximum: 18
         nullable: true

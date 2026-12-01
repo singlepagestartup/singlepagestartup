@@ -9,6 +9,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { ProviderConnections } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
@@ -133,7 +134,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           taskId: intake.taskId,
         });
         expect(task.assigneeId).toBe(assigneeId);
-        const connections = subject.providerConnections;
+        const connections = new ProviderConnections(worker);
         const legacyReplyModel = "gpt-5.4-mini-2026-03-17";
         const [customerProfile] =
           await rbac.subjectsToSocialModuleProfiles.find({
@@ -745,8 +746,8 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             amount: "1",
             budget: "10",
           });
-          await subject.workLedger.changeProviderWork(store.id, key, () => ({
-            attemptId: historic.id,
+          await worker.update({id:historic.id,data:{billingReservationId:hold.id}});
+          await subject.workLedger.changeProviderWorkByReservationId(store.id, hold.id, () => ({
             executorId: executor.id,
             connectionId: historic.connectionId!,
             provider: "openrouter",

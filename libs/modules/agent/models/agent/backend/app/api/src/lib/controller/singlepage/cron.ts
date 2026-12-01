@@ -10,7 +10,6 @@ export class Handler {
     try {
       await Promise.all([
         this.service.cronQueue.tick(),
-        this.service.modules.billing.currency.refreshDueRates(),
         this.service.workAttempt.consumePayments(),
         this.service.workAttempt.drainKnowledgeIndex(),
         this.service.workAttempt.processTimers(),

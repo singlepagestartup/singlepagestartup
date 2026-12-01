@@ -1,6 +1,7 @@
 import { route, serverHost } from "@sps/rbac/models/subject/sdk/model";
 import type {
   IConnectionCommand,
+  IReservationConnectionCommand,
   IProviderSettings,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import {
@@ -17,7 +18,7 @@ export interface IProps {
   options?: Partial<NextRequestOptions>;
 }
 export interface IChangeProps extends IProps {
-  data: IConnectionCommand;
+  data: IConnectionCommand | IReservationConnectionCommand;
 }
 export type IResult = IProviderSettings;
 export interface IChangeResult {
@@ -26,7 +27,7 @@ export interface IChangeResult {
 
 async function request<T>(
   props: IProps,
-  data?: IConnectionCommand,
+  data?: IConnectionCommand | IReservationConnectionCommand,
 ): Promise<T> {
   const headers = new Headers(props.options?.headers);
   headers.set("Content-Type", "application/json");

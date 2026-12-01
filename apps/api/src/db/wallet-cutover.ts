@@ -21,10 +21,6 @@ const ledgerGroups = [
     fields: sql`id, slug, to_jsonb(src)->>'minor_unit_digits'`,
   },
   {
-    table: "sps_bg_currency_rate",
-    fields: sql`id, base_currency_id, quote_currency_id, provider, extract(epoch from observed_at), trim_scale(rate)`,
-  },
-  {
     table: "sps_rc_subject_wallet",
     fields: sql`id, subject_id, wallet_id, variant`,
   },
@@ -42,7 +38,6 @@ const ledgerGroups = [
   },
   { table: "sps_ee_os_to_ps_d4c", fields: sql`id, or_id, pt_id, quantity` },
   { table: "sps_ee_store_wallet", fields: sql`id`, startsEmpty: true },
-  { table: "sps_ee_bank_offer_version", fields: sql`id`, startsEmpty: true },
 ];
 const fingerprint = z.object({
   count: z.string(),
@@ -117,11 +112,36 @@ async function readSnapshot() {
             ledger[group.table] = { count: "0", checksum: null };
           continue;
         }
+        let source = sql`${sql.identifier(group.table)}`;
+        if (group.table === "sps_bg_transaction") {
+          const [legacy] = await tx.execute(sql`SELECT EXISTS (
+            SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='sps_bg_transaction' AND column_name='task_id'
+          ) AS present`);
+          if (!legacy.present) {
+            const [attemptColumn] = await tx.execute(sql`SELECT EXISTS (
+              SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='sps_agent_work_attempt' AND column_name='billing_reservation_id'
+            ) AS present`);
+            const attempts = attemptColumn.present
+              ? sql`LEFT JOIN sps_agent_work_attempt a ON a.billing_reservation_id=t.id`
+              : sql``;
+            const providerWork = attemptColumn.present
+              ? sql`CASE WHEN a.id IS NULL OR s.provider_work IS NULL THEN s.provider_work ELSE
+              s.provider_work || jsonb_strip_nulls(jsonb_build_object('attemptId',a.id,'stepKey',a.step_key,'eventId',a.event_id,'publicationId',a.publication_id)) END`
+              : sql`s.provider_work`;
+            source = sql`(SELECT t.id,s.store_id,c.task_id,s.actor_id,s.sender_id,s.recipient_id,t.currency_id,
+              coalesce(s.operation_key,t.operation_key) AS operation_key,t.reservation_id,t.purpose,t.kind,t.state,t.amount,t.advance_amount,
+              s.advance_recipient_id,c.budget,c.run_budget,${providerWork} AS provider_work,
+              CASE WHEN s.settlement_provider_subject_id IS NULL THEN t.settlement ELSE
+                t.settlement || jsonb_build_object('providerSubjectId',s.settlement_provider_subject_id) END AS settlement
+              FROM sps_bg_transaction t LEFT JOIN sps_rc_subject_transaction s ON s.transaction_id=t.id
+              LEFT JOIN sps_cm_task_transaction c ON c.transaction_id=t.id ${attempts})`;
+          }
+        }
         // One aggregate per table keeps the private manifest bounded for long histories.
         const [result] = await tx.execute(sql`
           SELECT count(*)::text AS count,
             bit_xor(('x' || md5(jsonb_build_array(${group.fields})::text))::bit(128))::text AS checksum
-          FROM ${sql.identifier(group.table)} AS src
+          FROM ${source} AS src
         `);
         ledger[group.table] = fingerprint.parse(result);
       }

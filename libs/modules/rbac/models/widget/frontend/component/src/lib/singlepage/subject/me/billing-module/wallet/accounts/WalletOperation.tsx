@@ -273,7 +273,7 @@ export function WalletOperation({
               }}
               options={offers.map((o) => ({
                 value: o.id,
-                label: `${o.sku ?? o.storeTitle} · ${code(o.baseCurrencyId)}${o.pairId ? "/" + code(o.quoteCurrencyId) : ""} · ${o.versionId}`,
+                label: `${o.sku ?? o.storeTitle} · ${code(o.baseCurrencyId)}${o.baseCurrencyId !== o.quoteCurrencyId ? "/" + code(o.quoteCurrencyId) : ""} · ${o.versionId}`,
               }))}
             />
           </label>

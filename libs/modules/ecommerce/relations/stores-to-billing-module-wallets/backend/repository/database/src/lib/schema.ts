@@ -33,7 +33,6 @@ export const Table = pg.pgTable(
       .notNull()
       .references(() => Wallet.id, { onDelete: "restrict" }),
     // The principal enrolled for this assignment period.
-    ownerId: pg.uuid("owner_id").notNull(),
     role: pg.text("role", { enum: roles }).notNull(),
     // A Store chooses its settlement account independently for each role and currency.
     currencyId: pg

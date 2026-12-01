@@ -1,0 +1,2 @@
+ALTER TABLE "sps_agent_work_attempt" ADD COLUMN "billing_reservation_id" uuid;--> statement-breakpoint
+ALTER TABLE "sps_agent_work_attempt" ADD CONSTRAINT "sps_agent_work_attempt_billing_reservation_id_unique" UNIQUE("billing_reservation_id");

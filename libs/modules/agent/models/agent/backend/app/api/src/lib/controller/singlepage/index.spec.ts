@@ -35,7 +35,6 @@ async function createApp() {
       drain: jest.fn(),
     },
     cronQueue: { tick: jest.fn() },
-    modules: { billing: { currency: { refreshDueRates: jest.fn() } } },
   };
   const model = new App(
     new ExceptionFilter(),
@@ -69,9 +68,6 @@ it("coalesces anonymous concurrent ticks before looking up the queue", async () 
   );
   expect(responses.every((r) => r.status === 204)).toBe(true);
   expect(service.cronQueue.tick).toHaveBeenCalledTimes(1);
-  expect(
-    service.modules.billing.currency.refreshDueRates,
-  ).toHaveBeenCalledTimes(1);
   expect(observer).toHaveBeenCalledTimes(1);
   const broadcasts = broadcast.mock.calls.length;
   expect(broadcasts).toBeGreaterThan(0);
@@ -80,9 +76,6 @@ it("coalesces anonymous concurrent ticks before looking up the queue", async () 
     (await app.request("/api/agent/agents/cron", { method: "POST" })).status,
   ).toBe(204);
   expect(service.cronQueue.tick).toHaveBeenCalledTimes(2);
-  expect(
-    service.modules.billing.currency.refreshDueRates,
-  ).toHaveBeenCalledTimes(2);
   expect(observer).toHaveBeenCalledTimes(2);
   expect(broadcast).toHaveBeenCalledTimes(broadcasts * 2);
 });
@@ -109,7 +102,4 @@ it.each([
   const { app, service } = await createApp();
   expect((await app.request(path, { method })).status).toBe(403);
   expect(service.cronQueue.tick).not.toHaveBeenCalled();
-  expect(
-    service.modules.billing.currency.refreshDueRates,
-  ).not.toHaveBeenCalled();
 });

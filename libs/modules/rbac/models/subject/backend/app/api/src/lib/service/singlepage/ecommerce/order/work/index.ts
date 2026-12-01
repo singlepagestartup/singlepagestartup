@@ -504,20 +504,7 @@ export class Service {
               );
             }
             const reservations =
-              await this.subject.modules.billing.transaction.find({
-                params: {
-                  filters: {
-                    and: [
-                      { column: "storeId", method: "eq", value: storeId },
-                      { column: "taskId", method: "eq", value: taskId },
-                      { column: "kind", method: "eq", value: "reserve" },
-                      { column: "state", method: "eq", value: "settled" },
-                      { column: "purpose", method: "eq", value: "agent-work" },
-                    ],
-                  },
-                  orderBy: { and: [{ column: "id", method: "asc" }] },
-                },
-              });
+              await this.subject.module.subjectsToBillingModuleTransactions.forTasks(storeId,[taskId],{settledOnly:true});
             const precision = currencyPrecision(currency);
             const result = calculateConfirmedResultPrice({
               reservations,

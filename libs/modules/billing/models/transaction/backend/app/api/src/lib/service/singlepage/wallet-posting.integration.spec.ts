@@ -19,10 +19,6 @@ import type { IWalletPosting } from "@sps/billing/models/transaction/sdk/model";
 
 const db = getDrizzle({});
 const billing = createServices(defaultAppAssembly);
-const actorId = randomUUID(),
-  storeId = randomUUID(),
-  senderId = randomUUID(),
-  recipientId = randomUUID();
 const createdWallets: string[] = [];
 const createdCurrencies: string[] = [];
 async function currency(digits: number) {
@@ -56,10 +52,6 @@ function transfer(
   amount: string,
 ): IWalletPosting {
   return {
-    actorId,
-    storeId,
-    senderId,
-    recipientId,
     senderWalletId,
     recipientWalletId,
     currencyId,
@@ -67,7 +59,7 @@ function transfer(
     operationType: "transfer",
     operationKey: randomUUID(),
     purpose: "transfer",
-    legs: [
+    movements: [
       {
         fromWalletId: senderWalletId,
         toWalletId: recipientWalletId,
@@ -76,11 +68,20 @@ function transfer(
       },
     ],
     charges: [],
-    acceptedTerms: { serviceId: randomUUID() },
   };
 }
 afterEach(async () => {
-  await db.delete(Transaction).where(eq(Transaction.storeId, storeId));
+  await db
+    .delete(Transaction)
+    .where(
+      inArray(
+        Transaction.id,
+        db
+          .select({ id: Parties.transactionId })
+          .from(Parties)
+          .where(inArray(Parties.senderWalletId, createdWallets)),
+      ),
+    );
   await db.delete(Balance).where(inArray(Balance.walletId, createdWallets));
   await db.delete(Wallet).where(inArray(Wallet.id, createdWallets));
   await db.delete(Currency).where(inArray(Currency.id, createdCurrencies));
@@ -105,7 +106,7 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
   ]);
   const input = transfer(a, bank, rub, "50");
   input.operationType = "exchange";
-  input.legs.push(
+  input.movements.push(
     {
       fromWalletId: bank,
       toWalletId: a,
@@ -126,7 +127,6 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
     amount: tiny,
     payerWalletId: a,
     recipientWalletId: fee,
-    refundPolicy: "nonrefundable",
   });
   await expect(
     withConsistencyTransaction(db, async () => {
@@ -140,7 +140,21 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
     billing.transaction.postWalletOperation(input),
   ]);
   expect(retry.id).toBe(first.id);
-  expect(first.taskId).toBeNull();
+  expect(first).not.toHaveProperty("taskId");
+  await expect(
+    billing.transaction.postWalletOperation(
+      Object.assign({}, input, { acceptedTerms: { storeId: randomUUID() } }),
+    ),
+  ).rejects.toThrow("Invalid wallet operation");
+  await expect(
+    billing.transaction.postWalletOperation({
+      ...input,
+      charges: input.charges.map((charge) => ({
+        ...charge,
+        offerId: randomUUID(),
+      })),
+    }),
+  ).rejects.toThrow("Invalid wallet operation");
   expect(first.walletPosting?.currencyPrecisions).toEqual({
     [token]: 18,
     [rub]: 2,
@@ -152,7 +166,7 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
     credited: "1.000000000000000001",
     net: "1",
   });
-  expect(first.walletPosting?.charges[0].refundPolicy).toBe("nonrefundable");
+  expect(first.walletPosting?.charges[0].amount).toBe(tiny);
   expect(await billing.walletsToCurrencies.total(a, token)).toBe("1");
   expect(await billing.walletsToCurrencies.total(fee, token)).toBe(tiny);
   expect(
@@ -163,7 +177,7 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
   await expect(
     billing.transaction.postWalletOperation({
       ...input,
-      storeId: randomUUID(),
+      purpose: "different-purpose",
     }),
   ).rejects.toThrow("different terms");
   await expect(
@@ -171,7 +185,9 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
   ).rejects.toThrow("open obligation");
   await expect(
     billing.currency.update({ id: token, data: { minorUnitDigits: 12 } }),
-  ).rejects.toThrow("precision");
+  ).rejects.toMatchObject({
+    cause: { code: "23514", message: expect.stringContaining("precision") },
+  });
 });
 
 it("counts held work and serializes concurrent debits of an explicitly selected wallet", async () => {
@@ -186,13 +202,7 @@ it("counts held work and serializes concurrent debits of an explicitly selected 
   const [hold] = await db
     .insert(Transaction)
     .values({
-      storeId,
-      actorId,
-      senderId,
-      recipientId,
       currencyId: rub,
-      taskId: randomUUID(),
-      operationKey: "work",
       kind: "reserve",
       state: "held",
       purpose: "work",
@@ -245,10 +255,9 @@ it("requires the full transfer and fee, then posts both exactly once", async () 
       amount: "2",
       payerWalletId: a,
       recipientWalletId: fee,
-      serviceId: randomUUID(),
     },
   ];
-  input.legs.push({
+  input.movements.push({
     fromWalletId: a,
     toWalletId: fee,
     currencyId: rub,
@@ -318,7 +327,7 @@ it("rolls back the client debit when the operator cannot fund the counter curren
   ]);
   const input = transfer(client, bank, usd, "10");
   input.operationType = "exchange";
-  input.legs.push({
+  input.movements.push({
     fromWalletId: bank,
     toWalletId: client,
     currencyId: rub,
@@ -357,7 +366,7 @@ it("records an exact 18-place credit and its one-unit fee without losing the fra
       recipientWalletId: feeWallet,
     },
   ];
-  input.legs.push({
+  input.movements.push({
     chargeId: "fee",
     amount: singleUnit,
     currencyId: coin,

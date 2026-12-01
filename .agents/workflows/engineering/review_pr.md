@@ -151,6 +151,27 @@ explanation; distinguish planned work from implemented and tested work.
   Visual parity or a successful Request write alone does not prove submission
   correctness. Verify ownership of the referenced inputs/options before writes.
 
+### Blocking domain architecture findings
+
+Apply the [domain data and relations contract](../../contracts/engineering/backend-code-style.md#domain-data-and-relations)
+to changed schemas and their callers. Trace each relation to its endpoints,
+API response, SDK and operator screen. Check that the ID in the response resolves
+to the entity named by the route. Trace repeated fields back to their writer and
+any claimed snapshot to the event that freezes it. Check the owner of IDs in
+JSON and arrays as well as declared foreign keys. Inspect the SQL and the
+service override that implements the business rule. Check that names explain
+what moves, who acts and which resource an identifier names. Trace domain
+calculations found in an SDK back to their service. When a dynamic import
+bypasses a registry cycle, follow the static imports and fix the dependency
+that introduced the cycle.
+
+When the diff violates one of these rules, report **Changes requested**.
+Identify the record, field or route and the consumer affected. Keep that verdict
+until the fix is verified or the developer explicitly accepts a documented,
+scoped exception. An unanswered evidence question remains open. Passing tests,
+an import scan or a reply in the review thread do not resolve a verified
+architectural finding.
+
 ### Service ownership and transport changes
 
 - A model service uses its own repository. A module facade, handler or indexer

@@ -13,8 +13,6 @@ export const Table = pg.pgTable(
     updatedAt: pg.timestamp("updated_at").defaultNow().notNull(),
     variant: pg.text("variant").default("default").notNull(),
     title: pg.text("title"),
-    // RBAC Subject IDs granted access to this wallet by its owner.
-    delegateIds: pg.uuid("delegate_ids").array().default(sql`'{}'::uuid[]`).notNull(),
     subjectId: pg
       .uuid("subject_id")
       .notNull()
@@ -26,7 +24,6 @@ export const Table = pg.pgTable(
       .references(() => Wallet.id),
   },
   (t) => [
-    pg.index("sps_rc_wallet_delegates").using("gin", t.delegateIds),
     pg
       .uniqueIndex("sps_rc_default_wallet_owner")
       .on(t.subjectId)

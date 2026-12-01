@@ -106,6 +106,7 @@ it.each([undefined, "finish"])(
       publicationId: "publication",
       stepKey: "reply",
       state: "settled",
+      maximum: "0",
       result: {
         text: "Готовый раздел приложен.",
         actionId,
@@ -145,7 +146,7 @@ it.each([undefined, "finish"])(
 
     jest.spyOn(service, "findById").mockResolvedValue(attempt as never);
     jest
-      .spyOn(service, "change")
+      .spyOn(service, "update")
       .mockImplementation(
         async ({ data }) => ({ ...attempt, ...data }) as never,
       );
@@ -364,9 +365,15 @@ async function prepareStageReply(
       operation(),
   } as never);
   jest.spyOn(service, "find").mockResolvedValue([]);
-  jest
+  const created = jest
     .spyOn(service, "create")
     .mockImplementation(async ({ data }) => ({ ...data, id: "attempt" }));
+  jest.spyOn(service, "update").mockImplementation(async ({ data }) => ({
+    ...(await created.mock.results[0].value),
+    ...data,
+  }));
+  const reserve = jest.fn().mockResolvedValue({ id: "reservation" });
+  const changeProviderWorkByReservationId = jest.fn();
   jest.spyOn(service, "modules", "get").mockReturnValue({
     fileStorage: {
       file: { privateContent: { findById: attachments?.findById } },
@@ -398,7 +405,7 @@ async function prepareStageReply(
             },
           })),
         },
-        workLedger: { reserve: jest.fn(), changeProviderWork: jest.fn() },
+        workLedger: { reserve, changeProviderWorkByReservationId },
       },
     },
   } as never);
@@ -407,6 +414,22 @@ async function prepareStageReply(
     undefined,
     mcpAdvice ? { mcpAdvice } : undefined,
   );
+  expect(reserve).toHaveBeenCalledWith(
+    expect.objectContaining({
+      operationKey: "work:attempt",
+      storeId: input.storeId,
+    }),
+  );
+  expect(result.attempt?.billingReservationId).toBe("reservation");
+  expect(changeProviderWorkByReservationId).toHaveBeenCalledWith(
+    input.storeId,
+    "reservation",
+    expect.any(Function),
+  );
+  const projected = changeProviderWorkByReservationId.mock.calls[0][2](null);
+  for (const field of ["attemptId", "stepKey", "eventId", "publicationId"]) {
+    expect(projected).not.toHaveProperty(field);
+  }
   const request = result.outgoing?.request;
   if (request?.capability !== "text") {
     throw new Error("Expected a text stage reply");
@@ -668,4 +691,42 @@ it("uses the ordinary evidence instructions when the stage has no permitted refe
   expect(request.messages[0].content).toContain(
     "Choose based on the current stage's evidence only",
   );
+});
+
+it("recovers a paid attempt from the store's reservation ID", async () => {
+  const service = new Service({} as never);
+  const record = {
+    id: "reservation",
+    storeId: "store",
+    providerWork: { providerMode: "server" },
+  } as const;
+  const attempt = {
+    id: "attempt",
+    storeId: "store",
+    state: "settled",
+    providerMode: "server",
+    billingReservationId: record.id,
+  };
+  const lookup = jest
+    .spyOn(service, "byBillingReservationIds")
+    .mockResolvedValue([attempt as never]);
+  const finish = jest
+    .spyOn(
+      service as unknown as { finish: (value: unknown) => Promise<unknown> },
+      "finish",
+    )
+    .mockResolvedValue(undefined);
+  jest
+    .spyOn(service, "modules", "get")
+    .mockReturnValue({ rbac: { subject: { workLedger: {} } } } as never);
+
+  await service["reconcileOne"](record as never);
+  expect(lookup).toHaveBeenCalledWith([record.id]);
+  expect(finish).toHaveBeenCalledWith(attempt);
+
+  await service["reconcileOne"]({
+    ...record,
+    storeId: "unrelated-store",
+  } as never);
+  expect(finish).toHaveBeenCalledTimes(1);
 });

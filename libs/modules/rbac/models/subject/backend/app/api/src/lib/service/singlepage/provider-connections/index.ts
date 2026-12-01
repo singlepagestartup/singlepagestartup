@@ -30,10 +30,10 @@ import type { SubjectServiceDependencies } from "../index";
 import type { ICustomerWorkFunding } from "../ecommerce/customer-work/utils";
 import type { IOfferWorkTokenTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
-  connectionCommand,
+  reservationConnectionCommand,
   providerTerms,
   providerType,
-  type IConnectionCommand,
+  type IReservationConnectionCommand,
   type IProviderCapability,
   type IProviderChatModelOption,
   type IProviderChatModelsResult,
@@ -489,7 +489,10 @@ export class ProviderConnections {
       ),
     );
     const { items: operations, nextCursor } =
-      await this.subject.modules.billing.transaction.history(storeId, before);
+      await this.subject.module.subjectsToBillingModuleTransactions.history(
+        storeId,
+        before,
+      );
     const links =
       await this.subject.module.subjectsToEcommerceModuleStores.find({
         params: {
@@ -543,8 +546,37 @@ export class ProviderConnections {
     };
   }
 
-  async change(actorId: string, input: IConnectionCommand) {
-    const command = connectionCommand.parse(input);
+  private async connectionForOwner(
+    actorId: string,
+    storeId: string,
+    connectionId: string,
+  ) {
+    const [connection] =
+      await this.subject.module.subjectsToIdentities.providerConnections(
+        storeId,
+        { id: connectionId },
+      );
+    if (
+      !connection ||
+      connection.storeId !== storeId ||
+      connection.ownerId !== actorId
+    ) {
+      throw new Error("Not found. Provider connection");
+    }
+    return connection;
+  }
+
+  async assertConnectionAccess(
+    actorId: string,
+    storeId: string,
+    connectionId: string,
+  ) {
+    await this.assertOwner(actorId, storeId);
+    await this.connectionForOwner(actorId, storeId, connectionId);
+  }
+
+  async change(actorId: string, input: IReservationConnectionCommand) {
+    const command = reservationConnectionCommand.parse(input);
     return this.subject.repository.withWalletLocks(
       [`provider-store:${command.storeId}`],
       async () => {
@@ -572,7 +604,7 @@ export class ProviderConnections {
     );
   }
 
-  private async apply(actorId: string, command: IConnectionCommand) {
+  private async apply(actorId: string, command: IReservationConnectionCommand) {
     await this.assertOwner(actorId, command.storeId);
     const service = this.subject.module.subjectsToIdentities;
     if (command.operation === "connect") {
@@ -611,23 +643,20 @@ export class ProviderConnections {
         version,
       });
     }
-    const [conn] = await service.providerConnections(command.storeId, {
-      id: command.connectionId,
-    });
-    if (!conn || conn.storeId !== command.storeId || conn.ownerId !== actorId) {
-      throw new Error("Not found. Provider connection");
-    }
+    const conn = await this.connectionForOwner(
+      actorId,
+      command.storeId,
+      command.connectionId,
+    );
     if (command.operation === "reconcile") {
-      const key = `work:${command.attemptId}`;
-      return this.subject.workLedger.changeProviderWork(
+      return this.subject.workLedger.changeProviderWorkByReservationId(
         conn.storeId,
-        key,
+        command.reservationId,
         (record) => {
-          if (
-            !record ||
-            record.connectionId !== conn.id ||
-            !["unknown", "dispatching"].includes(record.state)
-          ) {
+          if (!record || record.connectionId !== conn.id) {
+            throw new Error("Not found. Provider reservation");
+          }
+          if (!["unknown", "dispatching"].includes(record.state)) {
             throw new Error(
               "Conflict error. This attempt cannot be reconciled",
             );
@@ -663,20 +692,23 @@ export class ProviderConnections {
         currencyId: command.currencyId,
         actorId,
         operationKey: command.operationKey,
-        purpose: command.attemptId ? "provider-advance" : "provider-funding",
+        purpose: command.reservationId
+          ? "provider-advance"
+          : "provider-funding",
         amount: command.amount,
       };
-      if (command.attemptId) {
-        const key = `work:${command.attemptId}`;
-        const original = await this.subject.modules.billing.transaction.byKey(
+      if (command.reservationId) {
+        const original = await this.subject.workLedger.reservationById(
           conn.storeId,
-          key,
+          command.reservationId,
         );
-        if (original?.providerWork?.connectionId !== conn.id)
-          throw new Error(
-            "Forbidden error. Attempt belongs to another connection",
-          );
-        return this.subject.workLedger.advance(payment, key);
+        if (original.providerWork?.connectionId !== conn.id) {
+          throw new Error("Not found. Provider reservation");
+        }
+        return this.subject.workLedger.advanceByReservationId(
+          payment,
+          command.reservationId,
+        );
       }
       return this.subject.workLedger.transfer(payment);
     }

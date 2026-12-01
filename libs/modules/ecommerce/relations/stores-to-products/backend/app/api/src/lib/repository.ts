@@ -5,23 +5,23 @@ import {
   withConsistencyTransaction,
   consistencyContext,
 } from "@sps/shared-backend-api";
-import {
-  Table,
-  BankVersion,
-  BankQuote,
-} from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
+import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
+import { Table as Attribute } from "@sps/ecommerce/models/attribute/backend/repository/database";
+import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/repository/database";
+import { Table as CurrencyLink } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/backend/repository/database";
+import { alias } from "drizzle-orm/pg-core";
 import {
   and,
+  desc,
   eq,
-  exists,
   gt,
   inArray,
-  lte,
-  isNull,
   isNotNull,
+  isNull,
   lt,
+  lte,
   or,
-  desc,
+  sql,
 } from "drizzle-orm";
 
 @injectable()
@@ -41,45 +41,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
       and: [{ column: "id", method: "inArray", value: offerIds }],
     });
     const rows = await this.db
-      .selectDistinct({ id: BankVersion.offerId })
-      .from(BankVersion)
-      .where(inArray(BankVersion.offerId, offerIds));
-    return rows.map((row) => row.id);
-  }
-  private publishedOfferIdentity() {
-    return and(
-      eq(Table.id, BankVersion.offerId),
-      eq(Table.storeId, BankVersion.storeId),
-      eq(Table.sku, BankVersion.sku),
-    );
-  }
-  async servicingStoreIds(storeId?: string) {
-    await this.trackRead(
-      storeId
-        ? { and: [{ column: "storeId", method: "eq", value: storeId }] }
-        : undefined,
-    );
-    const now = new Date();
-    const rows = await this.db
-      .selectDistinct({ id: BankVersion.storeId })
-      .from(BankVersion)
-      .innerJoin(Table, this.publishedOfferIdentity())
+      .selectDistinct({ id: OfferAttribute.storesToProductsId })
+      .from(OfferAttribute)
       .where(
         and(
-          storeId ? eq(BankVersion.storeId, storeId) : undefined,
-          lte(BankVersion.startsAt, now),
-          isNull(BankVersion.endsAt),
-          or(isNull(BankVersion.validUntil), gt(BankVersion.validUntil, now)),
-          or(
-            isNull(BankVersion.pairId),
-            isNotNull(BankVersion.bid),
-            isNotNull(BankVersion.ask),
-          ),
+          eq(OfferAttribute.variant, "bank-price"),
+          inArray(OfferAttribute.storesToProductsId, offerIds),
         ),
-      )
-      .orderBy(BankVersion.storeId);
+      );
     return rows.map(({ id }) => id);
   }
+
   async lockOffer(id: string) {
     const [offer] = await this.db
       .select()
@@ -88,19 +60,179 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .for("update");
     return offer;
   }
-  async closeBankVersions(offerId: string, endsAt: Date) {
-    await this.db
-      .update(BankVersion)
-      .set({ endsAt })
-      .where(and(eq(BankVersion.offerId, offerId), isNull(BankVersion.endsAt)));
+
+  async appendBankPrice(input: {
+    offerId: string;
+    storeId: string;
+    price: NonNullable<typeof Attribute.$inferInsert.bankPrice>;
+    startsAt: Date;
+    baseCurrencyId: string;
+    quoteCurrencyId: string;
+  }) {
+    const [attribute] = await this.db
+      .insert(Attribute)
+      .values({
+        variant: "bank-price",
+        adminTitle: input.price.sku,
+        bankPrice: input.price,
+        datetime: input.startsAt,
+      })
+      .returning({ id: Attribute.id });
+    await this.db.insert(OfferAttribute).values({
+      storesToProductsId: input.offerId,
+      attributeId: attribute.id,
+      variant: "bank-price",
+    });
+    const links = [
+      {
+        attributeId: attribute.id,
+        billingModuleCurrencyId: input.baseCurrencyId,
+        variant: "bank-base-currency",
+      },
+    ];
+    if (input.baseCurrencyId !== input.quoteCurrencyId) {
+      links.push({
+        attributeId: attribute.id,
+        billingModuleCurrencyId: input.quoteCurrencyId,
+        variant: "bank-quote-currency",
+      });
+    }
+    await this.db.insert(CurrencyLink).values(links);
+    return {
+      id: attribute.id,
+      offerId: input.offerId,
+      storeId: input.storeId,
+      startsAt: input.startsAt,
+      endsAt: null,
+      baseCurrencyId: input.baseCurrencyId,
+      quoteCurrencyId: input.quoteCurrencyId,
+      ...input.price,
+      validUntil: input.price.validUntil
+        ? new Date(input.price.validUntil)
+        : null,
+      bid: input.price.bid ?? null,
+      ask: input.price.ask ?? null,
+    };
   }
-  async insertBankVersion(data: typeof BankVersion.$inferInsert) {
-    const [version] = await this.db
-      .insert(BankVersion)
-      .values(data)
-      .returning();
-    return version;
+
+  private async priceHistory(filter: {
+    storeId?: string;
+    offerId?: string;
+    active?: boolean;
+    at?: Date;
+    from?: Date;
+    to?: Date;
+  }) {
+    await this.trackRead(
+      filter.storeId
+        ? { and: [{ column: "storeId", method: "eq", value: filter.storeId }] }
+        : undefined,
+    );
+    const base = alias(CurrencyLink, "bank_base");
+    const quote = alias(CurrencyLink, "bank_quote_currency");
+    const versions = this.db
+      .select({
+        id: Attribute.id,
+        offerId: OfferAttribute.storesToProductsId,
+        storeId: Table.storeId,
+        currentSku: Table.sku,
+        price: Attribute.bankPrice,
+        startsAt: Attribute.datetime,
+        endsAt:
+          sql<Date | null>`lead(${Attribute.datetime}) over (partition by ${Table.id} order by ${Attribute.datetime}, ${Attribute.id})`
+            .mapWith(Attribute.datetime)
+            .as("ends_at"),
+        validUntil:
+          sql<Date | null>`(${Attribute.bankPrice}->>'validUntil')::timestamptz`
+            .mapWith((value: string | Date) => new Date(value))
+            .as("valid_until"),
+        baseCurrencyId: base.billingModuleCurrencyId,
+        quoteCurrencyId:
+          sql<string>`coalesce(${quote.billingModuleCurrencyId}, ${base.billingModuleCurrencyId})`.as(
+            "quote_currency_id",
+          ),
+      })
+      .from(Table)
+      .innerJoin(
+        OfferAttribute,
+        and(
+          eq(OfferAttribute.storesToProductsId, Table.id),
+          eq(OfferAttribute.variant, "bank-price"),
+        ),
+      )
+      .innerJoin(
+        Attribute,
+        and(
+          eq(Attribute.id, OfferAttribute.attributeId),
+          isNotNull(Attribute.bankPrice),
+          isNotNull(Attribute.datetime),
+        ),
+      )
+      .innerJoin(
+        base,
+        and(
+          eq(base.attributeId, Attribute.id),
+          eq(base.variant, "bank-base-currency"),
+        ),
+      )
+      .leftJoin(
+        quote,
+        and(
+          eq(quote.attributeId, Attribute.id),
+          eq(quote.variant, "bank-quote-currency"),
+        ),
+      )
+      .where(
+        and(
+          filter.storeId ? eq(Table.storeId, filter.storeId) : undefined,
+          filter.offerId ? eq(Table.id, filter.offerId) : undefined,
+        ),
+      )
+      .as("versions");
+    // Compute the next publication before applying any validity or range filter.
+    const at = filter.active ? new Date() : filter.at;
+    return {
+      query: this.db
+        .select()
+        .from(versions)
+        .where(
+          and(
+            filter.active
+              ? eq(versions.currentSku, sql`${versions.price}->>'sku'`)
+              : undefined,
+            at
+              ? and(
+                  lte(versions.startsAt, at),
+                  or(
+                    isNull(versions.endsAt),
+                    sql`${versions.endsAt} > ${at.toISOString()}`,
+                  ),
+                  or(
+                    isNull(versions.validUntil),
+                    sql`${versions.validUntil} > ${at.toISOString()}`,
+                  ),
+                )
+              : undefined,
+            filter.from
+              ? and(
+                  or(
+                    isNull(versions.endsAt),
+                    sql`${versions.endsAt} > ${filter.from.toISOString()}`,
+                  ),
+                  or(
+                    isNull(versions.validUntil),
+                    sql`${versions.validUntil} > ${filter.from.toISOString()}`,
+                  ),
+                )
+              : undefined,
+            filter.to ? lt(versions.startsAt, filter.to) : undefined,
+          ),
+        )
+        .orderBy(desc(versions.startsAt), desc(versions.id))
+        .$dynamic(),
+    };
   }
+
   async bankVersions(filter: {
     storeId: string;
     offerId?: string;
@@ -110,77 +242,58 @@ export class Repository extends DatabaseRepository<typeof Table> {
     to?: Date;
     limit?: number;
   }) {
-    await this.trackRead({
-      and: [{ column: "storeId", method: "eq", value: filter.storeId }],
-    });
-    return this.db
-      .select()
-      .from(BankVersion)
-      .where(
-        and(
-          eq(BankVersion.storeId, filter.storeId),
-          filter.offerId ? eq(BankVersion.offerId, filter.offerId) : undefined,
-          filter.active
-            ? and(
-                exists(
-                  this.db
-                    .select({ id: Table.id })
-                    .from(Table)
-                    .where(this.publishedOfferIdentity()),
-                ),
-                isNull(BankVersion.endsAt),
-                or(
-                  isNull(BankVersion.validUntil),
-                  gt(BankVersion.validUntil, new Date()),
-                ),
-              )
-            : undefined,
-          filter.at
-            ? and(
-                lte(BankVersion.startsAt, filter.at),
-                or(
-                  isNull(BankVersion.validUntil),
-                  gt(BankVersion.validUntil, filter.at),
-                ),
-                or(
-                  isNull(BankVersion.endsAt),
-                  gt(BankVersion.endsAt, filter.at),
-                ),
-              )
-            : undefined,
-          filter.to ? lt(BankVersion.startsAt, filter.to) : undefined,
-          filter.from
-            ? and(
-                or(
-                  isNull(BankVersion.validUntil),
-                  gt(BankVersion.validUntil, filter.from),
-                ),
-                or(
-                  isNull(BankVersion.endsAt),
-                  gt(BankVersion.endsAt, filter.from),
-                ),
-              )
-            : undefined,
-        ),
-      )
-      .orderBy(desc(BankVersion.startsAt), desc(BankVersion.id))
-      .limit(filter.limit ?? 1000);
+    const { query } = await this.priceHistory(filter);
+    const rows = await (filter.active
+      ? query
+      : query.limit(filter.limit ?? 1000));
+    return rows.flatMap(
+      ({
+        id,
+        offerId,
+        storeId,
+        price,
+        startsAt,
+        endsAt,
+        validUntil,
+        baseCurrencyId,
+        quoteCurrencyId,
+      }) =>
+        price && startsAt
+          ? [
+              {
+                id,
+                offerId,
+                storeId,
+                startsAt,
+                endsAt,
+                validUntil,
+                baseCurrencyId,
+                quoteCurrencyId,
+                sku: price.sku,
+                fees: price.fees,
+                quoteSeconds: price.quoteSeconds,
+                bid: price.bid ?? null,
+                ask: price.ask ?? null,
+              },
+            ]
+          : [],
+    );
   }
-  async insertBankQuote(data: typeof BankQuote.$inferInsert) {
-    await this.db.insert(BankQuote).values(data);
-  }
-  async bankQuote(id: string, actorId: string, lock = false) {
-    const query = this.db
-      .select()
-      .from(BankQuote)
-      .where(and(eq(BankQuote.id, id), eq(BankQuote.actorId, actorId)));
-    const [quote] = lock ? await query.for("update") : await query;
-    return quote;
-  }
-  async acceptBankQuote(id: string, receiptId: string) {
-    await this.db
-      .update(BankQuote)
-      .set({ receiptId })
-      .where(eq(BankQuote.id, id));
+
+  async servicingStoreIds(storeId?: string) {
+    const { query } = await this.priceHistory({ storeId, active: true });
+    const rows = await query;
+    return [
+      ...new Set(
+        rows
+          .filter(
+            (row) =>
+              row.baseCurrencyId === row.quoteCurrencyId ||
+              row.price?.bid ||
+              row.price?.ask,
+          )
+          .map((row) => row.storeId),
+      ),
+    ].sort();
   }
 }

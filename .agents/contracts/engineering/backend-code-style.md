@@ -37,6 +37,38 @@
   A change to the shared seed or migration path needs a downstream use case
   and a check against data from another project.
 
+## Domain data and relations
+
+- Before adding a relation, name its two endpoints and the fact a row records.
+  Check existing relations for the same fact. For an unordered pair, enforce
+  uniqueness in both input orders. Record direction on the operation that uses it.
+- Give each independently stored domain model or relation an owning API and SDK.
+  Register its effective table and route with Consistency. Follow a returned ID
+  through the SDK to a record of that same kind. A read-only resource can expose
+  reads while its owning service controls writes. For operator-managed data,
+  wire the resource into the admin and verify that an authorized operator can
+  reach it, change a setting and read back the result. For historical records,
+  verify the read path. Apply this rule to domain records with their own identity
+  and lifecycle, including those declared inside another entity's schema.
+- Keep one writable owner for each fact. Read values through existing relations
+  when their IDs determine the answer. A relation stores facts specific to that
+  association, such as the portion of a payment allocated to an order line.
+  For an immutable snapshot, specify the event and the historical question it
+  answers. Test that changing the source preserves the accepted result.
+- Keep selectable rules and calculations in the owning, overridable service.
+  Use the repository for queries, constraints and atomic storage operations.
+  Preserve the transaction, lock order and idempotency when moving a rule.
+  Keep calculations on the API. SDK methods call the shared transport and
+  preserve the operation's input and response contract.
+- Apply the [module order](module-dependencies.md) to identifiers and payloads.
+  Name the entity, module and role where needed to distinguish different IDs.
+  Prefer wallet movement to an unexplained term such as `leg`. Use established
+  abbreviations only when their meaning is clear in the owning domain.
+- Add a data backfill only for an identified supported installation or released
+  data shape that needs it. Keep a repair for a local development database
+  scoped to that database. Generate schema migrations through the owning
+  repository target.
+
 ## Control flow
 
 Write backend handlers, services, middleware and their tests so a reviewer can

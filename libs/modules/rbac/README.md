@@ -66,6 +66,8 @@ Store owners can assign provider capabilities to AI Subjects with an `assistant`
 
 The worker processes each CRM task’s pending messages in order for the current assignment, and a manager can take over in the same thread. Knowledge draws on permitted sources linked to the customer’s sending profile and the assigned product expert’s profile. The composer saves the model choice on each message, and RBAC resolves it through an active provider connection allowed for the current stage.
 
+Work receipt history combines the authorized Subjects, the CRM task and the Billing receipt. Store keys and task spending limits are checked before a reservation is written. [Work transaction associations](./relations/subjects-to-billing-module-transactions/README.md)
+
 Each external call has an attempt ID and a reserved maximum. Settlement records the provider's charge or a rate-card estimate, the internal currency transfers and the released amount. The technical provider Subject identifies the external account. Replies use the assigned executor and the current stage. The customer can read the result from the original conversation. [Billing transactions](../billing/models/transaction/README.md)
 
 AI Chat composers accumulate file selections in one horizontally scrolling row

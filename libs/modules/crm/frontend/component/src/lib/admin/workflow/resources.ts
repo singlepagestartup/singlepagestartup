@@ -8,6 +8,7 @@ export const workflowResources = [
   "funnels-to-ecommerce-module-stores-to-products",
   "tasks-to-ecommerce-module-stores-to-products",
   "tasks-to-ecommerce-module-orders",
+  "tasks-to-billing-module-transactions",
 ] as const;
 
 export type WorkflowResource = (typeof workflowResources)[number];

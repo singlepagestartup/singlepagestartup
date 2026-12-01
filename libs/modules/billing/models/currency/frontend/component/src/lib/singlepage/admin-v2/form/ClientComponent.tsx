@@ -2,7 +2,6 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { api } from "@sps/billing/models/currency/sdk/client";
-import { RateFetchFields, rateFetchFormSchema } from "./RateFetchFields";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -39,36 +38,18 @@ export function Component(props: IComponentPropsExtended) {
   });
 
   const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(
-      props.renderCurrencySources
-        ? insertSchema
-        : rateFetchFormSchema(props.language),
-    ),
+    resolver: zodResolver(insertSchema),
     defaultValues: {
       variant: props.data?.variant || "default",
       isDefault: props.data?.isDefault || false,
       minorUnitDigits: props.data?.minorUnitDigits ?? null,
-      rateFetchEnabled: props.data?.rateFetchEnabled ?? false,
-      rateFetchIntervalSeconds: props.data?.rateFetchIntervalSeconds ?? 86400,
-      rateProvider: props.data?.rateProvider ?? null,
-      rateQuoteCurrencyId: props.data?.rateQuoteCurrencyId ?? null,
       symbol: props.data?.symbol || "",
       slug: props.data?.slug || randomWordsGenerator({ type: "slug" }),
       title: props.data?.title || "",
     },
   });
 
-  async function onSubmit(values: z.infer<typeof insertSchema>) {
-    const data = props.renderCurrencySources
-      ? {
-          variant: values.variant,
-          isDefault: values.isDefault,
-          minorUnitDigits: values.minorUnitDigits,
-          slug: values.slug,
-          symbol: values.symbol,
-          title: values.title,
-        }
-      : values;
+  async function onSubmit(data: z.infer<typeof insertSchema>) {
     if (props.data?.id) {
       updateEntity.mutate({ id: props.data?.id, data });
       return;
@@ -227,23 +208,6 @@ export function Component(props: IComponentPropsExtended) {
                 </FormItem>
               )}
             />
-            {props.renderCurrencySources ? (
-              !props.data?.id ? (
-                <p className="text-sm">
-                  {props.language === "ru"
-                    ? "Сохраните валюту, чтобы настроить источники курсов."
-                    : "Save the currency to configure rate sources."}
-                </p>
-              ) : (
-                props.renderCurrencySources(props.data.id)
-              )
-            ) : (
-              <RateFetchFields
-                form={form}
-                currencyId={props.data?.id}
-                language={props.language}
-              />
-            )}
 
             <FormField
               ui="shadcn"

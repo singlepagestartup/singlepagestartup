@@ -105,7 +105,10 @@ describe("durable subscription grant revocation", () => {
         )
         .mockResolvedValue(posted);
       await service.execute({ subjectId: "subject" });
-      expect(purchase).toHaveBeenCalledWith("subscription", "subject");
+      expect(purchase).toHaveBeenCalledWith(
+        "subscription",
+        expect.any(Function),
+      );
       expect(mockSubjectsToRolesCreate).toHaveBeenCalledTimes(posted ? 1 : 0);
     },
   );
@@ -712,6 +715,9 @@ function createService(props?: {
       ) => operation(),
     } as any,
     module: {
+      subjectsToBillingModuleWallets: {
+        forWallet: jest.fn().mockResolvedValue(undefined),
+      } as any,
       identity: { find: jest.fn().mockResolvedValue([]) } as any,
       role: Object.create({ find: jest.fn().mockResolvedValue([]) } as any, {
         module: {

@@ -29,6 +29,20 @@
       "when": 1796082623360,
       "tag": "0003_glossy_glorian",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796162769711,
+      "tag": "0004_foamy_junta",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796162824032,
+      "tag": "0005_foamy_the_anarchist",
+      "breakpoints": true
     }
   ]
 }

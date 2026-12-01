@@ -13,7 +13,10 @@ import { useAdminRecords as useFunnelsToEcommerceModuleStoresToProducts } from "
 import { useAdminRecords as useTasksToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/sdk/client";
 import { useAdminRecords as useTasksToEcommerceModuleOrders } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/sdk/client";
 
+import { useAdminRecords as useTaskTransactions } from "@sps/crm/relations/tasks-to-billing-module-transactions/sdk/client";
+
 const readers = {
+  "tasks-to-billing-module-transactions": useTaskTransactions,
   funnel: useFunnel,
   stage: useStage,
   task: useTask,
@@ -28,6 +31,14 @@ const readers = {
 } satisfies Record<WorkflowResource, unknown>;
 
 const columns = {
+  "tasks-to-billing-module-transactions": [
+    "taskId",
+    "transactionId",
+    "stageId",
+    "eventId",
+    "budget",
+    "runBudget",
+  ],
   funnel: ["name", "kind", "storeId"],
   stage: ["name", "key"],
   task: ["status", "stageId", "funnelId"],

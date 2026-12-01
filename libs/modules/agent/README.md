@@ -134,8 +134,10 @@ wallet-currency credit supply the two amounts for the exchange rate.
 The customer approves the quoted terms before paid work. Each attempt records
 the product ID, price and credit used for its charge.
 
-After a restart, the worker loads the attempt by event and step. An unknown
-result keeps its reservation for reconciliation. Earlier Identity-backed
+After a restart, the worker loads the attempt by event and step. Agent writes
+the unique Billing reservation ID on each funded attempt in the same transaction
+that reserves the funds. Reconciliation loads the attempt by this reservation ID.
+An unknown result keeps its reservation until the charge is resolved. Earlier Identity-backed
 attempts and customer-funded agreements use their saved provider terms.
 
 ### Employee MCP tools

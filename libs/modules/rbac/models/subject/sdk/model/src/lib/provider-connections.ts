@@ -54,7 +54,7 @@ export const externalResolution = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
-export const connectionCommand = z.discriminatedUnion("operation", [
+const accountCommands = [
   z
     .object({
       operation: z.literal("connect"),
@@ -104,27 +104,34 @@ export const connectionCommand = z.discriminatedUnion("operation", [
       terms: providerTerms,
     })
     .strict(),
-  z
-    .object({
-      operation: z.literal("reconcile"),
-      resolution: externalResolution.optional(),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      attemptId: z.uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("fund"),
-      attemptId: z.uuid().optional(),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      currencyId: z.uuid(),
-      taskId: z.uuid(),
-      operationKey: text,
-      amount: walletAmount,
-    })
-    .strict(),
+] as const;
+const reconcile = z.strictObject({
+  operation: z.literal("reconcile"),
+  resolution: externalResolution.optional(),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+});
+const fund = z.strictObject({
+  operation: z.literal("fund"),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+  currencyId: z.uuid(),
+  taskId: z.uuid(),
+  operationKey: text,
+  amount: walletAmount,
+});
+export const reservationConnectionCommand = z.discriminatedUnion("operation", [
+  ...accountCommands,
+  reconcile.extend({ reservationId: z.uuid() }),
+  fund.extend({ reservationId: z.uuid().optional() }),
+]);
+export type IReservationConnectionCommand = z.infer<
+  typeof reservationConnectionCommand
+>;
+export const connectionCommand = z.discriminatedUnion("operation", [
+  ...accountCommands,
+  reconcile.extend({ attemptId: z.uuid() }),
+  fund.extend({ attemptId: z.uuid().optional() }),
 ]);
 export type IConnectionCommand = z.infer<typeof connectionCommand>;
 export type IProviderType = z.infer<typeof providerType>;
@@ -160,6 +167,14 @@ export interface IProviderAssignment {
   terms: unknown;
 }
 
+type IWorkReceipt =
+  import("@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model").IWorkReceipt;
+type IReportedProviderWork = NonNullable<IWorkReceipt["providerWork"]> & {
+  attemptId: string;
+  stepKey?: string;
+  eventId?: string;
+  publicationId?: string;
+};
 export interface IProviderSettings {
   nextCursor: string | null;
   assistants: Array<{ id: string; label: string }>;
@@ -171,7 +186,11 @@ export interface IProviderSettings {
   >;
   assignments: IProviderAssignment[];
   operations: Array<
-    import("@sps/billing/models/transaction/sdk/model").IModel & {
+    Omit<
+      IWorkReceipt,
+      "providerWork" | "providerWalletId" | "fundingPrecision"
+    > & {
+      providerWork: IReportedProviderWork | null;
       senderWalletId: string;
       recipientWalletId: string;
       advanceRecipientWalletId: string | null;

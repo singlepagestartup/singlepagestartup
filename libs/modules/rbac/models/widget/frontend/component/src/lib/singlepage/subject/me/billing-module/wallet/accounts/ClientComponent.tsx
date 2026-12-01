@@ -9,7 +9,6 @@ import type { IWalletPresentationSlots } from "@sps/website-builder/models/widge
 import { Icon, Select } from "@sps/ui-adapter";
 import { WalletReceipt } from "./WalletReceipt";
 import { WalletOperation } from "./WalletOperation";
-import { RateSources } from "./RateSources";
 import { AccountPolicy } from "./AccountPolicy";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -89,7 +88,7 @@ function Accounts({
     data?.offers.filter((o) => wallet?.bank?.id === o.storeId) ?? [];
   const offers = bankOffers.filter(
     (o) =>
-      o.pairId &&
+      o.baseCurrencyId !== o.quoteCurrencyId &&
       (o.baseCurrencyId === balance?.currencyId ||
         o.quoteCurrencyId === balance?.currencyId),
   );
@@ -105,7 +104,9 @@ function Accounts({
       ),
   );
   const transfers = bankOffers.filter(
-    (o) => !o.pairId && o.baseCurrencyId === balance?.currencyId,
+    (o) =>
+      o.baseCurrencyId === o.quoteCurrencyId &&
+      o.baseCurrencyId === balance?.currencyId,
   );
   const name = (kind: string) =>
     ({
@@ -408,24 +409,15 @@ function Accounts({
                 {ru ? "Загружаем счета…" : "Loading accounts…"}
               </p>
             ) : (
-              <>
-                <AccountPolicy
-                  key={wallet?.id ?? subjectId}
-                  wallet={wallet}
-                  subjectId={subjectId}
-                  currencies={data.currencies}
-                  servicingBanks={data.servicingBanks ?? []}
-                  language={language}
-                  onSuccess={() => void reading.refetch()}
-                />
-                {data.canManageRateSources && (
-                  <RateSources
-                    subjectId={subjectId}
-                    currencies={data.currencies}
-                    language={language}
-                  />
-                )}
-              </>
+              <AccountPolicy
+                key={wallet?.id ?? subjectId}
+                wallet={wallet}
+                subjectId={subjectId}
+                currencies={data.currencies}
+                servicingBanks={data.servicingBanks ?? []}
+                language={language}
+                onSuccess={() => void reading.refetch()}
+              />
             )}
           </Frames>
         ) : (

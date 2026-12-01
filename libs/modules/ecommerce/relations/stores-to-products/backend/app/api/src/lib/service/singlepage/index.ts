@@ -52,6 +52,41 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     super(repository);
   }
 
+  override async update(props: {
+    id: string;
+    data: Partial<typeof Table.$inferSelect>;
+  }) {
+    if (!props.data.storeId && !props.data.productId) {
+      return super.update(props);
+    }
+    return this.repository.atomic(async () => {
+      const offer = await this.repository.lockOffer(props.id);
+      if (
+        offer &&
+        ((props.data.storeId && props.data.storeId !== offer.storeId) ||
+          (props.data.productId && props.data.productId !== offer.productId)) &&
+        (await this.repository.bankOfferIds([offer.id])).length
+      ) {
+        throw new Error(
+          "Conflict error. A published bank offer must keep its issuing Store and service",
+        );
+      }
+      return super.update(props);
+    });
+  }
+
+  override async delete(props: { id: string }) {
+    return this.repository.atomic(async () => {
+      await this.repository.lockOffer(props.id);
+      if ((await this.repository.bankOfferIds([props.id])).length) {
+        throw new Error(
+          "Conflict error. A published bank offer has a price history",
+        );
+      }
+      return super.delete(props);
+    });
+  }
+
   protected resolveDeliveryRouting(): IDeliveryRouting {
     return deliveryRouting();
   }

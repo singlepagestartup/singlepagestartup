@@ -19,7 +19,6 @@ interface IAssignmentFilter {
 interface IAssignment {
   walletId: string;
   storeId: string;
-  ownerId: string;
   role: TWalletRole;
   currencyId?: string;
 }
@@ -94,7 +93,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       .object({
         storeId: z.uuid(),
         walletId: z.uuid(),
-        ownerId: z.uuid(),
         role: z.enum(roles),
         currencyId: z.uuid().optional(),
       })
@@ -110,8 +108,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       const [old] = await this.current(scope);
       if (
         old?.walletId === assignment.walletId &&
-        old.storeId === assignment.storeId &&
-        old.ownerId === assignment.ownerId
+        old.storeId === assignment.storeId
       ) {
         return old;
       }

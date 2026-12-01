@@ -37,26 +37,35 @@ export class BankOffers {
       .strict();
     const terms = z
       .object({
-        actorId: z.uuid(),
         storeId: z.uuid(),
         offerId: z.uuid(),
         currencyId: z.uuid().optional(),
-        pairId: z.uuid().optional(),
+        baseCurrencyId: z.uuid().optional(),
+        quoteCurrencyId: z.uuid().optional(),
         bid: z.string().optional(),
         ask: z.string().optional(),
         fees: z.array(fee).max(64),
         quoteSeconds: z.number().int().min(1).max(86400),
-        sourceObservationId: z.uuid().optional(),
         validUntil: z.iso.datetime({ offset: true }).optional(),
       })
       .strict()
       .parse(input);
+    const baseCurrencyId = terms.baseCurrencyId ?? terms.currencyId;
+    const quoteCurrencyId = terms.quoteCurrencyId ?? terms.currencyId;
     if (
-      Boolean(terms.pairId) === Boolean(terms.currencyId) ||
-      (!terms.pairId && (terms.bid || terms.ask || terms.sourceObservationId))
+      !baseCurrencyId ||
+      !quoteCurrencyId ||
+      (terms.currencyId
+        ? Boolean(
+            terms.baseCurrencyId ||
+            terms.quoteCurrencyId ||
+            terms.bid ||
+            terms.ask,
+          )
+        : baseCurrencyId === quoteCurrencyId)
     ) {
       throw new Error(
-        "Validation error. Choose one currency for a transfer or a pair for an exchange",
+        "Validation error. Select one transfer currency or two distinct exchange currencies",
       );
     }
     const offer = await this.offers.findById({ id: terms.offerId });
@@ -94,20 +103,12 @@ export class BankOffers {
     if (bid && ask && bid.gt(ask)) {
       throw new Error("Validation error. Bid exceeds ask");
     }
-    let pair;
-    if (terms.pairId) {
-      pair = await this.billing.currency.currencyPair(terms.pairId);
-      if (!pair) {
-        throw new Error("Not Found error. Currency pair not found");
-      }
-    }
-    const baseCurrencyId = pair?.baseCurrencyId ?? terms.currencyId;
-    const quoteCurrencyId = pair?.quoteCurrencyId ?? terms.currencyId;
-    if (
-      !baseCurrencyId ||
-      !quoteCurrencyId ||
-      !(await this.billing.currency.findById({ id: baseCurrencyId }))
-    ) {
+    const currencies = await Promise.all(
+      [...new Set([baseCurrencyId, quoteCurrencyId])].map((id) =>
+        this.billing.currency.findById({ id }),
+      ),
+    );
+    if (currencies.some((currency) => !currency)) {
       throw new Error("Not Found error. Currency not found");
     }
     const validUntil = terms.validUntil
@@ -115,20 +116,6 @@ export class BankOffers {
       : undefined;
     if (validUntil && validUntil <= new Date()) {
       throw new Error("Validation error. Offer expiry must be in the future");
-    }
-    if (terms.sourceObservationId) {
-      const observation = await this.billing.currenciesToCurrencies.findById({
-        id: terms.sourceObservationId,
-      });
-      if (
-        !observation ||
-        observation.baseCurrencyId !== baseCurrencyId ||
-        observation.quoteCurrencyId !== quoteCurrencyId
-      ) {
-        throw new Error(
-          "Validation error. Reference observation belongs to another currency pair",
-        );
-      }
     }
     return this.offers.repository.atomic(async () => {
       const current = await this.offers.repository.lockOffer(offer.id);
@@ -140,25 +127,29 @@ export class BankOffers {
       ) {
         throw new Error("Conflict error. Offer changed during publication");
       }
-      const startsAt = new Date();
-      await this.offers.repository.closeBankVersions(offer.id, startsAt);
-      const version = await this.offers.repository.insertBankVersion({
-        actorId: terms.actorId,
+      const lastPublication = await this.offers.repository.bankVersions({
         storeId: offer.storeId,
         offerId: offer.id,
-        sku: offer.sku,
-        pairId: terms.pairId,
+        limit: 1,
+      });
+      const startsAt = new Date(
+        Math.max(Date.now(), (lastPublication[0]?.startsAt.getTime() ?? 0) + 1),
+      );
+      const version = await this.offers.repository.appendBankPrice({
+        offerId: current.id,
+        storeId: current.storeId,
+        startsAt,
         baseCurrencyId,
         quoteCurrencyId,
-        bid: bid?.toFixed(),
-        ask: ask?.toFixed(),
-        fees: terms.fees,
-        quoteSeconds: terms.quoteSeconds,
-        sourceObservationId: terms.sourceObservationId,
-        validUntil,
-        startsAt,
+        price: {
+          sku: current.sku,
+          bid: bid?.toFixed(),
+          ask: ask?.toFixed(),
+          fees: terms.fees,
+          quoteSeconds: terms.quoteSeconds,
+          validUntil: validUntil?.toISOString(),
+        },
       });
-      // Touch the owning offer so cached catalog and price history reads are invalidated.
       await this.offers.update({ id: offer.id, data: {} });
       return version;
     });
@@ -224,7 +215,7 @@ export class BankOffers {
     const source = sender?.allowedCurrencyIds ?? [];
     const target = recipient?.allowedCurrencyIds ?? [];
     return versions.filter((v) =>
-      v.pairId
+      v.baseCurrencyId !== v.quoteCurrencyId
         ? (source.includes(v.baseCurrencyId) &&
             target.includes(v.quoteCurrencyId) &&
             v.bid) ||
@@ -274,10 +265,7 @@ export class BankOffers {
   ): Promise<IBankQuote> {
     const request = z
       .object({
-        actorId: z.uuid(),
         payoutStoreId: z.uuid().optional(),
-        senderId: z.uuid(),
-        recipientId: z.uuid(),
         senderWalletId: z.uuid(),
         recipientWalletId: z.uuid(),
         storeId: z.uuid().optional(),
@@ -307,9 +295,7 @@ export class BankOffers {
       !bank ||
       !payee ||
       bank.storeId !== payee.storeId ||
-      (request.storeId && request.storeId !== bank.storeId) ||
-      bank.ownerId !== request.senderId ||
-      payee.ownerId !== request.recipientId
+      (request.storeId && request.storeId !== bank.storeId)
     ) {
       throw new Error(
         "Conflict error. Both selected wallets must have active service at the same bank",
@@ -337,9 +323,7 @@ export class BankOffers {
         walletId: request.senderWalletId,
       });
       const account = accounts.find(
-        (row) =>
-          row.ownerId === request.senderId &&
-          (row.role === "revenue" || row.role === "bank-settlement"),
+        (row) => row.role === "revenue" || row.role === "bank-settlement",
       );
       if (!account) {
         throw new Error(
@@ -368,8 +352,8 @@ export class BankOffers {
     }
     const eligible = versions.filter((v) =>
       transfer
-        ? !v.pairId && v.baseCurrencyId === from.id
-        : v.pairId &&
+        ? v.baseCurrencyId === v.quoteCurrencyId && v.baseCurrencyId === from.id
+        : v.baseCurrencyId !== v.quoteCurrencyId &&
           ((v.baseCurrencyId === from.id &&
             v.quoteCurrencyId === to.id &&
             v.bid) ||
@@ -485,12 +469,10 @@ export class BankOffers {
       sku: v.sku,
       productId: offer.productId,
       versionId: v.id,
-      pairId: v.pairId,
       side,
       rate,
       sourcePrecision,
       targetPrecision,
-      sourceObservationId: v.sourceObservationId,
       publishedAt: v.startsAt.toISOString(),
       expiresAt: new Date(expiresAt).toISOString(),
       payoutAssignmentId,
@@ -502,13 +484,8 @@ export class BankOffers {
     if (fixPrincipal) {
       return terms;
     }
-    const { id, actorId, versionId, ...snapshot } = terms;
-    await this.offers.repository.insertBankQuote({
-      id,
-      actorId,
-      versionId,
-      terms: snapshot,
-    });
+    const orders = await this.offers.module.orderService();
+    await orders.repository.insertBankQuote(terms);
     return terms;
   }
   async lockedPosting<T>(
@@ -553,7 +530,7 @@ export class BankOffers {
       const source = active.get(quote.exchangeSourceAssignmentId!);
       const target = active.get(quote.exchangeTargetAssignmentId!);
       const recipientWalletId = source?.walletId ?? quote.recipientWalletId;
-      const legs: IWalletPosting["legs"] = [
+      const movements: IWalletPosting["movements"] = [
         {
           fromWalletId: quote.senderWalletId,
           toWalletId: recipientWalletId,
@@ -562,7 +539,7 @@ export class BankOffers {
         },
       ];
       if (target) {
-        legs.push({
+        movements.push({
           fromWalletId: target.walletId,
           toWalletId: quote.recipientWalletId,
           currencyId: quote.targetCurrencyId,
@@ -571,7 +548,7 @@ export class BankOffers {
       }
       for (const charge of quote.charges) {
         if (charge.payerWalletId !== charge.recipientWalletId) {
-          legs.push({
+          movements.push({
             fromWalletId: charge.payerWalletId,
             toWalletId: charge.recipientWalletId,
             currencyId: charge.currencyId,
@@ -581,42 +558,49 @@ export class BankOffers {
         }
       }
       return run({
-        actorId: quote.actorId,
-        storeId: quote.storeId,
-        operationType: quote.operationType,
+        operationType:
+          quote.purpose === "payout" ? "payout" : quote.operationType,
         operationKey,
         purpose: quote.purpose,
-        senderId: quote.senderId,
-        recipientId: source?.ownerId ?? quote.recipientId,
         senderWalletId: quote.senderWalletId,
         recipientWalletId,
         currencyId: quote.currencyId,
         amount: quote.sourceAmount,
-        legs,
-        charges: quote.charges,
-        acceptedTerms: { ...quote },
+        movements,
+        charges: quote.charges.map(
+          ({ id, currencyId, amount, payerWalletId, recipientWalletId }) => ({
+            id,
+            currencyId,
+            amount,
+            payerWalletId,
+            recipientWalletId,
+          }),
+        ),
       });
     });
   }
+  async acceptedForReceipts(
+    receiptIds: string[],
+  ): Promise<Map<string, IBankQuote>> {
+    const orders = await this.offers.module.orderService();
+    const accepted = await orders.repository.acceptedBankQuotes(receiptIds);
+    return new Map(accepted.map((row) => [row.receiptId, row.terms]));
+  }
+
   async confirm(
-    input: { actorId: string; quoteId: string; operationKey: string },
+    input: { senderWalletId: string; quoteId: string; operationKey: string },
     callbacks: IBankConfirmCallbacks = {},
   ) {
     return this.offers.repository.atomic(async () => {
-      const accepted = await this.offers.repository.bankQuote(
+      const orders = await this.offers.module.orderService();
+      const accepted = await orders.repository.lockBankQuote(
         input.quoteId,
-        input.actorId,
-        true,
+        input.senderWalletId,
       );
       if (!accepted) {
         throw new Error("Not Found error. Quote not found");
       }
-      const q = {
-        ...accepted.terms,
-        id: accepted.id,
-        actorId: accepted.actorId,
-        versionId: accepted.versionId,
-      };
+      const q = accepted.terms;
       await callbacks.authorize?.(q);
       if (accepted.receiptId) {
         const receipt = await this.billing.transaction.findById({
@@ -630,33 +614,33 @@ export class BankOffers {
             "Conflict error. The quote was confirmed under a different key",
           );
         }
-        const orderId = receipt.walletPosting?.acceptedTerms.orderId;
-        return {
-          receipt,
-          orderId: typeof orderId === "string" ? orderId : null,
-          quote: q,
-        };
+        const [original] = await orders.repository.acceptedBankQuotes([
+          receipt.id,
+        ]);
+        return { receipt, orderId: original?.orderId ?? null, quote: q };
       }
 
       const ledger = this.billing.transaction;
+      const operationType = q.purpose === "payout" ? "payout" : q.operationType;
       await ledger.repository.lockOperation(
-        input.actorId,
-        q.operationType,
+        input.senderWalletId,
+        operationType,
         input.operationKey,
       );
       const prior = await ledger.walletOperationByKey(
-        input.actorId,
-        q.operationType,
+        input.senderWalletId,
+        operationType,
         input.operationKey,
       );
       if (prior) {
-        const original = prior.walletPosting?.acceptedTerms;
+        const [confirmed] = await orders.repository.acceptedBankQuotes([
+          prior.id,
+        ]);
+        const original = confirmed?.terms;
         const fields = [
           "storeId",
           "offerId",
           "versionId",
-          "senderId",
-          "recipientId",
           "senderWalletId",
           "recipientWalletId",
           "currencyId",
@@ -682,32 +666,22 @@ export class BankOffers {
           !original ||
           !Array.isArray(original.charges) ||
           fields.some((field) => original[field] !== q[field]) ||
-          JSON.stringify(fees(original as unknown as IBankQuote)) !==
-            JSON.stringify(fees(q))
+          JSON.stringify(fees(original)) !== JSON.stringify(fees(q))
         ) {
           throw new Error(
             "Conflict error. Wallet operation key identifies different terms",
           );
         }
-        const orderId =
-          typeof original.orderId === "string" ? original.orderId : undefined;
-        await this.offers.repository.acceptBankQuote(q.id, prior.id);
-        return { receipt: prior, orderId: orderId ?? null, quote: q };
+        await orders.repository.acceptBankQuote(q.id, prior.id, true);
+        return { receipt: prior, orderId: confirmed.orderId, quote: q };
       }
 
       return this.lockedPosting(q, input.operationKey, async (posting) => {
         let orderId: string | undefined;
         if (q.operationType === "exchange") {
-          const orders = await this.offers.module.orderService();
+          orderId = q.id;
+          await orders.promoteBankExchange(orderId);
           const orderLines = await this.offers.module.orderLines();
-          const order = await orders.create({
-            data: {
-              status: "paid",
-              type: "history",
-              variant: "currency-exchange",
-            },
-          });
-          orderId = order.id;
           const storeOrders = await this.offers.module.storeOrders();
           await storeOrders.create({ data: { orderId, storeId: q.storeId } });
           await orderLines.create({
@@ -727,10 +701,10 @@ export class BankOffers {
             },
           });
           await callbacks.onExchangeOrder?.(orderId);
-          posting.acceptedTerms.orderId = orderId;
         }
         const receipt =
           await this.billing.transaction.postWalletOperation(posting);
+        await orders.repository.acceptBankQuote(q.id, receipt.id);
         if (orderId) {
           const allocations =
             this.offers.module.ordersToBillingModuleTransactions;
@@ -751,7 +725,6 @@ export class BankOffers {
             allocationKey: "exchange-credit",
           });
         }
-        await this.offers.repository.acceptBankQuote(q.id, receipt.id);
         return { receipt, orderId: orderId ?? null, quote: q };
       });
     });

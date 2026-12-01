@@ -6,11 +6,10 @@ import {
   consistencyContext,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import {
-  Table,
-  WalletCheckout,
-} from "@sps/ecommerce/models/order/backend/repository/database";
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
+import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
+import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type {
   IOrderWork,
   IOrderWorkFile,
@@ -74,45 +73,227 @@ function storedWork(record: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async insertWalletCheckout(data: typeof WalletCheckout.$inferInsert) {
-    await this.db.insert(WalletCheckout).values(data);
+  protected override get writeScope() {
+    return and(isNull(Table.bankQuote), isNull(Table.walletCheckout));
   }
-  async walletCheckout(id: string, orderId: string, actorId: string) {
-    const [row] = await this.db
-      .select()
-      .from(WalletCheckout)
+
+  override async updateFirstByField(
+    field: string,
+    value: unknown,
+    data: Record<string, unknown>,
+  ) {
+    const order = await this.consumeFirstByField(field, value, data);
+    if (!order) {
+      throw new Error("Conflict error. No editable Order matches this request");
+    }
+    return order;
+  }
+
+  override async deleteFirstByField(field: string, value: unknown) {
+    const deleted = await super.deleteFirstByField(field, value);
+    if (!deleted && (await this.findByField(field, value)).length) {
+      throw new Error("Conflict error. No editable Order matches this request");
+    }
+    return deleted;
+  }
+
+  async promoteBankExchange(id: string) {
+    const [order] = await this.db
+      .update(Table)
+      .set({ status: "paid", type: "history", variant: "currency-exchange" })
       .where(
         and(
-          eq(WalletCheckout.id, id),
-          eq(WalletCheckout.orderId, orderId),
-          eq(WalletCheckout.actorId, actorId),
+          eq(Table.id, id),
+          eq(Table.type, "quote"),
+          isNull(Table.walletReceiptId),
+          sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
+        ),
+      )
+      .returning({ id: Table.id });
+    if (!order) {
+      throw new Error(
+        "Conflict error. No pending exchange quote matches this order",
+      );
+    }
+  }
+
+  private checkPublicQuery(
+    props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
+  ) {
+    for (const clauses of [
+      props?.params?.filters?.and,
+      props?.params?.orderBy?.and,
+    ]) {
+      if (!Array.isArray(clauses)) {
+        continue;
+      }
+      for (const clause of clauses) {
+        if (
+          typeof clause?.column === "string" &&
+          !Object.hasOwn(this.selectSchema.shape, clause.column.split("->>")[0])
+        ) {
+          throw new Error("Validation error. Unknown public Order column");
+        }
+      }
+    }
+  }
+
+  override async find(
+    props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
+  ) {
+    this.checkPublicQuery(props);
+    return super.find(props);
+  }
+
+  override async count(
+    props?: Parameters<DatabaseRepository<typeof Table>["count"]>[0],
+  ) {
+    this.checkPublicQuery(props);
+    return super.count(props);
+  }
+
+  async insertWalletCheckout(quote: IWalletPurchaseQuote) {
+    const { id, orderId, ...terms } = quote;
+    await this.db.insert(Table).values({
+      id,
+      type: "quote",
+      variant: "wallet-checkout",
+      checkoutOrderId: orderId,
+      walletCheckout: terms,
+    });
+  }
+
+  async walletCheckout(id: string, orderId: string, payerWalletId: string) {
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
+    const [row] = await this.db
+      .select({
+        terms: Table.walletCheckout,
+        receiptId: Table.walletReceiptId,
+      })
+      .from(Table)
+      .where(and(eq(Table.id, id), eq(Table.checkoutOrderId, orderId)));
+    if (row?.terms?.payerWalletId !== payerWalletId) return undefined;
+    return { terms: { ...row.terms, id, orderId }, receiptId: row.receiptId };
+  }
+
+  async paidWalletCheckouts(
+    filter: { receiptIds: string[] } | { orderIds: string[] },
+  ) {
+    const byReceipt = "receiptIds" in filter;
+    const ids = byReceipt ? filter.receiptIds : filter.orderIds;
+    if (!ids.length) return [];
+    await this.trackRead({
+      and: [
+        {
+          column: byReceipt ? "walletReceiptId" : "checkoutOrderId",
+          method: "inArray",
+          value: ids,
+        },
+      ],
+    });
+    const rows = await this.db
+      .select({
+        id: Table.id,
+        orderId: Table.checkoutOrderId,
+        terms: Table.walletCheckout,
+        receiptId: Table.walletReceiptId,
+      })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.variant, "wallet-checkout"),
+          isNotNull(Table.walletReceiptId),
+          inArray(
+            byReceipt ? Table.walletReceiptId : Table.checkoutOrderId,
+            ids,
+          ),
         ),
       );
-    return row;
+    return rows.flatMap(({ id, orderId, terms, receiptId }) =>
+      orderId && terms && receiptId
+        ? [{ receiptId, terms: { ...terms, id, orderId } }]
+        : [],
+    );
   }
-  async walletCheckouts(orderIds: string[], quoteIds: string[]) {
-    if (!quoteIds.length || !orderIds.length) {
+
+  async acceptWalletCheckout(id: string, receiptId: string) {
+    await this.db
+      .update(Table)
+      .set({ walletReceiptId: receiptId })
+      .where(eq(Table.id, id));
+  }
+
+  async insertBankQuote(quote: IBankQuote) {
+    const { id, ...bankQuote } = quote;
+    await this.db
+      .insert(Table)
+      .values({ id, bankQuote, type: "quote", variant: "bank-quote" });
+  }
+
+  async lockBankQuote(id: string, senderWalletId: string) {
+    const [row] = await this.db
+      .select({ terms: Table.bankQuote, receiptId: Table.walletReceiptId })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          sql`${Table.bankQuote}->>'senderWalletId' = ${senderWalletId}`,
+        ),
+      )
+      .for("update");
+    if (row?.terms) {
+      return { terms: { ...row.terms, id }, receiptId: row.receiptId };
+    }
+    return undefined;
+  }
+
+  async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
+    await this.db
+      .update(Table)
+      .set({
+        walletReceiptId: receiptId,
+        status: duplicate ? "duplicate" : "paid",
+      })
+      .where(and(eq(Table.id, id), isNotNull(Table.bankQuote)));
+  }
+
+  async acceptedBankQuotes(receiptIds: string[]) {
+    if (!receiptIds.length) {
       return [];
     }
     await this.trackRead({
-      and: [{ column: "id", method: "inArray", value: orderIds }],
+      and: [
+        { column: "walletReceiptId", method: "inArray", value: receiptIds },
+      ],
     });
-    return this.db
-      .select()
-      .from(WalletCheckout)
+    const rows = await this.db
+      .select({
+        id: Table.id,
+        receiptId: Table.walletReceiptId,
+        terms: Table.bankQuote,
+        type: Table.type,
+      })
+      .from(Table)
       .where(
         and(
-          inArray(WalletCheckout.id, quoteIds),
-          inArray(WalletCheckout.orderId, orderIds),
+          inArray(Table.walletReceiptId, receiptIds),
+          sql`${Table.status} <> 'duplicate'`,
+          isNotNull(Table.bankQuote),
         ),
       );
+    return rows.flatMap((row) =>
+      row.receiptId && row.terms
+        ? [
+            {
+              receiptId: row.receiptId,
+              orderId: row.type === "history" ? row.id : null,
+              terms: { ...row.terms, id: row.id },
+            },
+          ]
+        : [],
+    );
   }
-  async acceptWalletCheckout(id: string, receiptId: string) {
-    await this.db
-      .update(WalletCheckout)
-      .set({ receiptId })
-      .where(eq(WalletCheckout.id, id));
-  }
+
   async fulfillmentForOrder(orderId: string) {
     await this.trackRead({
       and: [{ column: "id", method: "eq", value: orderId }],

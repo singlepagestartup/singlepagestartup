@@ -1,5 +1,5 @@
 {
-  "id": "45825d40-669f-47f3-a795-b5f8daaf5579",
+  "id": "a827a140-83a4-4b97-a81f-7127ed6307cc",
   "prevId": "91a2813e-4de9-4376-9857-a37b14c8fc0d",
   "version": "7",
   "dialect": "postgresql",
@@ -8,6 +8,30 @@
       "name": "sps_ee_order",
       "schema": "",
       "columns": {
+        "bank_quote": {
+          "name": "bank_quote",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "wallet_checkout": {
+          "name": "wallet_checkout",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checkout_order_id": {
+          "name": "checkout_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "wallet_receipt_id": {
+          "name": "wallet_receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "fulfillment_work": {
           "name": "fulfillment_work",
           "type": "jsonb",
@@ -137,6 +161,21 @@
         }
       },
       "indexes": {
+        "sps_ee_order_wallet_receipt": {
+          "name": "sps_ee_order_wallet_receipt",
+          "columns": [
+            {
+              "expression": "wallet_receipt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "sps_ee_order_subscription_next_period_unique": {
           "name": "sps_ee_order_subscription_next_period_unique",
           "columns": [
@@ -175,63 +214,6 @@
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.sps_ee_order_wallet_checkout": {
-      "name": "sps_ee_order_wallet_checkout",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "terms": {
-          "name": "terms",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "receipt_id": {
-          "name": "receipt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "sps_ee_order_wallet_checkout_order_id_sps_ee_order_id_fk": {
-          "name": "sps_ee_order_wallet_checkout_order_id_sps_ee_order_id_fk",
-          "tableFrom": "sps_ee_order_wallet_checkout",
-          "tableTo": "sps_ee_order",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

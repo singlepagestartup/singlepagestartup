@@ -12,45 +12,43 @@ it("returns only the unallocated portion of legacy work and marks shared tasks f
       { taskId: "shared", orderId: "two" },
       { taskId: "single", orderId: "one" },
     ]);
-  const billing = {
-    transaction: {
-      find: jest.fn().mockResolvedValue([
-        {
-          id: "hold",
-          kind: "reserve",
-          state: "settled",
-          taskId: "shared",
-          amount: "12",
-          settlement: { workAmount: "8" },
-          currencyId: "rub",
-        },
-        {
-          id: "hold-leg",
-          kind: "transfer",
-          state: "posted",
-          taskId: "shared",
-          reservationId: "hold",
-          amount: "8",
-          currencyId: "rub",
-        },
-        {
-          id: "old-transfer",
-          kind: "transfer",
-          state: "posted",
-          taskId: "single",
-          amount: "2.000000000000000001",
-          currencyId: "token",
-        },
-        {
-          id: "unresolved",
-          kind: "reserve",
-          state: "held",
-          taskId: "shared",
-          amount: "20",
-          currencyId: "rub",
-        },
-      ]),
-    },
+  const subjectsToBillingModuleTransactions = {
+    forTasks: jest.fn().mockResolvedValue([
+      {
+        id: "hold",
+        kind: "reserve",
+        state: "settled",
+        taskId: "shared",
+        amount: "12",
+        settlement: { workAmount: "8" },
+        currencyId: "rub",
+      },
+      {
+        id: "hold-leg",
+        kind: "transfer",
+        state: "posted",
+        taskId: "shared",
+        reservationId: "hold",
+        amount: "8",
+        currencyId: "rub",
+      },
+      {
+        id: "old-transfer",
+        kind: "transfer",
+        state: "posted",
+        taskId: "single",
+        amount: "2.000000000000000001",
+        currencyId: "token",
+      },
+      {
+        id: "unresolved",
+        kind: "reserve",
+        state: "held",
+        taskId: "shared",
+        amount: "20",
+        currencyId: "rub",
+      },
+    ]),
   };
   const allocations = {
     find: jest.fn().mockResolvedValue([
@@ -63,8 +61,8 @@ it("returns only the unallocated portion of legacy work and marks shared tasks f
     ]),
   };
   const subject = {
+    module: { subjectsToBillingModuleTransactions },
     modules: {
-      billing,
       crm: { tasksToEcommerceModuleOrders: { find: links } },
       ecommerce: {
         order: { work: { findByOrder: jest.fn().mockResolvedValue(null) } },

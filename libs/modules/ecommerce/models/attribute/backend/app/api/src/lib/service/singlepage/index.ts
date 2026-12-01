@@ -35,13 +35,31 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   protected override insert(data: Record<string, unknown>) {
+    this.assertWritable(data);
     this.validateFormula(data.formula);
     return super.insert(data);
   }
 
   override async update(props: TAttributeUpdate) {
+    this.assertWritable(props.data);
+    this.assertWritable(await this.findById({ id: props.id }));
     this.validateFormula(props.data.formula);
     return super.update(props);
+  }
+
+  private assertWritable(
+    record: { variant?: unknown; bankPrice?: unknown } | null,
+  ) {
+    if (record?.variant === "bank-price" || record?.bankPrice != null) {
+      throw new Error(
+        "Conflict error. Publish a new bank price to change its terms",
+      );
+    }
+  }
+
+  override async delete(props: { id: string }) {
+    this.assertWritable(await this.findById(props));
+    return super.delete(props);
   }
 
   configureHttpUpdateGuard(guard: THttpUpdateGuard) {

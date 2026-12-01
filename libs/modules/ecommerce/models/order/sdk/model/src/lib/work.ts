@@ -213,7 +213,6 @@ export interface IOrderWork extends IRegisterOrderWork {
   workFundingWallets?: {
     assignmentId: string;
     walletId: string;
-    ownerId: string;
     currencyId: string;
   }[];
   id: string;

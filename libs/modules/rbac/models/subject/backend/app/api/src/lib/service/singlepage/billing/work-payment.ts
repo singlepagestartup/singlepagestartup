@@ -1,9 +1,9 @@
 import Decimal from "decimal.js";
 import { currencyPrecision } from "@sps/shared-utils";
 import type {
-  IModel as IReceipt,
+  IWorkReceipt as IReceipt,
   IWorkFundingSnapshot,
-} from "@sps/billing/models/transaction/sdk/model";
+} from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import type { SubjectServiceDependencies } from "../index";
 
 import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
@@ -24,7 +24,6 @@ interface IAcceptedWork {
 
 interface IWorkWallet {
   walletId: string;
-  ownerId: string;
   assignmentId: string;
 }
 
@@ -57,7 +56,6 @@ export class WorkPayment {
           if (assignment) {
             current = {
               walletId: assignment.walletId,
-              ownerId: assignment.ownerId,
               assignmentId: assignment.id,
             };
           }
@@ -81,7 +79,6 @@ export class WorkPayment {
           sources.some(
             (source) =>
               source?.walletId !== assigned?.walletId ||
-              source?.ownerId !== assigned?.ownerId ||
               source?.assignmentId !== assigned?.assignmentId,
           )
         ) {
@@ -91,16 +88,14 @@ export class WorkPayment {
         }
       }
       const ownership = this.subject.module.subjectsToBillingModuleWallets;
-      if (
-        assigned &&
-        (await ownership.forWallet(assigned.walletId))?.subjectId !==
-          assigned.ownerId
-      ) {
-        throw new Error(
-          "Conflict error. Work funding wallet ownership changed",
-        );
+      let payerId = input.payerId;
+      if (assigned) {
+        const owner = await ownership.forWallet(assigned.walletId);
+        if (!owner) {
+          throw new Error("Conflict error. Work funding wallet has no owner");
+        }
+        payerId = owner.subjectId;
       }
-      const payerId = assigned?.ownerId ?? input.payerId;
       const defaults = new Map<string, string>();
       const required = assigned
         ? [input.recipientId]
@@ -200,9 +195,11 @@ export class WorkPayment {
     if (!taskIds.length) {
       return [];
     }
-    const operations = await billing.transaction.find(
-      inIds("taskId", taskIds, { storeId, purpose: "agent-work" }),
-    );
+    const operations =
+      await this.subject.module.subjectsToBillingModuleTransactions.forTasks(
+        storeId,
+        taskIds,
+      );
     const groups = new Map<string, { receipt: IReceipt; amount: string }>();
     for (const row of operations) {
       if (

@@ -1,10 +1,9 @@
 export {
-  type IWorkFundingSnapshot,
   type IWalletOperationType,
   type IWalletPosting,
   type IWalletPostingReceipt,
   type IWalletCharge,
-  type IWalletLeg,
+  type IWalletMovement,
   type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,

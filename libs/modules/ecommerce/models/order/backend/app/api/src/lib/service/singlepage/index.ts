@@ -89,6 +89,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
+  async promoteBankExchange(id: string) {
+    return this.withStatusDelivery(id, async () => {
+      await this.repository.promoteBankExchange(id);
+      return this.findById({ id });
+    });
+  }
+
   get walletSettlement() {
     return new WalletSettlement(this);
   }

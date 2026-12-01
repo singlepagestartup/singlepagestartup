@@ -3,7 +3,6 @@ import { useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountOffer,
-  IWalletCommandResults,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { IBankFee } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
@@ -100,11 +99,7 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
     id: subjectId,
     data: { operation: "priceHistory", storeId, offerId: offer.id },
   });
-  const pairs = api.walletRead({
-    id: subjectId,
-    data: { operation: "storePairs", storeId },
-  });
-  if (history.isError || pairs.isError)
+  if (history.isError)
     return (
       <p role="alert">
         {ru
@@ -112,7 +107,7 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
           : "Could not load bank terms."}
       </p>
     );
-  if (!history.data || !pairs.data)
+  if (!history.data)
     return <p role="status">{ru ? "Загружаем условия…" : "Loading terms…"}</p>;
   const code = (id: string) => currencies.find((c) => c.id === id)?.code ?? id;
   return (
@@ -121,7 +116,6 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
         key={offer.id + (history.data[0]?.versionId ?? "")}
         {...props}
         latest={history.data[0]}
-        pairs={pairs.data}
         refresh={(id) => {
           setPublished(id);
           void history.refetch();
@@ -159,7 +153,7 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
                       ? "без срока"
                       : "open-ended"}
                 </p>
-                {v.pairId && (
+                {v.baseCurrencyId !== v.quoteCurrencyId && (
                   <p>
                     {code(v.quoteCurrencyId)} / {code(v.baseCurrencyId)} ·{" "}
                     {ru ? "Покупка" : "Bid"} {v.bid ?? "—"} ·{" "}
@@ -220,19 +214,25 @@ function BankTerms({
   currencies,
   offer,
   latest,
-  pairs,
   refresh,
 }: IProps & {
   offer: { id: string; sku: string };
   latest?: IAccountOffer;
-  pairs: IWalletCommandResults["storePairs"];
   refresh: (id: string) => void;
 }) {
   const ru = language === "ru";
-  const [kind, setKind] = useState(latest?.pairId ? "exchange" : "transfer");
-  const [pairId, setPairId] = useState(latest?.pairId ?? pairs[0]?.id ?? "");
+  const [kind, setKind] = useState(
+    latest && latest.baseCurrencyId !== latest.quoteCurrencyId
+      ? "exchange"
+      : "transfer",
+  );
   const [currencyId, setCurrencyId] = useState(
     latest?.baseCurrencyId ?? currencies[0]?.id ?? "",
+  );
+  const [quoteCurrencyId, setQuoteCurrencyId] = useState(
+    latest && latest.quoteCurrencyId !== currencyId
+      ? latest.quoteCurrencyId
+      : (currencies.find((c) => c.id !== currencyId)?.id ?? ""),
   );
   const [bid, setBid] = useState(latest?.bid ?? "");
   const [ask, setAsk] = useState(latest?.ask ?? "");
@@ -245,13 +245,11 @@ function BankTerms({
       .toISOString()
       .slice(0, 19);
   });
-  const [observation, setObservation] = useState("");
   const [fees, setFees] = useState<{ key: string; fee: IBankFee }[]>(() =>
     (latest?.fees ?? []).map((fee, i) => ({ key: String(i), fee })),
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const pair = pairs.find((p) => p.id === pairId);
   const code = (id: string) => currencies.find((c) => c.id === id)?.code ?? id;
   const decimal = (s: string) => s.trim().replace(",", ".");
   async function publish(event: React.FormEvent) {
@@ -267,14 +265,16 @@ function BankTerms({
           storeId,
           offerId: offer.id,
           ...(kind === "exchange"
-            ? { pairId, bid: decimal(bid) || null, ask: decimal(ask) || null }
+            ? {
+                baseCurrencyId: currencyId,
+                quoteCurrencyId,
+                bid: decimal(bid) || null,
+                ask: decimal(ask) || null,
+              }
             : { currencyId }),
           quoteSeconds: Number(seconds),
           ...(validUntil
             ? { validUntil: new Date(validUntil).toISOString() }
-            : {}),
-          ...(kind === "exchange" && observation.trim()
-            ? { sourceObservationId: observation.trim() }
             : {}),
           fees: fees.map(({ fee }) => ({ ...fee, value: decimal(fee.value) })),
         },
@@ -323,17 +323,34 @@ function BankTerms({
         ) : (
           <>
             <label className={field}>
-              {ru ? "Валютная пара" : "Currency pair"}
+              {ru ? "Базовая валюта" : "Base currency"}
               <Select
                 ui="shadcn"
-                aria-label={ru ? "Валютная пара" : "Currency pair"}
-                value={pairId}
-                onValueChange={setPairId}
-                options={pairs.map((p) => ({
-                  value: p.id,
-                  label:
-                    code(p.baseCurrencyId) + " / " + code(p.quoteCurrencyId),
+                aria-label={ru ? "Базовая валюта" : "Base currency"}
+                value={currencyId}
+                onValueChange={(id) => {
+                  setCurrencyId(id);
+                  if (id === quoteCurrencyId)
+                    setQuoteCurrencyId(
+                      currencies.find((c) => c.id !== id)?.id ?? "",
+                    );
+                }}
+                options={currencies.map((c) => ({
+                  value: c.id,
+                  label: c.code,
                 }))}
+              />
+            </label>
+            <label className={field}>
+              {ru ? "Валюта цены" : "Quote currency"}
+              <Select
+                ui="shadcn"
+                aria-label={ru ? "Валюта цены" : "Quote currency"}
+                value={quoteCurrencyId}
+                onValueChange={setQuoteCurrencyId}
+                options={currencies
+                  .filter((c) => c.id !== currencyId)
+                  .map((c) => ({ value: c.id, label: c.code }))}
               />
             </label>
             {(
@@ -344,8 +361,9 @@ function BankTerms({
             ).map(([label, price, change]) => (
               <label key={label} className={field}>
                 {label}{" "}
-                {pair &&
-                  `(${code(pair.quoteCurrencyId)} / ${code(pair.baseCurrencyId)})`}
+                {quoteCurrencyId &&
+                  currencyId &&
+                  `(${code(quoteCurrencyId)} / ${code(currencyId)})`}
                 <Input
                   inputMode="decimal"
                   pattern="[0-9]+([.,][0-9]+)?"
@@ -377,17 +395,6 @@ function BankTerms({
             onChange={(e) => setValidUntil(e.target.value)}
           />
         </label>
-        {kind === "exchange" && (
-          <label className={field}>
-            {ru
-              ? "ID справочного наблюдения (необязательно)"
-              : "Reference observation ID (optional)"}
-            <Input
-              value={observation}
-              onChange={(e) => setObservation(e.target.value)}
-            />
-          </label>
-        )}
       </fieldset>
       {fees.map(({ key, fee }) => (
         <BankFeeFields
@@ -395,8 +402,8 @@ function BankTerms({
           fee={fee}
           language={language}
           currencies={currencies}
-          sourceId={kind === "exchange" ? pair?.baseCurrencyId : currencyId}
-          targetId={kind === "exchange" ? pair?.quoteCurrencyId : currencyId}
+          sourceId={currencyId}
+          targetId={kind === "exchange" ? quoteCurrencyId : currencyId}
           disabled={pending}
           onChange={(fee) =>
             setFees((rows) =>
@@ -432,7 +439,12 @@ function BankTerms({
       </Button>
       <Button
         className={primary}
-        disabled={pending || (kind === "exchange" ? !pair : !currencyId)}
+        disabled={
+          pending ||
+          !currencyId ||
+          (kind === "exchange" &&
+            (!quoteCurrencyId || quoteCurrencyId === currencyId))
+        }
       >
         {ru ? "Опубликовать условия" : "Publish terms"}
       </Button>

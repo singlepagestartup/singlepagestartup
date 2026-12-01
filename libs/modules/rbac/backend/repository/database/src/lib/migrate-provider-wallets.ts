@@ -43,12 +43,23 @@ async function migrate() {
     }
     if (sources.includes(operations)) {
       await tx`INSERT INTO sps_bg_transaction
-        SELECT (jsonb_populate_record(NULL::sps_bg_transaction, jsonb_build_object('advance_amount', 0) || to_jsonb(op))).*
-        FROM sps_rc_wallet_operation op`;
+        (id,created_at,updated_at,currency_id,reservation_id,purpose,kind,state,amount,advance_amount,settlement)
+        SELECT id,created_at,updated_at,currency_id,reservation_id,purpose,kind,state,amount,
+          coalesce((to_jsonb(op)->>'advance_amount')::numeric,0),NULLIF(to_jsonb(op)->'settlement','null'::jsonb)-'providerSubjectId' FROM sps_rc_wallet_operation op`;
+      await tx`INSERT INTO sps_cm_task_transaction
+        (id,transaction_id,created_at,updated_at,task_id,stage_id,event_id,budget,run_budget)
+        SELECT id,id,created_at,updated_at,task_id,to_jsonb(op)->>'stage_id',(to_jsonb(op)->>'event_id')::uuid,
+          budget,(to_jsonb(op)->>'run_budget')::numeric FROM sps_rc_wallet_operation op`;
+      await tx`INSERT INTO sps_rc_subject_transaction
+        (id,transaction_id,created_at,updated_at,store_id,actor_id,sender_id,recipient_id,operation_key,provider_work,
+         advance_recipient_id,settlement_provider_subject_id)
+        SELECT id,id,created_at,updated_at,store_id,actor_id,sender_id,recipient_id,operation_key,
+          NULLIF(to_jsonb(op)->'provider_work','null'::jsonb),(to_jsonb(op)->>'advance_recipient_id')::uuid,
+          (to_jsonb(op)->'settlement'->>'providerSubjectId')::uuid FROM sps_rc_wallet_operation op`;
       await tx`INSERT INTO sps_bg_transaction_wallet(transaction_id, sender_wallet_id, recipient_wallet_id, advance_recipient_wallet_id, currency_id)
-        SELECT t.id, sps_rc_default_billing_wallet(t.sender_id), sps_rc_default_billing_wallet(t.recipient_id),
-          CASE WHEN t.advance_recipient_id IS NOT NULL THEN sps_rc_default_billing_wallet(t.advance_recipient_id) END, t.currency_id
-        FROM sps_bg_transaction t JOIN sps_rc_wallet_operation legacy USING(id)`;
+        SELECT id, sps_rc_default_billing_wallet(sender_id), sps_rc_default_billing_wallet(recipient_id),
+          CASE WHEN to_jsonb(op)->>'advance_recipient_id' IS NOT NULL THEN sps_rc_default_billing_wallet((to_jsonb(op)->>'advance_recipient_id')::uuid) END, currency_id
+        FROM sps_rc_wallet_operation op`;
     }
     if (sources.includes(identities)) {
       await tx`INSERT INTO sps_rc_ss_to_is_h58(id,created_at,updated_at,variant,st_id,iy_id,owner_id,store_id,label,external_account,version,active)

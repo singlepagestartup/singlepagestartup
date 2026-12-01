@@ -53,25 +53,6 @@ export function Component(props: IComponentProps) {
           <PaymentIntent isServer={props.isServer} url={props.url} />
           <Invoice isServer={props.isServer} url={props.url} />
           <Currency isServer={props.isServer} url={props.url} />
-          <Button
-            asChild
-            type="button"
-            variant="ghost"
-            className="w-full justify-start"
-          >
-            <Link
-              href={`${props.language ? "/" + props.language : ""}${ADMIN_BASE_PATH}/billing/currencies-to-currencies`}
-              aria-current={
-                isAdminRoute(props.url, "billing", "currencies-to-currencies")
-                  ? "page"
-                  : undefined
-              }
-            >
-              {props.language === "ru"
-                ? "Валютные пары и курсы"
-                : "Currency pairs and rates"}
-            </Link>
-          </Button>
           <Widget isServer={props.isServer} url={props.url} />
         </div>
       ) : null}

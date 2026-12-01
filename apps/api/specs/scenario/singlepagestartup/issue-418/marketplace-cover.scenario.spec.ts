@@ -13,6 +13,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { ProviderConnections } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Handler as TypingHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/thread/typing";
 import { Service as ChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/actions";
 import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
@@ -420,8 +421,10 @@ async function verifyCover({
           buyer.id,
           view.threadId,
         );
-        expect(threadWork.workflow).toEqual({
+        expect(threadWork.workflow).toMatchObject({
           title: "Commissioned cover",
+          stageId:
+            attachmentStages[0]?.id ?? (startsInIntake ? "intake" : "design"),
           stageTitle:
             attachmentStages[0]?.name ?? (startsInIntake ? "Бриф" : "Обложка"),
         });
@@ -654,14 +657,16 @@ async function verifyCover({
           .png()
           .toBuffer();
         const url = "https://api.openai.com/v1/images/edits";
-        const receipts = () =>
-          billing.transaction.find({
-            params: {
-              filters: {
-                and: [{ column: "taskId", method: "eq", value: view.taskId }],
-              },
-            },
-          });
+        const connections = new ProviderConnections(worker);
+        const receipts = async () => {
+          let page = await connections.list(owner.id, store.id);
+          const rows = [...page.operations];
+          while (page.nextCursor) {
+            page = await connections.list(owner.id, store.id, page.nextCursor);
+            rows.push(...page.operations);
+          }
+          return rows.filter((row) => row.taskId === view.taskId).reverse();
+        };
         let backgroundsSent = 0;
         let intakeCalls = 0;
         const reviewed = new Array<{
@@ -1233,7 +1238,7 @@ async function verifyCover({
 
             const generated = await dispatchEntry();
             expect(generated.state).toBe("delivered");
-            expect(generated.reply.description).toContain("Предпросмотр готов");
+            expect(generated.reply.description).toContain("Черновик готов");
             expect(generated.reply.description).not.toContain("Генерируй");
             expect(reviewed).toEqual([
               { text: finalTitle, decision: "generate" },
@@ -1666,7 +1671,7 @@ async function verifyCover({
           });
           const operations = await receipts();
           const reservation = operations.find(
-            (receipt) => receipt.operationKey === `work:${approval.id}`,
+            (receipt) => receipt.id === attempt?.billingReservationId,
           );
           expect(reservation).toMatchObject({
             senderId: owner.id,
@@ -1695,7 +1700,7 @@ async function verifyCover({
           expect(approval.reply.metadata).toMatchObject({
             orderResultFileId: version.id,
           });
-          expect(approval.reply.description).toContain("Предпросмотр готов");
+          expect(approval.reply.description).toContain("Черновик готов");
           await expect(worker.dispatch(approval.request)).resolves.toEqual({
             id: approval.id,
             state: "delivered",

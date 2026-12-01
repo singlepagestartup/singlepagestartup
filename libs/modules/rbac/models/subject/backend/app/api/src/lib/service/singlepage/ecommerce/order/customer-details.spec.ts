@@ -44,7 +44,6 @@ function fixture() {
         tasksToEcommerceModuleOrders: { find: jest.fn().mockResolvedValue([]) },
       },
       billing: {
-        transaction: { find: jest.fn().mockResolvedValue([]) },
         paymentIntentsToInvoices: { find: jest.fn().mockResolvedValue([]) },
         invoice: { find: jest.fn().mockResolvedValue([]) },
         paymentIntentsToCurrencies: { find: jest.fn().mockResolvedValue([]) },
@@ -62,6 +61,7 @@ function fixture() {
       },
     },
     module: {
+      subjectsToBillingModuleTransactions: {forTasks:jest.fn().mockResolvedValue([])},
       subjectsToEcommerceModuleOrders: {
         find: jest
           .fn()
@@ -611,7 +611,7 @@ describe("Customer order details", () => {
       mimeType: "application/pdf",
       savedToKnowledge: false,
     };
-    service.modules.billing.transaction.find.mockResolvedValue([
+    service.module.subjectsToBillingModuleTransactions.forTasks.mockResolvedValue([
       {
         taskId: "order-task",
         currencyId: "wallet",

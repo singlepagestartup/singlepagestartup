@@ -18,13 +18,12 @@ export class Service {
       work.taskId,
       ...links.map(({ taskId }) => taskId),
     ]);
-    const operations = await billing.transaction.find(
-      inIds("taskId", taskIds, {
-        storeId: work.storeId,
-        senderId: work.customerId,
-        purpose: "agent-work",
-      }),
-    );
+    const operations =
+      await this.subject.module.subjectsToBillingModuleTransactions.forTasks(
+        work.storeId,
+        [...taskIds],
+        { senderId: work.customerId },
+      );
     const charges: { amount: string; currencyId: string }[] = [];
     const chargedTaskIds = new Set<string>();
     for (const receipt of operations) {

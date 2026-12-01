@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -23,6 +23,7 @@ import {
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Table as PublicFile } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as TaskTransaction } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/repository/database";
 import { Table as WalletOperation } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as WalletBalance } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
@@ -690,7 +691,7 @@ it("keeps a converted result price in cart totals and the invoice after an offer
   cleanup.push(async () => {
     await f.db
       .delete(WalletOperation)
-      .where(eq(WalletOperation.taskId, f.task.id));
+      .where(inArray(WalletOperation.id, f.db.select({id: TaskTransaction.transactionId}).from(TaskTransaction).where(eq(TaskTransaction.taskId, f.task.id))));
     await f.db
       .delete(WalletBalance)
       .where(eq(WalletBalance.billingModuleCurrencyId, expenses.id));

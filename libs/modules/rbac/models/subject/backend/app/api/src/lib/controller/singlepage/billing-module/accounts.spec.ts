@@ -36,14 +36,6 @@ it("marks repeated account reads as read-only and leaves explicit payment prepar
     read,
     read,
     { operation: "orderPayments", orderId: id },
-    { operation: "rateSources" },
-    { operation: "ratePairs" },
-    {
-      operation: "registerPair",
-      baseCurrencyId: id,
-      quoteCurrencyId: currencyId,
-    },
-    { operation: "storePairs", storeId: id },
     prepare,
   ]) {
     const response = await app.request("/" + id + "/billing-module/accounts", {
@@ -60,11 +52,7 @@ it("marks repeated account reads as read-only and leaves explicit payment prepar
     "checkoutOptions",
     "checkoutOptions",
     "orderPayments",
-    "rateSources",
-    "ratePairs",
-    "registerPair",
-    "storePairs",
     "preparePayment",
   ]);
-  expect(marked).toEqual([true, true, true, true, true, false, true, false]);
+  expect(marked).toEqual([true, true, true, false]);
 });

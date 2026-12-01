@@ -1,3 +1,4 @@
+import { serviceBootstrap as TasksToBillingModuleTransactionsApp } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToTasksApp } from "@sps/crm/relations/funnels-to-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToStagesApp } from "@sps/crm/relations/funnels-to-stages/backend/app/api/src/lib/bootstrap";
@@ -35,6 +36,11 @@ export class Apps {
   }
 
   bindApps() {
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-billing-module-transactions",
+      app: createModuleChildApp(TasksToBillingModuleTransactionsApp, this.assembly),
+    });
     this.apps.push({
       type: "relation",
       route: "/funnels-to-ecommerce-module-stores-to-products",

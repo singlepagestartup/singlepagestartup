@@ -20,7 +20,7 @@ export interface IAllocation {
   currencyId: string;
   amount: string;
   allocationKey: string;
-  chargeId?: string;
+  feeIndex?: number;
   originalAllocationId?: string;
 }
 
@@ -34,131 +34,178 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
   receiptCurrencyId(
     receipt: IReceipt,
-    allocation: Pick<typeof Table.$inferSelect, "purpose" | "chargeId">,
+    allocation: Pick<typeof Table.$inferSelect, "purpose" | "feeIndex">,
   ) {
-    if (allocation.chargeId !== null) {
-      const charge = receipt.walletPosting?.charges.find(
-        (entry) => entry.id === allocation.chargeId,
-      );
+    const posting = receipt.walletPosting;
+    if (allocation.feeIndex !== null) {
+      const charge = posting?.charges[allocation.feeIndex];
       if (!charge) {
-        throw new Error(
-          "Conflict error. Allocated charge missing from the receipt",
-        );
+        throw new Error("Conflict error. Allocated fee missing from receipt");
       }
       return charge.currencyId;
     }
     if (allocation.purpose === "exchange-credit") {
-      const target = receipt.walletPosting?.acceptedTerms.targetCurrencyId;
-      if (typeof target !== "string") {
-        throw new Error(
-          "Conflict error. Exchange receipt has no target currency",
-        );
+      const counter = posting?.movements.find(
+        (movement) =>
+          movement.currencyId !== receipt.currencyId && !movement.chargeId,
+      );
+      if (!counter) {
+        throw new Error("Conflict error. Exchange credit missing from receipt");
       }
-      return target;
+      return counter.currencyId;
     }
     return receipt.currencyId;
   }
-  protected capacity(row: IReceipt, entry: IAllocation) {
-    if (
-      row.kind === "reserve" &&
-      row.state === "settled" &&
-      row.purpose === "agent-work" &&
-      row.settlement &&
-      row.taskId &&
-      entry.purpose === "work-expense" &&
-      !entry.chargeId &&
-      row.currencyId === entry.currencyId
-    ) {
-      return row.settlement.workAmount;
+
+  async refundOrigins(receiptIds: string[]): Promise<Map<string, string>> {
+    if (!receiptIds.length) {
+      return new Map();
     }
-    if (row.kind !== "transfer" || row.state !== "posted") {
-      throw new Error("Conflict error. Allocate a posted receipt");
+    const refunds = await this.find({
+      params: {
+        filters: {
+          and: [
+            { column: "transactionId", method: "inArray", value: receiptIds },
+            { column: "purpose", method: "eq", value: "refund" },
+          ],
+        },
+      },
+    });
+    const ids = refunds.flatMap((row) =>
+      row.originalAllocationId ? [row.originalAllocationId] : [],
+    );
+    if (!ids.length) {
+      return new Map();
     }
-    const posting = row.walletPosting;
-    if (
-      entry.purpose === "payout" &&
-      (posting?.operationType !== "transfer" ||
-        posting.purpose !== "payout" ||
-        !posting.acceptedTerms.payoutStoreId ||
-        !posting.acceptedTerms.payoutAssignmentId)
-    ) {
-      throw new Error(
-        "Validation error. Select a payout from a Store settlement wallet",
-      );
-    }
-    if (
-      posting &&
-      ["checkout", "refund", "exchange"].includes(posting.operationType) &&
-      posting.acceptedTerms.orderId !== entry.orderId
-    ) {
-      throw new Error("Validation error. Receipt was posted for another order");
-    }
-    if (entry.chargeId) {
-      const charge = row.walletPosting?.charges.find(
-        (c) => c.id === entry.chargeId,
-      );
-      if (
-        !charge ||
-        charge.currencyId !== entry.currencyId ||
-        !(
-          (entry.purpose === "fee-refund" &&
-            posting?.operationType === "refund") ||
-          (entry.purpose === "service-fee" &&
-            posting?.operationType === "checkout")
-        )
-      ) {
-        throw new Error("Validation error. Invalid receipt charge allocation");
+    const originals = await this.find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    });
+    const receipts = new Map(
+      originals.map((row) => [row.id, row.transactionId]),
+    );
+    const result = new Map<string, string>();
+    for (const row of refunds) {
+      const original =
+        row.originalAllocationId && receipts.get(row.originalAllocationId);
+      if (original) {
+        result.set(row.transactionId, original);
       }
-      return charge.amount;
     }
-    const terms = row.walletPosting?.acceptedTerms;
+    return result;
+  }
+
+  protected async capacity(row: IReceipt, entry: IAllocation): Promise<string> {
+    const fee =
+      entry.purpose === "fee-refund" || entry.purpose === "service-fee";
+    const refund = entry.purpose === "fee-refund" || entry.purpose === "refund";
     if (
-      entry.purpose === "exchange-credit" &&
-      row.operationType === "exchange" &&
-      terms?.targetCurrencyId === entry.currencyId
+      fee !== (entry.feeIndex !== undefined) ||
+      refund !== Boolean(entry.originalAllocationId)
     ) {
-      return String(terms.credit);
+      throw new Error("Validation error. Invalid fee or refund allocation");
     }
-    if (
-      entry.purpose === "exchange-debit" &&
-      row.operationType === "exchange" &&
-      row.currencyId === entry.currencyId
-    ) {
-      return String(terms?.debit);
-    }
-    if (row.currencyId !== entry.currencyId) {
+    const currencyId = this.receiptCurrencyId(row, {
+      ...entry,
+      feeIndex: entry.feeIndex ?? null,
+    });
+    if (currencyId !== entry.currencyId) {
       throw new Error(
         "Validation error. Allocation currency differs from the receipt",
       );
     }
+    if (entry.purpose === "work-expense") {
+      if (
+        row.purpose === "agent-work" &&
+        row.kind === "reserve" &&
+        row.state === "settled" &&
+        row.settlement
+      ) {
+        return row.settlement.workAmount;
+      }
+      if (
+        row.purpose === "agent-work" &&
+        row.kind === "transfer" &&
+        row.state === "posted" &&
+        !row.reservationId
+      ) {
+        return row.amount;
+      }
+      throw new Error(
+        "Validation error. Allocate the settled work reservation or a posted work expense",
+      );
+    }
+    const posting = row.walletPosting;
+    if (!posting || row.kind !== "transfer" || row.state !== "posted") {
+      throw new Error("Conflict error. Allocate a posted receipt");
+    }
+    if (refund && posting.operationType === "refund") {
+      const original = await this.findById({ id: entry.originalAllocationId! });
+      if (
+        !original ||
+        original.orderId !== entry.orderId ||
+        original.purpose !== (fee ? "service-fee" : "purchase")
+      ) {
+        throw new Error(
+          "Validation error. Select the original allocation for this order",
+        );
+      }
+      return fee ? posting.charges[entry.feeIndex!].amount : row.amount;
+    }
+    const { createService } =
+      await import("@sps/ecommerce/models/order/backend/app/api/src/lib/bootstrap");
+    const order = createService(this.appAssembly);
     if (
-      entry.purpose === "work-expense" &&
-      (row.purpose !== "agent-work" || !row.taskId)
+      posting.operationType === "checkout" &&
+      (entry.purpose === "purchase" || entry.purpose === "service-fee")
     ) {
-      throw new Error(
-        "Validation error. A work expense needs a confirmed task charge",
-      );
+      const accepted = await order.walletSettlement.acceptedForReceipts([
+        row.id,
+      ]);
+      const checkout = accepted.get(row.id);
+      if (checkout?.orderId !== entry.orderId) {
+        throw new Error(
+          "Validation error. Receipt was posted for another order",
+        );
+      }
+      if (fee) {
+        const amount = posting.charges[entry.feeIndex!].amount;
+        const commercialFee = checkout.charges[entry.feeIndex!];
+        if (
+          !commercialFee ||
+          commercialFee.currencyId !== entry.currencyId ||
+          !new Money(amount).eq(commercialFee.amount)
+        ) {
+          throw new Error("Conflict error. Posted fee differs from checkout");
+        }
+        return amount;
+      }
+      return row.amount;
+    }
+    const [bank] = await order.repository.acceptedBankQuotes([row.id]);
+    if (
+      entry.purpose === "payout" &&
+      posting.operationType === "payout" &&
+      bank?.terms.payoutStoreId &&
+      bank.terms.payoutAssignmentId
+    ) {
+      return row.amount;
     }
     if (
-      (entry.purpose === "refund") !== (row.operationType === "refund") ||
-      row.operationType === "exchange" ||
-      [
-        "fee-refund",
-        "service-fee",
-        "exchange-debit",
-        "exchange-credit",
-      ].includes(entry.purpose)
+      posting.operationType === "exchange" &&
+      bank?.orderId === entry.orderId
     ) {
-      throw new Error(
-        "Validation error. Allocation purpose does not match the receipt",
-      );
+      if (entry.purpose === "exchange-debit") {
+        return bank.terms.debit;
+      }
+      if (entry.purpose === "exchange-credit") {
+        return bank.terms.credit;
+      }
     }
-    if (entry.purpose === "purchase" && row.operationType !== "checkout") {
-      throw new Error(
-        "Validation error. Only a checkout receipt can pay an order",
-      );
-    }
-    return row.amount;
+    throw new Error(
+      "Validation error. Allocation purpose does not match the receipt",
+    );
   }
   async allocate(input: IAllocation) {
     const entry = z
@@ -170,7 +217,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         currencyId: z.uuid(),
         amount: z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/),
         allocationKey: z.string().min(1).max(180),
-        chargeId: z.string().optional(),
+        feeIndex: z.number().int().nonnegative().optional(),
         originalAllocationId: z.uuid().optional(),
       })
       .strict()
@@ -192,17 +239,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         }
       }
       const amount = new Money(entry.amount);
-      if (
-        row.kind === "reserve" &&
-        row.workFunding?.orderId &&
-        row.workFunding.orderId !== entry.orderId
-      ) {
-        throw new Error("Conflict error. Work was accepted for another order");
-      }
       const precision =
-        entry.purpose === "work-expense" && row.kind === "reserve"
-          ? (row.workFunding?.precision ?? currencyPrecision(currency))
-          : currencyPrecision(currency);
+        row.walletPosting?.currencyPrecisions[entry.currencyId] ??
+        row.fundingPrecision ??
+        currencyPrecision(currency);
       if (amount.lte(0) || amount.dp() > precision) {
         throw new Error("Validation error. Invalid allocation amount");
       }
@@ -223,32 +263,18 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           previous.purpose !== entry.purpose ||
           !amount.eq(previous.amount) ||
           previous.orderLineId !== (entry.orderLineId ?? null) ||
-          previous.chargeId !== (entry.chargeId ?? null) ||
+          previous.feeIndex !== (entry.feeIndex ?? null) ||
           previous.originalAllocationId !== (entry.originalAllocationId ?? null)
         ) {
           throw new Error("Conflict error. Allocation key has different terms");
         }
         return previous;
       }
-      if (
-        entry.purpose === "work-expense" &&
-        row.kind === "transfer" &&
-        row.reservationId
-      ) {
-        const parent = await this.modules.billing.transaction.findById({
-          id: row.reservationId,
-        });
-        if (parent?.workFunding) {
-          throw new Error(
-            "Conflict error. Allocate the settled work reservation once, including its advances",
-          );
-        }
-      }
-      const cap = this.capacity(row, entry);
+      const cap = await this.capacity(row, entry);
       const allocated = rows
         .filter(
           (a) =>
-            a.chargeId === (entry.chargeId ?? null) &&
+            a.feeIndex === (entry.feeIndex ?? null) &&
             this.receiptCurrencyId(row, a) === entry.currencyId,
         )
         .reduce((sum, a) => sum.plus(a.amount), new Money(0));

@@ -27,17 +27,13 @@ const posting = z
       "checkout",
       "payout",
     ]),
-    actorId: id,
-    storeId: id,
     operationKey: label,
     purpose: label,
-    senderId: id,
-    recipientId: id,
     senderWalletId: id,
     recipientWalletId: id,
     currencyId: id,
     amount,
-    legs: z
+    movements: z
       .array(
         z
           .object({
@@ -62,10 +58,9 @@ const posting = z
             recipientWalletId: id.optional(),
             providerConfirmation: z.string().min(1).optional(),
           })
-          .passthrough(),
+          .strict(),
       )
       .max(254),
-    acceptedTerms: z.record(z.string(), z.unknown()),
   })
   .strict();
 
@@ -86,8 +81,8 @@ export class WalletPosting {
     };
   }
 
-  private verifyLegs(input: IWalletPosting) {
-    const principal = input.legs.filter((leg) => !leg.chargeId);
+  private verifyWalletMovements(input: IWalletPosting) {
+    const principal = input.movements.filter((movement) => !movement.chargeId);
     const first = principal[0];
     if (
       !first ||
@@ -121,24 +116,27 @@ export class WalletPosting {
       throw new Error("Validation error. Repeated charge identifier");
     }
     const posted = new Set<string>();
-    for (const leg of input.legs) {
-      if (new Money(leg.amount).lte(0) || leg.fromWalletId === leg.toWalletId) {
+    for (const movement of input.movements) {
+      if (
+        new Money(movement.amount).lte(0) ||
+        movement.fromWalletId === movement.toWalletId
+      ) {
         throw new Error(
           "Validation error. Expected a positive movement between different wallets",
         );
       }
-      if (!leg.chargeId) {
+      if (!movement.chargeId) {
         continue;
       }
-      const charge = charges.get(leg.chargeId);
+      const charge = charges.get(movement.chargeId);
       if (
         !charge ||
         posted.has(charge.id) ||
         charge.providerConfirmation ||
-        charge.amount !== leg.amount ||
-        charge.currencyId !== leg.currencyId ||
-        charge.payerWalletId !== leg.fromWalletId ||
-        charge.recipientWalletId !== leg.toWalletId
+        charge.amount !== movement.amount ||
+        charge.currencyId !== movement.currencyId ||
+        charge.payerWalletId !== movement.fromWalletId ||
+        charge.recipientWalletId !== movement.toWalletId
       ) {
         throw new Error(
           "Validation error. Charge differs from posted movement",
@@ -165,15 +163,15 @@ export class WalletPosting {
       throw new Error("Validation error. Invalid wallet operation");
     }
     const input = parsed.data;
-    this.verifyLegs(input);
+    this.verifyWalletMovements(input);
     return this.records.repository.atomic(async () => {
       await this.records.repository.lockOperation(
-        input.actorId,
+        input.senderWalletId,
         input.operationType,
         input.operationKey,
       );
       const prior = await this.records.walletOperationByKey(
-        input.actorId,
+        input.senderWalletId,
         input.operationType,
         input.operationKey,
       );
@@ -189,12 +187,12 @@ export class WalletPosting {
       }
       const currencyIds = [
         ...new Set(
-          [...input.legs, ...input.charges].map((row) => row.currencyId),
+          [...input.movements, ...input.charges].map((row) => row.currencyId),
         ),
       ];
-      const ids = input.legs.flatMap((leg) => [
-        leg.fromWalletId,
-        leg.toWalletId,
+      const ids = input.movements.flatMap((movement) => [
+        movement.fromWalletId,
+        movement.toWalletId,
       ]);
       const { wallets: rows, currencies } = await this.balances.lockAccounts(
         [...new Set(ids)],
@@ -216,35 +214,35 @@ export class WalletPosting {
           credited: Decimal;
         }
       >();
-      for (const row of [...input.legs, ...input.charges]) {
+      for (const row of [...input.movements, ...input.charges]) {
         if (new Money(row.amount).dp() > precision.get(row.currencyId)!) {
           throw new Error(
             "Validation error. Amount exceeds currency precision",
           );
         }
       }
-      for (const leg of input.legs) {
-        for (const walletId of [leg.fromWalletId, leg.toWalletId]) {
+      for (const movement of input.movements) {
+        for (const walletId of [movement.fromWalletId, movement.toWalletId]) {
           const wallet = wallets.get(walletId)!;
           if (
             !wallet.currencyMode ||
-            !wallet.allowedCurrencyIds?.includes(leg.currencyId)
+            !wallet.allowedCurrencyIds?.includes(movement.currencyId)
           ) {
             throw new Error(
               "Validation error. Wallet does not support this currency",
             );
           }
-          const key = walletId + ":" + leg.currencyId;
+          const key = walletId + ":" + movement.currencyId;
           const change = changes.get(key) ?? {
             walletId,
-            currencyId: leg.currencyId,
+            currencyId: movement.currencyId,
             debited: new Money(0),
             credited: new Money(0),
           };
-          if (walletId === leg.fromWalletId) {
-            change.debited = change.debited.plus(leg.amount);
+          if (walletId === movement.fromWalletId) {
+            change.debited = change.debited.plus(movement.amount);
           } else {
-            change.credited = change.credited.plus(leg.amount);
+            change.credited = change.credited.plus(movement.amount);
           }
           changes.set(key, change);
         }
@@ -281,9 +279,8 @@ export class WalletPosting {
         await this.balances.applyDelta(walletId, currencyId, delta.toFixed());
       }
       const {
-        legs,
+        movements,
         charges,
-        acceptedTerms,
         senderWalletId,
         recipientWalletId,
         ...fields

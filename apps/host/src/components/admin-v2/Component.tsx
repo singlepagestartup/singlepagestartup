@@ -83,7 +83,6 @@ export function Component(props: IComponentProps) {
             url={props.url}
           />
           <BillingAdminV2SidebarModuleItem
-            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
@@ -188,7 +187,6 @@ export function Component(props: IComponentProps) {
               />
               <BillingAdminV2Overview
                 language={props.language}
-                renderCurrencySources={props.renderCurrencySources}
                 url={props.url}
                 isServer={props.isServer}
               />

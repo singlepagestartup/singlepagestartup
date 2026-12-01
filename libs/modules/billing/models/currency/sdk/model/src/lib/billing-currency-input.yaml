@@ -1,6 +1,3 @@
 type: string
-description: >-
-  JSON-encoded currency fields. Scheduled rate imports require rateFetchEnabled,
-  the provider name and a different currency's UUID in rateQuoteCurrencyId.
-  rateFetchIntervalSeconds defaults to 86400 and accepts values of at least 60.
-example: '{"slug":"test-usd","title":"Test dollar","symbol":"$","rateFetchEnabled":true,"rateProvider":"simulated","rateQuoteCurrencyId":"abd918df-809c-4223-925e-e629ecdbb7ea","rateFetchIntervalSeconds":86400}'
+description: JSON-encoded currency fields.
+example: '{"slug":"usd","title":"US dollar","symbol":"$","minorUnitDigits":2}'
