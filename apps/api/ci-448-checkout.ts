@@ -619,6 +619,201 @@ async function accountTransfers(f: Fixture) {
     "PASS HTTP signed RUB 50 to empty multicurrency wallet, rejected USD to RUB-only preserves history, published SKU charges RUB 15 on 1000",
   );
 }
+async function storeScope(f: Fixture) {
+  const {
+    customer,
+    seller,
+    currencyId,
+    source,
+    revenue,
+    replacement,
+    bankId,
+    merchantId,
+    browserOrder: orderId,
+  } = f;
+  const secondStore = await ecommerce.store.create({
+    data: {
+      slug: "second-merchant-" + randomUUID(),
+      title: { en: "Second seller store" },
+    },
+  });
+  await subject.module.subjectsToEcommerceModuleStores.create({
+    data: {
+      subjectId: seller.id,
+      ecommerceModuleStoreId: secondStore.id,
+      variant: "owner",
+    },
+  });
+  await cmd(seller, {
+    operation: "assign",
+    role: "revenue",
+    storeId: secondStore.id,
+    walletId: replacement,
+    currencyId,
+  });
+  for (const [storeId, walletId] of [
+    [merchantId, revenue],
+    [secondStore.id, replacement],
+  ]) {
+    const rows = await cmd(seller, { operation: "storeAccounts", storeId });
+    assert.deepEqual(
+      rows
+        .filter(
+          (row) => row.role === "revenue" && row.currencyId === currencyId,
+        )
+        .map((row) => row.walletId),
+      [walletId],
+    );
+  }
+  assert.equal(await balance(f, customer, source), "500");
+  assert.equal(await balance(f, seller, revenue), "0");
+  assert.equal(await balance(f, seller, replacement), "0");
+  const payment = { orderId, currencyId, walletId: source };
+  const quote = await cmd(customer, {
+    operation: "preparePayment",
+    ...payment,
+  });
+  assert.equal(quote.amount, "100");
+  const paid = await cmd(customer, {
+    operation: "pay",
+    ...payment,
+    quoteId: quote.quoteId,
+    operationKey: randomUUID(),
+  });
+  assert.equal(await balance(f, customer, source), "400");
+  assert.equal(await balance(f, seller, revenue), "100");
+  assert.equal(await balance(f, seller, replacement), "0");
+  const saleHistory = { operation: "orderPayments", orderId } as const;
+  const rows = await cmd(seller, { ...saleHistory, storeId: merchantId });
+  assert.deepEqual(
+    rows.map((row) => [row.purpose, row.receiptId, row.amount]),
+    [["purchase", paid.receiptId, "100"]],
+  );
+  await request(seller, { ...saleHistory, storeId: secondStore.id }, 403);
+  const wrongRefund = {
+    operation: "refund",
+    storeId: secondStore.id,
+    orderId,
+    transactionId: paid.receiptId,
+    amount: "20",
+    operationKey: randomUUID(),
+  } as const;
+  await request(seller, wrongRefund, 403);
+  // A later order association grants store access, but the original sale still belongs to the first store.
+  await ecommerce.storesToOrders.create({
+    data: { storeId: secondStore.id, orderId },
+  });
+  assert.deepEqual(
+    await cmd(seller, { ...saleHistory, storeId: secondStore.id }),
+    [],
+  );
+  await request(seller, wrongRefund, 403);
+  assert.deepEqual(
+    await cmd(seller, { ...saleHistory, storeId: merchantId }),
+    rows,
+  );
+  assert.equal(await balance(f, seller, revenue), "100");
+  assert.equal(await balance(f, seller, replacement), "0");
+  console.log(
+    "PASS SDK two owned stores: only the original revenue wallet receives 100, a second store cannot read or refund this receipt",
+  );
+
+  const other = await cmd(customer, {
+    operation: "create",
+    title: "Second buyer account",
+    mode: "single",
+    currencyIds: [currencyId],
+  });
+  await cmd(customer, {
+    operation: "assign",
+    role: "servicing",
+    storeId: bankId,
+    walletId: other.id,
+  });
+  const transfer = {
+    operation: "quote",
+    kind: "transfer",
+    mode: "credit",
+    walletId: source,
+    recipientWalletId: other.id,
+    currencyId,
+    targetCurrencyId: currencyId,
+    offerId: f.freeId,
+    quantity: "7.50",
+    purpose: "Transfer between own accounts",
+  } as const;
+  const ownQuote = await cmd(customer, transfer);
+  assert.deepEqual(
+    [ownQuote.debit.amount, ownQuote.credit.amount, ownQuote.fees.length],
+    ["7.5", "7.5", 0],
+  );
+  const confirm = {
+    operation: "confirm",
+    walletId: source,
+    quoteId: ownQuote.id,
+    operationKey: randomUUID(),
+  } as const;
+  const ownReceipt = await cmd(customer, confirm);
+  assert.equal((await cmd(customer, confirm)).receiptId, ownReceipt.receiptId);
+  assert.equal(await balance(f, customer, source), "392.5");
+  assert.equal(await balance(f, customer, other.id), "7.5");
+  const history = {
+    operation: "history",
+    walletId: source,
+    limit: 30,
+  } as const;
+  const before = await cmd(customer, history);
+  assert(
+    before.items.some(
+      (row) => row.id === paid.receiptId && row.storeId === bankId,
+    ),
+  );
+  assert(
+    before.items.some(
+      (row) => row.id === ownReceipt.receiptId && row.storeId === bankId,
+    ),
+  );
+  assert(
+    (await cmd(customer, { ...history, walletId: other.id })).items.some(
+      (row) => row.id === ownReceipt.receiptId,
+    ),
+  );
+  await request(seller, history, 403);
+  const pending = await cmd(customer, transfer);
+  const overview = () =>
+    walletAccounts({
+      id: customer.id,
+      host: process.env.API_SERVICE_URL || "http://127.0.0.1:24448",
+      options: { headers: { Authorization: "Bearer " + customer.token } },
+    });
+  const account = (await overview()).wallets.find((row) => row.id === source);
+  assert.equal(account?.bank?.id, bankId);
+  const assignmentId = account?.bank?.assignmentId;
+  assert(assignmentId);
+  await cmd(customer, {
+    operation: "endAssignment",
+    id: assignmentId,
+    walletId: source,
+    storeId: bankId,
+  });
+  const terminated = (await overview()).wallets.find(
+    (row) => row.id === source,
+  );
+  assert.equal(terminated?.ownerId, customer.id);
+  assert.equal(terminated?.bank, null);
+  await request(customer, transfer, 409);
+  await request(
+    customer,
+    { ...confirm, quoteId: pending.id, operationKey: randomUUID() },
+    409,
+  );
+  assert.deepEqual(await cmd(customer, history), before);
+  assert.equal(await balance(f, customer, source), "392.5");
+  assert.equal(await balance(f, customer, other.id), "7.5");
+  console.log(
+    "PASS SDK own-account transfer 7.50 and receipt retry; ending service preserves ownership, balances and bank history, and blocks both new and pending transfers",
+  );
+}
 async function verify(f: Fixture) {
   const receipt = await cmd(f.customer, {
     operation: "orderPayments",
@@ -693,6 +888,7 @@ try {
     const f = JSON.parse(await fs.readFile(file, "utf8")) as Fixture;
     if (mode === "http") await http(f);
     else if (mode === "accounts") await accountTransfers(f);
+    else if (mode === "store-scope") await storeScope(f);
     else if (mode === "verify") await verify(f);
     else throw Error("Unknown checkout CI phase");
   }
