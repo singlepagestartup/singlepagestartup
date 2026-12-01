@@ -196,7 +196,7 @@ try {
   const terms = active
     .locator("dl")
     .filter({ has: page.getByText("Спишется", { exact: true }) });
-  for (const label of ["Спишется", "Поступит"]) {
+  for (const label of ["Запрошенная сумма", "Спишется", "Поступит"]) {
     const row = terms.getByText(label, { exact: true }).locator("..");
     await row.getByText(localTiny + " T18", { exact: true }).waitFor();
   }

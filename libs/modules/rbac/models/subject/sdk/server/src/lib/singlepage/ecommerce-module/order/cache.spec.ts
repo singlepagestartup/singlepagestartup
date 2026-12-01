@@ -11,6 +11,14 @@ import { action as quantity } from "./quantity";
 import { action as total } from "./total";
 import { action as ordersToProducts } from "../orders-to-products/list";
 
+jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
+  ...jest.requireActual("@sps/rbac/models/subject/sdk/model"),
+  serverHost: "http://api.test",
+  clientHost: "https://public-api.example.test/gateway",
+}));
+
+const subjectId = "019414a0-811e-7234-a789-12e456789abc";
+
 describe("subject cart aggregate cache policy", () => {
   const originalFetch = global.fetch;
 
@@ -46,7 +54,7 @@ describe("subject cart aggregate cache policy", () => {
     "forces no-store on every cart aggregate with %s headers",
     async (_kind, headers) => {
       const props = {
-        id: "subject-id",
+        id: subjectId,
         host: "http://api.test",
         options: {
           cache: "force-cache" as const,
@@ -73,6 +81,56 @@ describe("subject cart aggregate cache policy", () => {
         expect(headers.get("Authorization")).toBe("Bearer test");
         expect(headers.get("Cache-Control")).toBe("no-store");
       }
+    },
+  );
+  it.each([
+    ["quantity", quantity],
+    ["total", total],
+  ] as const)(
+    "%s sends authenticated requests only to the configured cart endpoint",
+    async (operation, read) => {
+      for (const [host, base] of [
+        [undefined, "http://api.test"],
+        ["http://api.test/", "http://api.test"],
+        [
+          "https://public-api.example.test/gateway",
+          "https://public-api.example.test/gateway",
+        ],
+      ] as const) {
+        await read({
+          id: subjectId,
+          host,
+          params: { filters: { and: [{ value: "paid & reserved" }] } },
+          options: {
+            redirect: "follow",
+            headers: { Authorization: "Bearer test" },
+          },
+        });
+        const [target, init] = (global.fetch as jest.Mock).mock.lastCall!;
+        const url = new URL(target);
+        expect(url.origin + url.pathname).toBe(
+          `${base}/api/rbac/subjects/${subjectId}/ecommerce-module/orders/${operation}`,
+        );
+        expect(url.searchParams.get("filters[and][0][value]")).toBe(
+          "paid & reserved",
+        );
+        expect(init.redirect).toBe("error");
+        expect(new Headers(init.headers).get("Authorization")).toBe(
+          "Bearer test",
+        );
+      }
+    },
+  );
+  it.each([quantity, total])(
+    "rejects an unconfigured base or invalid ID before dispatch",
+    async (read) => {
+      await expect(
+        read({ id: subjectId, host: "https://unconfigured.example.test" }),
+      ).rejects.toThrow("Validation error");
+      await expect(read({ id: "not-a-subject-uuid" })).rejects.toThrow(
+        "Validation error",
+      );
+      expect(global.fetch).not.toHaveBeenCalled();
     },
   );
 });

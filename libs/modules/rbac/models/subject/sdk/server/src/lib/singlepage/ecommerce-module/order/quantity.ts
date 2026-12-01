@@ -1,6 +1,11 @@
-import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
+import {
+  clientHost,
+  serverHost,
+  route,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
+  UUID_VALUE_REGEX,
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
@@ -22,9 +27,18 @@ export type IResult = number;
 export async function action(props: IProps): Promise<IResult> {
   const { id, params, options, host = serverHost } = props;
 
-  const stringifiedQuery = QueryString.stringify(params, {
-    encodeValuesOnly: true,
-  });
+  const apiBase = [serverHost, clientHost].find(
+    (configured) => configured.replace(/\/$/, "") === host.replace(/\/$/, ""),
+  );
+  if (!apiBase || !UUID_VALUE_REGEX.test(id)) {
+    throw new Error(
+      "Validation error. Expected a configured API host and a subject UUID",
+    );
+  }
+
+  const url = new URL(apiBase.replace(/\/$/, "") + route);
+  url.pathname += `/${encodeURIComponent(id)}/ecommerce-module/orders/quantity`;
+  url.search = QueryString.stringify(params);
 
   const headers = new Headers(
     options?.headers as ConstructorParameters<typeof Headers>[0],
@@ -32,17 +46,15 @@ export async function action(props: IProps): Promise<IResult> {
   headers.set("Cache-Control", "no-store");
   const requestOptions: NextRequestOptions = {
     credentials: "include",
-    method: "GET",
     ...options,
+    method: "GET",
+    redirect: "error",
     cache: "no-store",
     headers,
     next: { ...options?.next, revalidate: 0 },
   };
 
-  const res = await fetch(
-    `${host}${route}/${id}/ecommerce-module/orders/quantity?${stringifiedQuery}`,
-    requestOptions,
-  );
+  const res = await fetch(url.href, requestOptions);
 
   const json = await responsePipe<{ data: IResult }>({
     res,
