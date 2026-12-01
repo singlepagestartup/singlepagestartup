@@ -22,6 +22,13 @@
       "when": 1796071510684,
       "tag": "0002_nappy_proemial_gods",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796081387203,
+      "tag": "0003_skinny_hellcat",
+      "breakpoints": true
     }
   ]
 }

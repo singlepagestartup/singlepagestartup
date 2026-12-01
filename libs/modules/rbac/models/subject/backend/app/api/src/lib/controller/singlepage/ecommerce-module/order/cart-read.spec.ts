@@ -386,6 +386,15 @@ describe("Subject order history", () => {
     const { service, orderFind } = createService();
     const order = { id: "order-1", type: "history", status: "paying" };
     orderFind.mockResolvedValue([order, { id: "foreign" }]);
+    service.modules.ecommerce.ordersToProducts = {
+      find: jest
+        .fn()
+        .mockResolvedValue([{ orderId: order.id, offerId: "offer" }]),
+    };
+    service.modules.ecommerce.storesToProducts = {
+      find: jest.fn().mockResolvedValue([{ id: "offer", settings: {} }]),
+    };
+    service.orderWork = { publishedReceipts: jest.fn() };
     const paymentUrl = "https://checkout.example/invoice-1";
     service.ecommerceModuleOrderPurchasePayments.mockResolvedValue({
       retryableIds: new Set([order.id]),
@@ -406,6 +415,7 @@ describe("Subject order history", () => {
       subjectId: "subject-1",
       orders: [order],
     });
+    expect(service.orderWork.publishedReceipts).not.toHaveBeenCalled();
     expect(result).toEqual({
       data: [
         {

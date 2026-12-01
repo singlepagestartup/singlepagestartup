@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isTokenPaymentMode,orderWorkPaymentId } from "@sps/ecommerce/models/order/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
@@ -1105,7 +1105,7 @@ export class Service {
       evidence: {
         kind: "payment",
         orderId: work.orderId,
-        paymentId: payment.paymentIntentId,
+        paymentId: orderWorkPaymentId(payment),
       },
     });
   }

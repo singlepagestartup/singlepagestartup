@@ -51,6 +51,13 @@
         "default": "one_off"
       },
       {
+        "key": "singleUnitPerOrder",
+        "label": "Single Unit Per Order",
+        "kind": "boolean",
+        "nullable": false,
+        "default": false
+      },
+      {
         "key": "slug",
         "label": "Slug",
         "kind": "text",
@@ -94,6 +101,7 @@
       "variant": "default",
       "kind": "physical",
       "type": "one_off",
+      "singleUnitPerOrder": false,
       "slug": "product-example-1",
       "title": {
         "en": "product example 1"
@@ -114,6 +122,7 @@
       "variant": "default",
       "kind": "physical",
       "type": "one_off",
+      "singleUnitPerOrder": false,
       "slug": "product-example-2",
       "title": {
         "en": "product example 2"
@@ -134,6 +143,7 @@
       "variant": "default",
       "kind": "physical",
       "type": "one_off",
+      "singleUnitPerOrder": false,
       "slug": "product-example-3",
       "title": {
         "en": "product example 3"

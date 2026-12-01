@@ -13,9 +13,9 @@ export function currencyPrecision(
   const configured =
     typeof currency === "string" ? undefined : currency.minorUnitDigits;
   if (configured !== undefined && configured !== null) {
-    if (!Number.isInteger(configured) || configured < 0 || configured > 8) {
+    if (!Number.isInteger(configured) || configured < 0 || configured > 18) {
       throw new Error(
-        "Validation error. Currency precision must be an integer from zero to eight",
+        "Validation error. Currency precision must be an integer from zero to eighteen",
       );
     }
     return configured;

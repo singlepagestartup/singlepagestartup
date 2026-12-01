@@ -12,7 +12,9 @@ import type { Table as ValueCurrency } from "@sps/ecommerce/relations/attributes
 import type { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
 export interface IConstructorProps {
-  offers: Pick<CRUDService<typeof Table.$inferSelect>, "find">;
+  offers: Pick<CRUDService<typeof Table.$inferSelect>, "find"> & {
+    bankOfferIds?: (ids: string[]) => Promise<string[]>;
+  };
   products: Pick<CRUDService<typeof Product.$inferSelect>, "find">;
   links: Pick<CRUDService<typeof Link.$inferSelect>, "find">;
   offerAttributes: Pick<
@@ -103,16 +105,18 @@ export class Service {
     const offers = await this.list(this.dependencies.offers, "id", offerIds);
     const productIds = offers.map((offer) => offer.productId);
     const storeIds = offers.map((offer) => offer.storeId);
-    const [products, byOffer, byProduct, byStore] = await Promise.all([
-      this.list(this.dependencies.products, "id", productIds),
-      this.list(
-        this.dependencies.offerAttributes,
-        "storesToProductsId",
-        offerIds,
-      ),
-      this.list(this.dependencies.productAttributes, "productId", productIds),
-      this.list(this.dependencies.storeAttributes, "storeId", storeIds),
-    ]);
+    const [products, byOffer, byProduct, byStore, bankOfferIds] =
+      await Promise.all([
+        this.list(this.dependencies.products, "id", productIds),
+        this.list(
+          this.dependencies.offerAttributes,
+          "storesToProductsId",
+          offerIds,
+        ),
+        this.list(this.dependencies.productAttributes, "productId", productIds),
+        this.list(this.dependencies.storeAttributes, "storeId", storeIds),
+        this.dependencies.offers.bankOfferIds?.(offerIds) ?? [],
+      ]);
     const ids = [...byOffer, ...byProduct, ...byStore].map(
       (row) => row.attributeId,
     );
@@ -175,6 +179,7 @@ export class Service {
       return grouped;
     }
     return {
+      bankOfferIds: new Set(bankOfferIds),
       offers: new Map(offers.map((offer) => [offer.id, offer])),
       products: new Map(products.map((product) => [product.id, product])),
       links: options,

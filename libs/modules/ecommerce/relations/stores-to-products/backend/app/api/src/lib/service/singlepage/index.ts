@@ -1,3 +1,4 @@
+import { BankOffers } from "./bank";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -30,6 +31,10 @@ const previewRoutes = new WeakMap<IOfferQuote, QuoteRoutes>();
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  get bank() {
+    return new BankOffers(this);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -207,6 +212,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const catalog = await this.catalog.catalog(input.offerId);
     const offer = catalog.offers.get(input.offerId);
     const product = offer && catalog.products.get(offer.productId);
+    if (catalog.bankOfferIds?.has(input.offerId)) {
+      throw new Error(
+        "Conflict error. Use a bank quote to settle this service",
+      );
+    }
     if (!product) {
       throw new Error("Not Found error. Retail product is unavailable");
     }
@@ -253,6 +263,12 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       });
     }
     const offers = await this.find({ params: { filters: { and: filters } } });
-    return offers.filter((offer) => offer.settings?.initialGrant !== true);
+    const instruments = new Set(
+      await this.repository.bankOfferIds(offers.map((offer) => offer.id)),
+    );
+    return offers.filter(
+      (offer) =>
+        offer.settings?.initialGrant !== true && !instruments.has(offer.id),
+    );
   }
 }

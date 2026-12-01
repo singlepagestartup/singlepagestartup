@@ -68,7 +68,10 @@ function rangeOperation(
   };
 }
 
-export function compileTariffFormula(source: string): ITariffFormula {
+export function compileTariffFormula(
+  source: string,
+  maximumAmount = "9007199254740991",
+): ITariffFormula {
   if (typeof source !== "string" || !source.trim() || source.length > 1024) {
     throw new Error("Missing or oversized price formula");
   }
@@ -209,7 +212,7 @@ export function compileTariffFormula(source: string): ITariffFormula {
         values.length !== 1 ||
         !amount.isFinite() ||
         amount.isNegative() ||
-        amount.gt("9007199254740991")
+        amount.gt(maximumAmount)
       ) {
         throw new Error("Invalid charge amount");
       }
@@ -261,7 +264,7 @@ export function compileTariffFormula(source: string): ITariffFormula {
       if (
         !bound.min.isFinite() ||
         bound.min.isNegative() ||
-        bound.min.gt("9007199254740991")
+        bound.min.gt(maximumAmount)
       ) {
         return undefined;
       }

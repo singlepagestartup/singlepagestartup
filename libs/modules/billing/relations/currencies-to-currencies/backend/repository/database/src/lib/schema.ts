@@ -1,3 +1,4 @@
+import { Table as Pair } from "@sps/billing/relations/currency-pairs/backend/repository/database";
 import { sql } from "drizzle-orm";
 import * as pg from "drizzle-orm/pg-core";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
@@ -26,6 +27,11 @@ export const Table = pg.pgTable(
       .uuid("quote_currency_id")
       .notNull()
       .references(() => Currency.id),
+    pairId: pg.uuid("pair_id").references(() => Pair.id),
+    priceKind: pg
+      .text("price_kind", { enum: ["reference", "bid", "ask"] })
+      .default("reference")
+      .notNull(),
     provider: pg.text("provider").notNull(),
     observedAt: pg
       .timestamp("observed_at", { withTimezone: true, precision: 3 })
@@ -35,7 +41,16 @@ export const Table = pg.pgTable(
   (t) => [
     pg
       .uniqueIndex("sps_bg_currency_rate_observation")
-      .on(t.baseCurrencyId, t.quoteCurrencyId, t.provider, t.observedAt),
+      .on(
+        t.baseCurrencyId,
+        t.quoteCurrencyId,
+        t.provider,
+        t.priceKind,
+        t.observedAt,
+      ),
+    pg
+      .index("sps_bg_pair_rate_history")
+      .on(t.pairId, t.baseCurrencyId, t.provider, t.priceKind, t.observedAt),
     pg.check(
       "sps_bg_currency_rate_pair",
       sql`${t.baseCurrencyId} <> ${t.quoteCurrencyId}`,

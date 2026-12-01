@@ -203,8 +203,16 @@ export class Service {
             link.orderLineId === line.id &&
             link.purchaseSnapshot?.charge.productId === line.productId,
         )?.purchaseSnapshot;
+        const walletLine = payment?.wallet?.lines.find(
+          (entry) =>
+            entry.lineId === line.id && entry.productId === line.productId,
+        );
         const charge = snapshot?.charge;
-        const quantity = charge?.quantity ?? saved?.quantity ?? line.quantity;
+        const quantity =
+          walletLine?.quantity ??
+          charge?.quantity ??
+          saved?.quantity ??
+          line.quantity;
         const historical = saved?.products?.find(
           (entry) => entry.id === line.productId,
         )?.title;
@@ -218,8 +226,10 @@ export class Service {
           title = { und: charge.title };
         }
         let price = checkout.money(
-          snapshot?.amount,
-          currencyById.get(snapshot?.currencyId ?? ""),
+          walletLine?.amount ?? snapshot?.amount,
+          currencyById.get(
+            (walletLine && payment?.currencyId) || snapshot?.currencyId || "",
+          ),
         );
         const checkoutCurrency = currencyById.get(payment?.currencyId ?? "");
         if (

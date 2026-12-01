@@ -201,6 +201,8 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    walletRead: () => ({ data: null, isPending: false }),
+    walletAccounts: () => ({ data: undefined, isPending: false }),
     crmWorkspace: {
       useStores: jest.fn(),
       useOverview: jest.fn(),

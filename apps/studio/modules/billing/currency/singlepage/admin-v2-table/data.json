@@ -43,6 +43,38 @@
         "nullable": true
       },
       {
+        "key": "rateFetchEnabled",
+        "label": "Rate Fetch Enabled",
+        "kind": "boolean",
+        "nullable": false,
+        "default": false
+      },
+      {
+        "key": "rateFetchIntervalSeconds",
+        "label": "Rate Fetch Interval Seconds",
+        "kind": "integer",
+        "nullable": false,
+        "default": 86400
+      },
+      {
+        "key": "rateProvider",
+        "label": "Rate Provider",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "rateQuoteCurrencyId",
+        "label": "Rate Quote Currency Id",
+        "kind": "uuid",
+        "nullable": true
+      },
+      {
+        "key": "rateFetchCheckpoint",
+        "label": "Rate Fetch Checkpoint",
+        "kind": "jsonb",
+        "nullable": true
+      },
+      {
         "key": "symbol",
         "label": "Symbol",
         "kind": "text",
@@ -76,6 +108,11 @@
       "variant": "default",
       "isDefault": false,
       "minorUnitDigits": null,
+      "rateFetchEnabled": false,
+      "rateFetchIntervalSeconds": 86400,
+      "rateProvider": null,
+      "rateQuoteCurrencyId": null,
+      "rateFetchCheckpoint": {},
       "symbol": "Symbol example 1",
       "title": "currency example 1",
       "adminTitle": "currency example 1",
@@ -88,6 +125,11 @@
       "variant": "default",
       "isDefault": false,
       "minorUnitDigits": null,
+      "rateFetchEnabled": false,
+      "rateFetchIntervalSeconds": 86400,
+      "rateProvider": null,
+      "rateQuoteCurrencyId": null,
+      "rateFetchCheckpoint": {},
       "symbol": "Symbol example 2",
       "title": "currency example 2",
       "adminTitle": "currency example 2",
@@ -100,6 +142,11 @@
       "variant": "default",
       "isDefault": false,
       "minorUnitDigits": null,
+      "rateFetchEnabled": false,
+      "rateFetchIntervalSeconds": 86400,
+      "rateProvider": null,
+      "rateQuoteCurrencyId": null,
+      "rateFetchCheckpoint": {},
       "symbol": "Symbol example 3",
       "title": "currency example 3",
       "adminTitle": "currency example 3",

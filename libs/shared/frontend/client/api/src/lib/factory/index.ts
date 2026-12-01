@@ -238,6 +238,9 @@ export function subscription(route: string, queryClient: QueryClient) {
               )
             : [];
 
+          // Consistency publishes a resource topic batch without a concrete route.
+          const topicBatch =
+            topics.length > 0 && message.result?.["payload"] === "/api";
           if (topics.length) {
             const topicTriggerKey = getTopicTriggerKey(
               String(message.result?.["createdAt"] || ""),
@@ -260,7 +263,10 @@ export function subscription(route: string, queryClient: QueryClient) {
             // actually covered by the topic invalidation. If they are not, fall
             // through so the route fallback (payload match -> invalidate
             // [route]) still updates this listener's query.
-            if (routeHasMatchingTopicQuery(route, topics, queryClient)) {
+            if (
+              !topicBatch &&
+              routeHasMatchingTopicQuery(route, topics, queryClient)
+            ) {
               continue;
             }
           }
@@ -283,7 +289,10 @@ export function subscription(route: string, queryClient: QueryClient) {
                 void reconcileQueries(queryClient, {
                   queryKey: [route],
                   predicate: (query) =>
-                    !queryConsistency(queryClient).covered(query),
+                    !queryConsistency(queryClient).covered(query) &&
+                    (!topicBatch ||
+                      !Array.isArray(query.meta?.topics) ||
+                      query.meta.topics.length === 0),
                 });
               }, getInvalidationJitterMs());
             }

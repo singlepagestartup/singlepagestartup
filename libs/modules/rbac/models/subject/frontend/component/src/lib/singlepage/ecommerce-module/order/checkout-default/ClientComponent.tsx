@@ -1,6 +1,7 @@
 "use client";
 import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
+import { WalletCheckout } from "./WalletCheckout";
 import { IComponentPropsExtended } from "./interface";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Button, Form } from "@sps/shared-ui-shadcn";
@@ -46,7 +47,8 @@ export function Component(props: IComponentPropsExtended) {
     : undefined;
   return (
     <OrderCheckout
-      key={order.id}
+      key={props.data.id + ":" + order.id}
+      currencyId={order.cartDetails?.billingModuleCurrencyId}
       subject={props.data}
       orderId={order.id}
       language={props.language}
@@ -60,6 +62,7 @@ export function Component(props: IComponentPropsExtended) {
 interface IOrderCheckoutProps {
   subject: { id: string; authenticated?: boolean };
   orderId: string;
+  currencyId?: string;
   language: string;
   disabled?: boolean;
   className?: string;
@@ -203,6 +206,16 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
           {title}
         </summary>
         {fields}
+        {props.currencyId && (
+          <WalletCheckout
+            key={[props.subject.id, props.orderId, props.currencyId].join("/")}
+            subjectId={props.subject.id}
+            orderId={props.orderId}
+            currencyId={props.currencyId}
+            disabled={props.disabled}
+            language={props.language}
+          />
+        )}
       </details>
     </Form>
   );

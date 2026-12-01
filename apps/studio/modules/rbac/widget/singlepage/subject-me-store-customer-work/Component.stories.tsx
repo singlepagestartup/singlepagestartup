@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Widget } from "../..";
 import { Component as EcommerceModuleProduct } from "../../../../ecommerce/product";
 import { Component as EcommerceModuleOrder } from "../../../../ecommerce/order";
+import { Component as SocialModuleWidget } from "../../../../social/widget";
 import { Component as SocialModuleThread } from "../../../../social/thread";
 import { Component as FileStorageModuleFile } from "../../../../file-storage/file";
 import {
@@ -365,6 +366,13 @@ function Preview({ scenario }: IPreviewProps) {
           <SocialModuleThread
             key={activeConversation.id}
             variant="customer-work"
+            renderChat={(chat) => (
+              <SocialModuleWidget
+                key={activeConversation.id}
+                {...chat}
+                variant="chat-overview-default"
+              />
+            )}
             title={offer.title}
             reference={activeConversation.id}
             orderId={orderConversation?.id}

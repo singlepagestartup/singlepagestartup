@@ -39,6 +39,8 @@ The Billing module manages payment flows, invoices, and currency configuration. 
 
 | Relation                                                                             | Purpose                                                   |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| [currency-pairs](./relations/currency-pairs/README.md) | Permanent currency pairs |
+| [currency-rate-sources](./relations/currency-rate-sources/README.md) | Polling settings and progress by source and direction |
 | [currencies-to-currencies](./relations/currencies-to-currencies/README.md) | Historical rate observations by pair, source and time |
 | [wallets-to-currencies](./relations/wallets-to-currencies/README.md)                 | Currency balances for a wallet                            |
 | [transactions-to-wallets](./relations/transactions-to-wallets/README.md)             | Sender, recipient and advance recipient for a transaction |

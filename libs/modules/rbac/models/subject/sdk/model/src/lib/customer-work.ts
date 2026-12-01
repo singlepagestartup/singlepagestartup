@@ -102,7 +102,7 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
       messageId: z.uuid().optional(),
       maximum: z
         .string()
-        .regex(/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/)
+        .regex(/^(?:0|[1-9][0-9]{0,25})(?:\.[0-9]{1,18})?$/)
         .refine((value) => /[1-9]/.test(value))
         .optional(),
       priceKey: z.string().regex(/^[a-f0-9]{64}$/),

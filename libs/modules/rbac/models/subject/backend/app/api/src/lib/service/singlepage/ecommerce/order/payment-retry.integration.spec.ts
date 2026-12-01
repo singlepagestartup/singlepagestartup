@@ -7,6 +7,12 @@ import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
+import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { Handler as ProviderWebhook } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider-webhook";
+import { Table as Allocation } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import { Table as WalletAssignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
+import { Table as WalletFunds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import { Table as WalletReceipt } from "@sps/billing/models/transaction/backend/repository/database";
 import { Handler as ProviderHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider";
 import { Service as Checkout } from "./checkout";
 import { Service as RetryableIds } from "./retryable-ids";
@@ -25,9 +31,10 @@ import { serviceBootstrap as profilesBootstrap } from "@sps/rbac/relations/subje
 import { serviceBootstrap as identitiesBootstrap } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeBootstrap } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeOrdersBootstrap } from "@sps/ecommerce/relations/stores-to-orders/backend/app/api/src/lib/bootstrap";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { getPostgresClient, resetPostgresClient } from "@sps/shared-backend-database-config";
 import { logger, signJwt } from "@sps/backend-utils";
-import { RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { Service as PasswordAuthentication } from "../../../startup/authentication/email-and-password";
 import { Handler as PasswordLogin } from "../../../../controller/singlepage/authentication/email-and-password/authentication";
 import { Service as MergeGuestCart } from "./merge-guest-cart";
@@ -82,6 +89,9 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 function where(column: string, value: string) {
@@ -590,6 +600,246 @@ async function committedPreparedCheckout(
   return { cart, input, intent, allocations };
 }
 
+function installProviderRoutes(f: Awaited<ReturnType<typeof fixture>>) {
+  f.http.post(
+    "/api/rbac/subjects/ecommerce-module/orders/payment-intents/:uuid/providers/:provider",
+    (c, next) =>
+      new ProviderHandler(
+        f.subject.ecommerceModuleOrderPaymentDispatch,
+      ).execute(c, next),
+  );
+  f.http.post("/api/billing/payment-intents-to-currencies", async (c) => {
+    const body = await c.req.parseBody();
+    const result =
+      await f.order.modules.billing.paymentIntentsToCurrencies.create({
+        data: JSON.parse(String(body.data)),
+      });
+    return c.json({ data: result }, 201);
+  });
+}
+
+it("checks out at a store without a revenue wallet and records one external purchase after repeated Stripe webhooks", async () => {
+  const f = await fixture();
+  const order = await f.createCart();
+  const billing = f.subject.modules.billing;
+  const ecommerce = f.subject.modules.ecommerce;
+  const accounts = createSubjectService(createAppAssembly()).walletAccounts;
+  const identity = await track(f.subject.module.identity).create({
+    data: { email: randomUUID() + "@example.test" },
+  });
+  await f.services.identities.create({
+    data: { subjectId: f.buyer.id, identityId: identity.id },
+  });
+  const token = await accessToken(f.buyer.id);
+  const revenue = () =>
+    ecommerce.storesToBillingModuleWallets.current({
+      storeId: f.store.id,
+      role: "revenue",
+      currencyId: f.money.id,
+    });
+  expect(await revenue()).toEqual([]);
+  expect(
+    await accounts.execute(f.buyer.id, token, {
+      operation: "checkoutOptions",
+      orderId: order.id,
+      currencyId: f.money.id,
+    }),
+  ).toBeNull();
+
+  const sessionId = "cs_" + randomUUID().replaceAll("-", "");
+  const event = {
+    id: "evt_" + randomUUID().replaceAll("-", ""),
+    object: "event",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: sessionId,
+        object: "checkout.session",
+        status: "complete",
+        payment_status: "paid",
+        amount_total: 10000,
+        currency: f.money.slug,
+      },
+    },
+  };
+  const createSession = jest
+    .fn()
+    .mockResolvedValue({ id: sessionId, url: "https://checkout.example/pay" });
+  mockStripeClient = {
+    products: {
+      search: jest.fn().mockResolvedValue({ data: [{ id: "product" }] }),
+    },
+    prices: {
+      list: jest
+        .fn()
+        .mockResolvedValue({ data: [{ id: "price", unit_amount: 10000 }] }),
+    },
+    checkout: { sessions: { create: createSession } },
+    events: { retrieve: jest.fn().mockResolvedValue(event) },
+  };
+  jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+  jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
+  installProviderRoutes(f);
+  const webhook = new ProviderWebhook(
+    f.intents,
+    f.subject.ecommerceModuleOrderStripePayment,
+  );
+  const webhookRoute =
+    "/api/rbac/subjects/ecommerce-module/orders/payment-intents";
+  f.http.post(webhookRoute + "/:provider/webhook", (c, next) =>
+    webhook.execute(c, next),
+  );
+  const result = await f.subject.ecommerceOrderCheckout({
+    id: f.buyer.id,
+    provider: "stripe",
+    email: "buyer@example.test",
+    ecommerceModule: { orders: [{ id: order.id }] },
+  });
+  expect(createSession).toHaveBeenCalledTimes(1);
+  expect(result.billingModule.invoices).toHaveLength(1);
+  const [invoice] = result.billingModule.invoices;
+  expect(invoice).toMatchObject({
+    provider: "stripe",
+    providerId: sessionId,
+    amount: 100,
+    status: "open",
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await f.http.request(webhookRoute + "/stripe/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: event.id }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: { received: true } });
+    await f.check(order.id);
+    await f.proceed.execute({ subjectId: f.buyer.id });
+  }
+  expect(mockStripeClient.events.retrieve).toHaveBeenCalledTimes(2);
+  expect(await f.grantRows()).toHaveLength(1);
+  expect((await f.invoices.findById({ id: invoice.id })).status).toBe("paid");
+  expect(
+    await accounts.execute(f.buyer.id, token, {
+      operation: "orderPayments",
+      orderId: order.id,
+    }),
+  ).toEqual([
+    expect.objectContaining({
+      source: "external",
+      purpose: "purchase",
+      receiptId: invoice.id,
+      amount: "100",
+      currencyId: f.money.id,
+    }),
+  ]);
+  expect(
+    await ecommerce.ordersToBillingModuleTransactions.find(
+      where("orderId", order.id),
+    ),
+  ).toHaveLength(0);
+  expect(
+    await billing.transaction.find(where("actorId", f.buyer.id)),
+  ).toHaveLength(0);
+  expect(
+    await billing.transaction.find(where("storeId", f.store.id)),
+  ).toHaveLength(0);
+  expect(await revenue()).toEqual([]);
+});
+
+it("posts only one buyer debit when two simultaneous wallet checkouts use distinct keys for one order", async () => {
+  const f = await fixture();
+  const order = await f.createCart();
+  const { billing, ecommerce } = f.subject.modules;
+  const wallets = track(billing.wallet);
+  const wallet = () =>
+    wallets.create({
+      data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
+    });
+  const buyerWallet = await wallet();
+  const storeWallet = await wallet();
+  cleanup.push(async () => {
+    await db.delete(Allocation).where(eq(Allocation.orderId, order.id));
+    await db.delete(WalletReceipt).where(eq(WalletReceipt.actorId, f.buyer.id));
+    await db
+      .delete(WalletAssignment)
+      .where(eq(WalletAssignment.storeId, f.store.id));
+    await db.delete(WalletFunds).where(eq(WalletFunds.currencyId, f.money.id));
+  });
+  const assignments = ecommerce.storesToBillingModuleWallets;
+  for (const [walletId, ownerId] of [
+    [buyerWallet.id, f.buyer.id],
+    [storeWallet.id, f.stranger.id],
+  ]) {
+    await assignments.assign({
+      storeId: f.store.id,
+      walletId,
+      ownerId,
+      role: "servicing",
+    });
+  }
+  await assignments.assign({
+    storeId: f.store.id,
+    walletId: storeWallet.id,
+    ownerId: f.stranger.id,
+    role: "revenue",
+    currencyId: f.money.id,
+  });
+  await billing.walletsToCurrencies.applyDelta(
+    buyerWallet.id,
+    f.money.id,
+    "250",
+  );
+  const input = {
+    actorId: f.buyer.id,
+    payerId: f.buyer.id,
+    payerWalletId: buyerWallet.id,
+    currencyId: f.money.id,
+    orderId: order.id,
+  };
+  const settlement = ecommerce.order.walletSettlement;
+  const quotes = [
+    await settlement.prepare(input),
+    await settlement.prepare(input),
+  ];
+  const results = await Promise.allSettled(
+    quotes.map((q) =>
+      settlement.pay({
+        ...input,
+        quoteId: q.id,
+        operationKey: randomUUID(),
+      }),
+    ),
+  );
+  expect(
+    results.filter((result) => result.status === "fulfilled"),
+  ).toHaveLength(1);
+  expect(results).toContainEqual({
+    status: "rejected",
+    reason: expect.objectContaining({
+      message: expect.stringContaining("payment attempt"),
+    }),
+  });
+  expect(
+    await billing.walletsToCurrencies.total(buyerWallet.id, f.money.id),
+  ).toBe("150");
+  expect(
+    await billing.walletsToCurrencies.total(storeWallet.id, f.money.id),
+  ).toBe("100");
+  const receipts = await billing.transaction.find(where("actorId", f.buyer.id));
+  expect(receipts).toHaveLength(1);
+  const history = await settlement.history({
+    orderId: order.id,
+    includeExpenses: false,
+  });
+  expect(history.items).toEqual([
+    expect.objectContaining({
+      purpose: "purchase",
+      transactionId: receipts[0].id,
+      amount: "100",
+    }),
+  ]);
+});
+
 it("recovers a committed unsent reservation through fresh services and sends concurrent retries only once", async () => {
   const f = await fixture();
   const saved = await committedPreparedCheckout(f);
@@ -618,21 +868,7 @@ it("recovers a committed unsent reservation through fresh services and sends con
       return invoice;
     });
   jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
-  f.http.post(
-    "/api/rbac/subjects/ecommerce-module/orders/payment-intents/:uuid/providers/:provider",
-    (c, next) =>
-      new ProviderHandler(
-        f.subject.ecommerceModuleOrderPaymentDispatch,
-      ).execute(c, next),
-  );
-  f.http.post("/api/billing/payment-intents-to-currencies", async (c) => {
-    const body = await c.req.parseBody();
-    const result =
-      await f.order.modules.billing.paymentIntentsToCurrencies.create({
-        data: JSON.parse(String(body.data)),
-      });
-    return c.json({ data: result }, 201);
-  });
+  installProviderRoutes(f);
   const first = await freshCheckout();
   const second = await freshCheckout();
   const altered = {

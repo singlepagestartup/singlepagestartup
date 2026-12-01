@@ -15,6 +15,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/rbac/widgets";
 export const variants = [
+  "subject-me-wallet-accounts",
   "subject-ecommerce-module-service-list-default",
   "subject-ecommerce-module-service-detail-default",
   "subject-ecommerce-module-service-consultant-default",

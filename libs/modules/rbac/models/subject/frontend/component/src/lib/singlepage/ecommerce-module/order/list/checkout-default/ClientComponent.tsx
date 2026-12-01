@@ -1,4 +1,5 @@
 "use client";
+import { WalletCheckout } from "../../checkout-default/WalletCheckout";
 import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
 import type { IComponentPropsExtended, IRowProps } from "./interface";
@@ -655,6 +656,27 @@ function Checkout(props: IComponentPropsExtended) {
                               : text.checkout}
                           </Button>
                         </CheckoutForm>
+                        {paymentOrders.map(
+                          (order) =>
+                            order.cartDetails?.billingModuleCurrencyId && (
+                              <WalletCheckout
+                                key={
+                                  props.data.id +
+                                  order.id +
+                                  order.cartDetails.billingModuleCurrencyId
+                                }
+                                subjectId={props.data.id}
+                                orderId={order.id}
+                                currencyId={
+                                  order.cartDetails.billingModuleCurrencyId
+                                }
+                                disabled={
+                                  checkoutBlocked || hasUnappliedSelection
+                                }
+                                language={props.language}
+                              />
+                            ),
+                        )}
                       </div>
                     )}
                   </div>

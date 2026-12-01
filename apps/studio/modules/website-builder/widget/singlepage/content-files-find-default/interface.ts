@@ -1,4 +1,4 @@
-import type { SVGProps } from "react";
+import type { ForwardRefExoticComponent, RefAttributes, SVGProps } from "react";
 
 export const variant = "content-files-find-default";
 
@@ -10,9 +10,8 @@ export type ContentFilesFindDefaultProps = {
   mediaAlt: string;
   features: {
     label: string;
-    icon: import("/Users/rogwild/code/singlepagestartup/sps-lite/node_modules/@types/react/index").ForwardRefExoticComponent<
-      Omit<IModuleIconProps, "ref"> &
-        import("/Users/rogwild/code/singlepagestartup/sps-lite/node_modules/@types/react/index").RefAttributes<SVGSVGElement>
+    icon: ForwardRefExoticComponent<
+      Omit<IModuleIconProps, "ref"> & RefAttributes<SVGSVGElement>
     >;
   }[];
 };

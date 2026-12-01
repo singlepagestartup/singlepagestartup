@@ -13,6 +13,17 @@ import { Table as Rates } from "@sps/billing/relations/currencies-to-currencies/
 import { Configuration } from "../configuration";
 import { Repository } from "./index";
 
+import { api as currencySdk } from "@sps/billing/models/currency/sdk/server";
+import {
+  route,
+  type ICurrencyRateRequest,
+  type ICurrencyRateObservation,
+} from "@sps/billing/models/currency/sdk/model";
+import { Service } from "../service";
+import { App } from "../app";
+import { Controller } from "../controller";
+import { ExceptionFilter } from "@sps/shared-backend-api";
+
 const repository = new Repository(new Configuration());
 const tested: string[] = [];
 const asOf = new Date("2026-04-04T00:00:00Z");
@@ -219,5 +230,330 @@ it("remaps the quote currency during seed without importing the source installat
     await db
       .delete(Currency)
       .where(inArray(Currency.slug, [baseSlug, quoteSlug]));
+  }
+});
+
+it("keeps inverse histories and independent sources on the same permanent pair, with UTC candles by price kind", async () => {
+  const usd = await currency(),
+    rub = await currency(),
+    eur = await currency();
+  const settings = {
+    baseCurrencyId: usd,
+    quoteCurrencyId: rub,
+    provider: "simulated",
+    enabled: true,
+    intervalSeconds: 86400,
+  };
+  const source = await repository.configureRateSource(settings);
+  const other = await repository.configureRateSource({
+    ...settings,
+    provider: "reference-feed",
+    intervalSeconds: 300,
+  });
+  const inverse = await repository.configureRateSource({
+    ...settings,
+    baseCurrencyId: rub,
+    quoteCurrencyId: usd,
+    enabled: false,
+  });
+  const cross = await repository.configureRateSource({
+    ...settings,
+    quoteCurrencyId: eur,
+    enabled: false,
+  });
+  expect(inverse.pairId).toBe(source.pairId);
+  expect(cross.pairId).not.toBe(source.pairId);
+  expect(await repository.dueRateSourceIds(asOf)).toEqual(
+    expect.arrayContaining([source.id, other.id]),
+  );
+  const midnight = new Date("2026-04-04T00:00:00Z");
+  const morning = new Date("2026-04-04T01:00:00Z");
+  const evening = new Date("2026-04-04T20:00:00Z");
+  const next = new Date("2026-04-05T00:00:00Z");
+  await repository.withSourceRefresh(source.id, evening, true, async () => [
+    { observedAt: morning, rate: "21.1234567890123456789" },
+    { observedAt: evening, rate: "20.01" },
+    { observedAt: morning, rate: "22", priceKind: "ask" },
+    { observedAt: midnight, rate: "20.55" },
+  ]);
+  await repository.withSourceRefresh(source.id, next, true, async () => [
+    { observedAt: next, rate: "30" },
+  ]);
+  await repository.withSourceRefresh(other.id, morning, true, async () => [
+    { observedAt: morning, rate: "100" },
+  ]);
+  const query = {
+    pairId: source.pairId,
+    baseCurrencyId: usd,
+    provider: "simulated",
+    priceKind: "reference" as const,
+    from: midnight,
+    to: next,
+    limit: 10,
+  };
+  expect(await repository.dailyCandles(query)).toEqual([
+    {
+      day: "2026-04-04",
+      open: "20.55",
+      high: "21.1234567890123456789",
+      low: "20.01",
+      close: "20.01",
+      count: 3,
+    },
+  ]);
+  expect(await repository.dailyCandles({ ...query, priceKind: "ask" })).toEqual(
+    [
+      {
+        day: "2026-04-04",
+        open: "22",
+        high: "22",
+        low: "22",
+        close: "22",
+        count: 1,
+      },
+    ],
+  );
+  expect(
+    await repository.dailyCandles({ ...query, baseCurrencyId: rub }),
+  ).toEqual([]);
+  expect(
+    await repository.rateHistory({
+      baseCurrencyId: usd,
+      quoteCurrencyId: rub,
+      provider: "simulated",
+      from: midnight,
+      to: next,
+      limit: 100,
+    }),
+  ).toHaveLength(3);
+  const late = new Date("2026-04-04T22:00:00Z");
+  const window = { from: midnight, to: late };
+  await repository.withSourceRefresh(
+    source.id,
+    next,
+    true,
+    async () => [{ observedAt: late, rate: "30.5" }],
+    window,
+  );
+  expect(await repository.dailyCandles(query)).toEqual([
+    {
+      day: "2026-04-04",
+      open: "20.55",
+      high: "30.5",
+      low: "20.01",
+      close: "30.5",
+      count: 4,
+    },
+  ]);
+  await expect(
+    repository.withSourceRefresh(
+      source.id,
+      next,
+      true,
+      async () => [{ observedAt: late, rate: "31" }],
+      window,
+    ),
+  ).rejects.toThrow("saved observation");
+  const schedule = (await repository.rateSourcesForPair(source.pairId)).find(
+    (row) => row.id === source.id,
+  );
+  expect(schedule?.through).toEqual(next);
+});
+
+it("continues the second pair after disabling the first and reads sparse, source-specific candles through the Currency SDK", async () => {
+  const base = await currency();
+  const quote = await currency();
+  const otherQuote = await currency();
+  const fixture = ["90", "93", "89", "92"].map((rate, hour) => ({
+    observedAt: new Date(Date.UTC(2001, 0, 1, hour)),
+    rate,
+  }));
+  const observations: ICurrencyRateObservation[] = [
+    ...fixture,
+    { observedAt: fixture[0].observedAt, priceKind: "bid", rate: "88" },
+    { observedAt: fixture[0].observedAt, priceKind: "ask", rate: "94" },
+    {
+      observedAt: new Date("2001-01-03T00:00:00Z"),
+      rate: "92.000000000000000001",
+    },
+  ];
+  const feeds: string[] = [];
+  const adapter = {
+    async fetchRates(request: ICurrencyRateRequest) {
+      feeds.push(request.quoteCurrencyId);
+      if (request.from.getUTCFullYear() > 2001) {
+        return [{ observedAt: request.to, rate: "100" }];
+      }
+      const series =
+        request.provider === "second-feed"
+          ? [{ observedAt: fixture[0].observedAt, rate: "97" }]
+          : observations;
+      return series.filter(
+        (row) => row.observedAt > request.from && row.observedAt <= request.to,
+      );
+    },
+  };
+  class CurrencyWithFeeds extends Service {
+    protected override get rateSources() {
+      return new Map([
+        ...super.rateSources,
+        ["fixture-feed", adapter],
+        ["second-feed", adapter],
+      ]);
+    }
+  }
+  const scheduled = new Set<string>();
+  class FixtureRepository extends Repository {
+    override async dueRateSourceIds(asOf: Date) {
+      return (await super.dueRateSourceIds(asOf)).filter((id) =>
+        scheduled.has(id),
+      );
+    }
+  }
+  const service = new CurrencyWithFeeds(
+    new FixtureRepository(new Configuration()),
+  );
+  const settings = {
+    baseCurrencyId: base,
+    quoteCurrencyId: quote,
+    provider: "fixture-feed",
+    enabled: false,
+    intervalSeconds: 86400,
+  };
+  const source = await service.configureRateSource(settings);
+  const cross = {
+    ...settings,
+    quoteCurrencyId: otherQuote,
+    intervalSeconds: 60,
+  };
+  const secondPair = await service.configureRateSource(cross);
+  scheduled.add(source.id);
+  scheduled.add(secondPair.id);
+  await service.refreshDueRates();
+  expect(feeds).toEqual([]);
+  await service.configureRateSource({ ...settings, enabled: true });
+  await service.refreshDueRates();
+  expect(feeds).toEqual([quote]);
+  const second = await service.configureRateSource({
+    ...settings,
+    provider: "second-feed",
+    enabled: true,
+  });
+  scheduled.add(second.id);
+  const range = {
+    from: new Date("2000-12-31T23:59:59Z"),
+    to: new Date("2001-01-03T00:00:00Z"),
+  };
+  expect((await service.refreshRateSource(source.id, range)).inserted).toBe(7);
+  expect((await service.refreshRateSource(source.id, range)).inserted).toBe(0);
+  await service.refreshRateSource(second.id, range);
+  const old = (await service.rateSourcesForPair(source.pairId)).find(
+    (row) => row.id === source.id,
+  )!;
+  await service.configureRateSource(settings);
+  await service.configureRateSource({
+    ...settings,
+    provider: "second-feed",
+    enabled: false,
+  });
+  await service.configureRateSource({ ...cross, enabled: true });
+  feeds.length = 0;
+  expect((await service.refreshRateSource(source.id)).status).toBe("disabled");
+  await service.refreshDueRates();
+  expect(feeds).toEqual([otherQuote]);
+  expect(
+    (await service.rateSourcesForPair(source.pairId)).find(
+      (row) => row.id === source.id,
+    )?.through,
+  ).toEqual(old.through);
+
+  const model = new App(
+    new ExceptionFilter(),
+    new Controller(service),
+    new Configuration(),
+  );
+  model.useRoutes();
+  const fetcher = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      return model.hono.request(
+        url.pathname.slice(route.length) + url.search,
+        init,
+      );
+    });
+  const params = {
+    pairId: source.pairId,
+    provider: "fixture-feed",
+    from: "2001-01-01T00:00:00Z",
+    to: "2001-01-04T00:00:00Z",
+  };
+  const request = { id: base, host: "http://currency.test" };
+  try {
+    expect(
+      await currencySdk.dailyCandles({
+        ...request,
+        params: { ...params, priceKind: "reference" },
+      }),
+    ).toEqual([
+      {
+        day: "2001-01-01",
+        open: "90",
+        high: "93",
+        low: "89",
+        close: "92",
+        count: 4,
+      },
+      {
+        day: "2001-01-03",
+        open: "92.000000000000000001",
+        high: "92.000000000000000001",
+        low: "92.000000000000000001",
+        close: "92.000000000000000001",
+        count: 1,
+      },
+    ]);
+    for (const [priceKind, expected] of [
+      ["bid", "88"],
+      ["ask", "94"],
+    ] as const) {
+      expect(
+        await currencySdk.dailyCandles({
+          ...request,
+          params: { ...params, priceKind },
+        }),
+      ).toEqual([
+        {
+          day: "2001-01-01",
+          open: expected,
+          high: expected,
+          low: expected,
+          close: expected,
+          count: 1,
+        },
+      ]);
+    }
+    const other = await currencySdk.dailyCandles({
+      ...request,
+      params: { ...params, provider: "second-feed", priceKind: "reference" },
+    });
+    expect(other.map((day) => day.close)).toEqual(["97"]);
+    const history = await currencySdk.rateHistory({
+      ...request,
+      params: {
+        quoteCurrencyId: quote,
+        provider: settings.provider,
+        from: params.from,
+        to: "2001-01-03T00:00:00Z",
+      },
+    });
+    expect(history.map((point) => point.rate)).toEqual([
+      "90",
+      "93",
+      "89",
+      "92",
+    ]);
+  } finally {
+    fetcher.mockRestore();
   }
 });

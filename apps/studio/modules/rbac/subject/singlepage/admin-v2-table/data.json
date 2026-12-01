@@ -40,6 +40,26 @@
         "label": "Tokens Valid After",
         "kind": "timestamp",
         "nullable": true
+      },
+      {
+        "key": "agentServicesSelections",
+        "label": "Agent Services Selections",
+        "kind": "jsonb",
+        "nullable": false,
+        "default": {}
+      },
+      {
+        "key": "socialThreadReadsSince",
+        "label": "Social Thread Reads Since",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "socialThreadReadCursors",
+        "label": "Social Thread Read Cursors",
+        "kind": "jsonb",
+        "nullable": false,
+        "default": {}
       }
     ]
   },
@@ -50,7 +70,10 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "slug": "subject-example-1",
-      "tokensValidAfter": null
+      "tokensValidAfter": null,
+      "agentServicesSelections": {},
+      "socialThreadReadsSince": "2026-01-01T00:00:00.000Z",
+      "socialThreadReadCursors": {}
     },
     {
       "id": "1327f822-3f06-4df7-a618-de56ee1ba282",
@@ -58,7 +81,10 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "slug": "subject-example-2",
-      "tokensValidAfter": null
+      "tokensValidAfter": null,
+      "agentServicesSelections": {},
+      "socialThreadReadsSince": "2026-01-01T00:00:00.000Z",
+      "socialThreadReadCursors": {}
     },
     {
       "id": "7eb64a61-5805-450e-a282-ae9e2615d510",
@@ -66,7 +92,10 @@
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
       "slug": "subject-example-3",
-      "tokensValidAfter": null
+      "tokensValidAfter": null,
+      "agentServicesSelections": {},
+      "socialThreadReadsSince": "2026-01-01T00:00:00.000Z",
+      "socialThreadReadCursors": {}
     }
   ]
 }

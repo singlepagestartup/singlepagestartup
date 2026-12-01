@@ -1304,7 +1304,7 @@ export class Service extends CRUDService<TTask> {
     input: {
       eventId: string;
       orderId: string;
-      paymentIntentId: string;
+      paymentId: string;
       messageId: string;
     },
   ) {
@@ -1349,7 +1349,7 @@ export class Service extends CRUDService<TTask> {
           evidence: {
             kind: "payment",
             orderId: input.orderId,
-            paymentId: input.paymentIntentId,
+            paymentId: input.paymentId,
           },
         },
       }),

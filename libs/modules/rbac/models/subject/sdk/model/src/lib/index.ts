@@ -68,6 +68,7 @@ export const options = {
   },
 } as NextRequestOptions;
 export * from "./ai-reaction-request";
+export * from "./wallet-accounts";
 export * from "./ai-execution-action";
 export * from "./ai-thread-preferences";
 export * from "./ai-thread-context";

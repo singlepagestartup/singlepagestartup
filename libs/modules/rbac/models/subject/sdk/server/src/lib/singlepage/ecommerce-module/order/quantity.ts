@@ -26,18 +26,17 @@ export async function action(props: IProps): Promise<IResult> {
     encodeValuesOnly: true,
   });
 
+  const headers = new Headers(
+    options?.headers as ConstructorParameters<typeof Headers>[0],
+  );
+  headers.set("Cache-Control", "no-store");
   const requestOptions: NextRequestOptions = {
     credentials: "include",
     method: "GET",
     ...options,
     cache: "no-store",
-    headers: {
-      ...options?.headers,
-      "Cache-Control": "no-store",
-    },
-    next: {
-      ...options?.next,
-    },
+    headers,
+    next: { ...options?.next, revalidate: 0 },
   };
 
   const res = await fetch(

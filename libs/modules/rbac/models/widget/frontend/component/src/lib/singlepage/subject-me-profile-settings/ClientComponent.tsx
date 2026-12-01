@@ -46,18 +46,21 @@ function Settings(props: ISettingsProps) {
   const sectionLabels: Record<string, string> = {
     Profile: ru ? "Профиль" : "Profile",
     "Sign-in methods": ru ? "Способы входа" : "Sign-in methods",
+    Transfers: ru ? "Переводы" : "Transfers",
     Orders: ru ? "Заказы" : "Orders",
     Chats: ru ? "Чаты" : "Chats",
     Purchases: ru ? "Покупки" : "Purchases",
     "Data and privacy": ru ? "Данные и конфиденциальность" : "Data and privacy",
   };
   const destinations: Partial<Record<string, string>> = {
+    Transfers: getLocalizedHref(pathname, "/rbac/subjects/wallets"),
     Orders: getLocalizedHref(pathname, "/rbac/subjects/orders"),
     Chats: getLocalizedHref(pathname, "/social/chats"),
   };
   const sections = [
     "Profile",
     "Sign-in methods",
+    "Transfers",
     "Orders",
     "Chats",
     "Purchases",

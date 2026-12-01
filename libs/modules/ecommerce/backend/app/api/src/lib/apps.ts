@@ -1,3 +1,5 @@
+import { serviceBootstrap as OrdersToBillingModuleTransactionsApp } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as StoresToBillingModuleWalletsApp } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as offersToOffersApp } from "@sps/ecommerce/relations/offers-to-offers/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as categoriesToWebsiteBuilderModuleWidgets } from "@sps/ecommerce/relations/categories-to-website-builder-module-widgets/backend/app/api/src/lib/bootstrap";
 import {
@@ -40,6 +42,19 @@ export class Apps {
   }
 
   bindApps() {
+    this.apps.push({
+      type: "relation",
+      route: "/orders-to-billing-module-transactions",
+      app: createModuleChildApp(
+        OrdersToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/stores-to-billing-module-wallets",
+      app: createModuleChildApp(StoresToBillingModuleWalletsApp, this.assembly),
+    });
     this.apps.push({
       type: "relation",
       route: "/categories-to-website-builder-module-widgets",

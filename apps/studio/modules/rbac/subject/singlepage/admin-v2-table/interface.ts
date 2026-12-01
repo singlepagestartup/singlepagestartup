@@ -8,6 +8,9 @@ export interface IRecord {
   variant: string;
   slug: string;
   tokensValidAfter: string | null;
+  agentServicesSelections: JsonValue;
+  socialThreadReadsSince: string;
+  socialThreadReadCursors: JsonValue;
 }
 
 export const variant = "admin-v2-table";

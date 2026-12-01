@@ -29,7 +29,11 @@ jest.mock("../../../../../authentication/me-default/client", () => ({
 let mockAuthenticated = true;
 const mockRead = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
-  api: { ecommerceModuleOrderList: (input: unknown) => mockRead(input) },
+  api: {
+    ecommerceModuleOrderList: (input: unknown) => mockRead(input),
+    walletRead: () => ({ data: [], isPending: false }),
+    walletAccounts: () => ({ data: undefined, isPending: false }),
+  },
 }));
 jest.mock("@sps/shared-ui-shadcn", () => ({
   Button: ({ variant, ...props }: any) => <button {...props} />,
@@ -187,6 +191,34 @@ it("retains the last page on transient errors, clears restricted data, and offer
   view.rerender(<Orders {...props} />);
   expect(screen.getByText("Original title")).toBeTruthy();
   mockAuthenticated = true;
+});
+
+it.each([
+  ["ru", "С кошелька"],
+  ["en", "Wallet payment"],
+])("labels a wallet-funded order in %s", (language, label) => {
+  mockRead.mockReturnValue({
+    data: [
+      {
+        ...sample,
+        customerDetails: {
+          ...sample.customerDetails,
+          checkout: { paymentProvider: "wallet" },
+        },
+      },
+    ],
+  });
+  render(
+    <Order
+      isServer={false}
+      language={language}
+      variant="me-ecommerce-module-order-detail-customer-default"
+      ecommerceModuleOrderId={sample.id}
+      renderDiscussion={() => null}
+    />,
+  );
+  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.queryByText("wallet")).toBeNull();
 });
 
 it("shows the buyer's saved checkout and receipt on the detail only", () => {

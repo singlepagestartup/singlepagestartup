@@ -36,6 +36,8 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    walletRead: () => ({ data: null, isPending: false }),
+    walletAccounts: () => ({ data: undefined, isPending: false }),
     changeCustomerWork: () => ({ mutateAsync: openWork, isPending: false }),
     identityFind: () => ({ data: identityRows }),
     ecommerceModuleOrderCheckout: () => ({

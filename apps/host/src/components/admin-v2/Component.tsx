@@ -186,6 +186,8 @@ export function Component(props: IComponentProps) {
                 isServer={props.isServer}
               />
               <BillingAdminV2Overview
+                language={props.language}
+                renderCurrencySources={props.renderCurrencySources}
                 url={props.url}
                 isServer={props.isServer}
               />

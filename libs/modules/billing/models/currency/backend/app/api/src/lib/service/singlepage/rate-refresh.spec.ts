@@ -112,7 +112,11 @@ it("resolves a Startup provider for manual and scheduled refreshes on a scoped C
     ),
   };
   const initial = new ProjectCurrencyService({} as never);
-  const service = initial.withRepository(repository as never);
+  const service = initial.withRepository({
+    ...repository,
+    dueRateSourceIds: repository.dueRateCurrencyIds,
+    withSourceRefresh: repository.withRateRefresh,
+  } as never);
   await expect(service.refreshRates(request.baseCurrencyId)).resolves.toEqual({
     status: "imported",
     inserted: 1,

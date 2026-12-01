@@ -11,6 +11,7 @@ export const variant = "admin-v2-form" as const;
 
 export type IComponentProps = IParentComponentProps<IModel, typeof variant> & {
   language?: string;
+  renderCurrencySources?: (currencyId: string) => ReactNode;
   paymentIntentsToCurrencies?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;

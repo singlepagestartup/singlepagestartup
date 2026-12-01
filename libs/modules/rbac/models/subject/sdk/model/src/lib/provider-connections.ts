@@ -4,6 +4,7 @@ import { providerReasoningEffortValues } from "@sps/shared-utils";
 const text = z.string().trim().min(1).max(150);
 const secret = z.string().min(8).max(8192).regex(/^\S+$/);
 const money = z.string().regex(/^(0|[1-9]\d{0,15})(\.\d{1,12})?$/);
+const walletAmount = z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/);
 export const PROVIDER_MODEL_SELECTION_METADATA_KEY = "provider";
 export const providerModelSelection = z
   .object({
@@ -121,7 +122,7 @@ export const connectionCommand = z.discriminatedUnion("operation", [
       currencyId: z.uuid(),
       taskId: z.uuid(),
       operationKey: text,
-      amount: money,
+      amount: walletAmount,
     })
     .strict(),
 ]);

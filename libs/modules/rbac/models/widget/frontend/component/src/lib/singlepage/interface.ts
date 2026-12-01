@@ -1,3 +1,4 @@
+import type { IComponentProps as ISubjectMeWalletAccounts } from "./subject/me/billing-module/wallet/accounts/interface";
 import type { IComponentProps as IServiceListDefaultProps } from "./subject/ecommerce-module/service/list/interface";
 import type { IComponentProps as IServiceDetailDefaultProps } from "./subject/ecommerce-module/service/detail/interface";
 import type { IComponentProps as IServiceConsultantDefaultProps } from "./subject/ecommerce-module/service/consultant/interface";
@@ -66,6 +67,7 @@ import { IComponentProps as ISubjectOverviewDefaultComponentProps } from "./subj
 import { IComponentProps as ISubjectListDefaultComponentProps } from "./subject/list/default/interface";
 
 export type IComponentProps =
+  | ISubjectMeWalletAccounts
   | ISubjectMeCustomerOrderProps
   | ISubjectMeCustomerOrdersProps
   | IServiceListDefaultProps

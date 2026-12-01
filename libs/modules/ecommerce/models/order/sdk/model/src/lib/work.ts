@@ -144,9 +144,16 @@ export interface IAcceptedOrderWorkCheckout {
 
 export interface IOrderWorkPayment extends IOrderWorkCheckout {
   id: string;
-  paymentIntentId: string;
-  invoiceId: string;
+  transactionId?: string;
+  paymentIntentId?: string;
+  invoiceId?: string;
   paidAt: string;
+}
+export function orderWorkPaymentId(payment: IOrderWorkPayment) {
+  const id = payment.transactionId ?? payment.paymentIntentId;
+  if (!id)
+    throw new Error("Conflict error. The paid work has no payment reference");
+  return id;
 }
 
 interface IOrderWorkExpertSourceSnapshot {
@@ -203,6 +210,12 @@ export interface IOrderWorkSharedDocument {
 }
 
 export interface IOrderWork extends IRegisterOrderWork {
+  workFundingWallets?: {
+    assignmentId: string;
+    walletId: string;
+    ownerId: string;
+    currencyId: string;
+  }[];
   id: string;
   createdAt: string;
   updatedAt: string;

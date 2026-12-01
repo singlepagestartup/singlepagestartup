@@ -48,6 +48,38 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return result;
   }
 
+  async consumeWalletPurchase(
+    charges: import("@sps/ecommerce/relations/stores-to-products/sdk/model").IOfferCharge[],
+  ) {
+    const quantities = new Map<string, number>();
+    for (const charge of charges) {
+      if (charge.stockQuantity !== null) {
+        quantities.set(
+          charge.offerId,
+          (quantities.get(charge.offerId) ?? 0) + charge.quantity,
+        );
+      }
+    }
+    const offerIds = [...quantities.keys()].sort();
+    if (!offerIds.length) {
+      return;
+    }
+    await this.lockOffers({ offerIds });
+    const [stock, held] = await Promise.all([
+      this.stockForOffers(offerIds),
+      this.reservedQuantities({ offerIds }),
+    ]);
+    for (const [id, quantity] of quantities) {
+      const current = stock.get(id);
+      if (!current || current.quantity - (held[id] ?? 0) < quantity) {
+        throw new Error(
+          "Conflict error. Insufficient stock to settle wallet purchase",
+        );
+      }
+      await this.writeStock(current.attributeId, current.quantity - quantity);
+    }
+  }
+
   private async writeStock(attributeId: string, quantity: number) {
     const attribute = await this.attribute.update({
       id: attributeId,

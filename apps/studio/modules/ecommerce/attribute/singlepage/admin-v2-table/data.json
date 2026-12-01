@@ -54,17 +54,17 @@
         "nullable": true
       },
       {
+        "key": "formula",
+        "label": "Formula",
+        "kind": "text",
+        "nullable": true
+      },
+      {
         "key": "string",
         "label": "String",
         "kind": "jsonb",
         "nullable": true,
         "default": {}
-      },
-      {
-        "key": "formula",
-        "label": "Formula",
-        "kind": "text",
-        "nullable": true
       },
       {
         "key": "adminTitle",
@@ -90,8 +90,8 @@
       "boolean": null,
       "date": null,
       "datetime": null,
-      "string": {},
       "formula": null,
+      "string": {},
       "adminTitle": "attribute example 1",
       "slug": "attribute-example-1"
     },
@@ -104,8 +104,8 @@
       "boolean": null,
       "date": null,
       "datetime": null,
-      "string": {},
       "formula": null,
+      "string": {},
       "adminTitle": "attribute example 2",
       "slug": "attribute-example-2"
     },
@@ -118,8 +118,8 @@
       "boolean": null,
       "date": null,
       "datetime": null,
-      "string": {},
       "formula": "unit_price * quantity",
+      "string": {},
       "adminTitle": "attribute example 3",
       "slug": "attribute-example-3"
     }

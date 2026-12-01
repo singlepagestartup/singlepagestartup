@@ -9,6 +9,7 @@ export interface IRecord {
   variant: string;
   kind: string;
   type: string;
+  singleUnitPerOrder: boolean;
   slug: string;
   title: JsonValue | null;
   shortDescription: JsonValue | null;

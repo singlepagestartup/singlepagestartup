@@ -29,6 +29,13 @@
       "when": 1795378879358,
       "tag": "0003_flashy_shriek",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796082625376,
+      "tag": "0004_fuzzy_tombstone",
+      "breakpoints": true
     }
   ]
 }

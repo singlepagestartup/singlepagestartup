@@ -18,18 +18,46 @@ export class Service {
       work.taskId,
       ...links.map(({ taskId }) => taskId),
     ]);
-    const transfers = await billing.transaction.find(
+    const operations = await billing.transaction.find(
       inIds("taskId", taskIds, {
         storeId: work.storeId,
         senderId: work.customerId,
-        kind: "transfer",
-        state: "posted",
         purpose: "agent-work",
       }),
     );
-    // The ledger records task-level charges. A shared task needs an explicit
-    // allocation before its charges can be attributed to any individual order.
-    const chargedTaskIds = new Set(transfers.map(({ taskId }) => taskId));
+    const charges: { amount: string; currencyId: string }[] = [];
+    const chargedTaskIds = new Set<string>();
+    for (const receipt of operations) {
+      let amount: string;
+      if (
+        receipt.kind === "reserve" &&
+        receipt.state === "settled" &&
+        receipt.settlement
+      ) {
+        const funding = receipt.workFunding;
+        if (
+          funding &&
+          (funding.payer !== "customer" ||
+            (funding.orderId && funding.orderId !== work.orderId))
+        ) {
+          continue;
+        }
+        // The settled total includes the portion paid through a provider advance.
+        amount = receipt.settlement.workAmount;
+      } else if (
+        receipt.kind === "transfer" &&
+        receipt.state === "posted" &&
+        !receipt.reservationId
+      ) {
+        amount = receipt.amount;
+      } else {
+        continue;
+      }
+      charges.push({ currencyId: receipt.currencyId, amount });
+      if (!receipt.workFunding?.orderId && receipt.taskId) {
+        chargedTaskIds.add(receipt.taskId);
+      }
+    }
     if (chargedTaskIds.size) {
       const orders = await crm.tasksToEcommerceModuleOrders.find(
         inIds("taskId", chargedTaskIds),
@@ -38,7 +66,7 @@ export class Service {
         return undefined;
       }
     }
-    const currencyIds = new Set(transfers.map(({ currencyId }) => currencyId));
+    const currencyIds = new Set(charges.map(({ currencyId }) => currencyId));
     if (work.workTokenTariff?.currencyId) {
       currencyIds.add(work.workTokenTariff.currencyId);
     }
@@ -50,12 +78,13 @@ export class Service {
     if (!currency) {
       return undefined;
     }
-    const amount = transfers.reduce(
-      (sum, transfer) => sum.plus(transfer.amount),
+    const amount = charges.reduce(
+      (sum, charge) => sum.plus(charge.amount),
       new Money(0),
     );
     return {
       amount: amount.toNumber(),
+      exactAmount: amount.toFixed(),
       precision: currencyPrecision(currency),
       symbol: currency.symbol,
       currencySlug: currency.slug,

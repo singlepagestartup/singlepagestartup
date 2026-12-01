@@ -15,6 +15,7 @@ import { socialModuleProfileChatCoverContent } from "./social-module/profile/fin
 import { protectedFileContent } from "./protected-file";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
+import { walletAccounts, walletCommand, walletRead } from "./wallet-accounts";
 import {
   providerConnections,
   changeProviderConnection,
@@ -692,6 +693,9 @@ export const api = {
   crmWorkspace,
   providerConnections,
   changeProviderConnection,
+  walletAccounts,
+  walletCommand,
+  walletRead,
   storeCatalogDirectories,
   storeProducts,
   ecommerceModuleCatalogMutation,

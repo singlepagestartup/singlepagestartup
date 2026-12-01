@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { inArray, eq } from "drizzle-orm";
-import { createAppAssembly } from "@sps/shared-backend-api";
+import { signJwt } from "@sps/backend-utils";
+import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as Funds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import {
+  createAppAssembly,
+  consistencyContext,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import {
   getDrizzle,
   getPostgresClient,
@@ -112,6 +122,8 @@ afterAll(async () => {
   await db.delete(Currency).where(eq(Currency.id, currencyId));
   await getPostgresClient().end();
   resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 it("serializes last-balance reservations, posts each transfer once and releases the unused amount", async () => {
@@ -311,4 +323,239 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
     await db.delete(Balance).where(inArray(Balance.subjectId, payers));
     await db.delete(Subject).where(inArray(Subject.id, payers));
   }
+});
+
+it("shows the seller 8 spent from a reservation of 12 separately from the buyer payment of 15 after funding changes", async () => {
+  const db = getDrizzle({});
+  const complete = new Error("fixture rollback");
+  await expect(
+    withConsistencyTransaction(db, async () => {
+      const db = consistencyContext.getStore()!.database!;
+      const orderId = randomUUID();
+      await db
+        .insert(Order)
+        .values({ id: orderId, type: "history", status: "paid" });
+      const owners = service.module.subjectsToBillingModuleWallets;
+      const assignments =
+        service.modules.ecommerce.storesToBillingModuleWallets;
+      const wallets = service.modules.billing.wallet;
+      const [opening, next] = await db
+        .insert(Wallet)
+        .values([{}, {}])
+        .returning();
+      for (const wallet of [opening, next]) {
+        await wallets.updateCurrencyPolicy(wallet.id, "single", [currencyId]);
+        await owners.create({
+          data: {
+            billingModuleWalletId: wallet.id,
+            subjectId: senderId,
+            variant: "secondary",
+          },
+        });
+      }
+      await db
+        .insert(Funds)
+        .values({ walletId: opening.id, currencyId, amount: "12" });
+      const assigned = await assignments.assign({
+        storeId,
+        walletId: opening.id,
+        ownerId: senderId,
+        role: "work-funding",
+        currencyId,
+      });
+      const task = {
+        storeId,
+        taskId,
+        orderIds: [orderId],
+        payer: "store-owner" as const,
+        payerId: senderId,
+        recipientId,
+        providerSubjectId,
+        currencyId,
+      };
+      const providerWalletId =
+        await owners.ensureDefaultWallet(providerSubjectId);
+      const selected = await service.workPayment.select(task);
+      expect(selected.workFunding).toMatchObject({
+        payerWalletId: opening.id,
+        assignmentId: assigned.id,
+        precision: 2,
+        provider: { subjectId: providerSubjectId, walletId: providerWalletId },
+        orderId,
+      });
+      const reservationKey = randomUUID(),
+        ledger = service.workLedger;
+      const held = await ledger.reserve({
+        ...input,
+        operationKey: reservationKey,
+        amount: "12",
+        workFunding: selected.workFunding,
+      });
+      const [other] = await db
+        .insert(Currency)
+        .values({ title: "Other", symbol: "O", slug: randomUUID() })
+        .returning();
+      await expect(
+        wallets.updateCurrencyPolicy(providerWalletId, "single", [other.id]),
+      ).rejects.toThrow("open obligation");
+      await expect(
+        ledger.settle({
+          storeId,
+          reservationKey,
+          recipientId,
+          workAmount: "8",
+          providerSubjectId: randomUUID(),
+          providerAmount: "3",
+        }),
+      ).rejects.toThrow("differs from funded work");
+      const { budget, ...payment } = input;
+      await ledger.advance(
+        {
+          ...payment,
+          operationKey: randomUUID(),
+          amount: "5",
+          purpose: "provider-advance",
+          recipientId: providerSubjectId,
+        },
+        reservationKey,
+      );
+      await assignments.assign({
+        storeId,
+        walletId: next.id,
+        ownerId: senderId,
+        role: "work-funding",
+        currencyId,
+      });
+      const following = await service.workPayment.select(task);
+      expect(following.workFunding.payerWalletId).toBe(next.id);
+      const settlement = {
+        storeId,
+        reservationKey,
+        recipientId,
+        workAmount: "8",
+        providerSubjectId,
+        providerAmount: "3",
+      };
+      await ledger.settle(settlement);
+      await ledger.settle(settlement);
+      const posted = await service.modules.billing.transaction.findById({
+        id: held.id,
+      });
+      expect(posted?.state).toBe("settled");
+      expect(posted?.settlement?.workAmount).toBe("8");
+      const assignmentsForOrder =
+        await service.modules.ecommerce.ordersToBillingModuleTransactions.find({
+          params: {
+            filters: {
+              and: [{ column: "orderId", method: "eq", value: orderId }],
+            },
+          },
+        });
+      expect(assignmentsForOrder).toHaveLength(1);
+      expect(assignmentsForOrder[0]).toMatchObject({
+        transactionId: held.id,
+        purpose: "work-expense",
+      });
+      expect(Number(assignmentsForOrder[0].amount)).toBe(8);
+      expect(
+        await service.modules.billing.walletsToCurrencies.total(
+          opening.id,
+          currencyId,
+        ),
+      ).toBe("4");
+      expect(
+        await service.modules.billing.walletsToCurrencies.total(
+          next.id,
+          currencyId,
+        ),
+      ).toBe("0");
+      const { billing, ecommerce } = service.modules;
+      const intent = await billing.paymentIntent.create({
+        data: { amount: 15, type: "one_off", status: "processing" },
+      });
+      const invoice = await billing.invoice.create({
+        data: { amount: 15, status: "open", provider: "dummy" },
+      });
+      await billing.paymentIntentsToInvoices.create({
+        data: { paymentIntentId: intent.id, invoiceId: invoice.id },
+      });
+      await billing.paymentIntentsToCurrencies.create({
+        data: { paymentIntentId: intent.id, currencyId },
+      });
+      await billing.paymentIntent.settlePayment({
+        invoiceId: invoice.id,
+        provider: "dummy",
+        amount: 15,
+      });
+      await ecommerce.ordersToBillingModulePaymentIntents.create({
+        data: { orderId, billingModulePaymentIntentId: intent.id },
+      });
+      await ecommerce.ordersToBillingModuleCurrencies.create({
+        data: { orderId, billingModuleCurrencyId: currencyId, amount: "15" },
+      });
+      await ecommerce.storesToOrders.create({ data: { storeId, orderId } });
+      await service.module.subjectsToEcommerceModuleOrders.create({
+        data: { subjectId: recipientId, ecommerceModuleOrderId: orderId },
+      });
+      await service.module.subjectsToEcommerceModuleStores.create({
+        data: {
+          subjectId: senderId,
+          ecommerceModuleStoreId: storeId,
+          variant: "owner",
+        },
+      });
+      async function session(subjectId: string) {
+        const identity = await service.module.identity.create({
+          data: { email: randomUUID() + "@example.test" },
+        });
+        await service.module.subjectsToIdentities.create({
+          data: { subjectId, identityId: identity.id },
+        });
+        return signJwt(
+          { subjectId, type: "access", lifetimeInSeconds: 300 },
+          RBAC_JWT_SECRET!,
+        );
+      }
+      const command = { operation: "orderPayments", orderId } as const;
+      const accounts = service.walletAccounts;
+      const sellerHistory = await accounts.execute(
+        senderId,
+        await session(senderId),
+        { ...command, storeId },
+      );
+      const purchaseRow = expect.objectContaining({
+        purpose: "purchase",
+        source: "external",
+        receiptId: invoice.id,
+        amount: "15",
+      });
+      expect(sellerHistory).toHaveLength(2);
+      expect(sellerHistory).toEqual(
+        expect.arrayContaining([
+          purchaseRow,
+          expect.objectContaining({
+            purpose: "work-expense",
+            source: "wallet",
+            receiptId: held.id,
+            amount: "8",
+          }),
+        ]),
+      );
+      const buyerToken = await session(recipientId);
+      expect(await accounts.execute(recipientId, buyerToken, command)).toEqual([
+        purchaseRow,
+      ]);
+      await expect(
+        accounts.execute(recipientId, buyerToken, { ...command, storeId }),
+      ).rejects.toThrow("Store ownership required");
+      await expect(
+        accounts.execute(
+          providerSubjectId,
+          await session(providerSubjectId),
+          command,
+        ),
+      ).rejects.toThrow("Purchase is unavailable");
+      throw complete;
+    }),
+  ).rejects.toBe(complete);
 });

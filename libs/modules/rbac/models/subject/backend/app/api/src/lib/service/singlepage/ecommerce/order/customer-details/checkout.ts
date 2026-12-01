@@ -1,4 +1,6 @@
 import { z } from "zod";
+import Decimal from "decimal.js";
+import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import { currencyPrecision } from "@sps/shared-utils";
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
 import { moneyFromMinorUnits, moneyMinorUnits } from "@sps/backend-utils";
@@ -56,7 +58,8 @@ const metadata = z.object({
 
 type TSavedCheckout = z.infer<typeof metadata>;
 export interface IOrderPayment {
-  amount: number;
+  amount: number | string;
+  wallet?: IWalletPurchaseQuote;
   provider?: string;
   links: IPaymentLink[];
   currencyId?: string;
@@ -70,11 +73,23 @@ export class Service {
 
   async payments(orderIds: string[], subjectId: string, selectedId?: string) {
     const { ecommerce, billing } = this.subject.modules;
-    const links =
-      await ecommerce.order.ordersToBillingModulePaymentIntents.find(
+    const [links, walletPayments] = await Promise.all([
+      ecommerce.order.ordersToBillingModulePaymentIntents.find(
         inIds("orderId", orderIds),
-      );
+      ),
+      ecommerce.order.walletSettlement.paidCheckouts(orderIds),
+    ]);
     const result = new Map<string, IOrderPayment>();
+    for (const { terms } of walletPayments) {
+      result.set(terms.orderId, {
+        amount: terms.amount,
+        currencyId: terms.currencyId,
+        provider: "wallet",
+        singleOrder: true,
+        links: [],
+        wallet: terms,
+      });
+    }
     const ids = [
       ...new Set(links.map((link) => link.billingModulePaymentIntentId)),
     ];
@@ -184,6 +199,10 @@ export class Service {
     }
     return {
       amount: Number(amount),
+      ...(typeof amount === "string" &&
+        !new Decimal(amount).eq(String(Number(amount))) && {
+          exactAmount: amount,
+        }),
       symbol: currency.symbol,
       precision: currencyPrecision(currency),
     };

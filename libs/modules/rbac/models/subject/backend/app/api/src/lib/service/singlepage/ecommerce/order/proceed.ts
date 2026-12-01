@@ -979,7 +979,14 @@ export class Service {
             .map(({ invoice }) => invoice)
             .filter((invoice) => isConfirmedInvoice(intent, invoice)),
       );
-    if (!paidInvoices.length) {
+    const walletPurchase =
+      !paidInvoices.length &&
+      props.extendedOrder.checkoutAttributesByCurrency.type === "one_off" &&
+      (await this.modules.ecommerce.order.walletSettlement.hasPostedPurchase(
+        props.order.id,
+        props.subjectToEcommerceModuleOrder.subjectId,
+      ));
+    if (!paidInvoices.length && !walletPurchase) {
       this.reportUnconfirmedPayment({
         order: props.order,
         subjectId: props.subjectToEcommerceModuleOrder.subjectId,

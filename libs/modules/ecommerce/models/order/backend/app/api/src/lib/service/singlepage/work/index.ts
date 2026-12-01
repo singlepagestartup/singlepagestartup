@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -126,7 +127,25 @@ export class Service {
       if (input.kind === "individual-service") {
         state = input.workTokenTariff ? "in-progress" : "awaiting-result";
       }
+      const assignments =
+        await this.order.module.storesToBillingModuleWallets.current({
+          storeId: input.storeId,
+          role: "work-funding",
+        });
+      const workFundingWallets = assignments.flatMap((assignment) =>
+        assignment.currencyId
+          ? [
+              {
+                assignmentId: assignment.id,
+                walletId: assignment.walletId,
+                ownerId: assignment.ownerId,
+                currencyId: assignment.currencyId,
+              },
+            ]
+          : [],
+      );
       const record: IWork = {
+        workFundingWallets,
         id: randomUUID(),
         createdAt: now,
         updatedAt: now,
@@ -748,6 +767,18 @@ export class Service {
     price: number;
     currencyId: string;
   }) {
+    return this.walletCheckout({
+      ...input,
+      price: moneyFromMinorUnits(moneyMinorUnits(input.price)).toFixed(8),
+    });
+  }
+
+  async walletCheckout(input: {
+    orderId: string;
+    customerId: string;
+    price: string;
+    currencyId: string;
+  }) {
     const record = await this.order.repository.fulfillmentForOrder(
       input.orderId,
     );
@@ -775,7 +806,7 @@ export class Service {
       );
     }
 
-    const price = moneyFromMinorUnits(moneyMinorUnits(input.price)).toFixed(8);
+    const price = input.price;
     return {
       orderId: input.orderId,
       customerId: record.customerId,
@@ -961,6 +992,26 @@ export class Service {
   private async verifiedPayment(work: IWork, eventId: string) {
     if (!work.paid || work.paid.id !== eventId) {
       throw new Error("Conflict error. The order payment is not confirmed");
+    }
+    if (work.paid.transactionId) {
+      const record = await this.order.modules.billing.transaction.findById({
+        id: work.paid.transactionId,
+      });
+      if (
+        record?.state !== "posted" ||
+        record.operationType !== "checkout" ||
+        record.walletPosting?.acceptedTerms.orderId !== work.orderId ||
+        record.currencyId !== work.paid.currencyId ||
+        !new Decimal(record.amount).eq(work.paid.price)
+      ) {
+        throw new Error(
+          "Conflict error. Wallet receipt no longer matches the order",
+        );
+      }
+      return work.paid;
+    }
+    if (!work.paid.paymentIntentId) {
+      throw new Error("Conflict error. Payment intent missing");
     }
     const paid = await this.settlement(
       work,

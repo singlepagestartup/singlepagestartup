@@ -1,12 +1,10 @@
 export type JsonValue =
-  | null
-  | string
-  | number
-  | boolean
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
 export interface IRecord {
+  privateOwnerId: string | null;
+  privateDigest: string | null;
+  legacyOriginId: string | null;
   id: string;
   file: string;
   containerClassName: string | null;

@@ -1,0 +1,60 @@
+{
+  "$schema": "../../../../../block.schema.json",
+  "id": "website-builder.widget.content-wallet-accounts",
+  "title": "content-wallet-accounts",
+  "description": "Bank account layout with balance, activity and exchange prices.",
+  "layer": "singlepage",
+  "state": "draft",
+  "source": {
+    "module": "website-builder",
+    "entityType": "model",
+    "entity": "widget",
+    "variant": "content-wallet-accounts"
+  },
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "contentSlots": [
+    {
+      "name": "selector",
+      "type": "richText",
+      "required": false
+    },
+    {
+      "name": "balance",
+      "type": "richText",
+      "required": false
+    },
+    {
+      "name": "currencies",
+      "type": "richText",
+      "required": false
+    },
+    {
+      "name": "activity",
+      "type": "richText",
+      "required": false
+    },
+    {
+      "name": "offers",
+      "type": "richText",
+      "required": false
+    },
+    {
+      "name": "operation",
+      "type": "richText",
+      "required": false
+    }
+  ],
+  "figma": {
+    "componentName": "website-builder.widget",
+    "pageName": "website-builder",
+    "variantName": "content-wallet-accounts",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  },
+  "tags": ["website-builder", "widget", "content-wallet-accounts"]
+}

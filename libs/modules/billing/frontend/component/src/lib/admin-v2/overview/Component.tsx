@@ -39,6 +39,8 @@ export function Component(props: IComponentProps) {
           url={props.url}
         />
         <Currency
+          language={props.language}
+          renderCurrencySources={props.renderCurrencySources}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}

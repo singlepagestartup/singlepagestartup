@@ -7,7 +7,6 @@
  */
 
 const toastErrorMock = jest.fn();
-const invalidateMock = jest.fn();
 const ecommerceModuleOrderCreateMock = jest.fn();
 const ecommerceModuleOrderUpdateMock = jest.fn();
 const ecommerceModuleOrderDeleteMock = jest.fn();
@@ -15,6 +14,7 @@ const ecommerceModuleOrderSelectionMock = jest.fn();
 let capturedMutationOptions: any;
 
 jest.mock("@tanstack/react-query", () => ({
+  ...jest.requireActual("@tanstack/react-query"),
   useMutation: (options: unknown) => {
     capturedMutationOptions = options;
 
@@ -65,10 +65,9 @@ jest.mock("@sps/shared-frontend-client-api", () => ({
   invalidateRouteQueries: jest.requireActual(
     "../../../../../../../../../../../shared/frontend/client/api/src/lib/cache",
   ).invalidateRouteQueries,
-  queryClient: {
-    invalidateQueries: (...args: unknown[]) => invalidateMock(...args),
-  },
+  queryClient: new (jest.requireActual("@tanstack/react-query").QueryClient)(),
 }));
+import { queryClient } from "@sps/shared-frontend-client-api";
 import { action } from "./create";
 import { action as update } from "./id/update";
 import { action as remove } from "./id/delete";
@@ -77,13 +76,41 @@ import { action as selection } from "./selection";
 const NO_PRICE_ERROR =
   "Validation error. Product has no price in an available currency";
 
-describe("Given: a visitor adds a product the API refuses to put in the cart", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    invalidateMock.mockReset().mockResolvedValue(undefined);
-    capturedMutationOptions = undefined;
-  });
+const subjectResources = "/api/rbac/subjects/subject-1/ecommerce-module";
+const cartKeys = [
+  [subjectResources + "/orders", "includeCartDetails=true"],
+  [subjectResources + "/orders/quantity", ""],
+];
+const otherKeys = [
+  ["/api/rbac/subjects/subject-2/ecommerce-module/orders", ""],
+  ["/api/rbac/subjects/subject-2/ecommerce-module/orders/quantity", ""],
+  [subjectResources + "/stores", ""],
+  [subjectResources + "/products", ""],
+];
 
+function expectCartInvalidation(invalidated: boolean) {
+  for (const key of cartKeys) {
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(invalidated);
+  }
+  for (const key of otherKeys) {
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+  }
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  capturedMutationOptions = undefined;
+  for (const key of [...cartKeys, ...otherKeys]) {
+    queryClient.setQueryData(key, []);
+  }
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  queryClient.clear();
+});
+
+describe("Given: a visitor adds a product the API refuses to put in the cart", () => {
   /**
    * BDD Scenario: the refusal reaches the visitor.
    *
@@ -104,7 +131,7 @@ describe("Given: a visitor adds a product the API refuses to put in the cart", (
     ).rejects.toThrow(NO_PRICE_ERROR);
 
     expect(toastErrorMock).toHaveBeenCalledWith(NO_PRICE_ERROR);
-    expect(invalidateMock).not.toHaveBeenCalled();
+    expectCartInvalidation(false);
   });
 
   it("refreshes only the acting Subject's cart when another tab already added the same offer", async () => {
@@ -120,25 +147,7 @@ describe("Given: a visitor adds a product the API refuses to put in the cart", (
       }),
     ).rejects.toBe(duplicate);
     expect(ecommerceModuleOrderCreateMock).toHaveBeenCalledTimes(1);
-    expect(invalidateMock).toHaveBeenCalledTimes(1);
-    const { predicate } = invalidateMock.mock.calls[0][0];
-    expect(
-      predicate({
-        queryKey: ["/api/rbac/subjects/subject-1/ecommerce-module/orders"],
-      }),
-    ).toBe(true);
-    expect(
-      predicate({
-        queryKey: [
-          "/api/rbac/subjects/subject-1/ecommerce-module/orders/quantity",
-        ],
-      }),
-    ).toBe(true);
-    expect(
-      predicate({
-        queryKey: ["/api/rbac/subjects/subject-2/ecommerce-module/orders"],
-      }),
-    ).toBe(false);
+    expectCartInvalidation(true);
   });
 
   it("preserves the duplicate conflict when its cart refresh fails", async () => {
@@ -146,7 +155,9 @@ describe("Given: a visitor adds a product the API refuses to put in the cart", (
       "Conflict error. Product is already in the cart",
     );
     ecommerceModuleOrderCreateMock.mockRejectedValue(duplicate);
-    invalidateMock.mockRejectedValueOnce(new Error("Refresh failed"));
+    const refresh = jest
+      .spyOn(queryClient, "invalidateQueries")
+      .mockRejectedValue(new Error("Refresh failed"));
     action({});
     await expect(
       capturedMutationOptions.mutationFn({
@@ -154,7 +165,10 @@ describe("Given: a visitor adds a product the API refuses to put in the cart", (
         data: { productId: "product", quantity: 1 },
       }),
     ).rejects.toBe(duplicate);
-    expect(invalidateMock).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith(
+      { queryKey: cartKeys[0], exact: true, refetchType: "active" },
+      { cancelRefetch: false },
+    );
   });
 
   it("does not refresh an ordinary stale-price conflict", async () => {
@@ -168,7 +182,7 @@ describe("Given: a visitor adds a product the API refuses to put in the cart", (
         data: { productId: "product", quantity: 1 },
       }),
     ).rejects.toThrow("Offer terms changed");
-    expect(invalidateMock).not.toHaveBeenCalled();
+    expectCartInvalidation(false);
   });
 
   /**
@@ -191,34 +205,11 @@ describe("Given: a visitor adds a product the API refuses to put in the cart", (
     ).resolves.toEqual({ id: "subject-1" });
 
     expect(toastErrorMock).not.toHaveBeenCalled();
-    const { predicate } = invalidateMock.mock.calls[0][0];
-    expect(
-      predicate({
-        queryKey: ["/api/rbac/subjects/subject-1/ecommerce-module/orders"],
-      }),
-    ).toBe(true);
-    expect(
-      predicate({
-        queryKey: [
-          "/api/rbac/subjects/subject-1/ecommerce-module/orders/quantity",
-        ],
-      }),
-    ).toBe(true);
-    expect(
-      predicate({
-        queryKey: [
-          "/api/rbac/subjects/subject-2/ecommerce-module/orders/quantity",
-        ],
-      }),
-    ).toBe(false);
+    expectCartInvalidation(true);
   });
 });
 
 describe("cart aggregate cache reconciliation", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    invalidateMock.mockReset().mockResolvedValue(undefined);
-  });
   it.each([
     ["create", action, ecommerceModuleOrderCreateMock],
     ["remove", remove, ecommerceModuleOrderDeleteMock],
@@ -229,9 +220,7 @@ describe("cart aggregate cache reconciliation", () => {
     async (_name, useAction, request) => {
       const result = { id: "subject-1", applied: true, orderIds: ["order"] };
       request.mockResolvedValue(result);
-      const consumer = jest.fn(() => {
-        expect(invalidateMock).toHaveBeenCalledTimes(1);
-      });
+      const consumer = jest.fn(() => expectCartInvalidation(true));
       useAction({ reactQueryOptions: { onSuccess: consumer } });
       const value = await capturedMutationOptions.mutationFn({
         id: "subject-1",
@@ -240,41 +229,8 @@ describe("cart aggregate cache reconciliation", () => {
       });
       await capturedMutationOptions.onSuccess(value, {}, undefined, {});
       expect(consumer).toHaveBeenCalledTimes(1);
-      const { predicate } = invalidateMock.mock.calls[0][0];
-      for (const suffix of ["orders", "orders/quantity"]) {
-        expect(
-          predicate({
-            queryKey: [
-              `/api/rbac/subjects/subject-1/ecommerce-module/${suffix}`,
-            ],
-          }),
-        ).toBe(true);
-      }
-      expect(
-        predicate({
-          queryKey: [
-            "/api/rbac/subjects/subject-2/ecommerce-module/orders/quantity",
-          ],
-        }),
-      ).toBe(false);
     },
   );
-  it("leaves seller catalog readers untouched", async () => {
-    ecommerceModuleOrderCreateMock.mockResolvedValue({ id: "subject-1" });
-    action();
-    await capturedMutationOptions.mutationFn({ id: "subject-1", data: {} });
-    const { predicate } = invalidateMock.mock.calls[0][0];
-    expect(
-      predicate({
-        queryKey: ["/api/rbac/subjects/subject-1/ecommerce-module/stores"],
-      }),
-    ).toBe(false);
-    expect(
-      predicate({
-        queryKey: ["/api/rbac/subjects/subject-1/ecommerce-module/products"],
-      }),
-    ).toBe(false);
-  });
   it("keeps preview read-only without invalidating cart readers", async () => {
     ecommerceModuleOrderSelectionMock.mockResolvedValue({
       applied: false,
@@ -286,6 +242,6 @@ describe("cart aggregate cache reconciliation", () => {
       orderId: "order",
       data: { action: "preview" },
     });
-    expect(invalidateMock).not.toHaveBeenCalled();
+    expectCartInvalidation(false);
   });
 });

@@ -1,4 +1,4 @@
-import { Component as Icon } from "../../../../shared/icon";
+import { Component as SharedIcon } from "../../../../shared/icon";
 import type { IServiceCardProps } from "./interface";
 
 const interactiveSlotClassName =
@@ -37,7 +37,7 @@ export function ServiceCard({
             className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-muted after:absolute after:inset-0 after:z-[1] after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
           >
             {ru ? "Подробнее" : "Details"}
-            <Icon variant="phosphor" name="arrow-right" size={20} />
+            <SharedIcon variant="phosphor" name="arrow-right" size={20} />
           </a>
         </div>
       </article>
