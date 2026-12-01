@@ -1,11 +1,11 @@
-name: Verify wallet PostgreSQL acceptance
+name: Verify wallet settlements on an isolated runner
 on:
   push:
     branches: [codex/verify-448-wallets]
 permissions:
   contents: read
 concurrency:
-  group: verify-wallets-448-db
+  group: verify-wallets-448-acceptance
   cancel-in-progress: true
 jobs:
   verify:
@@ -32,15 +32,183 @@ jobs:
       - name: Start private services and migrate
         id: install_services
         run: bash tools/testing/ci-448-services.sh
-      - name: Seed repository data
-        run: bun --cwd apps/api src/db/seed.ts > "$RUNNER_TEMP/seed.log" 2>&1
+      - name: Seed accounts and verify the live Subject API
+        run: |
+          mkdir -p .nx/issue-448-local
+          bun --cwd apps/api src/db/seed.ts > "$RUNNER_TEMP/seed.log" 2>&1
+          bun --cwd apps/api ci-448-fixture.ts
+          (cd apps/api && exec bun server.ts) > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/ci-api.pid"
+          for wait in $(seq 1 90); do
+            if curl -s -o /dev/null http://127.0.0.1:24448; then break; fi
+            sleep 2
+          done
+          node tools/testing/ci-448-http.mjs
+      - name: Exercise Store checkout, refunds and issuer payouts through Subject
+        id: checkout_http
+        continue-on-error: true
+        run: |
+          timeout 90s bun --cwd apps/api ci-448-checkout.ts seed
+          timeout 90s bun --cwd apps/api ci-448-checkout.ts http
+      - name: Check the real Host in Chrome
+        timeout-minutes: 24
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright-core --no-audit --no-fund
+          cp tools/testing/ci-448-{checkout-browser,browser}.mjs "$RUNNER_TEMP/browser/"
+          (cd apps/host && exec node --max-old-space-size=7000 ../../node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 24449) > "$RUNNER_TEMP/host.log" 2>&1 &
+          HOST_PID=$!
+          trap 'kill "$HOST_PID" 2>/dev/null || true' EXIT
+          for wait in $(seq 1 75); do
+            if (echo >/dev/tcp/127.0.0.1/24449) 2>/dev/null; then break; fi
+            sleep 2
+          done
+          result=0
+          node "$RUNNER_TEMP/browser/ci-448-browser.mjs" || {
+            grep -Ei 'compiled|error|failed|out of memory|fatal|not found|^ *at ' "$RUNNER_TEMP/host.log" | grep -viE 'eyJ|token|password|secret|authorization' | tail -40 || true
+            result=1
+          }
+          if [[ "${{ steps.checkout_http.outcome }}" == success ]]; then
+            node "$RUNNER_TEMP/browser/ci-448-checkout-browser.mjs" && bun --cwd apps/api ci-448-checkout.ts verify || result=1
+          else
+            result=1
+          fi
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: authenticated-wallet-browser
+          path: .nx/issue-448-local/screenshots/
+          if-no-files-found: ignore
+      - name: Verify the signed Subject SDK transfer, incompatible currency and percentage fee
+        if: ${{ !cancelled() && steps.checkout_http.outcome == 'success' }}
+        run: timeout 120s bun --cwd apps/api ci-448-checkout.ts accounts
       - name: Targeted ledger and settlement integration tests
+        if: ${{ !cancelled() && steps.install_services.outcome == 'success' }}
         run: |
           if [[ -f "$RUNNER_TEMP/ci-api.pid" ]]; then kill "$(cat "$RUNNER_TEMP/ci-api.pid")" || true; fi
           status=0
           for module in billing ecommerce; do
-            node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --forceExit --config "libs/modules/$module/jest.integration.config.ts" --silent || status=1
+            node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.integration.config.ts" --silent || status=1
           done
-          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --forceExit --config libs/modules/rbac/jest.integration.config.ts --runTestsByPath libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger.integration.spec.ts --silent || status=1
+          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/rbac/jest.integration.config.ts --runTestsByPath libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger.integration.spec.ts --silent || status=1
           node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/modules/rbac/jest.integration.config.ts --runTestsByPath libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/payment-retry.integration.spec.ts --testNamePattern="checks out at a store without a revenue wallet|posts only one buyer debit" --silent || status=1
           exit "$status"
+  types-and-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm install -g npm@12.2.2 && npm ci --no-audit --no-fund
+      - name: Typecheck Host and Billing and validate Studio
+        run: |
+          status=0
+          for pkg in apps/host libs/modules/billing; do
+            node --max-old-space-size=9000 node_modules/typescript/bin/tsc --noEmit --incremental false -p "$pkg/tsconfig.json" || status=1
+          done
+          npm run studio:validate || status=1
+          exit "$status"
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm install -g npm@12.2.2 && npm ci --no-audit --no-fund
+      - run: npm run check:module-dependencies
+      - name: Run unit tests for each affected module
+        env:
+          DATABASE_HOST: 127.0.0.1
+          DATABASE_PORT: 25448
+          DATABASE_NAME: wallets
+          DATABASE_USERNAME: unit_app
+          DATABASE_PASSWORD: disposable-test-fixture
+          DATABASE_NO_SSL: "true"
+          RBAC_JWT_SECRET: isolated-unit-fixture
+          RBAC_SECRET_KEY: isolated-unit-service
+          NEXT_PUBLIC_API_SERVICE_URL: http://127.0.0.1:24448
+          API_SERVICE_URL: http://127.0.0.1:24448
+        run: |
+          result=0
+          for module in billing ecommerce agent rbac; do
+            if ! node --experimental-vm-modules --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --json --outputFile="$RUNNER_TEMP/$module.json" --silent > "$RUNNER_TEMP/$module.out" 2>&1; then
+              if [[ "$module" == rbac ]]; then
+                git fetch --depth=1 origin 3b66bab1a5bc01d0d6cbd3a4b76c5220a0ce4169
+                git worktree add --detach "$RUNNER_TEMP/unchanged" FETCH_HEAD
+                ln -s "$PWD/node_modules" "$RUNNER_TEMP/unchanged/node_modules"
+                mapfile -t failed < <(node -e 'const p=require("node:path"),r=require(process.argv[1]);for(const x of r.testResults.filter(x=>x.status==="failed"))console.log(p.relative(process.cwd(),x.name))' "$RUNNER_TEMP/$module.json")
+                (cd "$RUNNER_TEMP/unchanged" && node --experimental-vm-modules --max-old-space-size=6500 node_modules/jest/bin/jest.js --runInBand --config "libs/modules/$module/jest.config.ts" --json --outputFile="$RUNNER_TEMP/unchanged.json" --silent --runTestsByPath "${failed[@]}") > "$RUNNER_TEMP/unchanged.out" 2>&1 || true
+                node tools/testing/ci-448-compare.cjs "$RUNNER_TEMP/$module.json" "$RUNNER_TEMP/unchanged.json" || result=1
+              else
+                result=1
+              fi
+            fi
+            grep -E '^FAIL|^(Tests|Test Suites):' "$RUNNER_TEMP/$module.out" || true
+          done
+          node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --config libs/shared/frontend/client/api/jest.config.ts --runTestsByPath libs/shared/frontend/client/api/src/lib/factory/subscription.spec.ts || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-unit-results
+          path: ${{ runner.temp }}/*.out
+  studio-browser:
+    name: Studio wallet, checkout and refund in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HUSKY: 0
+      NX_DAEMON: "false"
+      NX_ISOLATE_PLUGINS: "false"
+      STORYBOOK_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install locked dependencies and the browser driver
+        run: |
+          npm install -g npm@12.2.2
+          npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/studio-browser/node_modules/playwright-core"
+          npm pack playwright-core@1.56.1 --pack-destination "$RUNNER_TEMP/studio-browser" --silent
+          tar -xzf "$RUNNER_TEMP/studio-browser/playwright-core-1.56.1.tgz" -C "$RUNNER_TEMP/studio-browser/node_modules/playwright-core" --strip-components=1
+          cp tools/testing/ci-448-studio-browser.mjs "$RUNNER_TEMP/studio-browser/"
+      - name: Exercise Studio at 390 and 1150 pixels
+        run: |
+          npm run studio:storybook > "$RUNNER_TEMP/ci-448-storybook.log" 2>&1 &
+          studio_pid=$!
+          trap 'kill "$studio_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 150); do
+            if curl -fsS http://127.0.0.1:4320/index.json -o "$RUNNER_TEMP/ci-448-stories.json"; then break; fi
+            if ! kill -0 "$studio_pid" 2>/dev/null; then tail -80 "$RUNNER_TEMP/ci-448-storybook.log"; exit 1; fi
+            sleep 2
+          done
+          test -s "$RUNNER_TEMP/ci-448-stories.json"
+          node "$RUNNER_TEMP/studio-browser/ci-448-studio-browser.mjs"
+      - name: Save Storybook log
+        if: always()
+        run: |
+          mkdir -p .nx/issue-448-local/studio-screenshots
+          if [[ -f "$RUNNER_TEMP/ci-448-storybook.log" ]]; then cp "$RUNNER_TEMP/ci-448-storybook.log" .nx/issue-448-local/studio-screenshots/storybook.log; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-wallet-screenshots
+          path: .nx/issue-448-local/studio-screenshots/
+          include-hidden-files: true

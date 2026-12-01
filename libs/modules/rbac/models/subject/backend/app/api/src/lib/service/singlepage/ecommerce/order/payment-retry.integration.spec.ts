@@ -1,5 +1,3 @@
-import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 /**
  * PostgreSQL coverage for failed purchases, repeated carts and Subject Roles.
@@ -33,9 +31,10 @@ import { serviceBootstrap as profilesBootstrap } from "@sps/rbac/relations/subje
 import { serviceBootstrap as identitiesBootstrap } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeBootstrap } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeOrdersBootstrap } from "@sps/ecommerce/relations/stores-to-orders/backend/app/api/src/lib/bootstrap";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { getPostgresClient, resetPostgresClient } from "@sps/shared-backend-database-config";
 import { logger, signJwt } from "@sps/backend-utils";
-import { RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { Service as PasswordAuthentication } from "../../../startup/authentication/email-and-password";
 import { Handler as PasswordLogin } from "../../../../controller/singlepage/authentication/email-and-password/authentication";
 import { Service as MergeGuestCart } from "./merge-guest-cart";
@@ -90,6 +89,9 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 function where(column: string, value: string) {

@@ -59,7 +59,10 @@ async function seed() {
   }
   async function store(owner: Actor, name: string) {
     const row = await ecommerce.store.create({
-      data: { slug: name.toLowerCase().replaceAll(" ", "-") + "-" + suffix, title: { en: name, ru: name } },
+      data: {
+        slug: name.toLowerCase().replaceAll(" ", "-") + "-" + suffix,
+        title: { en: name, ru: name },
+      },
     });
     await subject.module.subjectsToEcommerceModuleStores.create({
       data: {
@@ -424,7 +427,6 @@ async function http(f: Fixture) {
   console.log(
     "PASS HTTP purchases 100 / 100 with merchant fee 2, retry, wrong seller, issuer payout 10 allocated 6 + 4",
   );
-  await accountTransfers(f);
 }
 async function accountTransfers(f: Fixture) {
   const browser: { recipient: Actor; usdId: string; rubId: string } =
@@ -634,7 +636,10 @@ async function verify(f: Fixture) {
     command: Extract<IWalletCommand, { operation: "refund" }>;
     receiptId: string;
   } = JSON.parse(
-    await fs.readFile(path.join(path.dirname(file), "checkout-ui-refund.json"), "utf8"),
+    await fs.readFile(
+      path.join(path.dirname(file), "checkout-ui-refund.json"),
+      "utf8",
+    ),
   );
   assert.equal(proof.command.operation, "refund");
   assert.equal(proof.command.transactionId, original.receiptId);
@@ -687,6 +692,7 @@ try {
   } else {
     const f = JSON.parse(await fs.readFile(file, "utf8")) as Fixture;
     if (mode === "http") await http(f);
+    else if (mode === "accounts") await accountTransfers(f);
     else if (mode === "verify") await verify(f);
     else throw Error("Unknown checkout CI phase");
   }
