@@ -100,13 +100,11 @@ export class WalletAccounts {
               throw new Error(
                 "Validation error. Choose another existing subject",
               );
-            const delegates = new Set(owner.delegateIds);
-            if (command.granted) delegates.add(command.subjectId);
-            else delegates.delete(command.subjectId);
-            await ownership.update({
-              id: owner.id,
-              data: { delegateIds: [...delegates].sort() },
-            });
+            await ownership.setDelegateAccess(
+              owner,
+              command.subjectId,
+              command.granted,
+            );
             return { id: command.walletId };
           },
         );
@@ -292,8 +290,18 @@ export class WalletAccounts {
       case "orderPayments":
       case "allocate":
         return this.orders.execute(actorId, command);
-      case "storePairs": {
-        await this.access.store(actorId, command.storeId);
+      case "registerPair": {
+        await this.access.administrator(actorId);
+        const pair = await billing.currency.ensurePair(command);
+        return { id: pair.id };
+      }
+      case "storePairs":
+      case "ratePairs": {
+        if (command.operation === "storePairs") {
+          await this.access.store(actorId, command.storeId);
+        } else {
+          await this.access.administrator(actorId);
+        }
         const pairs = await billing.currency.currencyPairs();
         return pairs.map(({ id, baseCurrencyId, quoteCurrencyId }) => ({
           id,
@@ -303,36 +311,30 @@ export class WalletAccounts {
       }
       case "rateSources": {
         await this.access.administrator(actorId);
-        const pairs = await billing.currency.currencyPairs();
-        return (
-          await Promise.all(
-            pairs.map((p) => billing.currency.rateSourcesForPair(p.id)),
-          )
-        )
-          .flat()
-          .map(
-            ({
-              id,
-              pairId,
-              baseCurrencyId,
-              quoteCurrencyId,
-              provider,
-              enabled,
-              intervalSeconds,
-              through,
-              pendingThrough,
-            }) => ({
-              id,
-              pairId,
-              baseCurrencyId,
-              quoteCurrencyId,
-              provider,
-              enabled,
-              intervalSeconds,
-              through: through?.toISOString() ?? null,
-              pendingThrough: pendingThrough?.toISOString() ?? null,
-            }),
-          );
+        const sources = await billing.currency.listRateSources();
+        return sources.map(
+          ({
+            id,
+            pairId,
+            baseCurrencyId,
+            quoteCurrencyId,
+            provider,
+            enabled,
+            intervalSeconds,
+            through,
+            pendingThrough,
+          }) => ({
+            id,
+            pairId,
+            baseCurrencyId,
+            quoteCurrencyId,
+            provider,
+            enabled,
+            intervalSeconds,
+            through: through?.toISOString() ?? null,
+            pendingThrough: pendingThrough?.toISOString() ?? null,
+          }),
+        );
       }
       case "rateSource": {
         await this.access.administrator(actorId);

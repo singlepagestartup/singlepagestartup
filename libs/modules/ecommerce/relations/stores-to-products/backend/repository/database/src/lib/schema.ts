@@ -1,5 +1,11 @@
-import { Table as Observation } from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
-import { Table as Pair } from "@sps/billing/relations/currency-pairs/backend/repository/database";
+import {
+  Observation,
+  Table as Pair,
+} from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
+import type {
+  IBankFee,
+  IBankQuote,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { sql } from "drizzle-orm";
@@ -58,6 +64,7 @@ export const Table = pgTable(table, {
     .references(() => Product.id, { onDelete: "cascade" }),
 });
 
+// The issuing Store and SKU identify this publication even if the catalog offer changes.
 export const BankVersion = pgTable(
   "bank_offer_version",
   {
@@ -84,12 +91,7 @@ export const BankVersion = pgTable(
       .references(() => Currency.id, { onDelete: "restrict" }),
     bid: pgCore.numeric("bid"),
     ask: pgCore.numeric("ask"),
-    fees: pgCore
-      .jsonb("fees")
-      .$type<
-        import("@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank").IBankFee[]
-      >()
-      .notNull(),
+    fees: pgCore.jsonb("fees").$type<IBankFee[]>().notNull(),
     quoteSeconds: pgCore.integer("quote_seconds").notNull(),
     actorId: pgCore.uuid("actor_id").notNull(),
     sourceObservationId: pgCore
@@ -122,13 +124,9 @@ export const BankQuote = pgTable("bank_quote", {
   actorId: pgCore.uuid("actor_id").notNull(),
   terms: pgCore
     .jsonb("terms")
-    .$type<
-      import("@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank").IBankQuote
-    >()
+    .$type<Omit<IBankQuote, "id" | "actorId" | "versionId">>()
     .notNull(),
   receiptId: pgCore
     .uuid("receipt_id")
     .references(() => Transaction.id, { onDelete: "restrict" }),
-  orderId: pgCore.uuid("order_id"),
-  operationKey: pgCore.text("operation_key"),
 });

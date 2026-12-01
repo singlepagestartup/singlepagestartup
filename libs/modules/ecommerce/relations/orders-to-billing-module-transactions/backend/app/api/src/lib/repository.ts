@@ -30,8 +30,4 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
     return withConsistencyTransaction(this.db, execute);
   }
-  async allocate(data: typeof Table.$inferInsert) {
-    const [row] = await this.db.insert(Table).values(data).returning();
-    return row;
-  }
 }

@@ -1,7 +1,7 @@
 import * as pg from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
-import { Table as Pair } from "@sps/billing/relations/currency-pairs/backend/repository/database";
+import { Table as Pair } from "./pair";
 export const moduleName = "sps_bg";
 export const table = "currency_rate_source";
 export const Table = pg.pgTable(

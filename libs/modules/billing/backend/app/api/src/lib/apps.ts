@@ -1,5 +1,3 @@
-import { serviceBootstrap as currencyRateSourceApp } from "@sps/billing/relations/currency-rate-sources/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as currencyPairApp } from "@sps/billing/relations/currency-pairs/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as currencyRatesApp } from "@sps/billing/relations/currencies-to-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as walletsToCurrenciesApp } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as transactionsToWalletsApp } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
@@ -26,16 +24,6 @@ export class Apps {
   }
 
   bindApps() {
-    this.apps.push({
-      type: "relation",
-      route: "/currency-rate-sources",
-      app: createModuleChildApp(currencyRateSourceApp, this.assembly),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/currency-pairs",
-      app: createModuleChildApp(currencyPairApp, this.assembly),
-    });
     this.apps.push({
       type: "relation",
       route: "/currencies-to-currencies",

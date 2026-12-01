@@ -114,6 +114,7 @@ export const Table = pg.pgTable(
       .defaultNow()
       .notNull(),
     storeId: pg.uuid("store_id").notNull(),
+    // WorkLedger receives the task reference from its caller. Account operations have no task.
     taskId: pg.uuid("task_id"),
     operationType: pg.text("operation_type", {
       enum: ["transfer", "exchange", "checkout", "refund", "payout"],

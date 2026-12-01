@@ -90,11 +90,12 @@ const readTopics = {
     "rbac.subjects-to-ecommerce-module-stores",
   ],
   storePairs: [
-    "billing.currency-pairs",
+    "billing.currencies-to-currencies",
     "rbac.subjects-to-ecommerce-module-stores",
   ],
   priceHistory: ["ecommerce.stores-to-products", "ecommerce.stores"],
-  rateSources: ["billing.currency-pairs", "billing.currency-rate-sources"],
+  ratePairs: ["billing.currencies-to-currencies"],
+  rateSources: ["billing.currencies-to-currencies"],
   candles: ["billing.currencies-to-currencies"],
   orderPayments: [
     "ecommerce.orders",

@@ -185,7 +185,7 @@ export class WorkLedger {
     if (workFunding?.provider) {
       walletIds.push(workFunding.provider.walletId);
     }
-    await this.balances.repository.checkWorkCurrency(
+    await this.balances.checkWorkCurrency(
       walletIds,
       input.currencyId,
       [
@@ -251,11 +251,9 @@ export class WorkLedger {
         walletIds.add(funding.provider.walletId);
       }
     }
-    await this.balances.repository.checkWorkCurrency(
-      [...walletIds],
-      input.currencyId,
-      [input.amount],
-    );
+    await this.balances.checkWorkCurrency([...walletIds], input.currencyId, [
+      input.amount,
+    ]);
     await this.balances.applyDelta(
       parties.senderWalletId,
       input.currencyId,

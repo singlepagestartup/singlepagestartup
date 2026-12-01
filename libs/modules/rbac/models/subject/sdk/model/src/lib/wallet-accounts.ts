@@ -154,6 +154,12 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     storeId: id.optional(),
   }),
   z.strictObject({ operation: z.literal("storePairs"), storeId: id }),
+  z.strictObject({ operation: z.literal("ratePairs") }),
+  z.strictObject({
+    operation: z.literal("registerPair"),
+    baseCurrencyId: id,
+    quoteCurrencyId: id,
+  }),
   z.strictObject({ operation: z.literal("rateSources") }),
   z.strictObject({
     operation: z.literal("rateSource"),
@@ -350,6 +356,8 @@ export interface IWalletCommandResults {
   orderPayments: IAccountOrderMovement[];
   priceHistory: IAccountOffer[];
   storePairs: { id: string; baseCurrencyId: string; quoteCurrencyId: string }[];
+  ratePairs: IWalletCommandResults["storePairs"];
+  registerPair: { id: string };
   rateSources: {
     id: string;
     pairId: string;
@@ -375,6 +383,7 @@ export interface IWalletCommandResults {
 const walletReadOperations = [
   "history",
   "rateSources",
+  "ratePairs",
   "storePairs",
   "storeAccounts",
   "orderPayments",

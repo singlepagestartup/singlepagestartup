@@ -1,6 +1,6 @@
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
-  Table,
+  Observation,
   insertSchema,
   selectSchema,
   dataDirectory,
@@ -13,7 +13,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
-        Table: Table,
+        Table: Observation,
         insertSchema,
         selectSchema,
         dump: {

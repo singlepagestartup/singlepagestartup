@@ -36,8 +36,12 @@ export class WorkPayment {
     const assignments = ecommerce.storesToBillingModuleWallets;
     const orderIds = [...new Set(input.orderIds)];
     const orderId = orderIds.length === 1 ? orderIds[0] : undefined;
-    const key = [input.storeId, "work-funding", input.currencyId].join(":");
-    return assignments.repository.withLocks([key], async () => {
+    const scope = {
+      storeId: input.storeId,
+      role: "work-funding" as const,
+      currencyId: input.currencyId,
+    };
+    return assignments.withAssignmentLocks([scope], async () => {
       let assigned: IWorkWallet | undefined;
       if (input.payer === "store-owner") {
         const acceptedOrders = await Promise.all(

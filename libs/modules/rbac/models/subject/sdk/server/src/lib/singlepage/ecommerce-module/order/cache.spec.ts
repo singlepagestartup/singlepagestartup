@@ -11,19 +11,19 @@ import { action as quantity } from "./quantity";
 import { action as total } from "./total";
 import { action as ordersToProducts } from "../orders-to-products/list";
 
-jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
-  ...jest.requireActual("@sps/rbac/models/subject/sdk/model"),
-  serverHost: "http://api.test",
-  clientHost: "https://public-api.example.test/gateway",
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  API_SERVICE_URL: "http://api.test",
+  NEXT_PUBLIC_API_SERVICE_URL: "https://public-api.example.test/gateway",
 }));
 
 const subjectId = "019414a0-811e-7234-a789-12e456789abc";
 
 describe("subject cart aggregate cache policy", () => {
-  const originalFetch = global.fetch;
+  let fetchSpy: jest.SpiedFunction<typeof fetch>;
 
   beforeEach(() => {
-    global.fetch = jest.fn().mockImplementation(async () => {
+    fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async () => {
       return new Response(JSON.stringify({ data: [] }), {
         headers: {
           "Content-Type": "application/json",
@@ -33,7 +33,7 @@ describe("subject cart aggregate cache policy", () => {
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    fetchSpy.mockRestore();
   });
 
   /**
@@ -68,16 +68,16 @@ describe("subject cart aggregate cache policy", () => {
       await total(props);
       await ordersToProducts(props);
 
-      expect(global.fetch).toHaveBeenCalledTimes(4);
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
 
-      for (const [, options] of (global.fetch as jest.Mock).mock.calls) {
+      for (const [, options] of fetchSpy.mock.calls) {
         expect(options).toMatchObject({
           cache: "no-store",
           next: { revalidate: 0 },
           credentials: "include",
           method: "GET",
         });
-        const headers = new Headers(options.headers);
+        const headers = new Headers(options?.headers);
         expect(headers.get("Authorization")).toBe("Bearer test");
         expect(headers.get("Cache-Control")).toBe("no-store");
       }
@@ -106,21 +106,33 @@ describe("subject cart aggregate cache policy", () => {
             headers: { Authorization: "Bearer test" },
           },
         });
-        const [target, init] = (global.fetch as jest.Mock).mock.lastCall!;
-        const url = new URL(target);
+        const [target, init] = fetchSpy.mock.lastCall!;
+        const url = new URL(target instanceof Request ? target.url : target);
         expect(url.origin + url.pathname).toBe(
           `${base}/api/rbac/subjects/${subjectId}/ecommerce-module/orders/${operation}`,
         );
         expect(url.searchParams.get("filters[and][0][value]")).toBe(
           "paid & reserved",
         );
-        expect(init.redirect).toBe("error");
-        expect(new Headers(init.headers).get("Authorization")).toBe(
+        expect(init?.redirect).toBe("error");
+        expect(new Headers(init?.headers).get("Authorization")).toBe(
           "Bearer test",
         );
       }
     },
   );
+  it("returns the zero quantity and the currency totals supplied by the API", async () => {
+    const totals = [
+      { billingModuleCurrency: { id: "currency" }, total: 14, orders: [] },
+    ];
+    fetchSpy
+      .mockResolvedValueOnce(Response.json({ data: 0 }))
+      .mockResolvedValueOnce(Response.json({ data: totals }));
+
+    await expect(quantity({ id: subjectId })).resolves.toBe(0);
+    await expect(total({ id: subjectId })).resolves.toEqual(totals);
+  });
+
   it.each([quantity, total])(
     "rejects an unconfigured base or invalid ID before dispatch",
     async (read) => {
@@ -130,7 +142,7 @@ describe("subject cart aggregate cache policy", () => {
       await expect(read({ id: "not-a-subject-uuid" })).rejects.toThrow(
         "Validation error",
       );
-      expect(global.fetch).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
     },
   );
 });

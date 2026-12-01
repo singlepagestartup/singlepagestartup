@@ -9,7 +9,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
-import { Table as Rates } from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
+import { Observation as Rates } from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
 import { Configuration } from "../configuration";
 import { Repository } from "./index";
 
@@ -233,6 +233,25 @@ it("remaps the quote currency during seed without importing the source installat
   }
 });
 
+it("registers one permanent pair for concurrent requests in either direction without scheduling a rate source", async () => {
+  const baseCurrencyId = await currency();
+  const quoteCurrencyId = await currency();
+  const forward = { baseCurrencyId, quoteCurrencyId };
+  const reverse = {
+    baseCurrencyId: quoteCurrencyId,
+    quoteCurrencyId: baseCurrencyId,
+  };
+  const [first, second] = await Promise.all([
+    repository.ensurePair(forward),
+    repository.ensurePair(reverse),
+  ]);
+
+  expect(second).toEqual(first);
+  expect(await repository.currencyPairs(quoteCurrencyId)).toEqual([first]);
+  expect(await repository.listRateSources(first.id)).toEqual([]);
+  expect(await repository.ensurePair(reverse)).toEqual(first);
+});
+
 it("keeps inverse histories and independent sources on the same permanent pair, with UTC candles by price kind", async () => {
   const usd = await currency(),
     rub = await currency(),
@@ -354,7 +373,7 @@ it("keeps inverse histories and independent sources on the same permanent pair, 
       window,
     ),
   ).rejects.toThrow("saved observation");
-  const schedule = (await repository.rateSourcesForPair(source.pairId)).find(
+  const schedule = (await repository.listRateSources(source.pairId)).find(
     (row) => row.id === source.id,
   );
   expect(schedule?.through).toEqual(next);

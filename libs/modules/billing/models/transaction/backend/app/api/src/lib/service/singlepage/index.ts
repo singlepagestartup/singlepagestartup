@@ -1,9 +1,11 @@
+import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
 import { createService as createBalances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createParties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
 import type {
   IWalletPosting,
   IWalletOperationType,
 } from "@sps/billing/models/transaction/sdk/model";
+import { currencyPrecision } from "@sps/shared-utils";
 import { WalletPosting } from "./wallet-posting";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
@@ -18,7 +20,7 @@ export class Service extends CRUDService<IModel> {
     super(repository);
   }
 
-  private get walletPostingService() {
+  protected get walletPostingService() {
     return new WalletPosting(
       this,
       createBalances(this.appAssembly),
@@ -45,6 +47,26 @@ export class Service extends CRUDService<IModel> {
     return this.repository.listWalletOperations(walletIds, params);
   }
 
+  async checkPolicyHolds(
+    walletId: string,
+    currencies: Pick<Currency, "id" | "slug" | "minorUnitDigits">[],
+  ) {
+    const permitted = new Set(currencies.map(({ id }) => id));
+    const held = await this.repository.activeWalletCurrencies(walletId);
+    if (held.some(({ currencyId }) => !permitted.has(currencyId))) {
+      throw new Error(
+        "Conflict error. Wallet currency still has a balance or open obligation",
+      );
+    }
+    for (const currency of currencies) {
+      await this.repository.checkHoldPrecision(
+        walletId,
+        currency.id,
+        currencyPrecision(currency),
+      );
+    }
+  }
+
   pendingReconciliations(limit: number, storeId?: string) {
     return this.repository.pendingReconciliations(limit, storeId);
   }
@@ -55,8 +77,8 @@ export class Service extends CRUDService<IModel> {
   obligations(
     walletId: string,
     currencyId: string,
-    storeId: string,
-    taskId: string,
+    storeId?: string,
+    taskId?: string,
     eventId?: string,
     stageId?: string,
   ) {

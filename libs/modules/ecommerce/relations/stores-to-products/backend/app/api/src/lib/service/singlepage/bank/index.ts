@@ -94,16 +94,15 @@ export class BankOffers {
     if (bid && ask && bid.gt(ask)) {
       throw new Error("Validation error. Bid exceeds ask");
     }
-    let baseCurrencyId = terms.currencyId;
-    let quoteCurrencyId = terms.currencyId;
+    let pair;
     if (terms.pairId) {
-      const pair = await this.billing.currency.currencyPair(terms.pairId);
+      pair = await this.billing.currency.currencyPair(terms.pairId);
       if (!pair) {
         throw new Error("Not Found error. Currency pair not found");
       }
-      baseCurrencyId = pair.baseCurrencyId;
-      quoteCurrencyId = pair.quoteCurrencyId;
     }
+    const baseCurrencyId = pair?.baseCurrencyId ?? terms.currencyId;
+    const quoteCurrencyId = pair?.quoteCurrencyId ?? terms.currencyId;
     if (
       !baseCurrencyId ||
       !quoteCurrencyId ||
@@ -131,21 +130,48 @@ export class BankOffers {
         );
       }
     }
-    return this.offers.repository.publishBankVersion({
-      ...terms,
-      validUntil,
-      baseCurrencyId,
-      quoteCurrencyId,
-      sku: offer.sku,
-      bid: bid?.toFixed(),
-      ask: ask?.toFixed(),
+    return this.offers.repository.atomic(async () => {
+      const current = await this.offers.repository.lockOffer(offer.id);
+      if (
+        !current ||
+        current.sku !== offer.sku ||
+        current.storeId !== offer.storeId ||
+        current.productId !== offer.productId
+      ) {
+        throw new Error("Conflict error. Offer changed during publication");
+      }
+      const startsAt = new Date();
+      await this.offers.repository.closeBankVersions(offer.id, startsAt);
+      const version = await this.offers.repository.insertBankVersion({
+        actorId: terms.actorId,
+        storeId: offer.storeId,
+        offerId: offer.id,
+        sku: offer.sku,
+        pairId: terms.pairId,
+        baseCurrencyId,
+        quoteCurrencyId,
+        bid: bid?.toFixed(),
+        ask: ask?.toFixed(),
+        fees: terms.fees,
+        quoteSeconds: terms.quoteSeconds,
+        sourceObservationId: terms.sourceObservationId,
+        validUntil,
+        startsAt,
+      });
+      // Touch the owning offer so cached catalog and price history reads are invalidated.
+      await this.offers.update({ id: offer.id, data: {} });
+      return version;
     });
   }
   servicingStoreIds(storeId?: string) {
     return this.offers.repository.servicingStoreIds(storeId);
   }
-  forStore(storeId: string) {
-    return this.offers.repository.bankVersions({ storeId, active: true });
+  forStore(storeId: string, offerId?: string) {
+    return this.offers.repository.bankVersions({
+      storeId,
+      offerId,
+      active: true,
+    });
   }
   history(filter: {
     storeId: string;
@@ -329,11 +355,7 @@ export class BankOffers {
     const [from, to, versions] = await Promise.all([
       this.billing.currency.findById({ id: request.currencyId }),
       this.billing.currency.findById({ id: request.targetCurrencyId }),
-      this.offers.repository.bankVersions({
-        storeId: bank.storeId,
-        offerId: request.offerId,
-        active: true,
-      }),
+      this.forStore(bank.storeId, request.offerId),
       this.walletCurrency(request.senderWalletId, request.currencyId),
       this.walletCurrency(
         request.recipientWalletId,
@@ -480,7 +502,14 @@ export class BankOffers {
     if (fixPrincipal) {
       return terms;
     }
-    return this.offers.repository.saveBankQuote(terms);
+    const { id, actorId, versionId, ...snapshot } = terms;
+    await this.offers.repository.insertBankQuote({
+      id,
+      actorId,
+      versionId,
+      terms: snapshot,
+    });
+    return terms;
   }
   async lockedPosting<T>(
     quote: IBankQuote,
@@ -506,13 +535,10 @@ export class BankOffers {
         },
       });
     const assignments = await read();
-    const keys = assignments.map((a) =>
-      this.assignments.repository.key({
-        ...a,
-        currencyId: a.currencyId ?? undefined,
-      }),
+    const scopes = assignments.map((assignment) =>
+      this.assignments.scope(assignment),
     );
-    return this.assignments.repository.withLocks(keys, async () => {
+    return this.assignments.withAssignmentLocks(scopes, async () => {
       const active = new Map(
         (await read()).filter((a) => !a.endsAt).map((a) => [a.id, a]),
       );
@@ -585,21 +611,31 @@ export class BankOffers {
       if (!accepted) {
         throw new Error("Not Found error. Quote not found");
       }
-      const q = accepted.terms;
+      const q = {
+        ...accepted.terms,
+        id: accepted.id,
+        actorId: accepted.actorId,
+        versionId: accepted.versionId,
+      };
       await callbacks.authorize?.(q);
       if (accepted.receiptId) {
-        if (accepted.operationKey !== input.operationKey) {
-          throw new Error(
-            "Conflict error. The quote was confirmed under a different key",
-          );
-        }
         const receipt = await this.billing.transaction.findById({
           id: accepted.receiptId,
         });
         if (!receipt) {
           throw new Error("Conflict error. Accepted quote receipt missing");
         }
-        return { receipt, orderId: accepted.orderId, quote: q };
+        if (receipt.operationKey !== input.operationKey) {
+          throw new Error(
+            "Conflict error. The quote was confirmed under a different key",
+          );
+        }
+        const orderId = receipt.walletPosting?.acceptedTerms.orderId;
+        return {
+          receipt,
+          orderId: typeof orderId === "string" ? orderId : null,
+          quote: q,
+        };
       }
 
       const ledger = this.billing.transaction;
@@ -655,12 +691,7 @@ export class BankOffers {
         }
         const orderId =
           typeof original.orderId === "string" ? original.orderId : undefined;
-        await this.offers.repository.acceptBankQuote(
-          q.id,
-          prior.id,
-          input.operationKey,
-          orderId,
-        );
+        await this.offers.repository.acceptBankQuote(q.id, prior.id);
         return { receipt: prior, orderId: orderId ?? null, quote: q };
       }
 
@@ -720,12 +751,7 @@ export class BankOffers {
             allocationKey: "exchange-credit",
           });
         }
-        await this.offers.repository.acceptBankQuote(
-          q.id,
-          receipt.id,
-          input.operationKey,
-          orderId,
-        );
+        await this.offers.repository.acceptBankQuote(q.id, receipt.id);
         return { receipt, orderId: orderId ?? null, quote: q };
       });
     });

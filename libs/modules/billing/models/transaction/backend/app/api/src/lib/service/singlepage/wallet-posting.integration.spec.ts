@@ -140,6 +140,7 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
     billing.transaction.postWalletOperation(input),
   ]);
   expect(retry.id).toBe(first.id);
+  expect(first.taskId).toBeNull();
   expect(first.walletPosting?.currencyPrecisions).toEqual({
     [token]: 18,
     [rub]: 2,

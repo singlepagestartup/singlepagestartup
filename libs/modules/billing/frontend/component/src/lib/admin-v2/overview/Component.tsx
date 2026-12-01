@@ -28,6 +28,17 @@ export function Component(props: IComponentProps) {
           </div>
         ) : null}
 
+        {isAdminRoute(props.url, "billing", "currencies-to-currencies") && (
+          <section className="space-y-4">
+            <h1 className="text-3xl font-bold tracking-tight">
+              {props.language === "ru"
+                ? "Валютные пары и курсы"
+                : "Currency pairs and rates"}
+            </h1>
+            {props.renderCurrencySources?.()}
+          </section>
+        )}
+
         <PaymentIntent
           variant="admin-v2-table"
           isServer={props.isServer}

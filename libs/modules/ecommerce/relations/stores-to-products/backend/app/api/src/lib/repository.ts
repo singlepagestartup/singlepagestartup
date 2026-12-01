@@ -10,10 +10,10 @@ import {
   BankVersion,
   BankQuote,
 } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
-import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank";
 import {
   and,
   eq,
+  exists,
   gt,
   inArray,
   lte,
@@ -46,6 +46,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(inArray(BankVersion.offerId, offerIds));
     return rows.map((row) => row.id);
   }
+  private publishedOfferIdentity() {
+    return and(
+      eq(Table.id, BankVersion.offerId),
+      eq(Table.storeId, BankVersion.storeId),
+      eq(Table.sku, BankVersion.sku),
+    );
+  }
   async servicingStoreIds(storeId?: string) {
     await this.trackRead(
       storeId
@@ -56,14 +63,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const rows = await this.db
       .selectDistinct({ id: BankVersion.storeId })
       .from(BankVersion)
-      .innerJoin(
-        Table,
-        and(
-          eq(Table.id, BankVersion.offerId),
-          eq(Table.storeId, BankVersion.storeId),
-          eq(Table.sku, BankVersion.sku),
-        ),
-      )
+      .innerJoin(Table, this.publishedOfferIdentity())
       .where(
         and(
           storeId ? eq(BankVersion.storeId, storeId) : undefined,
@@ -80,36 +80,26 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .orderBy(BankVersion.storeId);
     return rows.map(({ id }) => id);
   }
-  async publishBankVersion(data: typeof BankVersion.$inferInsert) {
-    return this.atomic(async () => {
-      const [offer] = await this.db
-        .select()
-        .from(Table)
-        .where(and(eq(Table.id, data.offerId), eq(Table.storeId, data.storeId)))
-        .for("update");
-      if (!offer || offer.sku !== data.sku) {
-        throw new Error("Conflict error. Offer changed during publication");
-      }
-      const now = new Date();
-      await this.db
-        .update(BankVersion)
-        .set({ endsAt: now })
-        .where(
-          and(
-            eq(BankVersion.offerId, data.offerId),
-            isNull(BankVersion.endsAt),
-          ),
-        );
-      const [version] = await this.db
-        .insert(BankVersion)
-        .values({ ...data, startsAt: now })
-        .returning();
-      await this.db
-        .update(Table)
-        .set({ updatedAt: now })
-        .where(eq(Table.id, offer.id));
-      return version;
-    });
+  async lockOffer(id: string) {
+    const [offer] = await this.db
+      .select()
+      .from(Table)
+      .where(eq(Table.id, id))
+      .for("update");
+    return offer;
+  }
+  async closeBankVersions(offerId: string, endsAt: Date) {
+    await this.db
+      .update(BankVersion)
+      .set({ endsAt })
+      .where(and(eq(BankVersion.offerId, offerId), isNull(BankVersion.endsAt)));
+  }
+  async insertBankVersion(data: typeof BankVersion.$inferInsert) {
+    const [version] = await this.db
+      .insert(BankVersion)
+      .values(data)
+      .returning();
+    return version;
   }
   async bankVersions(filter: {
     storeId: string;
@@ -132,6 +122,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
           filter.offerId ? eq(BankVersion.offerId, filter.offerId) : undefined,
           filter.active
             ? and(
+                exists(
+                  this.db
+                    .select({ id: Table.id })
+                    .from(Table)
+                    .where(this.publishedOfferIdentity()),
+                ),
                 isNull(BankVersion.endsAt),
                 or(
                   isNull(BankVersion.validUntil),
@@ -170,14 +166,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .orderBy(desc(BankVersion.startsAt), desc(BankVersion.id))
       .limit(filter.limit ?? 1000);
   }
-  async saveBankQuote(terms: IBankQuote) {
-    await this.db.insert(BankQuote).values({
-      id: terms.id,
-      actorId: terms.actorId,
-      versionId: terms.versionId,
-      terms,
-    });
-    return terms;
+  async insertBankQuote(data: typeof BankQuote.$inferInsert) {
+    await this.db.insert(BankQuote).values(data);
   }
   async bankQuote(id: string, actorId: string, lock = false) {
     const query = this.db
@@ -187,15 +177,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [quote] = lock ? await query.for("update") : await query;
     return quote;
   }
-  async acceptBankQuote(
-    id: string,
-    receiptId: string,
-    operationKey: string,
-    orderId?: string,
-  ) {
+  async acceptBankQuote(id: string, receiptId: string) {
     await this.db
       .update(BankQuote)
-      .set({ receiptId, operationKey, orderId })
+      .set({ receiptId })
       .where(eq(BankQuote.id, id));
   }
 }

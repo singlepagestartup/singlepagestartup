@@ -80,14 +80,28 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  ensurePair(
+    input: Pick<IRateSourceSettings, "baseCurrencyId" | "quoteCurrencyId">,
+  ) {
+    if (input.baseCurrencyId === input.quoteCurrencyId) {
+      throw new Error(
+        "Validation error. Base and quote currencies must be different",
+      );
+    }
+    return this.repository.ensurePair(input);
+  }
+
   currencyPair(id: string) {
     return this.repository.currencyPair(id);
   }
   currencyPairs(baseCurrencyId?: string) {
     return this.repository.currencyPairs(baseCurrencyId);
   }
+  listRateSources() {
+    return this.repository.listRateSources();
+  }
   rateSourcesForPair(pairId: string) {
-    return this.repository.rateSourcesForPair(pairId);
+    return this.repository.listRateSources(pairId);
   }
   dailyCandles(input: Parameters<Repository["dailyCandles"]>[0]) {
     const { from, to, limit } = input;

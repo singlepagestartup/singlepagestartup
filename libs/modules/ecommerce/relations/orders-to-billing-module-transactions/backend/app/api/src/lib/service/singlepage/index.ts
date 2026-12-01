@@ -32,7 +32,33 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
-  private capacity(row: IReceipt, entry: IAllocation) {
+  receiptCurrencyId(
+    receipt: IReceipt,
+    allocation: Pick<typeof Table.$inferSelect, "purpose" | "chargeId">,
+  ) {
+    if (allocation.chargeId !== null) {
+      const charge = receipt.walletPosting?.charges.find(
+        (entry) => entry.id === allocation.chargeId,
+      );
+      if (!charge) {
+        throw new Error(
+          "Conflict error. Allocated charge missing from the receipt",
+        );
+      }
+      return charge.currencyId;
+    }
+    if (allocation.purpose === "exchange-credit") {
+      const target = receipt.walletPosting?.acceptedTerms.targetCurrencyId;
+      if (typeof target !== "string") {
+        throw new Error(
+          "Conflict error. Exchange receipt has no target currency",
+        );
+      }
+      return target;
+    }
+    return receipt.currencyId;
+  }
+  protected capacity(row: IReceipt, entry: IAllocation) {
     if (
       row.kind === "reserve" &&
       row.state === "settled" &&
@@ -193,7 +219,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (previous) {
         if (
           previous.orderId !== entry.orderId ||
-          previous.currencyId !== entry.currencyId ||
+          this.receiptCurrencyId(row, previous) !== entry.currencyId ||
           previous.purpose !== entry.purpose ||
           !amount.eq(previous.amount) ||
           previous.orderLineId !== (entry.orderLineId ?? null) ||
@@ -223,13 +249,14 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         .filter(
           (a) =>
             a.chargeId === (entry.chargeId ?? null) &&
-            a.currencyId === entry.currencyId,
+            this.receiptCurrencyId(row, a) === entry.currencyId,
         )
         .reduce((sum, a) => sum.plus(a.amount), new Money(0));
       if (allocated.plus(amount).gt(cap)) {
         throw new Error("Conflict error. Allocations exceed the posted amount");
       }
-      return this.repository.allocate(entry);
+      const { currencyId, ...allocation } = entry;
+      return this.create({ data: allocation });
     });
   }
 }

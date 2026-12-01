@@ -71,7 +71,7 @@ export function Component(props: IClientComponentProps) {
                           language={props.language}
                           renderCurrencySources={(id) => (
                             <CurrencyRateSources
-                              key={id}
+                              key={id ?? "all"}
                               subjectId={me.id}
                               currencyId={id}
                               language={props.language}

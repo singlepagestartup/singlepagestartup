@@ -21,6 +21,20 @@ export class Service extends CRUDService<IModel> {
     return this.repository.forWallet(walletId);
   }
 
+  setDelegateAccess(
+    owner: IModel,
+    delegateSubjectId: string,
+    granted: boolean,
+  ) {
+    const delegates = new Set(owner.delegateIds);
+    if (granted) delegates.add(delegateSubjectId);
+    else delegates.delete(delegateSubjectId);
+    return this.update({
+      id: owner.id,
+      data: { delegateIds: [...delegates].sort() },
+    });
+  }
+
   ensureDefaultWallet(subjectId: string) {
     return this.repository.ensureDefaultWallet(subjectId);
   }

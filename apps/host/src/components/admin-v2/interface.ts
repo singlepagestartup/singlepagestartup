@@ -4,7 +4,7 @@ export interface IComponentProps {
   className?: string;
   language: string;
   url: string;
-  renderCurrencySources?: (currencyId: string) => ReactNode;
+  renderCurrencySources?: (currencyId?: string) => ReactNode;
 }
 
 export interface IComponentPropsExtended extends IComponentProps {}

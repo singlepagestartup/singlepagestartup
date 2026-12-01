@@ -1,5 +1,5 @@
-import dynamic from "next/dynamic";
-import { Skeleton as WalletAccountsSkeleton } from "./subject/me/billing-module/wallet/accounts/Skeleton";
+import { Component as SubjectMeWalletAccounts } from "./subject/me/billing-module/wallet/accounts";
+import { Component as StoreOrderDetail } from "./subject/me/ecommerce-module/store/orders/detail";
 import { Component as ServiceListDefault } from "./subject/ecommerce-module/service/list";
 import { Component as ServiceDetailDefault } from "./subject/ecommerce-module/service/detail";
 import { Component as ServiceConsultantDefault } from "./subject/ecommerce-module/service/consultant";
@@ -66,19 +66,6 @@ import { Component as SubjectAuthenticationEmailAndPasswordRegistrationFormDefau
 import { Component as SubjectAuthenticationEmailAndPasswordResetPasswordFormDefault } from "./subject/authentication/email-and-password/reset-password-form-default";
 import { Component as SubjectOverviewDefault } from "./subject/overview/default";
 import { Component as SubjectListDefault } from "./subject/list/default";
-
-const SubjectMeWalletAccounts = dynamic(
-  () =>
-    import("./subject/me/billing-module/wallet/accounts").then(
-      (module) => module.Component,
-    ),
-  { loading: WalletAccountsSkeleton },
-);
-const StoreOrderDetail = dynamic(() =>
-  import("./subject/me/ecommerce-module/store/orders/detail").then(
-    (module) => module.Component,
-  ),
-);
 
 export const variants = {
   "subject-me-wallet-accounts": SubjectMeWalletAccounts,

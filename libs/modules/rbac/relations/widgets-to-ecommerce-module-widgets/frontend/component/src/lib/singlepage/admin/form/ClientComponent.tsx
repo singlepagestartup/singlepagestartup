@@ -14,7 +14,7 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { Component as AgregatedInput } from "@sps/shared-frontend-components/singlepage/admin/agregated-input/Component";
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Widget } from "@sps/rbac/models/widget/frontend/component";
+import { WidgetSelectInput } from "@sps/rbac/models/widget/frontend/component/src/lib/select-inputs";
 import { Component as EcommerceModuleWidget } from "@sps/ecommerce/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
@@ -88,7 +88,7 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
 
-        <Widget
+        <WidgetSelectInput
           isServer={false}
           variant="admin-select-input"
           formFieldName="widgetId"

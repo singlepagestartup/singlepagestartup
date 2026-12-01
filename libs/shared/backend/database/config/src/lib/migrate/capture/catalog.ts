@@ -63,15 +63,17 @@ export async function readCaptureCatalog(): Promise<ICaptureResource[]> {
     { cwd: modules },
   )) {
     const path = join(modules, file);
-    const { Table } = await import(path);
+    const { Table, captureTables = [] } = await import(path);
     if (!Table) {
       continue;
     }
-    const entry = await readCaptureResource(path, Table);
-    if (resources.has(entry.resource)) {
-      throw new Error(`Duplicate physical resource: ${entry.resource}`);
+    for (const table of [Table, ...captureTables]) {
+      const entry = await readCaptureResource(path, table);
+      if (resources.has(entry.resource)) {
+        throw new Error(`Duplicate physical resource: ${entry.resource}`);
+      }
+      resources.set(entry.resource, entry);
     }
-    resources.set(entry.resource, entry);
   }
   if (!resources.size) {
     throw new Error(`No model or relation schemas found in ${modules}`);

@@ -7,6 +7,7 @@ import type { Service as AttributeService } from "@sps/ecommerce/models/attribut
 import { Repository } from "../../repository";
 import { OrdersToBillingModulePaymentIntentsDI } from "../../di";
 import { Service as Reservation } from "../startup/reservation";
+import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IReservationLine } from "./reservation";
 
 @injectable()
@@ -23,6 +24,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     super(repository);
   }
 
+  // stock_quantity is the number of inventory units for a catalog offer.
   async stockForOffers(offerIds: string[]) {
     const rows = await this.repository.stockRowsForOffers(
       offerIds,
@@ -48,9 +50,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return result;
   }
 
-  async consumeWalletPurchase(
-    charges: import("@sps/ecommerce/relations/stores-to-products/sdk/model").IOfferCharge[],
-  ) {
+  async consumeWalletPurchase(charges: IOfferCharge[]) {
     const quantities = new Map<string, number>();
     for (const charge of charges) {
       if (charge.stockQuantity !== null) {

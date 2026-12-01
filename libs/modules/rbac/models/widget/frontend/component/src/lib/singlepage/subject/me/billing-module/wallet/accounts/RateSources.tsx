@@ -16,18 +16,34 @@ export function CurrencyRateSources({
   language,
 }: {
   subjectId: string;
-  currencyId: string;
+  currencyId?: string;
   language: string;
 }) {
   const overview = api.walletAccounts({ id: subjectId });
-  if (!overview.data || !overview.data.canManageRateSources || overview.isError)
-    return null;
+  if (overview.isError) {
+    return (
+      <p role="alert">
+        {language === "ru"
+          ? "Не удалось загрузить валюты."
+          : "Could not load currencies."}
+      </p>
+    );
+  }
+  if (overview.isPending) {
+    return (
+      <p role="status">
+        {language === "ru" ? "Загрузка валют…" : "Loading currencies…"}
+      </p>
+    );
+  }
+  if (!overview.data?.canManageRateSources) return null;
   return (
     <RateSources
       subjectId={subjectId}
       language={language}
       currencies={overview.data.currencies}
       currencyId={currencyId}
+      initiallyOpen
     />
   );
 }
@@ -36,7 +52,9 @@ export function RateSources({
   language,
   currencies,
   currencyId,
+  initiallyOpen,
 }: {
+  initiallyOpen?: boolean;
   subjectId: string;
   language: string;
   currencies: IWalletOverview["currencies"];
@@ -47,6 +65,10 @@ export function RateSources({
       id: subjectId,
       data: { operation: "rateSources" },
     });
+  const pairs = api.walletRead({
+    id: subjectId,
+    data: { operation: "ratePairs" },
+  });
   const [edit, setEdit] = useState<Source | null>(null),
     [chart, setChart] = useState<Source | null>(null);
   const [pendingId, setPendingId] = useState(""),
@@ -69,19 +91,46 @@ export function RateSources({
   }
   return (
     <details
-      open={currencyId ? true : undefined}
+      open={initiallyOpen || undefined}
       className="space-y-4 rounded-xl border bg-white p-4"
     >
       <summary className="cursor-pointer font-semibold">
         {ru ? "Источники курсов" : "Rate sources"}
       </summary>
-      {reading.isError && (
+      {(reading.isError || pairs.isError) && (
         <p role="alert">
           {ru ? "Источники недоступны." : "Rate sources unavailable."}
         </p>
       )}
+      {reading.data &&
+        pairs.data
+          ?.filter(
+            (pair) =>
+              (!currencyId ||
+                pair.baseCurrencyId === currencyId ||
+                pair.quoteCurrencyId === currencyId) &&
+              !reading.data?.some((source) => source.pairId === pair.id),
+          )
+          .map((pair) => (
+            <div
+              key={pair.id}
+              className="flex items-center justify-between gap-3 border-b py-3 text-sm"
+            >
+              <strong>
+                {code(pair.baseCurrencyId)} / {code(pair.quoteCurrencyId)}
+              </strong>
+              <span>
+                {ru ? "Источник не настроен" : "No rate source configured"}
+              </span>
+            </div>
+          ))}
       {reading.data
-        ?.filter((row) => !currencyId || row.baseCurrencyId === currencyId)
+        ?.filter(
+          (row) =>
+            !currencyId ||
+            row.baseCurrencyId === currencyId ||
+            row.quoteCurrencyId === currencyId,
+        )
         .map((row) => (
           <article
             key={row.id}
@@ -141,22 +190,28 @@ export function RateSources({
             </div>
           </article>
         ))}
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="status" className="break-words">
+          {message}
+        </p>
+      )}
       <SourceForm
-        key={edit?.id ?? "new"}
+        key={`form-${edit?.id ?? "new"}`}
         source={edit}
         currencyId={currencyId}
         subjectId={subjectId}
         currencies={currencies}
         language={language}
+        onMessage={setMessage}
         done={() => {
           setEdit(null);
           void reading.refetch();
+          void pairs.refetch();
         }}
       />
       {chart && (
         <Candles
-          key={chart.id}
+          key={`history-${chart.id}`}
           source={chart}
           subjectId={subjectId}
           language={language}
@@ -171,6 +226,7 @@ function SourceForm({
   source,
   language,
   currencyId,
+  onMessage,
   done,
 }: {
   subjectId: string;
@@ -178,10 +234,12 @@ function SourceForm({
   source: Source | null;
   currencyId?: string;
   language: string;
+  onMessage: (message: string) => void;
   done: () => void;
 }) {
   const ru = language === "ru";
   const scheduleId = useId();
+  const providersId = useId();
   const [base, setBase] = useState(
       source?.baseCurrencyId ?? currencyId ?? currencies[0]?.id ?? "",
     ),
@@ -191,33 +249,46 @@ function SourceForm({
           ?.id ??
         "",
     );
-  const [provider, setProvider] = useState(source?.provider ?? "simulated"),
+  const [provider, setProvider] = useState(source?.provider ?? ""),
     [interval, setInterval] = useState(
       String(source?.intervalSeconds ?? 86400),
     ),
     [enabled, setEnabled] = useState(source?.enabled ?? false),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
+    [busy, setBusy] = useState(false);
   const options = currencies.map((c) => ({ value: c.id, label: c.code }));
   async function save() {
     setBusy(true);
-    setMessage("");
+    onMessage("");
     try {
       await api.walletCommand({
         id: subjectId,
-        data: {
-          operation: "rateSource",
-          baseCurrencyId: base,
-          quoteCurrencyId: quote,
-          provider: provider.trim(),
-          enabled,
-          intervalSeconds: Number(interval),
-        },
+        data: provider.trim()
+          ? {
+              operation: "rateSource",
+              baseCurrencyId: base,
+              quoteCurrencyId: quote,
+              provider: provider.trim(),
+              enabled,
+              intervalSeconds: Number(interval),
+            }
+          : {
+              operation: "registerPair",
+              baseCurrencyId: base,
+              quoteCurrencyId: quote,
+            },
       });
-      setMessage(ru ? "Источник сохранён." : "Source saved.");
+      onMessage(
+        provider.trim()
+          ? ru
+            ? "Источник сохранён."
+            : "Source saved."
+          : ru
+            ? "Пара зарегистрирована."
+            : "Pair registered.",
+      );
       done();
     } catch (e) {
-      setMessage(String(e));
+      onMessage(String(e));
     } finally {
       setBusy(false);
     }
@@ -236,8 +307,8 @@ function SourceForm({
             ? "Настройки источника"
             : "Edit rate source"
           : ru
-            ? "Добавить источник"
-            : "Add a rate source"}
+            ? "Добавить пару или источник"
+            : "Add a pair or rate source"}
       </h3>
       <label>
         {ru ? "Базовая валюта" : "Base currency"}
@@ -266,46 +337,61 @@ function SourceForm({
         />
       </label>
       <label>
-        {ru ? "Поставщик курсов" : "Rate provider"}
+        {source
+          ? ru
+            ? "Поставщик курсов"
+            : "Rate provider"
+          : ru
+            ? "Поставщик курсов (необязательно)"
+            : "Rate provider (optional)"}
         <input
-          required
+          list={providersId}
+          placeholder="simulated"
           className="h-11 w-full rounded-md border px-3"
           value={provider}
           disabled={!!source}
           onChange={(e) => setProvider(e.target.value)}
         />
+        <datalist id={providersId}>
+          <option value="simulated" />
+        </datalist>
       </label>
-      <label>
-        {ru ? "Интервал, секунд" : "Interval, seconds"}
-        <input
-          required
-          type="number"
-          min="60"
-          className="h-11 w-full rounded-md border px-3"
-          value={interval}
-          onChange={(e) => setInterval(e.target.value)}
-        />
-      </label>
-      <label htmlFor={scheduleId} className="flex items-center gap-2">
-        <Checkbox
-          id={scheduleId}
-          checked={enabled}
-          onCheckedChange={(checked) => setEnabled(checked === true)}
-        />
-        {ru ? "Загружать по расписанию" : "Enable scheduled loading"}
-      </label>
+      {provider.trim() && (
+        <>
+          <label>
+            {ru ? "Интервал, секунд" : "Interval, seconds"}
+            <input
+              required
+              type="number"
+              min="60"
+              className="h-11 w-full rounded-md border px-3"
+              value={interval}
+              onChange={(e) => setInterval(e.target.value)}
+            />
+          </label>
+          <label htmlFor={scheduleId} className="flex items-center gap-2">
+            <Checkbox
+              id={scheduleId}
+              checked={enabled}
+              onCheckedChange={(checked) => setEnabled(checked === true)}
+            />
+            {ru ? "Загружать по расписанию" : "Enable scheduled loading"}
+          </label>
+        </>
+      )}
       <Button
         variant="ghost"
         className="w-fit rounded-md bg-[#173b26] px-4 py-2 text-white"
         disabled={busy || base === quote || !quote}
       >
-        {ru ? "Сохранить источник" : "Save source"}
+        {provider.trim()
+          ? ru
+            ? "Сохранить источник"
+            : "Save source"
+          : ru
+            ? "Зарегистрировать пару"
+            : "Register pair"}
       </Button>
-      {message && (
-        <p role="status" className="break-all">
-          {message}
-        </p>
-      )}
     </form>
   );
 }
@@ -319,10 +405,13 @@ function Candles({
   language: string;
 }) {
   const ru = language === "ru";
-  const [range] = useState(() => ({
-    from: new Date(Date.now() - 30 * 86400000).toISOString(),
-    to: new Date().toISOString(),
-  }));
+  const [range] = useState(() => {
+    const until = new Date();
+    until.setUTCHours(24, 0, 0, 0);
+    const from = new Date(until);
+    from.setUTCDate(from.getUTCDate() - 30);
+    return { from: from.toISOString(), to: until.toISOString() };
+  });
   const reading = api.walletRead({
     id: subjectId,
     data: {

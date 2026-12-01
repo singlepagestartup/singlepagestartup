@@ -132,9 +132,10 @@ it("retains default funding for accepted legacy work and rejects shared work wit
         order: { work: { findByOrder } },
         storesToBillingModuleWallets: {
           settlement,
-          repository: {
-            withLocks: (_keys: string[], run: () => Promise<unknown>) => run(),
-          },
+          withAssignmentLocks: (
+            _scopes: unknown[],
+            run: () => Promise<unknown>,
+          ) => run(),
         },
       },
       billing: {

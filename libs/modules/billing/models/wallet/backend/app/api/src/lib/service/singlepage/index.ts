@@ -1,10 +1,12 @@
-import { withConsistencyTransaction } from "@sps/shared-backend-api";
-import { currencyPrecision } from "@sps/shared-utils";
 import { z } from "zod";
 import { createService as createBalances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  DI,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/models/wallet/sdk/model";
 import { Repository } from "../../repository";
 
@@ -27,25 +29,12 @@ export class Service extends CRUDService<IModel> {
         "Validation error. Choose distinct currencies for the wallet policy",
       );
     }
-    const balances = createBalances(this.appAssembly).repository;
-    const records = createTransactions(this.appAssembly).repository;
+    const balances = createBalances(this.appAssembly);
+    const records = createTransactions(this.appAssembly);
     return withConsistencyTransaction(this.repository.db, async () => {
-      const currencies = await balances.lockCurrencies(ids);
-      await balances.lockWallets([walletId]);
-      const funded = await balances.nonzeroCurrencies(walletId);
-      const held = await records.activeWalletCurrencies(walletId);
-      if (
-        [...funded, ...held].some(({ currencyId }) => !ids.includes(currencyId))
-      ) {
-        throw new Error(
-          "Conflict error. Wallet currency still has a balance or open obligation",
-        );
-      }
-      for (const currency of currencies) {
-        const digits = currencyPrecision(currency);
-        await balances.checkBalancePrecision(walletId, currency.id, digits);
-        await records.checkHoldPrecision(walletId, currency.id, digits);
-      }
+      const { currencies } = await balances.lockAccounts([walletId], ids);
+      await balances.checkPolicyBalances(walletId, currencies);
+      await records.checkPolicyHolds(walletId, currencies);
       return this.update({
         id: walletId,
         data: { currencyMode: mode, allowedCurrencyIds: ids },

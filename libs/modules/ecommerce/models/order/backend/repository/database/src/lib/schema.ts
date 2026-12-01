@@ -1,4 +1,5 @@
 import * as pgCore from "drizzle-orm/pg-core";
+import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model/src/lib/wallet-settlement";
 import { fields } from "./fields";
 
 export const moduleName = "sps_ee";
@@ -30,9 +31,7 @@ export const WalletCheckout = pgTable("order_wallet_checkout", {
     .references(() => Table.id, { onDelete: "cascade" }),
   terms: pgCore
     .jsonb("terms")
-    .$type<
-      import("@sps/ecommerce/models/order/sdk/model/src/lib/wallet-settlement").IWalletPurchaseQuote
-    >()
+    .$type<Omit<IWalletPurchaseQuote, "id" | "actorId" | "orderId">>()
     .notNull(),
   receiptId: pgCore.uuid("receipt_id"),
 });

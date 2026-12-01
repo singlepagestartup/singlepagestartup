@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Line } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
-import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
 export const purposes = [
   "purchase",
@@ -37,10 +36,6 @@ export const Table = pg.pgTable(
       .uuid("transaction_id")
       .notNull()
       .references(() => Transaction.id, { onDelete: "restrict" }),
-    currencyId: pg
-      .uuid("currency_id")
-      .notNull()
-      .references(() => Currency.id, { onDelete: "restrict" }),
     amount: pg.numeric("amount", { precision: 44, scale: 18 }).notNull(),
     purpose: pg.text("purpose", { enum: purposes }).notNull(),
     allocationKey: pg.text("allocation_key").notNull(),

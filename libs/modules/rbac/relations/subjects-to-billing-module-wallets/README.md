@@ -2,7 +2,7 @@
 
 The default relation links a subject to its primary Billing wallet. Each subject has at most one default wallet, and each wallet belongs to one subject. Creating a default wallet for the first time locks the subject so concurrent operations use the same wallet.
 
-The relation also records a display title and an explicit list of delegated Subjects. A delegate can spend from the specified account. The owner controls delegation and currency policy. The servicing bank and Store settlement roles live in Ecommerce. Historical receipts keep the accepted Store, offer version and wallet movements for the original operation.
+The relation also records a display title and the RBAC Subject IDs of delegates in `delegateIds`. The `subjectId` column identifies the owner. A delegate can spend from the specified account. The owner controls delegation and currency policy. The servicing bank and Store settlement roles live in Ecommerce. Historical receipts keep the accepted Store, offer version and wallet movements for the original operation.
 
 ## Account operations through the Subject SDK
 

@@ -10,7 +10,6 @@ import {
   Table,
   WalletCheckout,
 } from "@sps/ecommerce/models/order/backend/repository/database";
-import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model/src/lib/wallet-settlement";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type {
   IOrderWork,
@@ -75,14 +74,8 @@ function storedWork(record: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async saveWalletCheckout(terms: IWalletPurchaseQuote) {
-    await this.db.insert(WalletCheckout).values({
-      id: terms.id,
-      orderId: terms.orderId,
-      actorId: terms.actorId,
-      terms,
-    });
-    return terms;
+  async insertWalletCheckout(data: typeof WalletCheckout.$inferInsert) {
+    await this.db.insert(WalletCheckout).values(data);
   }
   async walletCheckout(id: string, orderId: string, actorId: string) {
     const [row] = await this.db
@@ -97,7 +90,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
     return row;
   }
-  async paidWalletCheckouts(orderIds: string[], quoteIds: string[]) {
+  async walletCheckouts(orderIds: string[], quoteIds: string[]) {
     if (!quoteIds.length || !orderIds.length) {
       return [];
     }
@@ -105,13 +98,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       and: [{ column: "id", method: "inArray", value: orderIds }],
     });
     return this.db
-      .select({ terms: WalletCheckout.terms })
+      .select()
       .from(WalletCheckout)
       .where(
         and(
           inArray(WalletCheckout.id, quoteIds),
           inArray(WalletCheckout.orderId, orderIds),
-          isNotNull(WalletCheckout.receiptId),
         ),
       );
   }

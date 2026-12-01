@@ -3,6 +3,26 @@ import { getPostgresClient } from "@sps/shared-backend-database-config";
 const db = getPostgresClient();
 try {
   await db.begin(async (tx) => {
+    // Current writers create the pair and schedule together. Only an installation
+    // of the earlier currency importer can have a rate or setting without them.
+    const [legacy] = await tx`
+      SELECT EXISTS (SELECT 1 FROM sps_bg_currency_rate WHERE pair_id IS NULL)
+        OR EXISTS (
+          SELECT 1 FROM sps_bg_currency c
+          WHERE c.rate_quote_currency_id IS NOT NULL AND (
+            NOT EXISTS (
+              SELECT 1 FROM sps_bg_currency_pair p
+              WHERE least(p.base_currency_id,p.quote_currency_id) = least(c.id,c.rate_quote_currency_id)
+                AND greatest(p.base_currency_id,p.quote_currency_id) = greatest(c.id,c.rate_quote_currency_id)
+            ) OR (c.rate_provider IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM sps_bg_currency_rate_source s
+              WHERE s.base_currency_id=c.id AND s.quote_currency_id=c.rate_quote_currency_id
+                AND s.provider=c.rate_provider
+            ))
+          )
+        ) AS pending`;
+    if (!legacy.pending) return;
+
     await tx`LOCK TABLE sps_bg_currency_rate, sps_bg_currency_pair, sps_bg_currency_rate_source IN SHARE ROW EXCLUSIVE MODE`;
     await tx`
       INSERT INTO sps_bg_currency_pair(base_currency_id,quote_currency_id)

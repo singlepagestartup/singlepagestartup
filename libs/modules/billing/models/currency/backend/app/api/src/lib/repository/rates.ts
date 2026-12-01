@@ -8,16 +8,17 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/billing/models/currency/backend/repository/database";
-import { Table as Rates } from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
+import {
+  Table as Pairs,
+  Schedule as Sources,
+  Observation as Rates,
+} from "@sps/billing/relations/currencies-to-currencies/backend/repository/database";
 import type {
   IRateSourceSettings,
   IDailyCandleQuery,
   ICurrencyRateRefreshResult,
   ICurrencyRateSource,
 } from "@sps/billing/models/currency/sdk/model/src/lib/rates";
-
-import { Table as Pairs } from "@sps/billing/relations/currency-pairs/backend/repository/database";
-import { Table as Sources } from "@sps/billing/relations/currency-rate-sources/backend/repository/database";
 
 @injectable()
 @injectFromBase()
@@ -49,45 +50,57 @@ export class CurrencyRateRepository extends DatabaseRepository<typeof Table> {
       .orderBy(asc(Pairs.id));
   }
 
-  async rateSourcesForPair(pairId: string) {
-    await trackRepositoryRead(Sources, this.db, {
-      and: [{ column: "pairId", method: "eq", value: pairId }],
-    });
+  async listRateSources(pairId?: string) {
+    await trackRepositoryRead(
+      Sources,
+      this.db,
+      pairId
+        ? { and: [{ column: "pairId", method: "eq", value: pairId }] }
+        : undefined,
+    );
     return this.db
       .select()
       .from(Sources)
-      .where(eq(Sources.pairId, pairId))
+      .where(pairId ? eq(Sources.pairId, pairId) : undefined)
       .orderBy(asc(Sources.id));
   }
 
-  async configureRateSource(input: IRateSourceSettings) {
-    const {
-      baseCurrencyId,
-      quoteCurrencyId,
-      provider,
-      enabled,
-      intervalSeconds,
-    } = input;
-    return withConsistencyTransaction(this.db, async () => {
-      await this.db
-        .insert(Pairs)
-        .values({ baseCurrencyId, quoteCurrencyId })
-        .onConflictDoNothing();
-      const [pair] = await this.db
-        .select()
-        .from(Pairs)
-        .where(
-          or(
-            and(
-              eq(Pairs.baseCurrencyId, baseCurrencyId),
-              eq(Pairs.quoteCurrencyId, quoteCurrencyId),
-            ),
-            and(
-              eq(Pairs.baseCurrencyId, quoteCurrencyId),
-              eq(Pairs.quoteCurrencyId, baseCurrencyId),
-            ),
+  async ensurePair(
+    input: Pick<IRateSourceSettings, "baseCurrencyId" | "quoteCurrencyId">,
+  ) {
+    return withConsistencyTransaction(this.db, () => this.registerPair(input));
+  }
+
+  private async registerPair({
+    baseCurrencyId,
+    quoteCurrencyId,
+  }: Pick<IRateSourceSettings, "baseCurrencyId" | "quoteCurrencyId">) {
+    await this.db
+      .insert(Pairs)
+      .values({ baseCurrencyId, quoteCurrencyId })
+      .onConflictDoNothing();
+    const [pair] = await this.db
+      .select()
+      .from(Pairs)
+      .where(
+        or(
+          and(
+            eq(Pairs.baseCurrencyId, baseCurrencyId),
+            eq(Pairs.quoteCurrencyId, quoteCurrencyId),
           ),
-        );
+          and(
+            eq(Pairs.baseCurrencyId, quoteCurrencyId),
+            eq(Pairs.quoteCurrencyId, baseCurrencyId),
+          ),
+        ),
+      );
+    return pair;
+  }
+
+  async configureRateSource(input: IRateSourceSettings) {
+    const { baseCurrencyId, quoteCurrencyId, enabled, intervalSeconds } = input;
+    return withConsistencyTransaction(this.db, async () => {
+      const pair = await this.registerPair({ baseCurrencyId, quoteCurrencyId });
       const [source] = await this.db
         .insert(Sources)
         .values({ pairId: pair.id, ...input })

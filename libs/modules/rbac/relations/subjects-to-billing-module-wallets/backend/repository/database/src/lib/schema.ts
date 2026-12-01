@@ -13,6 +13,7 @@ export const Table = pg.pgTable(
     updatedAt: pg.timestamp("updated_at").defaultNow().notNull(),
     variant: pg.text("variant").default("default").notNull(),
     title: pg.text("title"),
+    // RBAC Subject IDs granted access to this wallet by its owner.
     delegateIds: pg.uuid("delegate_ids").array().default(sql`'{}'::uuid[]`).notNull(),
     subjectId: pg
       .uuid("subject_id")

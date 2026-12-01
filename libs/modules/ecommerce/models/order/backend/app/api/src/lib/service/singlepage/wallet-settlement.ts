@@ -90,11 +90,25 @@ export class WalletSettlement {
         filters: { and: [{ column: "id", method: "inArray", value: ids }] },
       },
     });
-    const quoteIds = receipts.flatMap((receipt) => {
-      const id = receipt.walletPosting?.acceptedTerms.id;
-      return typeof id === "string" ? [id] : [];
-    });
-    return this.order.repository.paidWalletCheckouts(orderIds, quoteIds);
+    const accepted = new Map<string, string>();
+    for (const receipt of receipts) {
+      const quoteId = receipt.walletPosting?.acceptedTerms.id;
+      if (
+        receipt.operationType === "checkout" &&
+        receipt.state === "posted" &&
+        typeof quoteId === "string"
+      ) {
+        accepted.set(quoteId, receipt.id);
+      }
+    }
+    const checkouts = await this.order.repository.walletCheckouts(orderIds, [
+      ...accepted.keys(),
+    ]);
+    return checkouts
+      .filter((row) => row.receiptId === accepted.get(row.id))
+      .map(({ id, actorId, orderId, terms }) => ({
+        terms: { ...terms, id, actorId, orderId },
+      }));
   }
   async hasPostedPurchase(orderId: string, buyerId: string) {
     const [allocation] = await this.allocations.find({
@@ -135,14 +149,18 @@ export class WalletSettlement {
     });
     const row = rows[0];
     if (row) {
+      const receipt = await this.ledger.findById({ id: row.transactionId });
+      if (!receipt) {
+        throw new Error("Conflict error. Payment allocation has no receipt");
+      }
+      const currencyId = this.allocations.receiptCurrencyId(receipt, row);
       if (row.purpose === "purchase") {
-        const receipt = await this.ledger.findById({ id: row.transactionId });
         const total = receipt?.walletPosting?.acceptedTerms.amount;
         if (typeof total === "string") {
-          return { amount: total, currencyId: row.currencyId };
+          return { amount: total, currencyId };
         }
       }
-      return { amount: row.amount, currencyId: row.currencyId };
+      return { amount: row.amount, currencyId };
     }
     return undefined;
   }
@@ -462,7 +480,14 @@ export class WalletSettlement {
   async prepare(input: IPrepare) {
     return this.order.repository.withLifecycleLock(input.orderId, async () => {
       const quote = await this.preview(input);
-      return this.order.repository.saveWalletCheckout(quote);
+      const { id, actorId, orderId, ...terms } = quote;
+      await this.order.repository.insertWalletCheckout({
+        id,
+        actorId,
+        orderId,
+        terms,
+      });
+      return quote;
     });
   }
   private async payable(orderId: string) {
@@ -516,7 +541,12 @@ export class WalletSettlement {
           "Conflict error. Wallet checkout terms differ from the accepted quote",
         );
       }
-      const q = saved.terms;
+      const q = {
+        ...saved.terms,
+        id: saved.id,
+        orderId: saved.orderId,
+        actorId: saved.actorId,
+      };
       await callbacks.authorize?.(q);
       const previous = await this.ledger.walletOperationByKey(
         input.actorId,
@@ -532,15 +562,21 @@ export class WalletSettlement {
         return previous;
       }
       await this.assertUnpaid(q.orderId);
-      const revenueKey = [q.storeId, "revenue", q.currencyId].join(":");
-      const keys = [revenueKey];
+      const scopes = [
+        this.assignments.scope({
+          role: "revenue",
+          storeId: q.storeId,
+          walletId: q.recipientWalletId,
+          currencyId: q.currencyId,
+        }),
+      ];
       if (!q.bank) {
-        keys.push(
-          "servicing:" + q.payerWalletId,
-          "servicing:" + q.recipientWalletId,
+        scopes.push(
+          { role: "servicing", walletId: q.payerWalletId },
+          { role: "servicing", walletId: q.recipientWalletId },
         );
       }
-      return this.assignments.repository.withLocks(keys, async () => {
+      return this.assignments.withAssignmentLocks(scopes, async () => {
         const recipient = await this.assignments.settlement(
           q.storeId,
           "revenue",
@@ -934,6 +970,9 @@ export class WalletSettlement {
     const items: IMovement[] = [];
     for (const row of visible) {
       const receipt = byReceipt.get(row.transactionId);
+      if (!receipt) {
+        throw new Error("Conflict error. Payment allocation has no receipt");
+      }
       const original = row.originalAllocationId
         ? byAllocation.get(row.originalAllocationId)
         : undefined;
@@ -951,6 +990,7 @@ export class WalletSettlement {
       const item: IMovement = {
         ...row,
         source: "wallet",
+        currencyId: this.allocations.receiptCurrencyId(receipt, row),
         amount: new Money(row.amount).toFixed(),
         originalReceiptId: original?.transactionId,
       };

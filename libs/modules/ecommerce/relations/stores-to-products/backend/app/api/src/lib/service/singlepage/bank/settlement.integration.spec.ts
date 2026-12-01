@@ -4,6 +4,7 @@ import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/d
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Assignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
+import { WalletCheckout } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import {
@@ -239,8 +240,9 @@ it("retains a published FX price, atomically links the exchange order, and honor
   isolated(async () => {
     const f = await fixture();
     const offers = commerce.storesToProducts.bank;
-    const pair = await billing.currencyPair.create({
-      data: { baseCurrencyId: f.base.id, quoteCurrencyId: f.target.id },
+    const pair = await billing.currency.ensurePair({
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
     });
     const first = await offers.publish({
       ...f.published,
@@ -272,6 +274,17 @@ it("retains a published FX price, atomically links the exchange order, and honor
       quoteId: quote.id,
       operationKey: randomUUID(),
     };
+    const db = commerce.storesToProducts.repository.db;
+    const [saved] = await db
+      .select()
+      .from(BankQuote)
+      .where(eq(BankQuote.id, quote.id));
+    expect(saved.terms).not.toHaveProperty("versionId");
+    // Previously issued quotes included these keys in the JSON document.
+    await db
+      .update(BankQuote)
+      .set({ terms: quote })
+      .where(eq(BankQuote.id, quote.id));
     const accepted = await offers.confirm(input);
     expect(accepted.orderId).toEqual(expect.any(String));
     expect(accepted.receipt.walletPosting?.acceptedTerms).toMatchObject({
@@ -299,14 +312,29 @@ it("retains a published FX price, atomically links the exchange order, and honor
       debit: "10",
       credit: "902.5",
     });
-    expect(history.items.map((a) => [a.purpose, a.amount]).sort()).toEqual([
-      ["exchange-credit", "902.5"],
-      ["exchange-debit", "10"],
+    expect(
+      history.items.map((a) => [a.purpose, a.amount, a.currencyId]).sort(),
+    ).toEqual([
+      ["exchange-credit", "902.5", f.target.id],
+      ["exchange-debit", "10", f.base.id],
     ]);
     expect(
       (await billing.transaction.availableBalance(f.client.id, f.target.id))
         .available,
     ).toBe("902.5");
+    await commerce.storesToProducts.update({
+      id: f.service.id,
+      data: { sku: randomUUID() },
+    });
+    expect(await offers.forStore(f.store.id, f.service.id)).toEqual([]);
+    const versions = await offers.history({
+      storeId: f.store.id,
+      offerId: f.service.id,
+    });
+    expect(versions.map((version) => version.sku)).toEqual([
+      f.service.sku,
+      f.service.sku,
+    ]);
   }));
 async function sale() {
   const f = await fixture();
@@ -375,9 +403,20 @@ it("settles a merchandise sale and partial refund once and preserves the price a
       ),
     ).toBeUndefined();
     const quote = await service.prepare(input);
+    const db = commerce.order.repository.db;
+    const [saved] = await db
+      .select()
+      .from(WalletCheckout)
+      .where(eq(WalletCheckout.id, quote.id));
+    expect(saved.terms).not.toHaveProperty("actorId");
+    await db
+      .update(WalletCheckout)
+      .set({ terms: quote })
+      .where(eq(WalletCheckout.id, quote.id));
     const cmd = { ...input, quoteId: quote.id, operationKey: randomUUID() };
     const posted = await service.pay(cmd);
     expect((await service.pay(cmd)).id).toBe(posted.id);
+    expect(await service.paidCheckouts([order.id])).toEqual([{ terms: quote }]);
     await expect(
       service.pay({ ...cmd, operationKey: randomUUID() }),
     ).rejects.toThrow("already");
@@ -1050,8 +1089,9 @@ it("honors the bank and historical version across reference changes, closed side
     const f = await fixture();
     const other = await fixture();
     const bank = commerce.storesToProducts.bank;
-    const pair = await billing.currencyPair.create({
-      data: { baseCurrencyId: f.base.id, quoteCurrencyId: f.target.id },
+    const pair = await billing.currency.ensurePair({
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
     });
     const observe = (rate: string, observedAt: Date) =>
       billing.currenciesToCurrencies.create({
@@ -1204,8 +1244,9 @@ it("refunds all wallet movements and order links on a failed FX confirmation wit
   isolated(async () => {
     const f = await fixture();
     const bank = commerce.storesToProducts.bank;
-    const pair = await billing.currencyPair.create({
-      data: { baseCurrencyId: f.base.id, quoteCurrencyId: f.target.id },
+    const pair = await billing.currency.ensurePair({
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
     });
     const receiver = await billing.wallet.create({
       data: { currencyMode: "single", allowedCurrencyIds: [f.target.id] },
@@ -1331,8 +1372,9 @@ it("settles the net amount of a sale against a fixed target fee and leaves no or
   isolated(async () => {
     const f = await fixture();
     const bank = commerce.storesToProducts.bank;
-    const pair = await billing.currencyPair.create({
-      data: { baseCurrencyId: f.base.id, quoteCurrencyId: f.target.id },
+    const pair = await billing.currency.ensurePair({
+      baseCurrencyId: f.base.id,
+      quoteCurrencyId: f.target.id,
     });
     const offer = { ...f.published, pairId: pair.id, bid: "90", ask: "91.25" };
     const sell = {

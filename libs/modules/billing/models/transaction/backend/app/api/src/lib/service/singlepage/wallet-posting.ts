@@ -78,10 +78,7 @@ export class WalletPosting {
 
   async availableBalance(walletId: string, currencyId: string) {
     const total = await this.balances.total(walletId, currencyId);
-    const { held } = await this.records.repository.obligations(
-      walletId,
-      currencyId,
-    );
+    const { held } = await this.records.obligations(walletId, currencyId);
     return {
       total,
       held: new Money(held).toFixed(),
@@ -195,21 +192,20 @@ export class WalletPosting {
           [...input.legs, ...input.charges].map((row) => row.currencyId),
         ),
       ];
-      const currencies =
-        await this.balances.repository.lockCurrencies(currencyIds);
+      const ids = input.legs.flatMap((leg) => [
+        leg.fromWalletId,
+        leg.toWalletId,
+      ]);
+      const { wallets: rows, currencies } = await this.balances.lockAccounts(
+        [...new Set(ids)],
+        currencyIds,
+      );
       const precision = new Map(
         currencies.map((currency) => [
           currency.id,
           currencyPrecision(currency),
         ]),
       );
-      const ids = input.legs.flatMap((leg) => [
-        leg.fromWalletId,
-        leg.toWalletId,
-      ]);
-      const rows = await this.balances.repository.lockWallets([
-        ...new Set(ids),
-      ]);
       const wallets = new Map(rows.map((row) => [row.id, row]));
       const changes = new Map<
         string,

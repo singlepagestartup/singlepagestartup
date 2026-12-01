@@ -18,6 +18,8 @@ Transfers, purchases and refunds have one principal movement. An exchange debits
 
 ## Work funding and order expenses
 
+`WorkLedger` reserves a work budget, posts advances and settles the final charge against the original wallets. For Agent work, the caller passes the CRM task ID as `taskId`. Billing uses it to scope budgets and history. It reads no CRM records. Account transfers, exchanges, purchases and refunds run through `WalletPosting` and leave `taskId` empty.
+
 A store can select a funding wallet for a work currency. When accepting work, Subject resolves the store’s assignment or the order’s previously recorded assignment. Customer-funded work uses the customer’s wallet. Orders accepted before store funding wallets were introduced use the original payer’s default wallet. Work shared by several orders requires a common funding assignment.
 
 Billing records the payer and worker wallets on the reservation. For work billed through a provider identity, it also records the provider’s subject and wallet. All three wallets must support the work currency before dispatch. Advances, final charges and refunds use the saved wallets. An open reservation keeps that currency available on the provider’s wallet until the work settles or the hold is released.

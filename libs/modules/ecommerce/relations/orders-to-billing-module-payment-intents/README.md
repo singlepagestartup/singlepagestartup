@@ -37,6 +37,8 @@ Invoice remains recorded and its Intent cannot issue goods or credits.
 Late payment of a canceled new purchase is recorded for review. Replayed
 callbacks cannot release it from reconciliation or issue the purchase.
 
+In wallet checkout, `stock_quantity` is the number of sellable units of an offer. The service subtracts units held for other customers and consumes the purchased quantity when the payment posts.
+
 The service validates stock attributes and updates them through Attribute's
 service in the same transaction. Its repository owns SQL reads, offer locks and
 transaction boundaries.

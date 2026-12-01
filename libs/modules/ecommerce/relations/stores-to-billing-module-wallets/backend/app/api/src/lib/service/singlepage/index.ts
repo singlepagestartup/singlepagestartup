@@ -6,12 +6,30 @@ import {
   Table,
   type TWalletRole,
 } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
-import {
-  Repository,
-  type IAssignment,
-  type IAssignmentFilter,
-} from "../../repository";
+import { Repository } from "../../repository";
 import { z } from "zod";
+
+interface IAssignmentFilter {
+  walletIds?: string[];
+  walletId?: string;
+  storeId?: string;
+  role?: TWalletRole;
+  currencyId?: string;
+}
+interface IAssignment {
+  walletId: string;
+  storeId: string;
+  ownerId: string;
+  role: TWalletRole;
+  currencyId?: string;
+}
+type AssignmentScope =
+  | { role: "servicing"; walletId: string }
+  | {
+      role: Exclude<TWalletRole, "servicing">;
+      storeId: string;
+      currencyId: string;
+    };
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
@@ -19,7 +37,57 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     super(repository);
   }
   current(filter: IAssignmentFilter) {
-    return this.repository.current(filter);
+    const { walletIds, ...fields } = filter;
+    const matches = Object.entries(fields).flatMap(([column, value]) =>
+      value === undefined ? [] : [{ column, method: "eq" as const, value }],
+    );
+    return this.find({
+      params: {
+        filters: {
+          and: [
+            { column: "endsAt", method: "isNull", value: null },
+            ...matches,
+            ...(walletIds
+              ? [
+                  {
+                    column: "walletId",
+                    method: "inArray" as const,
+                    value: walletIds,
+                  },
+                ]
+              : []),
+          ],
+        },
+      },
+    });
+  }
+  scope(assignment: {
+    role: TWalletRole;
+    walletId: string;
+    storeId: string;
+    currencyId?: string | null;
+  }): AssignmentScope {
+    if (assignment.role === "servicing") {
+      return { role: assignment.role, walletId: assignment.walletId };
+    }
+    if (!assignment.currencyId) {
+      throw new Error(
+        "Validation error. Store settlement wallet requires a currency",
+      );
+    }
+    return {
+      role: assignment.role,
+      storeId: assignment.storeId,
+      currencyId: assignment.currencyId,
+    };
+  }
+  withAssignmentLocks<T>(scopes: AssignmentScope[], run: () => Promise<T>) {
+    const keys = scopes.map((scope) =>
+      scope.role === "servicing"
+        ? "servicing:" + scope.walletId
+        : [scope.storeId, scope.role, scope.currencyId].join(":"),
+    );
+    return this.repository.withLocks(keys, run);
   }
   async assign(input: IAssignment) {
     const assignment = z
@@ -37,53 +105,35 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         "Validation error. Specify a currency for a Store settlement wallet and omit it for servicing",
       );
     }
-    return this.repository.withLocks(
-      [this.repository.key(assignment)],
-      async () => {
-        const filter =
-          assignment.role === "servicing"
-            ? { walletId: assignment.walletId, role: assignment.role }
-            : {
-                storeId: assignment.storeId,
-                role: assignment.role,
-                currencyId: assignment.currencyId,
-              };
-        const [old] = await this.current(filter);
-        if (
-          old?.walletId === assignment.walletId &&
-          old.storeId === assignment.storeId &&
-          old.ownerId === assignment.ownerId
-        ) {
-          return old;
-        }
-        const now = new Date();
-        if (old) {
-          await this.repository.close(old.id, now);
-        }
-        return this.repository.open(assignment, now);
-      },
-    );
+    const scope = this.scope(assignment);
+    return this.withAssignmentLocks([scope], async () => {
+      const [old] = await this.current(scope);
+      if (
+        old?.walletId === assignment.walletId &&
+        old.storeId === assignment.storeId &&
+        old.ownerId === assignment.ownerId
+      ) {
+        return old;
+      }
+      const now = new Date();
+      if (old) {
+        await this.update({ id: old.id, data: { endsAt: now } });
+      }
+      return this.create({ data: { ...assignment, startsAt: now } });
+    });
   }
   async endAssignment({ id }: { id: string }) {
     const row = await this.findById({ id });
     if (!row) {
       throw new Error("Not Found error. Store wallet assignment not found");
     }
-    return this.repository.withLocks(
-      [
-        this.repository.key({
-          ...row,
-          currencyId: row.currencyId ?? undefined,
-        }),
-      ],
-      async () => {
-        const closed = await this.repository.close(id, new Date());
-        if (closed) {
-          return closed;
-        }
-        return this.findById({ id });
-      },
-    );
+    return this.withAssignmentLocks([this.scope(row)], async () => {
+      const current = await this.findById({ id });
+      if (!current || current.endsAt) {
+        return current;
+      }
+      return this.update({ id, data: { endsAt: new Date() } });
+    });
   }
   async settlement(storeId: string, role: TWalletRole, currencyId: string) {
     const [specific] = await this.current({ storeId, role, currencyId });

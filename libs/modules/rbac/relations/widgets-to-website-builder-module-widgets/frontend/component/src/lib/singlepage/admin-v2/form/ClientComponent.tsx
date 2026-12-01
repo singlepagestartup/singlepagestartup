@@ -12,7 +12,7 @@ import {
 import { FormField } from "@sps/ui-adapter";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Widget } from "@sps/rbac/models/widget/frontend/component";
+import { WidgetV2SelectInput } from "@sps/rbac/models/widget/frontend/component/src/lib/select-inputs";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
@@ -85,7 +85,7 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Select variant"
           options={variants.map((variant) => [variant, variant])}
         />
-        <Widget
+        <WidgetV2SelectInput
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="widgetId"

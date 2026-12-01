@@ -101,12 +101,6 @@
             "command": "nx run @sps/billing:relations:transactions-to-wallets:repository-generate"
           },
           {
-            "command": "nx run @sps/billing:relations:currency-pairs:repository-generate"
-          },
-          {
-            "command": "nx run @sps/billing:relations:currency-rate-sources:repository-generate"
-          },
-          {
             "command": "nx run @sps/billing:relations:currencies-to-currencies:repository-generate"
           }
         ]
@@ -156,12 +150,6 @@
           },
           {
             "command": "nx run @sps/billing:relations:transactions-to-wallets:repository-migrate"
-          },
-          {
-            "command": "nx run @sps/billing:relations:currency-pairs:repository-migrate"
-          },
-          {
-            "command": "nx run @sps/billing:relations:currency-rate-sources:repository-migrate"
           },
           {
             "command": "nx run @sps/billing:relations:currencies-to-currencies:repository-migrate"
@@ -480,10 +468,22 @@
         "cwd": "libs/modules/billing/relations/currencies-to-currencies/backend/repository/database",
         "commands": [
           {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
+            "command": "BILLING_RATE_TABLE=pair drizzle-kit up --config=./src/lib/config.ts"
           },
           {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+            "command": "BILLING_RATE_TABLE=pair drizzle-kit generate --config=./src/lib/config.ts"
+          },
+          {
+            "command": "BILLING_RATE_TABLE=schedule drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "BILLING_RATE_TABLE=schedule drizzle-kit generate --config=./src/lib/config.ts"
+          },
+          {
+            "command": "BILLING_RATE_TABLE=observation drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "BILLING_RATE_TABLE=observation drizzle-kit generate --config=./src/lib/config.ts"
           }
         ]
       }
@@ -497,70 +497,16 @@
         "cwd": "libs/modules/billing/relations/currencies-to-currencies/backend/repository/database",
         "commands": [
           {
-            "command": "bun run ./src/lib/migrate.ts"
+            "command": "BILLING_RATE_TABLE=pair bun run ./src/lib/migrate.ts"
+          },
+          {
+            "command": "BILLING_RATE_TABLE=schedule bun run ./src/lib/migrate.ts"
+          },
+          {
+            "command": "BILLING_RATE_TABLE=observation bun run ./src/lib/migrate.ts"
           },
           {
             "command": "bun run ./src/lib/backfill.ts"
-          }
-        ]
-      }
-    },
-    "relations:currency-pairs:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/billing/relations/currency-pairs/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:currency-rate-sources:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/billing/relations/currency-rate-sources/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:currency-pairs:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/billing/relations/currency-pairs/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
-    "relations:currency-rate-sources:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/billing/relations/currency-rate-sources/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
           }
         ]
       }
