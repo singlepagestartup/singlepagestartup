@@ -24,7 +24,6 @@ function canUseStoreOfferForOrder(
     Boolean(product.id) &&
     offer.productId === product.id &&
     offer.variant === "default" &&
-    offer.settings?.initialGrant !== true &&
     (existingOrder || offer.settings?.closedForNewOrders !== true) &&
     (!storeId || offer.storeId === storeId) &&
     (product.kind !== "service" || offer.settings?.standalone === true)

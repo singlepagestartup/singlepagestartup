@@ -22,10 +22,6 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
 jest.mock("@sps/rbac/relations/subjects-to-roles/sdk/server", () => ({
   api: { create: jest.fn(), delete: jest.fn() },
 }));
-jest.mock(
-  "@sps/rbac/relations/subjects-to-billing-module-currencies/sdk/server",
-  () => ({ api: { create: jest.fn(), update: jest.fn() } }),
-);
 jest.mock("@sps/ecommerce/models/order/sdk/server", () => ({
   api: { update: jest.fn() },
 }));

@@ -5,7 +5,6 @@ import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/fr
 import { SubjectFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component";
 import { Component as ParentComponent } from "@sps/rbac/models/subject/frontend/component";
 import { Component as SubjectsToActions } from "@sps/rbac/relations/subjects-to-actions/frontend/component";
-import { Component as SubjectsToBillingModuleCurrencies } from "@sps/rbac/relations/subjects-to-billing-module-currencies/frontend/component";
 import { Component as SubjectsToBillingModulePaymentIntents } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/frontend/component";
 import { Component as SubjectsToBlogModuleArticles } from "@sps/rbac/relations/subjects-to-blog-module-articles/frontend/component";
 import { Component as SubjectsToEcommerceModuleOrders } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/frontend/component";
@@ -14,7 +13,6 @@ import { Component as SubjectsToIdentities } from "@sps/rbac/relations/subjects-
 import { Component as SubjectsToNotificationModuleTopics } from "@sps/rbac/relations/subjects-to-notification-module-topics/frontend/component";
 import { Component as SubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/frontend/component";
 import { Component as SubjectsToSocialModuleProfiles } from "@sps/rbac/relations/subjects-to-social-module-profiles/frontend/component";
-import { Component as BillingCurrency } from "@sps/billing/models/currency/frontend/component";
 import { Component as BillingPaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
 import { Component as BlogArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as EcommerceOrder } from "@sps/ecommerce/models/order/frontend/component";
@@ -538,62 +536,6 @@ export function Component(props: IComponentProps) {
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.actionId } as any}
-                />
-              );
-            }}
-            apiProps={{
-              params: {
-                filters: {
-                  and: [
-                    {
-                      column: "subjectId",
-                      method: "eq",
-                      value: data.id,
-                    },
-                  ],
-                },
-              },
-            }}
-          />
-        );
-      }}
-      subjectsToBillingModuleCurrencies={({ data }) => {
-        if (!data) {
-          return;
-        }
-
-        return (
-          <SubjectsToBillingModuleCurrencies
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-table"
-            leftModelAdminFormLabel="Subject"
-            rightModelAdminFormLabel="Currency"
-            leftModelAdminForm={({ data }) => {
-              if (!data) {
-                return;
-              }
-
-              return (
-                <Subject
-                  language={props.language}
-                  isServer={false}
-                  variant="admin-v2-form"
-                  data={{ id: data.subjectId } as any}
-                />
-              );
-            }}
-            rightModelAdminForm={({ data }) => {
-              if (!data) {
-                return;
-              }
-
-              return (
-                <BillingCurrency
-                  language={props.language}
-                  isServer={false}
-                  variant="admin-v2-form"
-                  data={{ id: data.billingModuleCurrencyId } as any}
                 />
               );
             }}

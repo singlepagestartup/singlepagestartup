@@ -80,15 +80,6 @@ export class Handler {
       if (!product) {
         throw new Error("Not Found error. Product not found");
       }
-      if (
-        await this.service.ecommerceModuleProductInitialGrantIncludes({
-          productId: product.id,
-        })
-      ) {
-        throw new Error(
-          "Permission error. Initial Free is available only through authentication bootstrap",
-        );
-      }
       const quantity = data.quantity ?? 1;
 
       const requestedCurrencyId =

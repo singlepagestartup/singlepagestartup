@@ -114,10 +114,6 @@ properties:
       walletDeposit:
         const: true
         description: Operator-configured external payment into a bank wallet.
-      initialGrant:
-        type: boolean
-      initialGrantLegacyHistory:
-        type: boolean
       standalone:
         type: boolean
       requiredDelivery:

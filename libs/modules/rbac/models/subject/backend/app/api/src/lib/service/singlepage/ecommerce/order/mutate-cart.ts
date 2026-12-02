@@ -1,4 +1,3 @@
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import type { Repository } from "../../../../repository";
@@ -199,16 +198,6 @@ export class Service {
           const product = await service.modules.ecommerce.product.findById({
             id: line.productId,
           });
-          if (
-            product &&
-            (await new InitialGrantProducts(
-              service.modules.ecommerce.storesToProducts,
-            ).includes(product.id))
-          ) {
-            throw new Error(
-              "Permission error. Initial Free cannot be changed through a cart",
-            );
-          }
           const quantity = updates.get(line.id);
           if (!line.parentLineId && quantity !== undefined) {
             const duplicate = lines.some(

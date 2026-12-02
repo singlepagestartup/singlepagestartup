@@ -176,13 +176,7 @@ each delay, because one request can lose several natural keys in sequence:
 a replay restarts at the first find-or-create and meets the next contended
 insert. A request
 that loses the `subjects-to-identities` insert drops the subject it had just
-created, so a replay never leaves an orphaned subject behind. Telegram calls
-free-subscription provisioning only when bootstrap returns
-`shouldCheckoutFreeSubscription=true` (registration or `/start`); ordinary
-messages remain independent from billing.
-
-Email/password, OAuth and wallet authentication check the store associations enabled for registration grants. Existing grants retain their original order and invoice. Historical zero-price grants keep the access and credits recorded at fulfillment.
-
+created, so a replay never leaves an orphaned subject behind.
 A RUB deposit uses a card payment and the bank wallet selected at checkout. The wallet receives the purchased amount after payment confirmation. The buyer can then request a RUB-to-USD bank quote, confirm it, and approve the USD rate for a service in the order chat. The work ledger reserves and settles the measured cost against the approved wallet.
 
 ### Repair and rollout

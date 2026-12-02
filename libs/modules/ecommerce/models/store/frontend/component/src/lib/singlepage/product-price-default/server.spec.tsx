@@ -100,10 +100,10 @@ it("quotes the earliest retail association across stores and resolves ties by id
 
 it("never falls back from an explicitly unavailable offer", async () => {
   mockFind.mockResolvedValue([
-    { ...offer, id: "grant", settings: { initialGrant: true } },
+    { ...offer, id: "closed", settings: { closedForNewOrders: true } },
     offer,
   ]);
-  const result = await Component({ ...baseProps, offerId: "grant" });
+  const result = await Component({ ...baseProps, offerId: "closed" });
   expect(mockQuote).not.toHaveBeenCalled();
   expect(result.props.selectedOffer).toBeUndefined();
   expect(result.props.quote).toBeUndefined();

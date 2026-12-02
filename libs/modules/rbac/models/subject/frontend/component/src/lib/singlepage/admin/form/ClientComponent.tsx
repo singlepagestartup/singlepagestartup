@@ -144,13 +144,6 @@ export function Component(props: IComponentPropsExtended) {
               isServer: props.isServer,
             })
           : null}
-        {props.subjectsToBillingModuleCurrencies
-          ? props.subjectsToBillingModuleCurrencies({
-              language: props.language,
-              data: props.data,
-              isServer: props.isServer,
-            })
-          : null}
         {props.subjectsToBillingModuleWallets}
         {props.subjectsToExecutions}
         {props.subjectsToFileStorageModuleFiles}

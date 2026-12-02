@@ -1385,9 +1385,6 @@ it.each([true, false])(
     const service = new Service({
       repository: { withSubjectLock: jest.fn(async (_, run) => run()) },
       findById: jest.fn().mockResolvedValue({ variant: "default" }),
-      ecommerceModuleProductInitialGrantIncludes: jest
-        .fn()
-        .mockResolvedValue(false),
       ecommerceModuleFindOpenCartOrderWithProduct: findCart,
       ecommerceModuleOrderCreate: createOrder,
       modules: {

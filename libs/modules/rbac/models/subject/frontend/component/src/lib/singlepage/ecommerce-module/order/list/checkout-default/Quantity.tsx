@@ -1,6 +1,5 @@
 "use client";
 
-import { REGISTRATION_GRANT_VARIANT } from "@sps/shared-utils";
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -15,12 +14,10 @@ export function Quantity(props: IQuantityProps) {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const pending = update.isPending || refreshing;
-  const locked = props.line.variant === REGISTRATION_GRANT_VARIANT;
   const change = useCallback(
     async (quantity: number) => {
       if (
         pending ||
-        locked ||
         quantity < 1 ||
         quantity > props.maxLineQuantity ||
         (props.singleUnitPerOrder && quantity !== 1)
@@ -61,7 +58,6 @@ export function Quantity(props: IQuantityProps) {
     [
       update.mutateAsync,
       pending,
-      locked,
       queries,
       props.subjectId,
       props.orderId,
@@ -114,7 +110,7 @@ export function Quantity(props: IQuantityProps) {
             {!props.repairUnavailable && (
               <button
                 type="button"
-                disabled={locked || pending}
+                disabled={pending}
                 onClick={setOne}
                 className="min-h-11 rounded-xl border border-border bg-card px-4 py-2 font-medium hover:bg-muted disabled:opacity-50"
               >
@@ -141,7 +137,7 @@ export function Quantity(props: IQuantityProps) {
         <button
           type="button"
           aria-label={ru ? "Уменьшить количество" : "Decrease quantity"}
-          disabled={locked || pending || props.line.quantity <= 1}
+          disabled={pending || props.line.quantity <= 1}
           onClick={decrease}
           className="grid size-9 place-items-center rounded-lg bg-card text-foreground hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:bg-transparent disabled:opacity-40"
         >
@@ -156,9 +152,7 @@ export function Quantity(props: IQuantityProps) {
         <button
           type="button"
           aria-label={ru ? "Увеличить количество" : "Increase quantity"}
-          disabled={
-            locked || pending || props.line.quantity >= props.maxLineQuantity
-          }
+          disabled={pending || props.line.quantity >= props.maxLineQuantity}
           onClick={increase}
           className="grid size-9 place-items-center rounded-lg bg-card text-foreground hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:bg-transparent disabled:opacity-40"
         >

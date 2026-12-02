@@ -407,12 +407,7 @@ export class Service {
     const canEditFormula =
       canEdit &&
       !sharedProduct &&
-      !allOffers.some(
-        ({ settings }) =>
-          settings.walletDeposit ||
-          settings.initialGrant ||
-          settings.initialGrantLegacyHistory,
-      ) &&
+      !allOffers.some(({ settings }) => settings.walletDeposit) &&
       formulas.length <= 1 &&
       (!formula ||
         (formula.field === "formula" && formula.currencyIds.length === 0)) &&
@@ -450,14 +445,7 @@ export class Service {
     if (await this.canOwn(subjectId, "product", productId)) {
       return true;
     }
-    if (
-      offers.some(
-        ({ settings }) =>
-          settings.walletDeposit ||
-          settings.initialGrant ||
-          settings.initialGrantLegacyHistory,
-      )
-    ) {
+    if (offers.some(({ settings }) => settings.walletDeposit)) {
       return false;
     }
     // Older single-store products have no separate product owner grant.

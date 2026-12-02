@@ -67,7 +67,8 @@ export function ServiceOffers({
               const offers =
                 data?.filter(
                   (offer) =>
-                    offer.settings?.standalone && !offer.settings.initialGrant,
+                    offer.settings?.standalone &&
+                    !offer.settings.closedForNewOrders,
                 ) ?? [];
               const productIds = [
                 ...new Set(offers.map((offer) => offer.productId)),

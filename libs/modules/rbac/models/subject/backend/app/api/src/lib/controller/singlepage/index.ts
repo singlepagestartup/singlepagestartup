@@ -145,7 +145,6 @@ import { Handler as TelegramStorefront } from "./telegram/storefront";
 import { Handler as WalletAccounts } from "./billing-module/accounts";
 import { Handler as TelegramBootstrap } from "./telegram/bootstrap";
 import { Handler as TelegramSyncMembership } from "./telegram/sync-membership";
-import { Handler as TelegramCheckoutFreeSubscription } from "./telegram/checkout-free-subscription";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -762,11 +761,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/:id/telegram/sync-membership",
         handler: this.telegramSyncMembership,
-      },
-      {
-        method: "POST",
-        path: "/:id/telegram/checkout-free-subscription",
-        handler: this.telegramCheckoutFreeSubscription,
       },
       {
         method: "POST",
@@ -1541,10 +1535,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
   async telegramSyncMembership(c: Context): Promise<Response> {
     return new TelegramSyncMembership(this.service).execute(c);
-  }
-
-  async telegramCheckoutFreeSubscription(c: Context): Promise<Response> {
-    return new TelegramCheckoutFreeSubscription(this.service).execute(c);
   }
 
   async identitiesUpdate(c: Context, next: any): Promise<Response> {

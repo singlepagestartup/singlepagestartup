@@ -153,7 +153,6 @@ export function Selection(props: ISelectionProps) {
     (offer) =>
       offer.productId === props.line.productId &&
       offer.variant === "default" &&
-      offer.settings?.initialGrant !== true &&
       (!offer.settings?.closedForNewOrders ||
         offer.id === props.line.offerId) &&
       (props.line.product?.kind !== "service" ||

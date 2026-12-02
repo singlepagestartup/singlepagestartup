@@ -641,7 +641,9 @@ export class Service {
         product.title?.ru || product.title?.en || product.adminTitle;
       const productOffers = offersByProduct.get(product.id) ?? [];
       if (
-        productOffers.some(({ settings }) => settings?.initialGrant !== true)
+        productOffers.some(
+          ({ settings }) => settings?.closedForNewOrders !== true,
+        )
       ) {
         selectableProducts.push({ id: product.id, title });
       }

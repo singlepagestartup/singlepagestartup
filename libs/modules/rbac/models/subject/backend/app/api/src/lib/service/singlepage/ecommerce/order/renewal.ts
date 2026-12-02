@@ -347,9 +347,11 @@ export class Service {
   ): Promise<never> {
     const businessConflict =
       error instanceof Error &&
-      (error.message.startsWith(
-        "Conflict error. Next delivery is unavailable:",
-      ) ||
+      (error.message ===
+        "Conflict error. The original offer is closed to new orders" ||
+        error.message.startsWith(
+          "Conflict error. Next delivery is unavailable:",
+        ) ||
         error.message.startsWith("Conflict error. Stock unavailable:") ||
         error.message.startsWith("Conflict error. Checkout quote changed:") ||
         error.message.startsWith("Conflict error. Checkout price changed:") ||

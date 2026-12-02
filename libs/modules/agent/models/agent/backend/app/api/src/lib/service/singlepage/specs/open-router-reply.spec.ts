@@ -81,9 +81,6 @@ function createService() {
     .mockResolvedValue({
       id: "subject-openrouter",
     });
-  (service as any).telegramBotPremiumMessageWithKeyboardCreate = jest
-    .fn()
-    .mockResolvedValue(undefined);
   (service as any).modules.rbac = {
     execution: { dispatch: mockDispatch },
     subject: {
@@ -92,34 +89,10 @@ function createService() {
         ack: jest.fn(),
       },
     },
-    rolesToEcommerceModuleProducts: {
-      find: jest.fn().mockResolvedValue([
-        {
-          roleId: "premium-role",
-        },
-      ]),
-    },
-    role: {
-      find: jest.fn().mockResolvedValue([
-        {
-          id: "premium-role",
-          slug: "premium",
-        },
-      ]),
-    },
-    subjectsToRoles: {
-      find: jest.fn().mockResolvedValue([
-        {
-          subjectId: "subject-openrouter",
-          roleId: "premium-role",
-        },
-      ]),
-    },
+    role: { find: jest.fn().mockResolvedValue([]) },
+    subjectsToRoles: { find: jest.fn().mockResolvedValue([]) },
   };
   (service as any).statusMessages = {
-    openRouterNotFoundSubscription: {
-      ru: "Нет активной подписки",
-    },
     workPaymentRequired: {
       ru: "Проверьте оплату в USD",
     },
@@ -569,9 +542,6 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         },
       },
     });
-    expect(
-      (service as any).telegramBotPremiumMessageWithKeyboardCreate,
-    ).not.toHaveBeenCalled();
   });
 
   it("answers a depleted web chat without a Telegram upsell or a generic error", async () => {
@@ -607,9 +577,6 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         },
       }),
     );
-    expect(
-      (service as any).telegramBotPremiumMessageWithKeyboardCreate,
-    ).not.toHaveBeenCalled();
   });
 
   /**
@@ -1009,7 +976,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
   });
 });
 
-describe("Given web AI Chat uses token billing and Telegram uses subscription gates", () => {
+describe("Given web AI Chat uses wallet billing and Telegram checks channel membership", () => {
   const props = (variant: string) =>
     ({
       jwtToken: "caller-jwt",

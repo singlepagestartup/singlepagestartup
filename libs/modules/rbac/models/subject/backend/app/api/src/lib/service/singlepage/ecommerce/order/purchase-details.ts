@@ -33,7 +33,15 @@ export class Service {
       subjectId,
       orders.map((order) => order.id),
     );
-    const closedOfferOrders = await this.ordersWithClosedOffers(retryableIds);
+    const renewableOrderIds = orders
+      .filter(
+        (order) =>
+          order.subscriptionPeriodInvoiceId && !order.subscriptionRevokedAt,
+      )
+      .map(({ id }) => id);
+    const closedOfferOrders = await this.ordersWithClosedOffers(
+      new Set([...retryableIds, ...renewableOrderIds]),
+    );
     const productIdByOrder = new Map<string, string>();
     for (const [orderId, payment] of saved) {
       const product = payment.charges?.find(
@@ -189,6 +197,7 @@ export class Service {
             : {}),
           ...(payment?.canPayNextPeriod &&
           !nextBySource.has(order.id) &&
+          !closedOfferOrders.has(order.id) &&
           order.subscriptionPeriodInvoiceId &&
           order.subscriptionPeriodEndsAt &&
           new Date(order.subscriptionPeriodEndsAt).getTime() <=

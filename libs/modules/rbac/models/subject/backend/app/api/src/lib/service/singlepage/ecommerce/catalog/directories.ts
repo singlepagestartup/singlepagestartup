@@ -130,11 +130,7 @@ export class Service {
         new Set(productOffers.map((offer) => offer.productId)).size &&
       offerIds.length === directOffers.length &&
       [...productOffers, ...directOffers].every(
-        (offer) =>
-          offer.storeId === storeId &&
-          !offer.settings.walletDeposit &&
-          !offer.settings.initialGrant &&
-          !offer.settings.initialGrantLegacyHistory,
+        (offer) => offer.storeId === storeId && !offer.settings.walletDeposit,
       )
     );
   }

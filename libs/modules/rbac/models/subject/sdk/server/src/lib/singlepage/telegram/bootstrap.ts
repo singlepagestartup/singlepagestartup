@@ -41,7 +41,6 @@ export interface IResult {
   socialModuleThread: ISocialModuleThread;
   registration: boolean;
   isStartCommand: boolean;
-  shouldCheckoutFreeSubscription: boolean;
 }
 
 export async function action(props: IProps): Promise<IResult> {

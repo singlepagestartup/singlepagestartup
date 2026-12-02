@@ -6,7 +6,7 @@ allOf:
         type: string
       settings:
         type: object
-        description: Delivery, packaging and registration settings for this offer.
+        description: Delivery, packaging and order settings for this offer.
         properties:
           requiresResultAcceptance:
             type: boolean
@@ -21,12 +21,6 @@ allOf:
           walletDeposit:
             type: boolean
             description: Credit the confirmed external card payment to a bank wallet selected by its owner. Only administrators can configure a deposit offer.
-          initialGrant:
-            type: boolean
-            description: An administrator can assign this offer to registered Subjects once per Product.
-          initialGrantLegacyHistory:
-            type: boolean
-            description: Recognize matching zero-price registration orders issued before grants were marked.
       sku:
         type: string
         description: Sku

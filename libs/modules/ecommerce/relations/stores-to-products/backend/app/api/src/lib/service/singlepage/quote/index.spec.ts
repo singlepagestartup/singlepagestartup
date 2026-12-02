@@ -343,14 +343,14 @@ describe("per-offer quote", () => {
     );
   });
 
-  it("excludes registration grants from retail quotes while keeping ordinary digital offers", async () => {
+  it("excludes closed offers from retail quotes while keeping ordinary digital offers", async () => {
     const { catalog, service } = fixture();
     const digital = catalog.products.get("wardrobe")!;
     digital.kind = "digital";
     const offer = catalog.offers.get("wardrobe")!;
     offer.settings = { standalone: false };
     expect((await service.execute(input)).amount).not.toBeNull();
-    offer.settings = { ...offer.settings, initialGrant: true };
+    offer.settings = { ...offer.settings, closedForNewOrders: true };
     await expect(service.execute(input)).rejects.toThrow(
       "Retail offer is unavailable",
     );

@@ -118,7 +118,11 @@ function fixture() {
     ],
   };
   const checkout = currentCheckout();
-  const product = { id: "pro", type: "subscription", slug: "pro-subscription" };
+  const product = {
+    id: "pro",
+    type: "subscription",
+    slug: "monthly-membership",
+  };
   const dependencies = {
     findById: jest.fn(async () => state.order),
     findByIdCheckoutAttributes: checkout,
@@ -455,7 +459,7 @@ describe("Order payment history after a Product price cutover", () => {
     });
   });
 
-  it("preserves the initial Free subscription behind its zero one_off settlement", async () => {
+  it("preserves subscription terms for a historical zero-amount one_off settlement", async () => {
     const { state, checkout, service } = fixture();
     state.intents[0].type = "one_off";
     state.intents[0].interval = null;

@@ -1,6 +1,5 @@
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import { Service as CheckoutClaim } from "../../../startup/ecommerce/order/checkout-claim";
 import type { Repository } from "../../../../repository";
 import {
@@ -319,16 +318,6 @@ export class Service {
     if (hasUnselectedOffer) {
       throw new Error(
         "Conflict error. Select and save a store offer in the cart before payment",
-      );
-    }
-
-    if (
-      await new InitialGrantProducts(
-        this.modules.ecommerce.storesToProducts,
-      ).includesAny(ecommerceModuleProducts.map((product) => product.id))
-    ) {
-      throw new Error(
-        "Permission error. Initial Free is available only through authentication bootstrap",
       );
     }
 

@@ -131,21 +131,6 @@ it("normalizes duplicate legacy associations in the same transaction", async () 
   expect(currencies.update).not.toHaveBeenCalled();
   expect(currencies.delete).toHaveBeenCalledWith({ id: "b" });
 });
-it("retains the Initial Free restriction", async () => {
-  const { service, currencies, operation } = fixture();
-  service.modules.ecommerce.storesToProducts.find.mockResolvedValue([
-    { productId: "product", settings: { initialGrant: true } },
-  ]);
-  service.modules.ecommerce.product.findById.mockResolvedValue({
-    id: "product",
-    slug: "welcome",
-  });
-  await expect(operation.execute(props)).rejects.toThrow(
-    "cannot be changed through a cart",
-  );
-  expect(currencies.update).not.toHaveBeenCalled();
-});
-
 it("preserves the currency of a cart with a recorded payment attempt", async () => {
   const { service, currencies, operation } = fixture();
   service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(

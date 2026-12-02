@@ -16,7 +16,6 @@ export const reservedCatalogKeySlugs = [
   "formula_version",
   "price",
   "interval",
-  "topup",
 ];
 export const sensitiveCatalogKeySlugPattern =
   /(^|[-_])(password|secret|token|credential|api[-_]key)([-_]|$)/i;

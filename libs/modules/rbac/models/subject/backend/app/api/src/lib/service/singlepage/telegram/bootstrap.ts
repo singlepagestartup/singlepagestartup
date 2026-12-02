@@ -61,7 +61,6 @@ export interface IResult {
   socialModuleThread: ISocialModuleThread;
   registration: boolean;
   isStartCommand: boolean;
-  shouldCheckoutFreeSubscription: boolean;
 }
 
 type IFindById = (props: { id: string }) => Promise<IRbacSubject | null>;
@@ -1325,7 +1324,6 @@ export class Service {
       socialModuleThread: thread,
       registration,
       isStartCommand,
-      shouldCheckoutFreeSubscription: registration || isStartCommand,
     };
   }
 }

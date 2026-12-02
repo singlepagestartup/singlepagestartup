@@ -38,9 +38,6 @@ export type IComponentProps = IParentComponentProps<IModel, typeof variant> & {
   subjectsToBlogModuleArticles?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
-  subjectsToBillingModuleCurrencies?: (
-    props: ISpsComponentBase & { data?: IModel },
-  ) => ReactNode;
 };
 
 export type IComponentPropsExtended = IParentComponentPropsExtended<

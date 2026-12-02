@@ -102,18 +102,11 @@ function History(props: IComponentPropsExtended) {
     } catch (cause) {
       if (lifecycle.current !== currentLifecycle) return;
       setError(
-        cause instanceof Error &&
-          cause.message.includes(
-            "Initial Free is available only through authentication bootstrap",
-          )
-          ? ru
-            ? "Начальную бесплатную подписку нельзя оформить повторно."
-            : "The initial free subscription cannot be ordered again."
-          : cause instanceof Error
-            ? cause.message
-            : ru
-              ? "Не удалось повторить заказ. Попробуйте ещё раз."
-              : "Could not repeat the order. Please try again.",
+        cause instanceof Error
+          ? cause.message
+          : ru
+            ? "Не удалось повторить заказ. Попробуйте ещё раз."
+            : "Could not repeat the order. Please try again.",
       );
     } finally {
       inFlight.current = false;

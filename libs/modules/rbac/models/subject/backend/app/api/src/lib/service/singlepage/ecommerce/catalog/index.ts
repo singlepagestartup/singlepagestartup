@@ -467,19 +467,6 @@ export class Service {
           "Permission error. Wallet deposits require an administrator",
         );
       }
-      if (
-        offers.some(
-          (offer) =>
-            (offer.settings as IOffer["settings"] | undefined)?.initialGrant ===
-              true ||
-            (offer.settings as IOffer["settings"] | undefined)
-              ?.initialGrantLegacyHistory === true,
-        )
-      ) {
-        throw new Error(
-          "Permission error. Registration grants require an administrator",
-        );
-      }
     }
     if (type === "offer") {
       const offer = await this.record("stores-to-products", id);
@@ -725,17 +712,6 @@ export class Service {
       ) {
         throw new Error(
           "Permission error. Wallet deposits require an administrator",
-        );
-      }
-      if (
-        !admin &&
-        (previousSettings?.initialGrant === true ||
-          settings?.initialGrant === true ||
-          previousSettings?.initialGrantLegacyHistory === true ||
-          settings?.initialGrantLegacyHistory === true)
-      ) {
-        throw new Error(
-          "Permission error. Registration grants require an administrator",
         );
       }
       for (const storeId of [
@@ -1640,15 +1616,6 @@ export class Service {
     ) {
       throw new Error(
         "Permission error. Wallet deposits require an administrator",
-      );
-    }
-    if (
-      (input.settings?.initialGrant ||
-        input.settings?.initialGrantLegacyHistory) &&
-      !(await this.dependencies.isAdmin(props.subjectId))
-    ) {
-      throw new Error(
-        "Permission error. Registration grants require an administrator",
       );
     }
     return this.dependencies.repository.withCatalogLock(

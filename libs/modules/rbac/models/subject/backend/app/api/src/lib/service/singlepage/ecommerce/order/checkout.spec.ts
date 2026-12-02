@@ -93,7 +93,6 @@ import { Service } from "./checkout";
 function createTestContext(props?: {
   activeOrderProductId?: string;
   productType?: "subscription" | "one_off";
-  productSlug?: string;
   activeOrderStatus?: string;
   activeOrderSettled?: boolean;
   paymentIntentCreateError?: Error;
@@ -246,7 +245,7 @@ function createTestContext(props?: {
         find: jest.fn().mockResolvedValue([
           {
             id: "product-target",
-            slug: props?.productSlug ?? "paid-product",
+            slug: "paid-product",
             type: productType,
             kind: "digital",
           },
@@ -327,16 +326,6 @@ function createTestContext(props?: {
           .mockResolvedValue([{ id: "store-1", title: { en: "Seller" } }]),
       },
       storesToProducts: {
-        find: jest.fn().mockResolvedValue(
-          props?.productSlug === "free-subscription"
-            ? [
-                {
-                  productId: "product-target",
-                  settings: { initialGrant: true },
-                },
-              ]
-            : [],
-        ),
         quoteMany: jest.fn(async (inputs) =>
           inputs.map((input) => ({
             offerId: input.offerId,
@@ -457,7 +446,9 @@ function createTestContext(props?: {
     modules,
     module: {
       subjectsToEcommerceModuleOrders,
-      subjectsToBillingModuleWallets: { accessible: jest.fn().mockResolvedValue([]) } as any,
+      subjectsToBillingModuleWallets: {
+        accessible: jest.fn().mockResolvedValue([]),
+      } as any,
     },
   });
 
@@ -597,23 +588,6 @@ describe("Given: subject starts checkout for a product", () => {
         metadata: expect.objectContaining({ providerRecurringAmount: 100 }),
       }),
     );
-  });
-
-  it("Then: Initial Free remains restricted to authentication bootstrap", async () => {
-    const { service, checkoutOrders } = createTestContext({
-      productSlug: "free-subscription",
-    });
-    await expect(
-      service.execute({
-        id: "subject-1",
-        email: "buyer@example.com",
-        provider: "stripe",
-        ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
-      }),
-    ).rejects.toThrow(
-      "Initial Free is available only through authentication bootstrap",
-    );
-    expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
   });
 
   it("permits its next period at the trusted provider boundary despite a later legacy local deadline", async () => {
@@ -1497,7 +1471,9 @@ it.each([[2], [1, 1]])(
     (service.modules.ecommerce.product.find as jest.Mock).mockResolvedValue([
       { id: "product-target", type: "one_off", singleUnitPerOrder: true },
     ]);
-    (service.modules.ecommerce.ordersToProducts.find as jest.Mock).mockResolvedValue(
+    (
+      service.modules.ecommerce.ordersToProducts.find as jest.Mock
+    ).mockResolvedValue(
       quantities.map((quantity, index) => ({
         id: `legacy-line-${index}`,
         orderId,

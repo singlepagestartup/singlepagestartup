@@ -1,5 +1,4 @@
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import type {
   IOfferQuote,
@@ -188,12 +187,7 @@ export class Service {
     const product = await service.modules.ecommerce.product.findById({
       id: primary.productId,
     });
-    if (
-      !product ||
-      (await new InitialGrantProducts(
-        service.modules.ecommerce.storesToProducts,
-      ).includes(product.id))
-    ) {
+    if (!product) {
       throw new Error(
         "Permission error. This product cannot be edited through the cart",
       );

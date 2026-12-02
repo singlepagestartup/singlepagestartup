@@ -740,7 +740,7 @@ it("pages funnel product names within one store without fetching its catalogue f
           storeId: string,
           title: { ru: string; en: string },
           variant = "default",
-          initialGrant = false,
+          closedForNewOrders = false,
         ) {
           const item = await ecommerce.product.create({
             data: { title, slug: randomUUID() },
@@ -751,7 +751,7 @@ it("pages funnel product names within one store without fetching its catalogue f
               productId: item.id,
               sku: randomUUID(),
               variant,
-              settings: { initialGrant },
+              settings: { closedForNewOrders },
             },
           });
           return item;
@@ -775,7 +775,7 @@ it("pages funnel product names within one store without fetching its catalogue f
         });
         await product(
           store.id,
-          { ru: "Картина за бонусы", en: "Grant canvas" },
+          { ru: "Картина снята с продажи", en: "Discontinued canvas" },
           "default",
           true,
         );

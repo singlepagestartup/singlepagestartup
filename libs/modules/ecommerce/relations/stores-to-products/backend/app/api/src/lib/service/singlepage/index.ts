@@ -302,9 +302,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const instruments = new Set(
       await this.repository.bankOfferIds(offers.map((offer) => offer.id)),
     );
-    return offers.filter(
-      (offer) =>
-        offer.settings?.initialGrant !== true && !instruments.has(offer.id),
-    );
+    return offers.filter((offer) => !instruments.has(offer.id));
   }
 }

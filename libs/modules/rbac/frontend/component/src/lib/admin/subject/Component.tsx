@@ -13,7 +13,6 @@ import { Component as SubjectsToSocialModuleProfiles } from "@sps/rbac/relations
 import { Component as SubjectsToEcommerceModuleProducts } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/frontend/component";
 import { Component as SubjectsToBlogModuleArticles } from "@sps/rbac/relations/subjects-to-blog-module-articles/frontend/component";
 import { Component as SubjectsToActions } from "@sps/rbac/relations/subjects-to-actions/frontend/component";
-import { Component as SubjectsToBillingModuleCurrencies } from "@sps/rbac/relations/subjects-to-billing-module-currencies/frontend/component";
 
 import { Component as SubjectsToEcommerceModuleStores } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/frontend/component";
 
@@ -296,32 +295,6 @@ export function Component({ language }: { language: string }) {
 
               return (
                 <SubjectsToActions
-                  language={props.language}
-                  isServer={isServer}
-                  variant="admin-table"
-                  apiProps={{
-                    params: {
-                      filters: {
-                        and: [
-                          {
-                            column: "subjectId",
-                            method: "eq",
-                            value: data.id,
-                          },
-                        ],
-                      },
-                    },
-                  }}
-                />
-              );
-            }}
-            subjectsToBillingModuleCurrencies={({ data, isServer }) => {
-              if (!data) {
-                return;
-              }
-
-              return (
-                <SubjectsToBillingModuleCurrencies
                   language={props.language}
                   isServer={isServer}
                   variant="admin-table"

@@ -126,13 +126,12 @@ An unbilled new cart uses current Product prices. If its previously selected
 currency is no longer offered, its extended read can show the saved
 Order-to-Currency amount. This keeps an old cart inspectable; the checkout
 attributes command still requires a current Product price in that currency.
-The internal initial-Free zero one-off settlement retains its Product's
-subscription delivery contract. No retired price is added to the public catalog
-or new checkout through this read compatibility.
+For a historical zero-amount one-off payment, the order read uses the
+subscription delivery interval configured on the Product.
 
 At expiry the fulfillment service sets `status=expired` and removes access
 unless another paid Order still grants it. The expired Order keeps its paid
-Invoice. Role changes, credits and period acceptance share one transaction
+Invoice. Role changes and period acceptance share one transaction
 under Subject and Order locks. Notifications run after commit. The scheduler
 processes pending payments and cleanup before scanning for due renewals.
 

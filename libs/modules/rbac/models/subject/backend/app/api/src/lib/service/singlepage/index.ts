@@ -64,9 +64,6 @@ import type {
 } from "./social-module/profile/ai/context";
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
-import { Service as InitialGrantProducts } from "./billing/initial-grant-products";
-import { Service as FreeSubscription } from "../startup/billing/free-subscription";
-import type { IConstructorProps as IFreeSubscriptionDependencies } from "./billing/free-subscription";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
 import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
@@ -130,8 +127,6 @@ import type {
   IExecuteProps as ITelegramSyncMembershipExecuteProps,
   IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
-import { Service as TelegramCheckoutFreeSubscription } from "../startup/telegram/checkout-free-subscription";
-import type { IExecuteProps as ITelegramCheckoutFreeSubscriptionExecuteProps } from "./telegram/checkout-free-subscription";
 import { Service as ChatSettings } from "../startup/social-module/chat/settings";
 import { Service as ChatOwnership } from "../startup/social-module/chat/ownership";
 import { Service as ChatLifecycleService } from "../startup/social-module/chat/lifecycle";
@@ -656,7 +651,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "Authentication error. No Subject in authenticated session",
       );
     await this.socialModuleProfileOwnershipEnsure({ subjectId });
-    await this.freeSubscriptionEnsure({ subjectId });
     if (guestToken) {
       await new MergeGuestCart(this, this.customerWork).execute({
         subjectId,
@@ -664,32 +658,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
     }
     return result;
-  }
-
-  async ecommerceModuleProductInitialGrantIncludes(props: {
-    productId: string;
-  }) {
-    return new InitialGrantProducts(
-      this.modules.ecommerce.storesToProducts,
-    ).includes(props.productId);
-  }
-
-  async freeSubscriptionEnsure(props: { subjectId: string }) {
-    await new FreeSubscription(this.getFreeSubscriptionDependencies()).execute({
-      id: props.subjectId,
-    });
-  }
-
-  protected getFreeSubscriptionDependencies(): IFreeSubscriptionDependencies {
-    return {
-      repository: this.repository,
-      module: this.module,
-      modules: this.modules,
-      fulfillPaidOrderInTransaction: (scope) =>
-        this.ecommerceOrderProceedService.fulfillPaidOrderInTransaction(scope),
-      dispatchPaidEffects: (effect) =>
-        this.ecommerceOrderProceedService.dispatchPaidEffects(effect),
-    };
   }
 
   async deleteAnonymousSubjects(props?: IDeleteAnonymousSubjectsExecuteProps) {
@@ -726,9 +694,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         find: (findProps) => this.module.subjectsToRoles.find(findProps),
       },
       {
-        reason: "billing-module-currency",
+        reason: "billing-module-wallet",
         find: (findProps) =>
-          this.module.subjectsToBillingModuleCurrencies.find(findProps),
+          this.module.subjectsToBillingModuleWallets.find(findProps),
       },
     ];
   }
@@ -950,14 +918,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       rolesToEcommerceModuleProducts:
         this.module.role.module.rolesToEcommerceModuleProducts,
     }).execute(props);
-  }
-
-  async telegramCheckoutFreeSubscription(
-    props: ITelegramCheckoutFreeSubscriptionExecuteProps,
-  ) {
-    return new TelegramCheckoutFreeSubscription(
-      this.getFreeSubscriptionDependencies(),
-    ).execute(props);
   }
 
   protected getChatLifecycleService() {

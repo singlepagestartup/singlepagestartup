@@ -94,11 +94,6 @@ export function Component(props: IComponentPropsExtended) {
         render: props.subjectsToActions,
       },
       {
-        id: "subjects-to-billing-module-currencies",
-        title: "Currencies",
-        render: props.subjectsToBillingModuleCurrencies,
-      },
-      {
         id: "subjects-to-billing-module-wallets",
         title: "Wallets",
         render: props.subjectsToBillingModuleWallets
@@ -141,7 +136,6 @@ export function Component(props: IComponentPropsExtended) {
     props.subjectsToSocialModuleProfiles,
     props.subjectsToBlogModuleArticles,
     props.subjectsToActions,
-    props.subjectsToBillingModuleCurrencies,
   ]);
 
   const [activeMainTab, setActiveMainTab] = useState<"details" | "relations">(

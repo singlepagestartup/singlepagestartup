@@ -649,7 +649,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(EcommerceOffer.storeId, storeId),
           inArray(EcommerceOffer.variant, offerVariants),
           forFunnel
-            ? sql`coalesce(${EcommerceOffer.settings}->'initialGrant', 'false'::jsonb) <> 'true'::jsonb`
+            ? sql`coalesce(${EcommerceOffer.settings}->'closedForNewOrders', 'false'::jsonb) <> 'true'::jsonb`
             : undefined,
         ),
       );

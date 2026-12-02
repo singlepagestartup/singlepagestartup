@@ -1,21 +1,14 @@
-import {
-  createMemoryCache,
-  RBAC_SECRET_KEY,
-  REGISTRATION_GRANT_VARIANT,
-} from "@sps/shared-utils";
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
+import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
 import { api } from "@sps/rbac/models/subject/sdk/server";
-import { IModel as IEcommerceModuleAttributesToBillingModuleCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/sdk/model";
 import { IModel as ISubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/sdk/model";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import {
   api as orderApi,
   type IResult as IEcommerceOrderResult,
 } from "@sps/ecommerce/models/order/sdk/server";
-import { IModel as IBillingModuleCurrency } from "@sps/billing/models/currency/sdk/model";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
 import { Service as SubjectsToEcommerceModuleOrdersService } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/service";
@@ -127,9 +120,7 @@ export interface IConstructorProps {
     | "role"
     | "subjectsToEcommerceModuleOrders"
     | "subjectsToRoles"
-    | "subjectsToSocialModuleProfiles"
     | "subjectsToBillingModuleWallets"
-    | "subjectsToBillingModuleCurrencies"
     | "subjectsToIdentities"
   >;
   modules: Pick<
@@ -275,8 +266,7 @@ export class Service {
             (extendedOrder.status === "expired" ||
               productsRolesIds.every((roleId) =>
                 existingRolesIds?.includes(roleId),
-              )) &&
-            !(await this.isInitialFree(extendedOrder))
+              ))
           ) {
             try {
               await this.ecommerceOrderRenewal({
@@ -582,150 +572,6 @@ export class Service {
     }
   }
 
-  private async invitedProfilesCount(subjectId: string) {
-    const profiles = await this.module.subjectsToSocialModuleProfiles.find({
-      params: {
-        filters: {
-          and: [{ column: "subjectId", method: "eq", value: subjectId }],
-        },
-      },
-    });
-    const invited = new Set<string>();
-    for (const profile of profiles) {
-      const suffix = `-invitedby-${profile.socialModuleProfileId}`;
-      const links = await this.modules.social.attribute.find({
-        params: {
-          filters: {
-            and: [{ column: "slug", method: "ilike", value: suffix }],
-          },
-        },
-      });
-      for (const { slug } of links) {
-        if (slug.endsWith(suffix) && slug.length > suffix.length) {
-          invited.add(slug.slice(0, -suffix.length));
-        }
-      }
-    }
-    return invited.size;
-  }
-
-  async collectTopupCurrencies(props: {
-    includeReferralCredit?: boolean;
-    extendedOrder: IExtendedEcommerceModuleOrder;
-    subjectToEcommerceModuleOrder: {
-      subjectId: string;
-      ecommerceModuleOrderId: string;
-    };
-  }): Promise<
-    {
-      billingModuleCurrencyId: string;
-      billingModuleCurrency: IBillingModuleCurrency;
-      amount: string;
-    }[]
-  > {
-    const currencies = new Map<
-      string,
-      {
-        billingModuleCurrencyId: string;
-        billingModuleCurrency: IBillingModuleCurrency;
-        amount: string;
-      }
-    >();
-    const referralCredits = new Map<string, string>();
-    for (const line of this.purchasedPrimaryLines(props.extendedOrder)) {
-      if (line.parentLineId) {
-        continue;
-      }
-      const quantity = Number(line.quantity ?? 1);
-      if (!Number.isSafeInteger(quantity) || quantity <= 0)
-        throw new Error(
-          "Validation error. Topup quantity must be a positive integer",
-        );
-      for (const { attribute } of line.product.productsToAttributes ?? []) {
-        const keys = attribute.attributeKeysToAttribute ?? [];
-        const baseCredit = keys.some(
-          ({ attributeKey }) => attributeKey?.type === "topup",
-        );
-        const referralCredit =
-          props.includeReferralCredit &&
-          keys.some(
-            ({ attributeKey }) => attributeKey?.type === "referral-topup",
-          );
-        if (!baseCredit && !referralCredit) {
-          continue;
-        }
-        if (baseCredit && referralCredit) {
-          throw new Error(
-            "Configuration error. Use separate attributes for a wallet credit and a referral credit",
-          );
-        }
-        if (
-          typeof attribute.number !== "string" ||
-          !attribute.number.trim() ||
-          !Number.isFinite(Number(attribute.number)) ||
-          Number(attribute.number) <= 0
-        ) {
-          throw new Error(
-            "Validation error. Topup amount must be finite and positive",
-          );
-        }
-        const amount = new WalletAmount(attribute.number.trim());
-        const links = attribute.attributesToBillingModuleCurrencies ?? [];
-        if (!links.length)
-          throw new Error("Configuration error. Topup currency is missing");
-        const seen = new Set<string>();
-        for (const link of links) {
-          if (
-            !link.billingModuleCurrency ||
-            seen.has(link.billingModuleCurrencyId)
-          )
-            throw new Error(
-              "Configuration error. Topup currency is missing or duplicated",
-            );
-          seen.add(link.billingModuleCurrencyId);
-          if (referralCredit) {
-            const previous = referralCredits.get(link.billingModuleCurrencyId);
-            if (!previous || amount.gt(previous)) {
-              referralCredits.set(
-                link.billingModuleCurrencyId,
-                amount.toFixed(),
-              );
-            }
-            continue;
-          }
-
-          const previous = currencies.get(link.billingModuleCurrencyId);
-          const total = amount.times(quantity).plus(previous?.amount ?? 0);
-          if (!Number.isFinite(total.toNumber()) || total.lte(0)) {
-            throw new Error(
-              "Validation error. Topup total must be finite and positive",
-            );
-          }
-          currencies.set(link.billingModuleCurrencyId, {
-            billingModuleCurrencyId: link.billingModuleCurrencyId,
-            billingModuleCurrency: link.billingModuleCurrency,
-            amount: total.toFixed(),
-          });
-        }
-      }
-    }
-    if (referralCredits.size) {
-      const count = await this.invitedProfilesCount(
-        props.subjectToEcommerceModuleOrder.subjectId,
-      );
-      for (const [currencyId, bonus] of referralCredits) {
-        const credit = currencies.get(currencyId);
-        if (credit) {
-          credit.amount = new WalletAmount(bonus)
-            .times(count)
-            .plus(credit.amount)
-            .toFixed();
-        }
-      }
-    }
-    return [...currencies.values()];
-  }
-
   protected reportUnconfirmedPayment(props: {
     order: IEcommerceModuleOrder;
     subjectId: string;
@@ -754,7 +600,7 @@ export class Service {
     if (!snapshots.length) {
       return order.ordersToProducts.filter((line) => !line.parentLineId);
     }
-    const purchased = new Map<string, number>();
+    const purchased = new Set<string>();
     for (const payment of snapshots) {
       const intent = payment.billingModulePaymentIntent;
       if (
@@ -767,157 +613,10 @@ export class Service {
           ),
         )
       ) {
-        purchased.set(
-          payment.orderLineId,
-          payment.purchaseSnapshot.charge.quantity,
-        );
+        purchased.add(payment.orderLineId);
       }
     }
-    return order.ordersToProducts
-      .filter((line) => purchased.has(line.id))
-      .map((line) => ({ ...line, quantity: purchased.get(line.id)! }));
-  }
-
-  private async isInitialFree(order: IExtendedEcommerceModuleOrder) {
-    if (order.variant === REGISTRATION_GRANT_VARIANT) {
-      return true;
-    }
-    if (!order.ordersToProducts.length) {
-      return false;
-    }
-    if (
-      order.ordersToProducts.some((line) => line.offerId) ||
-      order.checkoutAttributesByCurrency.amount !== 0 ||
-      order.ordersToBillingModulePaymentIntents.some(
-        ({ billingModulePaymentIntent: intent }) =>
-          intent.amount > 0 ||
-          intent.paymentIntentsToInvoices.some(
-            ({ invoice }) => invoice.amount > 0,
-          ),
-      )
-    ) {
-      return false;
-    }
-    return new InitialGrantProducts(
-      this.modules.ecommerce.storesToProducts,
-    ).includesAny(
-      order.ordersToProducts.map((line) => line.productId),
-      { legacyHistoryOnly: true },
-    );
-  }
-
-  private async freeDeliveryEligible(props: ILifecycleProps) {
-    if (!(await this.isInitialFree(props.extendedOrder))) {
-      return true;
-    }
-    if (
-      props.extendedOrder.ordersToProducts.length !== 1 ||
-      Number(props.extendedOrder.ordersToProducts[0].quantity ?? 1) !== 1
-    )
-      throw new Error(
-        "Validation error. Initial Free must contain exactly one unit of its internal Product",
-      );
-    const identities = await this.module.subjectsToIdentities.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: props.subjectToEcommerceModuleOrder.subjectId,
-            },
-          ],
-        },
-      },
-    });
-    if (!identities.length)
-      throw new Error(
-        "Permission error. Initial Free requires a registered Subject",
-      );
-    const owned = await this.module.subjectsToEcommerceModuleOrders.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: props.subjectToEcommerceModuleOrder.subjectId,
-            },
-          ],
-        },
-      },
-    });
-    const ids = owned
-      .filter(
-        (link) =>
-          link.subjectId === props.subjectToEcommerceModuleOrder.subjectId,
-      )
-      .map((link) => link.ecommerceModuleOrderId);
-    const lines = await this.modules.ecommerce.ordersToProducts.find({
-      params: {
-        filters: {
-          and: [
-            { column: "orderId", method: "inArray", value: ids },
-            {
-              column: "productId",
-              method: "eq",
-              value: props.extendedOrder.ordersToProducts[0].productId,
-            },
-          ],
-        },
-      },
-    });
-    let freeIds = [...new Set(lines.map((line) => line.orderId))];
-    if (freeIds.length > 1) {
-      const storeLinks = await this.modules.ecommerce.storesToOrders.find({
-        params: {
-          filters: {
-            and: [{ column: "orderId", method: "inArray", value: freeIds }],
-          },
-        },
-      });
-      const issuer = storeLinks.find((link) => link.orderId === props.order.id);
-      if (issuer) {
-        const linkedOrders = new Set(storeLinks.map((link) => link.orderId));
-        const sameStore = new Set(
-          storeLinks
-            .filter((link) => link.storeId === issuer.storeId)
-            .map((link) => link.orderId),
-        );
-        freeIds = freeIds.filter(
-          (id) => sameStore.has(id) || !linkedOrders.has(id),
-        );
-      }
-    }
-    const orders = await this.modules.ecommerce.order.find({
-      params: {
-        filters: { and: [{ column: "id", method: "inArray", value: freeIds }] },
-      },
-    });
-    const candidates = orders.filter(
-      (order) =>
-        freeIds.includes(order.id) &&
-        (props.order.variant !== REGISTRATION_GRANT_VARIANT ||
-          order.variant === REGISTRATION_GRANT_VARIANT),
-    );
-    if (
-      candidates.some(
-        (order) =>
-          order.id !== props.order.id &&
-          (order.subscriptionPeriodInvoiceId ||
-            !["new", "paying", "paid"].includes(order.status)),
-      )
-    )
-      return false;
-    candidates.sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
-        a.id.localeCompare(b.id),
-    );
-    return (
-      !props.order.subscriptionPeriodInvoiceId &&
-      candidates[0]?.id === props.order.id
-    );
+    return order.ordersToProducts.filter((line) => purchased.has(line.id));
   }
 
   /** Internal orchestration only: caller owns the common Subject transaction. */
@@ -1139,20 +838,18 @@ export class Service {
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
     }
 
-    const paidInvoices =
-      props.extendedOrder.ordersToBillingModulePaymentIntents.flatMap(
+    const hasPaidInvoice =
+      props.extendedOrder.ordersToBillingModulePaymentIntents.some(
         ({ billingModulePaymentIntent: intent }) =>
-          intent.paymentIntentsToInvoices
-            .map(({ invoice }) => invoice)
-            .filter((invoice) =>
-              this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
-                intent,
-                invoice,
-              ),
+          intent.paymentIntentsToInvoices.some(({ invoice }) =>
+            this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
+              intent,
+              invoice,
             ),
+          ),
       );
     const walletPurchase =
-      !paidInvoices.length &&
+      !hasPaidInvoice &&
       props.extendedOrder.checkoutAttributesByCurrency.type === "one_off" &&
       (await this.modules.ecommerce.order.walletSettlement.hasPostedPurchase(
         props.order.id,
@@ -1160,7 +857,7 @@ export class Service {
           (await this.module.subjectsToBillingModuleWallets.forWallet(walletId))
             ?.subjectId === props.subjectToEcommerceModuleOrder.subjectId,
       ));
-    if (!paidInvoices.length && !walletPurchase) {
+    if (!hasPaidInvoice && !walletPurchase) {
       this.reportUnconfirmedPayment({
         order: props.order,
         subjectId: props.subjectToEcommerceModuleOrder.subjectId,
@@ -1169,18 +866,6 @@ export class Service {
     }
 
     await this.creditPaidDeposits(props);
-    const free = await this.isInitialFree(props.extendedOrder);
-    if (free && !(await this.freeDeliveryEligible(props))) {
-      return;
-    }
-    if (
-      free &&
-      (props.extendedOrder.checkoutAttributesByCurrency.amount !== 0 ||
-        paidInvoices.some((invoice) => invoice!.amount !== 0))
-    )
-      throw new Error(
-        "Validation error. Initial Free settlement must be zero-priced",
-      );
     const subscription =
       props.extendedOrder.checkoutAttributesByCurrency.type === "subscription";
     const activated = Boolean(props.order.subscriptionPeriodInvoiceId);
@@ -1223,12 +908,6 @@ export class Service {
       }
     }
 
-    const topupCurrencies = await this.collectTopupCurrencies({
-      includeReferralCredit: !free,
-      extendedOrder: props.extendedOrder,
-      subjectToEcommerceModuleOrder: props.subjectToEcommerceModuleOrder,
-    });
-
     if (subscription) {
       const freshGrants = await this.module.subjectsToRoles.find({
         params: {
@@ -1258,62 +937,6 @@ export class Service {
       props = { ...props, order: period.order };
     }
 
-    if (topupCurrencies.length) {
-      const subjectsToBillingModuleCurrencies =
-        await this.module.subjectsToBillingModuleCurrencies.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "subjectId",
-                  method: "eq",
-                  value: props.subjectToEcommerceModuleOrder.subjectId,
-                },
-              ],
-            },
-          },
-        });
-
-      for (const topupCurrency of topupCurrencies) {
-        const existingSubjectToBillingModuleCurrency =
-          subjectsToBillingModuleCurrencies?.find(
-            (subjectsToBillingModuleCurrency) => {
-              return (
-                subjectsToBillingModuleCurrency.billingModuleCurrencyId ===
-                topupCurrency.billingModuleCurrency.id
-              );
-            },
-          );
-
-        const topupAmount = new WalletAmount(topupCurrency.amount);
-
-        if (existingSubjectToBillingModuleCurrency) {
-          const credited =
-            await this.module.subjectsToBillingModuleCurrencies.updateAmountIfUnchanged(
-              {
-                id: existingSubjectToBillingModuleCurrency.id,
-                expectedAmount: existingSubjectToBillingModuleCurrency.amount,
-                amount: topupAmount
-                  .plus(existingSubjectToBillingModuleCurrency.amount)
-                  .toFixed(),
-              },
-            );
-          if (!credited)
-            throw new Error(
-              "Conflict error. Subject balance changed during order delivery",
-            );
-        } else {
-          await this.module.subjectsToBillingModuleCurrencies.create({
-            data: {
-              subjectId: props.subjectToEcommerceModuleOrder.subjectId,
-              billingModuleCurrencyId: topupCurrency.billingModuleCurrency.id,
-              amount: topupAmount.toFixed(),
-            },
-          });
-        }
-      }
-    }
-
     const updateEcommerceOrderData = { ...props.order, status: "approving" };
 
     if (
@@ -1330,7 +953,7 @@ export class Service {
     }
 
     let subscriptionCancellationOrderIds: string[] = [];
-    if (subscription && !free) {
+    if (subscription) {
       subscriptionCancellationOrderIds =
         await this.requestOtherSubscriptionCancellation(props, !activated);
       if (subscriptionCancellationOrderIds.includes(props.order.id)) {
@@ -1668,7 +1291,6 @@ export class Service {
     }
 
     const recurring =
-      !(await this.isInitialFree(props.extendedOrder)) &&
       props.extendedOrder.checkoutAttributesByCurrency.type === "subscription";
     await this.modules.ecommerce.order.update({
       id: props.extendedOrder.id,

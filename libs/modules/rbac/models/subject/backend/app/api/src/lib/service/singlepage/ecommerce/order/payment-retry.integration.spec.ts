@@ -34,7 +34,6 @@ import { createModule } from "../../../module";
 import { serviceBootstrap as ownersBootstrap } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as productRolesBootstrap } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as grantsBootstrap } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as balancesBootstrap } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as profilesBootstrap } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as identitiesBootstrap } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeBootstrap } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
@@ -63,7 +62,6 @@ import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { Service as Proceed } from "./proceed";
 import { Service as Grants } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
-import { Service as Balances } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/service";
 import { Handler as PaymentCheck } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 import { Handler as OrderUpdate } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/singlepage/update";
 import { db } from "@sps/providers-db";
@@ -89,7 +87,6 @@ const paths = {
   stores: "@sps/ecommerce/relations/stores-to-orders",
   productRoles: "@sps/rbac/relations/roles-to-ecommerce-module-products",
   grants: "@sps/rbac/relations/subjects-to-roles",
-  balances: "@sps/rbac/relations/subjects-to-billing-module-currencies",
   profiles: "@sps/rbac/relations/subjects-to-social-module-profiles",
   identities: "@sps/rbac/relations/subjects-to-identities",
   offerLinks: "@sps/ecommerce/relations/offers-to-offers",
@@ -153,8 +150,6 @@ async function fixture(type = "one_off", walletDeposit = false) {
     let service: any = new CRUDService(repository);
     if (key === "grants") {
       service = new Grants(repository);
-    } else if (key === "balances") {
-      service = new Balances(repository);
     }
     services[key] = track(service);
   }
@@ -167,7 +162,6 @@ async function fixture(type = "one_off", walletDeposit = false) {
       overrideService(ownersBootstrap, services.owners);
       overrideService(productRolesBootstrap, services.productRoles);
       overrideService(grantsBootstrap, services.grants);
-      overrideService(balancesBootstrap, services.balances);
       overrideService(profilesBootstrap, services.profiles);
       overrideService(identitiesBootstrap, services.identities);
       overrideService(storeBootstrap, services.store);
@@ -881,7 +875,13 @@ it.each([
       const [link] = await f.order.ordersToBillingModulePaymentIntents.find(
         where("orderId", order.id),
       );
-      expect((await ecommerce.ordersToBillingModulePaymentIntents.walletsByAllocation([link.id])).get(link.id)).toBe(depositWalletId);
+      expect(
+        (
+          await ecommerce.ordersToBillingModulePaymentIntents.walletsByAllocation(
+            [link.id],
+          )
+        ).get(link.id),
+      ).toBe(depositWalletId);
       expect(link.depositCreditedAt).toBeTruthy();
       const allocations = f.order.ordersToBillingModulePaymentIntents;
       const replacement = {
@@ -2130,46 +2130,27 @@ it("restores the replaced cart and its lines when the last currency relation fai
 });
 
 it.each(["source-first", "retry-first"])(
-  "keeps one renewable subscription and credits both paid retries with %s settlement",
+  "keeps one renewable subscription after both invoices settle in %s order",
   async (sequence) => {
     const f = await fixture("subscription");
-    cleanup.push(async () => {
-      // Crediting the legacy Subject balance creates its default wallet in the SQL view.
-      const walletId =
-        await f.subject.module.subjectsToBillingModuleWallets.defaultWallet(
-          f.buyer.id,
-        );
-      if (walletId) {
-        await db
-          .delete(WalletOwners)
-          .where(eq(WalletOwners.billingModuleWalletId, walletId));
-        await db.delete(BillingWallet).where(eq(BillingWallet.id, walletId));
-      }
+    const billing = f.order.modules.billing;
+    const { id: walletId } = await billing.wallet.create({
+      data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
     });
+    cleanup.push(() =>
+      db.delete(BillingWallet).where(eq(BillingWallet.id, walletId)),
+    );
+    const owner = await f.subject.module.subjectsToBillingModuleWallets.create({
+      data: { subjectId: f.buyer.id, billingModuleWalletId: walletId },
+    });
+    cleanup.push(() =>
+      db.delete(WalletOwners).where(eq(WalletOwners.id, owner.id)),
+    );
+    await billing.walletsToCurrencies.applyDelta(walletId, f.money.id, "37");
+    cleanup.push(() =>
+      db.delete(WalletFunds).where(eq(WalletFunds.walletId, walletId)),
+    );
     const source = await f.createCart();
-    const token = await f.order.modules.billing.currency.create({
-      data: {
-        slug: `retry-token-${randomUUID()}`,
-        title: "Token",
-        symbol: "T",
-      },
-    });
-    const topupKey = await f.attributeKey.create({
-      data: { slug: `retry-topup-${randomUUID()}`, type: "topup" },
-    });
-    const topup = await f.order.module.product.module.attribute.create({
-      data: { number: "5000" },
-    });
-    const [line] = await f.lines.find(where("orderId", source.id));
-    await f.order.module.product.module.productsToAttributes.create({
-      data: { productId: line.productId, attributeId: topup.id },
-    });
-    await f.attributeKey.module.attributeKeysToAttributes.create({
-      data: { attributeKeyId: topupKey.id, attributeId: topup.id },
-    });
-    await f.attribute.module.attributesToBillingModuleCurrencies.create({
-      data: { attributeId: topup.id, billingModuleCurrencyId: token.id },
-    });
     const originalPayment = await f.attachPayment(
       source.id,
       "failed",
@@ -2210,14 +2191,9 @@ it.each(["source-first", "retry-first"])(
     expect(original.subscriptionRevokedAt).toBeNull();
     expect(retry.subscriptionRevokedAt).toBeNull();
     expect(await f.grantRows()).toHaveLength(1);
-    const balances = await f.services.balances.find(
-      where("subjectId", f.buyer.id),
+    expect(await billing.walletsToCurrencies.total(walletId, f.money.id)).toBe(
+      "37",
     );
-    expect(
-      balances.find(
-        (balance: any) => balance.billingModuleCurrencyId === token.id,
-      ).amount,
-    ).toBe("10000");
   },
 );
 
@@ -2228,7 +2204,7 @@ async function accessToken(
   return signJwt({ subjectId, type, lifetimeInSeconds: 600 }, RBAC_JWT_SECRET!);
 }
 
-it("keeps the account product and adds two guest top-ups on password sign-in", async () => {
+it("keeps the account product and adds two guest carts on password sign-in", async () => {
   const f = await fixture();
   const accountProduct = await f.createAlternativeProduct();
   const pro = await f.createCart(accountProduct.id);
@@ -2250,7 +2226,6 @@ it("keeps the account product and adds two guest top-ups on password sign-in", a
   jest
     .spyOn(f.subject, "socialModuleProfileOwnershipEnsure")
     .mockResolvedValue(undefined as any);
-  jest.spyOn(f.subject, "freeSubscriptionEnsure").mockResolvedValue(undefined);
   const handler = new PasswordLogin(f.subject);
   const http = new Hono().post("/login", (c, next) => handler.execute(c, next));
   const login = () => {
@@ -2418,7 +2393,7 @@ it("does not move a cart after the guest session has logged out", async () => {
   expect((await f.graph(cart.id)).owners[0].subjectId).toBe(f.stranger.id);
 });
 
-it("keeps the saved amount in total, extended and Subject history readers after price and availability changes", async () => {
+it("keeps the old receipt and blocks new orders when the purchased offer closes", async () => {
   const f = await fixture();
   const cart = await f.createCart();
   const payment = await f.attachPayment(cart.id);
@@ -2437,8 +2412,21 @@ it("keeps the saved amount in total, extended and Subject history readers after 
   const offer = await f.offers.findById({ id: line.offerId });
   await f.offers.update({
     id: offer.id,
-    data: { ...offer, variant: "hidden" },
+    data: {
+      ...offer,
+      settings: { ...offer.settings, closedForNewOrders: true },
+    },
   });
+  await expect(
+    f.subject.ecommerceModuleOrderCreate({
+      subjectId: f.buyer.id,
+      storeId: offer.storeId,
+      productId: f.item.id,
+      offerId: offer.id,
+      billingModuleCurrencyId: f.money.id,
+      quantity: 1,
+    }),
+  ).rejects.toThrow("offer");
   expect((await f.order.findByIdTotal({ id: cart.id })).totals[0].total).toBe(
     100,
   );
@@ -2458,6 +2446,13 @@ it("keeps the saved amount in total, extended and Subject history readers after 
   expect(history[0].purchaseDetails.totals[0].total).toBe(100);
   expect(history[0].purchaseDetails.primaryProductSlug).toBe(currentSlug);
   expect(history[0].purchaseDetails.charges?.[0].amount).toBe("100.00");
+  expect(history[0].purchaseDetails.invoiceShares).toEqual([
+    expect.objectContaining({
+      invoiceId: payment.invoice.id,
+      invoiceAmount: 100,
+      status: "paid",
+    }),
+  ]);
   expect((await f.invoices.findById({ id: payment.invoice.id })).amount).toBe(
     100,
   );

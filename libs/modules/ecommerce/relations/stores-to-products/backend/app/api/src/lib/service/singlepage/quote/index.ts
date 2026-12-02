@@ -1362,6 +1362,8 @@ export class Service {
   }
 
   private retail(offer: IModel) {
-    return offer.variant === "default" && offer.settings?.initialGrant !== true;
+    return (
+      offer.variant === "default" && offer.settings?.closedForNewOrders !== true
+    );
   }
 }

@@ -51,6 +51,9 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:repository-migrate"
+          },
+          {
+            "command": "bun --env-file=apps/api/.env apps/api/src/db/retire-subscription-credits.ts"
           }
         ]
       }

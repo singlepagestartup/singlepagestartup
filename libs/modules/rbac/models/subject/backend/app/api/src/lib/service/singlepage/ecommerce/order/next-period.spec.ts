@@ -78,6 +78,7 @@ function fixture() {
     modules: {
       ecommerce: {
         storesToProducts: {
+          find: jest.fn().mockResolvedValue([]),
           quote: jest.fn(async (input) => ({
             offerId: input.offerId,
             storeId: "seller",
@@ -99,8 +100,16 @@ function fixture() {
             ],
           })),
         },
-        storesToOrders: { create: jest.fn() },
-        ordersToBillingModuleCurrencies: { create: jest.fn() },
+        storesToOrders: {
+          create: jest.fn(),
+          find: jest.fn().mockResolvedValue([{ storeId: "seller" }]),
+        },
+        ordersToBillingModuleCurrencies: {
+          create: jest.fn(),
+          find: jest
+            .fn()
+            .mockResolvedValue([{ billingModuleCurrencyId: "rub" }]),
+        },
         ordersToProducts: {
           create: jest.fn().mockResolvedValue({ id: "created-primary" }),
         },
@@ -109,6 +118,7 @@ function fixture() {
             .fn()
             .mockResolvedValue({ fulfilledLineIds: [] }),
           findById: jest.fn().mockResolvedValue(source),
+          findByIdExtended: jest.fn(),
           lockForLifecycle: jest.fn(),
           find: jest.fn(async () => [...nextOrders]),
           createNextPeriodCart: jest.fn(
@@ -125,6 +135,7 @@ function fixture() {
           ),
           delete: jest.fn(),
           ordersToBillingModulePaymentIntents: {
+            lockOffers: jest.fn(),
             find: jest.fn().mockResolvedValue(
               snapshots.map((snapshot, index) => ({
                 id: `saved-${index}`,
@@ -214,6 +225,56 @@ it("creates one next-period cart under concurrent retry and retains only recurri
   await expect(f.operation.execute(props)).resolves.toEqual({
     orderIds: ["next"],
   });
+});
+
+it("rejects a closed saved offer even when a successor cart already exists", async () => {
+  const f = fixture();
+  const props = {
+    subjectId: "buyer",
+    orderId: "source",
+    mode: "next-period" as const,
+  };
+  await expect(f.operation.execute(props)).resolves.toEqual({
+    orderIds: ["next"],
+  });
+  f.service.modules.ecommerce.storesToProducts.find.mockResolvedValue([
+    { id: "coffee-offer", settings: { closedForNewOrders: true } },
+  ]);
+  await expect(f.operation.execute(props)).rejects.toThrow(
+    "original offer is closed to new orders",
+  );
+  expect(
+    f.service.modules.ecommerce.order.createNextPeriodCart,
+  ).toHaveBeenCalledTimes(1);
+});
+
+it("blocks an old subscription without a saved offer when only closed offers match", async () => {
+  const f = fixture();
+  const ecommerce = f.service.modules.ecommerce;
+  ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
+    { orderId: f.source.id, billingModulePaymentIntentId: "intent" },
+  ]);
+  ecommerce.order.findByIdExtended.mockResolvedValue({
+    ordersToProducts: [
+      { productId: "coffee", quantity: 1, product: { kind: "digital" } },
+    ],
+    checkoutAttributesByCurrency: { type: "subscription", interval: "month" },
+  });
+  ecommerce.storesToProducts.find.mockResolvedValue([
+    {
+      id: "coffee-offer",
+      productId: "coffee",
+      settings: { closedForNewOrders: true },
+    },
+  ]);
+  await expect(
+    f.operation.execute({
+      subjectId: "buyer",
+      orderId: f.source.id,
+      mode: "next-period",
+    }),
+  ).rejects.toThrow("original offer is closed to new orders");
+  expect(ecommerce.order.createNextPeriodCart).not.toHaveBeenCalled();
 });
 
 it("refuses a period before its final day and permits a provider-managed period", async () => {

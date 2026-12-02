@@ -1,5 +1,4 @@
 import { DepositWallets } from "../../billing/accounts/deposits";
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceProductCheckoutInput } from "@sps/rbac/models/subject/sdk/model";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
@@ -55,20 +54,14 @@ export class Service {
       throw new Error("Not Found error. Product not found");
     }
     assertSingleUnitPerOrder(product, quantity);
-    if (
-      await new InitialGrantProducts(
-        this.service.modules.ecommerce.storesToProducts,
-      ).includes(product.id)
-    ) {
-      throw new Error(
-        "Permission error. Initial Free is available only through authentication bootstrap",
-      );
-    }
-    const offers =
+    const listedOffers =
       await this.service.modules.ecommerce.storesToProducts.offersForProduct({
         productId,
         ...(data.storeId ? { storeId: data.storeId } : {}),
       });
+    const offers = listedOffers.filter(
+      ({ settings }) => !settings?.closedForNewOrders,
+    );
     let offer;
     if (data.offerId) {
       offer = offers.find((candidate) => candidate.id === data.offerId);

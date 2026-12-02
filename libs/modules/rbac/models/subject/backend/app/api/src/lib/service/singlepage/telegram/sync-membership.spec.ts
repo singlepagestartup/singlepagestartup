@@ -54,8 +54,8 @@ describe("Given: telegram membership synchronization runs for a subject", () => 
           if (hasRegistrationRoleFilter) {
             return Promise.resolve([
               {
-                id: "role-free-subscriber",
-                slug: "free-subscriber",
+                id: "role-course-member",
+                slug: "course-member",
                 availableOnRegistration: true,
               },
               {
@@ -78,8 +78,8 @@ describe("Given: telegram membership synchronization runs for a subject", () => 
         find: jest.fn().mockResolvedValue([
           {
             id: "rtep-1",
-            roleId: "role-free-subscriber",
-            ecommerceModuleProductId: "product-free",
+            roleId: "role-course-member",
+            ecommerceModuleProductId: "product-course",
           },
         ]),
       } as any;

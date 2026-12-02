@@ -17,7 +17,6 @@ import { createService as createRolesToEcommerceModuleProductsService } from "@s
 import { createService as createRolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToActionsService } from "@sps/rbac/relations/subjects-to-actions/backend/app/api/src/lib/bootstrap";
-import { createService as createSubjectsToBillingModuleCurrenciesService } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBillingModulePaymentIntentsService } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBlogModuleArticlesService } from "@sps/rbac/relations/subjects-to-blog-module-articles/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleOrdersService } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
@@ -79,9 +78,6 @@ export function createServices(assembly: IAppAssembly) {
     },
     get subjectsToActions() {
       return createSubjectsToActionsService(assembly);
-    },
-    get subjectsToBillingModuleCurrencies() {
-      return createSubjectsToBillingModuleCurrenciesService(assembly);
     },
     get subjectsToBillingModulePaymentIntents() {
       return createSubjectsToBillingModulePaymentIntentsService(assembly);

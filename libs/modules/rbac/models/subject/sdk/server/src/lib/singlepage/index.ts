@@ -147,11 +147,6 @@ import {
   type IProps as ITelegramSyncMembershipProps,
   type IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
-import {
-  action as telegramCheckoutFreeSubscription,
-  type IProps as ITelegramCheckoutFreeSubscriptionProps,
-  type IResult as ITelegramCheckoutFreeSubscriptionResult,
-} from "./telegram/checkout-free-subscription";
 
 import {
   action as ecommerceModuleProductCheckout,
@@ -580,7 +575,6 @@ export type IProps = {
   IDeleteAnonymousProps: IDeleteAnonymousProps;
   ITelegramBootstrapProps: ITelegramBootstrapProps;
   ITelegramSyncMembershipProps: ITelegramSyncMembershipProps;
-  ITelegramCheckoutFreeSubscriptionProps: ITelegramCheckoutFreeSubscriptionProps;
 
   IEcommerceModuleProductCheckoutProps: IEcommerceModuleProductCheckoutProps;
   IEcommerceModuleOrderCreateProps: IEcommerceModuleOrderCreateProps;
@@ -693,7 +687,6 @@ export type IResult = {
   IDeleteAnonymousResult: IDeleteAnonymousResult;
   ITelegramBootstrapResult: ITelegramBootstrapResult;
   ITelegramSyncMembershipResult: ITelegramSyncMembershipResult;
-  ITelegramCheckoutFreeSubscriptionResult: ITelegramCheckoutFreeSubscriptionResult;
 
   IEcommerceModuleProductCheckoutResult: IEcommerceModuleProductCheckoutResult;
   IEcommerceModuleOrderCreateResult: IEcommerceModuleOrderCreateResult;
@@ -828,7 +821,6 @@ export const api = {
   telegramStorefront,
   telegramBootstrap,
   telegramSyncMembership,
-  telegramCheckoutFreeSubscription,
 
   ecommerceModuleProductCheckout,
   ecommerceModuleOrderCreate,

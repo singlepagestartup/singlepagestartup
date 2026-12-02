@@ -8,8 +8,6 @@
 
 const mockSubjectsToRolesCreate = jest.fn();
 const mockSubjectsToRolesDelete = jest.fn();
-const mockSubjectsToBillingModuleCurrenciesCreate = jest.fn();
-const mockSubjectsToBillingModuleCurrenciesUpdate = jest.fn();
 const mockEcommerceOrderUpdate = jest.fn();
 const mockEcommerceOrderCheck = jest.fn();
 const mockSubjectProductCheckout = jest.fn();
@@ -33,18 +31,6 @@ jest.mock("@sps/rbac/relations/subjects-to-roles/sdk/server", () => ({
     delete: (...args: unknown[]) => mockSubjectsToRolesDelete(...args),
   },
 }));
-
-jest.mock(
-  "@sps/rbac/relations/subjects-to-billing-module-currencies/sdk/server",
-  () => ({
-    api: {
-      create: (...args: unknown[]) =>
-        mockSubjectsToBillingModuleCurrenciesCreate(...args),
-      update: (...args: unknown[]) =>
-        mockSubjectsToBillingModuleCurrenciesUpdate(...args),
-    },
-  }),
-);
 
 jest.mock("@sps/ecommerce/models/order/sdk/server", () => ({
   api: {
@@ -236,7 +222,6 @@ describe("durable subscription grant revocation", () => {
       order = { ...order, ...data };
       return order;
     });
-    jest.spyOn(service, "collectTopupCurrencies").mockResolvedValue([]);
     jest.spyOn(service, "notifyAdmin").mockResolvedValue(undefined);
     jest.spyOn(service, "notifyOrderOwner").mockResolvedValue(undefined);
     return { service, accept, order: () => order, grants: () => grants };
@@ -312,46 +297,6 @@ describe("durable subscription grant revocation", () => {
     );
   });
 
-  it("uses the real topup collector before activating this subscription", async () => {
-    const { service, order } = lifecycle("paid", false, false);
-    (service.collectTopupCurrencies as jest.Mock).mockRestore();
-    order().ordersToProducts[0].product.productsToAttributes = [
-      {
-        attribute: {
-          number: "7",
-          attributeKeysToAttribute: [{ attributeKey: { type: "topup" } }],
-          attributesToBillingModuleCurrencies: [
-            {
-              billingModuleCurrencyId: "credits",
-              billingModuleCurrency: { id: "credits" },
-            },
-          ],
-        },
-      },
-    ];
-    service.modules.ecommerce.order.find = jest.fn(async (props: any) => {
-      const filters = props.params.filters.and;
-      return filters.every(
-        (filter: any) =>
-          filter.column !== "status" ||
-          (filter.method === "inArray"
-            ? filter.value.includes(order().status)
-            : filter.value === order().status),
-      )
-        ? [order()]
-        : [];
-    });
-    await service.execute({ subjectId: "subject" });
-    expect(mockSubjectsToBillingModuleCurrenciesCreate).toHaveBeenCalledWith({
-      data: {
-        subjectId: "subject",
-        billingModuleCurrencyId: "credits",
-        amount: "7",
-      },
-    });
-    expect(order().status).toBe("delivering");
-  });
-
   it("does not issue the initial Role before a paid invoice has been verified", async () => {
     const { service, order, grants } = lifecycle("paid", false, false);
     for (const link of order().ordersToBillingModulePaymentIntents)
@@ -362,7 +307,6 @@ describe("durable subscription grant revocation", () => {
     expect(mockSubjectsToRolesCreate).not.toHaveBeenCalled();
     expect(grants()).toEqual([]);
     expect(order().subscriptionPeriodInvoiceId).toBeNull();
-    expect(service.collectTopupCurrencies).not.toHaveBeenCalled();
   });
 
   it("uses the fresh Order instead of stale paid candidate data when a grant has been revoked", async () => {
@@ -546,147 +490,6 @@ describe("durable subscription grant revocation", () => {
       expect(mockSubjectsToRolesDelete).not.toHaveBeenCalled();
     },
   );
-  it("credits a new paid Pro Order once and retains existing purchased tokens", async () => {
-    const { service, order } = lifecycle("paid", true, false);
-    (service.collectTopupCurrencies as jest.Mock).mockResolvedValue([
-      {
-        billingModuleCurrencyId: "tokens",
-        billingModuleCurrency: { id: "tokens", slug: "token" },
-        amount: "5000",
-      },
-    ]);
-    let amount = "120000.000000000001";
-    const wallet = {
-      id: "wallet",
-      subjectId: "subject",
-      billingModuleCurrencyId: "tokens",
-      amount,
-      createdAt: new Date("2026-01-01"),
-      updatedAt: new Date("2026-01-01"),
-      variant: "default",
-      className: null,
-      orderIndex: 0,
-    };
-    service.module.subjectsToBillingModuleCurrencies.find = jest.fn(
-      async () => [{ ...wallet, amount }],
-    );
-    const credit = jest.fn(async (props) => {
-      expect(props.expectedAmount).toBe(amount);
-      amount = props.amount;
-      return { ...wallet, amount };
-    });
-    service.module.subjectsToBillingModuleCurrencies.updateAmountIfUnchanged =
-      credit;
-    await service.execute({ subjectId: "subject" });
-    expect(order().subscriptionPeriodInvoiceId).toBe("invoice-b");
-    expect(amount).toBe("125000.000000000001");
-    await service.execute({ subjectId: "subject" });
-    expect(amount).toBe("125000.000000000001");
-    expect(credit).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not apply referral bonuses to the exact initial 3000 Free grant", async () => {
-    const { service, order } = lifecycle("paid", false, false);
-    order().variant = "registration-grant";
-    service.module.subjectsToIdentities.find = jest.fn(
-      async () => [{ subjectId: "subject" }] as any,
-    );
-    service.modules.ecommerce.ordersToProducts.find = jest
-      .fn()
-      .mockResolvedValue([{ orderId: "subscription", productId: "product" }]);
-    (service.collectTopupCurrencies as jest.Mock).mockResolvedValue([
-      {
-        billingModuleCurrencyId: "tokens",
-        billingModuleCurrency: { id: "tokens", slug: "token" },
-        amount: "3000",
-      },
-    ]);
-    service.module.subjectsToSocialModuleProfiles.find = jest.fn(
-      async () => [{ socialModuleProfileId: "invited" }] as any,
-    );
-    await service.execute({ subjectId: "subject" });
-    expect(service.modules.social.attribute.find).not.toHaveBeenCalled();
-    expect(mockSubjectsToBillingModuleCurrenciesCreate).toHaveBeenCalledWith({
-      data: {
-        subjectId: "subject",
-        billingModuleCurrencyId: "tokens",
-        amount: "3000",
-      },
-    });
-  });
-
-  it("does not clear any Currency balance while canceling a Pro Order", async () => {
-    const { service, order } = lifecycle("canceling", true);
-    service.modules.ecommerce.order.revokeSubscription = jest.fn(async () => {
-      order().subscriptionRevokedAt = new Date();
-      return order();
-    });
-    service.module.subjectsToBillingModuleCurrencies.find = jest.fn(
-      async () =>
-        [
-          { id: "tokens", amount: "9000" },
-          { id: "usd", amount: "25" },
-        ] as any,
-    );
-    await service.execute({ subjectId: "subject" });
-    expect(order().status).toBe("canceled");
-    expect(
-      service.module.subjectsToBillingModuleCurrencies.find,
-    ).not.toHaveBeenCalled();
-    expect(mockSubjectsToBillingModuleCurrenciesUpdate).not.toHaveBeenCalled();
-  });
-});
-
-it("never renews internal Free and preserves all wallet balances on completion", async () => {
-  jest.clearAllMocks();
-  const { service } = createService();
-  (
-    service.module.subjectsToBillingModuleCurrencies.find as jest.Mock
-  ).mockResolvedValue([
-    { id: "token-balance", variant: "default", amount: "11" },
-  ]);
-  jest
-    .spyOn(service as any, "freshLifecycleProps")
-    .mockImplementation(async (props: any) => props);
-  await service.delivered({
-    order: { id: "free-order", status: "delivered" } as any,
-    extendedOrder: {
-      variant: "registration-grant",
-      id: "free-order",
-      checkoutAttributesByCurrency: {
-        amount: 0,
-        type: "subscription",
-        interval: "day",
-      },
-      ordersToProducts: [
-        { productId: "free-product", product: { slug: "free-subscription" } },
-      ],
-      ordersToBillingModulePaymentIntents: [
-        {
-          billingModulePaymentIntent: {
-            status: "succeeded",
-            type: "one_off",
-            paymentIntentsToCurrencies: [{ currency: { id: "currency" } }],
-            paymentIntentsToInvoices: [
-              { invoice: { provider: "dummy", amount: 0 } },
-            ],
-          },
-        },
-      ],
-    } as any,
-    subjectToEcommerceModuleOrder: {
-      subjectId: "user",
-      ecommerceModuleOrderId: "free-order",
-    },
-    existingRolesIds: [],
-    productsRolesIds: [],
-    subjectsToRoles: [],
-  });
-  expect(mockSubjectProductCheckout).not.toHaveBeenCalled();
-  expect(mockSubjectsToBillingModuleCurrenciesUpdate).not.toHaveBeenCalled();
-  expect(
-    service.module.subjectsToBillingModuleCurrencies.find,
-  ).not.toHaveBeenCalled();
 });
 
 function createService(props?: {
@@ -694,16 +497,11 @@ function createService(props?: {
   relationFindResults?: any[][];
   socialModuleChats?: any[];
   socialModuleProfilesToChats?: any[];
-  subjectsToSocialModuleProfiles?: any[];
 }) {
   const ecommerceModuleOrderFind = jest
     .fn()
     .mockResolvedValue(props?.candidateOrders ?? []);
   const subjectsToEcommerceModuleOrdersFind = jest.fn();
-  const subjectsToSocialModuleProfilesFind = jest
-    .fn()
-    .mockResolvedValue(props?.subjectsToSocialModuleProfiles ?? []);
-
   for (const result of props?.relationFindResults ?? [[]]) {
     subjectsToEcommerceModuleOrdersFind.mockResolvedValueOnce(result);
   }
@@ -741,20 +539,6 @@ function createService(props?: {
         delete: (...args: unknown[]) => mockSubjectsToRolesDelete(...args),
         deleteForOrderFulfillment: (...args: unknown[]) =>
           mockSubjectsToRolesDelete(...args),
-      } as any,
-      subjectsToSocialModuleProfiles: {
-        find: subjectsToSocialModuleProfilesFind,
-      } as any,
-      subjectsToBillingModuleCurrencies: {
-        find: jest.fn().mockResolvedValue([]),
-        updateAmountIfUnchanged: jest.fn(async (props) => ({
-          id: props.id,
-          amount: props.amount,
-        })),
-        create: (...args: unknown[]) =>
-          mockSubjectsToBillingModuleCurrenciesCreate(...args),
-        update: (...args: unknown[]) =>
-          mockSubjectsToBillingModuleCurrenciesUpdate(...args),
       } as any,
       subjectsToIdentities: { find: jest.fn().mockResolvedValue([]) } as any,
     },
@@ -954,28 +738,6 @@ describe("settled subscription retry cycles", () => {
       .mockResolvedValue([
         { ecommerceModuleProductId: "pro", roleId: "subscriber" },
       ]);
-    let balance: any;
-    service.module.subjectsToBillingModuleCurrencies.find = jest.fn(async () =>
-      balance ? [balance] : [],
-    );
-    service.module.subjectsToBillingModuleCurrencies.create = jest.fn(
-      async ({ data }) => {
-        balance = { id: "balance", ...data };
-        return balance;
-      },
-    );
-    service.module.subjectsToBillingModuleCurrencies.updateAmountIfUnchanged =
-      jest.fn(async ({ amount }) => {
-        balance = { ...balance, amount };
-        return balance;
-      });
-    jest.spyOn(service, "collectTopupCurrencies").mockResolvedValue([
-      {
-        billingModuleCurrencyId: "token",
-        billingModuleCurrency: { id: "token" } as any,
-        amount: "5000",
-      },
-    ]);
     jest.spyOn(service, "notifyAdmin").mockResolvedValue(undefined);
     jest.spyOn(service, "notifyOrderOwner").mockResolvedValue(undefined);
     const fulfill = (id: string) =>
@@ -992,7 +754,6 @@ describe("settled subscription retry cycles", () => {
       orders,
       owners,
       fulfill,
-      balance: () => balance,
       grants: () => grants,
     };
   }
@@ -1027,7 +788,6 @@ describe("settled subscription retry cycles", () => {
     expect(
       f.service.modules.ecommerce.order.stopSubscriptionRenewal,
     ).not.toHaveBeenCalled();
-    expect(f.balance().amount).toBe("15000");
   });
 
   it.each([
@@ -1043,7 +803,6 @@ describe("settled subscription retry cycles", () => {
       await f.fulfill(first);
       await f.fulfill(second);
       expect(f.grants()).toHaveLength(1);
-      expect(f.balance().amount).toBe("10000");
       expect(f.orders.get("original")).toMatchObject({
         status: "requested_cancelation",
         subscriptionPeriodInvoiceId: "original-invoice",
@@ -1080,7 +839,6 @@ describe("settled subscription retry cycles", () => {
         f.service.modules.ecommerce.order.stopSubscriptionRenewal,
       ).toHaveBeenCalledWith({ id: "original" });
       expect(f.grants()).toHaveLength(1);
-      expect(f.balance().amount).toBe("10000");
     },
   );
 
@@ -1096,7 +854,6 @@ describe("settled subscription retry cycles", () => {
     expect(
       f.service.modules.ecommerce.order.stopSubscriptionRenewal,
     ).not.toHaveBeenCalledWith({ id: "original" });
-    expect(f.balance().amount).toBe("10000");
   });
 
   it("retries a failed provider cancellation without repeating paid value", async () => {
@@ -1107,12 +864,10 @@ describe("settled subscription retry cycles", () => {
     ).mockRejectedValueOnce(new Error("Provider unavailable"));
     await f.fulfill("retry");
     expect(f.orders.get("original").status).toBe("requested_cancelation");
-    expect(f.balance().amount).toBe("10000");
     await f.service.execute({ subjectId: "subject" });
     expect(
       f.service.modules.ecommerce.order.stopSubscriptionRenewal,
     ).toHaveBeenCalledTimes(2);
-    expect(f.balance().amount).toBe("10000");
     expect(f.grants()).toHaveLength(1);
   });
 });
@@ -1544,12 +1299,6 @@ describe("Given: an expired Telegram Stars subscription order", () => {
    */
   it("Then: expires the period and leaves successor preparation to the owner scheduler", async () => {
     const { service } = createService({
-      subjectsToSocialModuleProfiles: [
-        {
-          socialModuleProfileId: "profile-1",
-          subjectId: "subject-1",
-        },
-      ],
       socialModuleProfilesToChats: [
         {
           profileId: "profile-1",
@@ -1631,184 +1380,6 @@ describe("Given: an expired Telegram Stars subscription order", () => {
     );
     expect(mockSubjectProductCheckout).not.toHaveBeenCalled();
   });
-});
-
-describe("quantity-aware additive token collection", () => {
-  const topup = (number: string, currencyId = "token") => ({
-    attribute: {
-      number,
-      attributeKeysToAttribute: [{ attributeKey: { type: "topup" } }],
-      attributesToBillingModuleCurrencies: [
-        {
-          billingModuleCurrencyId: currencyId,
-          billingModuleCurrency: { id: currencyId, slug: currencyId },
-        },
-      ],
-    },
-  });
-  it("multiplies each pack by its paid quantity and sums by Currency", async () => {
-    const { service } = createService();
-    const result = await service.collectTopupCurrencies({
-      extendedOrder: {
-        ordersToProducts: [
-          { quantity: 2, product: { productsToAttributes: [topup("100")] } },
-          { quantity: 3, product: { productsToAttributes: [topup("50")] } },
-        ],
-      } as any,
-      subjectToEcommerceModuleOrder: { subjectId: "subject" } as any,
-    });
-    expect(result).toEqual([
-      {
-        billingModuleCurrencyId: "token",
-        billingModuleCurrency: { id: "token", slug: "token" },
-        amount: "350",
-      },
-    ]);
-  });
-  it("adds referral credits only for configured paid products and leaves other currencies untouched", async () => {
-    const { service } = createService();
-    service.module.subjectsToSocialModuleProfiles.find = jest
-      .fn()
-      .mockResolvedValue([{ socialModuleProfileId: "owner-profile" }]);
-    service.modules.social.attribute.find = jest
-      .fn()
-      .mockResolvedValue([
-        { slug: "profile-a-invitedby-owner-profile" },
-        { slug: "profile-a-invitedby-owner-profile" },
-      ]);
-    const referral = topup("3");
-    referral.attribute.attributeKeysToAttribute[0].attributeKey.type =
-      "referral-topup";
-    const ordinary = topup("20", "rub");
-    const props = {
-      extendedOrder: {
-        ordersToProducts: [
-          {
-            quantity: 2,
-            product: {
-              productsToAttributes: [topup("100"), ordinary, referral],
-            },
-          },
-        ],
-      } as any,
-      subjectToEcommerceModuleOrder: {
-        subjectId: "subject",
-        ecommerceModuleOrderId: "order",
-      },
-    };
-    expect(
-      (
-        await service.collectTopupCurrencies({
-          ...props,
-          includeReferralCredit: false,
-        })
-      ).map(({ amount }) => amount),
-    ).toEqual(["200", "40"]);
-    expect(service.modules.social.attribute.find).not.toHaveBeenCalled();
-    expect(
-      (
-        await service.collectTopupCurrencies({
-          ...props,
-          includeReferralCredit: true,
-        })
-      ).map(({ amount }) => amount),
-    ).toEqual(["203", "40"]);
-  });
-  it("uses saved paid primary quantities and excludes services or unbilled child records", async () => {
-    const { service } = createService();
-    const result = await service.collectTopupCurrencies({
-      extendedOrder: {
-        ordersToProducts: [
-          {
-            id: "bought",
-            quantity: 99,
-            product: { productsToAttributes: [topup("100")] },
-          },
-          {
-            id: "service",
-            parentLineId: "bought",
-            quantity: 1,
-            product: { productsToAttributes: [topup("999")] },
-          },
-          {
-            id: "unbilled",
-            quantity: 1,
-            product: { productsToAttributes: [topup("999")] },
-          },
-        ],
-        ordersToBillingModulePaymentIntents: [
-          {
-            orderLineId: "bought",
-            purchaseSnapshot: { charge: { role: "product", quantity: 2 } },
-            billingModulePaymentIntent: {
-              status: "succeeded",
-              paymentIntentsToInvoices: [{ invoice: { status: "paid" } }],
-            },
-          },
-        ],
-      } as any,
-      subjectToEcommerceModuleOrder: { subjectId: "subject" } as any,
-    });
-    expect(result[0].amount).toBe("200");
-  });
-  it("does not suppress a newly paid Pro Order because the same Product is already delivering", async () => {
-    const { service, subjectsToEcommerceModuleOrdersFind } = createService();
-    subjectsToEcommerceModuleOrdersFind.mockResolvedValue([
-      { subjectId: "subject", ecommerceModuleOrderId: "old-delivering-pro" },
-    ]);
-    const result = await service.collectTopupCurrencies({
-      extendedOrder: {
-        ordersToProducts: [
-          {
-            productId: "pro",
-            quantity: 1,
-            product: { id: "pro", productsToAttributes: [topup("5000")] },
-          },
-        ],
-      } as any,
-      subjectToEcommerceModuleOrder: {
-        subjectId: "subject",
-        ecommerceModuleOrderId: "new-paid-pro",
-      } as any,
-    });
-    expect(result[0].amount).toBe("5000");
-    expect(subjectsToEcommerceModuleOrdersFind).not.toHaveBeenCalled();
-  });
-  it.each([0, -1, 1.5, Infinity])(
-    "rejects invalid paid quantity %s",
-    async (quantity) => {
-      const { service } = createService();
-      await expect(
-        service.collectTopupCurrencies({
-          extendedOrder: {
-            ordersToProducts: [
-              { quantity, product: { productsToAttributes: [topup("100")] } },
-            ],
-          } as any,
-          subjectToEcommerceModuleOrder: {} as any,
-        }),
-      ).rejects.toThrow("positive integer");
-    },
-  );
-  it.each(["", "-1", "NaN", "Infinity"])(
-    "rejects invalid credit amount %s",
-    async (amount) => {
-      const { service } = createService();
-      await expect(
-        service.collectTopupCurrencies({
-          extendedOrder: {
-            ordersToProducts: [
-              {
-                quantity: 1,
-                product: { productsToAttributes: [topup(amount)] },
-              },
-            ],
-          } as any,
-          subjectToEcommerceModuleOrder: {} as any,
-        }),
-      ).rejects.toThrow("finite and positive");
-    },
-  );
 });
 
 it("completes scoped formula work once through the common CRM completion callback", async () => {

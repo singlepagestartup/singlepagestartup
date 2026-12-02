@@ -56,11 +56,11 @@ function editableKey(
 function showKey(key: IAttributeKey) {
   return (
     (key.slug === "price_formula" ||
-      ["feature", "interval", "topup"].includes(key.type)) &&
+      ["feature", "interval"].includes(key.type)) &&
     !/(^|[-_])(password|secret|credential|api[-_]key)([-_]|$)/i.test(
       key.slug,
     ) &&
-    (key.type === "topup" || !/(^|[-_])token([-_]|$)/i.test(key.slug))
+    !/(^|[-_])token([-_]|$)/i.test(key.slug)
   );
 }
 

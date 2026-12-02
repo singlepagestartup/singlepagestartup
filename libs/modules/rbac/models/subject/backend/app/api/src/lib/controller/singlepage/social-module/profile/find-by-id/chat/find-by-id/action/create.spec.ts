@@ -205,7 +205,7 @@ describe("Given: thread-scoped social action create", () => {
     const callbackPayload = {
       telegram: {
         callback_query: {
-          data: "command_premium",
+          data: "command_help",
         },
       },
     };

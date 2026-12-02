@@ -1,11 +1,7 @@
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
-import {
-  REGISTRATION_GRANT_VARIANT,
-  ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds,
-} from "@sps/shared-utils";
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
+import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { IOfferQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
@@ -117,29 +113,6 @@ export class Service {
         if (!lines.length) {
           throw new Error("Validation error. Source order has no products");
         }
-        const offerIds = [
-          ...new Set(
-            lines.flatMap(({ offerId }) => (offerId ? [offerId] : [])),
-          ),
-        ];
-        if (offerIds.length) {
-          const ecommerce = service.modules.ecommerce;
-          await ecommerce.order.ordersToBillingModulePaymentIntents.lockOffers({
-            offerIds,
-          });
-          const offers = await ecommerce.storesToProducts.find({
-            params: {
-              filters: {
-                and: [{ column: "id", method: "inArray", value: offerIds }],
-              },
-            },
-          });
-          if (offers.some(({ settings }) => settings?.closedForNewOrders)) {
-            throw new Error(
-              "Conflict error. The original offer is closed to new orders",
-            );
-          }
-        }
         const stores = await service.modules.ecommerce.storesToOrders.find({
           params: { filters: sourceFilters },
         });
@@ -147,6 +120,16 @@ export class Service {
           throw new Error("Validation error. Source order must have one store");
         }
         const storeId: string = stores[0].storeId;
+        await this.assertOffersOpen(
+          lines.flatMap(({ offerId }) => (offerId ? [offerId] : [])),
+          true,
+        );
+        await this.assertLegacyOffersOpen({
+          productIds: lines
+            .filter(({ offerId }) => !offerId)
+            .map(({ productId }) => productId),
+          storeId,
+        });
         const store = await service.modules.ecommerce.store.findById({
           id: storeId,
         });
@@ -199,15 +182,6 @@ export class Service {
               : line.quantity;
             assertSingleUnitPerOrder(product, quantity);
             primaryProductIds.add(line.productId);
-          }
-          if (
-            await new InitialGrantProducts(
-              service.modules.ecommerce.storesToProducts,
-            ).includes(product.id)
-          ) {
-            throw new Error(
-              "Permission error. Initial Free is available only through authentication bootstrap",
-            );
           }
           if (line.offerId) {
             continue;
@@ -439,6 +413,13 @@ export class Service {
         "Conflict error. Next period requires a confirmed separately paid subscription",
       );
     }
+    const selected = snapshots.filter(
+      (snapshot) =>
+        snapshot.charge.role === "product" ||
+        snapshot.charge.recurrence === "each",
+    );
+    const offerIds = selected.map(({ charge }) => charge.offerId);
+    await this.assertOffersOpen(offerIds, false);
     const prior = await service.modules.ecommerce.order.find({
       params: {
         filters: {
@@ -470,11 +451,6 @@ export class Service {
       return { orderIds: [prior[0].id] };
     }
     const primaryId = randomUUID();
-    const selected = snapshots.filter(
-      (snapshot) =>
-        snapshot.charge.role === "product" ||
-        snapshot.charge.recurrence === "each",
-    );
     const childIds = new Map(
       selected
         .filter((snapshot) => snapshot.charge.role !== "product")
@@ -549,6 +525,7 @@ export class Service {
             "Conflict error. Subscription period changed during renewal",
           );
         }
+        await this.assertOffersOpen(offerIds, true);
         const existing = await service.modules.ecommerce.order.find({
           params: {
             filters: {
@@ -666,14 +643,6 @@ export class Service {
         "Conflict error. Legacy physical subscription needs an offer for stock reservation",
       );
     }
-    if (
-      extended.variant === REGISTRATION_GRANT_VARIANT ||
-      (await new InitialGrantProducts(
-        service.modules.ecommerce.storesToProducts,
-      ).includes(line.productId))
-    ) {
-      throw new Error("Permission error. Initial Free cannot be renewed");
-    }
     const [shared, currencies, stores] = await Promise.all([
       service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find({
         params: {
@@ -739,6 +708,10 @@ export class Service {
             "Conflict error. Subscription period changed during renewal",
           );
         }
+        await this.assertLegacyOffersOpen({
+          productIds: [line.productId],
+          storeId: stores[0]?.storeId,
+        });
         const existing = await service.modules.ecommerce.order.find({
           params: {
             filters: {
@@ -804,6 +777,69 @@ export class Service {
         return { orderIds: [order.id] };
       },
     );
+  }
+
+  private async assertOffersOpen(offerIds: string[], lock: boolean) {
+    const ids = [...new Set(offerIds)];
+    if (!ids.length) {
+      return;
+    }
+    const { ecommerce } = this.dependencies.service.modules;
+    if (lock) {
+      await ecommerce.order.ordersToBillingModulePaymentIntents.lockOffers({
+        offerIds: ids,
+      });
+    }
+    const offers = await ecommerce.storesToProducts.find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    });
+    if (offers.some(({ settings }) => settings?.closedForNewOrders)) {
+      throw new Error(
+        "Conflict error. The original offer is closed to new orders",
+      );
+    }
+  }
+
+  private async assertLegacyOffersOpen(props: {
+    productIds: string[];
+    storeId?: string;
+  }) {
+    const productIds = [...new Set(props.productIds)];
+    if (!productIds.length) {
+      return;
+    }
+    const filters: NonNullable<
+      NonNullable<FindServiceProps["params"]>["filters"]
+    >["and"] = [{ column: "productId", method: "inArray", value: productIds }];
+    if (props.storeId) {
+      filters.push({ column: "storeId", method: "eq", value: props.storeId });
+    }
+    const { ecommerce } = this.dependencies.service.modules;
+    const query = { params: { filters: { and: filters } } };
+    const offers = await ecommerce.storesToProducts.find(query);
+    if (!offers.length) {
+      return;
+    }
+    await ecommerce.order.ordersToBillingModulePaymentIntents.lockOffers({
+      offerIds: offers.map(({ id }) => id),
+    });
+    const current = await ecommerce.storesToProducts.find(query);
+    for (const productId of productIds) {
+      const matching = current.filter((offer) => offer.productId === productId);
+      if (
+        matching.some(({ settings }) => settings?.closedForNewOrders) &&
+        !matching.some(
+          ({ variant, settings }) =>
+            variant === "default" && !settings?.closedForNewOrders,
+        )
+      ) {
+        throw new Error(
+          "Conflict error. The original offer is closed to new orders",
+        );
+      }
+    }
   }
 
   private async assertExclusiveOwner(

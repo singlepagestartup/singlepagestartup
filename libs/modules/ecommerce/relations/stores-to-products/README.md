@@ -100,31 +100,6 @@ The primary charge includes `unitAmount`, calculated by the server from the prod
 
 The public `wallet-rub-deposit` offer uses one kopeck per unit. The customer enters an amount in rubles and kopecks and chooses a wallet serviced by the bank. The external payment confirmation credits that wallet. Exchange into USD is a separate bank operation. The customer reviews the published rate, fees and amounts before confirming it.
 
-## Registration grants
-
-An administrator can set `settings.initialGrant: true` on a Store–Product
-association. During authentication the Subject creates one registration Order
-per marked Store and Product. If two Stores issue the same Product, the buyer
-receives two Orders, each with its own PaymentIntent and Invoice. Multiple
-marked SKUs for the same Product in one Store count as one grant.
-
-Registration uses the Product's zero-price attributes and their Billing
-currencies. Subscriptions require a supported interval. Product top-up
-attributes and role links determine the issued credits and access. Physical
-Products need fulfillment and use the ordinary purchase flow. The registration
-operation creates no stock reservation or shipping request.
-
-Only an administrator or operator may enable or change this setting, edit a
-configured Product's attributes or change its associations. Hidden offers do not
-issue new grants. A saved registration Order records which Store issued the
-Product. Re-enabling a grant at that Store preserves the original Order.
-`initialGrantLegacyHistory: true` opts an internal Product into recognition of
-its earlier private, zero-price bootstrap orders. Both flags require an
-administrator. The standard Free association includes this migration setting;
-leave it unset when ordinary purchases of a Product must remain separate from
-registration grants. Recognition checks the single Product, Store, Currency and
-zero settlement graph and preserves its saved IDs.
-
 Export these associations with the normal dump and load them with the normal
 seed; the relation's seed configuration remaps both endpoint IDs.
 

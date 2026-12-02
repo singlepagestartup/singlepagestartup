@@ -1,4 +1,3 @@
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
@@ -102,12 +101,7 @@ export class Service {
           const product = await service.modules.ecommerce.product.findById({
             id: line.productId,
           });
-          if (
-            !product ||
-            (await new InitialGrantProducts(
-              service.modules.ecommerce.storesToProducts,
-            ).includes(product.id))
-          ) {
+          if (!product) {
             throw new Error(
               "Permission error. This product cannot be changed through a cart",
             );

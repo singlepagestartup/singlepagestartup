@@ -28,7 +28,6 @@ import { serviceBootstrap as subjectsToNotificationModuleTopics } from "@sps/rba
 import { serviceBootstrap as subjectsToBillingModulePaymentIntentsApp } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToBlogModuleArticlesApp } from "@sps/rbac/relations/subjects-to-blog-module-articles/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as rolesToEcommerceModuleProductsApp } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as subjectsToBillingModuleCurrenciesApp } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as permissionsToBillingModuleCurrenciesApp } from "@sps/rbac/relations/permissions-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import {
   createModuleChildApp,
@@ -218,14 +217,6 @@ export class Apps {
       type: "relation",
       route: "/subjects-to-blog-module-articles",
       app: createModuleChildApp(subjectsToBlogModuleArticlesApp, this.assembly),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/subjects-to-billing-module-currencies",
-      app: createModuleChildApp(
-        subjectsToBillingModuleCurrenciesApp,
-        this.assembly,
-      ),
     });
     this.apps.push({
       type: "relation",

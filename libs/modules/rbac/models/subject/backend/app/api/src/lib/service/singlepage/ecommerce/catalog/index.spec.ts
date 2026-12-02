@@ -1124,42 +1124,39 @@ test("Subject mutations create caller ownership and reject foreign edits and own
 });
 
 describe("administrator-managed offers", () => {
-  test.each(["initialGrant", "initialGrantLegacyHistory", "walletDeposit"])(
-    "a seller cannot enable %s in either catalogue entry point",
-    async (flag) => {
-      const { service, tables } = setup();
-      const save = jest.fn();
-      await expect(
-        service.mutate(
-          {
-            entity: "stores-to-products",
-            method: "PATCH",
-            id: offerId,
-            subjectId: owner,
-            data: { settings: { [flag]: true } },
-          },
-          save,
-        ),
-      ).rejects.toThrow("require an administrator");
-      await expect(
-        service.createOffer({
-          subjectId: owner,
-          data: {
-            productId,
-            storeId,
-            prices: [{ currencyId, amount: "0" }],
-            settings: { [flag]: true },
-          },
-        }),
-      ).rejects.toThrow("require an administrator");
-      expect(save).not.toHaveBeenCalled();
-      expect(tables["stores-to-products"]).toHaveLength(1);
-    },
-  );
-
-  test("only an administrator can change an assigned Product, its credits or its associations", async () => {
+  test("a seller cannot enable wallet deposits in either catalogue entry point", async () => {
     const { service, tables } = setup();
-    tables["stores-to-products"][0].settings = { initialGrant: true };
+    const save = jest.fn();
+    await expect(
+      service.mutate(
+        {
+          entity: "stores-to-products",
+          method: "PATCH",
+          id: offerId,
+          subjectId: owner,
+          data: { settings: { walletDeposit: true } },
+        },
+        save,
+      ),
+    ).rejects.toThrow("require an administrator");
+    await expect(
+      service.createOffer({
+        subjectId: owner,
+        data: {
+          productId,
+          storeId,
+          prices: [{ currencyId, amount: "0" }],
+          settings: { walletDeposit: true },
+        },
+      }),
+    ).rejects.toThrow("require an administrator");
+    expect(save).not.toHaveBeenCalled();
+    expect(tables["stores-to-products"]).toHaveLength(1);
+  });
+
+  test("only an administrator can change a wallet deposit product or its associations", async () => {
+    const { service, tables } = setup();
+    tables["stores-to-products"][0].settings = { walletDeposit: true };
     const attributeId = randomUUID();
     tables.attributes.push({ id: attributeId, number: "3000" });
     tables["products-to-attributes"].push({
@@ -1193,7 +1190,7 @@ describe("administrator-managed offers", () => {
         entity: "stores-to-products",
         method: "PATCH",
         id: offerId,
-        data: { settings: { initialGrant: false } },
+        data: { settings: { walletDeposit: false } },
         subjectId: owner,
       },
     ]) {
@@ -1206,9 +1203,9 @@ describe("administrator-managed offers", () => {
         subjectId: other,
         data: {
           owner: { type: "product", id: productId },
-          key: "topup",
+          key: "price",
           field: "number",
-          type: "topup",
+          type: "price",
           number: "9000",
           currencyId,
         },
@@ -1220,7 +1217,7 @@ describe("administrator-managed offers", () => {
         entity: "stores-to-products",
         method: "PATCH",
         id: offerId,
-        data: { settings: { initialGrant: false } },
+        data: { settings: { walletDeposit: false } },
         subjectId: admin,
       },
       save,

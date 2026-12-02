@@ -55,3 +55,11 @@ const receipt = await api.walletCommand({
 For RUB and a token, publish a one-off service SKU at the bank with the two currencies and the bank’s prices. The customer requests `kind: "exchange"`, supplies the same multicurrency wallet on both sides, the two distinct currency IDs, and the offer ID. The quote returns the entered `quantity`, its `mode`, the principal `sourceAmount` and `targetAmount`, and the final `debit` and `credit`. Confirming returns both `receiptId` and `orderId`. Use `priceHistory` with the Store and offer IDs and either `at` or the time range `from`, `to` to look up that bank's published prices.
 
 The Subject admin form lists these links through `GET /api/rbac/subjects-to-billing-module-wallets/admin-records`. A role with read permission or the operator key can view them. Wallet operations use the authorized Subject operations.
+
+## Upgrade from Subject currency balances
+
+On an older installation, the RBAC migration copies each remaining legacy
+balance into the subject’s default wallet with its original ID and amount. It
+archives the source in the same transaction. An installation where that source
+was already archived keeps its current wallet balances. A conflicting ID or
+two copies of the source abort the migration before it changes the balances.

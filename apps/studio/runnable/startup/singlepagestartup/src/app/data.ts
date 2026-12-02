@@ -461,14 +461,17 @@ const mockRecords: Record<string, Record[]> = {
   product: [
     {
       id: "2a167247-3770-4365-8b8a-19935ab2b15f",
-      adminTitle: "Free Subscription",
-      title: { en: "Free Tier", ru: "Бесплатный" },
-      slug: "free-subscription",
-      type: "subscription",
+      adminTitle: "RUB wallet deposit",
+      title: {
+        en: "Top up your RUB wallet",
+        ru: "Пополнение рублёвого кошелька",
+      },
+      slug: "wallet-rub-deposit",
+      type: "one_off",
       variant: "default",
       shortDescription: {
-        en: "Free subscription with limited features",
-        ru: "Бесплатная подписка",
+        en: "Add rubles and kopecks to your wallet by card.",
+        ru: "Пополните кошелёк картой на сумму в рублях и копейках.",
       },
     },
     {
@@ -506,14 +509,14 @@ const mockRecords: Record<string, Record[]> = {
     },
     {
       id: "e939ed88-22ba-4630-b6d5-d2802c9f5bce",
-      adminTitle: "Pro Subscription",
-      title: { en: "Pro Subscription", ru: "Подписка Про" },
-      slug: "pro",
-      type: "subscription",
+      adminTitle: "Business brief",
+      title: { en: "Business brief", ru: "Бриф бизнеса" },
+      slug: "framework-business-brief",
+      type: "one_off",
       variant: "default",
       shortDescription: {
-        en: "Pro subscription for getting all the features",
-        ru: "Подписка для получения доступа к нейронным сетям",
+        en: "Prepare a brief with an account manager.",
+        ru: "Подготовьте бриф вместе с аккаунт-менеджером.",
       },
     },
   ],

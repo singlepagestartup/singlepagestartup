@@ -44,9 +44,6 @@ export interface IComponentProps extends IParentComponentProps<
   subjectsToBlogModuleArticles?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
-  subjectsToBillingModuleCurrencies?: (
-    props: ISpsComponentBase & { data?: IModel },
-  ) => ReactNode;
 }
 
 export interface IComponentPropsExtended extends IParentComponentPropsExtended<

@@ -1031,10 +1031,13 @@ export class Service {
       return undefined;
     }
     const [productId] = bindings.productIds;
-    const offers = await ecommerce.storesToProducts.offersForProduct({
+    const listedOffers = await ecommerce.storesToProducts.offersForProduct({
       storeId,
       productId,
     });
+    const offers = listedOffers.filter(
+      ({ settings }) => !settings?.closedForNewOrders,
+    );
     if (offers.length === 1) {
       const selected = await this.selection({
         storeId,
@@ -2121,16 +2124,6 @@ export class Service {
 
         let orderId = adoption ? input.orderId : undefined;
         let consultationTaskId: string | undefined;
-        if (
-          input.operation !== "ask" &&
-          (await this.subject.ecommerceModuleProductInitialGrantIncludes({
-            productId: input.productId,
-          }))
-        ) {
-          throw new Error(
-            "Permission error. Initial grants use authentication bootstrap",
-          );
-        }
         if (input.operation === "add") {
           const consultation = input.consultationTaskId
             ? await this.taskForCustomer(customerId, {

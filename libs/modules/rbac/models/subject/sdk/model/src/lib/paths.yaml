@@ -341,35 +341,6 @@ paths:
               schema:
                 type: object
 
-  /rbac/subjects/{id}/telegram/checkout-free-subscription:
-    post:
-      tags:
-        - "rbac-subject"
-      summary: Telegram free subscription checkout
-      description: Checkout free subscription product for telegram subject if available
-      parameters:
-        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                data:
-                  type: string
-                  description: JSON string
-                  example: '{"chatId":"1"}'
-              required:
-                - data
-      responses:
-        "200":
-          description: Checkout result
-          content:
-            application/json:
-              schema:
-                type: object
-
   /rbac/subjects/{id}/identities:
     get:
       tags:

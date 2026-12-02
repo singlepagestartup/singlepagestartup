@@ -14,12 +14,16 @@ import { Configuration as CurrencyConfiguration } from "@sps/billing/models/curr
 import { Repository as GrantsRepository } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/repository";
 import { Configuration as GrantsConfiguration } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/configuration";
 import { Service as GrantsService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
-import { Repository as BalanceRepository } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/repository";
-import { Configuration as BalanceConfiguration } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/configuration";
-import { Service as BalanceService } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/service";
 import { Service as PeriodService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
-import { scopeDependencyKey } from "@sps/shared-backend-api";
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
+import { createAppAssembly, scopeDependencyKey } from "@sps/shared-backend-api";
+import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 
 describe("paid order atomic fulfillment", () => {
   const subjects = new SubjectRepository(new SubjectConfiguration());
@@ -28,18 +32,36 @@ describe("paid order atomic fulfillment", () => {
   const roles = new RoleRepository(new RoleConfiguration());
   const currencies = new CurrencyRepository(new CurrencyConfiguration());
   const grantRepository = new GrantsRepository(new GrantsConfiguration());
-  const balanceRepository = new BalanceRepository(new BalanceConfiguration());
   const grants = new GrantsService(grantRepository);
-  const balances = new BalanceService(balanceRepository);
+  const subjectService = createSubjectService(createAppAssembly());
+  const { wallet, walletsToCurrencies, transaction } =
+    subjectService.modules.billing;
+  const owners = subjectService.module.subjectsToBillingModuleWallets;
   const cleanup: (() => Promise<unknown>)[] = [];
   afterAll(async () => {
-    const [removeSubject, ...otherRemovals] = cleanup;
-    if (removeSubject) await removeSubject();
-    for (const remove of otherRemovals.reverse()) await remove();
+    const errors: unknown[] = [];
+    for (const remove of cleanup.reverse()) {
+      try {
+        await remove();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
     await getPostgresClient().end();
+    resetPostgresClient();
+    const kv = new KvProvider({ type: KV_PROVIDER }).client;
+    if (kv.client && "disconnect" in kv.client) {
+      kv.client.disconnect();
+    }
+    if (errors.length) {
+      throw new AggregateError(
+        errors,
+        "Failed to remove order fulfillment fixtures",
+      );
+    }
   });
 
-  it("rolls back period, Role and credit on failure; retries once and captures committed direct writes", async () => {
+  it("rolls back subscription delivery and Role on failure, then retries without changing the wallet", async () => {
     const suffix = randomUUID();
     const subject = await subjects.insert({ slug: `issue-376-${suffix}` });
     cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
@@ -50,8 +72,9 @@ describe("paid order atomic fulfillment", () => {
     cleanup.push(() => roles.deleteFirstByField("id", role.id));
     const currency = await currencies.insert({
       slug: `issue-376-${suffix}`,
-      title: "Synthetic credit",
-      symbol: "test",
+      title: "Wallet test currency",
+      symbol: "$",
+      minorUnitDigits: 8,
     });
     cleanup.push(() => currencies.deleteFirstByField("id", currency.id));
     const paymentCurrency = await currencies.insert({
@@ -60,6 +83,26 @@ describe("paid order atomic fulfillment", () => {
       symbol: "$",
     });
     cleanup.push(() => currencies.deleteFirstByField("id", paymentCurrency.id));
+    const account = await wallet.create({
+      data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
+    });
+    cleanup.push(() => wallet.delete({ id: account.id }));
+    const owner = await owners.create({
+      data: {
+        subjectId: subject.id,
+        billingModuleWalletId: account.id,
+      },
+    });
+    cleanup.push(() => owners.delete({ id: owner.id }));
+    await walletsToCurrencies.applyDelta(account.id, currency.id, "37.125");
+    const [balance] = await walletsToCurrencies.find({
+      params: {
+        filters: {
+          and: [{ column: "walletId", method: "eq", value: account.id }],
+        },
+      },
+    });
+    cleanup.push(() => walletsToCurrencies.delete({ id: balance.id }));
     let checkoutCurrency = currency;
     let checkoutAmount = 0;
     const order = await orders.insert({
@@ -74,17 +117,8 @@ describe("paid order atomic fulfillment", () => {
       provider: "dummy",
     });
     cleanup.push(() => invoices.deleteFirstByField("id", invoice.id));
-    const balance = await balances.create({
-      data: {
-        subjectId: subject.id,
-        billingModuleCurrencyId: currency.id,
-        amount: "0",
-      },
-    });
     let activeOrderId = order.id;
     let activeInvoices = [invoice.id];
-    let quantity = 1;
-    let creditAmount = "5000";
     let productType = "subscription";
     const readExtended = async () =>
       ({
@@ -94,30 +128,7 @@ describe("paid order atomic fulfillment", () => {
           type: productType,
           interval: "day",
         },
-        ordersToProducts: [
-          {
-            productId: "synthetic-product",
-            quantity,
-            product: {
-              productsToAttributes: [
-                {
-                  attribute: {
-                    number: creditAmount,
-                    attributeKeysToAttribute: [
-                      { attributeKey: { type: "topup" } },
-                    ],
-                    attributesToBillingModuleCurrencies: [
-                      {
-                        billingModuleCurrencyId: currency.id,
-                        billingModuleCurrency: currency,
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          },
-        ],
+        ordersToProducts: [{ productId: "synthetic-product", product: {} }],
         ordersToBillingModulePaymentIntents: [
           {
             billingModulePaymentIntent: {
@@ -135,6 +146,7 @@ describe("paid order atomic fulfillment", () => {
         ordersToFileStorageModuleFiles: [],
       }) as any;
     const period = new PeriodService({
+      paymentIntent: PaymentIntent.prototype,
       findByIdExtended: readExtended,
       findById: ({ id }) => orders.findFirstByField("id", id),
       writeSubscriptionPeriod: (props) =>
@@ -164,14 +176,17 @@ describe("paid order atomic fulfillment", () => {
           ],
         } as any,
         subjectsToRoles: grants,
-        subjectsToSocialModuleProfiles: { find: async () => [] } as any,
-        subjectsToBillingModuleCurrencies: balances,
+        subjectsToBillingModuleWallets: owners,
         subjectsToIdentities: {} as any,
       },
       modules: {
-        social: { attribute: { find: async () => [] } } as any,
+        billing: { transaction } as any,
+        crm: {} as any,
+        social: {} as any,
         ecommerce: {
           order: {
+            paymentIntent: PaymentIntent.prototype,
+            hasSharedSubscriptionRenewal: async () => false,
             lockForLifecycle: (props) => orders.lockForLifecycle(props),
             findByIdExtended: readExtended,
             assertSubscriptionPayment: (props) => period.assertPayment(props),
@@ -199,7 +214,7 @@ describe("paid order atomic fulfillment", () => {
     const admin = jest
       .spyOn(service, "notifyAdmin")
       .mockResolvedValue(undefined);
-    const owner = jest
+    const notifyOwner = jest
       .spyOn(service, "notifyOrderOwner")
       .mockResolvedValue(undefined);
     const input = {
@@ -223,11 +238,15 @@ describe("paid order atomic fulfillment", () => {
       );
     };
     const before = await versions();
-    const credit = jest
-      .spyOn(balances, "updateAmountIfUnchanged")
-      .mockRejectedValueOnce(new Error("synthetic credit failure"));
+    const total = () => walletsToCurrencies.total(account.id, currency.id);
+    const acceptPeriod = jest
+      .spyOn(service.modules.ecommerce.order, "acceptSubscriptionPeriod")
+      .mockImplementationOnce(async (props) => {
+        await period.execute(props);
+        throw new Error("Synthetic delivery failure");
+      });
     await expect(service.fromPaidStatus(input)).rejects.toThrow(
-      "synthetic credit failure",
+      "Synthetic delivery failure",
     );
     const failed = await orders.findFirstByField("id", order.id);
     expect(failed.status).toBe("paid");
@@ -241,11 +260,11 @@ describe("paid order atomic fulfillment", () => {
         },
       }),
     ).toHaveLength(0);
-    expect((await balances.findById({ id: balance.id }))?.amount).toBe("0");
+    expect(await total()).toBe("37.125");
     expect(await versions()).toEqual(before);
     expect(admin).not.toHaveBeenCalled();
-    expect(owner).not.toHaveBeenCalled();
-    credit.mockRestore();
+    expect(notifyOwner).not.toHaveBeenCalled();
+    acceptPeriod.mockRestore();
     await Promise.all(
       Array.from({ length: 5 }, () => service.fromPaidStatus(input)),
     );
@@ -256,7 +275,7 @@ describe("paid order atomic fulfillment", () => {
       (await orders.findFirstByField("id", order.id))
         .subscriptionPeriodInvoiceId,
     ).toBe(invoice.id);
-    expect((await balances.findById({ id: balance.id }))?.amount).toBe("5000");
+    expect(await total()).toBe("37.125");
     expect(
       await grants.find({
         params: {
@@ -267,11 +286,11 @@ describe("paid order atomic fulfillment", () => {
       }),
     ).toHaveLength(1);
     expect(admin).toHaveBeenCalledTimes(1);
-    expect(owner).toHaveBeenCalledTimes(1);
+    expect(notifyOwner).toHaveBeenCalledTimes(1);
     const after = await versions();
-    expect(
-      after.every((version, index) => BigInt(version) > BigInt(before[index])),
-    ).toBe(true);
+    expect(BigInt(after[0])).toBeGreaterThan(BigInt(before[0]));
+    expect(BigInt(after[1])).toBeGreaterThan(BigInt(before[1]));
+    expect(after[2]).toBe(before[2]);
 
     const renewal = await invoices.insert({
       status: "open",
@@ -289,7 +308,7 @@ describe("paid order atomic fulfillment", () => {
       },
     });
     await service.fromPaidStatus(await freshProps());
-    expect((await balances.findById({ id: balance.id }))?.amount).toBe("5000");
+    expect(await total()).toBe("37.125");
     await invoices.updateFirstByField("id", renewal.id, {
       ...renewal,
       status: "paid",
@@ -301,7 +320,7 @@ describe("paid order atomic fulfillment", () => {
       (await orders.findFirstByField("id", order.id))
         .subscriptionPeriodInvoiceId,
     ).toBe(invoice.id);
-    expect((await balances.findById({ id: balance.id }))?.amount).toBe("5000");
+    expect(await total()).toBe("37.125");
 
     const secondOrder = await orders.insert({
       type: "history",
@@ -317,7 +336,7 @@ describe("paid order atomic fulfillment", () => {
     activeOrderId = secondOrder.id;
     activeInvoices = [secondInvoice.id];
     await service.fromPaidStatus(await freshProps());
-    expect((await balances.findById({ id: balance.id }))?.amount).toBe("10000");
+    expect(await total()).toBe("37.125");
     expect((await orders.findFirstByField("id", order.id)).status).toBe(
       "delivering",
     );
@@ -337,29 +356,14 @@ describe("paid order atomic fulfillment", () => {
     cleanup.push(() => invoices.deleteFirstByField("id", packInvoice.id));
     activeOrderId = packOrder.id;
     activeInvoices = [packInvoice.id];
-    quantity = 2;
-    creditAmount = "1000";
     productType = "one_off";
     await Promise.all(
       [1, 2, 3].map(async () => service.fromPaidStatus(await freshProps())),
     );
     expect(
-      await balances.find({
-        params: {
-          filters: {
-            and: [
-              { column: "subjectId", method: "eq", value: subject.id },
-              {
-                column: "billingModuleCurrencyId",
-                method: "eq",
-                value: paymentCurrency.id,
-              },
-            ],
-          },
-        },
-      }),
-    ).toHaveLength(0);
-    expect((await balances.findById({ id: balance.id }))?.amount).toBe("12000");
+      await walletsToCurrencies.total(account.id, paymentCurrency.id),
+    ).toBe("0");
+    expect(await total()).toBe("37.125");
     expect((await orders.findFirstByField("id", packOrder.id)).status).toBe(
       "approving",
     );
@@ -369,13 +373,11 @@ describe("paid order atomic fulfillment", () => {
     checkoutCurrency = currency;
     checkoutAmount = 0;
     productType = "subscription";
-    quantity = 1;
-    creditAmount = "5000";
     await new OrderLifecycleService(orders).revokeSubscription({
       id: secondOrder.id,
     });
     await orders.updateFirstByField("id", secondOrder.id, { status: "paid" });
     await service.fromPaidStatus(await freshProps());
-    expect((await balances.findById({ id: balance.id }))?.amount).toBe("12000");
+    expect(await total()).toBe("37.125");
   });
 });

@@ -11,7 +11,6 @@ import {
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 
@@ -97,11 +96,18 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           currency.id,
           "10",
         );
-        await tx.insert(Wallet).values({
-          subjectId: owner.id,
-          billingModuleCurrencyId: currency.id,
-          amount: "10",
-        });
+        const ownerWalletId =
+          await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
+            owner.id,
+          );
+        await billing.wallet.updateCurrencyPolicy(ownerWalletId, "single", [
+          currency.id,
+        ]);
+        await billing.walletsToCurrencies.applyDelta(
+          ownerWalletId,
+          currency.id,
+          "10",
+        );
         const draft = await crm.funnel.save({
           storeId: store.id,
           name: "Classify and answer",
@@ -340,9 +346,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             ),
           ).toHaveLength(2);
           expect(
-            stageLinks.filter(
-              ({ executionId }) => executionId === result.id,
-            ),
+            stageLinks.filter(({ executionId }) => executionId === result.id),
           ).toHaveLength(2);
           await subject.workParticipants.create({
             data: {

@@ -37,7 +37,6 @@ function fixture() {
             .mockResolvedValue({ id: "product", slug: "course" }),
         },
         storesToProducts: {
-          find: jest.fn().mockResolvedValue([]),
           offersForProduct: jest.fn().mockResolvedValue([offer]),
           quote: jest.fn(async (input: any) => ({
             ...input,
@@ -102,16 +101,25 @@ it("resolves one eligible Product-only offer and delegates an atomic graph with 
     }),
   );
 });
-it("rejects a configured registration grant before one-step checkout creates an order", async () => {
+it("checks out the open offer when the product also has a retired offer", async () => {
   const f = fixture();
-  f.service.modules.ecommerce.storesToProducts.find.mockResolvedValue([
-    { ...f.offer, settings: { initialGrant: true } },
-  ]);
+  f.service.modules.ecommerce.storesToProducts.offersForProduct.mockResolvedValue(
+    [
+      { ...f.offer, id: "retired", settings: { closedForNewOrders: true } },
+      f.offer,
+    ],
+  );
   await expect(
-    new Handler(f.service).execute(f.context(), undefined),
-  ).rejects.toThrow("authentication bootstrap");
+    new Handler(f.service).execute(
+      f.context({ offerId: "retired" }),
+      undefined,
+    ),
+  ).rejects.toThrow("Choose one available store offer");
   expect(f.service.ecommerceModuleOrderCreate).not.toHaveBeenCalled();
-  expect(f.service.ecommerceOrderCheckout).not.toHaveBeenCalled();
+  await new Handler(f.service).execute(f.context(), undefined);
+  expect(f.service.ecommerceModuleOrderCreate).toHaveBeenCalledWith(
+    expect.objectContaining({ offerId: f.offer.id }),
+  );
 });
 it("rejects ambiguous Product-only checkout before creating an Order", async () => {
   const f = fixture();
