@@ -31,6 +31,10 @@ import { dataDirectory as permissionDataDirectory } from "@sps/rbac/models/permi
 import { dataDirectory as rolesToPermissionsDataDirectory } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Service } from "./is-authorized";
 import { Controller as SubjectTransactionsController } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/controller";
+import { Controller as TransactionWalletsController } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/controller";
+import { Controller as BillingTransactionsController } from "@sps/billing/models/transaction/backend/app/api/src/lib/controller";
+import { Controller as SubjectWalletsController } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/app/api/src/lib/controller";
+import { Controller as StoreWalletsController } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/app/api/src/lib/controller";
 import { Controller as SettlementsController } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/controller";
 import { Controller as EventTransactionsController } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as DepositWalletController } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/controller";
@@ -695,6 +699,10 @@ describe("roleless Chat access", () => {
 });
 
 const administrativeControllers = [
+  ["/api/billing/transactions", BillingTransactionsController],
+  ["/api/billing/transactions-to-wallets", TransactionWalletsController],
+  ["/api/rbac/subjects-to-billing-module-wallets", SubjectWalletsController],
+  ["/api/ecommerce/stores-to-billing-module-wallets", StoreWalletsController],
   [
     "/api/rbac/subjects-to-billing-module-transactions",
     SubjectTransactionsController,
@@ -728,6 +736,7 @@ describe.each(administrativeControllers)(
 );
 describe.each([
   ...administrativeControllers.map(([route]) => route),
+  "/api/billing/wallets",
   "/api/rbac/executions-to-billing-module-transactions",
 ])("administrative reads of %s", (collection) => {
   it.each([

@@ -151,6 +151,11 @@ export function Component(props: IComponentPropsExtended) {
               isServer: props.isServer,
             })
           : null}
+        {props.data?.id &&
+          props.storesToBillingModuleWallets?.({
+            data: props.data,
+            language: props.language,
+          })}
       </div>
     </ParentAdminForm>
   );

@@ -1,0 +1,32 @@
+type: object
+required:
+  [
+    id,
+    createdAt,
+    updatedAt,
+    currencyId,
+    purpose,
+    kind,
+    state,
+    amount,
+    advanceAmount,
+  ]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  currencyId: { type: string, format: uuid }
+  purpose: { type: string }
+  kind: { type: string, enum: [reserve, transfer] }
+  state: { type: string, enum: [held, released, settled, posted] }
+  amount:
+    {
+      type: string,
+      description: "Exact decimal amount in the transaction currency.",
+    }
+  advanceAmount: { type: string }
+  operationType: { type: string, nullable: true }
+  operationKey: { type: string, nullable: true }
+  fundingPrecision: { type: integer, nullable: true }
+  settlement: { type: object, nullable: true, additionalProperties: true }
+  walletPosting: { type: object, nullable: true, additionalProperties: true }

@@ -19,6 +19,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/billing/transactions";
+export const adminRecordsRoute = `${route}/admin-records`;
 export const variants = ["default", "hidden"] as const;
 export const query = {};
 export const options = {

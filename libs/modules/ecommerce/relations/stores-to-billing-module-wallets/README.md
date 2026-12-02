@@ -9,3 +9,5 @@ The account owner uses the Subject SDK to request an assignment. The banking Sto
 An assignment carries its own ID, `startsAt` and optional `endsAt`. An accepted work order records its funding assignments. Each banking receipt records the assignments used to settle it. Changing a Store setting affects future business and leaves these historical references available.
 
 [Bank offer publication](../stores-to-products/README.md#bank-offers) · [Order receipts and allocations](../orders-to-billing-module-transactions/README.md)
+
+The Store admin form lists assignments through `GET /api/ecommerce/stores-to-billing-module-wallets/admin-records`. A role with read permission or the operator key can view them. Changes to assignments use the authorized Subject operations.

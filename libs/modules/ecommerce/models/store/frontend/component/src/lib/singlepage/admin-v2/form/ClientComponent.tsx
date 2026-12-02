@@ -79,6 +79,16 @@ export function Component(props: IComponentPropsExtended) {
           isServer: props.isServer,
         }),
       },
+      {
+        id: "stores-to-billing-module-wallets",
+        title: "Wallets",
+        content:
+          props.data?.id &&
+          props.storesToBillingModuleWallets?.({
+            data: props.data,
+            language: props.language,
+          }),
+      },
     ].filter(
       (
         section,
@@ -89,6 +99,8 @@ export function Component(props: IComponentPropsExtended) {
       } => Boolean(section.content),
     );
   }, [
+    props.storesToBillingModuleWallets,
+    props.language,
     props.storesToAttributes,
     props.storesToProducts,
     props.storesToOrders,

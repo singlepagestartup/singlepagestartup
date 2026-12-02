@@ -126,7 +126,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
 export const privateCommerceRoutes: IRouteRule[] = [
   {
     regexPath:
-      /^\/api\/(?:billing\/transactions-to-transactions|ecommerce\/(?:orders-to-billing-module-payment-intents-to-billing-module-wallets|orders-to-orders|order-quotes-to-billing-module-transactions))(?:\/.*)?$/i,
+      /^\/api\/(?:billing\/(?:wallets|transactions|transactions-to-transactions|transactions-to-wallets)|ecommerce\/(?:stores-to-billing-module-wallets|orders-to-billing-module-payment-intents-to-billing-module-wallets|orders-to-orders|order-quotes-to-billing-module-transactions))(?:\/.*)?$/i,
   },
   {
     regexPath:
@@ -143,7 +143,7 @@ export const privateCommerceRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects-to-(?:ecommerce-module-orders|billing-module-(?:payment-intents|transactions))(?:\/.*)?$/i,
+      /^\/api\/rbac\/subjects-to-(?:ecommerce-module-orders|billing-module-(?:payment-intents|transactions|wallets))(?:\/.*)?$/i,
   },
 ];
 

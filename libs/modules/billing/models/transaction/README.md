@@ -18,6 +18,12 @@ For a usage-priced order, RBAC places a customer hold for the amount in the acce
 
 Ecommerce allocates each payout and the customer payment to the order. A fixed-price order records the store’s actual expenses and collects its agreed price at the configured stage. RBAC links the receipts to the execution and its participants. [Execution](../../../rbac/models/execution/README.md)
 
+## Admin
+
+Open **Billing → Transaction** to inspect posted movements and reservations. Select a transaction ID to see its amount, currency, state and participating wallets. Each wallet link opens its balances and operation history.
+
+The client and server SDKs read the list through `GET /api/billing/transactions/admin-records`. The operator or a role with permission for that route can read it. Wallet roles in the detail view use the separate [transaction–wallet relation](../../relations/transactions-to-wallets/README.md).
+
 ## Installation
 
 Run the standard repository migrations with `npx nx run api:db:migrate`. The Subject–Currency API reads and writes the default wallet balance through its relation’s database view. It shares the same balance rows as the wallet API.

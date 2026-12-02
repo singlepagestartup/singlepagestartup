@@ -1,5 +1,8 @@
 "use client";
 
+import { SubjectWallets } from "@sps/rbac/relations/subjects-to-billing-module-wallets/frontend/component";
+import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
+import { SubjectFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component";
 import { Component as ParentComponent } from "@sps/rbac/models/subject/frontend/component";
 import { Component as SubjectsToActions } from "@sps/rbac/relations/subjects-to-actions/frontend/component";
 import { Component as SubjectsToBillingModuleCurrencies } from "@sps/rbac/relations/subjects-to-billing-module-currencies/frontend/component";
@@ -31,6 +34,25 @@ export function Component(props: IComponentProps) {
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
+      subjectsToBillingModuleWallets={
+        props.data?.id ? (
+          <SubjectWallets language={props.language} subjectId={props.data.id} />
+        ) : undefined
+      }
+      subjectsToExecutions={
+        props.data?.id ? (
+          <SubjectExecutions
+            key={props.data.id}
+            subjectId={props.data.id}
+            language={props.language}
+          />
+        ) : undefined
+      }
+      subjectsToFileStorageModuleFiles={
+        props.data?.id ? (
+          <SubjectFiles language={props.language} subjectId={props.data.id} />
+        ) : undefined
+      }
       subjectsToIdentities={({ data }) => {
         if (!data) {
           return;

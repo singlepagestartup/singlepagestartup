@@ -151,6 +151,9 @@ export function Component(props: IComponentPropsExtended) {
               isServer: props.isServer,
             })
           : null}
+        {props.subjectsToBillingModuleWallets}
+        {props.subjectsToExecutions}
+        {props.subjectsToFileStorageModuleFiles}
       </div>
     </ParentAdminForm>
   );

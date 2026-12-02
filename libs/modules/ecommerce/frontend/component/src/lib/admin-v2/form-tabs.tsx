@@ -88,12 +88,12 @@ export function ModelFormTabs(props: IModelFormTabsProps) {
             }}
             className="space-y-4"
           >
-            <TabsList className="h-auto w-fit justify-start rounded-md border border-slate-300 bg-slate-100 p-1">
+            <TabsList className="h-auto max-w-full flex-wrap justify-start rounded-md border border-slate-300 bg-slate-100 p-1">
               {props.relationSections.map((section) => (
                 <TabsTrigger
                   key={section.id}
                   value={section.id}
-                  className="w-full rounded px-4 py-2 text-base data-[state=active]:bg-white"
+                  className="w-auto rounded px-4 py-2 text-base data-[state=active]:bg-white"
                 >
                   {section.title}
                 </TabsTrigger>

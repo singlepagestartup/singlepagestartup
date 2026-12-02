@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Input,
   Button,
@@ -15,10 +15,11 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@sps/shared-ui-shadcn";
-import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { TableContext, type TableContextType } from "./Context";
 import { type IComponentProps } from "./interface";
+import { TablePagination } from "./Pagination";
 
 const DEFAULT_SEARCHABLE_FIELDS = [
   "id",
@@ -48,7 +49,7 @@ export function Component<M extends { id?: string }>(
     debouncedSearch: "",
     offset: 0,
     limit: 100,
-    selectedField: "id",
+    selectedField: props.readOnly ? (props.searchField ?? "id") : "id",
     searchField: props.searchField ?? "id",
     total: 0,
     selectedRowIds: [],
@@ -78,6 +79,7 @@ export function Component<M extends { id?: string }>(
         ...prev,
         limit: next,
         offset: 0,
+        hasNextPage: false,
         selectedRowIds: [],
         visibleRowIds: [],
       };
@@ -103,7 +105,7 @@ export function Component<M extends { id?: string }>(
   }, [baseSearchableFields, props.searchableFields]);
 
   useEffect(() => {
-    if (!state.total) return;
+    if (props.readOnly || !state.total) return;
 
     const totalPages = Math.max(1, Math.ceil(state.total / state.limit));
     const maxOffset = Math.max(0, (totalPages - 1) * state.limit);
@@ -116,13 +118,35 @@ export function Component<M extends { id?: string }>(
         visibleRowIds: [],
       }));
     }
-  }, [state.total, state.limit, state.offset]);
+  }, [props.readOnly, state.total, state.limit, state.offset]);
 
   const rawCurrentPage = Math.floor(state.offset / state.limit) + 1;
   const totalPages = Math.max(1, Math.ceil(state.total / state.limit));
-  const currentPage = Math.min(rawCurrentPage, totalPages);
-  const canGoPrev = state.offset > 0;
-  const canGoNext = currentPage < totalPages;
+  const currentPage = props.readOnly
+    ? rawCurrentPage
+    : Math.min(rawCurrentPage, totalPages);
+  const canGoPrevious = state.offset > 0;
+  const canGoNext = props.readOnly
+    ? state.hasNextPage === true
+    : currentPage < totalPages;
+  const goPrevious = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      offset: Math.max(0, prev.offset - prev.limit),
+      hasNextPage: false,
+      selectedRowIds: [],
+      visibleRowIds: [],
+    }));
+  }, []);
+  const goNext = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      offset: prev.offset + prev.limit,
+      hasNextPage: false,
+      selectedRowIds: [],
+      visibleRowIds: [],
+    }));
+  }, []);
 
   const contextValue = useMemo(() => state, [state]);
 
@@ -141,7 +165,12 @@ export function Component<M extends { id?: string }>(
         className={cn("w-full space-y-3", props.className)}
       >
         <section className="rounded-lg border border-border bg-card p-4">
-          <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              "flex items-center gap-3",
+              props.readOnly && "flex-wrap",
+            )}
+          >
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -153,6 +182,7 @@ export function Component<M extends { id?: string }>(
                     ...prev,
                     search: value,
                     offset: 0,
+                    hasNextPage: false,
                     selectedRowIds: [],
                     visibleRowIds: [],
                   }));
@@ -168,6 +198,7 @@ export function Component<M extends { id?: string }>(
                   ...prev,
                   selectedField: v,
                   offset: 0,
+                  hasNextPage: false,
                   selectedRowIds: [],
                   visibleRowIds: [],
                 }));
@@ -185,7 +216,7 @@ export function Component<M extends { id?: string }>(
               </SelectContent>
             </Select>
 
-            {props.adminForm ? (
+            {!props.readOnly && props.adminForm ? (
               <Sheet open={open} onOpenChange={setOpen}>
                 <SheetTrigger asChild>
                   <Button
@@ -216,67 +247,32 @@ export function Component<M extends { id?: string }>(
 
         <section className="space-y-3">{props.children}</section>
 
-        <section className="rounded-lg border border-border bg-card p-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <Select value={selectedCount} onValueChange={setSelectedCount}>
-                <SelectTrigger className="w-[140px]">
-                  <SelectValue placeholder="Per page" />
-                </SelectTrigger>
-                <SelectContent>
-                  {baseCount.map((c) => (
-                    <SelectItem key={`c-${c}`} value={c}>
-                      {c} per page
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className="text-sm text-muted-foreground">
-                Page {currentPage} of {totalPages} ({state.total} total)
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!canGoPrev}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    offset: Math.max(0, prev.offset - prev.limit),
-                    selectedRowIds: [],
-                    visibleRowIds: [],
-                  }))
-                }
-                className="gap-1"
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Prev
-              </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!canGoNext}
-                onClick={() =>
-                  setState((prev) => ({
-                    ...prev,
-                    offset: prev.offset + prev.limit,
-                    selectedRowIds: [],
-                    visibleRowIds: [],
-                  }))
-                }
-                className="gap-1"
-                aria-label="Next page"
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
+        <TablePagination
+          canGoPrevious={canGoPrevious}
+          canGoNext={canGoNext}
+          onPrevious={goPrevious}
+          onNext={goNext}
+        >
+          <div className="flex items-center gap-2">
+            <Select value={selectedCount} onValueChange={setSelectedCount}>
+              <SelectTrigger className="w-[140px]">
+                <SelectValue placeholder="Per page" />
+              </SelectTrigger>
+              <SelectContent>
+                {baseCount.map((c) => (
+                  <SelectItem key={`c-${c}`} value={c}>
+                    {c} per page
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-sm text-muted-foreground">
+              {props.readOnly
+                ? `Page ${currentPage}`
+                : `Page ${currentPage} of ${totalPages} (${state.total} total)`}
+            </span>
           </div>
-        </section>
+        </TablePagination>
       </div>
     </TableContext.Provider>
   );

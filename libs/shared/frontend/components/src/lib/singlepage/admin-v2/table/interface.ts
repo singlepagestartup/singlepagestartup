@@ -70,3 +70,52 @@ export type IComponentPropsExtended<
   /** Loaded table entities. */
   data: M[];
 };
+
+export interface IReadOnlyTableColumn<M> {
+  label: string;
+  cell: (row: M) => ReactNode;
+}
+
+export interface IReadOnlyTableQueryProps {
+  params: NonNullable<IFindProps["params"]>;
+  options?: IFindProps["options"];
+  reactQueryOptions?: { enabled?: boolean };
+}
+
+export interface IReadOnlyTableSearchField {
+  column: string;
+  match: "uuid" | "text" | "exact";
+}
+
+interface IReadOnlyTableBaseProps<M> {
+  module: string;
+  name: string;
+  type: "model" | "relation";
+  language: string;
+  isServer: false;
+  columns: ReadonlyArray<IReadOnlyTableColumn<M>>;
+}
+
+export interface IReadOnlyTableRowProps<M> extends IReadOnlyTableBaseProps<M> {
+  data: M;
+}
+
+export interface IReadOnlyTableViewProps<M> extends IReadOnlyTableBaseProps<M> {
+  title?: string;
+  emptyMessage?: string;
+  rows: readonly M[];
+}
+
+export interface IReadOnlyTableProps<M> extends IReadOnlyTableBaseProps<M> {
+  title?: string;
+  emptyMessage?: string;
+  useRecords: (props: IReadOnlyTableQueryProps) => {
+    status: "pending" | "error" | "success";
+    data?: M[];
+  };
+  apiProps?: {
+    params?: IFindProps["params"];
+    options?: IFindProps["options"];
+  };
+  searchableFields?: readonly IReadOnlyTableSearchField[];
+}

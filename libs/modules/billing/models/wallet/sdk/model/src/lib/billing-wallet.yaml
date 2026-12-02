@@ -1,0 +1,24 @@
+type: object
+required: [id, createdAt, updatedAt, variant, currencyMode, allowedCurrencyIds]
+properties:
+  id:
+    type: string
+    format: uuid
+  createdAt:
+    type: string
+    format: date-time
+  updatedAt:
+    type: string
+    format: date-time
+  variant:
+    type: string
+  currencyMode:
+    type: string
+    enum: [single, multi]
+    nullable: true
+  allowedCurrencyIds:
+    type: array
+    nullable: true
+    items:
+      type: string
+      format: uuid

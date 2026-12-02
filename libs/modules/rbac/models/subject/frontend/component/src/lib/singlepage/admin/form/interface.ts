@@ -13,6 +13,9 @@ export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
 > {
+  subjectsToBillingModuleWallets?: ReactNode;
+  subjectsToExecutions?: ReactNode;
+  subjectsToFileStorageModuleFiles?: ReactNode;
   subjectsToEcommerceModuleStores?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;

@@ -12,3 +12,5 @@ grant for the exact protected content path and method.
 
 The REST collection is `/api/rbac/subjects-to-file-storage-module-files`.
 Reads require an RBAC role. Direct writes require the operator credential.
+
+The Subject admin form lists owned file IDs and the metadata that the operator can read. Opening the list reads file records through the File SDK.

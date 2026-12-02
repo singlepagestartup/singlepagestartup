@@ -8,6 +8,8 @@ import { Component as PaymentIntent } from "./payment-intent/Component";
 import { Component as Invoice } from "./invoice/Component";
 import { Component as Currency } from "./currency/Component";
 import { Component as Widget } from "./widget/Component";
+import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
+import { AdminV2Transaction } from "@sps/billing/models/transaction/frontend/component";
 
 export function Component(props: IComponentProps) {
   const isCurrentModule = isAdminRoute(props.url, "billing");
@@ -63,6 +65,18 @@ export function Component(props: IComponentProps) {
           <Currency
             language={props.language}
             isServer={props.isServer}
+            url={props.url}
+          />
+          <AdminV2Wallet
+            language={props.language}
+            variant="admin-v2-sidebar-item"
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <AdminV2Transaction
+            language={props.language}
+            isServer={props.isServer}
+            variant="admin-v2-sidebar-item"
             url={props.url}
           />
           <Widget

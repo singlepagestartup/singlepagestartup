@@ -1,0 +1,212 @@
+/** @jest-environment jsdom */
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
+import { useAdminRecords as useExecutions } from "@sps/rbac/models/execution/sdk/client";
+import type { IModel } from "@sps/rbac/models/execution/sdk/model";
+import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
+import { useAdminRecords as useSubjects } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
+import { useAdminRecords as useCrmTaskStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
+import { useAdminRecords as useTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
+
+jest.mock("@sps/rbac/models/execution/sdk/client", () => ({
+  useAdminRecords: jest.fn(),
+}));
+jest.mock("@sps/rbac/relations/subjects-to-executions/sdk/client", () => ({
+  useAdminRecords: jest.fn(),
+}));
+jest.mock(
+  "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client",
+  () => ({ useAdminRecords: jest.fn() }),
+);
+jest.mock(
+  "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client",
+  () => ({ useAdminRecords: jest.fn() }),
+);
+
+const execution: IModel = {
+  id: "277056de-476c-410f-a716-104788914b62",
+  state: "settled",
+  stepKey: "reply",
+  capability: "text",
+  model: "gpt-test",
+  provider: "openai",
+  providerMode: "server",
+  providerRequestId: null,
+  providerConnectionId: null,
+  providerIdentityId: null,
+  credentialVersion: null,
+  createdAt: new Date("2026-12-03T00:00:00.000Z"),
+  updatedAt: new Date("2026-12-03T00:00:00.000Z"),
+  result: null,
+  terms: {
+    maxInputTokens: 100,
+    maxOutputTokens: 100,
+    inputUsdPerMillion: "0.4",
+    outputUsdPerMillion: "1.6",
+    workMultiplier: "1",
+    version: "1",
+  },
+  maximum: "1",
+  currencyId: "currency",
+  externalAccount: "internal",
+  assignmentRevision: 1,
+  sourceVersions: [],
+  requestDigest: null,
+  publicationId: null,
+  budget: null,
+};
+
+beforeEach(() => {
+  jest.resetAllMocks();
+});
+
+it("opens executions from a paginated administrative list", () => {
+  const data = Array.from({ length: 101 }, (_, index) => ({
+    ...execution,
+    id: index ? `execution-${index}` : execution.id,
+  }));
+  jest
+    .mocked(useExecutions)
+    .mockReturnValue({ status: "success", data } as ReturnType<
+      typeof useExecutions
+    >);
+
+  render(
+    <Execution language="ru" variant="admin-v2-records" isServer={false} />,
+  );
+
+  expect(
+    screen.getByRole("link", { name: execution.id }).getAttribute("href"),
+  ).toBe(`/ru/admin/rbac/execution/${execution.id}`);
+  const request = jest.mocked(useExecutions).mock.lastCall?.[0];
+  const limit = Number(request?.params?.limit);
+  expect(screen.getAllByRole("article")).toHaveLength(limit - 1);
+  expect(screen.getByPlaceholderText("Search entities...")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(useExecutions).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      params: expect.objectContaining({ offset: limit - 1, limit }),
+    }),
+  );
+});
+
+it("scopes each relationship to the opened execution", () => {
+  jest.mocked(useExecutions).mockReturnValue({
+    status: "success",
+    data: [execution],
+  } as ReturnType<typeof useExecutions>);
+  jest.mocked(useSubjects).mockReturnValue({
+    status: "success",
+    data: [{ id: "participant", subjectId: "buyer", variant: "requester" }],
+  } as ReturnType<typeof useSubjects>);
+  jest.mocked(useCrmTaskStages).mockReturnValue({
+    status: "success",
+    data: [
+      {
+        id: "stage",
+        crmModuleTaskStageId: "stable-stage",
+        crmModuleTaskStageEventId: "triggering-event",
+      },
+    ],
+  } as ReturnType<typeof useCrmTaskStages>);
+  jest.mocked(useTransactions).mockReturnValue({
+    status: "success",
+    data: [
+      {
+        id: "paid",
+        billingModuleTransactionId: "payout-id",
+        variant: "payout",
+      },
+    ],
+  } as ReturnType<typeof useTransactions>);
+
+  render(
+    <Execution
+      language="ru"
+      variant="admin-v2-records"
+      isServer={false}
+      executionId={execution.id}
+    />,
+  );
+
+  expect(useExecutions).toHaveBeenCalledWith({
+    params: {
+      filters: { and: [{ column: "id", method: "eq", value: execution.id }] },
+      limit: 1,
+    },
+  });
+  for (const useRelation of [useSubjects, useCrmTaskStages, useTransactions]) {
+    expect(useRelation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          filters: {
+            and: [{ column: "executionId", method: "eq", value: execution.id }],
+          },
+        }),
+      }),
+    );
+  }
+  expect(screen.getByText("requester")).toBeTruthy();
+  expect(screen.getByText("stable-stage")).toBeTruthy();
+  expect(screen.getByText("triggering-event")).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "payout-id" }).getAttribute("href"),
+  ).toBe("/ru/admin/billing/transaction/payout-id");
+});
+
+it("reads participation from a Subject by that subject ID", () => {
+  jest.mocked(useSubjects).mockReturnValue({
+    status: "success",
+    data: [
+      { id: "participant", executionId: execution.id, variant: "executor" },
+    ],
+  } as ReturnType<typeof useSubjects>);
+
+  render(<SubjectExecutions subjectId="employee" language="ru" />);
+
+  expect(useSubjects).toHaveBeenCalledWith(
+    expect.objectContaining({
+      params: expect.objectContaining({
+        filters: {
+          and: [{ column: "subjectId", method: "eq", value: "employee" }],
+        },
+      }),
+    }),
+  );
+  expect(screen.getByText("executor")).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: execution.id }).getAttribute("href"),
+  ).toBe(`/ru/admin/rbac/execution/${execution.id}`);
+});
+
+it("avoids reading an execution or its relationships for a malformed ID", () => {
+  render(
+    <Execution
+      language="ru"
+      variant="admin-v2-records"
+      isServer={false}
+      executionId="invalid"
+    />,
+  );
+
+  expect(screen.getByText("Execution not found.")).toBeTruthy();
+  expect(useExecutions).not.toHaveBeenCalled();
+  expect(useSubjects).not.toHaveBeenCalled();
+  expect(useCrmTaskStages).not.toHaveBeenCalled();
+  expect(useTransactions).not.toHaveBeenCalled();
+});
+
+it("hides cached admin records when a refresh is denied", () => {
+  jest.mocked(useExecutions).mockReturnValue({
+    status: "error",
+    data: [execution],
+  } as ReturnType<typeof useExecutions>);
+
+  render(
+    <Execution language="ru" variant="admin-v2-records" isServer={false} />,
+  );
+
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: execution.id })).toBeNull();
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreWallets } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/frontend/component";
 import { Component as ParentComponent } from "@sps/ecommerce/models/store/frontend/component";
 import { Component as StoresToAttributes } from "@sps/ecommerce/relations/stores-to-attributes/frontend/component";
 import { Component as StoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
@@ -18,6 +19,13 @@ export function Component({ language }: { language: string }) {
             isServer={false}
             data={props.data}
             variant="admin-form"
+            storesToBillingModuleWallets={({ data, language }) => (
+              <StoreWallets
+                language={language}
+                storeId={data.id}
+                storeSlug={data.slug}
+              />
+            )}
             storesToAttributes={({ data, isServer }) => {
               if (!data) {
                 return;

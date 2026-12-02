@@ -33,6 +33,8 @@ export interface IComponentProps<
   };
   /** Extra class names for the row wrapper. */
   className?: string;
+  /** Disable selection and all row actions when the row only supports reading. */
+  readOnly?: boolean;
   /** Edit form callback for the current entity. */
   adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   /**

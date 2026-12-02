@@ -313,6 +313,10 @@ paths:
   /rbac/subjects-to-identities/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1{id}"
 
+  # rbac/relations/subjects-to-billing-module-wallets
+  /rbac/subjects-to-billing-module-wallets/admin-records:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-billing-module-wallets/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-billing-module-wallets~1admin-records"
+
   # rbac/relations/subjects-to-file-storage-module-files
   /rbac/subjects-to-file-storage-module-files:
     $ref: "../../libs/modules/rbac/relations/subjects-to-file-storage-module-files/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-file-storage-module-files"
@@ -423,6 +427,16 @@ paths:
   /analytic/widgets/{id}:
     $ref: "../../libs/modules/analytic/models/widget/sdk/model/src/lib/paths.yaml#/paths/~1analytic~1widgets~1{id}"
 
+  # billing/models/wallet
+  /billing/wallets/admin-records:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1admin-records"
+  /billing/wallets/admin-records/{id}:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1admin-records~1{id}"
+
+  # billing/models/transaction
+  /billing/transactions/admin-records:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1admin-records"
+
   # billing/currency
   /billing/currencies:
     $ref: "../../libs/modules/billing/models/currency/sdk/model/src/lib/paths.yaml#/paths/~1billing~1currencies"
@@ -455,6 +469,10 @@ paths:
     $ref: "../../libs/modules/billing/models/widget/sdk/model/src/lib/paths.yaml#/paths/~1billing~1widgets~1count"
   /billing/widgets/{id}:
     $ref: "../../libs/modules/billing/models/widget/sdk/model/src/lib/paths.yaml#/paths/~1billing~1widgets~1{id}"
+
+  # billing/relations/transactions-to-wallets
+  /billing/transactions-to-wallets/admin-records:
+    $ref: "../../libs/modules/billing/relations/transactions-to-wallets/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-wallets~1admin-records"
 
   # billing/relations/payment-intents-to-currencies
   /billing/payment-intents-to-currencies:
@@ -861,6 +879,10 @@ paths:
     $ref: "../../libs/modules/ecommerce/relations/stores-to-attributes/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-attributes~1count"
   /ecommerce/stores-to-attributes/{id}:
     $ref: "../../libs/modules/ecommerce/relations/stores-to-attributes/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-attributes~1{id}"
+
+  # ecommerce/relations/stores-to-billing-module-wallets
+  /ecommerce/stores-to-billing-module-wallets/admin-records:
+    $ref: "../../libs/modules/ecommerce/relations/stores-to-billing-module-wallets/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-billing-module-wallets~1admin-records"
 
   # ecommerce/relations/stores-to-orders
   /ecommerce/stores-to-orders:

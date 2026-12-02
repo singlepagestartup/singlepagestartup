@@ -97,6 +97,8 @@ worker consumes payments, queues timers, processes pending work and indexing,
 and reconciles provider outcomes. A new task message can also wake the worker
 as soon as its event commits.
 
+Open **RBAC → Execution** to inspect an execution, its requester and executor, its CRM task stages, and its Billing reservations and payouts. **Subject → Relations → Executions** lists the executions for one participant.
+
 The Execution SDK reads `/api/rbac/executions/admin-records` for operators
 with a granted permission. The task-stage, subject, and transaction relations
 have their own administrative read routes.

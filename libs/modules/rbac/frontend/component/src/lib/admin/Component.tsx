@@ -6,13 +6,23 @@ import { Component as Role } from "./role/Component";
 import { Component as Action } from "./action/Component";
 import { Component as Subject } from "./subject/Component";
 import { Component as Widget } from "./widget/Component";
-import { Component as SubjectTransactions } from "./subjects-to-billing-module-transactions/Component";
+import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
+
+function ExecutionRecords({ language }: { language: string }) {
+  return (
+    <Execution
+      language={language}
+      isServer={false}
+      variant="admin-v2-records"
+    />
+  );
+}
 
 export function Component(props: IComponentProps) {
   const models = [
     {
-      name: "subjects-to-billing-module-transactions",
-      Comp: SubjectTransactions,
+      name: "execution",
+      Comp: ExecutionRecords,
     },
     {
       name: "identity",
