@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { internationalization } from "@sps/shared-configuration";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@sps/shared-ui-shadcn";
 
@@ -10,7 +11,10 @@ export function ChatNotice({
   language: string;
   sessionError?: boolean;
 }) {
-  const ru = language === "ru";
+  const locale =
+    internationalization.languages.find(({ code }) => code === language)
+      ?.code ?? internationalization.defaultLanguage.code;
+  const ru = locale === "ru";
   return (
     <section className="grid h-[100cqh] min-w-0 place-items-center rounded-2xl border border-border bg-card p-6 text-center">
       <div className="grid justify-items-center gap-4">
@@ -43,7 +47,7 @@ export function ChatNotice({
         ) : (
           <Button asChild>
             <Link
-              href={`/${language}/rbac/subject/authentication/email-and-password`}
+              href={`/${encodeURIComponent(locale)}/rbac/subject/authentication/email-and-password`}
             >
               {ru ? "Войти" : "Sign in"}
             </Link>

@@ -1,10 +1,13 @@
-import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
+import {
+  clientHost,
+  serverHost,
+  route,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
-import QueryString from "qs";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 export interface IProps {
@@ -29,32 +32,36 @@ export async function action(props: IProps): Promise<IResult> {
 
   const { params, options, host = serverHost } = props;
 
-  const stringifiedQuery = QueryString.stringify(params, {
-    encodeValuesOnly: true,
-  });
+  const requestedBase = host.replace(/\/$/, "");
+  const apiBase = [serverHost, clientHost]
+    .map((base) => base.replace(/\/$/, ""))
+    .find((base) => base === requestedBase);
+  if (!apiBase) {
+    throw new Error("Validation error. Expected a configured API host");
+  }
 
-  const noCache = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
-  const cacheControlOptions: NextRequestOptions["headers"] = noCache
-    ? { "Cache-Control": "no-store" }
-    : {};
+  const url = new URL(apiBase + route + "/authentication/is-authorized");
+  for (const [key, value] of Object.entries(params?.permission ?? {})) {
+    if (value !== undefined) url.searchParams.set(`permission[${key}]`, value);
+  }
 
+  const headers = new Headers(options?.headers);
+  if (productionBuild && !headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "no-store");
+  }
   const requestOptions: NextRequestOptions = {
     credentials: "include",
     ...options,
-    headers: {
-      ...cacheControlOptions,
-      ...options?.headers,
-    },
+    method: "GET",
+    redirect: "error",
+    headers,
     next: {
       tags: [route],
       ...options?.next,
     },
   };
 
-  const res = await fetch(
-    `${host}${route}/authentication/is-authorized?${stringifiedQuery}`,
-    requestOptions,
-  );
+  const res = await fetch(url, requestOptions);
 
   const json = await responsePipe<{ data: IResult }>({
     res,
