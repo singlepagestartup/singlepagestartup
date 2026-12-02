@@ -633,11 +633,15 @@ it("delivers a private answer while the owner edits its budget and stops work wh
           }),
         ).toMatchObject({ eventId: stockRun.eventId });
         expect(
-          await worker.count({
+          await worker.stageLinks.count({
             params: {
               filters: {
                 and: [
-                  { column: "eventId", method: "eq", value: stockRun.eventId },
+                  {
+                    column: "crmModuleTaskStageEventId",
+                    method: "eq",
+                    value: stockRun.eventId,
+                  },
                 ],
               },
             },

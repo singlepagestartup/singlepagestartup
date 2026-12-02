@@ -1266,7 +1266,7 @@ async function verifyCover({
             );
             expect(decisionTransfer).toMatchObject({ state: "posted" });
             expect(Number(decisionTransfer?.amount)).toBeGreaterThan(0);
-            const attempt = await worker.findById({ id: generated.id });
+            const attempt = await worker.findAttempt(generated.id);
             expect(attempt).toMatchObject({
               eventId: imageRequest.eventId,
               capability: "image",
@@ -1282,7 +1282,7 @@ async function verifyCover({
             const laterMessage = await post(moreInput);
             const laterRequest = await pending(laterMessage);
             const waited = await worker.dispatch(laterRequest);
-            expect(await worker.findById({ id: waited.id })).toMatchObject({
+            expect(await worker.findAttempt(waited.id)).toMatchObject({
               capability: "decision",
               stepKey: "request-routing",
               eventId: laterRequest.eventId,

@@ -14,7 +14,6 @@ export class Handler {
       Service,
       | "isAuthorizedService"
       | "authenticationMe"
-      | "providerConnections"
       | "providerConnectionOperations"
     >,
   ) {}
@@ -60,26 +59,25 @@ export class Handler {
 
   async execute(c: Context) {
     try {
-      const operations = this.service.providerConnectionOperations;
       const request = await this.readRequest(
         c,
         z.union([reservationConnectionCommand, connectionCommand]),
       );
-      const connections = operations ?? this.service.providerConnections;
+      const operations = this.service.providerConnectionOperations;
+      if (!operations) {
+        throw new Error(
+          "Configuration error. Provider settings require the RBAC module",
+        );
+      }
       if (request.method === "GET") {
-        const data = await connections.list(
+        const data = await operations.list(
           request.id,
           request.storeId,
           request.before,
         );
         return c.json({ data });
       }
-      const result = operations
-        ? await operations.change(request.id, request.command)
-        : await this.service.providerConnections.change(
-            request.id,
-            reservationConnectionCommand.parse(request.command),
-          );
+      const result = await operations.change(request.id, request.command);
       const { id } = result;
       return c.json({ data: { id } });
     } catch (error) {

@@ -14,16 +14,18 @@ import {
 import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
-import { bootstrap as bootstrapAgent } from "@sps/agent/backend/app/api/src/lib/bootstrap";
-import { bootstrap as bootstrapSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { bootstrap as bootstrapRbac } from "@sps/rbac/backend/app/api/src/lib/bootstrap";
 import {
   providerConnections,
   changeProviderConnection,
 } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/provider-connections";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
 import { workAccounts } from "../../test-utils/work-accounts";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import {
+  currencyPrecision,
+  KV_PROVIDER,
+  RBAC_JWT_SECRET,
+} from "@sps/shared-utils";
 import { loadScenarioEnv } from "../issue-154/test-utils/env";
 
 loadScenarioEnv();
@@ -99,9 +101,8 @@ it.each(["openrouter", "openai"] as const)(
           const service = createService(assembly);
           // This fixture dispatches its events inside the transaction that owns them.
           jest.spyOn(service, "wakeCustomerWork").mockImplementation(() => {});
-          await bootstrapAgent(assembly);
-          const { app: subjects } = await bootstrapSubject(assembly);
-          app.route("/api/rbac/subjects", subjects.hono);
+          const { app: rbacApp } = await bootstrapRbac(assembly);
+          app.route("/api/rbac", rbacApp.hono);
           const { rbac, ecommerce, crm } = service.modules;
           const owner = await rbac.subject.create({
             data: { variant: "default" },
@@ -151,11 +152,6 @@ it.each(["openrouter", "openai"] as const)(
             currencyId,
             "20",
           );
-          await tx.insert(Wallet).values({
-            subjectId: owner.id,
-            billingModuleCurrencyId: currencyId,
-            amount: "20",
-          });
           await rbac.subjectsToEcommerceModuleStores.create({
             data: {
               subjectId: owner.id,
@@ -229,6 +225,17 @@ it.each(["openrouter", "openai"] as const)(
               secret: credential,
             },
           });
+          const model = "scenario-model";
+          const terms = {
+            maxInputTokens: 32000,
+            maxOutputTokens: 128,
+            maxCostUsd: "1",
+            inputUsdPerMillion: "2",
+            outputUsdPerMillion: "4",
+            settlementCurrency: "usd" as const,
+            workMultiplier: "1.5",
+            version: "test-v1",
+          };
           await changeProviderConnection({
             ...sdk,
             data: {
@@ -241,17 +248,8 @@ it.each(["openrouter", "openai"] as const)(
               storeId,
               connectionId: connected.id,
               capability: "text",
-              model: "scenario-model",
-              terms: {
-                maxInputTokens: 32000,
-                maxOutputTokens: 128,
-                maxCostUsd: "1",
-                inputUsdPerMillion: "2",
-                outputUsdPerMillion: "4",
-                settlementCurrency: "usd" as const,
-                workMultiplier: "1.5",
-                version: "test-v1",
-              },
+              model,
+              terms,
             },
           });
           const customerToken = await signJwt(
@@ -336,9 +334,12 @@ it.each(["openrouter", "openai"] as const)(
           expect(
             (await app.request(url, options)).headers.get("Cache-Control"),
           ).toBe("private, no-store");
-          const held = report.operations.find((op) => op.kind === "reserve");
+          const held = report.operations.find(
+            (op) =>
+              op.kind === "reserve" && op.providerWork?.attemptId === reply.id,
+          );
           const transfers = report.operations.filter(
-            (op) => op.kind === "transfer",
+            (op) => op.kind === "transfer" && op.reservationId === held?.id,
           );
           expect(held?.providerWork).toMatchObject({
             provider,
@@ -480,38 +481,76 @@ it.each(["openrouter", "openai"] as const)(
           });
           expect(reconciled?.providerWork?.state).toBe("failed");
           expect(external).toHaveBeenCalledTimes(2);
-          const previous = await service.findAttempt(unknown.id);
-          if (!previous)
-            throw new Error("Expected the external provider attempt");
+          const connection = report.connections.find(
+            ({ id }) => id === connected.id,
+          );
+          if (!connection) {
+            throw new Error("Expected the configured provider connection");
+          }
+          const historicFunnel = await crm.funnel.save({
+            storeId,
+            name: "Store-funded provider work",
+            kind: "consultation",
+            definition: {
+              initialStageId: "prepare",
+              workFunding: { payer: "store-owner", currencyId },
+              stages: [{ id: "prepare", name: "Prepare", actions: [] }],
+            },
+          });
+          const opened = await crm.task.open({
+            storeId,
+            funnelId: historicFunnel.id,
+            customerId: owner.id,
+            actorId: owner.id,
+            operationKey: randomUUID(),
+          });
+          const historicTask = await crm.task.assign({
+            storeId,
+            taskId: opened.id,
+            expectedRevision: opened.revision,
+            actorId: owner.id,
+            assigneeId: employee.data.id,
+            assigneeKind: "ai",
+            operationKey: randomUUID(),
+          });
+          expect(historicTask.orderId).toBeNull();
+          const [historicStage, historicEvent] = await Promise.all([
+            crm.tasksToStages.stateForTask(
+              historicTask.id,
+              historicTask.stageId,
+            ),
+            crm.tasksToStages.byOperation(
+              historicTask.id,
+              historicTask.openingKey,
+            ),
+          ]);
+          if (!historicStage || !historicEvent) {
+            throw new Error(
+              "Expected a stable store task stage and its opening event",
+            );
+          }
           const historic = await service.create({
             data: {
-              assignmentRevision: previous.assignmentRevision,
-              publicationId: previous.publicationId,
+              assignmentRevision: historicTask.assignmentRevision,
+              publicationId: historicTask.publicationId,
               stepKey: "request-routing",
               capability: "decision",
               providerConnectionId: connected.id,
-              providerIdentityId: previous.providerIdentityId,
-              credentialVersion: previous.credentialVersion,
+              providerIdentityId: connection.identityId,
+              credentialVersion: connection.version,
               provider,
-              externalAccount: previous.externalAccount,
-              model: previous.model,
-              terms: { ...previous.terms, settlementCurrency: "usd" },
+              externalAccount: connection.externalAccount,
+              model,
+              terms,
               currencyId,
               maximum: "1",
               state: "unknown",
             },
           });
-          const historicStage = await crm.tasksToStages.stateForTask(
-            task.id,
-            previous.stageId,
-          );
-          if (!historicStage) {
-            throw new Error("Expected the store task stage");
-          }
           await service.stageLinks.link({
             workAttemptId: historic.id,
             crmModuleTaskStageId: historicStage.id,
-            crmModuleTaskStageEventId: previous.eventId,
+            crmModuleTaskStageEventId: historicEvent.id,
           });
           await rbac.subject.workParticipants.create({
             data: {
@@ -524,16 +563,22 @@ it.each(["openrouter", "openai"] as const)(
           await rbac.subject.workParticipants.create({
             data: {
               workAttemptId: historic.id,
-              subjectId: previous.executorId,
+              subjectId: historicTask.assigneeId,
               variant: "executor",
               origin: true,
             },
           });
           const ledger = rbac.subject.workLedger;
+          const providerWallet = await open(connection.subjectId);
+          await service.modules.billing.walletsToCurrencies.applyDelta(
+            storeWallet,
+            currencyId,
+            "20",
+          );
           const oldHold = await ledger.reserve({
             storeId,
-            taskId: task.id,
-            actorId: employee.data.id,
+            taskId: historicTask.id,
+            actorId: owner.id,
             senderId: owner.id,
             recipientId: employee.data.id,
             currencyId,
@@ -541,6 +586,16 @@ it.each(["openrouter", "openai"] as const)(
             purpose: "agent-work",
             amount: "1",
             budget: "20",
+            workFunding: {
+              payer: "store-owner",
+              payerWalletId: storeWallet,
+              recipientWalletId: agentWallet,
+              provider: {
+                subjectId: connection.subjectId,
+                walletId: providerWallet,
+              },
+              precision: currencyPrecision(usd),
+            },
           });
           await service.transactionLinks.create({
             data: {
@@ -565,7 +620,7 @@ it.each(["openrouter", "openai"] as const)(
             storeId,
             connectionId: connected.id,
             attemptId: historic.id,
-            taskId: task.id,
+            taskId: historicTask.id,
             currencyId,
             amount: "0.00000001",
             operationKey: randomUUID(),
@@ -607,11 +662,35 @@ it.each(["openrouter", "openai"] as const)(
             providerWork: {
               attemptId: historic.id,
               stepKey: historic.stepKey,
-              eventId: previous.eventId,
+              eventId: historicEvent.id,
               publicationId: historic.publicationId,
               resolution: { ...historicStatement, actorId: owner.id },
             },
           });
+          const historicTransfers = history.operations.filter(
+            ({ reservationId }) => reservationId === oldHold.id,
+          );
+          expect(historicTransfers).toHaveLength(3);
+          expect(historicTransfers).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                id: advance.id,
+                recipientId: connection.subjectId,
+              }),
+              expect.objectContaining({
+                purpose: "agent-work",
+                senderId: owner.id,
+                recipientId: employee.data.id,
+                amount: "0.000599990000",
+              }),
+              expect.objectContaining({
+                purpose: "provider-work",
+                senderId: employee.data.id,
+                recipientId: connection.subjectId,
+                amount: "0.000399990000",
+              }),
+            ]),
+          );
           if (provider === "openrouter") {
             const text = "Check a generation with delayed usage";
             const next = await rbac.subject.customerWork.execute(customer.id, {

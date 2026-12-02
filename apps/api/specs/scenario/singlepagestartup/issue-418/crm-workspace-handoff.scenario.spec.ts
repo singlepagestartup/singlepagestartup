@@ -1,3 +1,4 @@
+import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/model";
 import { checkChatCover } from "./chat-cover";
 import { checkTaskChatScope } from "./task-chat-scope";
 import assert from "node:assert/strict";
@@ -873,9 +874,29 @@ it("transfers an eligible task between a manager and an agent without losing con
               .where(eq(TaskEvent.id, queued.eventId));
           }
         }
-        expect(await replyActions(thread.id, unanswered.id)).toMatchObject([
-          { id: waiting.id, payload: { status: "failed" } },
-        ]);
+        expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
+        const failureNotice = await social.message.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "workReplyKey",
+                  method: "eq",
+                  value: customerWorkReplyFailureNoticeKey(queued.eventId),
+                },
+              ],
+            },
+          },
+        });
+        expect(failureNotice).toHaveLength(1);
+        expect(failureNotice[0].metadata).toMatchObject({
+          customerWorkReplyFailure: "prepare",
+        });
+        expect(
+          (
+            await subject.crmWorkspace.thread(owner.id, discussion)
+          ).messages.map(({ id }) => id),
+        ).toContain(failureNotice[0].id);
         expect(await replyActions(scope.threadId, unanswered.id)).toEqual([]);
         expect(
           await subject.customerWork.listPendingWork({ taskId: scope.taskId }),
@@ -900,9 +921,13 @@ it("transfers an eligible task between a manager and an agent without losing con
         });
         await subject.customerWork.ack(pendingResend);
         expect(await replyActions(thread.id, resent.id)).toEqual([]);
-        expect(await replyActions(thread.id, unanswered.id)).toMatchObject([
-          { id: waiting.id, payload: { status: "failed" } },
-        ]);
+        expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
+        const messages = (
+          await subject.crmWorkspace.thread(owner.id, discussion)
+        ).messages;
+        expect(
+          messages.filter(({ id }) => id === failureNotice[0].id),
+        ).toHaveLength(1);
         const legacy = await open(owner.id, "Legacy shared account", true);
         assert.equal(
           (await settings.presentation(owner.id, legacy.chatId)).canManageChat,
