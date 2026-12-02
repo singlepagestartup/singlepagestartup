@@ -11,6 +11,11 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Handler as ProviderWebhook } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider-webhook";
+import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as CheckoutQuotes } from "@sps/ecommerce/relations/orders-to-orders/backend/repository/database";
+import { Table as QuoteReceipts } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database";
+import { Table as BillingWallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as WalletOwners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 import { Table as Allocation } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as WalletAssignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as WalletFunds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
@@ -978,6 +983,16 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
   const buyerWallet = await wallet();
   const storeWallet = await wallet();
   cleanup.push(async () => {
+    const quotes = await db
+      .select({ id: CheckoutQuotes.quoteId })
+      .from(CheckoutQuotes)
+      .where(eq(CheckoutQuotes.orderId, order.id));
+    const quoteIds = quotes.map(({ id }) => id);
+    await db
+      .delete(QuoteReceipts)
+      .where(inArray(QuoteReceipts.quoteId, quoteIds));
+    await db.delete(CheckoutQuotes).where(eq(CheckoutQuotes.orderId, order.id));
+    await db.delete(Order).where(inArray(Order.id, quoteIds));
     await db.delete(Allocation).where(eq(Allocation.orderId, order.id));
     await db
       .delete(WalletReceipt)
@@ -2118,6 +2133,19 @@ it.each(["source-first", "retry-first"])(
   "keeps one renewable subscription and credits both paid retries with %s settlement",
   async (sequence) => {
     const f = await fixture("subscription");
+    cleanup.push(async () => {
+      // Crediting the legacy Subject balance creates its default wallet in the SQL view.
+      const walletId =
+        await f.subject.module.subjectsToBillingModuleWallets.defaultWallet(
+          f.buyer.id,
+        );
+      if (walletId) {
+        await db
+          .delete(WalletOwners)
+          .where(eq(WalletOwners.billingModuleWalletId, walletId));
+        await db.delete(BillingWallet).where(eq(BillingWallet.id, walletId));
+      }
+    });
     const source = await f.createCart();
     const token = await f.order.modules.billing.currency.create({
       data: {
