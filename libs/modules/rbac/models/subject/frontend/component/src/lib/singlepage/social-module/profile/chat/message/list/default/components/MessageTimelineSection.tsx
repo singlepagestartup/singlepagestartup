@@ -110,12 +110,10 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
     reactQueryOptions: { refetchInterval: workRefreshInterval },
   });
 
-  const socialModuleMessages = isChatAccessError(messagesError)
-    ? undefined
-    : loadedMessages;
-  const socialModuleActions = isChatAccessError(actionsError)
-    ? undefined
-    : loadedActions;
+  const accessDenied =
+    isChatAccessError(messagesError) || isChatAccessError(actionsError);
+  const socialModuleMessages = accessDenied ? undefined : loadedMessages;
+  const socialModuleActions = accessDenied ? undefined : loadedActions;
   const [expiryTick, setExpiryTick] = useState(0);
   const visibleActions = useMemo(() => {
     const now = Date.now();
@@ -301,7 +299,10 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
     props.markShouldScrollToBottomRef,
   ]);
 
-  if (socialModuleMessagesIsLoading || socialModuleActionsIsLoading) {
+  if (
+    socialModuleMessagesIsLoading ||
+    (socialModuleActionsIsLoading && !socialModuleMessages?.length)
+  ) {
     return (
       <div
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"

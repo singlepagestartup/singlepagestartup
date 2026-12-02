@@ -1,7 +1,16 @@
+import { randomUUID } from "node:crypto";
+import { InsufficientWorkBalance } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
 import { Service } from "./index";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 
-const item = { eventId: "event", taskId: "task", storeId: "store" };
+const item = {
+  eventId: randomUUID(),
+  taskId: randomUUID(),
+  storeId: randomUUID(),
+  assigneeId: randomUUID(),
+  assignmentRevision: 1,
+  capability: "text" as const,
+};
 function fixture() {
   const hasAttempt = jest.fn().mockResolvedValue(false);
   const service = new Service({
@@ -24,6 +33,8 @@ function fixture() {
       },
     ),
     defer: jest.fn(),
+    prepareReply: jest.fn(),
+    notifyStoreFundingDelay: jest.fn().mockResolvedValue(false),
     ack: jest.fn(async () => {
       pending = false;
     }),
@@ -99,17 +110,67 @@ it("leaves an unknown provider outcome to reconciliation", async () => {
   expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
 });
 
-it("reports insufficient balance in a metered order without retrying the charge", async () => {
+it.each(["dispatch", "drain"])(
+  "publishes a metered reservation refusal through %s before generation",
+  async (entry) => {
+    const { service, intake, dispatch } = fixture();
+    dispatch.mockRestore();
+    const run = jest
+      .spyOn(
+        service as unknown as { runPending: () => Promise<never> },
+        "runPending",
+      )
+      .mockRejectedValue(new InsufficientWorkBalance());
+    if (entry === "drain") {
+      await expect(service.drain()).resolves.toBe(true);
+      await expect(service.drain()).resolves.toBe(false);
+    } else {
+      await expect(service.dispatch(item)).resolves.toEqual({
+        id: item.eventId,
+        state: "failed",
+      });
+    }
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(intake.failForCustomerWalletBalance).toHaveBeenCalledTimes(1);
+    expect(intake.failForCustomerWalletBalance).toHaveBeenCalledWith(item);
+    expect(intake.retryPreparation).not.toHaveBeenCalled();
+    expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
+  },
+);
+
+it("keeps a store funding delay pending without a second buyer refusal", async () => {
   const { service, intake, dispatch } = fixture();
-  dispatch.mockRejectedValueOnce(
-    new Error("Payment required. Insufficient available wallet balance"),
+  dispatch.mockRestore();
+  jest
+    .spyOn(
+      service as unknown as { runPending: () => Promise<never> },
+      "runPending",
+    )
+    .mockRejectedValue(new InsufficientWorkBalance());
+  intake.notifyStoreFundingDelay.mockResolvedValue(true);
+  await expect(service.dispatch(item)).resolves.toMatchObject({
+    state: "awaiting-funds",
+  });
+  expect(intake.failForCustomerWalletBalance).not.toHaveBeenCalled();
+  expect(intake.ack).not.toHaveBeenCalled();
+});
+
+it("leaves an unsettled provider operation recoverable", async () => {
+  const { service, intake, dispatch } = fixture();
+  dispatch.mockRestore();
+  const settlement = new Error(
+    "Payment required. Insufficient available wallet balance to settle actual work",
   );
-
-  await expect(service.drain()).resolves.toBe(true);
-
-  expect(intake.failForCustomerWalletBalance).toHaveBeenCalledWith(item);
-  expect(intake.retryPreparation).not.toHaveBeenCalled();
-  expect(dispatch).toHaveBeenCalledTimes(1);
+  jest
+    .spyOn(
+      service as unknown as { runPending: () => Promise<never> },
+      "runPending",
+    )
+    .mockRejectedValue(settlement);
+  intake.deliverEmployeeTrainingFailure.mockResolvedValue(false);
+  await expect(service.dispatch(item)).rejects.toBe(settlement);
+  expect(intake.failForCustomerWalletBalance).not.toHaveBeenCalled();
+  expect(intake.ack).not.toHaveBeenCalled();
 });
 
 it("does not dispatch after another worker records an attempt during the backoff", async () => {

@@ -53,6 +53,12 @@ interface IWalletOwnership {
   ensureDefaultWallet(subjectId: string): Promise<string>;
 }
 
+export class InsufficientWorkBalance extends Error {
+  constructor() {
+    super("Payment required. Insufficient available wallet balance");
+  }
+}
+
 export class WorkLedger {
   constructor(
     private readonly transactions: Transactions,
@@ -201,9 +207,7 @@ export class WorkLedger {
       workFunding?.payerWalletId ??
       (await this.owners.defaultWallet(input.senderId));
     if (!walletId) {
-      throw new Error(
-        "Payment required. Insufficient available wallet balance",
-      );
+      throw new InsufficientWorkBalance();
     }
     const parties = await this.parties(input, workFunding);
     const walletIds = [walletId, parties.recipientWalletId];
@@ -239,9 +243,7 @@ export class WorkLedger {
       stageId,
     );
     if (new Money(total).minus(held).lt(input.amount)) {
-      throw new Error(
-        "Payment required. Insufficient available wallet balance",
-      );
+      throw new InsufficientWorkBalance();
     }
     if (
       stageId &&

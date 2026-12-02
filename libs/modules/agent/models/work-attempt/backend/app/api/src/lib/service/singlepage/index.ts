@@ -5,6 +5,7 @@ import {
   isMeteredPaymentMode,
 } from "@sps/ecommerce/models/order/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
+import { InsufficientWorkBalance } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
 import { WorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-rate";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { createHash } from "node:crypto";
@@ -1490,14 +1491,16 @@ export class Service extends CRUDService<IModel> {
     const input = requestSchema.parse(raw);
     let result;
     try {
+      let replyFailed = false;
       if (!input.purpose) {
-        const delivered =
+        const reply =
           await this.modules.rbac.subject.customerWork.prepareReply(input);
-        if (delivered) {
-          return delivered;
+        if (reply?.state === "delivered") {
+          return reply;
         }
+        replyFailed = reply?.state === "failed";
       }
-      result = await this.runPending(input);
+      result = await this.runPending(input, replyFailed);
     } catch (error) {
       if (
         error instanceof Error &&
@@ -1509,6 +1512,14 @@ export class Service extends CRUDService<IModel> {
         ))
       ) {
         return { id: input.eventId, state: "awaiting-funds" as const };
+      }
+      if (
+        error instanceof InsufficientWorkBalance &&
+        (await this.modules.rbac.subject.customerWork.failForCustomerWalletBalance(
+          input,
+        ))
+      ) {
+        return { id: input.eventId, state: "failed" as const };
       }
       if (input.purpose === "stage-check") {
         throw error;
@@ -1582,11 +1593,12 @@ export class Service extends CRUDService<IModel> {
     await this.modules.rbac.subject.customerWork.ack({
       eventId: input.eventId,
       failed: true,
+      replyFailure: "attachment",
       rejectedFile: { name: error.filename, model: error.model },
     });
   }
 
-  private async runPending(input: IDispatch) {
+  private async runPending(input: IDispatch, replyFailed = false) {
     if (input.purpose === "stage-check") {
       const check = await this.executeStep(input, {
         operation: "stage-check",
@@ -1608,6 +1620,9 @@ export class Service extends CRUDService<IModel> {
       (await this.previous({ ...input, capability: "image" }));
     if (prior) {
       return this.finish(prior);
+    }
+    if (replyFailed) {
+      return { id: input.eventId, state: "failed" as const };
     }
     const cover = await new CoverWork(this).prepare(input);
     if (cover && "skip" in cover) {
@@ -2233,15 +2248,6 @@ export class Service extends CRUDService<IModel> {
           await intake.defer({ eventId: item.eventId });
         }
       } catch (error) {
-        if (
-          error instanceof Error &&
-          error.message ===
-            "Payment required. Insufficient available wallet balance" &&
-          (await intake.failForCustomerWalletBalance(item))
-        ) {
-          progressed = true;
-          continue;
-        }
         if (
           error instanceof Error &&
           /^(Conflict|Validation) error\./.test(error.message)

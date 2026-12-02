@@ -92,19 +92,11 @@ describe("Given: an ai-execution action in the message timeline", () => {
   });
 
   it.each([
-    [
-      "ru",
-      "Alice печатает",
-      "Не удалось сгенерировать ответ. Отправьте сообщение ещё раз.",
-    ],
-    [
-      "en",
-      "Alice is typing",
-      "The reply could not be generated. Please send your message again.",
-    ],
+    ["ru", "Alice печатает"],
+    ["en", "Alice is typing"],
   ])(
-    "shows preparation and then a retry instruction in %s",
-    async (language, pending, failed) => {
+    "shows reply generation only while it is running in %s",
+    async (language, pending) => {
       const action = createAction();
       action.payload.phase = "reply_generation";
       action.payload.steps = [];
@@ -125,43 +117,20 @@ describe("Given: an ai-execution action in the message timeline", () => {
       expect(
         container.querySelectorAll('[role="status"] [aria-hidden="true"]'),
       ).toHaveLength(3);
-      action.payload.status = "failed";
-      await render();
-      expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-        failed,
-      );
-      expect(container.querySelector('[role="status"]')).toBeNull();
+      for (const status of ["completed", "stopped", "failed"]) {
+        action.payload.status = status;
+        await render();
+        expect(container.childNodes).toHaveLength(0);
+      }
       action.payload.rejectedFileName = "notes.wav";
-      action.payload.selectedModelId = "test-model";
       await render();
-      expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-        "notes.wav",
-      );
-      expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-        "test-model",
-      );
+      expect(container.childNodes).toHaveLength(0);
+      delete action.payload.rejectedFileName;
+      action.payload.replyFailure = "wallet-balance";
+      await render();
+      expect(container.childNodes).toHaveLength(0);
     },
   );
-
-  it("shows the wallet action needed to continue a metered order", async () => {
-    const action = createAction({ status: "failed" });
-    action.payload.phase = "reply_generation";
-    action.payload.replyFailure = "wallet-balance";
-
-    await act(async () =>
-      root.render(
-        <AiExecutionActionRow
-          action={action}
-          language="ru"
-          profile={{ id: "agent", initial: "A", slug: "Alice", href: "#" }}
-        />,
-      ),
-    );
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      "Проверьте доступный остаток в валюте заказа",
-    );
-    expect(container.querySelector('[role="alert"] a')?.getAttribute("href")).toBe("/ru/rbac/subjects/wallets");
-  });
 
   /**
    * BDD Scenario

@@ -251,6 +251,10 @@ export interface ICustomerWorkTelegramRateRequest extends z.input<
   typeof customerWorkTelegramRateSchema
 > {}
 
+export function customerWorkReplyFailureNoticeKey(eventId: string) {
+  return `work-reply-failure:${eventId}`;
+}
+
 export function customerWorkRatePromptKey(
   taskId: string,
   assignmentRevision: number,

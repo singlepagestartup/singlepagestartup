@@ -1,3 +1,7 @@
+import {
+  AI_EXECUTION_ACTION_VARIANT,
+  customerWorkReplyFailureNoticeKey,
+} from "@sps/rbac/models/subject/sdk/model";
 import type {
   ISocialModuleActions,
   ISocialModuleMessages,
@@ -51,9 +55,32 @@ export function createSocialModuleMessagesAndActionsQuery(props: {
   socialModuleMessages?: ISocialModuleMessages;
   socialModuleActions?: ISocialModuleActions;
 }) {
-  if (!props.socialModuleMessages || !props.socialModuleActions) {
+  if (!props.socialModuleMessages) {
     return [];
   }
+
+  // Messages and progress refresh independently. A saved reply supersedes
+  // only its own progress action, including one still cached as running.
+  const savedReplies = new Set(
+    props.socialModuleMessages
+      .filter(
+        (message) =>
+          message.variant === "customer-work" && message.workReplyKey,
+      )
+      .map((message) => message.workReplyKey),
+  );
+  const actions = (props.socialModuleActions ?? []).filter((action) => {
+    const runId = action.payload?.runId;
+    return (
+      action.variant !== AI_EXECUTION_ACTION_VARIANT ||
+      action.payload?.phase !== "reply_generation" ||
+      typeof runId !== "string" ||
+      !runId.startsWith("reply:") ||
+      !savedReplies.has(
+        customerWorkReplyFailureNoticeKey(runId.slice("reply:".length)),
+      )
+    );
+  });
 
   return sortSocialModuleMessagesAndActions([
     ...props.socialModuleMessages.map((socialModuleMessage) => {
@@ -62,7 +89,7 @@ export function createSocialModuleMessagesAndActionsQuery(props: {
         data: socialModuleMessage,
       };
     }),
-    ...props.socialModuleActions.map((socialModuleAction) => {
+    ...actions.map((socialModuleAction) => {
       return {
         type: "action" as const,
         data: socialModuleAction,

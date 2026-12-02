@@ -79,6 +79,7 @@ import {
   RBAC_AI_REACTION_REQUEST_METADATA_KEY,
   storefrontConsultationPrefix,
   customerWorkRateCallback,
+  customerWorkReplyFailureNoticeKey,
   customerWorkRatePromptKey,
   readCustomerWorkRatePrompt,
   canDiscussCompletedOrder,
@@ -145,6 +146,8 @@ import { Service as OrderSupport } from "./order-support-thread";
 import {
   criteria,
   customerWorkRateNotice,
+  customerWorkReplyFailureText,
+  type TCustomerWorkReplyFailure,
   customerWorkRateCapabilities,
   inIds,
   isOrderPaymentStatusMessage,
@@ -6331,8 +6334,8 @@ export class Service {
   async ack(input: {
     eventId: string;
     failed?: boolean;
+    replyFailure?: TCustomerWorkReplyFailure;
     rejectedFile?: { name: string; model: string };
-    replyFailure?: IAiExecutionActionPayload["replyFailure"];
   }) {
     await this.crm.tasksToStages.finishPending(
       input.eventId,
@@ -6340,35 +6343,129 @@ export class Service {
         if (!actionId) {
           return;
         }
+        if (input.failed) {
+          await this.publishFailedReply(
+            input.eventId,
+            actionId,
+            input.replyFailure ?? "prepare",
+            input.rejectedFile,
+          );
+          return;
+        }
         const action = await this.social.action.findById({ id: actionId });
         const payload = action && parseAiExecutionActionPayload(action);
         if (
-          payload?.phase !== "reply_generation" ||
-          payload.runId !== `reply:${input.eventId}`
+          payload?.phase === "reply_generation" &&
+          payload.runId === `reply:${input.eventId}`
         ) {
-          return;
-        }
-        if (!input.failed) {
           await this.social.action.delete({ id: actionId });
-        } else {
-          await this.social.action.update({
-            id: actionId,
-            data: {
-              payload: {
-                ...payload,
-                ...(input.rejectedFile && {
-                  rejectedFileName: input.rejectedFile.name,
-                  selectedModelId: input.rejectedFile.model,
-                }),
-                status: "failed",
-                ...(input.replyFailure && { replyFailure: input.replyFailure }),
-                completedAt: new Date().toISOString(),
-              },
-            },
-          });
         }
       },
     );
+  }
+
+  async publishFailedReply(
+    eventId: string,
+    actionId: string,
+    failure?: TCustomerWorkReplyFailure,
+    rejectedFile?: { name: string; model: string },
+  ) {
+    const event = await this.crm.tasksToStages.findById({ id: eventId });
+    if (
+      !event ||
+      event.pending ||
+      event.kind === "stage-check" ||
+      event.detail.replyActionId !== actionId
+    ) {
+      return;
+    }
+    const key = customerWorkReplyFailureNoticeKey(event.id);
+    const action = await this.social.action.findById({ id: actionId });
+    if (!action) {
+      const [saved] = await this.social.message.find(
+        criteria({ workReplyKey: key }),
+      );
+      return saved?.id;
+    }
+    const payload = parseAiExecutionActionPayload(action);
+    if (
+      payload?.phase !== "reply_generation" ||
+      payload.runId !== `reply:${event.id}` ||
+      payload.triggerMessageId !== event.detail.messageId ||
+      (!failure && payload.status !== "failed")
+    ) {
+      return;
+    }
+    const task = await this.crm.task.findById({ id: event.taskId });
+    if (!task) {
+      return;
+    }
+    const channel = await this.replyChannel(task.id, event.detail.messageId);
+    const profileId = payload.replySocialProfileId;
+    const [[inChat], [inThread], [byProfile]] = await Promise.all([
+      this.social.chatsToActions.find(
+        criteria({ actionId, chatId: channel.chatId }),
+      ),
+      this.social.threadsToActions.find(
+        criteria({ actionId, threadId: channel.threadId }),
+      ),
+      this.social.profilesToActions.find(criteria({ actionId, profileId })),
+    ]);
+    if (!inChat || !inThread || !byProfile) {
+      throw new Error(
+        "The failed reply has no matching conversation or author",
+      );
+    }
+    const trigger = event.detail.messageId
+      ? await this.social.message.findById({ id: event.detail.messageId })
+      : undefined;
+    const { definition } = await this.crm.task.getFunnel({
+      storeId: task.storeId,
+      taskId: task.id,
+    });
+    const stage = definition.stages.find(
+      ({ id }) => id === (event.detail.stageId ?? event.stageId),
+    );
+    const russian = /\p{Script=Cyrillic}/u.test(
+      stage?.name || trigger?.description || "",
+    );
+    const reason =
+      failure ??
+      payload.replyFailure ??
+      (payload.rejectedFileName ? "attachment" : "prepare");
+    let currency;
+    if (reason === "wallet-balance") {
+      const funding =
+        stage && (await this.workFunding(task, definition, stage));
+      if (funding) {
+        currency = await this.subject.modules.billing.currency.findById({
+          id: funding.currencyId,
+        });
+      }
+    }
+    const messageId = await this.postOrderNotice(
+      task,
+      {
+        key,
+        source: "agent.work-reply-failure",
+        text: customerWorkReplyFailureText(
+          reason,
+          russian,
+          currency?.slug,
+          rejectedFile ??
+            (payload.rejectedFileName && payload.selectedModelId
+              ? {
+                  name: payload.rejectedFileName,
+                  model: payload.selectedModelId,
+                }
+              : undefined),
+        ),
+        metadata: { customerWorkReplyFailure: reason },
+      },
+      { ...channel, profileId },
+    );
+    await this.social.action.delete({ id: actionId });
+    return messageId;
   }
 
   async notifyStoreFundingDelay(input: ICustomerWorkRun) {
@@ -6433,13 +6530,32 @@ export class Service {
         id: input.eventId,
       });
       if (
-        !event?.pending ||
+        !event ||
         event.taskId !== task.id ||
         event.detail.assigneeId !== task.assigneeId ||
         event.assignmentRevision !== task.assignmentRevision ||
         !(await this.acceptsWorkInput(event, task))
       ) {
         return false;
+      }
+      if (!event.pending) {
+        const [saved] = await this.social.message.find(
+          criteria({
+            workReplyKey: customerWorkReplyFailureNoticeKey(event.id),
+          }),
+        );
+        return saved?.metadata?.customerWorkReplyFailure === "wallet-balance";
+      }
+      if (!event.detail.replyActionId) {
+        const channel = await this.replyChannel(
+          task.id,
+          event.detail.messageId,
+        );
+        await this.startReplyAction(task, event, channel);
+        const current = await this.crm.tasksToStages.findById({ id: event.id });
+        if (!current?.detail.replyActionId) {
+          return false;
+        }
       }
       await this.ack({
         eventId: event.id,
@@ -6521,11 +6637,23 @@ export class Service {
     if (
       event &&
       !event.pending &&
-      event.kind === "stage-entry" &&
       event.taskId === input.taskId &&
       event.detail.assigneeId === input.assigneeId &&
       event.assignmentRevision === input.assignmentRevision
     ) {
+      const [failure] = await this.social.message.find(
+        criteria({ workReplyKey: customerWorkReplyFailureNoticeKey(event.id) }),
+      );
+      if (failure) {
+        await this.crm.task.get({
+          storeId: input.storeId,
+          taskId: input.taskId,
+        });
+        return { id: event.id, state: "failed" as const };
+      }
+      if (event.kind !== "stage-entry") {
+        return;
+      }
       // An immediate reply has no provider attempt to replay.
       const [message] = await this.social.message.find(
         criteria({ workReplyKey: `attempt:${event.id}` }),

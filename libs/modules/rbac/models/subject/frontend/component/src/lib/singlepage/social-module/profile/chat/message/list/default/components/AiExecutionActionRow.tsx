@@ -177,42 +177,9 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
   }
 
   if (payload.phase === "reply_generation") {
-    const failed = payload.status === "failed";
-    if (!failed) {
-      return payload.status === "running" ? (
-        <TypingIndicator language={props.language} name={props.profile.slug} />
-      ) : null;
-    }
-    let label = isRussian
-      ? "Не удалось сгенерировать ответ. Отправьте сообщение ещё раз."
-      : "The reply could not be generated. Please send your message again.";
-    if (failed && payload.rejectedFileName && payload.selectedModelId) {
-      label = isRussian
-        ? `Модель ${payload.selectedModelId} не смогла прочитать «${payload.rejectedFileName}». Отправьте файл в другом формате или выберите другую модель.`
-        : `Model ${payload.selectedModelId} could not read “${payload.rejectedFileName}”. Send the file in another format or choose another model.`;
-    }
-    if (payload.replyFailure === "wallet-balance") {
-      label = isRussian
-        ? "На счёте недостаточно средств для ответа. Проверьте доступный остаток в валюте заказа и повторите запрос."
-        : "The account has insufficient funds for this reply. Check the available balance in the order currency and try again.";
-    }
-    return (
-      <div
-        role="alert"
-        data-id={props.action.id}
-        className="flex items-center gap-2 rounded-xl border border-destructive/30 px-3 py-2 text-sm text-destructive"
-      >
-        <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-        <span>
-          {label}
-          {payload.replyFailure === "wallet-balance" && (
-            <a href={`/${props.language}/rbac/subjects/wallets`} className="ml-2 underline">
-              {isRussian ? "Кошельки и обмен" : "Wallets and exchange"}
-            </a>
-          )}
-        </span>
-      </div>
-    );
+    return payload.status === "running" ? (
+      <TypingIndicator language={props.language} name={props.profile.slug} />
+    ) : null;
   }
 
   const currentStep =

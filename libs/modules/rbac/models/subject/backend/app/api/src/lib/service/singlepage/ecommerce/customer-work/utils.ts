@@ -9,6 +9,7 @@ import {
 } from "@sps/crm/models/funnel/sdk/model";
 import {
   formatWalletTokens,
+  NEXT_PUBLIC_HOST_SERVICE_URL,
   OPEN_AI_STAGE_TEXT_DEFAULT,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
 } from "@sps/shared-utils";
@@ -27,6 +28,57 @@ import type { IWorkFunding } from "@sps/crm/models/funnel/sdk/model";
 import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { WorkRate } from "../../billing/work-rate";
+
+export type TCustomerWorkReplyFailure =
+  "wallet-balance" | "attachment" | "prepare";
+
+export function customerWorkReplyFailureText(
+  reason: TCustomerWorkReplyFailure,
+  russian: boolean,
+  currency?: string,
+  rejectedFile?: { name: string; model: string },
+) {
+  if (reason === "wallet-balance") {
+    const url = new URL(
+      `/${russian ? "ru" : "en"}/rbac/subjects/wallets`,
+      NEXT_PUBLIC_HOST_SERVICE_URL,
+    );
+    const code = currency?.toUpperCase();
+    if (code && /^[A-Z0-9]{1,12}$/.test(code)) {
+      return russian
+        ? `Не хватает ${code}, чтобы зарезервировать оплату ответа. Откройте [кошельки](${url}), пополните счёт в ${code} или обменяйте валюту. Затем отправьте запрос ещё раз.`
+        : `There isn’t enough ${code} to reserve payment for this reply. Open [Wallets](${url}), add funds to your ${code} account or exchange currency. Then send your request again.`;
+    }
+    return russian
+      ? `Для ответа не хватает средств в валюте заказа. Откройте [кошельки](${url}), пополните счёт и отправьте запрос ещё раз.`
+      : `There are insufficient funds in the order currency for this reply. Open [Wallets](${url}), add funds and send your request again.`;
+  }
+  if (reason === "attachment") {
+    if (rejectedFile) {
+      const name = rejectedFile.name
+        .split(/[\\/]/u)
+        .at(-1)
+        ?.replace(/[`\p{Cc}\p{Cf}]/gu, "")
+        .trim()
+        .slice(0, 200);
+      const model = rejectedFile.model
+        .replace(/[`\p{Cc}\p{Cf}]/gu, "")
+        .trim()
+        .slice(0, 200);
+      if (name && model) {
+        return russian
+          ? `Модель \`${model}\` не смогла прочитать файл \`${name}\`. Отправьте файл в другом формате или выберите другую модель.`
+          : `The model \`${model}\` couldn’t read \`${name}\`. Send the file in another format or choose another model.`;
+      }
+    }
+    return russian
+      ? "Не удалось прочитать вложение. Отправьте файл в другом формате или выберите другую модель."
+      : "I couldn’t read the attachment. Send the file in another format or choose another model.";
+  }
+  return russian
+    ? "Не удалось подготовить ответ. Отправьте сообщение ещё раз."
+    : "I couldn’t prepare a reply. Please send your message again.";
+}
 
 export function isOrderPaymentStatusMessage(text: string) {
   return [
