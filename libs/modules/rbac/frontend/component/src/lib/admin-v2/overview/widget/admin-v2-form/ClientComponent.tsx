@@ -9,12 +9,14 @@ import { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
       widgetsToWebsiteBuilderModuleWidgets={({ data }) =>
         data ? (
           <WidgetsToWebsiteBuilderModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="RBAC Widget"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
       widgetsToEcommerceModuleWidgets={({ data }) =>
         data ? (
           <WidgetsToEcommerceModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="RBAC Widget"
@@ -49,6 +52,7 @@ export function Component(props: IComponentProps) {
       widgetsToCrmModuleWidgets={({ data }) =>
         data ? (
           <WidgetsToCrmModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="RBAC Widget"

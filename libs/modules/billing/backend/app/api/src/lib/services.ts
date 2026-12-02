@@ -1,3 +1,4 @@
+import { createService as createTransactionsToTransactionsService } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWalletsToCurrenciesService } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactionsToWalletsService } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactionService } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
@@ -11,8 +12,26 @@ import { createService as createPaymentIntentsToCurrenciesService } from "@sps/b
 import { createService as createPaymentIntentsToInvoicesService } from "@sps/billing/relations/payment-intents-to-invoices/backend/app/api/src/lib/bootstrap";
 import { createService as createWidgetService } from "@sps/billing/models/widget/backend/app/api/src/lib/bootstrap";
 
+export function configureCurrency(assembly: IAppAssembly) {
+  const currency = createCurrencyService(assembly);
+  currency.configurePrecisionCheck(async (currencyId, digits) => {
+    await createWalletsToCurrenciesService(assembly).checkBalancePrecision(
+      currencyId,
+      digits,
+    );
+    await createTransactionService(assembly).checkCurrencyPrecision(
+      currencyId,
+      digits,
+    );
+  });
+  return currency;
+}
+
 export function createServices(assembly: IAppAssembly) {
   return {
+    get transactionsToTransactions() {
+      return createTransactionsToTransactionsService(assembly);
+    },
     get walletsToCurrencies() {
       return createWalletsToCurrenciesService(assembly);
     },
@@ -23,7 +42,7 @@ export function createServices(assembly: IAppAssembly) {
       return createWalletService(assembly);
     },
     get currency() {
-      return createCurrencyService(assembly);
+      return assembly.getOrCreate(configureCurrency);
     },
     get transactionsToWallets() {
       return createTransactionsToWalletsService(assembly);

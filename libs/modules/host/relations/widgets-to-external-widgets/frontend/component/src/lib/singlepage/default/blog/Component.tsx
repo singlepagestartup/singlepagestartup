@@ -11,12 +11,14 @@ import { Component as ClientComposition } from "./ClientComponent";
 export function Component(props: IExternalWidgetProps) {
   return (
     <Page
+      language={props.language}
       isServer={props.isServer}
       variant="url-segment-values"
       url={props.url}
     >
       {({ data: routeParams }) => (
         <BlogModuleWidget
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -46,6 +48,7 @@ export function Component(props: IExternalWidgetProps) {
                   variant={entity.variant as any}
                   renderAuthor={({ data, size, inverse }) => (
                     <SocialModuleProfilesToBlogModuleArticles
+                      language={props.language}
                       isServer={props.isServer}
                       variant="find"
                       skeleton={
@@ -93,6 +96,7 @@ export function Component(props: IExternalWidgetProps) {
                   )}
                   renderAuthorCard={({ data }) => (
                     <SocialModuleProfilesToBlogModuleArticles
+                      language={props.language}
                       isServer={props.isServer}
                       variant="find"
                       skeleton={<SocialModuleProfileBylineSkeleton size="sm" />}

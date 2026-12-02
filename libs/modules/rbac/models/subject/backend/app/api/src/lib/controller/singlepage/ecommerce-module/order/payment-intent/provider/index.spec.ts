@@ -44,6 +44,7 @@ jest.mock(
   }),
 );
 
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Hono } from "hono";
 import { Handler } from "./index";
 
@@ -57,6 +58,8 @@ describe("Given: the payment-intent provider handler", () => {
 
   function createService(props: { allowedProviders: string[] }) {
     return {
+      paymentProviderPrecision:
+        PaymentIntent.prototype.paymentProviderPrecision,
       isProviderAllowed: jest.fn((params: { provider: string }) => {
         return props.allowedProviders.includes(params.provider);
       }),
@@ -202,15 +205,12 @@ describe("Given: the payment-intent provider handler", () => {
    * BDD Scenario
    *
    * Given: the list names dummy.
-   * When: a payment is created through dummy and ten seconds pass.
-   * Then: it answers 201 with the dummy invoice and then posts the dummy webhook with the operator secret.
+   * When: the provider confirms the invoice during creation.
+   * Then: checkout returns its paid invoice.
    */
-  it("Then: creates the payment through the dummy branch when the list names dummy", async () => {
-    jest.useFakeTimers({
-      doNotFake: ["nextTick", "queueMicrotask", "setImmediate"],
-    });
+  it("returns the invoice confirmed by the configured dummy provider", async () => {
     const service = createService({ allowedProviders: ["dummy"] });
-    const invoice = { id: "invoice-1", status: "open", provider: "dummy" };
+    const invoice = { id: "invoice-1", status: "paid", provider: "dummy" };
     service.dummy.mockResolvedValue(invoice);
 
     const response = await createPayment({ service, provider: "dummy" });
@@ -222,17 +222,6 @@ describe("Given: the payment-intent provider handler", () => {
       action: "create",
     });
 
-    jest.advanceTimersByTime(10000);
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://api.test/api/rbac/subjects/ecommerce-module/orders/payment-intents/dummy/webhook",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({
-          "X-RBAC-SECRET-KEY": "test-rbac-secret",
-        }),
-        body: JSON.stringify({ data: { id: "invoice-1" } }),
-      }),
-    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

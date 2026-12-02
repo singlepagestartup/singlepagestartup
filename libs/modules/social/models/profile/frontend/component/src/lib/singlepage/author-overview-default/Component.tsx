@@ -70,6 +70,7 @@ export function Component(props: IComponentPropsExtended) {
       <section className="space-y-4">
         <h2 className="text-xl font-semibold">{ru ? "Статьи" : "Articles"}</h2>
         <ProfilesToBlogModuleArticles
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -106,6 +107,7 @@ export function Component(props: IComponentPropsExtended) {
       <section className="space-y-4">
         <h2 className="text-xl font-semibold">{ru ? "Проекты" : "Projects"}</h2>
         <ProfilesToEcommerceModuleProducts
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

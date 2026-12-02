@@ -3,14 +3,16 @@
 import { Component as ParentComponent } from "@sps/file-storage/models/file/frontend/component";
 import { Component as WidgetsToFiles } from "@sps/file-storage/relations/widgets-to-files/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -21,6 +23,7 @@ export function Component() {
 
               return (
                 <WidgetsToFiles
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

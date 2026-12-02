@@ -48,6 +48,7 @@ export function Component(props: IComponentPropsExtended) {
     >
       <p>{value}</p>
       <AttributesToBillingModuleCurrencies
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

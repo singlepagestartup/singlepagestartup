@@ -95,7 +95,11 @@ describe("Given: authentication init bootstrap", () => {
     useLocalStorageMock.mockReturnValue("");
 
     render(
-      <Component variant="authentication-init-default" isServer={false} />,
+      <Component
+        language="en"
+        variant="authentication-init-default"
+        isServer={false}
+      />,
     );
 
     expect(initRefetchMock).not.toHaveBeenCalled();
@@ -128,7 +132,11 @@ describe("Given: authentication init bootstrap", () => {
     });
 
     render(
-      <Component variant="authentication-init-default" isServer={false} />,
+      <Component
+        language="en"
+        variant="authentication-init-default"
+        isServer={false}
+      />,
     );
 
     expect(initRefetchMock).not.toHaveBeenCalled();
@@ -161,7 +169,11 @@ describe("Given: authentication init bootstrap", () => {
     });
 
     render(
-      <Component variant="authentication-init-default" isServer={false} />,
+      <Component
+        language="en"
+        variant="authentication-init-default"
+        isServer={false}
+      />,
     );
 
     expect(refreshMutateMock).toHaveBeenCalledWith({
@@ -184,7 +196,11 @@ describe("Given: authentication init bootstrap", () => {
     useLocalStorageMock.mockReturnValue(undefined);
 
     render(
-      <Component variant="authentication-init-default" isServer={false} />,
+      <Component
+        language="en"
+        variant="authentication-init-default"
+        isServer={false}
+      />,
     );
 
     expect(initRefetchMock).toHaveBeenCalledTimes(1);
@@ -206,7 +222,11 @@ describe("Given: authentication init bootstrap", () => {
     useLocalStorageMock.mockReturnValue(undefined);
 
     render(
-      <Component variant="authentication-init-default" isServer={false} />,
+      <Component
+        language="en"
+        variant="authentication-init-default"
+        isServer={false}
+      />,
     );
 
     expect(initRefetchMock).not.toHaveBeenCalled();

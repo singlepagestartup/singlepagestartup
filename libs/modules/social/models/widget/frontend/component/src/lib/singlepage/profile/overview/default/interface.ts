@@ -9,7 +9,6 @@ export const variant = "profile-overview-default" as const;
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
   profileId?: string;
   profileSlug?: string;
 }

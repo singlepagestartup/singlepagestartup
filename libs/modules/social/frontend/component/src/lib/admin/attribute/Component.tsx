@@ -4,14 +4,16 @@ import { Component as ParentComponent } from "@sps/social/models/attribute/front
 import { Component as AttributeKeysToAttributes } from "@sps/social/relations/attribute-keys-to-attributes/frontend/component";
 import { Component as ProfilesToAttributes } from "@sps/social/relations/profiles-to-attributes/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -22,6 +24,7 @@ export function Component() {
 
               return (
                 <AttributeKeysToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -47,6 +50,7 @@ export function Component() {
 
               return (
                 <ProfilesToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

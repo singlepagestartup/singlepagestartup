@@ -9,11 +9,7 @@ import {
 } from "@sps/shared-utils";
 import { api as ecommerceModuleOrderApi } from "@sps/ecommerce/models/order/sdk/server";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
-import {
-  type IModel as IBillingModulePaymentIntent,
-  paymentProviderPrecision,
-  isWalletDepositPaymentProvider,
-} from "@sps/billing/models/payment-intent/sdk/model";
+import { type IModel as IBillingModulePaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
 import type { ICheckoutOrderSelection } from "@sps/rbac/models/subject/sdk/model";
@@ -242,12 +238,17 @@ export class Service {
         ...(guardedSelection ? { expectedLines: ordersToProducts } : {}),
       });
       if (existing.invoices) {
+        const depositWallets = props.depositWalletId
+          ? await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.walletsByAllocation(
+              existingPaymentLinks.map((link) => link.id),
+            )
+          : new Map<string, string>();
         if (
           props.depositWalletId &&
           existingPaymentLinks.some(
             (link) =>
-              link.purchaseSnapshot?.depositWalletId &&
-              link.purchaseSnapshot.depositWalletId !== props.depositWalletId &&
+              depositWallets.has(link.id) &&
+              depositWallets.get(link.id) !== props.depositWalletId &&
               link.reservationStatus !== "released",
           )
         ) {
@@ -682,7 +683,10 @@ export class Service {
         }
         providerMinorUnits(
           price,
-          paymentProviderPrecision(props.provider, currency),
+          this.modules.ecommerce.order.paymentIntent.paymentProviderPrecision(
+            props.provider,
+            currency,
+          ),
         );
         checkoutAttributesByOrderId.set(order.id, {
           amount: parseExactMonetaryAmount(price),
@@ -807,7 +811,10 @@ export class Service {
       }
       providerMinorUnits(
         quote.amount,
-        paymentProviderPrecision(props.provider, currency),
+        this.modules.ecommerce.order.paymentIntent.paymentProviderPrecision(
+          props.provider,
+          currency,
+        ),
       );
       const primaryProduct = ecommerceModuleProducts.find(
         (product) => product.id === main.productId,
@@ -931,7 +938,9 @@ export class Service {
       let depositWalletId: string | undefined;
       if (selected?.quote.walletDeposit) {
         if (
-          !isWalletDepositPaymentProvider(props.provider) ||
+          !this.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
+            props.provider,
+          ) ||
           (props.provider === "dummy" &&
             !this.modules.ecommerce.order.paymentIntent.isProviderAllowed({
               provider: props.provider,
@@ -984,10 +993,11 @@ export class Service {
           orderLineId: line.id,
           offerId: charge.offerId,
           quantity: charge.quantity,
+          ...(depositWalletId &&
+            charge.role === "product" && { depositWalletId }),
           snapshot: {
             version: 1,
             currencyId,
-            ...(depositWalletId && { depositWalletId }),
             amount: charge.amount,
             orderAmount,
             purchaseType: checkoutAttributesByOrderId.get(orderId)!.type as
@@ -1414,12 +1424,6 @@ export class Service {
               currencyId: attempt.billingModuleCurrencyId,
               metadata: {
                 ...metadata,
-                ...(props.provider === "dummy" &&
-                  attempt.orderIds.some(
-                    (id) => orderQuotes.get(id)?.quote.walletDeposit,
-                  ) && {
-                    testWalletDeposit: true,
-                  }),
                 ...(internal?.providerContractPaymentIntentId
                   ? {
                       providerContractPaymentIntentId:

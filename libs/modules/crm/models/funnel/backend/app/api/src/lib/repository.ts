@@ -287,11 +287,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(FunnelTask.taskId, taskId),
           eq(FunnelTask.funnelId, fromId),
           eq(FunnelTask.variant, "primary"),
+          sql`EXISTS (
+            SELECT 1 FROM ${Table} source JOIN ${Table} destination
+              ON destination.store_id = source.store_id
+            WHERE source.id = ${fromId} AND destination.id = ${toId}
+          )`,
         ),
       )
       .returning({ id: FunnelTask.id });
     if (!link) {
-      throw new Error("Conflict error. The executing funnel has changed");
+      throw new Error(
+        "Conflict error. The executing funnel has changed or belongs to another store",
+      );
     }
   }
 

@@ -1,3 +1,3 @@
-# Tasks to Billing transactions
+# Task transactions
 
-A row identifies the transaction recorded for a CRM task. A reservation also captures its stage, event, stage or task limit, and run limit when supplied. The original task identifier remains available for archived tasks. A posted payment links to the same task as the reservation. Historical records are available through the relation SDK and its read-only admin endpoint.
+Each row identifies the task that incurred a work expense. A reservation records the accepted spending limits and the published stage key when a limit applies to one stage. CRM ties a run to its history entry through the task-event transaction relation. A task can incur expenses before it has an Ecommerce order. When a customer orders, Ecommerce records the commercial expense against that order.

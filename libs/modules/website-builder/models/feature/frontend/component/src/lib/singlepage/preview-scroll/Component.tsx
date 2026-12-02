@@ -32,6 +32,7 @@ export function Component(props: IComponentPropsExtended) {
         className="h-[540px] overflow-y-auto bg-muted [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary @3xl:h-[600px] [&_[data-model=file]]:block [&_img]:h-auto [&_img]:max-h-none [&_img]:w-full"
       >
         <FeaturesToFileStorageModuleFiles
+          language={props.language}
           isServer={isServer}
           variant="find"
           apiProps={{

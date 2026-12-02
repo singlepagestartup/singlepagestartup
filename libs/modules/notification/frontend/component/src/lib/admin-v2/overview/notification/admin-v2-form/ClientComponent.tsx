@@ -11,6 +11,7 @@ import { Component as Topic } from "../../topic";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <TopicsToNotifications
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Topic"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Topic
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.topicId } as any}
@@ -45,6 +48,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Notification
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.notificationId } as any}
@@ -74,6 +78,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <NotificationsToTemplates
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Notification"
@@ -85,6 +90,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Notification
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.notificationId } as any}
@@ -98,6 +104,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Template
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.templateId } as any}

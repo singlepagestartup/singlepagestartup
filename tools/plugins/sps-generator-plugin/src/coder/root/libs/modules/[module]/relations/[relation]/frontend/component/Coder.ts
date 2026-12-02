@@ -972,6 +972,7 @@ export class AddRelationToAdminComponent extends RegexCreator {
 
               return (
                 <${props.relationNamePascalCased}
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -992,7 +993,7 @@ export class AddRelationToAdminComponent extends RegexCreator {
             }}`;
 
     const contentRegex = new RegExp(
-      `variant="admin-form"[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data,[\\s\\n]*isServer[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*isServer={isServer}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
+      `variant="admin-form"[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data,[\\s\\n]*isServer[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*(?:language={props\\.language}[\\s\\n]*)?isServer={isServer}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
     );
 
     super({
@@ -1044,7 +1045,7 @@ export class RemoveRelationFromAdminComponent extends RegexCreator {
     });
 
     const contentRegex = new RegExp(
-      `[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data,[\\s\\n]*isServer[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*isServer={isServer}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
+      `[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data,[\\s\\n]*isServer[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*(?:language={props\\.language}[\\s\\n]*)?isServer={isServer}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
     );
 
     super({

@@ -9,7 +9,6 @@ import type { IModel } from "@sps/rbac/models/subject/sdk/model";
 
 export const variant = "me-account-menu-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   settingsSelected?: boolean;
 }
 export interface IComponentPropsExtended extends IParentExtended<

@@ -27,6 +27,7 @@ import { Component as Subject } from "../";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -37,6 +38,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToIdentities
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -48,6 +50,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -61,6 +64,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Identity
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.identityId } as any}
@@ -90,6 +94,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToRoles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -101,6 +106,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -114,6 +120,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Role
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.roleId } as any}
@@ -143,6 +150,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToEcommerceModuleProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -154,6 +162,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -167,6 +176,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceProduct
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleProductId } as any}
@@ -196,6 +206,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToEcommerceModuleOrders
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -207,6 +218,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -220,6 +232,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceOrder
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleOrderId } as any}
@@ -249,6 +262,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToNotificationModuleTopics
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -260,6 +274,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -273,6 +288,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <NotificationTopic
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.notificationModuleTopicId } as any}
@@ -302,6 +318,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToBillingModulePaymentIntents
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -313,6 +330,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -326,6 +344,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <BillingPaymentIntent
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.billingModulePaymentIntentId } as any}
@@ -355,6 +374,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToSocialModuleProfiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -366,6 +386,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -379,6 +400,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <SocialProfile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.socialModuleProfileId } as any}
@@ -408,6 +430,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToBlogModuleArticles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -419,6 +442,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -432,6 +456,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <BlogArticle
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.blogModuleArticleId } as any}
@@ -461,6 +486,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToActions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -472,6 +498,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -485,6 +512,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Action
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.actionId } as any}
@@ -514,6 +542,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToBillingModuleCurrencies
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -525,6 +554,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -538,6 +568,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <BillingCurrency
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.billingModuleCurrencyId } as any}

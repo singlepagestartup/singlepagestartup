@@ -71,6 +71,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.subjectsToActions
           ? props.subjectsToActions({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

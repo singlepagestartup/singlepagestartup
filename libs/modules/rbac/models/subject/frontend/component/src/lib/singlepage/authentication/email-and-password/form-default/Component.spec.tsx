@@ -268,10 +268,15 @@ it.each([
     render(
       <QueryClientProvider client={queryClient}>
         <CookiesProvider cookies={new Cookies({})}>
-          <Client isServer={false} variant="authentication-me-default">
+          <Client
+            language="en"
+            isServer={false}
+            variant="authentication-me-default"
+          >
             {({ data, authenticated }) =>
               authenticated && data ? (
                 <SubjectClient
+                  language="en"
                   isServer={false}
                   variant="default"
                   data={data}
@@ -283,10 +288,15 @@ it.each([
               )
             }
           </Client>
-          <Client isServer={false} variant="authentication-me-default">
+          <Client
+            language="en"
+            isServer={false}
+            variant="authentication-me-default"
+          >
             {({ data, authenticated }) =>
               authenticated && data ? (
                 <SubjectClient
+                  language="en"
                   isServer={false}
                   variant="default"
                   data={data}

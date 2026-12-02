@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service } from "./order-summary";
 
 const orderLine = {
@@ -22,6 +23,7 @@ function setup() {
       findById: jest.fn().mockResolvedValue({ id: "order", type: "cart" }),
       findByIdTotal,
       work: {
+        tariff: EcommerceOrderWork.prototype.tariff,
         findByOrder: jest.fn().mockResolvedValue(undefined),
         resultPriceForOrder: jest.fn().mockResolvedValue(undefined),
       },

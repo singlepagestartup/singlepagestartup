@@ -12,7 +12,6 @@ export const Table = pgTable(
     ...fields,
   },
   (table) => [
-    pgCore.index("sps_ee_order_wallet_receipt").on(table.walletReceiptId),
     pgCore
       .uniqueIndex("sps_ee_order_subscription_next_period_unique")
       .on(table.subscriptionSourceOrderId, table.subscriptionSourceInvoiceId),

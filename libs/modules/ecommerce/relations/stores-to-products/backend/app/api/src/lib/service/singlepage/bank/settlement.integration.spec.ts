@@ -2,6 +2,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import { Table as QuoteReceipt } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Assignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
@@ -420,7 +421,7 @@ async function sale() {
   });
   return { ...f, order, attr, merchant, customerId: randomUUID() };
 }
-it("settles a merchandise sale and partial refund once and preserves the price after a catalog change", () =>
+it("settles a merchandise sale once and preserves the accepted line price after a catalog change", () =>
   isolated(async () => {
     const f = await sale();
     const { order, attr } = f;
@@ -444,12 +445,18 @@ it("settles a merchandise sale and partial refund once and preserves the price a
       .select()
       .from(Order)
       .where(eq(Order.id, quote.id));
-    expect(saved.checkoutOrderId).toBe(order.id);
+    expect(
+      await commerce.order.repository.walletCheckout(
+        quote.id,
+        order.id,
+        input.payerWalletId,
+      ),
+    ).toEqual({ terms: quote, receiptId: null });
     expect(saved.walletCheckout).toMatchObject({
       payerWalletId: input.payerWalletId,
     });
     await expectReadOnlyQuote(quote.id, "wallet-checkout", "quote");
-    expect(saved.walletReceiptId).toBeNull();
+    expect(saved).not.toHaveProperty("walletReceiptId");
     const cmd = { ...input, quoteId: quote.id, operationKey: randomUUID() };
     const posted = await service.pay(cmd);
     await expectReadOnlyQuote(quote.id, "wallet-checkout", "quote");
@@ -459,55 +466,30 @@ it("settles a merchandise sale and partial refund once and preserves the price a
       service.pay({ ...cmd, operationKey: randomUUID() }),
     ).rejects.toThrow("already");
     await commerce.attribute.update({ id: attr.id, data: { number: "120" } });
-    const refund = {
-      storeId: f.merchant.id,
+    const history = await service.history({
       orderId: order.id,
+      includeExpenses: false,
+    });
+    expect(history.items).toHaveLength(1);
+    expect(history.items[0]).toMatchObject({
+      purpose: "purchase",
       transactionId: posted.id,
-      amount: "20",
-      operationKey: randomUUID(),
-    };
-    await commerce.storesToOrders.create({
-      data: { storeId: f.store.id, orderId: order.id },
+      orderLineId: quote.lines[0].lineId,
+      amount: "100",
     });
-    await commerce.storesToOrders.create({
-      data: { storeId: f.merchant.id, orderId: order.id },
+    expect(history.totals[f.base.id]).toMatchObject({
+      paid: "100",
+      refunded: "0",
+      net: "100",
     });
-    await expect(
-      service.refund({ ...refund, storeId: f.store.id }),
-    ).rejects.toThrow("original selling Store");
-    await f.wallets.assign({
-      storeId: f.merchant.id,
-      walletId: f.bank.id,
-      role: "revenue",
-      currencyId: f.base.id,
-    });
-    const verifyWallet = jest.fn(async (_walletId: string) => {});
-    const reversed = await service.refund(refund, verifyWallet);
-    expect((await service.refund(refund, verifyWallet)).id).toBe(reversed.id);
-    expect(verifyWallet.mock.calls).toEqual([
-      [f.recipient.id],
-      [f.recipient.id],
-    ]);
-    await expect(
-      service.refund(refund, async () => {
-        throw new Error("Wallet access revoked");
-      }),
-    ).rejects.toThrow("Wallet access revoked");
-    await expect(
-      service.refund({ ...refund, amount: "81", operationKey: randomUUID() }),
-    ).rejects.toThrow("exceeds");
-    expect(
-      (await service.history({ orderId: order.id, includeExpenses: false }))
-        .totals[f.base.id],
-    ).toMatchObject({ paid: "100", refunded: "20", net: "80" });
     expect(
       (await billing.transaction.availableBalance(f.client.id, f.base.id))
         .available,
-    ).toBe("70");
+    ).toBe("50");
     expect(
       (await billing.transaction.availableBalance(f.recipient.id, f.base.id))
         .available,
-    ).toBe("80");
+    ).toBe("100");
   }));
 
 it.each([
@@ -515,7 +497,7 @@ it.each([
   ["sender", false],
   ["recipient", true],
 ] as const)(
-  "reverses the principal and refundable %s service fee (%s)",
+  "settles the principal and retains the accepted terms for the %s service fee (%s)",
   (payer, refundable) =>
     isolated(async () => {
       const f = await sale();
@@ -552,7 +534,10 @@ it.each([
         currencyId: f.base.id,
         offerId: f.published.offerId,
       };
-      const quote = await commerce.order.walletSettlement.prepare(input);
+      const quote = await commerce.order.walletSettlement.preview(input);
+      // Billing providers may identify a charge with their own label.
+      quote.charges[0].id = "issuer-fee";
+      await commerce.order.repository.insertWalletCheckout(quote);
       expect(quote.expiresAt).toBe(validUntil);
       const clock = jest
         .spyOn(Date, "now")
@@ -605,21 +590,6 @@ it.each([
       expect(
         await billing.walletsToCurrencies.total(f.recipient.id, f.base.id),
       ).toBe(quote.credit);
-      const refund = await commerce.order.walletSettlement.refund({
-        storeId: f.merchant.id,
-        orderId: f.order.id,
-        transactionId: receipt.id,
-        amount: "100",
-        operationKey: randomUUID(),
-      });
-      expect(refund.walletPosting?.charges.length).toBe(refundable ? 1 : 0);
-      expect(refund.walletPosting?.totals).toContainEqual({
-        walletId: f.client.id,
-        currencyId: f.base.id,
-        debited: "0",
-        credited: payer === "sender" && refundable ? "102" : "100",
-        net: payer === "sender" && refundable ? "102" : "100",
-      });
       const history = await commerce.order.walletSettlement.history({
         orderId: f.order.id,
         includeExpenses: true,
@@ -628,16 +598,14 @@ it.each([
       expect(
         history.items.find((row) => row.purpose === "service-fee"),
       ).toMatchObject({
+        chargeId: "issuer-fee",
         feePayer: payer,
         feeRecipientStoreId: f.store.id,
-        refundableAmount: refundable ? "2" : "0",
-        refundedAmount: refundable ? "2" : "0",
-        remainingRefundable: "0",
       });
       expect(
         history.items.find((row) => row.purpose === "refund")
           ?.originalReceiptId,
-      ).toBe(receipt.id);
+      ).toBeUndefined();
       expect(
         (
           await commerce.order.walletSettlement.history({
@@ -650,9 +618,9 @@ it.each([
       expect(
         await billing.transaction.availableBalance(f.client.id, f.base.id),
       ).toEqual({
-        total: payer === "sender" && !refundable ? "148" : "150",
+        total: payer === "sender" ? "48" : "50",
         held: "30",
-        available: payer === "sender" && !refundable ? "118" : "120",
+        available: payer === "sender" ? "18" : "20",
       });
       expect(
         await billing.walletsToCurrencies.total(f.client.id, f.target.id),
@@ -663,7 +631,7 @@ it.each([
       expect(
         (await billing.transaction.availableBalance(f.bank.id, f.base.id))
           .available,
-      ).toBe(refundable ? "0" : "2");
+      ).toBe("2");
     }),
 );
 it("rejects direct checkout when servicing changes and leaves the order unpaid", () =>
@@ -754,7 +722,8 @@ it("caps payout allocations across orders and validates every allocated currency
       quoteId: quote.id,
       operationKey: randomUUID(),
     });
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
+      commerce.order.create({ data: {} }),
       commerce.order.create({ data: {} }),
       commerce.order.create({ data: {} }),
     ]);
@@ -765,23 +734,20 @@ it("caps payout allocations across orders and validates every allocated currency
       currencyId: f.base.id,
       amount: "6",
       purpose: "payout" as const,
-      allocationKey: "part-a",
     };
     const row = await allocation.allocate(first);
     expect((await allocation.allocate(first)).id).toBe(row.id);
     await allocation.allocate({
       ...first,
       orderId: b.id,
-      allocationKey: "part-b",
       amount: "4",
     });
     await expect(
-      allocation.allocate({ ...first, allocationKey: "over", amount: "1" }),
+      allocation.allocate({ ...first, orderId: c.id, amount: "1" }),
     ).rejects.toThrow("exceed");
     await expect(
       allocation.allocate({
         ...first,
-        allocationKey: "wrong-currency",
         currencyId: f.target.id,
       }),
     ).rejects.toThrow("currency");
@@ -1005,6 +971,13 @@ it("serializes parallel confirmations, publications and servicing periods while 
     expect(replaced?.endsAt).toEqual(live[0].startsAt);
   } finally {
     await db.transaction(async (tx) => {
+      const quotes = tx
+        .select({ id: Order.id })
+        .from(Order)
+        .where(sql`${Order.bankQuote}->>'senderWalletId' = ${f.client.id}`);
+      await tx
+        .delete(QuoteReceipt)
+        .where(inArray(QuoteReceipt.quoteId, quotes));
       await tx
         .delete(Order)
         .where(sql`${Order.bankQuote}->>'senderWalletId' = ${f.client.id}`);
@@ -1547,4 +1520,46 @@ it("preserves published prices when a catalog parent or a quoted currency is del
     await commerce.product.delete({ id: ordinaryProduct.id });
     const unused = await createCurrency();
     await billing.currency.delete({ id: unused.id });
+  }));
+
+it("routes two currencies to different uncredited Store accounts that both accept either currency", () =>
+  isolated(async () => {
+    const f = await fixture();
+    const wallet = () =>
+      billing.wallet.create({
+        data: {
+          currencyMode: "multi",
+          allowedCurrencyIds: [f.base.id, f.target.id],
+        },
+      });
+    const [first, second] = await Promise.all([wallet(), wallet()]);
+    for (const [currencyId, walletId] of [
+      [f.base.id, first.id],
+      [f.target.id, second.id],
+    ]) {
+      await f.wallets.assign({
+        storeId: f.store.id,
+        walletId,
+        currencyId,
+        role: "revenue",
+      });
+      expect(
+        (await f.wallets.settlement(f.store.id, "revenue", currencyId))
+          ?.walletId,
+      ).toBe(walletId);
+    }
+    const balances = await billing.walletsToCurrencies.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "walletId",
+              method: "inArray",
+              value: [first.id, second.id],
+            },
+          ],
+        },
+      },
+    });
+    expect(balances).toEqual([]);
   }));

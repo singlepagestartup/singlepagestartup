@@ -6,14 +6,16 @@ import { Component as SourcesToFileStorageModuleFiles } from "@sps/knowledge/rel
 
 import { Component as SourcesToChunks } from "@sps/knowledge/relations/sources-to-chunks/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -24,6 +26,7 @@ export function Component() {
 
               return (
                 <SourcesToChunks
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -49,6 +52,7 @@ export function Component() {
 
               return (
                 <SourcesToFileStorageModuleFiles
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

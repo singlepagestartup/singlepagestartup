@@ -17,18 +17,6 @@
         "nullable": true
       },
       {
-        "key": "checkoutOrderId",
-        "label": "Checkout Order Id",
-        "kind": "uuid",
-        "nullable": true
-      },
-      {
-        "key": "walletReceiptId",
-        "label": "Wallet Receipt Id",
-        "kind": "uuid",
-        "nullable": true
-      },
-      {
         "key": "fulfillmentWork",
         "label": "Fulfillment Work",
         "kind": "jsonb",
@@ -158,8 +146,6 @@
     {
       "bankQuote": {},
       "walletCheckout": {},
-      "checkoutOrderId": null,
-      "walletReceiptId": null,
       "fulfillmentWork": {},
       "id": "f5aff0ee-06d8-45e7-a123-0236e4ac3bba",
       "createdAt": "2026-01-01T00:00:00.000Z",
@@ -184,8 +170,6 @@
     {
       "bankQuote": {},
       "walletCheckout": {},
-      "checkoutOrderId": null,
-      "walletReceiptId": null,
       "fulfillmentWork": {},
       "id": "89214e48-c443-45ed-aa81-6789e1c7fd62",
       "createdAt": "2026-01-01T00:00:00.000Z",
@@ -210,8 +194,6 @@
     {
       "bankQuote": {},
       "walletCheckout": {},
-      "checkoutOrderId": null,
-      "walletReceiptId": null,
       "fulfillmentWork": {},
       "id": "c994228f-441e-48d4-a884-671cbdaf392b",
       "createdAt": "2026-01-01T00:00:00.000Z",

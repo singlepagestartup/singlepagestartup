@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { randomUUID } from "node:crypto";
 import type { TCoverAttachmentRole } from "@sps/crm/models/funnel/sdk/model";
 import { Service } from ".";
@@ -205,7 +206,12 @@ function fixture(withDesignHistory = false) {
     },
     modules: {
       ecommerce: {
-        order: { work: { findByOrder: findOrderWork } },
+        order: {
+          work: {
+            tariff: EcommerceOrderWork.prototype.tariff,
+            findByOrder: findOrderWork,
+          },
+        },
       },
       crm: {
         task: {

@@ -17,7 +17,7 @@ import { ProviderConnections } from "@sps/agent/models/work-attempt/backend/app/
 import { Handler as TypingHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/thread/typing";
 import { Service as ChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/actions";
 import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
+import { workAccounts } from "../../test-utils/work-accounts";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
@@ -86,18 +86,16 @@ async function verifyCover({
             variant: "owner",
           },
         });
-        const credits = await billing.currency.create({
-          data: {
-            slug: `cover-credits-${randomUUID()}`,
-            title: "Cover credits",
-            symbol: "SPS",
-          },
-        });
-        await tx.insert(Wallet).values({
-          subjectId: owner.id,
-          billingModuleCurrencyId: credits.id,
-          amount: "100",
-        });
+        const { usd, storeWallet, open } = await workAccounts(
+          subject,
+          store.id,
+          owner.id,
+        );
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          usd.id,
+          "100",
+        );
         const { product, offer } = await subject.ecommerceCatalog.createOffer({
           subjectId: owner.id,
           data: {
@@ -109,7 +107,7 @@ async function verifyCover({
               formula: "unit_price * quantity",
             },
             settings: { standalone: true, requiresResultAcceptance: true },
-            prices: [{ currencyId: credits.id, amount: "3" }],
+            prices: [{ currencyId: usd.id, amount: "3" }],
           },
         });
         const offerScope = {
@@ -117,7 +115,7 @@ async function verifyCover({
           productId: product.id,
           offerId: offer.id,
         };
-        const selection = { billingModuleCurrencyId: credits.id };
+        const selection = { billingModuleCurrencyId: usd.id };
         let existingOrderId: string | undefined;
         if (startsInIntake) {
           const draft = await subject.ecommerceModuleOrderCreate({
@@ -165,6 +163,7 @@ async function verifyCover({
         }
         const employee = created.data;
         const employeeId = employee.id;
+        await open(employeeId);
         if (startsInIntake) {
           expect(await subject.crmWorkspace.execute(owner.id, create)).toEqual(
             created,
@@ -234,7 +233,7 @@ async function verifyCover({
         ).toContainEqual({ id: skill.id, title: skill.title });
         const stageFunding = {
           payerSubjectId: owner.id,
-          currencyId: credits.id,
+          currencyId: usd.id,
           maxStageAmount: "50",
           maxRunAmount: "15",
         };
@@ -285,7 +284,7 @@ async function verifyCover({
               ? undefined
               : {
                   payer: "store-owner",
-                  currencyId: credits.id,
+                  currencyId: usd.id,
                   maxTaskAmount: "50",
                   maxRunAmount: "15",
                 },
@@ -1659,6 +1658,8 @@ async function verifyCover({
           expect(approval.state).toBe("delivered");
           expect(backgroundsSent).toBe(1);
           const attempt = await worker.findById({ id: approval.id });
+          const transactionIds = await worker.transactionIds(approval.id);
+          expect(transactionIds.has("expense")).toBe(false);
           expect(attempt).toMatchObject({
             provider: "openai",
             providerMode: "server",
@@ -1667,11 +1668,10 @@ async function verifyCover({
             connectionId: null,
             identityId: null,
             executorId: null,
-            expenseReceiptId: null,
           });
           const operations = await receipts();
           const reservation = operations.find(
-            (receipt) => receipt.id === attempt?.billingReservationId,
+            (receipt) => receipt.id === transactionIds.get("reservation"),
           );
           expect(reservation).toMatchObject({
             senderId: owner.id,
@@ -1687,11 +1687,11 @@ async function verifyCover({
           );
           expect(transfers).toHaveLength(1);
           expect(transfers[0]).toMatchObject({
-            id: attempt?.workReceiptId,
+            id: transactionIds.get("work"),
             senderId: owner.id,
             recipientId: attempt?.assigneeId,
             state: "posted",
-            amount: "0.016200000000",
+            amount: "0.000810000000",
           });
 
           const work = await ecommerce.order.work.findByOrder(view.orderId!);
@@ -1851,7 +1851,7 @@ async function verifyCover({
   }
 }
 
-it("creates a direct OpenAI cover with legacy task funding and no store provider configuration", () =>
+it("creates a direct OpenAI cover with task funding in USD and no store provider configuration", () =>
   verifyCover({ startsInIntake: false }));
 
 it("takes an ordinary cart order through an employee intake and stage-funded cover delivery", () =>

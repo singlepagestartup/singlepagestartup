@@ -1,9 +1,7 @@
+import { createService as createTransactionLinks } from "@sps/agent/relations/work-attempts-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { IWorkFundingSnapshot } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
-import {
-  orderWorkTariff,
-  isMeteredPaymentMode,
-} from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
 import { InsufficientWorkBalance } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
 import { WorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-rate";
@@ -121,32 +119,79 @@ export class Service extends CRUDService<IModel> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
-  byBillingReservationIds(reservationIds: string[]) {
-    if (!reservationIds.length) {
-      return Promise.resolve([]);
+  get transactionLinks() {
+    return createTransactionLinks(this.appAssembly);
+  }
+
+  async byReservationTransactionIds(ids: string[]) {
+    if (!ids.length) {
+      return [];
     }
-    return this.find({
+    const links = await this.transactionLinks.find({
       params: {
         filters: {
           and: [
             {
-              column: "billingReservationId",
+              column: "billingModuleTransactionId",
               method: "inArray",
-              value: reservationIds,
+              value: ids,
+            },
+            { column: "variant", method: "eq", value: "reservation" },
+          ],
+        },
+      },
+    });
+    if (!links.length) {
+      return [];
+    }
+    const attempts = await this.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: links.map((link) => link.workAttemptId),
             },
           ],
         },
       },
     });
+    const byAttempt = new Map(
+      links.map((link) => [
+        link.workAttemptId,
+        link.billingModuleTransactionId,
+      ]),
+    );
+    return attempts.map((attempt) => ({
+      ...attempt,
+      billingModuleTransactionId: byAttempt.get(attempt.id)!,
+    }));
   }
 
-  private billingReservationId(attempt: IModel) {
-    if (!attempt.billingReservationId) {
+  async transactionIds(workAttemptId: string) {
+    const rows = await this.transactionLinks.find({
+      params: {
+        filters: {
+          and: [
+            { column: "workAttemptId", method: "eq", value: workAttemptId },
+          ],
+        },
+      },
+    });
+    return new Map(
+      rows.map((row) => [row.variant, row.billingModuleTransactionId]),
+    );
+  }
+
+  private async reservationTransactionId(workAttemptId: string) {
+    const id = (await this.transactionIds(workAttemptId)).get("reservation");
+    if (!id) {
       throw new Error(
-        "Data integrity error. Funded work attempt has no reservation",
+        "Data integrity error. Funded work attempt has no reservation transaction",
       );
     }
-    return attempt.billingReservationId;
+    return id;
   }
 
   private async change(props: { id: string; data: Partial<IModel> }) {
@@ -156,7 +201,7 @@ export class Service extends CRUDService<IModel> {
     return updated;
   }
 
-  private projectExpense(attempt: IModel) {
+  private async projectExpense(attempt: IModel) {
     if (new Money(attempt.maximum).isZero()) {
       return;
     }
@@ -165,7 +210,7 @@ export class Service extends CRUDService<IModel> {
       WorkRate.providerCost(attempt.result.usage.usd, attempt.terms);
     return this.modules.rbac.subject.workLedger.changeProviderWorkByReservationId(
       attempt.storeId,
-      this.billingReservationId(attempt),
+      await this.reservationTransactionId(attempt.id),
       (previous) => ({
         resolution: previous?.resolution,
         checkedAt: previous?.checkedAt,
@@ -479,7 +524,7 @@ export class Service extends CRUDService<IModel> {
               );
             }
             deliverFileInChat = Boolean(
-              orderWorkTariff(order) &&
+              this.modules.ecommerce.order.work.tariff(order) &&
               funding?.orderFormula &&
               !stage.resultPricing,
             );
@@ -1024,7 +1069,7 @@ export class Service extends CRUDService<IModel> {
             );
           }
 
-          let attempt = await this.create({
+          const attempt = await this.create({
             data: {
               ...input,
               capability,
@@ -1077,10 +1122,14 @@ export class Service extends CRUDService<IModel> {
               eventId,
               runBudget: funding.maxRunAmount,
             });
-            attempt = await this.change({
-              id: attempt.id,
-              data: { billingReservationId: reservation.id },
+            await this.transactionLinks.create({
+              data: {
+                workAttemptId: attempt.id,
+                billingModuleTransactionId: reservation.id,
+                variant: "reservation",
+              },
             });
+            await this.projectExpense(attempt);
           }
           const imageActionId =
             !deliverFileInChat && capability === "image" && actions.length === 1
@@ -1172,7 +1221,7 @@ export class Service extends CRUDService<IModel> {
         );
       }
       const ledger = this.modules.rbac.subject.workLedger;
-      const reservationId = this.billingReservationId(current);
+      const reservationId = await this.reservationTransactionId(current.id);
       const agentPayee =
         current.terms.settlementCurrency === "usd"
           ? (await ledger.reservationById(current.storeId, reservationId))
@@ -1191,16 +1240,34 @@ export class Service extends CRUDService<IModel> {
             }
           : {}),
       });
+      const workReceipt = receipts.find(
+        (row) => row.senderId === current.payerId,
+      );
+      const expense = receipts.find(
+        (row) => row.recipientId === current.executorId,
+      );
+      if (workReceipt) {
+        await this.transactionLinks.create({
+          data: {
+            workAttemptId: current.id,
+            billingModuleTransactionId: workReceipt.id,
+            variant: "work",
+          },
+        });
+      }
+      if (expense) {
+        await this.transactionLinks.create({
+          data: {
+            workAttemptId: current.id,
+            billingModuleTransactionId: expense.id,
+            variant: "expense",
+          },
+        });
+      }
       return this.change({
         id: current.id,
         data: {
           state: "settled",
-          workReceiptId: receipts.find(
-            (row) => row.senderId === current.payerId,
-          )?.id,
-          expenseReceiptId: receipts.find(
-            (row) => row.recipientId === current.executorId,
-          )?.id,
           updatedAt: now(),
         },
       });
@@ -1513,6 +1580,9 @@ export class Service extends CRUDService<IModel> {
       ) {
         return { id: input.eventId, state: "awaiting-funds" as const };
       }
+      if (input.purpose === "stage-check") {
+        throw error;
+      }
       if (
         error instanceof InsufficientWorkBalance &&
         (await this.modules.rbac.subject.customerWork.failForCustomerWalletBalance(
@@ -1520,9 +1590,6 @@ export class Service extends CRUDService<IModel> {
         ))
       ) {
         return { id: input.eventId, state: "failed" as const };
-      }
-      if (input.purpose === "stage-check") {
-        throw error;
       }
       if (error instanceof WorkInputFileRejected) {
         await this.rejectInputFile(input, error);
@@ -1770,7 +1837,7 @@ export class Service extends CRUDService<IModel> {
         if (rejected && new Money(attempt.maximum).gt(0)) {
           await this.modules.rbac.subject.workLedger.releaseByReservationId(
             attempt.storeId,
-            this.billingReservationId(attempt),
+            await this.reservationTransactionId(attempt.id),
           );
         }
         if (error instanceof WorkInputFileRejected) {
@@ -1961,7 +2028,7 @@ export class Service extends CRUDService<IModel> {
     const ledger = this.modules.rbac.subject.workLedger;
     const info = record.providerWork;
     if (!info) return;
-    const [attempt] = await this.byBillingReservationIds([record.id]);
+    const [attempt] = await this.byReservationTransactionIds([record.id]);
     if (
       !attempt ||
       attempt.storeId !== record.storeId ||

@@ -62,6 +62,7 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   },
 }));
 
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import {
   ECOMMERCE_ORDER_PROCEED_BATCH_LIMIT,
   ECOMMERCE_ORDER_PROCEED_STATUSES,
@@ -196,6 +197,7 @@ describe("durable subscription grant revocation", () => {
       async () => order,
     );
     const period = new PeriodService({
+      paymentIntent: PaymentIntent.prototype,
       findByIdExtended: async () => order,
       findById: async () => order,
       writeSubscriptionPeriod: async ({
@@ -776,6 +778,7 @@ function createService(props?: {
         storesToProducts: { find: jest.fn().mockResolvedValue([]) },
         ordersToProducts: { find: jest.fn().mockResolvedValue([]) },
         order: {
+          paymentIntent: PaymentIntent.prototype,
           find: ecommerceModuleOrderFind,
           walletSettlement: {
             hasPostedPurchase: jest.fn().mockResolvedValue(false),
@@ -907,6 +910,7 @@ describe("settled subscription retry cycles", () => {
       async ({ id }) => id === sharedOrderId,
     );
     const period = new PeriodService({
+      paymentIntent: PaymentIntent.prototype,
       findByIdExtended: async ({ id }) => orders.get(id),
       findById: async ({ id }) => orders.get(id),
       writeSubscriptionPeriod: async ({
@@ -1852,7 +1856,11 @@ it("completes scoped formula work once through the common CRM completion callbac
     module: { subjectsToEcommerceModuleOrders: { find: owners } },
     modules: {
       ecommerce: {
-        order: { ...orderService, work: new OrderWork(orderService as never) },
+        order: {
+          ...orderService,
+          paymentIntent: PaymentIntent.prototype,
+          work: new OrderWork(orderService as never),
+        },
       },
     },
   } as never);
@@ -1877,85 +1885,60 @@ it("completes scoped formula work once through the common CRM completion callbac
   expect(work.state).toBe("completed");
 });
 
-it("retries a confirmed test wallet deposit in a mixed checkout without fulfilling the unrelated order", async () => {
-  const invoice = {
-    id: "invoice",
-    provider: "dummy",
-    amount: 105,
-    status: "open",
-  };
-  const paid = { ...invoice, status: "paid" };
-  const deposit = {
-    id: "line",
-    orderId: "top-up",
-    purchaseSnapshot: { purchaseType: "one_off", depositWalletId: "account" },
-    depositCreditedAt: null as Date | null,
-  };
-  const item = {
-    orderId: "purchase",
-    purchaseSnapshot: { purchaseType: "one_off" },
-  };
-  const intent = {
-    id: "intent",
-    checkoutProvider: "dummy",
-    checkoutMetadata: { testWalletDeposit: true },
-    amount: 105,
-    type: "one_off",
-  };
-  const payment = {
-    findById: jest.fn().mockResolvedValue(intent),
-    isProviderAllowed: jest.fn().mockReturnValue(false),
-    settlePayment: jest.fn().mockResolvedValue(paid),
-  };
-  const service = new Service({
-    repository: {
-      withOrderDelivery: (_scope: unknown, run: () => Promise<unknown>) =>
-        run(),
-    },
-    modules: {
-      billing: {
-        paymentIntentsToInvoices: {
-          find: jest.fn().mockResolvedValue([{ paymentIntentId: "intent" }]),
+it.each(["stripe", "dummy"])(
+  "fulfills only orders covered by a confirmed %s invoice",
+  async (provider) => {
+    const invoice = { id: "invoice", provider, status: "paid" };
+    const links = jest.fn().mockResolvedValue([{ paymentIntentId: "intent" }]);
+    const allocations = jest
+      .fn()
+      .mockResolvedValue([{ orderId: "top-up" }, { orderId: "top-up" }]);
+    const service = new Service({
+      repository: {
+        withOrderDelivery: (_scope: unknown, run: () => Promise<unknown>) =>
+          run(),
+      },
+      modules: {
+        billing: { paymentIntentsToInvoices: { find: links } },
+        ecommerce: {
+          order: { ordersToBillingModulePaymentIntents: { find: allocations } },
         },
       },
-      ecommerce: {
-        order: {
-          paymentIntent: payment,
-          ordersToBillingModulePaymentIntents: {
-            find: jest.fn().mockResolvedValue([deposit, item]),
-            findById: jest.fn().mockResolvedValue(deposit),
-          },
-        },
-      },
-    },
-  } as any);
-  const fulfil = jest
-    .spyOn(service, "fulfillPaidOrderInTransaction")
-    .mockRejectedValueOnce(new Error("posting interrupted"))
-    .mockImplementation(async () => {
-      deposit.depositCreditedAt = new Date();
-      return undefined;
-    });
-  const complete = () =>
-    service.completeTestWalletDeposits(
+    } as any);
+    const fulfill = jest
+      .spyOn(service, "fulfillPaidOrderInTransaction")
+      .mockResolvedValue(undefined);
+    await service.fulfillConfirmedCheckout(
       "buyer",
-      ["purchase", "top-up"],
+      ["top-up", "unpaid"],
+      [{ ...invoice, status: "open" } as any],
+    );
+    expect(fulfill).not.toHaveBeenCalled();
+    await service.fulfillConfirmedCheckout(
+      "buyer",
+      ["top-up", "unpaid"],
       [invoice as any],
     );
-  await expect(complete()).rejects.toThrow("unavailable");
-  expect(payment.settlePayment).not.toHaveBeenCalled();
-  payment.isProviderAllowed.mockReturnValue(true);
-  await expect(complete()).rejects.toThrow("posting interrupted");
-  await expect(complete()).resolves.toEqual([paid]);
-  await expect(complete()).resolves.toEqual([paid]);
-  expect(fulfil.mock.calls).toEqual([
-    [{ subjectId: "buyer", orderId: "top-up" }],
-    [{ subjectId: "buyer", orderId: "top-up" }],
-  ]);
-  expect(payment.settlePayment).toHaveBeenCalledWith({
-    invoiceId: "invoice",
-    paymentIntentId: "intent",
-    provider: "dummy",
-    amount: 105,
-  });
-});
+    expect(allocations).toHaveBeenCalledWith({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "billingModulePaymentIntentId",
+              method: "inArray",
+              value: ["intent"],
+            },
+            {
+              column: "orderId",
+              method: "inArray",
+              value: ["top-up", "unpaid"],
+            },
+          ],
+        },
+      },
+    });
+    expect(fulfill.mock.calls).toEqual([
+      [{ subjectId: "buyer", orderId: "top-up" }],
+    ]);
+  },
+);

@@ -12,7 +12,6 @@ export const variant = "article-overview-default" as const;
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
   renderAuthor?: TRenderAuthor;
   renderAuthorCard?: TRenderAuthor;
   renderCommentsContent?: (props: { data: IArticle }) => ReactNode;

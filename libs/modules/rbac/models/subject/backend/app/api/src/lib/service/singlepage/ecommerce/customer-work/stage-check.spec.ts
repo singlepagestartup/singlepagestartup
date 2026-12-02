@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { randomUUID } from "node:crypto";
 import {
   funnelDefinitionSchema,
@@ -86,7 +87,11 @@ it("checks the actual order, message and paid file before reporting original del
           find: jest.fn().mockResolvedValue([{ createdAt: new Date() }]),
         },
       },
-      ecommerce: { order: { work: { findByOrder } } },
+      ecommerce: {
+        order: {
+          work: { tariff: EcommerceOrderWork.prototype.tariff, findByOrder },
+        },
+      },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   const history = [
@@ -305,7 +310,14 @@ it("uses only the file shared by the assigned agent in the current formula stage
           findById: async () => source,
         },
       },
-      ecommerce: { order: { work: { findByOrder: async () => order } } },
+      ecommerce: {
+        order: {
+          work: {
+            tariff: EcommerceOrderWork.prototype.tariff,
+            findByOrder: async () => order,
+          },
+        },
+      },
       social: {
         threadsToMessages: { find: async () => [{ createdAt: new Date() }] },
         chatsToMessages: { find: async () => [{}] },

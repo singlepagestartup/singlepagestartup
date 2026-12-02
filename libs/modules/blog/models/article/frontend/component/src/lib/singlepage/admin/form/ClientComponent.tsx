@@ -154,11 +154,13 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         {props.profilesToBlogModuleArticles?.({
+          language: props.language,
           data: props.data,
           isServer: false,
         })}
         {props.categoriesToArticles
           ? props.categoriesToArticles({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -166,6 +168,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.articlesToFileStorageModuleWidgets
           ? props.articlesToFileStorageModuleWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -173,6 +176,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.articlesToWebsiteBuilderModuleWidgets
           ? props.articlesToWebsiteBuilderModuleWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -180,12 +184,14 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.articlesToEcommerceModuleProducts
           ? props.articlesToEcommerceModuleProducts({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.widgetsToArticles
           ? props.widgetsToArticles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

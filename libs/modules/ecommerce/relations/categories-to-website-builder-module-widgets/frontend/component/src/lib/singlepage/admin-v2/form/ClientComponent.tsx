@@ -91,6 +91,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Category
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="categoryId"
@@ -98,6 +99,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <WebsiteBuilderModuleWidget
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="websiteBuilderModuleWidgetId"

@@ -7,6 +7,7 @@ import { IComponentProps } from "./interface";
 export default function Client(props: IComponentProps) {
   return (
     <Component
+      language={props.language}
       isServer={props.isServer}
       variant={props.variant}
       className={props.className}

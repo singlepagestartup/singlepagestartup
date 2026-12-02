@@ -9,12 +9,18 @@ export function Component(props: IComponentPropsExtended) {
   const loading = (
     <div className="col-span-full grid w-full gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {[0, 1, 2].map((index) => (
-        <Article key={index} isServer={props.isServer} variant="loading" />
+        <Article
+          language={props.language}
+          key={index}
+          isServer={props.isServer}
+          variant="loading"
+        />
       ))}
     </div>
   );
   const rows = (
     <WidgetsToArticles
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       skeleton={loading}
@@ -58,6 +64,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full min-w-0", props.className)}
     >
       <WidgetsToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         skeleton={loading}

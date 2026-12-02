@@ -6,6 +6,7 @@ export function Component(props: IComponentPropsExtended) {
     <div className="flex min-w-0 w-full flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 flex-col gap-1 lg:flex-row lg:flex-wrap lg:items-center">
         <WidgetsToButtonsArrays
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -52,6 +53,7 @@ export function Component(props: IComponentPropsExtended) {
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-1">
         <WidgetsToButtonsArrays
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

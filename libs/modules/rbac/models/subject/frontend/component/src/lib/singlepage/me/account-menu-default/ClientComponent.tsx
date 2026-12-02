@@ -11,7 +11,6 @@ import {
   Wallet,
 } from "lucide-react";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import { preferredPersonalWallet } from "@sps/rbac/models/subject/sdk/model";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import type {
@@ -59,7 +58,9 @@ function AccountFunds({
   language: string;
 }) {
   const { data } = subjectApi.walletAccounts({ id: subjectId });
-  const wallet = preferredPersonalWallet(data, subjectId);
+  const wallet = data?.wallets.find(
+    (wallet) => wallet.id === data.preferredWalletId,
+  );
   const balances = wallet?.balances.flatMap((balance) => {
     const currency = data?.currencies.find((c) => c.id === balance.currencyId);
     return currency && ["USD", "RUB"].includes(currency.code)

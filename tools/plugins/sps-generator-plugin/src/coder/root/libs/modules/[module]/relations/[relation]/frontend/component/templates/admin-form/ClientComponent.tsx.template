@@ -89,6 +89,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <<%= left_model_name_pascal_cased %>
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="<%= left_model_id_field_name %>"
@@ -96,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <<%= right_model_name_pascal_cased %>
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="<%= right_model_id_field_name %>"

@@ -5,7 +5,6 @@ import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { preferredPersonalWallet } from "@sps/rbac/models/subject/sdk/model";
 import type { IWalletPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
 import { Icon, Select } from "@sps/ui-adapter";
 import { WalletReceipt } from "./WalletReceipt";
@@ -18,6 +17,7 @@ const action =
 export function Component({ data, language = "en" }: IComponentPropsExtended) {
   return (
     <Subject
+      language={language}
       variant="authentication-me-default"
       isServer={false}
       unauthenticatedRedirectHref={`/${language}/rbac/subject/authentication/email-and-password`}
@@ -58,7 +58,7 @@ function Accounts({
   }, []);
   const wallet =
     data?.wallets.find((w) => w.id === selected) ??
-    preferredPersonalWallet(data, subjectId);
+    data?.wallets.find((wallet) => wallet.id === data.preferredWalletId);
   const [historyPages, setHistoryPages] = useState<string[]>([]);
   const history = api.walletRead({
     id: subjectId,
@@ -432,6 +432,7 @@ function Accounts({
     };
   return (
     <Frames
+      language={language}
       isServer={false}
       variant="find"
       apiProps={{

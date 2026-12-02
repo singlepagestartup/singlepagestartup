@@ -7,7 +7,6 @@ export interface IComponentProps extends ISpsComponentBase {
   dataSource: "props";
   data: IStoreOrderRow;
   href: string;
-  language: string;
   showItems?: boolean;
   quantity?: number;
 }

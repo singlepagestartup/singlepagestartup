@@ -53,6 +53,7 @@ export function Component(props: IComponentPropsExtended) {
           <>
             {props.currentChatActions}
             <Subject
+              language={props.language}
               isServer={false}
               variant="authentication-is-authorized-wrapper-default"
               skeleton={false}

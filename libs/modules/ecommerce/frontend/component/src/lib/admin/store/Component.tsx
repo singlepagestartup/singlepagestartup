@@ -5,14 +5,16 @@ import { Component as StoresToAttributes } from "@sps/ecommerce/relations/stores
 import { Component as StoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import { Component as StoresToOrders } from "@sps/ecommerce/relations/stores-to-orders/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -23,6 +25,7 @@ export function Component() {
 
               return (
                 <StoresToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -48,6 +51,7 @@ export function Component() {
 
               return (
                 <StoresToProducts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -73,6 +77,7 @@ export function Component() {
 
               return (
                 <StoresToOrders
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

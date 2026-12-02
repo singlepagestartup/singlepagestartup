@@ -46,6 +46,7 @@ export function Component(props: IComponentPropsExtended) {
       ) : null}
       <div className="mt-6 grid gap-4 @3xl:grid-cols-2">
         <WidgetsToFeatures
+          language={props.language}
           isServer={isServer}
           variant="find"
           apiProps={{
@@ -79,6 +80,7 @@ export function Component(props: IComponentPropsExtended) {
       </div>
       <div className="mt-6">
         <WidgetsToButtonsArrays
+          language={props.language}
           isServer={isServer}
           variant="find"
           apiProps={{

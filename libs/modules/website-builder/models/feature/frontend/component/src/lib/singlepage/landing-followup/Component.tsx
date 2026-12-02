@@ -28,6 +28,7 @@ export function Component(props: IComponentPropsExtended) {
           </div>
         </div>
         <FeaturesToButtonsArrays
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

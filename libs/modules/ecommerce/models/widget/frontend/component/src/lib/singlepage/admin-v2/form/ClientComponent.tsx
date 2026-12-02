@@ -56,6 +56,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "widgets-to-categories",
         title: "Categories",
         content: props.widgetsToCategories?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -64,6 +65,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "widgets-to-products",
         title: "Products",
         content: props.widgetsToProducts?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -72,6 +74,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "widgets-to-stores",
         title: "Stores",
         content: props.widgetsToStores?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),

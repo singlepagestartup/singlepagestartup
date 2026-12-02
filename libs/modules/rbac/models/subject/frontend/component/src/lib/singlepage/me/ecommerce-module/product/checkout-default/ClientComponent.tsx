@@ -366,6 +366,7 @@ export function Component(props: IComponentPropsExtended) {
                       {props.language === "ru" ? "Валюта" : "Currency"}
                     </p>
                     <Product
+                      language={props.language}
                       isServer={false}
                       variant="currency-toggle-group-default"
                       dataSource="props"

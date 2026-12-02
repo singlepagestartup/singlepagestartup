@@ -123,7 +123,13 @@ describe("GIVEN: website-builder admin-v2 overview is mounted", () => {
    */
   test("renders overview cards at the website-builder module root", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/website-builder" />);
+      root.render(
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/website-builder"
+        />,
+      );
     });
 
     expect(queryByTestId(container, "card:button")).not.toBeNull();
@@ -144,6 +150,7 @@ describe("GIVEN: website-builder admin-v2 overview is mounted", () => {
     act(() => {
       root.render(
         <Component
+          language="en"
           isServer={false}
           url="/admin/website-builder/buttons-array"
         />,
@@ -165,7 +172,11 @@ describe("GIVEN: website-builder admin-v2 overview is mounted", () => {
   test("returns null for routes outside website-builder", () => {
     act(() => {
       root.render(
-        <Component isServer={false} url="/admin/ecommerce/product" />,
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/ecommerce/product"
+        />,
       );
     });
 

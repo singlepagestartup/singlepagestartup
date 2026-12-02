@@ -103,6 +103,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.layoutsToWidgets
           ? props.layoutsToWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -111,6 +112,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToLayouts
           ? props.pagesToLayouts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

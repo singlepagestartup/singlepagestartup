@@ -32,6 +32,7 @@ export function Component({ language }: IContentProps) {
   const fallback = <SignIn language={language} />;
   return (
     <Subject
+      language={language}
       isServer={false}
       variant="authentication-me-default"
       fallback={fallback}

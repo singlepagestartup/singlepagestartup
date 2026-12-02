@@ -66,6 +66,9 @@
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-social-module-chats:repository-migrate"
+          },
+          {
+            "command": "bun --env-file=apps/api/.env libs/modules/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database/src/lib/install-balance-view.ts"
           }
         ]
       }

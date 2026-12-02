@@ -19,8 +19,12 @@ export function Component(props: IComponentProps) {
     <main className="flex-1 overflow-auto bg-background p-6">
       <div className="mx-auto flex max-w-7xl flex-col gap-4">
         {routePath === "/knowledge" ? <Search /> : null}
-        {routePath === "/knowledge/source" ? <Source /> : null}
-        {routePath === "/knowledge/chunk" ? <Chunk /> : null}
+        {routePath === "/knowledge/source" ? (
+          <Source language={props.language} />
+        ) : null}
+        {routePath === "/knowledge/chunk" ? (
+          <Chunk language={props.language} />
+        ) : null}
       </div>
     </main>
   );

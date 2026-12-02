@@ -155,6 +155,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToCategories
           ? props.widgetsToCategories({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -163,6 +164,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToProducts
           ? props.widgetsToProducts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -171,6 +173,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToStores
           ? props.widgetsToStores({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

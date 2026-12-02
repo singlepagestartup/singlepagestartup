@@ -35,12 +35,36 @@ export function Component(props: IComponentProps) {
             >
               Subject transactions
             </Link>
-            <Action variant="admin-v2-card" isServer={props.isServer} />
-            <Identity variant="admin-v2-card" isServer={props.isServer} />
-            <Permission variant="admin-v2-card" isServer={props.isServer} />
-            <Role variant="admin-v2-card" isServer={props.isServer} />
-            <Subject variant="admin-v2-card" isServer={props.isServer} />
-            <Widget variant="admin-v2-card" isServer={props.isServer} />
+            <Action
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Identity
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Permission
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Role
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Subject
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Widget
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
           </div>
         ) : null}
 
@@ -50,31 +74,37 @@ export function Component(props: IComponentProps) {
           "subjects-to-billing-module-transactions",
         ) && <SubjectTransactions />}
         <Action
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Identity
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Permission
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Role
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Subject
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Widget
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}

@@ -4,20 +4,23 @@ import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/social/r
 
 import { Component as ParentComponent } from "@sps/social/models/widget/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
             widgetsToWebsiteBuilderModuleWidgets={({ data }) =>
               data ? (
                 <WidgetsToWebsiteBuilderModuleWidgets
+                  language={props.language}
                   isServer={false}
                   variant="admin-table"
                   apiProps={{

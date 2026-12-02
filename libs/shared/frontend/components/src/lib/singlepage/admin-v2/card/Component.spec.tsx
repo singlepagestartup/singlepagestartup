@@ -54,6 +54,7 @@ describe("GIVEN: admin-v2 card component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-card"
         module="ecommerce"
@@ -85,6 +86,7 @@ describe("GIVEN: admin-v2 card component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-card"
         module="ecommerce"

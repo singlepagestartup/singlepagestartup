@@ -1,8 +1,5 @@
 import Decimal from "decimal.js";
-import {
-  isMeteredPaymentMode,
-  orderWorkTariff,
-} from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -40,6 +37,22 @@ function contentHash(bytes: Uint8Array) {
 
 export class Service {
   constructor(private readonly order: Order) {}
+
+  paymentId(payment: IOrderWorkPayment) {
+    const id = payment.transactionId ?? payment.paymentIntentId;
+    if (!id)
+      throw new Error("Conflict error. The paid work has no payment reference");
+    return id;
+  }
+
+  tariff(
+    work:
+      | Pick<IRegisterOrderWork, "workTariff" | "workTokenTariff">
+      | null
+      | undefined,
+  ) {
+    return work?.workTariff ?? work?.workTokenTariff;
+  }
 
   withOrderLock<T>(orderId: string, operation: () => Promise<T>) {
     return this.order.repository.withLifecycleLock(orderId, operation);
@@ -128,7 +141,7 @@ export class Service {
       const now = new Date().toISOString();
       let state: IWork["state"] = "awaiting-payment";
       if (input.kind === "individual-service") {
-        state = orderWorkTariff(input) ? "in-progress" : "awaiting-result";
+        state = this.tariff(input) ? "in-progress" : "awaiting-result";
       }
       const assignments =
         await this.order.module.storesToBillingModuleWallets.current({
@@ -199,7 +212,7 @@ export class Service {
       if (
         work.kind !== "individual-service" ||
         !isMeteredPaymentMode(work.paymentMode) ||
-        !orderWorkTariff(work) ||
+        !this.tariff(work) ||
         (work.state !== "in-progress" && work.state !== "awaiting-result")
       ) {
         throw new Error(
@@ -227,7 +240,7 @@ export class Service {
       if (
         work.kind !== "individual-service" ||
         !isMeteredPaymentMode(work.paymentMode) ||
-        !orderWorkTariff(work) ||
+        !this.tariff(work) ||
         (work.state !== "in-progress" && work.state !== "awaiting-result") ||
         work.files.length > 0 ||
         !(await verifyOwner())

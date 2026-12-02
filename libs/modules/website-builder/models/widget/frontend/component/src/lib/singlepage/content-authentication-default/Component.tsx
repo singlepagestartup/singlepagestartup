@@ -39,6 +39,7 @@ export function Component(props: IComponentPropsExtended) {
         <aside className="min-w-0">
           <div className="overflow-hidden rounded-2xl">
             <WidgetsToFileStorageModuleFiles
+              language={props.language}
               isServer={isServer}
               variant="find"
               apiProps={{
@@ -76,6 +77,7 @@ export function Component(props: IComponentPropsExtended) {
             </div>
             <div className="mt-3 flex flex-wrap gap-4">
               <WidgetsToButtonsArrays
+                language={props.language}
                 isServer={isServer}
                 variant="find"
                 apiProps={{

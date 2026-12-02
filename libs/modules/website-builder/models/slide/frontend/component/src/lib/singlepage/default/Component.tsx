@@ -62,6 +62,7 @@ export function Component(props: IComponentPropsExtended) {
           </div>
         ) : null}
         <SlidesToButtonsArrays
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -94,6 +95,7 @@ export function Component(props: IComponentPropsExtended) {
         </SlidesToButtonsArrays>
       </div>
       <SlidesToFileStorageModuleFiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

@@ -15,7 +15,6 @@ type Command = Extract<
   {
     operation:
       | "pay"
-      | "refund"
       | "preparePayment"
       | "checkoutOptions"
       | "orderPayments"
@@ -256,32 +255,6 @@ export class AccountOrders {
         if (effect) await this.proceed.dispatchPaidEffects(effect);
         return { receiptId: receipt.id, orderId: c.orderId };
       }
-      case "refund": {
-        const receipt = await this.subject.repository.withWalletLocks(
-          ["operation:" + actorId + ":" + c.operationKey],
-          () =>
-            settlement.refund(
-              {
-                storeId: c.storeId,
-                orderId: c.orderId,
-                transactionId: c.transactionId,
-                amount: c.amount,
-                operationKey: c.operationKey,
-              },
-              async (walletId) => {
-                await this.access.seller(actorId, c.storeId, c.orderId);
-                await this.access.wallet(actorId, walletId);
-                await this.access.verifyOperationKey(
-                  actorId,
-                  walletId,
-                  "refund",
-                  c.operationKey,
-                );
-              },
-            ),
-        );
-        return { receiptId: receipt.id, orderId: c.orderId };
-      }
       case "orderPayments": {
         let soleSeller = false;
         if (c.storeId) {
@@ -317,9 +290,7 @@ export class AccountOrders {
           exchangeTerms: row.exchangeTerms,
           feePayer: row.feePayer,
           feeRecipientStoreId: row.feeRecipientStoreId,
-          refundableAmount: row.refundableAmount,
           refundedAmount: row.refundedAmount,
-          remainingRefundable: row.remainingRefundable,
         }));
         if (c.storeId) {
           const earlier = await new WorkPayment(this.subject).legacyExpenses(

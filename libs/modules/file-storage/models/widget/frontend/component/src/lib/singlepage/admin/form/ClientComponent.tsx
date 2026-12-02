@@ -139,6 +139,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToFiles
           ? props.widgetsToFiles({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

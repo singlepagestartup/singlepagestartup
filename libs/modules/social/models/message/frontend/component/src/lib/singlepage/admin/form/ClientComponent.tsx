@@ -81,6 +81,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.profilesToMessages
           ? props.profilesToMessages({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -88,6 +89,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.chatsToMessages
           ? props.chatsToMessages({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -95,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.messagesToFileStorageModuleFiles
           ? props.messagesToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

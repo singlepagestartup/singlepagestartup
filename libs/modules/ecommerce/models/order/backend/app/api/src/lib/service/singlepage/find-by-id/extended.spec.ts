@@ -1,3 +1,4 @@
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Service } from "./extended";
 import { Service as CheckoutAttributes } from "./checkout-attributes";
 
@@ -135,7 +136,7 @@ function fixture() {
       find: jest.fn(async () => state.orderIntents),
     },
     currency: { find: jest.fn(async () => state.currencies) },
-    paymentIntent: { find: jest.fn(async () => state.intents) },
+    paymentIntent: { isConfirmedInvoice: PaymentIntent.prototype.isConfirmedInvoice, find: jest.fn(async () => state.intents) },
     paymentIntentsToCurrencies: {
       find: jest.fn(async () => state.intentCurrencies),
     },

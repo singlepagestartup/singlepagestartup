@@ -88,6 +88,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <RoleSelectInput
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="roleId"
@@ -95,6 +96,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <PermissionSelectInput
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="permissionId"

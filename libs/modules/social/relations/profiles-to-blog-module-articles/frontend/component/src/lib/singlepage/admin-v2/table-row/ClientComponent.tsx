@@ -15,7 +15,12 @@ export const Component = memo(function Component(
     NonNullable<IComponentPropsExtended["adminForm"]>
   >(
     ({ data }) => (
-      <AdminForm isServer={false} variant="admin-v2-form" data={data} />
+      <AdminForm
+        language={props.language}
+        isServer={false}
+        variant="admin-v2-form"
+        data={data}
+      />
     ),
     [],
   );

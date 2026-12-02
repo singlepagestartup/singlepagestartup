@@ -98,6 +98,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.ordersToProducts
           ? props.ordersToProducts({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -105,6 +106,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.ordersToBillingModuleCurrencies
           ? props.ordersToBillingModuleCurrencies({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -112,6 +114,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.ordersToBillingModulePaymentIntents
           ? props.ordersToBillingModulePaymentIntents({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -119,6 +122,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.ordersToFileStorageModuleFiles
           ? props.ordersToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

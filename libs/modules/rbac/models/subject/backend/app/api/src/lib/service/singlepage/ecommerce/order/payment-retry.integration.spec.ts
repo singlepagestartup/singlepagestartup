@@ -648,6 +648,7 @@ it.each([
     const order = await f.createCart();
     const billing = f.subject.modules.billing;
     const ecommerce = f.subject.modules.ecommerce;
+    track(ecommerce.ordersToBillingModulePaymentIntentsToBillingModuleWallets);
     let depositWalletId: string | undefined;
     let otherWalletId: string | undefined;
     if (deposit) {
@@ -875,12 +876,12 @@ it.each([
       const [link] = await f.order.ordersToBillingModulePaymentIntents.find(
         where("orderId", order.id),
       );
-      expect(link.purchaseSnapshot?.depositWalletId).toBe(depositWalletId);
+      expect((await ecommerce.ordersToBillingModulePaymentIntents.walletsByAllocation([link.id])).get(link.id)).toBe(depositWalletId);
       expect(link.depositCreditedAt).toBeTruthy();
       const allocations = f.order.ordersToBillingModulePaymentIntents;
       const replacement = {
         ...link.purchaseSnapshot!,
-        depositWalletId: otherWalletId,
+        amount: "0",
       };
       await expect(
         allocations.create({

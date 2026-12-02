@@ -87,6 +87,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Thread
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="threadId"
@@ -94,6 +95,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <EcommerceModuleProduct
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="ecommerceModuleProductId"

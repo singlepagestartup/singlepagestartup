@@ -15,6 +15,7 @@ import { Component as Widget } from "../../widget";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -25,6 +26,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ButtonsArraysToButtons
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Buttons array"
@@ -36,6 +38,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <ButtonsArray
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonsArrayId } as any}
@@ -49,6 +52,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Button
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonId } as any}
@@ -78,6 +82,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToButtonsArrays
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -89,6 +94,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -102,6 +108,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <ButtonsArray
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonsArrayId } as any}
@@ -131,6 +138,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SlidesToButtonsArrays
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Slide"
@@ -142,6 +150,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Slide
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.slideId } as any}
@@ -155,6 +164,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <ButtonsArray
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonsArrayId } as any}
@@ -184,6 +194,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <FeaturesToButtonsArrays
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Feature"
@@ -195,6 +206,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Feature
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.featureId } as any}
@@ -208,6 +220,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <ButtonsArray
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonsArrayId } as any}

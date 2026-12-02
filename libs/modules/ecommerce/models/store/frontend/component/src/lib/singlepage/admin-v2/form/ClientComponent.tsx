@@ -56,6 +56,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "stores-to-attributes",
         title: "Attributes",
         content: props.storesToAttributes?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -64,6 +65,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "stores-to-products",
         title: "Products",
         content: props.storesToProducts?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -72,6 +74,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "stores-to-orders",
         title: "Orders",
         content: props.storesToOrders?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),

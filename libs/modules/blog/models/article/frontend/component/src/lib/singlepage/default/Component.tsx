@@ -36,6 +36,7 @@ export const Component = memo(function Component(
       )}
     >
       <ArticlesToFileStorageModuleFiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

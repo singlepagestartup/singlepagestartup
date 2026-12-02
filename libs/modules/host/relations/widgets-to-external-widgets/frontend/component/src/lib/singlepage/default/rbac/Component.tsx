@@ -4,12 +4,14 @@ import { Component as RbacModuleWidget } from "@sps/rbac/models/widget/frontend/
 export function Component(props: IExternalWidgetProps) {
   return (
     <Page
+      language={props.language}
       isServer={props.isServer}
       variant="url-segment-values"
       url={props.url}
     >
       {({ data: routeParams }) => (
         <RbacModuleWidget
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

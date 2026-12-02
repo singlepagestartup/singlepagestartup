@@ -5,6 +5,5 @@ export const variant =
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   blogModuleArticle: IBlogModuleArticle;
-  language: string;
 }
 export interface IComponentPropsExtended extends IComponentProps {}

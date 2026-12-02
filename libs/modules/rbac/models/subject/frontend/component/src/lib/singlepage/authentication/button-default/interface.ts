@@ -10,9 +10,7 @@ export const variant = "authentication-button-default" as const;
 export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
-> {
-  language?: string;
-}
+> {}
 
 export interface IComponentPropsExtended extends IParentComponentPropsExtended<
   IModel,

@@ -584,7 +584,6 @@ export class WorkPayment {
           {
             orderId: source.orderId,
             transactionId: movement.id,
-            allocationKey: "accepted-work",
             purpose: transfer.purpose,
             currencyId: receipt.currencyId,
             amount: movement.amount,
@@ -597,7 +596,6 @@ export class WorkPayment {
       {
         transactionId: receipt.id,
         orderId: source.orderId,
-        allocationKey: "accepted-work",
         amount,
         currencyId: receipt.currencyId,
         purpose: "work-expense",

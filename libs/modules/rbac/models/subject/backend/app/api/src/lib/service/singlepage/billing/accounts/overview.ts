@@ -5,6 +5,7 @@ import {
 } from "@sps/billing/models/currency/sdk/model";
 import type {
   IWalletOverview,
+  IAccountWallet,
   IAccountOffer,
   IAccountReceipt,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -74,6 +75,37 @@ export class AccountOverview {
         (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
       );
   }
+  preferredPersonalWallet(
+    wallets: IWalletOverview["wallets"],
+    currencies: IWalletOverview["currencies"],
+    subjectId: string,
+  ) {
+    const personal = wallets.filter((wallet) => wallet.ownerId === subjectId);
+    const rub = currencies.find((c) => c.code === "RUB")?.id;
+    const usd = currencies.find((c) => c.code === "USD")?.id;
+    const accepts = (wallet: IAccountWallet, id?: string) =>
+      Boolean(id && wallet.allowedCurrencyIds?.includes(id));
+    const bankWallets = personal.filter(
+      (wallet) => wallet.bank && (accepts(wallet, rub) || accepts(wallet, usd)),
+    );
+    return (
+      bankWallets.find(
+        (wallet) => accepts(wallet, rub) && accepts(wallet, usd),
+      ) ??
+      bankWallets.find((wallet) => accepts(wallet, rub)) ??
+      bankWallets[0] ??
+      personal.find((wallet) => accepts(wallet, rub) || accepts(wallet, usd)) ??
+      personal.find((wallet) =>
+        wallet.balances.some((balance) =>
+          currencies.some(
+            (currency) =>
+              currency.id === balance.currencyId && currency.code !== "TOKEN",
+          ),
+        ),
+      )
+    );
+  }
+
   async read(actorId: string): Promise<IWalletOverview> {
     const billing = this.subject.modules.billing;
     const ownerships =
@@ -154,12 +186,18 @@ export class AccountOverview {
     const versions = new Map(
       memberships.flatMap((m) => m.versions).map((v) => [v.id, v]),
     );
+    const wallets = memberships.map(({ wallet }) => wallet);
     return {
+      preferredWalletId: this.preferredPersonalWallet(
+        wallets,
+        visibleCurrencies,
+        actorId,
+      )?.id,
       depositPaymentProviders: billing.paymentIntent.walletDepositProviders(
         orderCheckoutProviders,
       ),
       servicingBanks,
-      wallets: memberships.map((m) => m.wallet),
+      wallets,
       currencies: visibleCurrencies,
       offers: await this.offers([...versions.values()]),
       receipts: history.items,
@@ -179,16 +217,13 @@ export class AccountOverview {
         receiptIds,
       ),
       this.ecommerce.storesToProducts.bank.acceptedForReceipts(receiptIds),
-      this.subject.module.subjectsToBillingModuleTransactions.find(
-        inIds(
-          "transactionId",
-          new Set(
-            history.items.flatMap((row) =>
-              row.reservationId ? [row.id, row.reservationId] : [row.id],
-            ),
+      this.subject.module.subjectsToBillingModuleTransactions.forWalletHistory([
+        ...new Set(
+          history.items.flatMap((row) =>
+            row.reservationId ? [row.id, row.reservationId] : [row.id],
           ),
         ),
-      ),
+      ]),
     ]);
     const checkouts =
       await this.ecommerce.order.walletSettlement.acceptedForReceipts([
@@ -208,19 +243,17 @@ export class AccountOverview {
       ? await allocation.find(inIds("id", originalIds))
       : [];
     const byAllocation = new Map(
-      originals.map((row) => [row.id, row.feeIndex]),
+      originals.map((row) => [row.id, row.chargeId]),
     );
-    const originalFeeIndex = new Map(
+    const originalChargeId = new Map(
       returnedFees.map((row) => [
-        row.transactionId + ":" + row.feeIndex,
+        row.transactionId + ":" + row.chargeId,
         row.originalAllocationId
           ? byAllocation.get(row.originalAllocationId)
           : null,
       ]),
     );
-    const workByTransaction = new Map(
-      work.map((row) => [row.transactionId, row]),
-    );
+    const workByTransaction = new Map(work.map((row) => [row.id, row]));
     const supplierIds = new Set(work.map((row) => row.storeId));
     const supplierStores = supplierIds.size
       ? await this.ecommerce.store.find(inIds("id", supplierIds))
@@ -318,16 +351,16 @@ export class AccountOverview {
       const checkout = checkouts.get(refunds.get(row.id) ?? row.id);
       const bank = quotes.get(row.id) ?? checkout?.bank;
       const acceptedFees = checkout?.charges ?? bank?.charges ?? [];
-      const fees = post.charges.flatMap((charge, index) => {
+      const fees = post.charges.flatMap((charge) => {
         if (
           !(charge.payerWalletId && ownedIds.has(charge.payerWalletId)) &&
           !(charge.recipientWalletId && ownedIds.has(charge.recipientWalletId))
         )
           return [];
-        const feeIndex = refunds.has(row.id)
-          ? originalFeeIndex.get(row.id + ":" + index)
-          : index;
-        const fee = feeIndex == null ? undefined : acceptedFees[feeIndex];
+        const chargeId = refunds.has(row.id)
+          ? originalChargeId.get(row.id + ":" + charge.id)
+          : charge.id;
+        const fee = acceptedFees.find((f) => f.id === chargeId);
         return [
           {
             id: charge.id,

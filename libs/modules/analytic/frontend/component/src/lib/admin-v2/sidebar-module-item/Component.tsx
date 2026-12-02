@@ -48,8 +48,16 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <Metric isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Metric
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

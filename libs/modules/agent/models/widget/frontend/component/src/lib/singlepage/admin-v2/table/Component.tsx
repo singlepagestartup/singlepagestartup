@@ -8,6 +8,7 @@ export function Component(props: IComponentPropsExtended) {
       {props.data.map((entity) => {
         return (
           <AdminTableRow
+            language={props.language}
             key={entity.id}
             module="agent"
             name="widget"

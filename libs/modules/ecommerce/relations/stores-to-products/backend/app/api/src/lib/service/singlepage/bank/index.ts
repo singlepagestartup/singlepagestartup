@@ -16,7 +16,7 @@ export interface IBankConfirmCallbacks {
   onExchangeOrder?: (orderId: string) => Promise<void>;
 }
 export class BankOffers {
-  constructor(private readonly offers: Offers) {}
+  constructor(protected readonly offers: Offers) {}
   private get assignments() {
     return this.offers.module.storesToBillingModuleWallets;
   }
@@ -133,7 +133,7 @@ export class BankOffers {
       ) {
         throw new Error("Conflict error. Offer changed during publication");
       }
-      const lastPublication = await this.offers.repository.bankVersions({
+      const lastPublication = await this.versions({
         storeId: offer.storeId,
         offerId: offer.id,
         limit: 1,
@@ -141,33 +141,113 @@ export class BankOffers {
       const startsAt = new Date(
         Math.max(Date.now(), (lastPublication[0]?.startsAt.getTime() ?? 0) + 1),
       );
-      const version = await this.offers.repository.appendBankPrice({
+      const price = {
+        sku: current.sku,
+        bid: bid?.toFixed(),
+        ask: ask?.toFixed(),
+        fees: terms.fees,
+        quoteSeconds: terms.quoteSeconds,
+        validUntil: validUntil?.toISOString(),
+      };
+      const currencies = [
+        {
+          billingModuleCurrencyId: baseCurrencyId,
+          variant: "bank-base-currency",
+        },
+      ];
+      if (baseCurrencyId !== quoteCurrencyId) {
+        currencies.push({
+          billingModuleCurrencyId: quoteCurrencyId,
+          variant: "bank-quote-currency",
+        });
+      }
+      const id = await this.offers.repository.appendBankPrice({
+        offerId: current.id,
+        startsAt,
+        currencies,
+        price,
+      });
+      await this.offers.update({ id: offer.id, data: {} });
+      return {
+        ...price,
+        id,
         offerId: current.id,
         storeId: current.storeId,
         startsAt,
+        endsAt: null,
         baseCurrencyId,
         quoteCurrencyId,
-        price: {
-          sku: current.sku,
-          bid: bid?.toFixed(),
-          ask: ask?.toFixed(),
-          fees: terms.fees,
-          quoteSeconds: terms.quoteSeconds,
-          validUntil: validUntil?.toISOString(),
-        },
-      });
-      await this.offers.update({ id: offer.id, data: {} });
-      return version;
+        validUntil: validUntil ?? null,
+        bid: price.bid ?? null,
+        ask: price.ask ?? null,
+      };
     });
   }
-  servicingStoreIds(storeId?: string) {
-    return this.offers.repository.servicingStoreIds(storeId);
+  protected async versions(filter: {
+    storeId?: string;
+    offerId?: string;
+    at?: Date;
+    from?: Date;
+    to?: Date;
+    limit?: number;
+    currentSkuOnly?: boolean;
+  }) {
+    const rows = await this.offers.repository.selectBankPrices(filter);
+    return rows.flatMap(
+      ({
+        id,
+        offerId,
+        storeId,
+        price,
+        startsAt,
+        endsAt,
+        validUntil,
+        baseCurrencyId,
+        quoteCurrencyId,
+      }) =>
+        price && startsAt
+          ? [
+              {
+                id,
+                offerId,
+                storeId,
+                startsAt,
+                endsAt,
+                validUntil,
+                baseCurrencyId,
+                quoteCurrencyId,
+                sku: price.sku,
+                fees: price.fees,
+                quoteSeconds: price.quoteSeconds,
+                bid: price.bid ?? null,
+                ask: price.ask ?? null,
+              },
+            ]
+          : [],
+    );
   }
+
+  async servicingStoreIds(storeId?: string) {
+    const versions = await this.versions({
+      storeId,
+      at: new Date(),
+      currentSkuOnly: true,
+    });
+    const available = versions.filter(
+      (version) =>
+        version.baseCurrencyId === version.quoteCurrencyId ||
+        version.bid ||
+        version.ask,
+    );
+    return [...new Set(available.map((version) => version.storeId))].sort();
+  }
+
   forStore(storeId: string, offerId?: string) {
-    return this.offers.repository.bankVersions({
+    return this.versions({
       storeId,
       offerId,
-      active: true,
+      at: new Date(),
+      currentSkuOnly: true,
     });
   }
   history(filter: {
@@ -188,7 +268,7 @@ export class BankOffers {
         limit: z.number().int().positive().max(1000).optional(),
       })
       .parse(filter);
-    return this.offers.repository.bankVersions(range);
+    return this.versions({ ...range, limit: range.limit ?? 1000 });
   }
   async available({
     walletId,
@@ -720,7 +800,6 @@ export class BankOffers {
             amount: q.debit,
             currencyId: q.currencyId,
             purpose: "exchange-debit",
-            allocationKey: "exchange-debit",
           });
           await allocations.allocate({
             orderId,
@@ -728,7 +807,6 @@ export class BankOffers {
             amount: q.credit,
             currencyId: q.targetCurrencyId,
             purpose: "exchange-credit",
-            allocationKey: "exchange-credit",
           });
         }
         return { receipt, orderId: orderId ?? null, quote: q };

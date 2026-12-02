@@ -134,15 +134,20 @@ describe("subject cart aggregate cache policy", () => {
   });
 
   it.each([quantity, total])(
-    "rejects an unconfigured base or invalid ID before dispatch",
+    "rejects an unconfigured base or ambiguous URL path segment before dispatch",
     async (read) => {
       await expect(
         read({ id: subjectId, host: "https://unconfigured.example.test" }),
       ).rejects.toThrow("Validation error");
-      await expect(read({ id: "not-a-subject-uuid" })).rejects.toThrow(
-        "Validation error",
+      await expect(read({ id: ".." })).rejects.toThrow(
+        "Invalid URL path segment",
       );
       expect(fetchSpy).not.toHaveBeenCalled();
     },
   );
+  it.each([quantity, total])("forwards invalid subjects to API validation", async (read) => {
+    fetchSpy.mockResolvedValueOnce(Response.json({ message: "Validation error. Expected a subject UUID" }, { status: 400 }));
+    await expect(read({ id: "invalid subject" })).rejects.toThrow();
+    expect(new URL(String(fetchSpy.mock.calls[0][0])).pathname).toContain("/invalid%20subject/");
+  });
 });

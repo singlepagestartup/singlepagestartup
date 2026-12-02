@@ -37,6 +37,7 @@ export function Component(props: IComponentPropsExtended) {
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
             <FeaturesToButtonsArrays
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{
@@ -73,6 +74,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
         <figure className="flex min-w-0 items-center justify-center p-5 md:pl-0">
           <FeaturesToFileStorageModuleFiles
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{

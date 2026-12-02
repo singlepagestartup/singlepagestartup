@@ -75,17 +75,11 @@ export const Table = pg.pgTable(
       .timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    storeId: pg.uuid("store_id").notNull(),
     actorId: pg.uuid("actor_id").notNull(),
-    senderId: pg.uuid("sender_id").notNull(),
-    recipientId: pg.uuid("recipient_id").notNull(),
-    advanceRecipientId: pg.uuid("advance_recipient_id"),
     settlementProviderSubjectId: pg.uuid("settlement_provider_subject_id"),
     operationKey: pg.text("operation_key").notNull(),
     providerWork: pg.jsonb("provider_work").$type<IProviderWork>(),
     workFunding: pg.jsonb("work_funding").$type<IWorkFundingSource>(),
   },
-  (t) => [
-    pg.uniqueIndex("rc_work_transaction_key").on(t.storeId, t.operationKey),
-  ],
+  (t) => [pg.index("rc_work_operation_key").on(t.operationKey)],
 );

@@ -9,8 +9,6 @@ export const fields = {
   walletCheckout: pgCore
     .jsonb("wallet_checkout")
     .$type<Omit<IWalletPurchaseQuote, "id" | "orderId">>(),
-  checkoutOrderId: pgCore.uuid("checkout_order_id"),
-  walletReceiptId: pgCore.uuid("wallet_receipt_id"),
   fulfillmentWork: pgCore.jsonb("fulfillment_work").$type<IOrderWork>(),
   id: pgCore.uuid("id").primaryKey().defaultRandom(),
   createdAt: pgCore.timestamp("created_at").notNull().defaultNow(),

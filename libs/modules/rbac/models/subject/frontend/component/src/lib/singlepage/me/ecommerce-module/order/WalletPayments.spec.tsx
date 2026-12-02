@@ -24,9 +24,7 @@ const purchase = {
   receiptId: "paid",
   purpose: "purchase",
   amount: "100",
-  refundableAmount: "100",
   refundedAmount: "20",
-  remainingRefundable: "80",
 };
 it("shows the recorded parties only on the fee that identifies them", () => {
   const fee = { ...movement, purpose: "service-fee", amount: "2" };
@@ -52,7 +50,7 @@ it("shows the recorded parties only on the fee that identifies them", () => {
   ).toHaveTextContent("accepted-provider");
   expect(screen.queryByText("Частичный возврат")).toBeNull();
 });
-it("shows the seller the remaining refundable amount, partial expense allocations and original refund receipt", () => {
+it("shows the seller the amount previously refunded, partial expense allocations and original refund receipt", () => {
   mockRead.mockReturnValue({
     data: [
       purchase,
@@ -88,14 +86,13 @@ it("shows the seller the remaining refundable amount, partial expense allocation
       orderId="order"
       subjectId="seller"
       storeId="shop"
-      allowRefund
     />,
   );
-  expect(screen.getAllByText("Partial refund")).toHaveLength(1);
+  expect(screen.queryByText("Partial refund")).toBeNull();
   expect(screen.getByText("Original receipt № paid")).toBeInTheDocument();
   expect(screen.getByText(/Awaiting allocation/)).toHaveTextContent("6 USD");
   expect(screen.getByText(/Task expense/)).toHaveTextContent("4 USD");
-  expect(screen.getByText("80 USD")).toBeInTheDocument();
+  expect(screen.getByText("Refunded · 20 USD")).toBeInTheDocument();
   expect(mockRead).toHaveBeenLastCalledWith({
     id: "seller",
     data: { operation: "orderPayments", orderId: "order", storeId: "shop" },
@@ -138,7 +135,7 @@ it("does not offer an internal refund for an external payment or for a fully ref
   mockRead.mockReturnValue({
     data: [
       { ...purchase, source: "external" },
-      { ...purchase, id: "refunded", remainingRefundable: "0.00" },
+      { ...purchase, id: "refunded", refundedAmount: "100" },
     ],
   });
   render(
@@ -147,7 +144,6 @@ it("does not offer an internal refund for an external payment or for a fully ref
       orderId="order"
       subjectId="seller"
       storeId="shop"
-      allowRefund
     />,
   );
   expect(screen.queryByText("Partial refund")).toBeNull();

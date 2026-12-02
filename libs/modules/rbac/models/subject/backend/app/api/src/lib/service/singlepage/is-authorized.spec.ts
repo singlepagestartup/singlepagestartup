@@ -31,6 +31,11 @@ import { dataDirectory as permissionDataDirectory } from "@sps/rbac/models/permi
 import { dataDirectory as rolesToPermissionsDataDirectory } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Service } from "./is-authorized";
 import { Controller as SubjectTransactionsController } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/controller";
+import { Controller as SettlementsController } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/controller";
+import { Controller as EventTransactionsController } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/controller";
+import { Controller as DepositWalletController } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/controller";
+import { Controller as OrderLinksController } from "@sps/ecommerce/relations/orders-to-orders/backend/app/api/src/lib/controller";
+import { Controller as QuoteTransactionsController } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as TaskTransactionsController } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/controller";
 
 /**
@@ -683,20 +688,42 @@ describe("roleless Chat access", () => {
   );
 });
 
-describe.each([
+const administrativeControllers = [
   [
     "/api/rbac/subjects-to-billing-module-transactions",
     SubjectTransactionsController,
   ],
+  ["/api/billing/transactions-to-transactions", SettlementsController],
+  [
+    "/api/crm/tasks-to-stages-to-billing-module-transactions",
+    EventTransactionsController,
+  ],
+  [
+    "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets",
+    DepositWalletController,
+  ],
+  ["/api/ecommerce/orders-to-orders", OrderLinksController],
+  [
+    "/api/ecommerce/order-quotes-to-billing-module-transactions",
+    QuoteTransactionsController,
+  ],
   ["/api/crm/tasks-to-billing-module-transactions", TaskTransactionsController],
-] as const)("administrative reads of %s", (collection, Controller) => {
-  it("registers only the read-only admin endpoint", () => {
-    const controller = new Controller({} as never);
-    expect(
-      controller.httpRoutes.map(({ method, path }) => [method, path]),
-    ).toEqual([["GET", "/admin-records"]]);
-  });
-
+] as const;
+describe.each(administrativeControllers)(
+  "routes for %s",
+  (_collection, Controller) => {
+    it("registers only the read-only admin endpoint", () => {
+      const controller = new Controller({} as never);
+      expect(
+        controller.httpRoutes.map(({ method, path }) => [method, path]),
+      ).toEqual([["GET", "/admin-records"]]);
+    });
+  },
+);
+describe.each([
+  ...administrativeControllers.map(([route]) => route),
+  "/api/agent/work-attempts-to-billing-module-transactions",
+])("administrative reads of %s", (collection) => {
   it.each([
     ["anonymous", undefined, undefined, false, false],
     ["ordinary subject", "member", undefined, false, false],

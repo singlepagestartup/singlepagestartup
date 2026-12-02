@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import {
   createAppAssembly,
@@ -35,7 +35,7 @@ import {
   customerWorkAttachmentPath,
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
+import { workAccounts } from "../../test-utils/work-accounts";
 import { route as subjectProfilesRoute } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/model";
 import type { IChatMessage } from "@sps/social/models/message/sdk/model";
 import { route as socialProfilesRoute } from "@sps/social/models/profile/sdk/model";
@@ -93,19 +93,21 @@ it("delivers a private answer while the owner edits its budget and stops work wh
           variant: "owner",
         },
       });
-      const currency = await billing.currency.create({
-        data: {
-          slug: `training-credits-${randomUUID()}`,
-          title: "Training credits",
-          symbol: "SPS",
-        },
-      });
-      await tx.insert(Wallet).values(
-        [owner.id, buyer.id].map((subjectId) => ({
-          subjectId,
-          billingModuleCurrencyId: currency.id,
-          amount: "25",
-        })),
+      const {
+        usd: currency,
+        storeWallet,
+        open,
+      } = await workAccounts(subject, store.id, owner.id);
+      const buyerWallet = await open(buyer.id);
+      await billing.walletsToCurrencies.applyDelta(
+        storeWallet,
+        currency.id,
+        "25",
+      );
+      await billing.walletsToCurrencies.applyDelta(
+        buyerWallet,
+        currency.id,
+        "25",
       );
 
       const product = await ecommerce.product.create({
@@ -175,6 +177,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
         throw new Error("Expected the employee's training chat");
       }
       const employee = created.data;
+      await open(employee.id);
       const employeeRole =
         "Reply as a furniture specialist. ".repeat(140) +
         "Final training role sentence.";
@@ -353,18 +356,8 @@ it("delivers a private answer while the owner edits its budget and stops work wh
       const regularTasks = await crm.task.list({ storeId: store.id });
       expect(regularTasks.items).toEqual([]);
 
-      const balance = async (subjectId: string) => {
-        const [wallet] = await tx
-          .select()
-          .from(Wallet)
-          .where(
-            and(
-              eq(Wallet.subjectId, subjectId),
-              eq(Wallet.billingModuleCurrencyId, currency.id),
-            ),
-          );
-        return Number(wallet.amount);
-      };
+      const balance = async (walletId: string) =>
+        Number(await billing.walletsToCurrencies.total(walletId, currency.id));
       const replyInThread = async (key: string, text: string) => {
         const [response] = await social.message.find({
           params: {
@@ -822,11 +815,13 @@ it("delivers a private answer while the owner edits its budget and stops work wh
             },
           });
           expect(
-            charges.map(({ stepKey, state, workReceiptId }) => ({
-              stepKey,
-              state,
-              paid: Boolean(workReceiptId),
-            })),
+            await Promise.all(
+              charges.map(async ({ id, stepKey, state }) => ({
+                stepKey,
+                state,
+                paid: (await worker.transactionIds(id)).has("work"),
+              })),
+            ),
           ).toEqual(
             expect.arrayContaining([
               { stepKey: "mcp-tools-1", state: "delivered", paid: true },
@@ -849,7 +844,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
           workFunding: {
             payer: "store-owner",
             currencyId: currency.id,
-            maxRunAmount: "0.50",
+            maxRunAmount: "0.000001",
             maxTaskAmount: "11",
           },
         });
@@ -858,7 +853,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
         const ordinaryQuestion =
           await subject.customerWork.contextForRun(unaffordableRun);
         expect(ordinaryQuestion.inputAttachments).toEqual([]);
-        const beforeTooSmall = await balance(owner.id);
+        const beforeTooSmall = await balance(storeWallet);
         const beforeOperations = (
           await subject.providerConnections.list(owner.id, store.id)
         ).operations;
@@ -876,7 +871,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
             /\/(?:chat\/completions|responses)$/.test(String(url)),
           ),
         ).toHaveLength(paidCalls);
-        expect(await balance(owner.id)).toBe(beforeTooSmall);
+        expect(await balance(storeWallet)).toBe(beforeTooSmall);
         expect(
           (await subject.providerConnections.list(owner.id, store.id))
             .operations,
@@ -884,7 +879,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
 
         const third = await send("Что ещё известно о М13?");
         const unfunded = await pendingMessage(third.id);
-        const beforeRevocation = await balance(owner.id);
+        const beforeRevocation = await balance(storeWallet);
         await saveFunnel({
           initialStageId: "render-cover",
           stages: [
@@ -907,7 +902,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
             /\/(?:chat\/completions|responses)$/.test(String(url)),
           ),
         ).toHaveLength(paidCalls);
-        expect(await balance(owner.id)).toBe(beforeRevocation);
+        expect(await balance(storeWallet)).toBe(beforeRevocation);
         expect(
           await subject.customerWork.pendingForMessage({
             messageId: third.id,
@@ -924,8 +919,8 @@ it("delivers a private answer while the owner edits its budget and stops work wh
         orderId: null,
         outcome: null,
       });
-      expect(await balance(owner.id)).toBeLessThan(25);
-      expect(await balance(buyer.id)).toBe(25);
+      expect(await balance(storeWallet)).toBeLessThan(25);
+      expect(await balance(buyerWallet)).toBe(25);
       const attempt = await worker.findById({ id: attemptId });
       expect(attempt).toMatchObject({
         state: "delivered",

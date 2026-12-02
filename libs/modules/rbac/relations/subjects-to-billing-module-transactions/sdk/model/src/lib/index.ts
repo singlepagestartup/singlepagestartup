@@ -19,18 +19,19 @@ export const route = "/api/rbac/subjects-to-billing-module-transactions";
 export type IModel = z.infer<typeof adminRecordSchema>;
 
 export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
+  storeId: string;
+  senderWalletId: string;
+  recipientWalletId: string;
+  advanceRecipientWalletId: string | null;
+  senderId: string;
+  recipientId: string;
+  advanceRecipientId: string | null;
+  reservationId: string | null;
+  eventId: string | null;
+  providerWalletId: string | null;
   workFunding: IWorkFundingSnapshot | null;
   settlement:
     | (NonNullable<Transaction["settlement"]> & { providerSubjectId?: string })
     | null;
-} & Pick<
-    SubjectLink,
-    | "storeId"
-    | "actorId"
-    | "senderId"
-    | "recipientId"
-    | "advanceRecipientId"
-    | "operationKey"
-    | "providerWork"
-  > &
-  Pick<TaskLink, "taskId" | "eventId" | "stageId" | "budget" | "runBudget">;
+} & Pick<SubjectLink, "actorId" | "operationKey" | "providerWork"> &
+  Pick<TaskLink, "taskId" | "stageId" | "budget" | "runBudget">;

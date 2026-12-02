@@ -1,3 +1,4 @@
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 /** Buy now uses the same exact-offer cart operation as Add to cart. */
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -47,7 +48,15 @@ function fixture() {
           })),
         },
         order: {
-          paymentIntent: { isProviderAllowed: jest.fn().mockReturnValue(true) },
+          paymentIntent: {
+            paymentProviderPrecision:
+              PaymentIntent.prototype.paymentProviderPrecision,
+            isWalletDepositPaymentProvider:
+              PaymentIntent.prototype.isWalletDepositPaymentProvider,
+            isCardPaymentProvider:
+              PaymentIntent.prototype.isCardPaymentProvider,
+            isProviderAllowed: jest.fn().mockReturnValue(true),
+          },
         },
       },
       billing: {

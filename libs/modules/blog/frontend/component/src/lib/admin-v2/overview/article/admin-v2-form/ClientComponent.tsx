@@ -16,6 +16,7 @@ import { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
     <Article
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -26,6 +27,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <CategoriesToArticles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Category"
@@ -37,6 +39,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Category
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.categoryId } as any}
@@ -50,6 +53,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Article
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.articleId } as any}
@@ -79,6 +83,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToArticles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -90,6 +95,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -103,6 +109,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Article
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.articleId } as any}
@@ -132,6 +139,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ArticlesToEcommerceModuleProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Article"
@@ -143,6 +151,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Article
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.articleId } as any}
@@ -156,6 +165,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceProduct
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleProductId } as any}
@@ -185,6 +195,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ArticlesToFileStorageModuleFiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Article"
@@ -196,6 +207,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Article
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.articleId } as any}
@@ -209,6 +221,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.fileStorageModuleFileId } as any}
@@ -238,6 +251,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ArticlesToWebsiteBuilderModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Article"
@@ -249,6 +263,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Article
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.articleId } as any}
@@ -262,6 +277,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <WebsiteBuilderWidget
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.websiteBuilderModuleWidgetId } as any}

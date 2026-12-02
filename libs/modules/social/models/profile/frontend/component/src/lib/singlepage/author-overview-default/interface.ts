@@ -6,7 +6,6 @@ import type { IModel as IProfilesToEcommerceModuleProducts } from "@sps/social/r
 export const variant = "author-overview-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  language: string;
   profileId?: string;
   data?: IModel;
   dataSource?: "api" | "props";

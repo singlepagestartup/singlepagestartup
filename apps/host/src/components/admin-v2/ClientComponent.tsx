@@ -9,15 +9,20 @@ import type { IClientComponentProps } from "./interface";
 
 export function Component(props: IClientComponentProps) {
   return (
-    <RbacSubject isServer={false} variant="authentication-me-default">
+    <RbacSubject
+      language={props.language}
+      isServer={false}
+      variant="authentication-me-default"
+    >
       {({ data: me, authenticated }) => {
         if (!me || !authenticated) {
           return null;
         }
 
         return (
-          <Access subjectId={me.id}>
+          <Access language={props.language} subjectId={me.id}>
             <RbacSubjectsToRoles
+              language={props.language}
               isServer={false}
               variant="find"
               apiProps={{
@@ -35,6 +40,7 @@ export function Component(props: IClientComponentProps) {
 
                 return (
                   <RbacRole
+                    language={props.language}
                     isServer={false}
                     variant="find"
                     apiProps={{

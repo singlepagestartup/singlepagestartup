@@ -18,6 +18,7 @@ export function Component(props: IComponentPropsExtended) {
               key={index}
               module="<%= module_name %>"
               name="<%= model_name %>"
+              language={props.language}
               isServer={props.isServer}
               variant="admin-table-row"
               adminForm={props.adminForm}

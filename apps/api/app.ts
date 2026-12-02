@@ -22,8 +22,6 @@ import {
 import { MIDDLEWARE_HTTP_CACHE } from "@sps/shared-utils";
 import { getFileContentHeaders, resolveCorsOrigin } from "@sps/backend-utils";
 import { moduleBootstrap as agentApp } from "@sps/agent/backend/app/api/src/lib/bootstrap";
-import { providerConnectionRoutes } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/controller/provider-connections";
-import { createService as createWorkAttemptService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { moduleBootstrap as analyticApp } from "@sps/analytic/backend/app/api/src/lib/bootstrap";
 import {
   configureHostRouting,
@@ -78,10 +76,6 @@ createCrmTaskService(defaultAppAssembly).configureParticipants(
   createTaskParticipants(defaultAppAssembly),
 );
 const subjectService = createSubjectService(defaultAppAssembly);
-const workAttempts = createWorkAttemptService(defaultAppAssembly);
-subjectService.configureCustomerWorkWakeup((taskId) =>
-  workAttempts.wakeCustomerWork(taskId),
-);
 const ecommerce = defaultAppAssembly.getOrCreate(createEcommerceServices);
 ecommerce.order.configureStatusDelivery((order, previousStatus) =>
   subjectService.orderWork.postStatusChange(order, previousStatus),
@@ -215,8 +209,6 @@ if (MIDDLEWARE_HTTP_CACHE === "true") {
   httpCacheMiddleware.registerRoutes(app);
   app.use(httpCacheMiddleware.init());
 }
-
-app.route("/api/rbac/subjects", providerConnectionRoutes(workAttempts));
 
 for (const { name, app: module } of mountedModules) {
   app.route("/api/" + name, module.hono);

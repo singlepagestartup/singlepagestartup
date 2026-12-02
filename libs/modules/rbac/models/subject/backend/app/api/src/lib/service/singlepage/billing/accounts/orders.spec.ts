@@ -211,7 +211,6 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
     transactionId: "paid",
     amount: "6",
     currencyId: "rub",
-    allocationKey: "a",
   } as const;
   expect(await orders.execute("operator", input)).toEqual({ id: "allocation" });
   expect(sources).toEqual(["issuer-wallet"]);

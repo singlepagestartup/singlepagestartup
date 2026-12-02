@@ -7,7 +7,6 @@ import type { IModel } from "@sps/social/models/thread/sdk/model";
 
 export const variant = "id-ai-chat" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   apiProps?: IParent<IModel, typeof variant>["apiProps"] & {
     reactQueryOptions?: Partial<UseQueryOptions<IModel | undefined>>;
   };

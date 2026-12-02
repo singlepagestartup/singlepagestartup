@@ -30,6 +30,7 @@ export function Component(props: IComponentPropsExtended) {
     >
       <span className="inline-flex shrink-0 items-center [&_[data-relation=logotypes-to-file-storage-module-files]]:size-8 [&_[data-model=file]]:size-8 [&_img]:object-contain">
         <LogotypesToFileStorageWidgets
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

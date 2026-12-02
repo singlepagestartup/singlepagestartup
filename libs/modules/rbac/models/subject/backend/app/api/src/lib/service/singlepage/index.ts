@@ -158,7 +158,7 @@ import type { IEnsureSocialProfileKnowledgeAccessProps } from "./social-module/p
 import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-module/profile/avatar";
 import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./social-module/profile/avatar";
 
-import { ProviderConnections } from "./provider-connections";
+import { ProviderConnections, type IProviderConnectionOperations } from "./provider-connections";
 import { WalletAccounts } from "./billing/accounts";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
 import { Service as Storefront } from "./ecommerce/customer-work/storefront";
@@ -204,6 +204,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new StoreProducts(this);
   }
 
+  providerConnectionOperations?: IProviderConnectionOperations;
+
+  configureProviderConnections(operations: IProviderConnectionOperations) {
+    this.providerConnectionOperations = operations;
+  }
+
   get providerConnections() {
     return new ProviderConnections(this);
   }
@@ -233,6 +239,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.modules.crm.tasksToBillingModuleTransactions,
       this.modules.billing.walletsToCurrencies,
       this.modules.billing.transactionsToWallets,
+      this.modules.billing.transactionsToTransactions,
+      this.modules.crm.tasksToStagesToBillingModuleTransactions,
       this.module.subjectsToBillingModuleWallets,
       (keys, run) => this.repository.withWalletLocks(keys, run),
       (receipt) => this.workPayment.allocate(receipt),
@@ -783,16 +791,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       module: this.module,
       modules: this.modules,
     }).execute(props, internal);
-    if (
-      props.provider === "dummy" &&
-      result.billingModule.invoices.some((invoice) => invoice.provider === "dummy")
-    ) {
-      result.billingModule.invoices =
-        await this.ecommerceOrderProceedService.completeTestWalletDeposits(
-          props.id,
-          props.ecommerceModule.orders.map((order) => order.id),
-          result.billingModule.invoices,
-        );
+    if (result.billingModule.invoices.some((invoice) => invoice.status === "paid")) {
+      await this.ecommerceOrderProceedService.fulfillConfirmedCheckout(
+        props.id,
+        props.ecommerceModule.orders.map((order) => order.id),
+        result.billingModule.invoices,
+      );
     }
     return result;
   }

@@ -62,6 +62,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.profilesToActions
           ? props.profilesToActions({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -69,6 +70,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.chatsToActions
           ? props.chatsToActions({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

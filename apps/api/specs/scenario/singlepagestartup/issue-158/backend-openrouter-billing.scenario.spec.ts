@@ -14,7 +14,8 @@ import {
 import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
-import { providerConnectionRoutes } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/controller/provider-connections";
+import { bootstrap as bootstrapAgent } from "@sps/agent/backend/app/api/src/lib/bootstrap";
+import { bootstrap as bootstrapSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import {
   providerConnections,
   changeProviderConnection,
@@ -94,8 +95,13 @@ it.each(["openrouter", "openai"] as const)(
     try {
       await getDrizzle({}).transaction(async (tx) =>
         withConsistencyDatabase(tx, async () => {
-          const service = createService(createAppAssembly());
-          app.route("/api/rbac/subjects", providerConnectionRoutes(service));
+          const assembly = createAppAssembly();
+          const service = createService(assembly);
+          // This fixture dispatches its events inside the transaction that owns them.
+          jest.spyOn(service, "wakeCustomerWork").mockImplementation(() => {});
+          await bootstrapAgent(assembly);
+          const { app: subjects } = await bootstrapSubject(assembly);
+          app.route("/api/rbac/subjects", subjects.hono);
           const { rbac, ecommerce, crm } = service.modules;
           const owner = await rbac.subject.create({
             data: { variant: "default" },
@@ -145,13 +151,11 @@ it.each(["openrouter", "openai"] as const)(
             currencyId,
             "20",
           );
-          await tx
-            .insert(Wallet)
-            .values({
-              subjectId: owner.id,
-              billingModuleCurrencyId: currencyId,
-              amount: "20",
-            });
+          await tx.insert(Wallet).values({
+            subjectId: owner.id,
+            billingModuleCurrencyId: currencyId,
+            amount: "20",
+          });
           await rbac.subjectsToEcommerceModuleStores.create({
             data: {
               subjectId: owner.id,
@@ -433,11 +437,12 @@ it.each(["openrouter", "openai"] as const)(
             ...wrongScope,
             attemptId: randomUUID(),
           });
-          expect([foreign.status, await foreign.text()]).toEqual([
-            404,
-            await missing.text(),
-          ]);
-          expect(missing.status).toBe(404);
+          for (const response of [foreign, missing]) {
+            expect(response.status).toBe(404);
+            expect(await response.json()).toMatchObject({
+              error: "Not Found error. Provider operation rejected",
+            });
+          }
           const heldUnknown = (await providerConnections(sdk)).operations.find(
             (row) => row.providerWork?.attemptId === unknown.id,
           );
@@ -521,9 +526,12 @@ it.each(["openrouter", "openai"] as const)(
             amount: "1",
             budget: "20",
           });
-          await service.update({
-            id: historic.id,
-            data: { billingReservationId: oldHold.id },
+          await service.transactionLinks.create({
+            data: {
+              workAttemptId: historic.id,
+              billingModuleTransactionId: oldHold.id,
+              variant: "reservation",
+            },
           });
           await ledger.changeProviderWorkByReservationId(
             storeId,

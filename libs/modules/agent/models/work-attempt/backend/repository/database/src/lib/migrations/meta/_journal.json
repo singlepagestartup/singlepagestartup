@@ -43,6 +43,13 @@
       "when": 1796164241866,
       "tag": "0005_previous_purple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796218995106,
+      "tag": "0006_curved_lady_deathstrike",
+      "breakpoints": true
     }
   ]
 }

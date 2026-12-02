@@ -6,6 +6,7 @@ import { Component as Option } from "@sps/crm/models/option/frontend/component";
 export function Component(props: IComponentPropsExtended) {
   return (
     <InputsToOptions
+      language={props.language}
       variant={"find"}
       isServer={props.isServer}
       apiProps={{
@@ -26,6 +27,7 @@ export function Component(props: IComponentPropsExtended) {
       {({ data: links }) => {
         return (
           <Option
+            language={props.language}
             variant={"find"}
             isServer={props.isServer}
             apiProps={{

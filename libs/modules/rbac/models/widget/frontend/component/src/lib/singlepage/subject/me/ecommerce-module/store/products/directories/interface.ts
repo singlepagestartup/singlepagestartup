@@ -15,7 +15,6 @@ export interface IComponentProps extends IParent<
   keyof typeof directories
 > {
   ecommerceModuleStoreSlug: string;
-  language?: string;
 }
 export interface IComponentPropsExtended extends IParentExtended<
   IModel,

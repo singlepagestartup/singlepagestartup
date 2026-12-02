@@ -5,7 +5,6 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export const variant = "content-social-chat-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   children?: React.ReactNode;
 }
 export interface IComponentPropsExtended

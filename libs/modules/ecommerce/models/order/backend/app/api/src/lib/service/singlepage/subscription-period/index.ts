@@ -1,10 +1,11 @@
-import { isConfirmedInvoice } from "@sps/billing/models/payment-intent/sdk/model";
+import type { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { IResult as IExtendedOrder } from "../find-by-id/extended";
 import type { Service as LifecycleService } from "../lifecycle";
 import { compareInvoices, intervalEnd } from "./utils";
 
 export interface IConstructorProps {
+  paymentIntent: Pick<PaymentIntent, "isConfirmedInvoice">;
   findByIdExtended: (props: { id: string }) => Promise<IExtendedOrder>;
   writeSubscriptionPeriod: LifecycleService["writeSubscriptionPeriod"];
   findById: (props: { id: string }) => Promise<IOrder | null>;
@@ -172,7 +173,12 @@ export class Service {
           .flatMap(({ billingModulePaymentIntent: intent }) =>
             intent.paymentIntentsToInvoices
               .map(({ invoice }) => invoice)
-              .filter((invoice) => isConfirmedInvoice(intent, invoice)),
+              .filter((invoice) =>
+                this.dependencies.paymentIntent.isConfirmedInvoice(
+                  intent,
+                  invoice,
+                ),
+              ),
           )
           .map((invoice) => [invoice.id, invoice]),
       ).values(),

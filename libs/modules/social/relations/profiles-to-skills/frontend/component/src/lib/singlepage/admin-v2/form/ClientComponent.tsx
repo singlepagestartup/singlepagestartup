@@ -85,12 +85,14 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
         <Profile
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="profileId"
           form={form}
         />
         <Skill
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="skillId"

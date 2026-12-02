@@ -5,9 +5,7 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 import type { IResult } from "@sps/social/models/profile/sdk/client";
 export const variant = "author-list-default" as const;
-export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
-}
+export interface IComponentProps extends IParent<IModel, typeof variant> {}
 export interface IComponentPropsExtended
   extends IParentExtended<IModel, typeof variant, IComponentProps> {}
 export interface IClientComponentProps

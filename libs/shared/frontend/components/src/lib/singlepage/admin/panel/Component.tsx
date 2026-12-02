@@ -9,6 +9,7 @@ type IRenderComponent = ComponentType<any>;
 export interface IComponentProps {
   className?: string;
   module: string;
+  language: string;
   isServer: boolean;
   name: string;
   models: {
@@ -91,7 +92,11 @@ export function Component(props: IComponentProps) {
       </div>
       <div className="w-full lg:w-9/12 flex flex-col gap-6 p-4 pt-6">
         {RenderWidget && typeof RenderWidget === "function" ? (
-          <RenderWidget isServer={false} variant="admin-table" />
+          <RenderWidget
+            language={props.language}
+            isServer={false}
+            variant="admin-table"
+          />
         ) : null}
       </div>
     </div>

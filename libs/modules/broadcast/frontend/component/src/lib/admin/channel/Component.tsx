@@ -3,14 +3,16 @@
 import { Component as ParentComponent } from "@sps/broadcast/models/channel/frontend/component";
 import { Component as ChannelsToMessages } from "@sps/broadcast/relations/channels-to-messages/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -21,6 +23,7 @@ export function Component() {
 
               return (
                 <ChannelsToMessages
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

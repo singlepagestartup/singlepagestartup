@@ -64,6 +64,7 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-table-row"
         module="ecommerce"
@@ -87,6 +88,7 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-table-row"
         module="ecommerce"
@@ -123,6 +125,7 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-table-row"
         module="ecommerce"
@@ -164,14 +167,17 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
 
     expect(adminForm).toHaveBeenCalledWith({
       data: expect.objectContaining({ id: "row-3" }),
+      language: "en",
       isServer: false,
     });
     expect(leftModelAdminForm).toHaveBeenCalledWith({
       data: expect.objectContaining({ id: "row-3" }),
+      language: "en",
       isServer: false,
     });
     expect(rightModelAdminForm).toHaveBeenCalledWith({
       data: expect.objectContaining({ id: "row-3" }),
+      language: "en",
       isServer: false,
     });
 
@@ -192,6 +198,7 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-table-row"
         module="ecommerce"
@@ -245,6 +252,7 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
       harness,
       <TableContext.Provider value={[state, setState]}>
         <Component
+          language="en"
           isServer={false}
           variant="admin-v2-table-row"
           module="ecommerce"
@@ -283,6 +291,7 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-table-row"
         module="ecommerce"

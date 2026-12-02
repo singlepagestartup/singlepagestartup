@@ -10,6 +10,7 @@ export function Component(props: IClientComponentProps) {
     <ClientCompositionProvider
       renderAuthor={({ data, size, inverse }) => (
         <AuthorLinks
+          language={props.language}
           isServer={false}
           variant="find"
           skeleton={<BylineSkeleton size={size} inverse={inverse} />}

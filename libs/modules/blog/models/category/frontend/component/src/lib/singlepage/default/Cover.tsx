@@ -3,6 +3,7 @@ import { Component as ArticlesToFileStorageModuleFiles } from "@sps/blog/relatio
 export function Cover(props: ICoverProps) {
   return (
     <ArticlesToFileStorageModuleFiles
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{

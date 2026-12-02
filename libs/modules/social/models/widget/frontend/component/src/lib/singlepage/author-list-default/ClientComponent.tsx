@@ -65,6 +65,7 @@ export function Component(props: IClientComponentProps) {
       className={props.className}
     >
       <WidgetsToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={false}
         variant="find"
         apiProps={{

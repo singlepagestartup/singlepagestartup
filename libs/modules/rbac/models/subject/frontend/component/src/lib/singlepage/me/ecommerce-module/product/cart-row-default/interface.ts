@@ -8,7 +8,6 @@ export interface IComponentProps extends ISpsComponentBase {
   apiProps?: IAuthenticationProps["apiProps"];
   variant: typeof variant;
   ecommerceModuleProduct: IEcommerceModuleProduct;
-  language: string;
 }
 
 export interface IComponentPropsExtended extends IComponentProps {

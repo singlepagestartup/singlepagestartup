@@ -22,6 +22,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("min-w-0", props.className)}
     >
       <AttributeKey
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -39,6 +40,7 @@ export function Component(props: IComponentPropsExtended) {
             />
           ) : (
             <ProductsToAttributes
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{
@@ -62,6 +64,7 @@ export function Component(props: IComponentPropsExtended) {
                   />
                 ) : (
                   <AttributeKeysToAttributes
+                    language={props.language}
                     isServer={props.isServer}
                     variant="find"
                     apiProps={{
@@ -92,6 +95,7 @@ export function Component(props: IComponentPropsExtended) {
                         />
                       ) : (
                         <AttributesToCurrencies
+                          language={props.language}
                           isServer={props.isServer}
                           variant="find"
                           apiProps={{
@@ -119,6 +123,7 @@ export function Component(props: IComponentPropsExtended) {
                               />
                             ) : (
                               <Currency
+                                language={props.language}
                                 isServer={props.isServer}
                                 variant="find"
                                 apiProps={{
@@ -182,6 +187,7 @@ export function Component(props: IComponentPropsExtended) {
                                                   className="min-h-9 min-w-11 rounded-lg px-3 text-sm data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm"
                                                 >
                                                   <Currency
+                                                    language={props.language}
                                                     isServer={props.isServer}
                                                     variant="symbol"
                                                     dataSource="props"

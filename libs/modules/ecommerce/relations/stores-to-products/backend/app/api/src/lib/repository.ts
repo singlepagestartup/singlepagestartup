@@ -14,7 +14,6 @@ import {
   and,
   desc,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
@@ -63,11 +62,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async appendBankPrice(input: {
     offerId: string;
-    storeId: string;
     price: NonNullable<typeof Attribute.$inferInsert.bankPrice>;
     startsAt: Date;
-    baseCurrencyId: string;
-    quoteCurrencyId: string;
+    currencies: { billingModuleCurrencyId: string; variant: string }[];
   }) {
     const [attribute] = await this.db
       .insert(Attribute)
@@ -83,42 +80,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
       attributeId: attribute.id,
       variant: "bank-price",
     });
-    const links = [
-      {
-        attributeId: attribute.id,
-        billingModuleCurrencyId: input.baseCurrencyId,
-        variant: "bank-base-currency",
-      },
-    ];
-    if (input.baseCurrencyId !== input.quoteCurrencyId) {
-      links.push({
-        attributeId: attribute.id,
-        billingModuleCurrencyId: input.quoteCurrencyId,
-        variant: "bank-quote-currency",
-      });
-    }
-    await this.db.insert(CurrencyLink).values(links);
-    return {
-      id: attribute.id,
-      offerId: input.offerId,
-      storeId: input.storeId,
-      startsAt: input.startsAt,
-      endsAt: null,
-      baseCurrencyId: input.baseCurrencyId,
-      quoteCurrencyId: input.quoteCurrencyId,
-      ...input.price,
-      validUntil: input.price.validUntil
-        ? new Date(input.price.validUntil)
-        : null,
-      bid: input.price.bid ?? null,
-      ask: input.price.ask ?? null,
-    };
+    await this.db
+      .insert(CurrencyLink)
+      .values(
+        input.currencies.map((currency) => ({
+          ...currency,
+          attributeId: attribute.id,
+        })),
+      );
+    return attribute.id;
   }
 
-  private async priceHistory(filter: {
+  async selectBankPrices(filter: {
     storeId?: string;
     offerId?: string;
-    active?: boolean;
+    currentSkuOnly?: boolean;
+    limit?: number;
     at?: Date;
     from?: Date;
     to?: Date;
@@ -190,110 +167,45 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .as("versions");
     // Compute the next publication before applying any validity or range filter.
-    const at = filter.active ? new Date() : filter.at;
-    return {
-      query: this.db
-        .select()
-        .from(versions)
-        .where(
-          and(
-            filter.active
-              ? eq(versions.currentSku, sql`${versions.price}->>'sku'`)
-              : undefined,
-            at
-              ? and(
-                  lte(versions.startsAt, at),
-                  or(
-                    isNull(versions.endsAt),
-                    sql`${versions.endsAt} > ${at.toISOString()}`,
-                  ),
-                  or(
-                    isNull(versions.validUntil),
-                    sql`${versions.validUntil} > ${at.toISOString()}`,
-                  ),
-                )
-              : undefined,
-            filter.from
-              ? and(
-                  or(
-                    isNull(versions.endsAt),
-                    sql`${versions.endsAt} > ${filter.from.toISOString()}`,
-                  ),
-                  or(
-                    isNull(versions.validUntil),
-                    sql`${versions.validUntil} > ${filter.from.toISOString()}`,
-                  ),
-                )
-              : undefined,
-            filter.to ? lt(versions.startsAt, filter.to) : undefined,
-          ),
-        )
-        .orderBy(desc(versions.startsAt), desc(versions.id))
-        .$dynamic(),
-    };
-  }
-
-  async bankVersions(filter: {
-    storeId: string;
-    offerId?: string;
-    active?: boolean;
-    at?: Date;
-    from?: Date;
-    to?: Date;
-    limit?: number;
-  }) {
-    const { query } = await this.priceHistory(filter);
-    const rows = await (filter.active
-      ? query
-      : query.limit(filter.limit ?? 1000));
-    return rows.flatMap(
-      ({
-        id,
-        offerId,
-        storeId,
-        price,
-        startsAt,
-        endsAt,
-        validUntil,
-        baseCurrencyId,
-        quoteCurrencyId,
-      }) =>
-        price && startsAt
-          ? [
-              {
-                id,
-                offerId,
-                storeId,
-                startsAt,
-                endsAt,
-                validUntil,
-                baseCurrencyId,
-                quoteCurrencyId,
-                sku: price.sku,
-                fees: price.fees,
-                quoteSeconds: price.quoteSeconds,
-                bid: price.bid ?? null,
-                ask: price.ask ?? null,
-              },
-            ]
-          : [],
-    );
-  }
-
-  async servicingStoreIds(storeId?: string) {
-    const { query } = await this.priceHistory({ storeId, active: true });
-    const rows = await query;
-    return [
-      ...new Set(
-        rows
-          .filter(
-            (row) =>
-              row.baseCurrencyId === row.quoteCurrencyId ||
-              row.price?.bid ||
-              row.price?.ask,
-          )
-          .map((row) => row.storeId),
-      ),
-    ].sort();
+    const at = filter.at;
+    const query = this.db
+      .select()
+      .from(versions)
+      .where(
+        and(
+          filter.currentSkuOnly
+            ? eq(versions.currentSku, sql`${versions.price}->>'sku'`)
+            : undefined,
+          at
+            ? and(
+                lte(versions.startsAt, at),
+                or(
+                  isNull(versions.endsAt),
+                  sql`${versions.endsAt} > ${at.toISOString()}`,
+                ),
+                or(
+                  isNull(versions.validUntil),
+                  sql`${versions.validUntil} > ${at.toISOString()}`,
+                ),
+              )
+            : undefined,
+          filter.from
+            ? and(
+                or(
+                  isNull(versions.endsAt),
+                  sql`${versions.endsAt} > ${filter.from.toISOString()}`,
+                ),
+                or(
+                  isNull(versions.validUntil),
+                  sql`${versions.validUntil} > ${filter.from.toISOString()}`,
+                ),
+              )
+            : undefined,
+          filter.to ? lt(versions.startsAt, filter.to) : undefined,
+        ),
+      )
+      .orderBy(desc(versions.startsAt), desc(versions.id))
+      .$dynamic();
+    return filter.limit === undefined ? query : query.limit(filter.limit);
   }
 }

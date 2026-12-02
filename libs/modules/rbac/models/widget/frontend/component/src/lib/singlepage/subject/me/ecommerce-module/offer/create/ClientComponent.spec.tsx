@@ -24,7 +24,14 @@ jest.mock("./Editor", () => ({ Editor: () => null }));
 
 it("uses the unit price by default and saves a custom physical product formula on request", async () => {
   mockCreate.mockResolvedValue({ offer: { sku: "DESK" } });
-  render(<Component variant={variant} subjectId="seller" isServer={false} />);
+  render(
+    <Component
+      language="en"
+      variant={variant}
+      subjectId="seller"
+      isServer={false}
+    />,
+  );
   const create = screen.getByRole("button", {
     name: "Create product and offer",
   });
@@ -60,7 +67,14 @@ it("uses the unit price by default and saves a custom physical product formula o
 
 it("keeps ordinary delivery in the cart and opens a separate order for metered service work", async () => {
   mockCreate.mockReset().mockResolvedValue({ offer: { sku: "DELIVERY" } });
-  render(<Component variant={variant} subjectId="seller" isServer={false} />);
+  render(
+    <Component
+      language="en"
+      variant={variant}
+      subjectId="seller"
+      isServer={false}
+    />,
+  );
   fireEvent.change(screen.getByRole("textbox", { name: "Product title" }), {
     target: { value: "Delivery" },
   });

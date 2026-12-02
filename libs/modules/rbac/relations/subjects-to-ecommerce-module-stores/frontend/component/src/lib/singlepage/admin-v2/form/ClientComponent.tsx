@@ -87,12 +87,14 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
         <Subject
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="subjectId"
           form={form}
         />
         <EcommerceModuleStore
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="ecommerceModuleStoreId"

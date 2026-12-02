@@ -54,3 +54,21 @@ it("keeps destination validation strict for unsupported fields", async () => {
   expect(response.status).toBe(400);
   expect(quote).not.toHaveBeenCalled();
 });
+
+it.each([
+  { lineId: "private-line" },
+  { services: [{ offerId: uuid, quantity: 1, lineId: "private-line" }] },
+])("rejects private cart IDs supplied to the public SDK at the HTTP boundary", async (extra) => {
+  const { action } = await import("@sps/ecommerce/relations/stores-to-products/sdk/server/src/lib/singlepage/quote");
+  const transport = jest.spyOn(global, "fetch").mockImplementation((url, options) => {
+    const path = new URL(String(url)).pathname;
+    return Promise.resolve(app.request(path.slice(path.lastIndexOf("/" + uuid)), options));
+  });
+  try {
+    await expect(action({ host: "http://api.test", data: { offerId: uuid, currencyId: uuid, quantity: 1, ...extra } })).rejects.toThrow();
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(quote).not.toHaveBeenCalled();
+  } finally {
+    transport.mockRestore();
+  }
+});

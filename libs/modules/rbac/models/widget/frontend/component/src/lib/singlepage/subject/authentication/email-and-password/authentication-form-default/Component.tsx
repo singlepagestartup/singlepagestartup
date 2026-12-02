@@ -24,6 +24,7 @@ export function Component(props: IComponentPropsExtended) {
         ) : null}
         <div className="w-full lg:w-1/2">
           <Subject
+            language={props.language}
             isServer={props.isServer}
             variant="authentication-email-and-password-authentication-form-default"
           />

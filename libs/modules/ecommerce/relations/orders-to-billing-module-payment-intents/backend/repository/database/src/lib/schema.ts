@@ -5,6 +5,24 @@ import { Table as BillingModulePaymentIntent } from "@sps/billing/models/payment
 import { Table as OrderLine } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 
+export interface IAcceptedPurchaseCharge {
+  offerId: string;
+  productId: string;
+  storeId: string;
+  providerStoreId: string;
+  role: "product" | "delivery" | "add-on";
+  recurrence: "first" | "each";
+  quantity: number;
+  stockQuantity: number | null;
+  amount: string;
+  formula: string;
+  formulaVersion: string;
+  inputs: Record<string, string>;
+  title?: string;
+  storeTitle?: string;
+  providerStoreTitle?: string;
+}
+
 export interface IPurchaseSnapshot {
   version: 1;
   currencyId: string;
@@ -13,26 +31,9 @@ export interface IPurchaseSnapshot {
   purchaseType: "one_off" | "subscription";
   interval?: string;
   parentLineId: string | null;
-  depositWalletId?: string;
   quoteVersion: string;
   quoteExpiresAt: string;
-  charge: {
-    offerId: string;
-    productId: string;
-    storeId: string;
-    providerStoreId: string;
-    role: "product" | "delivery" | "add-on";
-    recurrence: "first" | "each";
-    quantity: number;
-    stockQuantity: number | null;
-    amount: string;
-    formula: string;
-    formulaVersion: string;
-    inputs: Record<string, string>;
-    title?: string;
-    storeTitle?: string;
-    providerStoreTitle?: string;
-  };
+  charge: IAcceptedPurchaseCharge;
   destination: {
     address?: string;
     region?: string;

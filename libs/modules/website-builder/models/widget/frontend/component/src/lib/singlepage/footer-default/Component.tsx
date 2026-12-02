@@ -15,6 +15,7 @@ interface IButtonGroupsProps {
 function ButtonGroups(props: IButtonGroupsProps) {
   return (
     <WidgetsToButtonsArrays
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -99,6 +100,7 @@ export function Component(props: IComponentPropsExtended) {
         <div className="grid gap-x-8 gap-y-12 group-[&]/social-chat-layout:gap-y-6 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
           <div className="min-w-0 sm:col-span-2 lg:col-span-1">
             <WidgetsToLogotypes
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{

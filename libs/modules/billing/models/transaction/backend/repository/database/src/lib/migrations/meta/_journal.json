@@ -50,6 +50,13 @@
       "when": 1796173396654,
       "tag": "0006_burly_captain_midlands",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796218999729,
+      "tag": "0007_clever_black_cat",
+      "breakpoints": true
     }
   ]
 }

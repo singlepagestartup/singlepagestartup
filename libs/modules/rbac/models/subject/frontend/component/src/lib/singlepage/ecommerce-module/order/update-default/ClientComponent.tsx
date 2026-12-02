@@ -96,6 +96,7 @@ function OrderUpdateForm(props: IOrderUpdateFormProps) {
         {props.cartDetails.lines.map((entity, index) => (
           <div key={entity.id} className="flex min-w-0 flex-1 gap-2">
             <EcommerceOrdersToProducts
+              language={props.language}
               isServer={false}
               variant="form-field-default"
               field="id"
@@ -106,6 +107,7 @@ function OrderUpdateForm(props: IOrderUpdateFormProps) {
               className="hidden"
             />
             <EcommerceOrdersToProducts
+              language={props.language}
               isServer={false}
               variant="form-field-default"
               field="quantity"

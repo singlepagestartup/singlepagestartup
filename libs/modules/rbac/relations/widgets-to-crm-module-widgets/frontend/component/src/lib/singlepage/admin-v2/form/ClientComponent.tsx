@@ -85,12 +85,14 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
         <Widget
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="widgetId"
           form={form}
         />
         <CrmModuleWidget
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="crmModuleWidgetId"

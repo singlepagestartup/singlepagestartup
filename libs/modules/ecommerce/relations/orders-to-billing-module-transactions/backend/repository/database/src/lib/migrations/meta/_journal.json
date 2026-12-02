@@ -8,6 +8,20 @@
       "when": 1796162782267,
       "tag": "0000_same_riptide",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796220023947,
+      "tag": "0001_aberrant_the_call",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796221098788,
+      "tag": "0002_broken_lifeguard",
+      "breakpoints": true
     }
   ]
 }

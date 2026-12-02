@@ -6,7 +6,6 @@ import type { IModel } from "@sps/website-builder/models/widget/sdk/model";
 
 export const variant = "content-help-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   children?: React.ReactNode;
 }
 export interface IComponentPropsExtended extends IParentExtended<

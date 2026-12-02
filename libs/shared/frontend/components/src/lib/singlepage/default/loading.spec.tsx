@@ -29,6 +29,7 @@ it("streams the supplied Skeleton before a delayed server SDK result", async () 
   const stream = renderToPipeableStream(
     <main>
       <Component
+        language="en"
         isServer={true}
         variant="test"
         data={{ id: "record" }}

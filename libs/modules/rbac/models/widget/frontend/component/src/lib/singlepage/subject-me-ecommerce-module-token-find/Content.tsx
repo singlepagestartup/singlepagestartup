@@ -30,6 +30,7 @@ export function Component(props: IContentProps) {
 
   return (
     <WidgetsToEcommerceModuleWidgets
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -45,11 +46,12 @@ export function Component(props: IContentProps) {
     >
       {({ data: owners }) =>
         owners === undefined ? (
-          <CollectionSkeleton />
+          <CollectionSkeleton language={props.language} />
         ) : owners.length !== 1 || !owners[0]?.ecommerceModuleWidgetId ? (
           unavailable
         ) : (
           <EcommerceModuleWidgetsToProducts
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -75,7 +77,7 @@ export function Component(props: IContentProps) {
           >
             {({ data: links }) =>
               links === undefined ? (
-                <CollectionSkeleton />
+                <CollectionSkeleton language={props.language} />
               ) : !links.length ||
                 links.some((link) => !link.productId) ||
                 new Set(links.map((link) => link.productId)).size !==
@@ -83,9 +85,10 @@ export function Component(props: IContentProps) {
                 unavailable
               ) : (
                 <EcommerceModuleProduct
+                  language={props.language}
                   isServer={props.isServer}
                   variant="find"
-                  skeleton={<CollectionSkeleton />}
+                  skeleton={<CollectionSkeleton language={props.language} />}
                   apiProps={{
                     params: {
                       filters: {
@@ -101,7 +104,8 @@ export function Component(props: IContentProps) {
                   }}
                 >
                   {({ data: products }) => {
-                    if (products === undefined) return <CollectionSkeleton />;
+                    if (products === undefined)
+                      return <CollectionSkeleton language={props.language} />;
                     const ordered = links.flatMap((link) => {
                       const product = products.find(
                         (candidate) => candidate.id === link.productId,

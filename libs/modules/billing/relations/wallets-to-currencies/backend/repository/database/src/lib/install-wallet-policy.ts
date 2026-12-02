@@ -3,6 +3,8 @@ import { getPostgresClient } from "@sps/shared-backend-database-config";
 const db = getPostgresClient();
 try {
   await db.begin(async (tx) => {
+    // The Currency service checks a precision change before update. These constraints
+    // also protect balance writes through the legacy SQL view and concurrent imports.
     await tx`CREATE OR REPLACE FUNCTION sps_bg_check_currency_precision() RETURNS trigger LANGUAGE plpgsql AS $$
       DECLARE digits integer; previous integer;
       BEGIN

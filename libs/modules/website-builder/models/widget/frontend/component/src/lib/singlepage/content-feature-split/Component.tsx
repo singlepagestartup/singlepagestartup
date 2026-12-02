@@ -27,6 +27,7 @@ export function Presentation({
       ) : null}
 
       <WidgetsToFeatures
+        language={language}
         isServer={isServer}
         variant="find"
         apiProps={{
@@ -61,6 +62,7 @@ export function Presentation({
       </WidgetsToFeatures>
       {children}
       <WidgetsToButtonsArrays
+        language={language}
         isServer={isServer}
         variant="find"
         apiProps={{
@@ -130,6 +132,7 @@ export function Presentation({
       )}
     >
       <WidgetsToFileStorageModuleFiles
+        language={language}
         isServer={isServer}
         variant="find"
         apiProps={{

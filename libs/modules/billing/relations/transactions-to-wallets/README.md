@@ -1,3 +1,3 @@
 # Transaction wallets
 
-Each transaction has one link identifying its sender wallet, recipient wallet and currency. A funded advance also records the wallet that received it. The reservation, transfer and wallet links commit together.
+Each transaction has one record identifying the sending wallet, receiving wallet and currency. A reservation can also identify the wallet receiving an advance and the provider wallet that must retain the accepted currency until settlement. Billing commits the transaction and these wallet roles together.

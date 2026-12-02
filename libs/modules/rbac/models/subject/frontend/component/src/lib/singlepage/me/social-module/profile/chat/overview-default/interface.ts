@@ -5,7 +5,6 @@ export const variant =
   "me-social-module-profile-chat-overview-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  language: string;
   socialModuleChatId: string;
   socialModuleThreadId?: string;
   defaultThreadId?: string;

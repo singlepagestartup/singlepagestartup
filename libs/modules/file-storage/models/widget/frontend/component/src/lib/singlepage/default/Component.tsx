@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full flex", props.className)}
     >
       <WidgetsToFiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -32,6 +33,7 @@ export function Component(props: IComponentPropsExtended) {
           return data?.map((entity, index) => {
             return (
               <WidgetsToFiles
+                language={props.language}
                 key={index}
                 isServer={props.isServer}
                 data={entity}

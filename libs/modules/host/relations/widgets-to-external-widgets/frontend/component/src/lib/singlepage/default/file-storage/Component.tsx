@@ -4,6 +4,7 @@ import { Component as FileStorageModuleWidget } from "@sps/file-storage/models/w
 export function Component(props: IExternalWidgetProps) {
   return (
     <FileStorageModuleWidget
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -24,6 +25,7 @@ export function Component(props: IExternalWidgetProps) {
         return data?.map((entity, index) => {
           return (
             <FileStorageModuleWidget
+              language={props.language}
               key={index}
               isServer={props.isServer}
               variant={entity.variant as any}

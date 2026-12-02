@@ -40,42 +40,72 @@ export function Component(props: IComponentProps) {
                 {name}
               </Link>
             ))}
-            <Form variant="admin-v2-card" isServer={props.isServer} />
-            <Input variant="admin-v2-card" isServer={props.isServer} />
-            <Option variant="admin-v2-card" isServer={props.isServer} />
-            <Request variant="admin-v2-card" isServer={props.isServer} />
-            <Step variant="admin-v2-card" isServer={props.isServer} />
-            <Widget variant="admin-v2-card" isServer={props.isServer} />
+            <Form
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Input
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Option
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Request
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Step
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Widget
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
           </div>
         ) : null}
 
         {resource && <WorkflowTable key={resource} resource={resource} />}
         <Form
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Input
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Option
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Request
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Step
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Widget
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}

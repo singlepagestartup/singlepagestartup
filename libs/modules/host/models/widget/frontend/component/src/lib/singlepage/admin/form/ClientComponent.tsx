@@ -146,6 +146,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.layoutsToWidgets
           ? props.layoutsToWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -154,6 +155,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToWidgets
           ? props.pagesToWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -162,6 +164,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToExternalModules
           ? props.widgetsToExternalModules({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

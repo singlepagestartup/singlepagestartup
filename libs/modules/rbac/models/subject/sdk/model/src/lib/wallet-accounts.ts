@@ -112,7 +112,6 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     amount: quantity,
     currencyId: id,
     purpose: z.enum(["payout", "work-expense"]),
-    allocationKey: key,
   }),
   z.strictObject({
     operation: z.literal("checkoutOptions"),
@@ -134,14 +133,6 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     currencyId: id,
     operationKey: key,
     quoteId: id,
-  }),
-  z.strictObject({
-    operation: z.literal("refund"),
-    storeId: id,
-    orderId: id,
-    transactionId: id,
-    amount: quantity,
-    operationKey: key,
   }),
   z.strictObject({
     operation: z.literal("orderPayments"),
@@ -218,6 +209,7 @@ export interface IAccountReceipt {
   movements: { walletId: string; currencyId: string; amount: string }[];
 }
 export interface IWalletOverview {
+  preferredWalletId?: string;
   depositPaymentProviders?: string[];
   servicingBanks?: { id: string; title: string }[];
   wallets: IAccountWallet[];
@@ -225,37 +217,6 @@ export interface IWalletOverview {
   offers: IAccountOffer[];
   receipts: IAccountReceipt[];
 }
-export function preferredPersonalWallet(
-  data: IWalletOverview | undefined,
-  subjectId: string,
-) {
-  const personal =
-    data?.wallets.filter((wallet) => wallet.ownerId === subjectId) ?? [];
-  const rub = data?.currencies.find((c) => c.code === "RUB")?.id;
-  const usd = data?.currencies.find((c) => c.code === "USD")?.id;
-  const accepts = (wallet: IAccountWallet, id?: string) =>
-    Boolean(id && wallet.allowedCurrencyIds?.includes(id));
-  const bankWallets = personal.filter(
-    (wallet) => wallet.bank && (accepts(wallet, rub) || accepts(wallet, usd)),
-  );
-  return (
-    bankWallets.find(
-      (wallet) => accepts(wallet, rub) && accepts(wallet, usd),
-    ) ??
-    bankWallets.find((wallet) => accepts(wallet, rub)) ??
-    bankWallets[0] ??
-    personal.find((wallet) => accepts(wallet, rub) || accepts(wallet, usd)) ??
-    personal.find((wallet) =>
-      wallet.balances.some((balance) =>
-        data?.currencies.some(
-          (currency) =>
-            currency.id === balance.currencyId && currency.code !== "TOKEN",
-        ),
-      ),
-    )
-  );
-}
-
 export interface IAccountQuote {
   id: string;
   storeId: string;
@@ -296,9 +257,7 @@ export interface IAccountOrderMovement {
   feePayer?: "sender" | "recipient";
   feeRecipientStoreId?: string;
   originalReceiptId?: string;
-  refundableAmount?: string;
   refundedAmount?: string;
-  remainingRefundable?: string;
   allocationStatus?: "unallocated" | "legacy";
   id: string;
   receiptId: string;
@@ -347,7 +306,6 @@ export interface IWalletCommandResults {
   quote: IAccountQuote;
   confirm: IAccountPayment;
   pay: IAccountPayment;
-  refund: IAccountPayment;
   orderPayments: IAccountOrderMovement[];
   priceHistory: IAccountOffer[];
 }

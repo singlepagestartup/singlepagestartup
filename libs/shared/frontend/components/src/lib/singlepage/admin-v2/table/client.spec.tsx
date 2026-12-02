@@ -79,6 +79,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -157,6 +158,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -242,6 +244,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -339,6 +342,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -402,6 +406,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find, mutateAsync }) as any}

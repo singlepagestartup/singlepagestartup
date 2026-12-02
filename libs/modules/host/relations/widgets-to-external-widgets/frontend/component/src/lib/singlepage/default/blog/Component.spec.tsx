@@ -66,6 +66,7 @@ it.each([true, false])(
     const html = renderToStaticMarkup(
       <Component
         isServer={isServer}
+        variant="default"
         language="ru"
         url="/blog"
         data={{ externalWidgetId: "widget-a" } as any}
@@ -93,6 +94,7 @@ it("renders no invented author when the actual article has no Social link", () =
   const html = renderToStaticMarkup(
     <Component
       isServer={true}
+      variant="default"
       language="en"
       url="/blog"
       data={{ externalWidgetId: "widget-a" } as any}

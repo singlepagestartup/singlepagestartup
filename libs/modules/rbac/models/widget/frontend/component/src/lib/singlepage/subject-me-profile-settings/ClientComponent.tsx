@@ -23,6 +23,7 @@ export function Component(props: IComponentPropsExtended) {
       className="w-full min-w-0"
     >
       <Subject
+        language={props.language}
         isServer={false}
         variant="authentication-me-default"
         unauthenticatedRedirectHref={`/${language}/rbac/subject/authentication/email-and-password`}

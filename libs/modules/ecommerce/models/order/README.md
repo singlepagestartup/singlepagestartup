@@ -275,6 +275,6 @@ A merchant assigns a revenue wallet for the purchase currency. The buyer's Subje
 
 A successful checkout records the posted transaction, its purchase and fee allocations, inventory changes and the paid Order within one database transaction. An existing provider attempt prevents another collection from a wallet. Provider-only stores can still check out through their configured payment provider.
 
-A seller issues a partial or full `refund` against the original receipt. The `orderPayments` command returns payment and refund amounts as decimal strings. A separately authorized seller can also read work expenses for the Order.
+The `orderPayments` command returns payment amounts, any refunds recorded previously and the original receipt IDs. Each project handles new product returns under its own policy. Separately authorized sellers can read work expenses for the Order.
 
-[Allocation and refund rules](../../relations/orders-to-billing-module-transactions/README.md) · [Store wallet assignments](../../relations/stores-to-billing-module-wallets/README.md)
+[Order payment allocations](../../relations/orders-to-billing-module-transactions/README.md) · [Store wallet assignments](../../relations/stores-to-billing-module-wallets/README.md)

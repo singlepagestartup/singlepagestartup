@@ -759,6 +759,17 @@ it("shares tasks among same-store funnels and executes only their primary funnel
   const { workflow, scope, actorId, funnel, task, openInput, saveInput } =
     await fixture();
   const other = await fixture();
+  await expect(
+    workflow.funnel.replaceTaskPrimaryFunnel({
+      taskId: task.id,
+      fromId: funnel.id,
+      toId: other.funnel.id,
+      revision: task.revision,
+      assignmentRevision: task.assignmentRevision,
+    }),
+  ).rejects.toThrow("another store");
+  await expect(workflow.funnel.update()).rejects.toThrow("funnel commands");
+  await expect(workflow.funnel.delete()).rejects.toThrow("retained");
   const related = await workflow.funnel.save({
     ...saveInput,
     name: "Related",
@@ -853,7 +864,7 @@ it("shares tasks among same-store funnels and executes only their primary funnel
     revision: waiting.revision,
     timer: waiting.timer,
   });
-  await getDrizzle()
+  await getDrizzle({})
     .update(Task)
     .set({ nextActionAt: new Date(Date.now() - 1000) })
     .where(eq(Task.id, task.id));

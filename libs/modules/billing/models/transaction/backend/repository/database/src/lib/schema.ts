@@ -64,7 +64,6 @@ export const Table = pg.pgTable(
     walletPosting: pg.jsonb("wallet_posting").$type<IWalletPostingReceipt>(),
     currencyId: pg.uuid("currency_id").notNull(),
     operationKey: pg.text("operation_key"),
-    reservationId: pg.uuid("reservation_id"),
     purpose: pg.text("purpose").notNull(),
     kind: pg.text("kind", { enum: ["reserve", "transfer"] }).notNull(),
     state: pg
@@ -75,7 +74,6 @@ export const Table = pg.pgTable(
       .numeric("advance_amount", { precision: 44, scale: 18 })
       .default("0")
       .notNull(),
-    providerWalletId: pg.uuid("provider_wallet_id"),
     fundingPrecision: pg.integer("funding_precision"),
     settlement: pg.jsonb("settlement").$type<ISettlementTerms>(),
   },
@@ -102,7 +100,6 @@ export const Table = pg.pgTable(
       "sps_bg_advance_maximum",
       sql`${t.advanceAmount} >= 0 AND ${t.advanceAmount} <= ${t.amount}`,
     ),
-    pg.index("sps_bg_wallet_settlement").on(t.reservationId),
     pg.check("sps_bg_transaction_amount_positive", sql`${t.amount} > 0`),
     pg.check(
       "sps_bg_transaction_valid_kind",

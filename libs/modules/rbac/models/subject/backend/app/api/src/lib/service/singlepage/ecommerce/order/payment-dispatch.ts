@@ -1,13 +1,7 @@
-import {
-  API_SERVICE_URL,
-  NextRequestOptions,
-  RBAC_SECRET_KEY,
-} from "@sps/shared-utils";
+import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { api } from "@sps/billing/models/payment-intent/sdk/server";
 import { logger, providerMinorUnits } from "@sps/backend-utils";
-import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
-import { paymentProviderPrecision } from "@sps/billing/models/payment-intent/sdk/model";
 import { api as paymentIntentsToCurrenciesApi } from "@sps/billing/relations/payment-intents-to-currencies/sdk/server";
 
 interface IDispatchData {
@@ -60,7 +54,7 @@ export class Service {
     }
     providerMinorUnits(
       entity.amount,
-      paymentProviderPrecision(provider, currency),
+      this.service.paymentProviderPrecision(provider, currency),
     );
 
     if (durableDispatch) {
@@ -210,35 +204,6 @@ export class Service {
         entity,
         action: "create",
       });
-
-      // Checkout confirms a wallet top-up before it returns the credited balance.
-      if (entity.checkoutMetadata?.testWalletDeposit !== true) {
-        setTimeout(async () => {
-          if (!RBAC_SECRET_KEY) {
-            return;
-          }
-
-          fetch(`${API_SERVICE_URL}${orderPaymentIntentsRoute}/dummy/webhook`, {
-            credentials: "include",
-            method: "POST",
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              data: {
-                id: result.id,
-              },
-            }),
-          } as Partial<NextRequestOptions>)
-            .then(async (res) => {
-              return res.json();
-            })
-            .catch((error) => {
-              logger.error("Error:", error);
-            });
-        }, 10000);
-      }
     } else if (provider === "paykeeper") {
       result = await this.service.paykeeper({
         entity,

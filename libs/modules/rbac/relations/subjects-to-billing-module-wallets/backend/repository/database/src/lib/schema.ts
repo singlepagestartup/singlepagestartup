@@ -17,7 +17,7 @@ export const Table = pg.pgTable(
     subjectId: pg
       .uuid("subject_id")
       .notNull()
-      .references(() => Subject.id, { onDelete: "cascade" }),
+      .references(() => Subject.id, { onDelete: "restrict" }),
     billingModuleWalletId: pg
       .uuid("wallet_id")
       .notNull()

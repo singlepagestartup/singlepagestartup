@@ -13,6 +13,7 @@ export function Component(props: IComponentPropsExtended) {
       className="mx-auto mt-24 flex w-full max-w-6xl flex-wrap items-center justify-between gap-5 border-t border-border px-4 py-8 font-default text-sm text-muted-foreground sm:px-6"
     >
       <WidgetLogotypes
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -42,6 +43,7 @@ export function Component(props: IComponentPropsExtended) {
         className="flex flex-wrap gap-4"
       >
         <WidgetsToButtonsArrays
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

@@ -60,7 +60,9 @@ describe("GIVEN: knowledge admin-v2 overview is mounted", () => {
    */
   test("renders search at the knowledge module root", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/knowledge" />);
+      root.render(
+        <Component language="en" isServer={false} url="/admin/knowledge" />,
+      );
     });
 
     expect(queryByTestId(container, "knowledge-search")).not.toBeNull();
@@ -79,7 +81,13 @@ describe("GIVEN: knowledge admin-v2 overview is mounted", () => {
    */
   test("renders source content for the source route", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/knowledge/source" />);
+      root.render(
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/knowledge/source"
+        />,
+      );
     });
 
     expect(queryByTestId(container, "knowledge-source")).not.toBeNull();
@@ -97,7 +105,13 @@ describe("GIVEN: knowledge admin-v2 overview is mounted", () => {
    */
   test("renders chunk content for the chunk route", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/knowledge/chunk" />);
+      root.render(
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/knowledge/chunk"
+        />,
+      );
     });
 
     expect(queryByTestId(container, "knowledge-chunk")).not.toBeNull();
@@ -115,7 +129,9 @@ describe("GIVEN: knowledge admin-v2 overview is mounted", () => {
    */
   test("returns null for routes outside knowledge", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/ecommerce" />);
+      root.render(
+        <Component language="en" isServer={false} url="/admin/ecommerce" />,
+      );
     });
 
     expect(container.firstChild).toBeNull();

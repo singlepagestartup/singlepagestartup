@@ -33,6 +33,7 @@ export function Component(props: IComponentPropsExtended) {
           </div>
           <nav className="mt-5 flex flex-wrap gap-4">
             <FeaturesToButtonsArrays
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{

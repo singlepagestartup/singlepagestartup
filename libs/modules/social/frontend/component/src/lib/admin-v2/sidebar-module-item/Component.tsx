@@ -57,15 +57,51 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <Action isServer={props.isServer} url={props.url} />
-          <Attribute isServer={props.isServer} url={props.url} />
-          <AttributeKey isServer={props.isServer} url={props.url} />
-          <Chat isServer={props.isServer} url={props.url} />
-          <Message isServer={props.isServer} url={props.url} />
-          <Profile isServer={props.isServer} url={props.url} />
-          <Skill isServer={props.isServer} url={props.url} />
-          <Thread isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Action
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Attribute
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <AttributeKey
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Chat
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Message
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Profile
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Skill
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Thread
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

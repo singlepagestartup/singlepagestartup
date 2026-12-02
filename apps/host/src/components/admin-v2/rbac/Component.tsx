@@ -6,5 +6,11 @@ export function Component(props: IComponentProps) {
   if (!isAdminRoute(props.url, "rbac")) {
     return null;
   }
-  return <AdminV2Overview isServer={false} url={props.url} />;
+  return (
+    <AdminV2Overview
+      language={props.language}
+      isServer={false}
+      url={props.url}
+    />
+  );
 }

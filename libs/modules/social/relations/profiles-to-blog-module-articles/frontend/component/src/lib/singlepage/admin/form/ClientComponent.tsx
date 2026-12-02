@@ -121,6 +121,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Profile
+          language={props.language}
           isServer={false}
           variant="admin-select-input"
           formFieldName="profileId"
@@ -128,6 +129,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Article
+          language={props.language}
           isServer={false}
           variant="admin-select-input"
           formFieldName="blogModuleArticleId"

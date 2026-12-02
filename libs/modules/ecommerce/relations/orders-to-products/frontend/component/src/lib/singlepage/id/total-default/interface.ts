@@ -13,7 +13,6 @@ export const variant = "id-total-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   data: IModel;
-  language: string;
   apiProps?: {
     params?: IProps["ITotalProps"];
     options?: Partial<NextRequestOptions>;

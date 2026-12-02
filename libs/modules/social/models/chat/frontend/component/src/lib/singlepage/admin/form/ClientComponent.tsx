@@ -125,6 +125,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.profilesToChats
           ? props.profilesToChats({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -132,6 +133,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.chatsToMessages
           ? props.chatsToMessages({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -139,6 +141,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.chatsToActions
           ? props.chatsToActions({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -146,6 +149,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.chatsToThreads
           ? props.chatsToThreads({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

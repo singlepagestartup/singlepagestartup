@@ -2,6 +2,7 @@ import { ISpsComponentBase } from "@sps/ui-adapter";
 import { ReactNode } from "react";
 
 interface ITableControllerProps<M extends { id?: string }> {
+  language: string;
   children: ReactNode;
   searchField?: string;
   searchableFields?: string[];

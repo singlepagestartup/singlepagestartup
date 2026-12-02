@@ -54,6 +54,7 @@ it.each(["profile-id", null])(
     const view = render(
       <QueryClientProvider client={client}>
         <Client
+          language="en"
           isServer={false}
           variant="url-segment-value"
           url="/chat"
@@ -61,6 +62,7 @@ it.each(["profile-id", null])(
         >
           {() => (
             <Client
+              language="en"
               isServer={false}
               variant="url-segment-value"
               url="/chat"

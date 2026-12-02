@@ -13,6 +13,7 @@ import { Component as Slider } from "../../slider";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -23,6 +24,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SlidersToSlides
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Slider"
@@ -34,6 +36,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Slider
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.sliderId } as any}
@@ -47,6 +50,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Slide
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.slideId } as any}
@@ -76,6 +80,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SlidesToButtonsArrays
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Slide"
@@ -87,6 +92,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Slide
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.slideId } as any}
@@ -100,6 +106,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <ButtonsArray
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonsArrayId } as any}
@@ -129,6 +136,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SlidesToSpsFileStorageModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Slide"
@@ -140,6 +148,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Slide
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.slideId } as any}
@@ -153,6 +162,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.fileStorageModuleFileId } as any}

@@ -9,6 +9,7 @@ import { Component as Subject } from "../../subject";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -19,6 +20,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToIdentities
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -30,6 +32,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -43,6 +46,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Identity
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.identityId } as any}

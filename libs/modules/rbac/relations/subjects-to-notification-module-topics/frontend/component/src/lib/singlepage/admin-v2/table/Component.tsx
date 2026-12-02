@@ -8,6 +8,7 @@ export function Component(props: IComponentPropsExtended) {
       {props.data.map((entity, index) => {
         return (
           <AdminTableRow
+            language={props.language}
             key={entity.id || String(index)}
             module="rbac"
             name="subjects-to-notification-module-topics"

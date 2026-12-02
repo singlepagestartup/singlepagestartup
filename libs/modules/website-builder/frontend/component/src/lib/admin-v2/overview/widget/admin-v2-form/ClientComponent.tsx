@@ -17,6 +17,7 @@ import { Component as Widget } from "../";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -27,6 +28,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToButtonsArrays
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -38,6 +40,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -51,6 +54,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <ButtonsArray
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonsArrayId } as any}
@@ -80,6 +84,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToFeatures
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -91,6 +96,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -104,6 +110,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Feature
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.featureId } as any}
@@ -133,6 +140,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToFileStorageModuleFiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -144,6 +152,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -157,6 +166,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.fileStorageModuleFileId } as any}
@@ -186,6 +196,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToLogotypes
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -197,6 +208,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -210,6 +222,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Logotype
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.logotypeId } as any}
@@ -239,6 +252,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToSliders
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -250,6 +264,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -263,6 +278,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Slider
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.sliderId } as any}

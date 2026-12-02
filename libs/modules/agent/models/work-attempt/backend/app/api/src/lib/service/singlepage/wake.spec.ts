@@ -1,3 +1,4 @@
+import { CoverWork } from "./image";
 import { randomUUID } from "node:crypto";
 import { InsufficientWorkBalance } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
 import { Service } from "./index";
@@ -137,6 +138,25 @@ it.each(["dispatch", "drain"])(
     expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
   },
 );
+
+it("replays a recorded refusal without preparing new paid work", async () => {
+  const { service, intake, dispatch } = fixture();
+  dispatch.mockRestore();
+  intake.prepareReply.mockResolvedValue({ id: item.eventId, state: "failed" });
+  jest
+    .spyOn(
+      service as unknown as { previous: () => Promise<undefined> },
+      "previous",
+    )
+    .mockResolvedValue(undefined);
+  const prepare = jest.spyOn(CoverWork.prototype, "prepare");
+  await expect(service.dispatch(item)).resolves.toEqual({
+    id: item.eventId,
+    state: "failed",
+  });
+  expect(prepare).not.toHaveBeenCalled();
+  expect(intake.failForCustomerWalletBalance).not.toHaveBeenCalled();
+});
 
 it("keeps a store funding delay pending without a second buyer refusal", async () => {
   const { service, intake, dispatch } = fixture();

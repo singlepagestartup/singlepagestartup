@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
 /**
  * BDD Suite: visible work rates for a retail service.
@@ -326,7 +327,13 @@ it("uses the captured offer formula after a stage-rate edit and retains prior or
   };
   const findByOrder = jest.fn().mockResolvedValue(order);
   const service = new Service({
-    modules: { ecommerce: { order: { work: { findByOrder } } } },
+    modules: {
+      ecommerce: {
+        order: {
+          work: { tariff: EcommerceOrderWork.prototype.tariff, findByOrder },
+        },
+      },
+    },
   } as never);
   const oldStage = {
     payer: "customer" as const,
@@ -439,7 +446,14 @@ it("writes a store funding delay against one stable event key only for fixed ord
           }),
         },
       },
-      ecommerce: { order: { work: { findByOrder: async () => order } } },
+      ecommerce: {
+        order: {
+          work: {
+            tariff: EcommerceOrderWork.prototype.tariff,
+            findByOrder: async () => order,
+          },
+        },
+      },
     },
   } as never);
   const notice = jest

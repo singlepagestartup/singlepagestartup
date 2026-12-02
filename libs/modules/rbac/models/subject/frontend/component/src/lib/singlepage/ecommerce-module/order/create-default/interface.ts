@@ -50,7 +50,6 @@ export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
 > {
-  language: string;
   ecommerceModuleProduct: IEcommerceModuleProduct;
   ecommerceModuleStore?: IEcommerceModuleStore;
   ecommerceModuleOfferId?: string;

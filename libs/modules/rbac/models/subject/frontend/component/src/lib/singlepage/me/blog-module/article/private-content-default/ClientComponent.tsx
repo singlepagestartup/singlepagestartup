@@ -7,6 +7,7 @@ import type { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
     <Subject
+      language={props.language}
       isServer={false}
       variant="authentication-is-authorized-wrapper-default"
       apiProps={{
@@ -28,6 +29,7 @@ export function Component(props: IComponentProps) {
       }
     >
       <BlogModuleArticlesToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={false}
         variant="find"
         apiProps={{

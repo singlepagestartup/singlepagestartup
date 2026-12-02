@@ -4,17 +4,19 @@ import { Component as ParentComponent } from "@sps/knowledge/models/chunk/fronte
 import { Component as Source } from "@sps/knowledge/models/source/frontend/component";
 import { Component as SourcesToChunks } from "@sps/knowledge/relations/sources-to-chunks/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-3xl font-bold tracking-tight capitalize">Chunks</h1>
 
       <ParentComponent
+        language={language}
         isServer={false}
         variant="admin-v2-table"
         adminForm={(props) => {
           return (
             <ParentComponent
+              language={props.language}
               isServer={false}
               data={props.data}
               variant="admin-v2-form"
@@ -25,6 +27,7 @@ export function Component() {
 
                 return (
                   <SourcesToChunks
+                    language={props.language}
                     isServer={false}
                     variant="admin-v2-table"
                     leftModelAdminFormLabel="Source"
@@ -36,6 +39,7 @@ export function Component() {
 
                       return (
                         <Source
+                          language={props.language}
                           isServer={false}
                           variant="admin-v2-form"
                           data={{ id: data.sourceId } as any}
@@ -49,6 +53,7 @@ export function Component() {
 
                       return (
                         <ParentComponent
+                          language={props.language}
                           isServer={false}
                           variant="admin-v2-form"
                           data={{ id: data.chunkId } as any}

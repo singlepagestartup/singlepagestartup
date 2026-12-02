@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service } from "./index";
 import type { Service as Subject } from "../../../index";
 import { pdfOrderResult } from "./utils";
@@ -139,6 +140,7 @@ it("renders legacy business brief text under the preview ID while keeping the or
       ecommerce: {
         order: {
           work: {
+            tariff: EcommerceOrderWork.prototype.tariff,
             findByOrder: jest.fn().mockResolvedValue(work),
             read: jest.fn().mockResolvedValue(work),
           },
@@ -216,7 +218,14 @@ it("opens a completed metered document and saves only that granted file to the b
     },
     modules: {
       fileStorage: { file: { privateContent: { findById: read } } },
-      ecommerce: { order: { work: { findByOrder: async () => work } } },
+      ecommerce: {
+        order: {
+          work: {
+            tariff: EcommerceOrderWork.prototype.tariff,
+            findByOrder: async () => work,
+          },
+        },
+      },
     },
   } as unknown as Subject);
   const profile = jest
@@ -356,7 +365,12 @@ it.each([
       modules: {
         fileStorage: { file: { privateContent: { findById: read } } },
         ecommerce: {
-          order: { work: { findByOrder: async () => work } },
+          order: {
+            work: {
+              tariff: EcommerceOrderWork.prototype.tariff,
+              findByOrder: async () => work,
+            },
+          },
           ordersToFileStorageModuleFiles: { find: async () => [] },
         },
       },

@@ -38,16 +38,16 @@ export const Table = pg.pgTable(
       .references(() => Transaction.id, { onDelete: "restrict" }),
     amount: pg.numeric("amount", { precision: 44, scale: 18 }).notNull(),
     purpose: pg.text("purpose", { enum: purposes }).notNull(),
-    allocationKey: pg.text("allocation_key").notNull(),
+    chargeId: pg.text("charge_id"),
     originalAllocationId: pg
       .uuid("original_allocation_id")
       .references((): pg.AnyPgColumn => Table.id, { onDelete: "restrict" }),
-    feeIndex: pg.integer("fee_index"),
   },
   (t) => [
     pg
-      .uniqueIndex("sps_ee_receipt_allocation_key")
-      .on(t.transactionId, t.allocationKey),
+      .unique("sps_ee_receipt_allocation")
+      .on(t.transactionId, t.orderId, t.orderLineId, t.purpose, t.chargeId)
+      .nullsNotDistinct(),
     pg.index("sps_ee_order_transaction_order").on(t.orderId),
     pg.check("sps_ee_order_transaction_positive", sql`${t.amount}>0`),
   ],

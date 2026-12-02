@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, desc, eq, getTableColumns, or, inArray, sql } from "drizzle-orm";
+import { Table as Settlements } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import {
   DatabaseRepository,
@@ -46,112 +47,78 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return record;
   }
 
-  async externalCreditByKey(operationKey: string) {
-    await this.trackRead();
-    const [receipt] = await this.db
-      .select()
-      .from(Table)
-      .where(
-        and(
-          eq(Table.operationType, "deposit"),
-          eq(Table.operationKey, operationKey),
-        ),
-      )
-      .limit(1);
-    return receipt;
-  }
-
-  async listWalletOperations(
+  async walletOperationRows(
     walletIds: string[],
-    params: { before?: string; limit?: number } = {},
+    limit: number,
+    before?: string,
   ) {
-    const limit = Math.max(1, Math.min(100, params.limit ?? 50));
-    if (!walletIds.length) {
-      return { items: [], nextCursor: null };
-    }
     await this.trackRead();
     await trackRepositoryRead(Parties, this.db);
+    await trackRepositoryRead(Settlements, this.db);
     const matches = or(
       inArray(Parties.senderWalletId, walletIds),
       inArray(Parties.recipientWalletId, walletIds),
       inArray(Parties.advanceRecipientWalletId, walletIds),
       sql`exists (select 1 from jsonb_array_elements(${Table.walletPosting}->'movements') movement where movement->>'fromWalletId' = any(string_to_array(${walletIds.join(",")},',')) or movement->>'toWalletId' = any(string_to_array(${walletIds.join(",")},',')))`,
     );
-    const earlier = params.before
-      ? sql`(${Table.createdAt},${Table.id}) < (select created_at,id from sps_bg_transaction where id = ${params.before})`
+    const earlier = before
+      ? sql`(${Table.createdAt},${Table.id}) < (select created_at,id from sps_bg_transaction where id = ${before})`
       : undefined;
-    const rows = await this.db
+    return this.db
       .select({
         ...getTableColumns(Table),
+        reservationId: Settlements.reservationTransactionId,
         senderWalletId: Parties.senderWalletId,
         recipientWalletId: Parties.recipientWalletId,
       })
       .from(Table)
       .innerJoin(Parties, eq(Parties.transactionId, Table.id))
+      .leftJoin(Settlements, eq(Settlements.settlementTransactionId, Table.id))
       .where(and(matches, earlier))
       .orderBy(desc(Table.createdAt), desc(Table.id))
-      .limit(limit + 1);
-    const items = rows.slice(0, limit);
-    return {
-      items,
-      nextCursor: rows.length > limit ? items[limit - 1].id : null,
-    };
+      .limit(limit);
   }
 
-  async checkHoldPrecision(
-    walletId: string,
-    currencyId: string,
-    digits: number,
-  ) {
-    const [row] = await this.db
-      .select({ id: Table.id })
+  async heldCurrencyPrecisions(params: {
+    walletId?: string;
+    currencyId?: string;
+  }) {
+    await this.trackRead();
+    await trackRepositoryRead(Parties, this.db);
+    const { walletId, currencyId } = params;
+    return this.db
+      .select({
+        currencyId: Table.currencyId,
+        precision: sql<number>`max(coalesce(${Table.fundingPrecision},12))::integer`,
+        amountDigits: sql<number>`max(greatest(scale(trim_scale(${Table.amount})),scale(trim_scale(${Table.advanceAmount}))))::integer`,
+      })
       .from(Table)
       .innerJoin(Parties, eq(Table.id, Parties.transactionId))
       .where(
         and(
           eq(Table.state, "held"),
-          eq(Table.currencyId, currencyId),
-          or(
-            eq(Parties.senderWalletId, walletId),
-            eq(Parties.recipientWalletId, walletId),
-            eq(Parties.advanceRecipientWalletId, walletId),
-            eq(Table.providerWalletId, walletId),
-          ),
-          sql`(coalesce(${Table.fundingPrecision},12)>${digits}::integer OR exists(select from unnest(ARRAY[${Table.amount},${Table.advanceAmount}]) quantity where trunc(quantity,${digits}::integer)<>quantity))`,
+          walletId
+            ? or(
+                eq(Parties.senderWalletId, walletId),
+                eq(Parties.recipientWalletId, walletId),
+                eq(Parties.advanceRecipientWalletId, walletId),
+                eq(Parties.providerWalletId, walletId),
+              )
+            : undefined,
+          currencyId ? eq(Table.currencyId, currencyId) : undefined,
         ),
       )
-      .limit(1);
-    if (row) {
-      throw new Error(
-        "Conflict error. Open wallet obligation exceeds currency precision",
-      );
-    }
+      .groupBy(Table.currencyId);
   }
 
-  async activeWalletCurrencies(walletId: string) {
-    return this.db
-      .selectDistinct({ currencyId: Parties.currencyId })
-      .from(Table)
-      .innerJoin(Parties, eq(Table.id, Parties.transactionId))
-      .where(
-        and(
-          eq(Table.state, "held"),
-          or(
-            eq(Parties.senderWalletId, walletId),
-            eq(Parties.recipientWalletId, walletId),
-            eq(Parties.advanceRecipientWalletId, walletId),
-            eq(Table.providerWalletId, walletId),
-          ),
-        ),
-      );
-  }
-
-  async obligations(walletId: string, currencyId: string) {
+  async heldAmounts(walletId: string, currencyId: string) {
     await this.trackRead();
     await trackRepositoryRead(Parties, this.db);
     const [totals] = await this.db
       .select({
-        held: sql<string>`coalesce(sum(case when ${Parties.senderWalletId} = ${walletId} then ${Table.amount}-${Table.advanceAmount} else ${Table.advanceAmount} end),0)::text`,
+        reserved: sql<string>`coalesce(sum(${Table.amount}) filter(where ${Parties.senderWalletId}=${walletId}),0)::text`,
+        advanced: sql<string>`coalesce(sum(${Table.advanceAmount}) filter(where ${Parties.senderWalletId}=${walletId}),0)::text`,
+        received: sql<string>`coalesce(sum(${Table.advanceAmount}) filter(where ${Parties.senderWalletId}<>${walletId} and ${Parties.advanceRecipientWalletId}=${walletId}),0)::text`,
       })
       .from(Table)
       .innerJoin(Parties, eq(Parties.transactionId, Table.id))

@@ -1,4 +1,5 @@
 import * as pg from "drizzle-orm/pg-core";
+import { Table as Task } from "@sps/crm/models/task/backend/repository/database/src/lib/schema";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 
 export const moduleName = "sps_cm";
@@ -21,13 +22,13 @@ export const Table = pg.pgTable(
       .notNull()
       .defaultNow(),
     // Keep the task reference on historical receipts, including after a task is archived.
-    taskId: pg.uuid("task_id").notNull(),
+    taskId: pg
+      .uuid("task_id")
+      .notNull()
+      .references(() => Task.id, { onDelete: "restrict" }),
     stageId: pg.text("stage_id"),
-    eventId: pg.uuid("event_id"),
     budget: pg.numeric("budget", { precision: 44, scale: 18 }),
     runBudget: pg.numeric("run_budget", { precision: 44, scale: 18 }),
   },
-  (t) => [
-    pg.index("cm_transaction_task_budget").on(t.taskId, t.stageId, t.eventId),
-  ],
+  (t) => [pg.index("cm_transaction_task_budget").on(t.taskId, t.stageId)],
 );

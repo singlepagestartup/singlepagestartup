@@ -13,6 +13,7 @@ import { Component as Subject } from "../../subject";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -23,6 +24,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <RolesToPermissions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Role"
@@ -34,6 +36,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Role
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.roleId } as any}
@@ -47,6 +50,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Permission
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.permissionId } as any}
@@ -76,6 +80,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToRoles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -87,6 +92,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -100,6 +106,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Role
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.roleId } as any}
@@ -129,6 +136,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <RolesToEcommerceModuleProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Role"
@@ -140,6 +148,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Role
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.roleId } as any}
@@ -153,6 +162,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceProduct
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleProductId } as any}

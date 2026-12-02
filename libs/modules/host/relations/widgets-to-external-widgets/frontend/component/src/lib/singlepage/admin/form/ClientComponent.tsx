@@ -99,6 +99,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <WidgetSelectInput
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="widgetId"
@@ -117,6 +118,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "website-builder" ? (
           <WebsiteBuilder
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}
@@ -126,6 +128,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "startup" ? (
           <Startup
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}
@@ -135,6 +138,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "rbac" ? (
           <Rbac
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}
@@ -144,6 +148,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "billing" ? (
           <Billing
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}
@@ -153,6 +158,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "ecommerce" ? (
           <Ecommerce
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}
@@ -162,6 +168,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "blog" ? (
           <Blog
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}
@@ -171,6 +178,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "crm" ? (
           <Crm
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}
@@ -180,6 +188,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {watchData.externalModule === "social" ? (
           <Social
+            language={props.language}
             isServer={props.isServer}
             variant="admin-select-input"
             form={form}

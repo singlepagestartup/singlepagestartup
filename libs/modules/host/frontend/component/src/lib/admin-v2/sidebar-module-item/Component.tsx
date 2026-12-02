@@ -52,10 +52,26 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <Layout isServer={props.isServer} url={props.url} />
-          <Metadata isServer={props.isServer} url={props.url} />
-          <Page isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Layout
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Metadata
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Page
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service } from "./customer-details";
 
 function fixture() {
@@ -12,6 +13,7 @@ function fixture() {
     order: {
       walletSettlement: { paidCheckouts: jest.fn().mockResolvedValue([]) },
       work: {
+        tariff: EcommerceOrderWork.prototype.tariff,
         statesForCustomer: jest.fn().mockResolvedValue([]),
         findByOrder: jest.fn(),
       },

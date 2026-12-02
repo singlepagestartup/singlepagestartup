@@ -19,6 +19,7 @@ export function Presentation(props: IPresentationProps) {
       )}
     >
       <WidgetsToArticles
+        language={props.language}
         isServer={isServer}
         variant="find"
         apiProps={{
@@ -66,6 +67,7 @@ export function Presentation(props: IPresentationProps) {
       )}
     >
       <WidgetsToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={isServer}
         variant="find"
         apiProps={{

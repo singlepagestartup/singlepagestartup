@@ -15,6 +15,7 @@ export function Component(props: IComponentPropsExtended) {
   );
   return (
     <WidgetsToWebsiteBuilderModuleWidgets
+      language={props.language}
       isServer={false}
       variant="find"
       apiProps={{
@@ -35,6 +36,7 @@ export function Component(props: IComponentPropsExtended) {
             language={props.language}
           >
             <WidgetsToCrmModuleWidgets
+              language={props.language}
               isServer={false}
               variant="find"
               apiProps={{
@@ -54,6 +56,7 @@ export function Component(props: IComponentPropsExtended) {
               {({ data: links }) =>
                 links?.length === 1 ? (
                   <CrmModuleWidgetsToForms
+                    language={props.language}
                     isServer={false}
                     variant="find"
                     apiProps={{
@@ -77,6 +80,7 @@ export function Component(props: IComponentPropsExtended) {
                       forms?.length
                         ? forms.map((link) => (
                             <CrmModuleForm
+                              language={props.language}
                               key={link.id}
                               isServer={false}
                               variant="find"

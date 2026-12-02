@@ -27,6 +27,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <LogotypesToFileStorageModuleFiles
+        language={props.language}
         isServer={isServer}
         variant="find"
         apiProps={{

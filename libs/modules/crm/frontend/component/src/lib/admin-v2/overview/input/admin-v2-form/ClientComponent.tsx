@@ -11,6 +11,7 @@ import { Component as Step } from "../../step";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <StepsToInputs
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Step"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Step
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.stepId } as any}
@@ -45,6 +48,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Input
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.inputId } as any}
@@ -74,6 +78,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <InputsToOptions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Input"
@@ -85,6 +90,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Input
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.inputId } as any}
@@ -98,6 +104,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Option
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.optionId } as any}

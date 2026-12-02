@@ -464,6 +464,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   private subscriptionPeriodService() {
     return new SubscriptionPeriodService({
+      paymentIntent: this.paymentIntent,
       findByIdExtended: (props) => this.findByIdExtended(props),
       findById: (props) => this.findById(props),
       writeSubscriptionPeriod: (props) =>

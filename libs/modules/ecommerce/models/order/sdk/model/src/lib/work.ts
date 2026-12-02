@@ -150,13 +150,6 @@ export interface IOrderWorkPayment extends IOrderWorkCheckout {
   invoiceId?: string;
   paidAt: string;
 }
-export function orderWorkPaymentId(payment: IOrderWorkPayment) {
-  const id = payment.transactionId ?? payment.paymentIntentId;
-  if (!id)
-    throw new Error("Conflict error. The paid work has no payment reference");
-  return id;
-}
-
 interface IOrderWorkExpertSourceSnapshot {
   sourceId: string;
   versionDigest: string;
@@ -232,15 +225,6 @@ export interface IOrderWork extends IRegisterOrderWork {
   resultFileId: string | null;
   paidDispatchedAt: string | null;
   fulfillment: IOrderPhysicalEvent[];
-}
-
-export function orderWorkTariff(
-  work:
-    | Pick<IRegisterOrderWork, "workTariff" | "workTokenTariff">
-    | null
-    | undefined,
-) {
-  return work?.workTariff ?? work?.workTokenTariff;
 }
 
 export function isMeteredPaymentMode(

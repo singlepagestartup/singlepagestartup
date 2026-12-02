@@ -21,6 +21,7 @@ it.each([
       .mocked(api.findByUrl)
       .mockResolvedValue({ id: "page", routeParams } as any);
     const view = await Server({
+      language: "en",
       isServer: true,
       variant: "url-segment-values",
       url: "/project",
@@ -40,6 +41,7 @@ it.each([
 it("passes an unresolved Page as undefined rather than fabricating IDs", async () => {
   jest.mocked(api.findByUrl).mockResolvedValue(undefined);
   const view = await Server({
+    language: "en",
     isServer: true,
     variant: "url-segment-values",
     url: "/missing",

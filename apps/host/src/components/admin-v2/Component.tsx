@@ -75,62 +75,77 @@ export function Component(props: IComponentProps) {
       <div className="flex h-screen" data-testid="admin-v2-root">
         <PanelComponent settingsHref={`/${props.language}/admin/settings`}>
           <AgentAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <AnalyticAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <BillingAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <BlogAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <BroadcastAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <CrmAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <EcommerceAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <FileStorageAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <HostModuleAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <NotificationAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <KnowledgeAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <RbacAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <SocialAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <StartupAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
           <WebsiteBuilderAdminV2SidebarModuleItem
+            language={props.language}
             isServer={props.isServer}
             url={props.url}
           />
@@ -177,11 +192,17 @@ export function Component(props: IComponentProps) {
           ) : (
             <>
               <EcommerceAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
-              <AgentAdminV2Overview url={props.url} isServer={props.isServer} />
+              <AgentAdminV2Overview
+                language={props.language}
+                url={props.url}
+                isServer={props.isServer}
+              />
               <AnalyticAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
@@ -190,38 +211,58 @@ export function Component(props: IComponentProps) {
                 url={props.url}
                 isServer={props.isServer}
               />
-              <BlogAdminV2Overview url={props.url} isServer={props.isServer} />
-              <BroadcastAdminV2Overview
+              <BlogAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
-              <CrmAdminV2Overview url={props.url} isServer={props.isServer} />
+              <BroadcastAdminV2Overview
+                language={props.language}
+                url={props.url}
+                isServer={props.isServer}
+              />
+              <CrmAdminV2Overview
+                language={props.language}
+                url={props.url}
+                isServer={props.isServer}
+              />
               <FileStorageAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
               <HostModuleAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
               <NotificationAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
               <KnowledgeAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
-              <RbacAdminV2Overview url={props.url} isServer={props.isServer} />
+              <RbacAdminV2Overview
+                language={props.language}
+                url={props.url}
+                isServer={props.isServer}
+              />
               <SocialAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
               <StartupAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />
               <WebsiteBuilderAdminV2Overview
+                language={props.language}
                 url={props.url}
                 isServer={props.isServer}
               />

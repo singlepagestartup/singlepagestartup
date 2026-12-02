@@ -8,6 +8,8 @@ import {
 } from "@sps/shared-backend-api";
 import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as Checkout } from "@sps/ecommerce/relations/orders-to-orders/backend/repository/database";
+import { Table as Confirmation } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type {
@@ -105,7 +107,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           eq(Table.id, id),
           eq(Table.type, "quote"),
-          isNull(Table.walletReceiptId),
+          sql`not exists (select 1 from ${Confirmation} where ${Confirmation.quoteId} = ${Table.id})`,
           sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
         ),
       )
@@ -158,20 +160,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
       id,
       type: "quote",
       variant: "wallet-checkout",
-      checkoutOrderId: orderId,
       walletCheckout: terms,
     });
+    await this.db.insert(Checkout).values({ quoteId: id, orderId });
   }
 
   async walletCheckout(id: string, orderId: string, payerWalletId: string) {
     await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
+    await trackRepositoryRead(Checkout, this.db);
+    await trackRepositoryRead(Confirmation, this.db);
     const [row] = await this.db
       .select({
         terms: Table.walletCheckout,
-        receiptId: Table.walletReceiptId,
+        receiptId: Confirmation.transactionId,
       })
       .from(Table)
-      .where(and(eq(Table.id, id), eq(Table.checkoutOrderId, orderId)));
+      .innerJoin(Checkout, eq(Checkout.quoteId, Table.id))
+      .leftJoin(Confirmation, eq(Confirmation.quoteId, Table.id))
+      .where(and(eq(Table.id, id), eq(Checkout.orderId, orderId)));
     if (row?.terms?.payerWalletId !== payerWalletId) return undefined;
     return { terms: { ...row.terms, id, orderId }, receiptId: row.receiptId };
   }
@@ -182,29 +188,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const byReceipt = "receiptIds" in filter;
     const ids = byReceipt ? filter.receiptIds : filter.orderIds;
     if (!ids.length) return [];
-    await this.trackRead({
-      and: [
-        {
-          column: byReceipt ? "walletReceiptId" : "checkoutOrderId",
-          method: "inArray",
-          value: ids,
-        },
-      ],
-    });
+    await this.trackRead();
+    await trackRepositoryRead(Checkout, this.db);
+    await trackRepositoryRead(Confirmation, this.db);
     const rows = await this.db
       .select({
         id: Table.id,
-        orderId: Table.checkoutOrderId,
+        orderId: Checkout.orderId,
         terms: Table.walletCheckout,
-        receiptId: Table.walletReceiptId,
+        receiptId: Confirmation.transactionId,
       })
       .from(Table)
+      .innerJoin(Checkout, eq(Checkout.quoteId, Table.id))
+      .innerJoin(Confirmation, eq(Confirmation.quoteId, Table.id))
       .where(
         and(
           eq(Table.variant, "wallet-checkout"),
-          isNotNull(Table.walletReceiptId),
           inArray(
-            byReceipt ? Table.walletReceiptId : Table.checkoutOrderId,
+            byReceipt ? Confirmation.transactionId : Checkout.orderId,
             ids,
           ),
         ),
@@ -218,9 +219,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async acceptWalletCheckout(id: string, receiptId: string) {
     await this.db
-      .update(Table)
-      .set({ walletReceiptId: receiptId })
-      .where(eq(Table.id, id));
+      .insert(Confirmation)
+      .values({ quoteId: id, transactionId: receiptId });
   }
 
   async insertBankQuote(quote: IBankQuote) {
@@ -232,7 +232,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async lockBankQuote(id: string, senderWalletId: string) {
     const [row] = await this.db
-      .select({ terms: Table.bankQuote, receiptId: Table.walletReceiptId })
+      .select({ terms: Table.bankQuote })
       .from(Table)
       .where(
         and(
@@ -242,16 +242,25 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .for("update");
     if (row?.terms) {
-      return { terms: { ...row.terms, id }, receiptId: row.receiptId };
+      const [confirmation] = await this.db
+        .select({ receiptId: Confirmation.transactionId })
+        .from(Confirmation)
+        .where(eq(Confirmation.quoteId, id));
+      return {
+        terms: { ...row.terms, id },
+        receiptId: confirmation?.receiptId ?? null,
+      };
     }
     return undefined;
   }
 
   async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
     await this.db
+      .insert(Confirmation)
+      .values({ quoteId: id, transactionId: receiptId });
+    await this.db
       .update(Table)
       .set({
-        walletReceiptId: receiptId,
         status: duplicate ? "duplicate" : "paid",
       })
       .where(and(eq(Table.id, id), isNotNull(Table.bankQuote)));
@@ -261,22 +270,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (!receiptIds.length) {
       return [];
     }
-    await this.trackRead({
-      and: [
-        { column: "walletReceiptId", method: "inArray", value: receiptIds },
-      ],
-    });
+    await this.trackRead();
+    await trackRepositoryRead(Confirmation, this.db);
     const rows = await this.db
       .select({
         id: Table.id,
-        receiptId: Table.walletReceiptId,
+        receiptId: Confirmation.transactionId,
         terms: Table.bankQuote,
         type: Table.type,
       })
       .from(Table)
+      .innerJoin(Confirmation, eq(Confirmation.quoteId, Table.id))
       .where(
         and(
-          inArray(Table.walletReceiptId, receiptIds),
+          inArray(Confirmation.transactionId, receiptIds),
           sql`${Table.status} <> 'duplicate'`,
           isNotNull(Table.bankQuote),
         ),

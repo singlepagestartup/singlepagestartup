@@ -38,6 +38,7 @@ export function Component(props: IComponentPropsExtended) {
           </p>
         ) : null}
         <ProfilesToWebsiteBuilderModuleWidgets
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

@@ -7,7 +7,6 @@ import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
 import type { TRenderAuthor } from "@sps/blog/models/article/frontend/component";
 export const variant = "article-feed-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
   renderAuthor?: TRenderAuthor;
 }
 export interface IComponentPropsExtended

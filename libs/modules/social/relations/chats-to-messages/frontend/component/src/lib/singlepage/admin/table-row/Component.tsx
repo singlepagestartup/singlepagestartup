@@ -16,7 +16,12 @@ export function Component(props: IComponentPropsExtended) {
       type="relation"
       adminForm={() => {
         return (
-          <AdminForm isServer={false} variant="admin-form" data={props.data} />
+          <AdminForm
+            language={props.language}
+            isServer={false}
+            variant="admin-form"
+            data={props.data}
+          />
         );
       }}
       onDelete={() => {

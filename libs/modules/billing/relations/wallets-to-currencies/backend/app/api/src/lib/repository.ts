@@ -36,27 +36,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return currencies;
   }
 
-  async checkBalancePrecision(
-    walletId: string,
-    currencyId: string,
-    digits: number,
-  ) {
+  async balanceDigits(currencyId: string, walletId?: string) {
+    await this.trackRead();
     const [row] = await this.db
-      .select({ id: Table.id })
+      .select({
+        digits: sql<number>`coalesce(max(scale(trim_scale(${Table.amount}))),0)::integer`,
+      })
       .from(Table)
       .where(
         and(
-          eq(Table.walletId, walletId),
           eq(Table.currencyId, currencyId),
-          sql`trunc(${Table.amount},${digits}::integer)<>${Table.amount}`,
+          walletId ? eq(Table.walletId, walletId) : undefined,
         ),
-      )
-      .limit(1);
-    if (row) {
-      throw new Error(
-        "Conflict error. Existing wallet balance exceeds currency precision",
       );
-    }
+    return row.digits;
   }
 
   async nonzeroCurrencies(walletId: string) {

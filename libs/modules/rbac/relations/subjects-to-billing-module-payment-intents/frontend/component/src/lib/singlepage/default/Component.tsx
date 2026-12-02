@@ -16,6 +16,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <BillingModulePaymentIntent
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -41,6 +42,7 @@ export function Component(props: IComponentPropsExtended) {
           return data?.map((entity, index) => {
             return (
               <BillingModulePaymentIntent
+                language={props.language}
                 key={index}
                 isServer={props.isServer}
                 variant="default"

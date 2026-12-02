@@ -118,6 +118,7 @@ const Row = memo(function Row({
         )}
         {!message.attachments && (
           <MessageFiles
+            language={language}
             isServer={false}
             variant="find"
             keepDataWhileFetching
@@ -152,6 +153,7 @@ const Row = memo(function Row({
                       .map((link) => (
                         <li key={link.id} className="w-36 shrink-0 sm:w-40">
                           <Files
+                            language={language}
                             isServer={false}
                             variant="find"
                             keepDataWhileFetching
@@ -294,6 +296,7 @@ export function Component(props: IComponentPropsExtended) {
           />
         ) : (
           <Authors
+            language={props.language}
             key={message.id}
             isServer={false}
             variant="find"

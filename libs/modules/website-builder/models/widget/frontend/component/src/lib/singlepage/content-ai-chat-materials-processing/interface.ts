@@ -7,7 +7,6 @@ import type { IModel } from "@sps/website-builder/models/widget/sdk/model";
 export const variant = "content-ai-chat-materials-processing" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   id?: string;
-  language?: string;
   open?: boolean;
 }
 export interface IComponentPropsExtended

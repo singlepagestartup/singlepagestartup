@@ -10,7 +10,7 @@ export function Component(props: IComponentPropsExtended) {
       module="<%= module_name %>"
       name="<%= relation_name %>"
       variant={props.variant}
-      adminForm={() => <AdminForm isServer={props.isServer} variant="admin-form" />}
+      adminForm={() => <AdminForm language={props.language} isServer={props.isServer} variant="admin-form" />}
     >
       <div className="flex flex-col gap-6 pt-8 p-4">
         {props.data.map((entity, index) => {
@@ -19,6 +19,7 @@ export function Component(props: IComponentPropsExtended) {
               key={entity.id}
               module="<%= module_name %>"
               name="<%= relation_name %>"
+              language={props.language}
               isServer={props.isServer}
               variant="admin-table-row"
               adminForm={props.adminForm}

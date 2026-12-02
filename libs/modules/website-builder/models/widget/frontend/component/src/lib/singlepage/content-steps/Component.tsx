@@ -14,6 +14,7 @@ function StepFeatures({ links, language, isServer }: IStepFeaturesProps) {
   if (!links.length) return null;
   return (
     <Feature
+      language={language}
       isServer={isServer}
       variant="find"
       apiProps={{
@@ -133,6 +134,7 @@ export function Component(props: IComponentPropsExtended) {
         </h2>
         {description ? <TipTap value={description} /> : null}
         <WidgetsToFeatures
+          language={props.language}
           isServer={isServer}
           variant="find"
           apiProps={{

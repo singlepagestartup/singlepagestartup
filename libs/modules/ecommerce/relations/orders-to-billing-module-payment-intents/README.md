@@ -58,3 +58,5 @@ for other owners without initializing an HTTP app.
 - `admin-select-input`: admin select input for choosing a relation.
 - `admin-table`: admin table listing relations.
 - `admin-table-row`: admin row showing relation fields.
+
+The accepted charge records the terms the buyer saw at checkout. Its title, amount, formula version and inputs remain available when the seller edits the catalog. The destination wallet for a top-up is recorded separately in the orders-to-billing-module-payment-intents-to-billing-module-wallets relation. Retries use the original selection.

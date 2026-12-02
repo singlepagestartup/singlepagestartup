@@ -259,7 +259,6 @@ export class WalletAccounts {
       case "checkoutOptions":
       case "preparePayment":
       case "pay":
-      case "refund":
       case "orderPayments":
       case "allocate":
         return this.orders.execute(actorId, command);

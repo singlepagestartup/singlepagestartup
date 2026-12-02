@@ -30,11 +30,11 @@ export class ProviderConnections {
       .filter((row) => row.providerWork)
       .map((row) => row.id);
     const attempts =
-      await this.attempts.byBillingReservationIds(reservationIds);
+      await this.attempts.byReservationTransactionIds(reservationIds);
     const byReservation = new Map(
       attempts
         .filter((attempt) => attempt.storeId === storeId)
-        .map((attempt) => [attempt.billingReservationId, attempt]),
+        .map((attempt) => [attempt.billingModuleTransactionId, attempt]),
     );
     const operations = settings.operations.map(
       ({
@@ -104,12 +104,15 @@ export class ProviderConnections {
         limit: 1,
       },
     });
-    if (!attempt?.billingReservationId) {
+    const reservationId =
+      attempt &&
+      (await this.attempts.transactionIds(attempt.id)).get("reservation");
+    if (!reservationId) {
       throw new Error("Not found. Provider reservation");
     }
     return this.connections.change(actorId, {
       ...terms,
-      reservationId: attempt.billingReservationId,
+      reservationId,
     });
   }
 }

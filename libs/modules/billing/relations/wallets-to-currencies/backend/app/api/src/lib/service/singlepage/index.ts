@@ -1,8 +1,13 @@
+import type { IModel as Wallet } from "@sps/billing/models/wallet/sdk/model";
 import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
 import { currencyPrecision } from "@sps/shared-utils";
 import Decimal from "decimal.js";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  DI,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/relations/wallets-to-currencies/sdk/model";
 import { Repository } from "../../repository";
 
@@ -31,10 +36,33 @@ export class Service extends CRUDService<IModel> {
       );
     }
     for (const currency of currencies) {
-      await this.repository.checkBalancePrecision(
-        walletId,
+      await this.checkBalancePrecision(
         currency.id,
         currencyPrecision(currency),
+        walletId,
+      );
+    }
+  }
+
+  async checkBalancePrecision(
+    currencyId: string,
+    digits: number,
+    walletId?: string,
+  ) {
+    if ((await this.repository.balanceDigits(currencyId, walletId)) > digits) {
+      throw new Error(
+        "Conflict error. Existing wallet balance exceeds currency precision",
+      );
+    }
+  }
+
+  protected assertWalletCurrency(wallet: Wallet, currencyId: string) {
+    if (
+      wallet.currencyMode &&
+      !wallet.allowedCurrencyIds?.includes(currencyId)
+    ) {
+      throw new Error(
+        "Validation error. Wallet does not support this currency",
       );
     }
   }
@@ -50,14 +78,7 @@ export class Service extends CRUDService<IModel> {
       wallets,
     } = await this.lockAccounts(walletIds, [currencyId]);
     for (const wallet of wallets) {
-      if (
-        wallet.currencyMode &&
-        !wallet.allowedCurrencyIds?.includes(currencyId)
-      ) {
-        throw new Error(
-          "Validation error. Wallet does not support this currency",
-        );
-      }
+      this.assertWalletCurrency(wallet, currencyId);
     }
     const configured = wallets.some((wallet) => wallet.currencyMode);
     const digits = configured ? currencyPrecision(currency) : 12;
@@ -76,6 +97,20 @@ export class Service extends CRUDService<IModel> {
   }
 
   applyDelta(walletId: string, currencyId: string, delta: string) {
-    return this.repository.applyDelta(walletId, currencyId, delta);
+    return withConsistencyTransaction(this.repository.db, async () => {
+      const {
+        wallets: [wallet],
+        currencies: [currency],
+      } = await this.lockAccounts([walletId], [currencyId]);
+      if (wallet.currencyMode) {
+        this.assertWalletCurrency(wallet, currencyId);
+        if (new Decimal(delta).dp() > currencyPrecision(currency)) {
+          throw new Error(
+            "Validation error. Amount exceeds currency precision",
+          );
+        }
+      }
+      return this.repository.applyDelta(walletId, currencyId, delta);
+    });
   }
 }

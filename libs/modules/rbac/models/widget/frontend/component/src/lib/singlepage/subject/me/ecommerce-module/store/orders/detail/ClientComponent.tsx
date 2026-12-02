@@ -163,7 +163,6 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
           orderId={orderId}
           storeId={store.id}
           language={language}
-          allowRefund={store.canManageProviderSettings}
         />
       )}
       <section className={storeList.panel} aria-labelledby="order-tasks-title">

@@ -16,6 +16,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <OptionsToFileStorageModuleWidgets
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -38,6 +39,7 @@ export function Component(props: IComponentPropsExtended) {
               <div key={entity.id} className="relative h-5 aspect-1 shrink-0">
                 <div className="absolute inset-0">
                   <OptionsToFileStorageModuleWidgets
+                    language={props.language}
                     isServer={props.isServer}
                     variant={entity.variant as any}
                     data={entity}

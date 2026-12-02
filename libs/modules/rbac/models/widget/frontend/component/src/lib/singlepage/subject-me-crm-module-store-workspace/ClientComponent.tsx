@@ -29,6 +29,7 @@ export function Component({
 
   return (
     <Subject
+      language={language}
       isServer={false}
       variant="authentication-me-default"
       fallback={fallback}

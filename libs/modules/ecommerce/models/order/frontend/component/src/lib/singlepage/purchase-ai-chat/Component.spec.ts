@@ -58,6 +58,7 @@ import type { IComponentProps } from "./interface";
 function renderPurchase(props: Partial<IComponentProps> = {}) {
   return renderToStaticMarkup(
     createElement(Component, {
+      language: "en",
       isServer: false,
       variant: "purchase-ai-chat",
       data: {
@@ -161,6 +162,7 @@ describe("Paid purchase details", () => {
     (language) => {
       const html = renderToStaticMarkup(
         createElement(Component, {
+          language: "en",
           isServer: false,
           variant: "purchase-ai-chat",
           dataSource: "props",
@@ -266,6 +268,7 @@ describe("Paid purchase details", () => {
   it("renders the period and the next payment supplied by the buyer's Subject", () => {
     const html = renderToStaticMarkup(
       createElement(Component, {
+        language: "en",
         isServer: false,
         variant: "purchase-ai-chat",
         dataSource: "props",
@@ -319,6 +322,7 @@ describe("Paid purchase details", () => {
     (status, label, color, canPay, hasReceipt) => {
       const html = renderToStaticMarkup(
         createElement(Component, {
+          language: "en",
           isServer: false,
           variant: "purchase-ai-chat",
           language: "ru",
@@ -350,6 +354,7 @@ describe("Paid purchase details", () => {
   it("omits both actions for a pending order with no open invoice and an empty receipt path", () => {
     const html = renderToStaticMarkup(
       createElement(Component, {
+        language: "en",
         isServer: false,
         variant: "purchase-ai-chat",
         language: "en",
@@ -371,6 +376,8 @@ describe("Paid purchase details", () => {
   it("renders parent-owned purchase details without generic totals or receipt queries", () => {
     const html = renderToStaticMarkup(
       createElement(Component, {
+        language: "en",
+        language: "en",
         isServer: false,
         variant: "purchase-ai-chat",
         dataSource: "props",
@@ -405,6 +412,8 @@ describe("Paid purchase details", () => {
   it("keeps an expired subscription purchase visible without exposing the public receipt", () => {
     const html = renderToStaticMarkup(
       createElement(Component, {
+        language: "en",
+        language: "en",
         isServer: false,
         variant: "purchase-ai-chat",
         dataSource: "props",
@@ -453,6 +462,8 @@ describe("Paid purchase details", () => {
     (status, label) => {
       const html = renderToStaticMarkup(
         createElement(Component, {
+          language: "en",
+          language: "en",
           isServer: false,
           variant: "purchase-ai-chat",
           dataSource: "props",
@@ -486,6 +497,7 @@ describe("Paid purchase details", () => {
     ]);
     const options = { headers: { "Cache-Control": "no-store" } };
     const result = await Server({
+      language: "en",
       isServer: true,
       variant: "purchase-ai-chat",
       data: {

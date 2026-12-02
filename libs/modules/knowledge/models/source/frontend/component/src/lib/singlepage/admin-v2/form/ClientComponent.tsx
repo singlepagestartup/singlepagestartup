@@ -234,6 +234,7 @@ export function Component(props: IComponentPropsExtended) {
                   className="mt-0"
                 >
                   {section.render({
+                    language: props.language,
                     data: props.data,
                     isServer: false,
                   })}

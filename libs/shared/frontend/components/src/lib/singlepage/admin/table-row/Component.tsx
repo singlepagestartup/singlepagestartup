@@ -88,6 +88,7 @@ export function Component<M extends { id: string }, V>(
                   <DialogDescription className="hidden">Edit</DialogDescription>
                   {props.data
                     ? props.adminForm({
+                        language: props.language,
                         data: props.data,
 
                         isServer: props.isServer,

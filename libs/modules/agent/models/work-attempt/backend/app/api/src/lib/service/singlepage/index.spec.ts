@@ -372,6 +372,16 @@ async function prepareStageReply(
     ...(await created.mock.results[0].value),
     ...data,
   }));
+  const reservation = {
+    workAttemptId: "attempt",
+    variant: "reservation",
+    billingModuleTransactionId: "reservation",
+  };
+  const createLink = jest.fn().mockResolvedValue(reservation);
+  jest.spyOn(service, "transactionLinks", "get").mockReturnValue({
+    create: createLink,
+    find: jest.fn().mockResolvedValue([reservation]),
+  } as never);
   const reserve = jest.fn().mockResolvedValue({ id: "reservation" });
   const changeProviderWorkByReservationId = jest.fn();
   jest.spyOn(service, "modules", "get").mockReturnValue({
@@ -421,7 +431,7 @@ async function prepareStageReply(
       storeId: input.storeId,
     }),
   );
-  expect(result.attempt?.billingReservationId).toBe("reservation");
+  expect(createLink).toHaveBeenCalledWith({ data: reservation });
   expect(changeProviderWorkByReservationId).toHaveBeenCalledWith(
     input.storeId,
     "reservation",
@@ -715,10 +725,10 @@ it("recovers a paid attempt from the store's reservation ID", async () => {
     storeId: "store",
     state: "settled",
     providerMode: "server",
-    billingReservationId: record.id,
+    billingModuleTransactionId: record.id,
   };
   const lookup = jest
-    .spyOn(service, "byBillingReservationIds")
+    .spyOn(service, "byReservationTransactionIds")
     .mockResolvedValue([attempt as never]);
   const finish = jest
     .spyOn(

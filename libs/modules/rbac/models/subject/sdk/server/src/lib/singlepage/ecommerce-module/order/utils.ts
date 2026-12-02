@@ -1,14 +1,24 @@
 import {
-  configuredSubjectApiHost,
+  clientHost,
+  serverHost,
   route,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   type NextRequestOptions,
-  UUID_VALUE_REGEX,
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
 import QueryString from "qs";
+
+function configuredSubjectApiHost(host = serverHost): string {
+  const requestedHost = host.replace(/\/$/, "");
+  const base = [serverHost, clientHost]
+    .map((value) => value.replace(/\/$/, ""))
+    .find((value) => value === requestedHost);
+  if (!base)
+    throw new Error("Validation error. Expected a configured API host");
+  return base;
+}
 
 export interface IOrderAggregateRequest {
   id: string;
@@ -25,8 +35,8 @@ export async function readOrderAggregate<T>(
   operation: "quantity" | "total",
   { id, host, params, options }: IOrderAggregateRequest,
 ): Promise<T> {
-  if (!UUID_VALUE_REGEX.test(id)) {
-    throw new Error("Validation error. Expected a subject UUID");
+  if (id === "." || id === "..") {
+    throw new Error("Invalid URL path segment");
   }
   const url = new URL(configuredSubjectApiHost(host) + route);
   url.pathname += `/${encodeURIComponent(id)}/ecommerce-module/orders/${operation}`;

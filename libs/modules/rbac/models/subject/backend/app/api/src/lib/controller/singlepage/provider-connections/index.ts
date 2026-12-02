@@ -2,18 +2,24 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { HTTPException } from "hono/http-exception";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { reservationConnectionCommand } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
+import {
+  connectionCommand,
+  reservationConnectionCommand,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { Service } from "../../../service";
 
 export class Handler {
   constructor(
     readonly service: Pick<
       Service,
-      "isAuthorizedService" | "authenticationMe" | "providerConnections"
+      | "isAuthorizedService"
+      | "authenticationMe"
+      | "providerConnections"
+      | "providerConnectionOperations"
     >,
   ) {}
 
-  async readRequest<T extends { storeId: string }>(
+  private async readRequest<T extends { storeId: string }>(
     c: Context,
     schema: z.ZodType<T>,
   ) {
@@ -54,8 +60,12 @@ export class Handler {
 
   async execute(c: Context) {
     try {
-      const request = await this.readRequest(c, reservationConnectionCommand);
-      const connections = this.service.providerConnections;
+      const operations = this.service.providerConnectionOperations;
+      const request = await this.readRequest(
+        c,
+        z.union([reservationConnectionCommand, connectionCommand]),
+      );
+      const connections = operations ?? this.service.providerConnections;
       if (request.method === "GET") {
         const data = await connections.list(
           request.id,
@@ -64,14 +74,20 @@ export class Handler {
         );
         return c.json({ data });
       }
-      const { id } = await connections.change(request.id, request.command);
+      const result = operations
+        ? await operations.change(request.id, request.command)
+        : await this.service.providerConnections.change(
+            request.id,
+            reservationConnectionCommand.parse(request.command),
+          );
+      const { id } = result;
       return c.json({ data: { id } });
     } catch (error) {
       throw this.httpError(error);
     }
   }
 
-  httpError(error: unknown) {
+  private httpError(error: unknown) {
     if (error instanceof HTTPException) return error;
     const failure = getHttpErrorType(error);
     // Schema and driver errors may contain submitted credentials.

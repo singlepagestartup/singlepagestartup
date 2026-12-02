@@ -6,17 +6,19 @@ import { Component as FileStorageFile } from "@sps/file-storage/models/file/fron
 import { Component as SourcesToChunks } from "@sps/knowledge/relations/sources-to-chunks/frontend/component";
 import { Component as SourcesToFileStorageModuleFiles } from "@sps/knowledge/relations/sources-to-file-storage-module-files/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-3xl font-bold tracking-tight capitalize">Sources</h1>
 
       <ParentComponent
+        language={language}
         isServer={false}
         variant="admin-v2-table"
         adminForm={(props) => {
           return (
             <ParentComponent
+              language={props.language}
               isServer={false}
               data={props.data}
               variant="admin-v2-form"
@@ -27,6 +29,7 @@ export function Component() {
 
                 return (
                   <SourcesToFileStorageModuleFiles
+                    language={props.language}
                     isServer={false}
                     variant="admin-v2-table"
                     leftModelAdminFormLabel="Source"
@@ -38,6 +41,7 @@ export function Component() {
 
                       return (
                         <ParentComponent
+                          language={props.language}
                           isServer={false}
                           variant="admin-v2-form"
                           data={{ id: data.sourceId } as any}
@@ -51,6 +55,7 @@ export function Component() {
 
                       return (
                         <FileStorageFile
+                          language={props.language}
                           isServer={false}
                           variant="admin-v2-form"
                           data={{ id: data.fileStorageModuleFileId } as any}
@@ -80,6 +85,7 @@ export function Component() {
 
                 return (
                   <SourcesToChunks
+                    language={props.language}
                     isServer={false}
                     variant="admin-v2-table"
                     leftModelAdminFormLabel="Source"
@@ -91,6 +97,7 @@ export function Component() {
 
                       return (
                         <ParentComponent
+                          language={props.language}
                           isServer={false}
                           variant="admin-v2-form"
                           data={{ id: data.sourceId } as any}
@@ -104,6 +111,7 @@ export function Component() {
 
                       return (
                         <Chunk
+                          language={props.language}
                           isServer={false}
                           variant="admin-v2-form"
                           data={{ id: data.chunkId } as any}

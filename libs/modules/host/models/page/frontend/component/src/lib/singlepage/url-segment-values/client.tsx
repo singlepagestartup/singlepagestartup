@@ -15,6 +15,7 @@ export default function Client(props: IComponentProps) {
 
   return (
     <ChildComponent
+      language={props.language}
       isServer={false}
       variant={props.variant}
       url={props.url}

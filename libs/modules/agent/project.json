@@ -78,7 +78,11 @@
       "cache": false,
       "options": {
         "parallel": false,
-        "commands": []
+        "commands": [
+          {
+            "command": "nx run @sps/agent:relations:work-attempts-to-billing-module-transactions:repository-generate"
+          }
+        ]
       }
     },
     "models:repository-migrate": {
@@ -104,7 +108,11 @@
       "cache": false,
       "options": {
         "parallel": false,
-        "commands": []
+        "commands": [
+          {
+            "command": "nx run @sps/agent:relations:work-attempts-to-billing-module-transactions:repository-migrate"
+          }
+        ]
       }
     },
     "models:widget:repository-generate": {
@@ -192,8 +200,35 @@
         "cwd": "libs/modules/agent/models/work-attempt/backend/repository/database",
         "commands": [
           {
-            "command": "bun run ../../../../../../../../apps/api/src/db/work-transaction-cutover.ts agent"
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:work-attempts-to-billing-module-transactions:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/agent/relations/work-attempts-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
           },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:work-attempts-to-billing-module-transactions:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/agent/relations/work-attempts-to-billing-module-transactions/backend/repository/database",
+        "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
           }

@@ -7,6 +7,7 @@ export function Component(props: IProductAttributesProps) {
   return (
     <div className="min-w-0">
       <ProductsToAttributes
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -23,6 +24,7 @@ export function Component(props: IProductAttributesProps) {
           if (!productsToAttributes?.length) return null;
           return (
             <AttributeKeysToAttributes
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{
@@ -45,6 +47,7 @@ export function Component(props: IProductAttributesProps) {
                 if (!attributeKeysToAttributes?.length) return null;
                 return (
                   <AttributeKey
+                    language={props.language}
                     isServer={props.isServer}
                     variant="find"
                     apiProps={{

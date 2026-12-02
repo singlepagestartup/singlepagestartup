@@ -20,12 +20,19 @@ import {
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { Table as Settlements } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Operation } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Balance } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
+import { Table as Funnel } from "@sps/crm/models/funnel/backend/repository/database";
+import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
+import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
+import { Table as FunnelTasks } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
+import { Table as TaskStages } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+import { Table as WalletOwners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 import { Table as TaskTransactions } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/repository/database";
 import { Table as SubjectTransactions } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 
@@ -49,9 +56,97 @@ const input = {
   budget: "100",
 };
 
+const fixtureTasks: string[] = [];
+const fixtureFunnels: string[] = [];
+const stageId = randomUUID();
+async function createTask(scope: string, id = randomUUID()) {
+  const db = consistencyContext.getStore()?.database ?? getDrizzle({});
+  const [funnel] = await db
+    .insert(Funnel)
+    .values({
+      storeId: scope,
+      slug: randomUUID(),
+      name: "Work ledger test",
+      kind: "consultation",
+      definition: { initialStageId: "work" },
+      bindings: { formIds: [] },
+    })
+    .returning();
+  await db.insert(Task).values({
+    id,
+    stageId: "work",
+    status: "active",
+    openingKey: id,
+    openingDigest: id,
+  });
+  await db
+    .insert(FunnelTasks)
+    .values({ taskId: id, funnelId: funnel.id, variant: "primary" });
+  fixtureTasks.push(id);
+  fixtureFunnels.push(funnel.id);
+  return id;
+}
+async function createEvent(taskId: string, revision: number) {
+  const [event] = await getDrizzle({})
+    .insert(TaskStages)
+    .values({
+      taskId,
+      stageId,
+      status: "active",
+      kind: "customer-message",
+      variant: "history",
+      revision,
+      assignmentRevision: 0,
+      operationKey: randomUUID(),
+      operationDigest: randomUUID(),
+      detail: { stageId: "work" },
+    })
+    .returning();
+  return event.id;
+}
+
+async function unlinkSettlements(taskIds: string[]) {
+  const db = getDrizzle({});
+  await db
+    .delete(Settlements)
+    .where(
+      inArray(
+        Settlements.settlementTransactionId,
+        db
+          .select({ id: TaskTransactions.transactionId })
+          .from(TaskTransactions)
+          .where(inArray(TaskTransactions.taskId, taskIds)),
+      ),
+    );
+}
+async function deleteTestSubjects(ids: string[]) {
+  const db = getDrizzle({});
+  const wallets = await db
+    .select({ id: WalletOwners.billingModuleWalletId })
+    .from(WalletOwners)
+    .where(inArray(WalletOwners.subjectId, ids));
+  await db.delete(WalletOwners).where(inArray(WalletOwners.subjectId, ids));
+  await db.delete(Subject).where(inArray(Subject.id, ids));
+  if (wallets.length) {
+    await db.delete(Wallet).where(
+      inArray(
+        Wallet.id,
+        wallets.map((row) => row.id),
+      ),
+    );
+  }
+}
+
 beforeAll(async () => {
   const db = getDrizzle({});
   await db.insert(Store).values({ id: storeId });
+  await db.insert(Stage).values({
+    id: stageId,
+    key: "work",
+    name: "Work",
+    configuration: { instruction: "", actions: [] },
+  });
+  await createTask(storeId, taskId);
   await db
     .insert(Currency)
     .values({ id: currencyId, title: "Integration credits", symbol: "SPS" });
@@ -68,6 +163,7 @@ it("pages through every receipt even when wallet operations share a timestamp", 
   const historyStore = randomUUID();
   const db = getDrizzle({});
   await db.insert(Store).values({ id: historyStore });
+  const historyTask = await createTask(historyStore);
   try {
     const receipts = await db
       .insert(Operation)
@@ -81,17 +177,18 @@ it("pages through every receipt even when wallet operations share a timestamp", 
         })),
       )
       .returning({ id: Operation.id });
-    await db
-      .insert(TaskTransactions)
-      .values(receipts.map(({ id }) => ({ id, transactionId: id, taskId })));
+    await db.insert(TaskTransactions).values(
+      receipts.map(({ id }) => ({
+        id,
+        transactionId: id,
+        taskId: historyTask,
+      })),
+    );
     await db.insert(SubjectTransactions).values(
       receipts.map(({ id }, i) => ({
         id,
         transactionId: id,
-        storeId: historyStore,
         actorId: senderId,
-        senderId,
-        recipientId,
         operationKey: String(i),
       })),
     );
@@ -124,9 +221,9 @@ it("pages through every receipt even when wallet operations share a timestamp", 
         inArray(
           Operation.id,
           db
-            .select({ id: SubjectTransactions.transactionId })
-            .from(SubjectTransactions)
-            .where(eq(SubjectTransactions.storeId, historyStore)),
+            .select({ id: TaskTransactions.transactionId })
+            .from(TaskTransactions)
+            .where(eq(TaskTransactions.taskId, historyTask)),
         ),
       );
     await db.delete(Store).where(eq(Store.id, historyStore));
@@ -134,23 +231,27 @@ it("pages through every receipt even when wallet operations share a timestamp", 
 });
 afterAll(async () => {
   const db = getDrizzle({});
+  await unlinkSettlements(fixtureTasks);
   await db
     .delete(Operation)
     .where(
       inArray(
         Operation.id,
         db
-          .select({ id: SubjectTransactions.transactionId })
-          .from(SubjectTransactions)
-          .where(eq(SubjectTransactions.storeId, storeId)),
+          .select({ id: TaskTransactions.transactionId })
+          .from(TaskTransactions)
+          .where(inArray(TaskTransactions.taskId, fixtureTasks)),
       ),
     );
   await db
     .delete(Balance)
     .where(eq(Balance.billingModuleCurrencyId, currencyId));
-  await db
-    .delete(Subject)
-    .where(inArray(Subject.id, [senderId, recipientId, providerSubjectId]));
+  await deleteTestSubjects([senderId, recipientId, providerSubjectId]);
+  await db.delete(TaskStages).where(inArray(TaskStages.taskId, fixtureTasks));
+  await db.delete(FunnelTasks).where(inArray(FunnelTasks.taskId, fixtureTasks));
+  await db.delete(Task).where(inArray(Task.id, fixtureTasks));
+  await db.delete(Funnel).where(inArray(Funnel.id, fixtureFunnels));
+  await db.delete(Stage).where(eq(Stage.id, stageId));
   await db.delete(Store).where(eq(Store.id, storeId));
   await db.delete(Currency).where(eq(Currency.id, currencyId));
   await getPostgresClient().end();
@@ -206,6 +307,36 @@ it("serializes last-balance reservations, posts each transfer once and releases 
   const owners = service.module.subjectsToBillingModuleWallets;
   const source = await owners.defaultWallet(senderId);
   const destination = await owners.defaultWallet(recipientId);
+  const [owner] = await owners.find({
+    params: {
+      filters: {
+        and: [{ column: "billingModuleWalletId", method: "eq", value: source }],
+      },
+    },
+  });
+  await expect(
+    owners.update({ id: owner.id, data: { subjectId: providerSubjectId } }),
+  ).rejects.toThrow("original owner");
+  await expect(owners.delete({ id: owner.id })).rejects.toThrow(
+    "retain its owner",
+  );
+  const records = service.module.subjectsToBillingModuleTransactions;
+  for (const saved of [
+    await records.byKey(storeId, reservationKey),
+    (await records.history(storeId)).items.find(
+      (row) => row.id === winner.value.id,
+    ),
+    (await records.forWalletHistory([winner.value.id]))[0],
+  ]) {
+    expect(saved).toMatchObject({
+      id: winner.value.id,
+      storeId,
+      senderId,
+      recipientId,
+      senderWalletId: source,
+      recipientWalletId: destination,
+    });
+  }
   expect(source).not.toBe(senderId);
   expect(destination).not.toBe(recipientId);
   const links = await service.modules.billing.transactionsToWallets.find({
@@ -228,11 +359,12 @@ it("serializes last-balance reservations, posts each transfer once and releases 
     ),
   );
   expect(totals.map(Number)).toEqual([24, 6, 20]);
-  const followup = await ledger.reserve({
-    ...input,
-    operationKey: "followup",
-    amount: "24",
-  });
+  const followupTerms = { ...input, operationKey: "followup", amount: "24" };
+  const [followup, duplicate] = await Promise.all([
+    ledger.reserve(followupTerms),
+    ledger.reserve(followupTerms),
+  ]);
+  expect(followup.id).toBe(duplicate.id);
   expect(
     (await ledger.releaseByReservationId(storeId, followup.id))?.state,
   ).toBe("released");
@@ -271,6 +403,13 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
       const bankWallet = await createWallet([rub.id, usd.id]);
       const storeWallet = await createWallet([usd.id]);
       const agentWallet = await createWallet([usd.id]);
+      await service.module.subjectsToBillingModuleWallets.create({
+        data: {
+          subjectId: providerSubjectId,
+          billingModuleWalletId: agentWallet.id,
+          variant: "secondary",
+        },
+      });
       const accounts = ecommerce.storesToBillingModuleWallets;
       for (const wallet of [buyer, storeWallet]) {
         await service.module.subjectsToBillingModuleWallets.create({
@@ -365,7 +504,7 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
       };
       const reservation = {
         ...input,
-        taskId: randomUUID(),
+        taskId: await createTask(storeId),
         operationKey: randomUUID(),
         amount: "1.50",
         currencyId: usd.id,
@@ -495,7 +634,7 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
 
 it("credits a targeted advance once and returns its unused part on settlement", async () => {
   const payer = randomUUID(),
-    task = randomUUID();
+    task = await createTask(storeId);
   const db = getDrizzle({});
   await db.insert(Subject).values({ id: payer });
   await db.insert(Balance).values({
@@ -551,6 +690,7 @@ it("credits a targeted advance once and returns its unused part on settlement", 
       ),
     ).toBe(19);
   } finally {
+    await unlinkSettlements([task]);
     await db
       .delete(Operation)
       .where(
@@ -563,13 +703,13 @@ it("credits a targeted advance once and returns its unused part on settlement", 
         ),
       );
     await db.delete(Balance).where(eq(Balance.subjectId, payer));
-    await db.delete(Subject).where(eq(Subject.id, payer));
+    await deleteTestSubjects([payer]);
   }
 });
 
 it("shares the run and task ceilings across paid steps and funding wallets", async () => {
-  const task = randomUUID(),
-    eventId = randomUUID();
+  const task = await createTask(storeId),
+    eventId = await createEvent(task, 1);
   const payers = [randomUUID(), randomUUID()];
   const db = getDrizzle({});
   await db.insert(Subject).values(payers.map((id) => ({ id })));
@@ -595,6 +735,20 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
       actorId: payer,
       operationKey: `run-step-${i}`,
     }));
+    const foreignEvent = await createEvent(taskId, 1);
+    await expect(
+      service.workLedger.reserve({
+        ...candidates[0],
+        operationKey: "foreign-event",
+        eventId: foreignEvent,
+      }),
+    ).rejects.toThrow("event must belong to the funded task");
+    expect(
+      await service.module.subjectsToBillingModuleTransactions.byKey(
+        storeId,
+        "foreign-event",
+      ),
+    ).toBeUndefined();
     const claims = await Promise.allSettled(
       candidates.map((candidate) => service.workLedger.reserve(candidate)),
     );
@@ -615,17 +769,18 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
       ...candidates[1 - winner],
       operationKey: "different-event",
       amount: "25",
-      eventId: randomUUID(),
+      eventId: await createEvent(task, 2),
     });
     await expect(
       service.workLedger.reserve({
         ...candidates[winner],
         operationKey: "over-task",
         amount: "6",
-        eventId: randomUUID(),
+        eventId: await createEvent(task, 3),
       }),
     ).rejects.toThrow("Task spending limit");
   } finally {
+    await unlinkSettlements([task]);
     await db
       .delete(Operation)
       .where(
@@ -638,7 +793,7 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
         ),
       );
     await db.delete(Balance).where(inArray(Balance.subjectId, payers));
-    await db.delete(Subject).where(inArray(Subject.id, payers));
+    await deleteTestSubjects(payers);
   }
 });
 
@@ -649,6 +804,18 @@ it("settles the measured expense beyond the estimate once without spending anoth
     .insert(Wallet)
     .values([{}, {}])
     .returning();
+  await db.insert(WalletOwners).values([
+    {
+      subjectId: senderId,
+      billingModuleWalletId: storeWallet.id,
+      variant: "secondary",
+    },
+    {
+      subjectId: recipientId,
+      billingModuleWalletId: agentWallet.id,
+      variant: "secondary",
+    },
+  ]);
   const billing = service.modules.billing;
   const ledger = service.workLedger;
   try {
@@ -765,8 +932,27 @@ it("settles the measured expense beyond the estimate once without spending anoth
       ),
     ).toBe(0);
   } finally {
+    await db
+      .delete(Settlements)
+      .where(
+        inArray(
+          Settlements.settlementTransactionId,
+          db
+            .select({ id: Operation.id })
+            .from(Operation)
+            .where(eq(Operation.currencyId, currencyId)),
+        ),
+      );
     await db.delete(Operation).where(eq(Operation.currencyId, currencyId));
     await db.delete(Funds).where(eq(Funds.currencyId, currencyId));
+    await db
+      .delete(WalletOwners)
+      .where(
+        inArray(WalletOwners.billingModuleWalletId, [
+          storeWallet.id,
+          agentWallet.id,
+        ]),
+      );
     await db
       .delete(Wallet)
       .where(inArray(Wallet.id, [storeWallet.id, agentWallet.id]));

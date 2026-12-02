@@ -6,7 +6,6 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export const variant = "content-feature-find-row" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
   contactForm?: ReactNode;
 }
 export interface IComponentPropsExtended

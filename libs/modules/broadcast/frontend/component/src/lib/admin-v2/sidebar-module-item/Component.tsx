@@ -50,8 +50,16 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <Channel isServer={props.isServer} url={props.url} />
-          <Message isServer={props.isServer} url={props.url} />
+          <Channel
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Message
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

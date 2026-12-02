@@ -69,6 +69,7 @@ it("streams the avatar Skeleton during its scoped server read and strips binding
     <html>
       <body>
         <Component
+          language="en"
           isServer={true}
           variant="me-social-module-profile-id-avatar-update-ai-chat"
           data={{ id: "owner" } as any}

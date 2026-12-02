@@ -17,7 +17,6 @@ export interface IWalletPresentationSlots {
 
 export const variant = "content-wallet-accounts" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
   children?: ReactNode;
   slots?: IWalletPresentationSlots;
 }

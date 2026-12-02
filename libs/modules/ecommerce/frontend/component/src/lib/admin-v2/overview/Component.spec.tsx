@@ -115,7 +115,9 @@ describe("GIVEN: ecommerce admin-v2 overview is mounted", () => {
    */
   test("renders overview cards at the ecommerce module root", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/ecommerce" />);
+      root.render(
+        <Component language="en" isServer={false} url="/admin/ecommerce" />,
+      );
     });
 
     expect(queryByTestId(container, "card:product")).not.toBeNull();
@@ -139,7 +141,11 @@ describe("GIVEN: ecommerce admin-v2 overview is mounted", () => {
   test("renders a product table without overview cards for the product route", () => {
     act(() => {
       root.render(
-        <Component isServer={false} url="/admin/ecommerce/product" />,
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/ecommerce/product"
+        />,
       );
     });
 
@@ -158,7 +164,11 @@ describe("GIVEN: ecommerce admin-v2 overview is mounted", () => {
   test("renders only the attribute-key table for the attribute-key route", () => {
     act(() => {
       root.render(
-        <Component isServer={false} url="/admin/ecommerce/attribute-key" />,
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/ecommerce/attribute-key"
+        />,
       );
     });
 
@@ -176,7 +186,9 @@ describe("GIVEN: ecommerce admin-v2 overview is mounted", () => {
    */
   test("returns null for routes outside ecommerce", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/social/post" />);
+      root.render(
+        <Component language="en" isServer={false} url="/admin/social/post" />,
+      );
     });
 
     expect(container.firstChild).toBeNull();

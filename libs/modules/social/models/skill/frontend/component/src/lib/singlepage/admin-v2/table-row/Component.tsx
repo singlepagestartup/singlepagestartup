@@ -11,7 +11,12 @@ export function Component(props: IComponentPropsExtended) {
     props.adminForm ||
     (() => {
       return (
-        <AdminForm isServer={false} variant="admin-v2-form" data={props.data} />
+        <AdminForm
+          language={props.language}
+          isServer={false}
+          variant="admin-v2-form"
+          data={props.data}
+        />
       );
     });
 

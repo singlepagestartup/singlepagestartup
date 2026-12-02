@@ -97,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.topicsToNotifications
           ? props.topicsToNotifications({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

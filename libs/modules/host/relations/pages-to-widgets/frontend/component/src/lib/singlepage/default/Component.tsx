@@ -16,6 +16,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <Widget
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

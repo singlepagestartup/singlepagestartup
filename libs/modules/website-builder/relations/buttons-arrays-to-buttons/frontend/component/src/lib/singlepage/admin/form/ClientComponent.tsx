@@ -88,6 +88,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <ButtonsArraySelectInput
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="buttonsArrayId"
@@ -95,6 +96,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <ButtonSelectInput
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="buttonId"

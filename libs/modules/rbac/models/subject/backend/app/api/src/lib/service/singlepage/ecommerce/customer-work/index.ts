@@ -1,8 +1,4 @@
-import {
-  orderWorkTariff,
-  isMeteredPaymentMode,
-  orderWorkPaymentId,
-} from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { McpCatalogUnavailable } from "../../social-module/profile/mcp/catalog";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -3033,7 +3029,7 @@ export class Service {
           task.orderId,
         )
       : null;
-    const tariff = orderWorkTariff(order);
+    const tariff = this.subject.modules.ecommerce.order.work.tariff(order);
     if (!funding.orderFormula && !tariff) {
       return funding;
     }
@@ -4284,7 +4280,7 @@ export class Service {
       messageId,
       eventId: payment.id,
       orderId: payment.orderId,
-      paymentId: orderWorkPaymentId(payment),
+      paymentId: this.subject.modules.ecommerce.order.work.paymentId(payment),
     });
     return event;
   }
@@ -6392,7 +6388,8 @@ export class Service {
       payload?.phase !== "reply_generation" ||
       payload.runId !== `reply:${event.id}` ||
       payload.triggerMessageId !== event.detail.messageId ||
-      (!failure && payload.status !== "failed")
+      (payload.status !== "failed" &&
+        (!failure || payload.status !== "running"))
     ) {
       return;
     }
@@ -6872,7 +6869,7 @@ export class Service {
     const document = order?.sharedDocument;
     if (
       !order ||
-      !orderWorkTariff(order) ||
+      !this.subject.modules.ecommerce.order.work.tariff(order) ||
       order.kind !== "individual-service" ||
       !isMeteredPaymentMode(order.paymentMode) ||
       order.orderId !== task.orderId ||
@@ -7554,7 +7551,7 @@ export class Service {
       order.storeId === task.storeId;
     if (orderMatches && stage.output === "pdf") {
       if (
-        orderWorkTariff(order) &&
+        this.subject.modules.ecommerce.order.work.tariff(order) &&
         funding?.orderFormula &&
         !stage.resultPricing
       ) {
@@ -9011,7 +9008,7 @@ export class Service {
             !funding?.orderFormula ||
             !!stage.resultPricing ||
             !order ||
-            !orderWorkTariff(order) ||
+            !this.subject.modules.ecommerce.order.work.tariff(order) ||
             order.taskId !== task.id ||
             order.storeId !== task.storeId ||
             order.customerId !== task.customerId ||

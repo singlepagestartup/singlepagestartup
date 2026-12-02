@@ -7,6 +7,7 @@ export function Component(
 ) {
   return (
     <ChangeEmail
+      language={props.language}
       isServer={false}
       variant="me-identity-change-email"
       data={props.data}

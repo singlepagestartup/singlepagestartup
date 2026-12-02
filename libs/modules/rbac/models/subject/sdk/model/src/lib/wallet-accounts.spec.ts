@@ -1,39 +1,14 @@
-import {
-  preferredPersonalWallet,
-  type IAccountWallet,
-  type IWalletOverview,
-} from "./wallet-accounts";
+import { walletCommandSchema } from "./wallet-accounts";
 
-it("opens the customer's bank wallet for RUB deposits and USD payments ahead of historical and merchant accounts", () => {
-  const personal: IAccountWallet = {
-    id: "personal",
-    title: "Personal",
-    ownerId: "buyer",
-    bank: { id: "bank", title: "Bank" },
-    primary: false,
-    mode: "multi",
-    allowedCurrencyIds: ["rub", "usd"],
-    balances: [],
-  };
-  const legacy = {
-    ...personal,
-    id: "legacy",
-    primary: true,
-    bank: null,
-    allowedCurrencyIds: ["token"],
-  };
-  const store = { ...personal, id: "store", ownerId: "merchant" };
-  const data: IWalletOverview = {
-    wallets: [legacy, store, personal],
-    currencies: [
-      { id: "rub", code: "RUB", title: "Ruble", precision: 2 },
-      { id: "usd", code: "USD", title: "Dollar", precision: 8 },
-    ],
-    offers: [],
-    receipts: [],
-  };
-  expect(preferredPersonalWallet(data, "buyer")?.id).toBe("personal");
+it("leaves product refunds to the project's return process", () => {
   expect(
-    preferredPersonalWallet({ ...data, wallets: [store] }, "buyer"),
-  ).toBeUndefined();
+    walletCommandSchema.safeParse({
+      operation: "refund",
+      storeId: "11111111-1111-4111-8111-111111111111",
+      orderId: "22222222-2222-4222-8222-222222222222",
+      transactionId: "33333333-3333-4333-8333-333333333333",
+      amount: "1",
+      operationKey: "return",
+    }).success,
+  ).toBe(false);
 });

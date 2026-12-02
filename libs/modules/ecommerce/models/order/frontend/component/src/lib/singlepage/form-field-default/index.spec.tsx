@@ -50,6 +50,7 @@ describe("Given: an order bound into the checkout form", () => {
 
     render(
       <Component
+        language="en"
         isServer={false}
         variant="form-field-default"
         dataSource="props"
@@ -80,6 +81,7 @@ describe("Given: an order bound into the checkout form", () => {
 
     render(
       <Component
+        language="en"
         isServer={false}
         variant="form-field-default"
         data={order as any}

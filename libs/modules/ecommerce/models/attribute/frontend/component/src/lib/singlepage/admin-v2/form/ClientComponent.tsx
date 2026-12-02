@@ -318,6 +318,7 @@ export function Component(props: IComponentPropsExtended) {
                 >
                   <div className="rounded-xl border border-slate-300 bg-slate-100 p-5">
                     {section.render({
+                      language: props.language,
                       data: props.data,
                       isServer: props.isServer,
                     })}

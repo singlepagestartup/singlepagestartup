@@ -8,7 +8,6 @@ import type { ReactNode } from "react";
 export const variant = "social-module-profile-chat-list-default" as const;
 
 export interface IComponentProps extends ISpsComponentBase {
-  language: string;
   data: IModel;
   socialModuleProfile: ISocialModuleProfile;
   variant: typeof variant;

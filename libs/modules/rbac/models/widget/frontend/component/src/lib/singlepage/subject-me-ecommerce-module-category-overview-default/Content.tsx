@@ -11,9 +11,10 @@ export function Component(props: IContentProps) {
   if (!props.ecommerceModuleCategorySlug) return null;
   return (
     <Category
+      language={props.language}
       isServer={props.isServer}
       variant="find"
-      skeleton={<CollectionSkeleton />}
+      skeleton={<CollectionSkeleton language={props.language} />}
       apiProps={{
         params: {
           filters: {
@@ -47,9 +48,10 @@ export function Component(props: IContentProps) {
                   : "Products in this category"}
               </h2>
               <CategoriesToProducts
+                language={props.language}
                 isServer={props.isServer}
                 variant="find"
-                skeleton={<CollectionSkeleton />}
+                skeleton={<CollectionSkeleton language={props.language} />}
                 apiProps={{
                   params: {
                     filters: {
@@ -69,6 +71,7 @@ export function Component(props: IContentProps) {
                     <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
                       {links.map((link) => (
                         <Product
+                          language={props.language}
                           key={link.id}
                           isServer={props.isServer}
                           variant="find"
@@ -89,6 +92,7 @@ export function Component(props: IContentProps) {
                           {({ data: products }) =>
                             products?.map((product) => (
                               <StoresToProducts
+                                language={props.language}
                                 key={product.id}
                                 isServer={props.isServer}
                                 variant="find"
@@ -110,6 +114,7 @@ export function Component(props: IContentProps) {
                                   storeLinks?.length ? (
                                     storeLinks.map((storeLink) => (
                                       <Store
+                                        language={props.language}
                                         key={storeLink.id}
                                         isServer={props.isServer}
                                         variant="find"

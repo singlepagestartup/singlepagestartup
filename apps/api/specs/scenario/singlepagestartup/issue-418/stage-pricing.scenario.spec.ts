@@ -417,9 +417,8 @@ it.each([
                 refunded: "0",
               });
               expect(
-                history.items.find((row) => row.purpose === "purchase")
-                  ?.remainingRefundable,
-              ).toBeUndefined();
+                history.items.some((row) => row.purpose === "refund"),
+              ).toBe(false);
             }
             expect(
               new Decimal(
@@ -429,7 +428,9 @@ it.each([
               ),
             ).toBe(true);
           } else {
-            expect(attempt?.workReceiptId).toBeNull();
+            expect((await worker.transactionIds(first.id)).has("work")).toBe(
+              false,
+            );
             expect(attempt?.terms.workMultiplier).toBe("0");
           }
           throw rollback;

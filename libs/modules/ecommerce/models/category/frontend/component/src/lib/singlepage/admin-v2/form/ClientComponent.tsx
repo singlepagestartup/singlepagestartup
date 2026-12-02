@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "categories-to-products",
         title: "Products",
         content: props.categoriesToProducts?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -65,6 +66,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "categories-to-file-storage-module-files",
         title: "Files",
         content: props.categoriesToFileStorageModuleWidgets?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -73,6 +75,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "widgets-to-categories",
         title: "Widgets",
         content: props.widgetsToCategories?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -81,6 +84,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "categories-to-website-builder-module-widgets",
         title: "Website Widgets",
         content: props.categoriesToWebsiteBuilderModuleWidgets?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),

@@ -4,12 +4,14 @@ import { Component as SocialModuleWidget } from "@sps/social/models/widget/front
 export function Component(props: IExternalWidgetProps) {
   return (
     <Page
+      language={props.language}
       isServer={props.isServer}
       variant="url-segment-values"
       url={props.url}
     >
       {({ data: routeParams }) => (
         <SocialModuleWidget
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

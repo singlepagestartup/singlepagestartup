@@ -10,7 +10,6 @@ export const variant = "crm-module-form-request-create" as const;
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
   crmModuleForm: IForm;
 }
 

@@ -32,6 +32,7 @@ function GuestChat(props: IComponentPropsExtended) {
 export default function Client(props: IComponentProps) {
   return (
     <AuthenticationMe
+      language={props.language}
       isServer={false}
       variant="authentication-me-default"
       apiProps={props.apiProps}

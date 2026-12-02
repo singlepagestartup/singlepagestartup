@@ -4,14 +4,16 @@ import { Component as ParentComponent } from "@sps/social/models/action/frontend
 import { Component as ProfilesToActions } from "@sps/social/relations/profiles-to-actions/frontend/component";
 import { Component as ChatsToActions } from "@sps/social/relations/chats-to-actions/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -22,6 +24,7 @@ export function Component() {
 
               return (
                 <ProfilesToActions
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -47,6 +50,7 @@ export function Component() {
 
               return (
                 <ChatsToActions
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

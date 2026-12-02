@@ -59,6 +59,7 @@ export function Component(props: IComponentPropsExtended) {
       commentsContent={props.commentsContent}
       media={
         <ArticlesToFileStorageModuleFiles
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -96,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
       publicContent={
         props.children ? undefined : (
           <ArticlesToWebsiteBuilderModuleWidgets
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{

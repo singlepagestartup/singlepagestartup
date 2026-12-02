@@ -11,13 +11,18 @@ export function Component(props: IComponentPropsExtended) {
       name="widgets-to-crm-module-widgets"
       variant={props.variant}
       adminForm={() => (
-        <AdminForm isServer={props.isServer} variant="admin-form" />
+        <AdminForm
+          language={props.language}
+          isServer={props.isServer}
+          variant="admin-form"
+        />
       )}
     >
       <div className="flex flex-col gap-6 pt-8 p-4">
         {props.data.map((entity, index) => {
           return (
             <AdminTableRow
+              language={props.language}
               key={entity.id}
               module="rbac"
               name="widgets-to-crm-module-widgets"

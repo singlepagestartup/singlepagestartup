@@ -39,7 +39,9 @@ import { Handler as ListHandler } from "./list";
 import { Handler as QuantityHandler } from "./quantity";
 import { Handler as TotalHandler } from "./total";
 
-function createContext(params?: unknown) {
+const subjectId = "019414a0-811e-7234-a789-12e456789abc";
+
+function createContext(params?: unknown, id = subjectId) {
   return {
     get: () => {
       if (!params) return params;
@@ -52,7 +54,7 @@ function createContext(params?: unknown) {
       return parsed;
     },
     req: {
-      param: (name: string) => (name === "id" ? "subject-1" : undefined),
+      param: (name: string) => (name === "id" ? id : undefined),
       query: (name: string) =>
         (params as Record<string, unknown> | undefined)?.[name],
     },
@@ -120,7 +122,7 @@ describe("Given: an authenticated subject with historical cart orders", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     authorizationMock.mockReturnValue("token");
-    verifyMock.mockResolvedValue({ subject: { id: "subject-1" } });
+    verifyMock.mockResolvedValue({ subject: { id: subjectId } });
   });
 
   /**
@@ -173,7 +175,7 @@ describe("Subject order history", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     authorizationMock.mockReturnValue("token");
-    verifyMock.mockResolvedValue({ subject: { id: "subject-1" } });
+    verifyMock.mockResolvedValue({ subject: { id: subjectId } });
   });
 
   it("returns paid history through the collection endpoint while preserving ownership", async () => {
@@ -218,7 +220,7 @@ describe("Subject order history", () => {
 
   it("rejects a request for another subject's collection", async () => {
     const { service, orderFind } = createService();
-    verifyMock.mockResolvedValue({ subject: { id: "subject-2" } });
+    verifyMock.mockResolvedValue({ subject: { id: "019414a0-811e-7234-a789-12e456789abd" } });
     await expect(
       new ListHandler(service).execute(createContext(), jest.fn()),
     ).rejects.toThrow("Only order owner can read orders");
@@ -247,7 +249,7 @@ describe("Subject order history", () => {
     ]);
     service.module.subjectsToEcommerceModuleOrders.find.mockResolvedValue([
       ...["cart", "preview", "old", "active"].map((ecommerceModuleOrderId) => ({
-        subjectId: "subject-1",
+        subjectId,
         ecommerceModuleOrderId,
       })),
       { subjectId: "other", ecommerceModuleOrderId: "foreign" },
@@ -282,7 +284,7 @@ describe("Subject order history", () => {
       },
     });
     expect(service.ecommerceModuleOrderCustomerDetails).toHaveBeenCalledWith({
-      subjectId: "subject-1",
+      subjectId,
       ownedHistoryOrderIds: ["active", "old"],
       requestedOrderId: undefined,
     });
@@ -302,8 +304,8 @@ describe("Subject order history", () => {
       status: "delivering",
     };
     service.module.subjectsToEcommerceModuleOrders.find.mockResolvedValue([
-      { subjectId: "subject-1", ecommerceModuleOrderId: order.id },
-      { subjectId: "subject-1", ecommerceModuleOrderId: "other" },
+      { subjectId, ecommerceModuleOrderId: order.id },
+      { subjectId, ecommerceModuleOrderId: "other" },
     ]);
     orderFind.mockResolvedValue([order, { ...order, id: "other" }]);
     const details = {
@@ -322,7 +324,7 @@ describe("Subject order history", () => {
       jest.fn(),
     );
     expect(service.ecommerceModuleOrderCustomerDetails).toHaveBeenCalledWith({
-      subjectId: "subject-1",
+      subjectId,
       ownedHistoryOrderIds: [order.id],
       requestedOrderId: order.id,
     });
@@ -348,7 +350,7 @@ describe("Subject order history", () => {
       params: {
         filters: {
           and: [
-            { column: "subjectId", method: "eq", value: "subject-1" },
+            { column: "subjectId", method: "eq", value: "019414a0-811e-7234-a789-12e456789abc" },
             {
               column: "ecommerceModuleOrderId",
               method: "eq",
@@ -412,7 +414,7 @@ describe("Subject order history", () => {
       jest.fn(),
     );
     expect(service.ecommerceModuleOrderPurchasePayments).toHaveBeenCalledWith({
-      subjectId: "subject-1",
+      subjectId,
       orders: [order],
     });
     expect(service.orderWork.publishedReceipts).not.toHaveBeenCalled();
@@ -467,7 +469,7 @@ describe("Subject order history", () => {
     });
     expect(service.orderWork.publishedReceipts).toHaveBeenCalledTimes(1);
     expect(service.orderWork.publishedReceipts).toHaveBeenCalledWith(
-      "subject-1",
+      "019414a0-811e-7234-a789-12e456789abc",
       "order-1",
     );
     expect(result).toEqual({
@@ -582,7 +584,7 @@ describe("Private cart projection", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     authorizationMock.mockReturnValue("token");
-    verifyMock.mockResolvedValue({ subject: { id: "subject-1" } });
+    verifyMock.mockResolvedValue({ subject: { id: subjectId } });
   });
   it("expands only the caller's active orders, even with broad OR filters", async () => {
     const { service, orderFind } = createService();
@@ -626,7 +628,7 @@ describe("Private cart projection", () => {
     });
     expect(service.ecommerceModuleOrderCartDetails).toHaveBeenCalledTimes(1);
     expect(service.ecommerceModuleOrderCartDetails).toHaveBeenCalledWith({
-      subjectId: "subject-1",
+      subjectId,
       orderId: "order-1",
     });
   });
@@ -645,10 +647,16 @@ describe("Private cart projection", () => {
   });
 });
 
+it.each([QuantityHandler, TotalHandler])("refuses a malformed subject ID before loading cart data", async (Handler) => {
+  const { service, orderFind } = createService();
+  await expect(new Handler(service).execute(createContext(undefined, "invalid subject"), jest.fn())).rejects.toThrow("Expected a subject UUID");
+  expect(orderFind).not.toHaveBeenCalled();
+});
+
 describe("Empty cart total response", () => {
   beforeEach(() => {
     authorizationMock.mockReturnValue("token");
-    verifyMock.mockResolvedValue({ subject: { id: "subject-1" } });
+    verifyMock.mockResolvedValue({ subject: { id: subjectId } });
   });
   it.each([false, true])(
     "keeps the total envelope when subject order links exist: %s",

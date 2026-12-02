@@ -117,7 +117,9 @@ describe("GIVEN: social admin-v2 overview is mounted", () => {
    */
   test("renders overview cards at the social module root", () => {
     act(() => {
-      root.render(<Component isServer={false} url="/admin/social" />);
+      root.render(
+        <Component language="en" isServer={false} url="/admin/social" />,
+      );
     });
 
     expect(queryByTestId(container, "card:attribute")).not.toBeNull();
@@ -138,7 +140,11 @@ describe("GIVEN: social admin-v2 overview is mounted", () => {
   test("renders only the attribute-key table for the attribute-key route", () => {
     act(() => {
       root.render(
-        <Component isServer={false} url="/admin/social/attribute-key" />,
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/social/attribute-key"
+        />,
       );
     });
 
@@ -157,7 +163,11 @@ describe("GIVEN: social admin-v2 overview is mounted", () => {
   test("returns null for routes outside social", () => {
     act(() => {
       root.render(
-        <Component isServer={false} url="/admin/ecommerce/product" />,
+        <Component
+          language="en"
+          isServer={false}
+          url="/admin/ecommerce/product"
+        />,
       );
     });
 

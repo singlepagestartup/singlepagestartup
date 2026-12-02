@@ -33,6 +33,8 @@ import {
   providerTerms,
   providerType,
   type IReservationConnectionCommand,
+  type IConnectionCommand,
+  type IProviderSettings,
   type IProviderCapability,
   type IProviderChatModelOption,
   type IProviderChatModelsResult,
@@ -145,6 +147,18 @@ function serverCredential() {
     throw new ServerWorkCredentialUnavailable();
   }
   return secret;
+}
+
+export interface IProviderConnectionOperations {
+  list(
+    actorId: string,
+    storeId: string,
+    before?: string,
+  ): Promise<IProviderSettings>;
+  change(
+    actorId: string,
+    command: IReservationConnectionCommand | IConnectionCommand,
+  ): Promise<{ id: string }>;
 }
 
 export class ProviderConnections {

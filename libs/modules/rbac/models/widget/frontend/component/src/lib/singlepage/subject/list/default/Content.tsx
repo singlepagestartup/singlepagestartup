@@ -3,7 +3,11 @@ import { Component as RbacModuleSubjectsToIdentities } from "@sps/rbac/relations
 import type { IContentProps } from "./interface";
 export function Component(props: IContentProps) {
   return (
-    <RbacModuleSubject isServer={props.isServer} variant="find">
+    <RbacModuleSubject
+      language={props.language}
+      isServer={props.isServer}
+      variant="find"
+    >
       {({ data }) => {
         return (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -13,6 +17,7 @@ export function Component(props: IContentProps) {
                  * Anonumus subjects does not have identities
                  */
                 <RbacModuleSubjectsToIdentities
+                  language={props.language}
                   key={subject.id}
                   isServer={props.isServer}
                   variant="find"

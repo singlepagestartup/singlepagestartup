@@ -6,6 +6,7 @@ export function Component(props: IContentProps) {
   if (!data) return null;
   return (
     <Category
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{

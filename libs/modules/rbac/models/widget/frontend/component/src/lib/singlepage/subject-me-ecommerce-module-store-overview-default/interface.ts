@@ -7,7 +7,6 @@ import type {
 export const variant =
   "subject-me-ecommerce-module-store-overview-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   ecommerceModuleStoreSlug?: string;
 }
 export interface IComponentPropsExtended extends IParentExtended<

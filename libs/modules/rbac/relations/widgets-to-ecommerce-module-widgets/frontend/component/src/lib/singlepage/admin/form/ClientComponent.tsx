@@ -89,6 +89,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <WidgetSelectInput
+          language={props.language}
           isServer={false}
           variant="admin-select-input"
           formFieldName="widgetId"
@@ -96,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <EcommerceModuleWidget
+          language={props.language}
           isServer={false}
           variant="admin-select-input"
           formFieldName="ecommerceModuleWidgetId"

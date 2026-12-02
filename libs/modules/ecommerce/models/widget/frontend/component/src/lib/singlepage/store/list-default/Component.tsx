@@ -34,7 +34,11 @@ export function Component(props: IComponentPropsExtended) {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-12">
-              <Store isServer={props.isServer} variant="find">
+              <Store
+                language={props.language}
+                isServer={props.isServer}
+                variant="find"
+              >
                 {({ data }) => {
                   return data?.map((store, index) => {
                     return (

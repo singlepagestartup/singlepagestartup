@@ -14,6 +14,7 @@ export function Component(props: IComponentPropsExtended) {
         {props.data.map((entity, index) => {
           return (
             <AdminTableRow
+              language={props.language}
               key={index}
               module="knowledge"
               name="chunk"

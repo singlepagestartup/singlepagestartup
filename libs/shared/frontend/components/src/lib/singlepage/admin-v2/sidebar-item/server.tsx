@@ -20,6 +20,7 @@ export async function Component<
 
   return (
     <Child
+      language={props.language}
       module={props.module}
       variant={props.variant}
       isServer={props.isServer}

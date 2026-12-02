@@ -1,3 +1,4 @@
+import { createService as createDepositWalletService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
@@ -24,11 +25,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     super(repository);
   }
 
+  protected get depositWallets() {
+    return createDepositWalletService(this.appAssembly);
+  }
+
+  walletsByAllocation(ids: string[]) {
+    return ids.length
+      ? this.depositWallets.walletsByAllocation(ids)
+      : Promise.resolve(new Map<string, string>());
+  }
+
   protected override insert(data: Record<string, unknown>) {
-    const snapshot = data.purchaseSnapshot as {
-      depositWalletId?: unknown;
-    } | null;
-    if (snapshot?.depositWalletId || data.depositCreditedAt != null) {
+    if (data.depositCreditedAt != null) {
       throw new Error(
         "Permission error. Only order checkout can prepare a wallet deposit",
       );
@@ -40,10 +48,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     id: string;
     data: Partial<typeof Table.$inferSelect>;
   }) {
-    if (
-      props.data.depositCreditedAt !== undefined ||
-      props.data.purchaseSnapshot?.depositWalletId
-    ) {
+    if (props.data.depositCreditedAt !== undefined) {
       throw new Error(
         "Permission error. The accepted wallet deposit cannot be edited",
       );
@@ -57,7 +62,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     ];
     if (
       protectedFields.some((key) => key in props.data) &&
-      (await this.findById({ id: props.id }))?.purchaseSnapshot?.depositWalletId
+      (await this.walletsByAllocation([props.id])).has(props.id)
     ) {
       throw new Error(
         "Permission error. The accepted wallet deposit cannot be edited",
@@ -67,7 +72,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   override async delete(props: { id: string }) {
-    if ((await this.findById(props))?.purchaseSnapshot?.depositWalletId) {
+    if ((await this.walletsByAllocation([props.id])).has(props.id)) {
       throw new Error(
         "Permission error. The accepted wallet deposit cannot be deleted",
       );
@@ -216,10 +221,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       repository: this.repository,
       service: {
         find: (props) => this.find(props),
-        create: (props) =>
-          props.data.purchaseSnapshot?.depositWalletId
-            ? super.insert(props.data)
-            : this.create(props),
+        create: (props) => this.create(props),
+        walletsByAllocation: (ids) => this.walletsByAllocation(ids),
+        bindDepositWallet: (id, walletId) =>
+          this.depositWallets.create({
+            data: {
+              orderPaymentAllocationId: id,
+              billingModuleWalletId: walletId,
+            },
+          }),
         update: (props) => this.update(props),
         stockForOffers: (offerIds) => this.stockForOffers(offerIds),
         reservedQuantities: (props) => this.reservedQuantities(props),
@@ -244,6 +254,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     paymentIntentId: string;
     lines: IReservationLine[];
   }) {
+    if (props.lines.some((line) => line.depositWalletId)) {
+      return this.withOfferLocks(
+        { offerIds: props.lines.map((line) => line.offerId) },
+        () => this.reservation().reserve(props),
+      );
+    }
     return this.reservation().reserve(props);
   }
 

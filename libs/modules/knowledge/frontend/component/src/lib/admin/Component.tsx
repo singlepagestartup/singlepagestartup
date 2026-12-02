@@ -19,6 +19,7 @@ export function Component(props: IComponentProps) {
 
   return (
     <ParentComponent
+      language={props.language}
       isServer={props.isServer}
       models={models}
       name="admin-panel"

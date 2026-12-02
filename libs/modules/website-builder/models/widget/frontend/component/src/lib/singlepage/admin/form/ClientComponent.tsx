@@ -153,30 +153,35 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.widgetsToButtonsArrays
           ? props.widgetsToButtonsArrays({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.widgetsToFeatures
           ? props.widgetsToFeatures({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.widgetsToFileStorageModuleFiles
           ? props.widgetsToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.widgetsToLogotypes
           ? props.widgetsToLogotypes({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.widgetsToSliders
           ? props.widgetsToSliders({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

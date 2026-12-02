@@ -11,14 +11,16 @@ import { Component as ProfilesToActions } from "@sps/social/relations/profiles-t
 import { Component as ProfilesToEcommerceModuleProducts } from "@sps/social/relations/profiles-to-ecommerce-module-products/frontend/component";
 import { Component as ProfilesToSkills } from "@sps/social/relations/profiles-to-skills/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -28,6 +30,7 @@ export function Component() {
               }
               return (
                 <ProfilesToBlogModuleArticles
+                  language={props.language}
                   isServer={false}
                   variant="admin-table"
                   defaultProfileId={data.id}
@@ -50,6 +53,7 @@ export function Component() {
 
               return (
                 <ProfilesToSkills
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -75,6 +79,7 @@ export function Component() {
 
               return (
                 <ProfilesToFileStorageModuleFiles
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -100,6 +105,7 @@ export function Component() {
 
               return (
                 <ProfilesToWebsiteBuilderModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -125,6 +131,7 @@ export function Component() {
 
               return (
                 <ProfilesToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -150,6 +157,7 @@ export function Component() {
 
               return (
                 <ProfilesToChats
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -175,6 +183,7 @@ export function Component() {
 
               return (
                 <ProfilesToMessages
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -200,6 +209,7 @@ export function Component() {
 
               return (
                 <ProfilesToEcommerceModuleProducts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -225,6 +235,7 @@ export function Component() {
 
               return (
                 <ProfilesToActions
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

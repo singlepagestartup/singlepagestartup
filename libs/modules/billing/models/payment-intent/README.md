@@ -139,8 +139,8 @@ Recurring Stripe invoice creation, association and settlement share the same
 transaction and Payment Intent lock. Pending out-of-order events do not
 reset an existing paid invoice.
 
-`paymentProviderPrecision(provider, currency)` is the shared boundary used by
-checkout and provider creation. Dummy keeps the configured currency precision;
+The Payment Intent service checks checkout and provider amounts with
+`paymentProviderPrecision(provider, currency)`. Dummy keeps the configured currency precision;
 Telegram Stars require integers. The current external adapters accept two
 decimal places. Stripe rejects a differently configured currency because its
 current conversion does not implement that currency's minor units. An amount

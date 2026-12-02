@@ -104,6 +104,7 @@ export function ClientComponent({ language }: { language: string }) {
   );
   return (
     <Subject
+      language={language}
       isServer={false}
       variant="authentication-me-default"
       fallback={fallback}

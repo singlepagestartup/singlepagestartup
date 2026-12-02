@@ -139,17 +139,20 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
         {props.widgetsToEcommerceModuleWidgets?.({
+          language: props.language,
           data: props.data,
           isServer: false,
         })}
         {props.widgetsToCrmModuleWidgets
           ? props.widgetsToCrmModuleWidgets({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.widgetsToWebsiteBuilderModuleWidgets
           ? props.widgetsToWebsiteBuilderModuleWidgets({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

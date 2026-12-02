@@ -17,6 +17,7 @@ export function Component(props: IComponentPropsExtended) {
     >
       {props.before === undefined ? (
         <LayoutsToWidgets
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -66,6 +67,7 @@ export function Component(props: IComponentPropsExtended) {
       </div>
       {props.after === undefined ? (
         <LayoutsToWidgets
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

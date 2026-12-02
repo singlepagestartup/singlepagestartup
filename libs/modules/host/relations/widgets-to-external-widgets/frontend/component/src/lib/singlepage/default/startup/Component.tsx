@@ -5,6 +5,7 @@ import { Component as Widget } from "./widget";
 export function Component(props: IExternalWidgetProps) {
   return (
     <StartupModuleWidget
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{

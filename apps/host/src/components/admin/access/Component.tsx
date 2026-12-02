@@ -11,6 +11,7 @@ export function Component(props: IComponentProps) {
   };
   return (
     <RbacModuleSubject
+      language={props.language}
       isServer={false}
       variant="authentication-is-authorized-wrapper-default"
       fallback={null}

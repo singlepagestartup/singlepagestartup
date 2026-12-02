@@ -1,5 +1,4 @@
 "use client";
-import { isWalletDepositPaymentProvider } from "@sps/billing/models/payment-intent/sdk/model";
 import { orderCheckoutProviders } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { FormField, Select } from "@sps/ui-adapter";
 import { useEffect } from "react";
@@ -9,9 +8,8 @@ import type { IReceiptEmailProps } from "./interface";
 export function depositPaymentProviders(
   allowed: readonly string[] | undefined,
 ) {
-  return orderCheckoutProviders.filter(
-    (provider) =>
-      allowed?.includes(provider) && isWalletDepositPaymentProvider(provider),
+  return orderCheckoutProviders.filter((provider) =>
+    allowed?.includes(provider),
   );
 }
 

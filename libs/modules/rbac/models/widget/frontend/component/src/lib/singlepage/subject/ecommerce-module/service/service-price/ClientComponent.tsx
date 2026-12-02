@@ -63,6 +63,7 @@ export function ServiceTokenPrice({
   const unavailable = <TariffStatus language={language} />;
   return (
     <Subject
+      language={language}
       isServer={false}
       variant="authentication-me-default"
       waitForAuthenticationInit

@@ -31,16 +31,6 @@ export interface IPermissionDefault {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 
-export function configuredSubjectApiHost(host = serverHost): string {
-  const requestedHost = host.replace(/\/$/, "");
-  const base = [serverHost, clientHost]
-    .map((value) => value.replace(/\/$/, ""))
-    .find((value) => value === requestedHost);
-  if (!base)
-    throw new Error("Validation error. Expected a configured API host");
-  return base;
-}
-
 export const route = "/api/rbac/subjects";
 export const orderPaymentIntentsRoute = `${route}/ecommerce-module/orders/payment-intents`;
 export const variants = [

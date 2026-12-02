@@ -94,7 +94,4 @@ export const fields = {
   state: pg.text("state").$type<TAttemptState>().notNull(),
   result: pg.jsonb("result").$type<IWorkResult>(),
   providerRequestId: pg.text("provider_request_id"),
-  billingReservationId: pg.uuid("billing_reservation_id").unique(),
-  workReceiptId: pg.uuid("work_receipt_id"),
-  expenseReceiptId: pg.uuid("expense_receipt_id"),
 };

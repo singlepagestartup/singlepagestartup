@@ -134,6 +134,7 @@ export function StoreScope({
   return (
     <div className="grid min-w-0 gap-4" lang={ru ? "ru" : "en"}>
       <Subject
+        language={language}
         isServer={false}
         variant="authentication-me-default"
         fallback={fallback}

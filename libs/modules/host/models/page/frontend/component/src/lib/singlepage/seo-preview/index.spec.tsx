@@ -30,6 +30,7 @@ function Editor() {
     <>
       <input aria-label="Metadata title" {...form.register("title")} />
       <Page
+        language="en"
         isServer={false}
         variant="seo-preview"
         control={form.control}

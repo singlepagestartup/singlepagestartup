@@ -74,6 +74,7 @@ describe("GIVEN: profiles-to-skills admin-v2 relation row linked model actions",
     act(() => {
       root.render(
         <Component
+          language="en"
           isServer={false}
           module="social"
           name="profiles-to-skills"

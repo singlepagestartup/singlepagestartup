@@ -104,165 +104,6 @@ it("matches a purchased fee to its order line and charges the buyer once", async
   await expect(settlement.preview(input)).rejects.toThrow("order fee differs");
 });
 
-it("rounds cumulative fee refunds from the checkout and rechecks the original revenue wallet on replay", async () => {
-  const charges = [
-    {
-      id: "kept",
-      payerWalletId: "buyer",
-      recipientWalletId: "bank",
-      currencyId: "rub",
-      amount: "3",
-    },
-    {
-      id: "returned",
-      payerWalletId: "buyer",
-      recipientWalletId: "bank",
-      currencyId: "rub",
-      amount: "0.05",
-    },
-  ];
-  const sale = {
-    id: "sale",
-    currencyId: "rub",
-    walletPosting: {
-      operationType: "checkout",
-      senderWalletId: "buyer",
-      recipientWalletId: "merchant",
-      currencyId: "rub",
-      currencyPrecisions: { rub: 2 },
-      charges,
-    },
-  };
-  const checkout = {
-    orderId: "order",
-    storeId: "seller",
-    charges: [{ refundable: false }, { refundable: true }],
-  };
-  interface Allocation {
-    id: string;
-    transactionId: string;
-    amount: string;
-    purpose: string;
-    feeIndex?: number;
-    originalAllocationId?: string;
-  }
-  const rows: Allocation[] = [
-    {
-      id: "principal",
-      transactionId: "sale",
-      amount: "10",
-      purpose: "purchase",
-    },
-    {
-      id: "fee-a",
-      transactionId: "sale",
-      amount: "3",
-      purpose: "service-fee",
-      feeIndex: 0,
-    },
-    {
-      id: "fee-b",
-      transactionId: "sale",
-      amount: "0.05",
-      purpose: "service-fee",
-      feeIndex: 1,
-    },
-  ];
-  const posted = new Map<string, { id: string; amount: string }>();
-  const post = jest.fn(
-    async (input: { operationKey: string; amount: string }) => {
-      const receipt = {
-        id: "receipt-" + input.operationKey,
-        amount: input.amount,
-      };
-      posted.set(input.operationKey, receipt);
-      return receipt;
-    },
-  );
-  const order = {
-    repository: {
-      withLifecycleLock: async (_id: string, run: () => Promise<unknown>) =>
-        run(),
-      paidWalletCheckouts: async () => [
-        { receiptId: sale.id, terms: checkout },
-      ],
-    },
-    module: {
-      ordersToBillingModuleTransactions: {
-        find: async () => [...rows],
-        allocate: async (entry: Omit<Allocation, "id">) => {
-          rows.push({ ...entry, id: "allocation-" + rows.length });
-        },
-        refundOrigins: async (ids: string[]) =>
-          new Map(ids.map((id) => [id, sale.id])),
-      },
-    },
-    modules: {
-      billing: {
-        transaction: {
-          findById: async () => sale,
-          walletOperationByKey: async (
-            _wallet: string,
-            _operation: string,
-            key: string,
-          ) => posted.get(key),
-          postWalletOperation: post,
-        },
-      },
-    },
-  };
-  const settlement = new WalletSettlement(order as unknown as Order);
-  const refund = {
-    storeId: "seller",
-    orderId: "order",
-    transactionId: sale.id,
-    amount: "5",
-    operationKey: "first",
-  };
-  const authorized = jest.fn(async (_walletId: string) => {});
-  const first = await settlement.refund(refund, authorized);
-  expect((await settlement.refund(refund, authorized)).id).toBe(first.id);
-  await settlement.refund({ ...refund, operationKey: "second" }, authorized);
-  expect(post.mock.calls.map(([input]) => input)).toEqual([
-    expect.objectContaining({
-      charges: [
-        expect.objectContaining({
-          currencyId: "rub",
-          amount: "0.03",
-          payerWalletId: "bank",
-          recipientWalletId: "buyer",
-        }),
-      ],
-    }),
-    expect.objectContaining({
-      charges: [
-        expect.objectContaining({
-          currencyId: "rub",
-          amount: "0.02",
-          payerWalletId: "bank",
-          recipientWalletId: "buyer",
-        }),
-      ],
-    }),
-  ]);
-  expect(
-    rows
-      .filter((row) => row.purpose === "fee-refund")
-      .map((row) => [row.originalAllocationId, row.feeIndex]),
-  ).toEqual([
-    ["fee-b", 0],
-    ["fee-b", 0],
-  ]);
-  expect(authorized.mock.calls).toEqual([
-    ["merchant"],
-    ["merchant"],
-    ["merchant"],
-  ]);
-  await expect(
-    settlement.refund({ ...refund, operationKey: "three" }, authorized),
-  ).rejects.toThrow("exceeds");
-});
-
 it("shows a seller only its bank payouts and the work receipts authorized for this order", async () => {
   const receipts = ["own-payout", "other-payout", "expense"].map((id) => ({
     id,
@@ -274,7 +115,7 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
     orderId: "order",
     amount: "10",
     purpose: id === "expense" ? "work-expense" : "payout",
-    feeIndex: null,
+    chargeId: null,
     originalAllocationId: null,
   }));
   const order = {
@@ -314,4 +155,32 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
       })
     ).items.map((item) => item.transactionId),
   ).toEqual(["own-payout", "expense"]);
+});
+
+it("allocates each paid product and add-on against the same receipt and keeps the separately posted fee out of the principal", () => {
+  class InspectSettlement extends WalletSettlement {
+    allocationsFor(
+      terms: Parameters<WalletSettlement["purchaseAllocations"]>[0],
+      amount: string,
+    ) {
+      return this.purchaseAllocations(terms, amount);
+    }
+  }
+  const settlement = new InspectSettlement({} as Order);
+  const lines = [
+    { role: "product", lineId: "goods", amount: "100" },
+    { role: "delivery", lineId: "delivery", amount: "5" },
+    { role: "add-on", lineId: "fee", amount: "2" },
+  ];
+  const quote = {
+    lines,
+    charges: [{ payer: "sender", orderLineId: "fee" }],
+  } as unknown as Parameters<InspectSettlement["allocationsFor"]>[0];
+  expect(settlement.allocationsFor(quote, "105")).toEqual([
+    { orderLineId: "goods", amount: "100" },
+    { orderLineId: "delivery", amount: "5" },
+  ]);
+  expect(() => settlement.allocationsFor(quote, "106")).toThrow(
+    "posted principal",
+  );
 });

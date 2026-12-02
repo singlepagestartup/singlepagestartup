@@ -9,6 +9,7 @@ import Client from "./client";
 export default async function Server(props: IComponentProps) {
   return (
     <AuthenticationMe
+      language={props.language}
       isServer={true}
       variant="authentication-me-default"
       apiProps={props.apiProps}

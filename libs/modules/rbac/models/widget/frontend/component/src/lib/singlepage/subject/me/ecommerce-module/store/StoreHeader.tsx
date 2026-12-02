@@ -95,6 +95,7 @@ export function StoreHeader({
 
   return (
     <WidgetsToEcommerceModuleWidgets
+      language={language}
       isServer={false}
       variant="find"
       apiProps={{

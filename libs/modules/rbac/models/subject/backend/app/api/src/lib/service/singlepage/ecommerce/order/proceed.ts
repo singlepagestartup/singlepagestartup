@@ -1,15 +1,9 @@
-import { orderWorkTariff } from "@sps/ecommerce/models/order/sdk/model";
 import {
   createMemoryCache,
   RBAC_SECRET_KEY,
   REGISTRATION_GRANT_VARIANT,
 } from "@sps/shared-utils";
 import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
-import {
-  isConfirmedInvoice,
-  isWalletDepositPaymentProvider,
-  cardInvoiceProvider,
-} from "@sps/billing/models/payment-intent/sdk/model";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
@@ -389,7 +383,10 @@ export class Service {
                     extendedOrder.ordersToBillingModulePaymentIntents.some(
                       ({ billingModulePaymentIntent: intent }) =>
                         intent.paymentIntentsToInvoices.some(({ invoice }) =>
-                          isConfirmedInvoice(intent, invoice),
+                          this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
+                            intent,
+                            invoice,
+                          ),
                         ),
                     );
                   if (confirmed) {
@@ -764,7 +761,10 @@ export class Service {
         payment.orderLineId &&
         payment.purchaseSnapshot?.charge.role === "product" &&
         intent.paymentIntentsToInvoices.some(({ invoice }) =>
-          isConfirmedInvoice(intent, invoice),
+          this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
+            intent,
+            invoice,
+          ),
         )
       ) {
         purchased.set(
@@ -975,122 +975,95 @@ export class Service {
     if (result) await this.dispatchPaidEffects(result);
   }
 
-  async completeTestWalletDeposits(
+  async fulfillConfirmedCheckout(
     subjectId: string,
     orderIds: string[],
     invoices: IInvoice[],
   ) {
-    const billing = this.modules.billing;
-    const order = this.modules.ecommerce.order;
-    const result = new Map(invoices.map((invoice) => [invoice.id, invoice]));
-    for (const invoice of invoices.filter(
-      (invoice) => invoice.provider === "dummy",
-    )) {
-      const references = await billing.paymentIntentsToInvoices.find({
-        params: {
-          filters: {
-            and: [{ column: "invoiceId", method: "eq", value: invoice.id }],
-          },
-        },
-      });
-      if (references.length !== 1) continue;
-      const intent = await order.paymentIntent.findById({
-        id: references[0].paymentIntentId,
-      });
-      if (
-        intent?.checkoutProvider !== "dummy" ||
-        intent.checkoutMetadata?.testWalletDeposit !== true ||
-        intent.type !== "one_off"
-      )
-        continue;
-      if (!order.paymentIntent.isProviderAllowed({ provider: "dummy" })) {
-        throw new Error(
-          "Validation error. Dummy payment provider is unavailable",
-        );
-      }
-      const allocations = await order.ordersToBillingModulePaymentIntents.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "billingModulePaymentIntentId",
-                method: "eq",
-                value: intent.id,
-              },
-            ],
-          },
-        },
-      });
-      const deposits = allocations.filter(
-        (link) => link.purchaseSnapshot?.depositWalletId,
-      );
-      if (
-        !deposits.length ||
-        allocations.some((link) => !orderIds.includes(link.orderId)) ||
-        deposits.some(
-          (link) => link.purchaseSnapshot?.purchaseType !== "one_off",
-        )
-      ) {
-        throw new Error(
-          "Conflict error. Test invoice does not match the wallet deposit",
-        );
-      }
-      const paid = await order.paymentIntent.settlePayment({
-        invoiceId: invoice.id,
-        paymentIntentId: intent.id,
-        provider: "dummy",
-        amount: intent.amount,
-      });
-      for (const orderId of new Set(
-        deposits
-          .filter((link) => !link.depositCreditedAt)
-          .map((link) => link.orderId),
-      )) {
-        await orderApi.check({
-          id: orderId,
-          data: {},
-          options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY! } },
-        });
-        const scope = { subjectId, orderId };
-        const effect = await this.dependencies.repository.withOrderDelivery(
-          scope,
-          () => this.fulfillPaidOrderInTransaction(scope),
-        );
-        if (effect) {
-          await this.dispatchPaidEffects(effect);
-        } else {
-          for (const deposit of deposits.filter(
-            (link) => link.orderId === orderId,
-          )) {
-            const current =
-              await order.ordersToBillingModulePaymentIntents.findById({
-                id: deposit.id,
-              });
-            if (!current?.depositCreditedAt) {
-              throw new Error(
-                "Conflict error. Wallet deposit has not been credited",
-              );
-            }
-          }
-        }
-      }
-      result.set(invoice.id, paid);
+    const paid = invoices.filter((invoice) => invoice.status === "paid");
+    if (!paid.length || !orderIds.length) {
+      return;
     }
-    return [...result.values()];
+    const links = await this.modules.billing.paymentIntentsToInvoices.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "invoiceId",
+              method: "inArray",
+              value: paid.map((invoice) => invoice.id),
+            },
+          ],
+        },
+      },
+    });
+    if (!links.length) {
+      return;
+    }
+    const allocations =
+      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "billingModulePaymentIntentId",
+                  method: "inArray",
+                  value: links.map((link) => link.paymentIntentId),
+                },
+                { column: "orderId", method: "inArray", value: orderIds },
+              ],
+            },
+          },
+        },
+      );
+    for (const orderId of new Set(
+      allocations.map((allocation) => allocation.orderId),
+    )) {
+      await orderApi.check({
+        id: orderId,
+        data: {},
+        options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY! } },
+      });
+      const scope = { subjectId, orderId };
+      const effect = await this.dependencies.repository.withOrderDelivery(
+        scope,
+        () => this.fulfillPaidOrderInTransaction(scope),
+      );
+      if (effect) {
+        await this.dispatchPaidEffects(effect);
+      }
+    }
   }
 
   private async creditPaidDeposits(props: ILifecycleProps) {
-    for (const link of props.extendedOrder
-      .ordersToBillingModulePaymentIntents) {
+    const links =
+      props.extendedOrder.ordersToBillingModulePaymentIntents.filter(
+        (link) =>
+          link.purchaseSnapshot &&
+          !link.depositCreditedAt &&
+          link.purchaseSnapshot.charge.role === "product",
+      );
+    if (!links.length) return;
+    const wallets =
+      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.walletsByAllocation(
+        links.map((link) => link.id),
+      );
+    for (const link of links) {
       const snapshot = link.purchaseSnapshot;
-      const walletId = snapshot?.depositWalletId;
+      const walletId = wallets.get(link.id);
       if (!walletId || !snapshot || link.depositCreditedAt) {
         continue;
       }
       const intent = link.billingModulePaymentIntent;
       const invoices = intent.paymentIntentsToInvoices
         .map(({ invoice }) => invoice)
-        .filter((invoice) => isConfirmedInvoice(intent, invoice));
+        .filter((invoice) =>
+          this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
+            intent,
+            invoice,
+          ),
+        );
       if (!invoices.length) {
         continue;
       }
@@ -1105,7 +1078,9 @@ export class Service {
         !payment ||
         payment.status !== "succeeded" ||
         payment.type !== "one_off" ||
-        !isWalletDepositPaymentProvider(payment.checkoutProvider) ||
+        !this.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
+          payment.checkoutProvider,
+        ) ||
         (payment.checkoutProvider === "dummy" &&
           !this.modules.ecommerce.order.paymentIntent.isProviderAllowed({
             provider: "dummy",
@@ -1120,7 +1095,9 @@ export class Service {
           (invoice) =>
             invoice &&
             invoice.provider ===
-              cardInvoiceProvider(payment.checkoutProvider) &&
+              this.modules.ecommerce.order.paymentIntent.cardInvoiceProvider(
+                payment.checkoutProvider,
+              ) &&
             new WalletAmount(invoice.amount).eq(payment.amount),
         )
       ) {
@@ -1167,7 +1144,12 @@ export class Service {
         ({ billingModulePaymentIntent: intent }) =>
           intent.paymentIntentsToInvoices
             .map(({ invoice }) => invoice)
-            .filter((invoice) => isConfirmedInvoice(intent, invoice)),
+            .filter((invoice) =>
+              this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
+                intent,
+                invoice,
+              ),
+            ),
       );
     const walletPurchase =
       !paidInvoices.length &&
@@ -1559,7 +1541,7 @@ export class Service {
     ) {
       return;
     }
-    if (orderWorkTariff(work)) {
+    if (this.modules.ecommerce.order.work.tariff(work)) {
       await this.modules.ecommerce.order.work.completeMeteredDiscussion(
         work,
         async () => {

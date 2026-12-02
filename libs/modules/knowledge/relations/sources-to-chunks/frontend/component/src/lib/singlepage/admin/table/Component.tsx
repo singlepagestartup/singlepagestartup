@@ -13,6 +13,7 @@ export function Component(props: IComponentPropsExtended) {
       adminForm={(adminFormProps) => {
         return (
           <AdminForm
+            language={props.language}
             isServer={adminFormProps.isServer}
             variant="admin-form"
             data={adminFormProps.data}
@@ -24,6 +25,7 @@ export function Component(props: IComponentPropsExtended) {
         {props.data.map((entity, index) => {
           return (
             <AdminTableRow
+              language={props.language}
               key={index}
               module="knowledge"
               name="sources-to-chunks"

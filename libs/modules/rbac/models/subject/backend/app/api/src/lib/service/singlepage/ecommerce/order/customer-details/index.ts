@@ -1,4 +1,4 @@
-import { orderWorkTariff, isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { addMoney, getHttpErrorType } from "@sps/backend-utils";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
@@ -107,7 +107,7 @@ export class Service {
           exactCheckout.paidAt = work.paid.paidAt;
         }
         const sharedDocument =
-          orderWorkTariff(work) &&
+          ecommerce.order.work.tariff(work) &&
           work.state === "completed" &&
           work.sharedDocument;
         if (

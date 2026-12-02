@@ -6,9 +6,7 @@ import type { IModel } from "@sps/rbac/models/subject/sdk/model";
 import type { IResult } from "@sps/rbac/models/subject/sdk/server";
 
 export const variant = "me-ecommerce-module-order-list-ai-chat" as const;
-export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
-}
+export interface IComponentProps extends IParent<IModel, typeof variant> {}
 
 export interface IComponentPropsExtended extends IParentExtended<
   IModel,

@@ -1,4 +1,4 @@
-import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
+import { RBAC_JWT_SECRET, RBAC_SECRET_KEY, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { authorization, getHttpErrorType, verifyJwt } from "@sps/backend-utils";
@@ -28,8 +28,8 @@ export class Handler {
 
       const id = c.req.param("id");
 
-      if (!id) {
-        throw new Error("Validation error. No id provided");
+      if (!id || !UUID_VALUE_REGEX.test(id)) {
+        throw new Error("Validation error. Expected a subject UUID");
       }
 
       const token = authorization(c);

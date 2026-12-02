@@ -42,6 +42,7 @@ export function Component(props: IComponentPropsExtended) {
           ) : null}
         </header>
         <WidgetsToFeatures
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -78,6 +79,7 @@ export function Component(props: IComponentPropsExtended) {
           }
         </WidgetsToFeatures>
         <WidgetsToButtonsArrays
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

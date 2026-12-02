@@ -22,6 +22,7 @@ export default async function Server(props: IComponentProps) {
   if (props.socialModuleThreadId) return clientReader;
   return (
     <AuthenticationMe
+      language={props.language}
       isServer={true}
       variant="authentication-me-default"
       apiProps={props.apiProps}

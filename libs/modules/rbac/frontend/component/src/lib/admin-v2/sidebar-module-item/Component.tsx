@@ -75,12 +75,36 @@ export function Component(props: IComponentProps) {
               Subject transactions
             </Link>
           </Button>
-          <Action isServer={props.isServer} url={props.url} />
-          <Identity isServer={props.isServer} url={props.url} />
-          <Permission isServer={props.isServer} url={props.url} />
-          <Role isServer={props.isServer} url={props.url} />
-          <Subject isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Action
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Identity
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Permission
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Role
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Subject
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { Table } from "./schema";
 
@@ -5,18 +6,21 @@ export * from "./schema";
 
 export const insertSchema = createInsertSchema(Table);
 export const selectSchema = createSelectSchema(Table);
-export const adminRecordSchema = selectSchema.pick({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-  transactionId: true,
-  storeId: true,
-  actorId: true,
-  senderId: true,
-  recipientId: true,
-  advanceRecipientId: true,
-  settlementProviderSubjectId: true,
-});
+export const adminRecordSchema = selectSchema
+  .pick({
+    id: true,
+    createdAt: true,
+    updatedAt: true,
+    transactionId: true,
+    actorId: true,
+    settlementProviderSubjectId: true,
+  })
+  .extend({
+    storeId: z.uuid(),
+    senderId: z.uuid(),
+    recipientId: z.uuid(),
+    advanceRecipientId: z.uuid().nullable(),
+  });
 export type IInsertSchema = typeof Table.$inferInsert;
 export type ISelectSchema = typeof Table.$inferSelect;
 export const dataDirectory = `${__dirname}/data`;

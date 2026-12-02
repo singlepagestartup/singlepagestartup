@@ -6,6 +6,7 @@ export function Component(props: IComponentProps) {
   if (!props.ecommerceModuleProductId) return null;
   return (
     <EcommerceModuleCategoriesToProducts
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -36,6 +37,7 @@ export function Component(props: IComponentProps) {
             {categoriesToProducts?.map((categoryToProduct) => {
               return (
                 <EcommerceModuleCategory
+                  language={props.language}
                   key={categoryToProduct.id}
                   isServer={props.isServer}
                   variant="find"

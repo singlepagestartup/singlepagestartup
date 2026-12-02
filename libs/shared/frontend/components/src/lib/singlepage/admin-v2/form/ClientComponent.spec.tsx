@@ -39,6 +39,7 @@ describe("GIVEN: admin-v2 form client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         module="ecommerce"
@@ -60,6 +61,7 @@ describe("GIVEN: admin-v2 form client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         module="ecommerce"
@@ -81,6 +83,7 @@ describe("GIVEN: admin-v2 form client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         module="ecommerce"
@@ -98,6 +101,7 @@ describe("GIVEN: admin-v2 form client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         module="ecommerce"
@@ -114,6 +118,7 @@ describe("GIVEN: admin-v2 form client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         module="ecommerce"
@@ -137,6 +142,7 @@ describe("GIVEN: admin-v2 form client UI component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         module="ecommerce"

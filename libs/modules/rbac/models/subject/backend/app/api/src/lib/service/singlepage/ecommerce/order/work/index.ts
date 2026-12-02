@@ -1,4 +1,4 @@
-import { orderWorkTariff, isMeteredPaymentMode,orderWorkPaymentId } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
@@ -1092,7 +1092,7 @@ export class Service {
       evidence: {
         kind: "payment",
         orderId: work.orderId,
-        paymentId: orderWorkPaymentId(payment),
+        paymentId: this.work.paymentId(payment),
       },
     });
   }
@@ -1250,7 +1250,7 @@ export class Service {
       isMeteredPaymentMode(work.paymentMode) &&
       work.state === "completed" &&
       work.customerId === customerId &&
-      Boolean(orderWorkTariff(work)) &&
+      Boolean(this.work.tariff(work)) &&
       document !== undefined &&
       (await this.receiptOwner(work.orderId)) === customerId &&
       (await this.subject.protectedFile.hasGrant(

@@ -4,6 +4,7 @@ import { Component as NotificationModuleWidget } from "@sps/notification/models/
 export function Component(props: IExternalWidgetProps) {
   return (
     <NotificationModuleWidget
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -24,6 +25,7 @@ export function Component(props: IExternalWidgetProps) {
         return data?.map((entity, index) => {
           return (
             <NotificationModuleWidget
+              language={props.language}
               key={index}
               isServer={props.isServer}
               variant={entity.variant as any}

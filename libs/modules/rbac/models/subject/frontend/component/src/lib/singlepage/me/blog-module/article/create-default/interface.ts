@@ -5,7 +5,6 @@ import type { IComponentProps as IAuthenticationProps } from "../../../../authen
 export const variant = "me-blog-module-article-create-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  language: string;
   apiProps?: IAuthenticationProps["apiProps"];
 }
 export interface IComponentPropsExtended extends IComponentProps {

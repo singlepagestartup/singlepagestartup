@@ -7,20 +7,23 @@ import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/rel
 
 import { Component as WidgetsToCrmModuleWidgets } from "@sps/rbac/relations/widgets-to-crm-module-widgets/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
             widgetsToEcommerceModuleWidgets={({ data }) =>
               data ? (
                 <WidgetsToEcommerceModuleWidgets
+                  language={props.language}
                   isServer={false}
                   variant="admin-table"
                   apiProps={{
@@ -42,6 +45,7 @@ export function Component() {
 
               return (
                 <WidgetsToCrmModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -67,6 +71,7 @@ export function Component() {
 
               return (
                 <WidgetsToWebsiteBuilderModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

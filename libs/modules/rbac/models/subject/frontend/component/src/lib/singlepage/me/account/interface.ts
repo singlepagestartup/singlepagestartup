@@ -5,7 +5,6 @@ import type { IComponentProps as IAuthenticationProps } from "../../authenticati
 export const variant = "me-account" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  language: string;
   /** authenticationMe supplies a verified current Subject, including guest state. */
   apiProps?: IAuthenticationProps["apiProps"];
 }

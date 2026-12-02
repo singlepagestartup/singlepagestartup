@@ -1,3 +1,4 @@
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 /**
  * BDD Suite: ecommerce order checkout.
  *
@@ -175,6 +176,11 @@ function createTestContext(props?: {
           }),
         },
         paymentIntent: {
+          paymentProviderPrecision:
+            PaymentIntent.prototype.paymentProviderPrecision,
+          isWalletDepositPaymentProvider:
+            PaymentIntent.prototype.isWalletDepositPaymentProvider,
+          isCardPaymentProvider: PaymentIntent.prototype.isCardPaymentProvider,
           schedulesSubscriptionPayments: jest.fn(
             ({ provider }: { provider: string }) => provider === "stripe",
           ),
@@ -449,7 +455,10 @@ function createTestContext(props?: {
     ),
     findById,
     modules,
-    module: { subjectsToEcommerceModuleOrders },
+    module: {
+      subjectsToEcommerceModuleOrders,
+      subjectsToBillingModuleWallets: { accessible: jest.fn().mockResolvedValue([]) } as any,
+    },
   });
 
   mockCheckoutAttributesByCurrency.mockResolvedValue({
@@ -1485,10 +1494,10 @@ it.each([[2], [1, 1]])(
       productType: "one_off",
     });
     const [{ id: orderId }] = checkoutOrders;
-    service.modules.ecommerce.product.find.mockResolvedValue([
+    (service.modules.ecommerce.product.find as jest.Mock).mockResolvedValue([
       { id: "product-target", type: "one_off", singleUnitPerOrder: true },
     ]);
-    service.modules.ecommerce.ordersToProducts.find.mockResolvedValue(
+    (service.modules.ecommerce.ordersToProducts.find as jest.Mock).mockResolvedValue(
       quantities.map((quantity, index) => ({
         id: `legacy-line-${index}`,
         orderId,

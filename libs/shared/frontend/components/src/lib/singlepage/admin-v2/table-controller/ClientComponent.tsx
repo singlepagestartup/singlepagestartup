@@ -205,6 +205,7 @@ export function Component<M extends { id?: string }>(
                     {props.name}
                   </SheetDescription>
                   {props.adminForm({
+                    language: props.language,
                     isServer: false,
                   })}
                 </SheetContent>

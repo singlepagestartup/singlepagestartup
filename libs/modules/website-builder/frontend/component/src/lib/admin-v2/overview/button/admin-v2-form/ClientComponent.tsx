@@ -11,6 +11,7 @@ import { Component as ButtonsArray } from "../../buttons-array";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ButtonsArraysToButtons
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Buttons array"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <ButtonsArray
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonsArrayId } as any}
@@ -45,6 +48,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Button
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonId } as any}
@@ -74,6 +78,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ButtonsToSpsFileStorageModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Button"
@@ -85,6 +90,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Button
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.buttonId } as any}
@@ -98,6 +104,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.fileStorageModuleFileId } as any}

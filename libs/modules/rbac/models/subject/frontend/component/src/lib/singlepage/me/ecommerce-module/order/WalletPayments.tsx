@@ -1,23 +1,17 @@
 "use client";
-import { Button } from "@sps/shared-ui-shadcn/button";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import Decimal from "decimal.js";
-import { useRef, useState } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
 
 export function WalletPayments({
   subjectId,
   orderId,
   storeId,
   language,
-  allowRefund = false,
 }: {
   subjectId: string;
   orderId: string;
   storeId?: string;
   language: string;
-  allowRefund?: boolean;
 }) {
   const reading = api.walletRead({
     id: subjectId,
@@ -151,162 +145,15 @@ export function WalletPayments({
               {row.originalReceiptId}
             </p>
           )}
-          {row.refundableAmount !== undefined && (
-            <dl className="grid gap-1">
-              {[
-                [ru ? "Подлежит возврату" : "Refundable", row.refundableAmount],
-                [ru ? "Возвращено" : "Refunded", row.refundedAmount],
-                [
-                  ru ? "Осталось к возврату" : "Remaining refundable",
-                  row.remainingRefundable,
-                ],
-              ].map(
-                ([label, amount]) =>
-                  amount !== undefined && (
-                    <div key={label} className="flex flex-wrap gap-2">
-                      <dt>{label}</dt>
-                      <dd>
-                        {formatCurrencyAmount(amount, language)}{" "}
-                        {code(row.currencyId)}
-                      </dd>
-                    </div>
-                  ),
-              )}
-            </dl>
+          {row.refundedAmount && (
+            <p>
+              {ru ? "Возвращено" : "Refunded"} ·{" "}
+              {formatCurrencyAmount(row.refundedAmount, language)}{" "}
+              {code(row.currencyId)}
+            </p>
           )}
-          {allowRefund &&
-            storeId &&
-            row.purpose === "purchase" &&
-            row.source === "wallet" &&
-            (row.remainingRefundable === undefined ||
-              /[1-9]/.test(row.remainingRefundable)) && (
-              <Refund
-                subjectId={subjectId}
-                storeId={storeId}
-                orderId={orderId}
-                row={row}
-                language={language}
-                onSuccess={() => void reading.refetch()}
-              />
-            )}
         </article>
       ))}
     </section>
-  );
-}
-function Refund({
-  subjectId,
-  orderId,
-  storeId,
-  row,
-  language,
-  onSuccess,
-}: {
-  subjectId: string;
-  storeId: string;
-  orderId: string;
-  row: IAccountOrderMovement;
-  language: string;
-  onSuccess: () => void;
-}) {
-  const ru = language === "ru";
-  const [amount, setAmount] = useState(""),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
-  const key = useRef(""),
-    inFlight = useRef(false);
-  async function submit() {
-    if (inFlight.current) return;
-    const value = amount.trim().replace(",", ".");
-    if (
-      !/^\d+(?:\.\d+)?$/.test(value) ||
-      !new Decimal(value).gt(0) ||
-      (row.remainingRefundable !== undefined &&
-        new Decimal(value).gt(row.remainingRefundable))
-    ) {
-      setMessage(
-        ru
-          ? "Укажите положительную сумму в пределах остатка к возврату."
-          : "Enter a positive amount within the remaining refundable balance.",
-      );
-      return;
-    }
-    inFlight.current = true;
-    setBusy(true);
-    setMessage("");
-    if (!key.current) key.current = crypto.randomUUID();
-    try {
-      const result = await api.walletCommand({
-        id: subjectId,
-        data: {
-          operation: "refund",
-          orderId,
-          storeId,
-          transactionId: row.receiptId,
-          amount: value,
-          operationKey: key.current,
-        },
-      });
-      setMessage(
-        (ru ? "Квитанция возврата № " : "Refund receipt #") + result.receiptId,
-      );
-      key.current = "";
-      setAmount("");
-      onSuccess();
-    } catch (e) {
-      setMessage(
-        e instanceof Error
-          ? e.message
-          : ru
-            ? "Не удалось вернуть средства."
-            : "Refund failed.",
-      );
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  }
-  return (
-    <details>
-      <summary className="cursor-pointer font-medium">
-        {ru ? "Частичный возврат" : "Partial refund"}
-      </summary>
-      <form
-        className="mt-2 grid max-w-sm gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <label>
-          {ru ? "Сумма возврата" : "Refund amount"}
-          <input
-            inputMode="decimal"
-            maxLength={100}
-            required
-            className="mt-1 h-11 w-full rounded-md border px-3"
-            value={amount}
-            disabled={busy}
-            onChange={(e) => {
-              key.current = "";
-              setAmount(e.target.value);
-              setMessage("");
-            }}
-          />
-        </label>
-        <Button
-          variant="ghost"
-          className="min-h-11 w-fit rounded-md bg-[#173b26] px-4 font-semibold text-white"
-          disabled={busy}
-        >
-          {ru ? "Подтвердить возврат" : "Confirm refund"}
-        </Button>
-        {message && (
-          <p role="status" className="break-all">
-            {message}
-          </p>
-        )}
-      </form>
-    </details>
   );
 }

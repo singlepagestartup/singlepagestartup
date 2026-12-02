@@ -9,7 +9,6 @@ export const variant = "subject-me-crm-module-task-detail" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   ecommerceModuleStoreSlug: string;
   crmModuleTaskId: string;
-  language?: string;
 }
 
 export interface IComponentPropsExtended extends IParentExtended<

@@ -202,6 +202,7 @@ export function Component<M extends { id: string }, V>(
                     Edit entity form
                   </SheetDescription>
                   {props.adminForm({
+                    language: props.language,
                     data: props.data,
                     isServer: false,
                   })}
@@ -237,6 +238,7 @@ export function Component<M extends { id: string }, V>(
                     Edit left model form
                   </SheetDescription>
                   {props.leftModelAdminForm({
+                    language: props.language,
                     data: props.data,
                     isServer: false,
                   })}
@@ -272,6 +274,7 @@ export function Component<M extends { id: string }, V>(
                     Edit right model form
                   </SheetDescription>
                   {props.rightModelAdminForm({
+                    language: props.language,
                     data: props.data,
                     isServer: false,
                   })}

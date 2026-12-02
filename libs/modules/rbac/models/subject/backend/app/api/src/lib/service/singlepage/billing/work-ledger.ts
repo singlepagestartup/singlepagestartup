@@ -1,3 +1,5 @@
+import type { Service as SettlementLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
+import type { Service as TaskEvents } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/service";
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import { z } from "zod";
@@ -66,6 +68,8 @@ export class WorkLedger {
     private readonly tasks: Tasks,
     private readonly balances: Balances,
     private readonly transactionWallets: Parties,
+    private readonly settlements: SettlementLinks,
+    private readonly taskEvents: TaskEvents,
     private readonly owners: IWalletOwnership,
     private readonly withLocks: <T>(
       keys: string[],
@@ -340,28 +344,40 @@ export class WorkLedger {
         currencyId: input.currencyId,
         amount: input.amount,
         purpose: input.purpose,
-        reservationId: terms.reservationId,
-        providerWalletId: terms.workFunding?.provider?.walletId,
         fundingPrecision,
       },
     });
     await this.transactionWallets.create({
-      data: { transactionId: receipt.id, ...parties },
+      data: {
+        transactionId: receipt.id,
+        ...parties,
+        providerWalletId: terms.workFunding?.provider?.walletId,
+      },
     });
+    if (terms.reservationId) {
+      await this.settlements.create({
+        data: {
+          settlementTransactionId: receipt.id,
+          reservationTransactionId: terms.reservationId,
+        },
+      });
+    }
+    if (terms.eventId) {
+      await this.taskEvents.record(input.taskId, terms.eventId, receipt.id);
+    }
     await this.tasks.create({
       data: {
         transactionId: receipt.id,
         taskId: input.taskId,
         stageId: terms.stageId,
-        eventId: terms.eventId,
         budget: terms.budget,
         runBudget: terms.runBudget,
       },
     });
-    await this.subjects.create({
+    await this.subjects.record({
+      storeId: input.storeId,
       data: {
         transactionId: receipt.id,
-        storeId: input.storeId,
         operationKey: input.operationKey,
         actorId: input.actorId,
         senderId: input.senderId,
@@ -615,10 +631,6 @@ export class WorkLedger {
         await this.transactionWallets.update({
           id: link.id,
           data: { advanceRecipientWalletId },
-        });
-        await this.subjects.update({
-          id: row.subjectTransactionId,
-          data: { advanceRecipientId: input.recipientId },
         });
         await this.transactions.update({
           id: row.id,

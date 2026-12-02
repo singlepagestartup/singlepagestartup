@@ -163,6 +163,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.attributeKeysToAttributes
           ? props.attributeKeysToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

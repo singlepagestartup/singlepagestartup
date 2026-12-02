@@ -8,7 +8,6 @@ export const variant = "subject-me-ecommerce-module-store-orders" as const;
 
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   ecommerceModuleStoreSlug: string;
-  language?: string;
 }
 
 export interface IComponentPropsExtended extends IParentExtended<

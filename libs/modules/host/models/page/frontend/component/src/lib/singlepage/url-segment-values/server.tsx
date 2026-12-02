@@ -14,6 +14,7 @@ export default async function Server(props: IComponentProps) {
 
   return (
     <ChildComponent
+      language={props.language}
       isServer
       variant={props.variant}
       url={props.url}

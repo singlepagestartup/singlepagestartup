@@ -185,9 +185,7 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
   ).rejects.toThrow("open obligation");
   await expect(
     billing.currency.update({ id: token, data: { minorUnitDigits: 12 } }),
-  ).rejects.toMatchObject({
-    cause: { code: "23514", message: expect.stringContaining("precision") },
-  });
+  ).rejects.toThrow("precision");
 });
 
 it("counts held work and serializes concurrent debits of an explicitly selected wallet", async () => {

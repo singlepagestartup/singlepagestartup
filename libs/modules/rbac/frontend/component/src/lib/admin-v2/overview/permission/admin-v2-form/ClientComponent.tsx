@@ -11,6 +11,7 @@ import { Component as Role } from "../../role";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <RolesToPermissions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Role"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Role
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.roleId } as any}
@@ -45,6 +48,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Permission
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.permissionId } as any}
@@ -74,6 +78,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <PermissionsToBillingModuleCurrencies
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Permission"
@@ -85,6 +90,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Permission
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.permissionId } as any}
@@ -98,6 +104,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <BillingCurrency
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.billingModuleCurrencyId } as any}

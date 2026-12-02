@@ -7,10 +7,29 @@ import {
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as Line } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
+import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
+import { Table as Wallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { trackRepositoryRead } from "@sps/shared-backend-api";
 import { eq, sql } from "drizzle-orm";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async settlementSource(transactionId: string) {
+    await trackRepositoryRead(Reservations, this.db);
+    await trackRepositoryRead(Wallets, this.db);
+    const [source] = await this.db
+      .select({
+        reservationId: Reservations.reservationTransactionId,
+        providerWalletId: Wallets.providerWalletId,
+      })
+      .from(Reservations)
+      .leftJoin(
+        Wallets,
+        eq(Wallets.transactionId, Reservations.reservationTransactionId),
+      )
+      .where(eq(Reservations.settlementTransactionId, transactionId));
+    return source;
+  }
   async lineOrderId(id: string) {
     const [line] = await this.db
       .select({ orderId: Line.orderId })

@@ -6,10 +6,7 @@ import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/
 import { IModel as IEcommerceModuleOrdersToBillingModuleCurrencies } from "@sps/ecommerce/relations/orders-to-billing-module-currencies/sdk/model";
 import { IModel as IEcommerceModuleOrdersToFileStorageModuleFiles } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
 import { IModel as IEcommerceModuleOrdersToBillingModulePaymentIntents } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import {
-  isConfirmedInvoice,
-  type IModel as IBillingModulePaymentIntent,
-} from "@sps/billing/models/payment-intent/sdk/model";
+import { type IModel as IBillingModulePaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
 import { IModel as IBillingModulePaymentIntentsToCurrecies } from "@sps/billing/relations/payment-intents-to-currencies/sdk/model";
 import { IModel as IBillingModulePaymentIntentsToInvoices } from "@sps/billing/relations/payment-intents-to-invoices/sdk/model";
 import { IModel as IBillingModuleInvoice } from "@sps/billing/models/invoice/sdk/model";
@@ -560,7 +557,7 @@ export class Service {
       );
     }
     const confirmed = paid.filter(({ intent, invoice }) =>
-      isConfirmedInvoice(intent, invoice),
+      this.paymentIntent.isConfirmedInvoice(intent, invoice),
     );
     // Pending attempts still have displayable terms before fulfilment.
     const selected =

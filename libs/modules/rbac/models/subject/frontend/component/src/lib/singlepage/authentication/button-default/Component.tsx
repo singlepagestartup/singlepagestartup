@@ -31,6 +31,7 @@ export function Component(props: IComponentPropsExtended) {
         <DropdownMenuTrigger asChild={true}>
           <Button variant="outline">
             <SubjectsToIdentities
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{
@@ -51,6 +52,7 @@ export function Component(props: IComponentPropsExtended) {
                 return data?.map((subjectToIdentity, index) => {
                   return (
                     <Identity
+                      language={props.language}
                       key={index}
                       variant="find"
                       apiProps={{
@@ -83,6 +85,7 @@ export function Component(props: IComponentPropsExtended) {
         <DropdownMenuContent className="space-y-2">
           <DropdownMenuLabel>
             <SubjectsToRoles
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{
@@ -103,6 +106,7 @@ export function Component(props: IComponentPropsExtended) {
                 return data?.map((subjectToRole, index) => {
                   return (
                     <Role
+                      language={props.language}
                       key={index}
                       isServer={props.isServer}
                       variant="find"
@@ -124,6 +128,7 @@ export function Component(props: IComponentPropsExtended) {
                         return data?.map((role, index) => {
                           return (
                             <Role
+                              language={props.language}
                               key={index}
                               isServer={props.isServer}
                               variant="default"
@@ -153,6 +158,7 @@ export function Component(props: IComponentPropsExtended) {
             <Link href={`${prefix}/social/chats`}>{ru ? "Чаты" : "Chats"}</Link>
           </DropdownMenuItem>
           <LogoutButton
+            language={props.language}
             isServer={props.isServer}
             variant="authentication-logout-button-default"
           />

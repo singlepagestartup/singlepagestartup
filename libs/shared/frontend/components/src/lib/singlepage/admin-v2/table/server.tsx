@@ -61,6 +61,7 @@ export async function Component<
 
   return (
     <Child
+      language={props.language}
       variant={typedProps.variant}
       isServer={typedProps.isServer}
       data={data}

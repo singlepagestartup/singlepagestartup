@@ -47,6 +47,7 @@ describe("GIVEN: admin-v2 sidebar-item component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-sidebar-item"
         module="ecommerce"
@@ -70,6 +71,7 @@ describe("GIVEN: admin-v2 sidebar-item component", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         variant="admin-v2-sidebar-item"
         module="ecommerce"

@@ -7,7 +7,6 @@ import { type IResult } from "@sps/rbac/models/subject/sdk/server";
 export const variant = "social-module-profile-chat-default" as const;
 
 export interface IComponentProps extends ISpsComponentBase {
-  language: string;
   data: IModel;
   socialModuleProfile: ISocialModuleProfile;
   socialModuleChatId: string;

@@ -88,6 +88,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <FooterBlock
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="widgetId"
@@ -95,6 +96,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Logotype
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="logotypeId"

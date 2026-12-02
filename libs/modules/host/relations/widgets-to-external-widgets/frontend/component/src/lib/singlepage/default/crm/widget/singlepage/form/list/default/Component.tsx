@@ -7,6 +7,7 @@ import { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
     <CrmModuleWidgetsToWebsiteBuilderModuleWidgets
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -27,6 +28,7 @@ export function Component(props: IComponentProps) {
         if (!crmModuleWidgetsToWebsiteBuilderModuleWidgets?.length) {
           return (
             <CrmModuleWidgetsToForms
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{
@@ -47,6 +49,7 @@ export function Component(props: IComponentProps) {
                 return crmModuleWidgetsToForms?.map((entity, index) => {
                   return (
                     <CrmModuleForm
+                      language={props.language}
                       key={entity.id}
                       isServer={props.isServer}
                       variant="find"
@@ -95,6 +98,7 @@ export function Component(props: IComponentProps) {
           (crmModuleWidgetToWebsiteBuilderModuleWidget, index) => {
             return (
               <WebsiteBuilderModuleWidget
+                language={props.language}
                 key={crmModuleWidgetToWebsiteBuilderModuleWidget.id}
                 isServer={props.isServer}
                 variant="find"
@@ -125,6 +129,7 @@ export function Component(props: IComponentProps) {
                           language={props.language}
                         >
                           <CrmModuleWidgetsToForms
+                            language={props.language}
                             isServer={props.isServer}
                             variant="find"
                             apiProps={{
@@ -146,6 +151,7 @@ export function Component(props: IComponentProps) {
                                 (entity, index) => {
                                   return (
                                     <CrmModuleForm
+                                      language={props.language}
                                       key={entity.id}
                                       isServer={props.isServer}
                                       variant="find"

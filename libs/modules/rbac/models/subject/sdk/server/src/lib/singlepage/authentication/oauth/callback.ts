@@ -22,14 +22,7 @@ export type IResult = {
 export async function action(props: IProps): Promise<IResult> {
   const { provider, params, options, host = serverHost } = props;
 
-  const normalizedParams = {
-    ...params,
-    ...(params?.errorDescription && !params?.error_description
-      ? { error_description: params.errorDescription }
-      : {}),
-  };
-
-  const stringifiedQuery = QueryString.stringify(normalizedParams, {
+  const stringifiedQuery = QueryString.stringify(params, {
     encodeValuesOnly: true,
   });
 

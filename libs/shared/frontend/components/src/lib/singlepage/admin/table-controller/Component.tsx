@@ -103,6 +103,7 @@ export function Component<M extends { id?: string }>(
                     {props.name}
                   </DialogDescription>
                   {props.adminForm({
+                    language: props.language,
                     isServer: false,
                   })}
                 </DialogContent>

@@ -32,6 +32,7 @@ export function Component(props: IComponentPropsExtended) {
         render(props.store)
       ) : (
         <Store
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

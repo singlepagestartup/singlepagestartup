@@ -82,6 +82,7 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.sourcesToChunks
           ? props.sourcesToChunks({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

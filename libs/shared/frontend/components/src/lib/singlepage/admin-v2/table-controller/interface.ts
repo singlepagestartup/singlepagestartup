@@ -7,6 +7,7 @@ import { ReactNode } from "react";
  * @template M Entity type handled by the controlled table.
  */
 interface ITableControllerProps<M extends { id?: string } = { id?: string }> {
+  language: string;
   /**
    * Controller is client-only:
    * it owns local search/pagination state and accepts callback forms.

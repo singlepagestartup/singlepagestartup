@@ -127,6 +127,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.storesToAttributes
           ? props.storesToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -135,6 +136,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.storesToProducts
           ? props.storesToProducts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -143,6 +145,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.storesToOrders
           ? props.storesToOrders({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

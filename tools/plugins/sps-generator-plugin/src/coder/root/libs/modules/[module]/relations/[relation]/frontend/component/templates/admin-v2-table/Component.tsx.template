@@ -11,6 +11,7 @@ export function Component(props: IComponentPropsExtended) {
             key={entity.id}
             module="<%= module_name %>"
             name="<%= relation_name %>"
+            language={props.language}
             isServer={props.isServer}
             variant="admin-v2-table-row"
             adminForm={props.adminForm}

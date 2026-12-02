@@ -13,6 +13,7 @@ export function Component(props: IComponentPropsExtended) {
       className="w-full min-w-0"
     >
       <WidgetsToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

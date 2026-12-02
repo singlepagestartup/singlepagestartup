@@ -59,6 +59,11 @@ export async function Component<
   }
 
   return (
-    <Child variant={props.variant} isServer={props.isServer} data={data} />
+    <Child
+      language={props.language}
+      variant={props.variant}
+      isServer={props.isServer}
+      data={data}
+    />
   );
 }

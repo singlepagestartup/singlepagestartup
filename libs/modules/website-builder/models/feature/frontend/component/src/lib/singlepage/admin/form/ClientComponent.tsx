@@ -149,6 +149,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToFeatures
           ? props.widgetsToFeatures({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -157,6 +158,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.featuresToFileStorageModuleWidgets
           ? props.featuresToFileStorageModuleWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -165,6 +167,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.featuresToButtonsArrays
           ? props.featuresToButtonsArrays({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

@@ -9,6 +9,7 @@ import { Component as Attribute } from "../../attribute";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -19,6 +20,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <AttributeKeysToAttributes
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Attribute Key"
@@ -30,6 +32,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <AttributeKey
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.attributeKeyId } as any}
@@ -43,6 +46,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Attribute
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.attributeId } as any}

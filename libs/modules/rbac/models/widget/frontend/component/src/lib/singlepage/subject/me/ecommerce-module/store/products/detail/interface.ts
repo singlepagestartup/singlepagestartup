@@ -10,7 +10,6 @@ export const variant =
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   ecommerceModuleStoreSlug: string;
   ecommerceModuleProductId: string;
-  language?: string;
 }
 
 export interface IComponentPropsExtended extends IParentExtended<

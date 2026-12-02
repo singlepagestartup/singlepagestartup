@@ -17,6 +17,7 @@ export function Component(props: IComponentProps) {
       <h1 className="text-3xl font-bold tracking-tight capitalize">Currency</h1>
 
       <ParentComponent
+        language={props.language}
         isServer={false}
         variant="admin-v2-table"
         adminForm={(adminProps) => {

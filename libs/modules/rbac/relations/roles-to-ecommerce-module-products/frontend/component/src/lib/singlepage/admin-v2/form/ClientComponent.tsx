@@ -89,6 +89,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Role
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="roleId"
@@ -96,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <EcommerceModuleProduct
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="ecommerceModuleProductId"

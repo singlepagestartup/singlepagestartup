@@ -200,7 +200,7 @@ function useList(
   search?: string,
 ) {
   const path = storeProductsRoute(id, storeId);
-  const params = { offset, limit, search: search?.trim() || undefined };
+  const params = { offset, limit, search };
   useEffect(() => subscription(path, queryClient), [path]);
   return useQuery({
     enabled: Boolean(id && storeId),
@@ -606,7 +606,7 @@ export const storeCatalogDirectories = {
     const params = {
       offset: props.offset,
       limit: props.limit,
-      search: props.search?.trim() || undefined,
+      search: props.search,
     };
     const host = props.host ?? clientHost;
     useEffect(() => subscription(path, queryClient), [path]);

@@ -83,6 +83,10 @@ Host as well as dev when changing this boundary.
 
 ## Public types and import names
 
+The shared `ISpsComponentBase` requires the page language. Pass it through
+model and relation variants, local readers, admin forms, table callbacks and
+loading views. Host supplies the route language at the page boundary.
+
 Declare public props and any public payload types in the owning `interface.ts`,
 including types used by interactive views. A variant discriminator is its exact
 literal, not `string`. Export the effective props contract from the public

@@ -211,9 +211,7 @@ export class WalletPosting {
       );
       const prior =
         input.operationType === "deposit"
-          ? await this.records.repository.externalCreditByKey(
-              input.operationKey,
-            )
+          ? await this.records.externalCreditByKey(input.operationKey)
           : await this.records.walletOperationByKey(
               input.senderWalletId,
               input.operationType,

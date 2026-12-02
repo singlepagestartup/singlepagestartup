@@ -16,6 +16,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <Topic
+        language={props.language}
         variant="find"
         isServer={props.isServer}
         apiProps={{
@@ -36,6 +37,7 @@ export function Component(props: IComponentPropsExtended) {
           return data?.map((entity, index) => {
             return (
               <Topic
+                language={props.language}
                 key={index}
                 isServer={props.isServer}
                 variant={entity.variant as any}

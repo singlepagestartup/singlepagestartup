@@ -24,6 +24,7 @@ export const Table = pg.pgTable(
       .uuid("recipient_wallet_id")
       .notNull()
       .references(() => Wallet.id),
+    providerWalletId: pg.uuid("provider_wallet_id").references(() => Wallet.id),
     advanceRecipientWalletId: pg
       .uuid("advance_recipient_wallet_id")
       .references(() => Wallet.id),

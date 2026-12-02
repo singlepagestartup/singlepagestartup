@@ -146,6 +146,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToForms
           ? props.widgetsToForms({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -153,6 +154,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToWebsiteBuilderModuleWidgets
           ? props.widgetsToWebsiteBuilderModuleWidgets({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

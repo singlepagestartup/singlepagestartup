@@ -30,6 +30,7 @@ export const Component = memo(function CategoryCard(
       )}
     >
       <CategoriesToFiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -70,6 +71,7 @@ export const Component = memo(function CategoryCard(
             </Link>
           </h3>
           <CategoriesToProducts
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -103,6 +105,7 @@ export const Component = memo(function CategoryCard(
           />
         )}
         <CategoriesToWidgets
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

@@ -3,6 +3,6 @@ export interface IComponentProps {
   variant: typeof variant;
   data?: unknown;
   isServer?: boolean;
-  language?: string;
+  language: string;
   dataSource?: "api" | "props";
 }

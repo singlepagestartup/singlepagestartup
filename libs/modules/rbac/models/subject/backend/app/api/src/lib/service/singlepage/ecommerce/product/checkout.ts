@@ -8,10 +8,6 @@ import {
   assertSingleUnitPerOrder,
   providerMinorUnits,
 } from "@sps/backend-utils";
-import {
-  isWalletDepositPaymentProvider,
-  paymentProviderPrecision,
-} from "@sps/billing/models/payment-intent/sdk/model";
 
 export interface IExecuteProps {
   id: string;
@@ -143,7 +139,10 @@ export class Service {
     }
     providerMinorUnits(
       quote.amount,
-      paymentProviderPrecision(data.provider, currency),
+      this.service.modules.ecommerce.order.paymentIntent.paymentProviderPrecision(
+        data.provider,
+        currency,
+      ),
     );
     const entity = await this.service.findById({ id });
     if (!entity) {
@@ -175,7 +174,12 @@ export class Service {
         "Configuration error. Wallet deposits require a one-off product",
       );
     }
-    if (quote.walletDeposit && !isWalletDepositPaymentProvider(data.provider)) {
+    if (
+      quote.walletDeposit &&
+      !this.service.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
+        data.provider,
+      )
+    ) {
       throw new Error(
         "Validation error. Selected payment provider is unavailable for wallet deposits",
       );

@@ -6,7 +6,6 @@ import type {
 export const variant =
   "subject-me-social-module-profile-chat-overview-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   socialModuleChatId?: string;
   socialModuleThreadId?: string;
 }

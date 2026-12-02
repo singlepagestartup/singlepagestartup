@@ -55,13 +55,41 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <ButtonModelItem isServer={props.isServer} url={props.url} />
-          <ButtonsArray isServer={props.isServer} url={props.url} />
-          <Feature isServer={props.isServer} url={props.url} />
-          <Logotype isServer={props.isServer} url={props.url} />
-          <Slide isServer={props.isServer} url={props.url} />
-          <Slider isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <ButtonModelItem
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <ButtonsArray
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Feature
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Logotype
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Slide
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Slider
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

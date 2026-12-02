@@ -88,6 +88,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Form
+          language={props.language}
           isServer={props.isServer}
           formFieldName="formId"
           variant="admin-select-input"
@@ -95,6 +96,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Request
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="requestId"

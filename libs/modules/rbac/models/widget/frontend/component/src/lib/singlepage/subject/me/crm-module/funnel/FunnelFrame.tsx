@@ -25,6 +25,7 @@ export function FunnelFrame({
       className="w-full min-w-0"
     >
       <PresentationLink
+        language={language}
         isServer={isServer}
         variant="find"
         apiProps={{

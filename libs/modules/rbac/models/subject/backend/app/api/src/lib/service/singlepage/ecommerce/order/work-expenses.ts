@@ -1,4 +1,3 @@
-import { orderWorkTariff } from "@sps/ecommerce/models/order/sdk/model";
 import Decimal from "decimal.js";
 import { currencyPrecision } from "@sps/shared-utils";
 import type { IOrderWork } from "@sps/ecommerce/models/order/sdk/model";
@@ -67,7 +66,7 @@ export class Service {
       }
     }
     const currencyIds = new Set(charges.map(({ currencyId }) => currencyId));
-    const tariff = orderWorkTariff(work);
+    const tariff = this.subject.modules.ecommerce.order.work.tariff(work);
     if (tariff?.currencyId) {
       currencyIds.add(tariff.currencyId);
     }

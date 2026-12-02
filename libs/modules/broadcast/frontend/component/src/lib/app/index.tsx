@@ -11,6 +11,7 @@ export function App(props: IComponentProps) {
       className={cn("w-full flex flex-col", props.className)}
     >
       <Channel
+        language={props.language}
         isServer={false}
         variant="find"
         apiProps={{
@@ -31,6 +32,7 @@ export function App(props: IComponentProps) {
           return data?.map((entity, index) => {
             return (
               <Channel
+                language={props.language}
                 key={index}
                 isServer={false}
                 variant="subscription"

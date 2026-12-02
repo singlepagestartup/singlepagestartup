@@ -16,7 +16,6 @@ import {
   Service as Settlement,
   type IExecuteProps,
 } from "./paykeeper-settlement";
-import { paymentProviderPrecision } from "@sps/billing/models/payment-intent/sdk/model";
 import { providerMinorUnits } from "@sps/backend-utils";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -190,16 +189,19 @@ it("does not revive a canceled Payment Intent", async () => {
 
 it("settles an exact three-place amount through dummy when PayKeeper cannot represent it", async () => {
   const currency = { slug: "bhd", minorUnitDigits: 3 };
+  const f = await fixture("dummy", 1.005);
   expect(() =>
     providerMinorUnits(
       "1.005",
-      paymentProviderPrecision("paykeeper", currency),
+      f.service.paymentProviderPrecision("paykeeper", currency),
     ),
   ).toThrow();
   expect(
-    providerMinorUnits("1.005", paymentProviderPrecision("dummy", currency)),
+    providerMinorUnits(
+      "1.005",
+      f.service.paymentProviderPrecision("dummy", currency),
+    ),
   ).toBe(1005);
-  const f = await fixture("dummy", 1.005);
   await f.service.settlePayment({
     invoiceId: f.invoice.id,
     provider: "dummy",

@@ -11,6 +11,7 @@ import { Component as Widget } from "../../widget";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <LayoutsToWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Layout"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Layout
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.layoutId } as any}
@@ -45,6 +48,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -74,6 +78,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <PagesToLayouts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Page"
@@ -85,6 +90,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Page
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.pageId } as any}
@@ -98,6 +104,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Layout
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.layoutId } as any}

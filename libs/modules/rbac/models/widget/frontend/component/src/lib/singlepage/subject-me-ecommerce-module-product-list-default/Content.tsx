@@ -36,6 +36,7 @@ export function Component(props: IContentProps) {
   if (!props.widgetId) return unavailable;
   return (
     <WidgetsToEcommerceModuleWidgets
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -51,11 +52,12 @@ export function Component(props: IContentProps) {
     >
       {({ data: owners }) =>
         owners === undefined ? (
-          <CollectionSkeleton />
+          <CollectionSkeleton language={props.language} />
         ) : owners.length !== 1 || !owners[0]?.ecommerceModuleWidgetId ? (
           unavailable
         ) : (
           <EcommerceModuleWidgetsToProducts
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -81,16 +83,17 @@ export function Component(props: IContentProps) {
           >
             {({ data: links }) =>
               links === undefined ? (
-                <CollectionSkeleton />
+                <CollectionSkeleton language={props.language} />
               ) : links.length === 0 ? (
                 empty
               ) : links.some((link) => !link.productId) ? (
                 unavailable
               ) : (
                 <EcommerceModuleProduct
+                  language={props.language}
                   isServer={props.isServer}
                   variant="find"
-                  skeleton={<CollectionSkeleton />}
+                  skeleton={<CollectionSkeleton language={props.language} />}
                   apiProps={{
                     params: {
                       filters: {
@@ -107,7 +110,7 @@ export function Component(props: IContentProps) {
                 >
                   {({ data: products }) =>
                     products === undefined ? (
-                      <CollectionSkeleton />
+                      <CollectionSkeleton language={props.language} />
                     ) : (
                       <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
                         {links.map((link) => {

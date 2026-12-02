@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       <div className="flex flex-col gap-6 p-4">
         {props.data.map((entity) => (
           <AdminTableRow
+            language={props.language}
             key={entity.id}
             module="social"
             name="profiles-to-blog-module-articles"

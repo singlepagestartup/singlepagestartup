@@ -8,6 +8,7 @@ import { internationalization } from "@sps/shared-configuration";
 export function Categories(props: ICategoryLinksProps) {
   return (
     <CategoriesToArticles
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -24,6 +25,7 @@ export function Categories(props: ICategoryLinksProps) {
       {({ data: links }) =>
         links?.length ? (
           <Category
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{

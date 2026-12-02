@@ -85,12 +85,14 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
         <Metadata
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="metadataId"
           form={form}
         />
         <FileStorageModuleFile
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"

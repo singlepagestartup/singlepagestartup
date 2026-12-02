@@ -34,6 +34,7 @@ export function Component(props: IComponentProps) {
     ({ data }) =>
       data ? (
         <Profile
+          language={props.language}
           isServer={false}
           variant="admin-v2-form"
           data={{ id: data.profileId } as any}
@@ -47,6 +48,7 @@ export function Component(props: IComponentProps) {
     ({ data }) =>
       data ? (
         <BlogArticle
+          language={props.language}
           isServer={false}
           variant="admin-v2-form"
           data={{ id: data.blogModuleArticleId } as any}
@@ -56,6 +58,7 @@ export function Component(props: IComponentProps) {
   );
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -65,6 +68,7 @@ export function Component(props: IComponentProps) {
         }
         return (
           <ProfilesToBlogModuleArticles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             defaultProfileId={data.id}
@@ -89,6 +93,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToKnowledgeModuleSources
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -100,6 +105,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -113,6 +119,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <KnowledgeSource
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.knowledgeModuleSourceId } as any}
@@ -142,6 +149,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToSkills
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -153,6 +161,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -166,6 +175,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Skill
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.skillId } as any}
@@ -195,6 +205,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToFileStorageModuleFiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -206,6 +217,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -219,6 +231,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.fileStorageModuleFileId } as any}
@@ -248,6 +261,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToWebsiteBuilderModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -259,6 +273,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -272,6 +287,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <WebsiteBuilderWidget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.websiteBuilderModuleWidgetId } as any}
@@ -301,6 +317,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToAttributes
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -312,6 +329,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -325,6 +343,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Attribute
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.attributeId } as any}
@@ -354,6 +373,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToChats
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -365,6 +385,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -378,6 +399,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Chat
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.chatId } as any}
@@ -407,6 +429,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToMessages
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -418,6 +441,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -431,6 +455,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Message
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.messageId } as any}
@@ -460,6 +485,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToEcommerceModuleProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -471,6 +497,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -484,6 +511,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceProduct
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleProductId } as any}
@@ -513,6 +541,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToActions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -524,6 +553,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -537,6 +567,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Action
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.actionId } as any}

@@ -168,53 +168,62 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         {props.profilesToBlogModuleArticles?.({
+          language: props.language,
           data: props.data,
           isServer: false,
         })}
         {props.profilesToSkills
           ? props.profilesToSkills({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.profilesToWebsiteBuilderModuleWidgets
           ? props.profilesToWebsiteBuilderModuleWidgets({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.profilesToFileStorageModuleFiles
           ? props.profilesToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.profilesToAttributes
           ? props.profilesToAttributes({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.profilesToMessages
           ? props.profilesToMessages({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.profilesToChats
           ? props.profilesToChats({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.profilesToActions
           ? props.profilesToActions({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.profilesToEcommerceModuleProducts
           ? props.profilesToEcommerceModuleProducts({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

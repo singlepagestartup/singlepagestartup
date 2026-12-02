@@ -101,6 +101,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.paymentIntentsToCurrencies
           ? props.paymentIntentsToCurrencies({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

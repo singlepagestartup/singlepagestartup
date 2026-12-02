@@ -16,6 +16,7 @@ export function Component(props: IComponentProps) {
   const renderForm = useCallback<NonNullable<IComponentProps["adminForm"]>>(
     ({ data }) => (
       <AdminForm
+        language={props.language}
         isServer={false}
         variant="admin-v2-form"
         data={data}

@@ -162,6 +162,7 @@ export function Component(props: IComponentPropsExtended) {
 
       {provider === "email" ? (
         <AuthenticationEmailAndPasswordAuthenticationFormDefault
+          language={props.language}
           isServer={false}
           variant="authentication-email-and-password-authentication-form-default"
         />
@@ -169,6 +170,7 @@ export function Component(props: IComponentPropsExtended) {
 
       {provider === "evm" ? (
         <AuthenticationEthereumVirtualMachineDefault
+          language={props.language}
           isServer={false}
           variant="authentication-ethereum-virtual-machine-default"
         />

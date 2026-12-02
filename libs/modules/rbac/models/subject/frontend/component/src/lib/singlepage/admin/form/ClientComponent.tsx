@@ -54,6 +54,7 @@ export function Component(props: IComponentPropsExtended) {
         {" "}
         {props.subjectsToEcommerceModuleStores
           ? props.subjectsToEcommerceModuleStores({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -77,6 +78,7 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.subjectsToIdentities
           ? props.subjectsToIdentities({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -84,6 +86,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.subjectsToRoles
           ? props.subjectsToRoles({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -91,12 +94,14 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.subjectsToEcommerceModuleProducts
           ? props.subjectsToEcommerceModuleProducts({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.subjectsToEcommerceModuleOrders
           ? props.subjectsToEcommerceModuleOrders({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -104,6 +109,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.subjectsToNotificationModuleTopics
           ? props.subjectsToNotificationModuleTopics({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -111,6 +117,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.subjectsToBillingModulePaymentIntents
           ? props.subjectsToBillingModulePaymentIntents({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -118,24 +125,28 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.subjectsToSocialModuleProfiles
           ? props.subjectsToSocialModuleProfiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.subjectsToBlogModuleArticles
           ? props.subjectsToBlogModuleArticles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.subjectsToActions
           ? props.subjectsToActions({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.subjectsToBillingModuleCurrencies
           ? props.subjectsToBillingModuleCurrencies({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
