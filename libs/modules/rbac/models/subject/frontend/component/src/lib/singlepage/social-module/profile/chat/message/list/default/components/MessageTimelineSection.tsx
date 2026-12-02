@@ -255,6 +255,7 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
         messageId={messageId}
         priceKey={prompt.priceKey}
         maximum={prompt.maximum}
+        wallets={work.workWallets}
         canApprove={work.canApproveRate === true}
         button={prompt.button}
       />,

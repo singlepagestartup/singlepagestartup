@@ -655,7 +655,7 @@ describe("Customer order details", () => {
       deliveredResult,
       checkout: {
         delivery: [{ kind: "digital" }],
-        tokenExpenses: {
+        workExpenses: {
           amount: 14.5625,
           exactAmount: "14.562500000000000001",
           symbol: "T",

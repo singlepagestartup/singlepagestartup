@@ -138,10 +138,11 @@ describe("Module-owned Framework pages", () => {
       ),
     ).toBe("https://github.com/singlepagestartup/singlepagestartup");
   });
-  test("the Russian token page keeps whole estimates and current prices", () => {
+  test("the wallet page leads to exchange and explains how agent work is charged", () => {
     const html = render({ variant: "ecommerce-module-token-find" });
-    expect(html).toContain("0,13");
-    expect(html).toContain(Math.round(300 / 0.13).toLocaleString("ru-RU"));
-    expect(html).not.toContain("769.230769");
+    expect(html).toContain("Обмен RUB на USD");
+    expect(html).toContain("/rbac/subjects/wallets");
+    expect(html).toContain("0,144 USD");
+    expect(html).toContain("0,024 USD");
   });
 });

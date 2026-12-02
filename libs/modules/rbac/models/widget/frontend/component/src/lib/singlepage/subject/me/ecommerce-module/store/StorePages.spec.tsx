@@ -904,6 +904,99 @@ it("navigates to the employee profile after creation", async () => {
   });
 });
 
+it("creates an agent USD account, selects from multiple accounts and saves the sole eligible account", async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const mutateAsync = jest.fn().mockResolvedValue({
+    kind: "set-employee-work-wallet",
+    data: { walletId: "agent-usd" },
+  });
+  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
+    typeof workspace.useCommand
+  >);
+  workspace.useTasks.mockReturnValue({
+    data: { items: [] },
+  } as unknown as ReturnType<typeof workspace.useTasks>);
+  const employee = {
+    id: "employee-1",
+    name: "Анна",
+    kind: "ai",
+    canTrain: false,
+  };
+  const show = (
+    wallets: { id: string; title: string }[],
+    selectedWalletId?: string,
+  ) => {
+    workspace.useEmployee.mockReturnValue({
+      data: {
+        ...employee,
+        workPayout: { bankStoreId: "bank", wallets, selectedWalletId },
+      },
+    } as ReturnType<typeof workspace.useEmployee>);
+    return (
+      <EmployeeDetail
+        variant={employeeDetailVariant}
+        {...props}
+        rbacSubjectId={employee.id}
+      />
+    );
+  };
+  const { rerender } = render(show([]));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Создать USD-счёт исполнителя" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: { storeId: "store-1", subjectId: employee.id },
+    }),
+  );
+  const wallets = [{ id: "agent-usd", title: "Анна USD" }];
+  rerender(show([...wallets, { id: "second-usd", title: "Резервный USD" }]));
+  expect(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  ).toBeDisabled();
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Счёт исполнителя в USD" }),
+    { key: "Enter" },
+  );
+  fireEvent.keyDown(
+    await screen.findByRole("option", { name: "Резервный USD" }),
+    { key: "Enter" },
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "second-usd",
+      },
+    }),
+  );
+  rerender(show(wallets));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "agent-usd",
+      },
+    }),
+  );
+  rerender(show(wallets, "agent-usd"));
+  expect(screen.getByText("Счёт для выплат — Анна USD")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  ).toBeDisabled();
+});
+
 it("keeps current tasks and shows the private chat only when the operator can train the employee", async () => {
   const mutateAsync = jest.fn().mockResolvedValue({
     kind: "open-employee-chat",

@@ -121,18 +121,24 @@ reply writes to the chat. The reply model receives the triggering message’s
 attachments directly. Legacy vision and transcription flags no longer schedule
 a second model to read these files.
 
-Store-owner-funded work uses the server's `OPEN_AI_API_KEY`. The worker records
-the owner and assigned employee, selects a model supported by the operation,
-and reserves funds before sending the request. The successful charge is based
-on returned OpenAI usage and the saved rate card at 20 Token per USD. Settlement
-posts one transfer from the owner to the employee. The wallet journal records
-the provider request ID and the external USD cost calculated from usage.
+Store-funded work runs under the server's `OPEN_AI_API_KEY`. The worker
+records the owner, assigned employee, model, provider request ID and external
+USD cost calculated from actual usage. The store assigns a bank-serviced USD
+work-funding account. The assigned agent receives the measured fee in its own
+USD account at the same bank. For agents with several eligible accounts, mark
+one agent wallet as the receiving account in the employee’s CRM settings. The employee or customer who
+requested the work is recorded separately from its payee.
 
-For customer-funded stages, the operator marks the reference product’s `topup`
-attribute link with the `wallet-topup-rate` variant. Its USD `price` and
-wallet-currency credit supply the two amounts for the exchange rate.
-The customer approves the quoted terms before paid work. Each attempt records
-the product ID, price and credit used for its charge.
+For fixed-price services funded by the shop without a spending limit, the worker reserves its estimate before dispatch. The shop pays the actual USD cost. If the remaining available balance cannot cover a higher charge, the worker retains the received result and its reservation. It can settle that same attempt after the account is funded. The buyer sees a funding-delay notice and retains the agreed fixed price.
+
+For a metered USD order, the offer supplies a formula based on provider USD
+cost and the store's markup. The order saves the formula and markup when it
+opens. The customer approves the quoted stage rates and selects a USD account
+at the bank serving the merchant's revenue account. The approval records both
+wallet IDs. Before calling the provider the worker reserves the estimated fee
+on the selected USD balance. When usage arrives, the worker pays the merchant
+the agreed price, pays the assigned agent from the merchant’s proceeds, and releases the excess reservation. Each transfer uses the
+settlement precision recorded with the reservation.
 
 After a restart, the worker loads the attempt by event and step. Agent writes
 the unique Billing reservation ID on each funded attempt in the same transaction

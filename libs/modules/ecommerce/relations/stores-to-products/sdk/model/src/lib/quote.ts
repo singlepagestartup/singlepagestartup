@@ -62,6 +62,7 @@ export interface IOfferServiceOption {
   currencyIds: string[];
 }
 export interface IOfferQuote {
+  walletDeposit?: boolean;
   workMetered?: boolean;
   offerId: string;
   productId: string;
@@ -83,9 +84,14 @@ export interface IOfferQuote {
   version: string;
   expiresAt: string;
 }
-export interface IOfferWorkTokenTariff {
+export interface IOfferWorkTariff {
+  settlementCurrency?: "usd";
+  topupProductId?: string;
   currencyId: string;
   formula: string;
   formulaVersion: string;
   inputs: Record<string, string>;
 }
+
+/** Tariff name used by previously stored work orders. */
+export type IOfferWorkTokenTariff = IOfferWorkTariff;

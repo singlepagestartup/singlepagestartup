@@ -2,7 +2,7 @@
   "$schema": "../../../../../block.schema.json",
   "id": "ecommerce.widget.token-find",
   "title": "Ecommerce Widget / token-find",
-  "description": "AI Chat monthly Pro and five token top-ups composed with existing Product controls; all selections stay in the local preview.",
+  "description": "Preview a RUB wallet deposit and open the accounts page for currency exchange.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

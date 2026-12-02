@@ -153,8 +153,8 @@ try{
   const workProduct=remember("ecommerce/products",await create("ecommerce/products",{
    slug:prefix+"-work",type:"one_off",kind:"service",
   }));
-  const tokenCurrency=(await find("billing/currencies",[eq("slug","token")]))[0]||
-   remember("billing/currencies",await create("billing/currencies",{slug:"token",title:"Tokens",symbol:"T"}));
+  const workCurrency=(await find("billing/currencies",[eq("slug","usd")]))[0]||
+   remember("billing/currencies",await create("billing/currencies",{slug:"usd",title:"US dollar",symbol:"$"}));
   const workOffer=remember("ecommerce/stores-to-products",await create("ecommerce/stores-to-products",{
    productId:workProduct.id,storeId:store.id,sku:prefix+"-work-offer",
    settings:{standalone:true},
@@ -164,8 +164,8 @@ try{
   }));
   await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:priceKey.id,attributeId:workPrice.id});
   await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:workOffer.id,attributeId:workPrice.id});
-  await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:workPrice.id,billingModuleCurrencyId:tokenCurrency.id});
-  const currentFormula="provider_usd * topup_tokens / topup_usd";
+  await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:workPrice.id,billingModuleCurrencyId:workCurrency.id});
+  const currentFormula="provider_usd";
   let workFormula;
   for (const [slug,data] of [["price_formula",{formula:currentFormula}],["formula_version",{string:{en:"1"}}]]) {
    const [key]=await find("ecommerce/attribute-keys",[eq("slug",slug)]);
@@ -178,7 +178,7 @@ try{
     workFormula=value;
    }
   }
-  const workTariff=async()=>service("ecommerce/stores-to-products").workTokenTariff(workOffer.id);
+  const workTariff=async()=>service("ecommerce/stores-to-products").workTariff(workOffer.id);
   assert.equal((await workTariff()).formula,currentFormula);
   const unauthorized=await patchAttribute(workFormula.id,{adminTitle:"Unauthorized update"},false);
   assert([401,403].includes(unauthorized.status),await unauthorized.text());

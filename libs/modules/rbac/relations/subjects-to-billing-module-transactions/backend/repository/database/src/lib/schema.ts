@@ -3,6 +3,7 @@ import { Table as Transaction } from "@sps/billing/models/transaction/backend/re
 
 export interface IProviderWork {
   providerMode?: "identity" | "server";
+  providerSettlement?: "external";
   executorId?: string;
   connectionId?: string;
   provider: "openrouter" | "openai";
@@ -25,6 +26,7 @@ export interface IProviderWork {
   reconcileRequested?: boolean;
   checkedAt?: string;
   uncoveredCostSps?: string;
+  uncoveredCostUsd?: string;
   resolution?: (
     | { kind: "no-charge"; reference: string }
     | {
@@ -38,6 +40,7 @@ export interface IProviderWork {
 }
 export interface IWorkFundingSnapshot {
   payer: "customer" | "store-owner";
+  actualCost?: true;
   payerWalletId: string;
   recipientWalletId: string;
   provider?: { subjectId: string; walletId: string };
@@ -47,6 +50,7 @@ export interface IWorkFundingSnapshot {
 }
 export interface IWorkFundingSource {
   payer: IWorkFundingSnapshot["payer"];
+  actualCost?: true;
   providerSubjectId?: string;
   assignmentId?: string;
   orderId?: string;

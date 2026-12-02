@@ -1,4 +1,5 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { DepositWallets } from "../../billing/accounts/deposits";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import type { ICartDetails } from "@sps/ecommerce/models/order/sdk/model";
 import { offerUsesOrderDiscussion } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type {
@@ -54,9 +55,9 @@ export class Service {
     });
     let work: ICartWork | undefined;
     if (customerWork?.kind === "individual-service") {
-      const workMetered = isTokenPaymentMode(customerWork.paymentMode);
+      const workMetered = isMeteredPaymentMode(customerWork.paymentMode);
       work = {
-        paymentTiming: workMetered ? "tokens" : "after-acceptance",
+        paymentTiming: workMetered ? "metered" : "after-acceptance",
         state:
           !workMetered && details.fixedResultPrice
             ? "awaiting-payment"
@@ -71,7 +72,7 @@ export class Service {
     if (details.fixedResultPrice) {
       return {
         ...details,
-        ...(isTokenPaymentMode(work?.paymentTiming) && { totals: [] }),
+        ...(isMeteredPaymentMode(work?.paymentTiming) && { totals: [] }),
         storeIds: storeIdsForOrder,
         ...(work ? { work } : {}),
         ...conversation,
@@ -107,7 +108,7 @@ export class Service {
         offers.set(current.id, current);
         const workTariff =
           !work && current.settings?.standalone
-            ? await service.modules.ecommerce.storesToProducts.workTokenTariff(
+            ? await service.modules.ecommerce.storesToProducts.workTariff(
                 current.id,
               )
             : undefined;
@@ -126,7 +127,7 @@ export class Service {
                 offerId: current.id,
               })));
           work = {
-            paymentTiming: workTariff ? "tokens" : "after-acceptance",
+            paymentTiming: workTariff ? "metered" : "after-acceptance",
             state: canOpenDiscussion
               ? "requires-discussion"
               : "discussion-unavailable",
@@ -216,9 +217,18 @@ export class Service {
         quotes.every((quote) => quote.currencyIds.includes(currencyId)),
       );
     }
+    const deposit = quotes.find((quote) => quote.walletDeposit);
+    const depositWallets = deposit
+      ? await new DepositWallets(
+          service.module.subjectsToBillingModuleWallets,
+          service.modules.billing,
+          service.modules.ecommerce.storesToBillingModuleWallets,
+        ).eligible(props.subjectId, deposit.storeId, deposit.currencyId)
+      : undefined;
     return {
       ...details,
-      ...(isTokenPaymentMode(work?.paymentTiming) && { totals: [] }),
+      ...(depositWallets && { depositWallets }),
+      ...(isMeteredPaymentMode(work?.paymentTiming) && { totals: [] }),
       availableCurrencyIds,
       offerQuotes: quotes,
       offers: [...offers.values()].map((offer) => ({

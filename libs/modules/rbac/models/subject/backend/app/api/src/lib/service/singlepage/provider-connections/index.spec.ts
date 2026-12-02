@@ -34,7 +34,7 @@ it.each(["store", "customer", "employee", "fixed-model"])(
       maxCostUsd: "0.5",
       inputUsdPerMillion: "2",
       outputUsdPerMillion: "4",
-      usdPerSps: "0.01",
+      settlementCurrency: "usd" as const,
       workMultiplier: "1",
       version: "v1",
     };
@@ -268,10 +268,7 @@ it("requires an explicit payer when owner grants are ambiguous and rejects a rev
   });
   const { terms } = await service.resolveWork("store", "worker", "text", scope);
   const topup = {
-    topupProductId: "pack",
-    topupUsd: "3",
-    topupTokens: "1000",
-    usdPerSps: "0.003",
+    settlementCurrency: "usd" as const,
     workMultiplier: "1.5",
   };
   const quotes = service.selectableServerRates("text", { ...terms, ...topup });
@@ -322,7 +319,7 @@ it.each(["assistant", "crm-agent"])(
       maxCostUsd: "0.5",
       inputUsdPerMillion: "2",
       outputUsdPerMillion: "4",
-      usdPerSps: "0.01",
+      settlementCurrency: "usd" as const,
       workMultiplier: "1",
       version: "v1",
     };
@@ -506,7 +503,9 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
         },
       },
       module: {
-        subjectsToBillingModuleTransactions: { history:jest.fn().mockResolvedValue({items:[],nextCursor:null}) },
+        subjectsToBillingModuleTransactions: {
+          history: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
+        },
         subjectsToEcommerceModuleStores: {
           find: jest.fn(async (query: IFind) => {
             const store = filter(query, "ecommerceModuleStoreId");
@@ -552,34 +551,33 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
   expect(agentProfile.mock.calls).toEqual([[agent.id], [assistant.id]]);
 });
 
-it("accepts only personal notes quoted from the buyer by the decision model", async () => {
-  const service = new ProviderConnections({} as never, {} as never);
-  const input = "Guarda que vivo en Madrid. ¿Cuándo llega?";
-  const reply = (note: string) =>
-    Response.json({
-      id: "response",
-      status: "completed",
-      output: [
-        {
-          type: "function_call",
-          call_id: "memory-call",
-          name: "remember",
-          arguments: JSON.stringify({ note, remainder: "¿Cuándo llega?" }),
-        },
-      ],
-      usage: { input_tokens: 20, output_tokens: 12 },
+it("uses USD directly for the store's USD wallet", async () => {
+  const findById = jest.fn(async ({ id }) => ({
+    id,
+    slug: id === "local-wallet" ? "usd" : "token",
+  }));
+  const service = new ProviderConnections({
+    findById: jest.fn().mockResolvedValue({ variant: "agent" }),
+    module: {
+      subjectsToEcommerceModuleStores: {
+        find: jest.fn().mockResolvedValue([{ subjectId: "owner" }]),
+      },
+    },
+    modules: { billing: { currency: { findById } }, ecommerce: {} },
+  } as never);
+    const binding = async (currencyId: string) =>
+      service.resolveWork(
+        "store",
+        "worker",
+        "text",
+        service.workScope(
+          { customerId: "buyer" },
+          {},
+          { payer: "store-owner", currencyId },
+        ),
+      );
+    expect((await binding("local-wallet")).terms).toMatchObject({
+      settlementCurrency: "usd",
     });
-  const network = jest
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(reply("vivo en Madrid"))
-    .mockResolvedValueOnce(reply("vivo en Barcelona"));
-  try {
-    await expect(service.decidePersonalMemory(input)).resolves.toEqual({
-      note: "vivo en Madrid",
-      question: "¿Cuándo llega?",
-    });
-    await expect(service.decidePersonalMemory(input)).resolves.toBeUndefined();
-  } finally {
-    network.mockRestore();
-  }
+    await expect(binding("other")).rejects.toThrow("no settlement rate");
 });

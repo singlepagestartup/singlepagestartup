@@ -37,7 +37,7 @@ export const providerTerms = z
     cacheWriteUsdPerMillion: money.optional(),
     outputUsdPerMillion: money,
     audioUsdPerMinute: money.optional(),
-    usdPerSps: money,
+    settlementCurrency: z.literal("usd"),
     workMultiplier: money,
     version: text,
   })
@@ -136,12 +136,17 @@ export const connectionCommand = z.discriminatedUnion("operation", [
 export type IConnectionCommand = z.infer<typeof connectionCommand>;
 export type IProviderType = z.infer<typeof providerType>;
 export type IProviderCapability = z.infer<typeof providerCapability>;
-export interface IProviderTerms extends z.infer<typeof providerTerms> {
-  topupUsd?: string;
-  topupTokens?: string;
-  topupProductId?: string;
+export interface IProviderTerms extends Omit<
+  z.infer<typeof providerTerms>,
+  "settlementCurrency" | "maxCostUsd"
+> {
+  maxCostUsd?: string;
+  settlementPolicy?: "actual-usd";
+  /** Captured historical attempts can retain their original unit conversion. */
+  usdPerSps?: string;
+  settlementCurrency?: "usd";
   /** Serialized order tariff saved with the work attempt. */
-  workTokenTariff?: string;
+  workTariff?: string;
 }
 
 export interface IProviderConnection {

@@ -2396,8 +2396,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                   data: this.withSystemMessageMetadata({
                     source: "agent.openrouter.status",
                     data: {
-                      description:
-                        this.statusMessages.openRouterNotEnoughTokens.ru,
+                      description: this.statusMessages.workPaymentRequired.ru,
                     },
                   }),
                   options: {
@@ -2418,8 +2417,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                   data: this.withSystemMessageMetadata({
                     source: "agent.openrouter.status",
                     data: {
-                      description:
-                        this.statusMessages.openRouterNotEnoughTokens.ru,
+                      description: this.statusMessages.workPaymentRequired.ru,
                     },
                   }),
                   options: {
@@ -2430,19 +2428,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                 },
               );
           }
-          if (props.socialModuleChat.variant === "telegram") {
-            await this.telegramBotPremiumMessageWithKeyboardCreate({
-              jwtToken: props.jwtToken,
-              messageFromSocialModuleProfile:
-                props.messageFromSocialModuleProfile,
-              rbacModuleSubject: props.rbacModuleSubject,
-              shouldReplySocialModuleProfile:
-                props.shouldReplySocialModuleProfile,
-              socialModuleMessage: props.socialModuleMessage,
-              socialModuleChat: props.socialModuleChat,
-            });
-          }
-
           return reply;
         }
       }

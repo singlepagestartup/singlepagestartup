@@ -25,6 +25,7 @@ const assignment = z.enum([
   "commission",
 ]);
 const fee = z.strictObject({
+  side: z.enum(["bid", "ask"]).optional(),
   kind: z.enum(["fixed", "percentage"]),
   value: decimal,
   payer: z.enum(["sender", "recipient"]),
@@ -186,6 +187,9 @@ export interface IAccountReceipt {
   kind: string;
   createdAt: string;
   storeId?: string;
+  storeTitle?: string;
+  workPayer?: "customer" | "store-owner";
+  agentSubjectId?: string;
   walletIds: string[];
   status?: string;
   purpose?: string;
@@ -220,6 +224,37 @@ export interface IWalletOverview {
   offers: IAccountOffer[];
   receipts: IAccountReceipt[];
 }
+export function preferredPersonalWallet(
+  data: IWalletOverview | undefined,
+  subjectId: string,
+) {
+  const personal =
+    data?.wallets.filter((wallet) => wallet.ownerId === subjectId) ?? [];
+  const rub = data?.currencies.find((c) => c.code === "RUB")?.id;
+  const usd = data?.currencies.find((c) => c.code === "USD")?.id;
+  const accepts = (wallet: IAccountWallet, id?: string) =>
+    Boolean(id && wallet.allowedCurrencyIds?.includes(id));
+  const bankWallets = personal.filter(
+    (wallet) => wallet.bank && (accepts(wallet, rub) || accepts(wallet, usd)),
+  );
+  return (
+    bankWallets.find(
+      (wallet) => accepts(wallet, rub) && accepts(wallet, usd),
+    ) ??
+    bankWallets.find((wallet) => accepts(wallet, rub)) ??
+    bankWallets[0] ??
+    personal.find((wallet) => accepts(wallet, rub) || accepts(wallet, usd)) ??
+    personal.find((wallet) =>
+      wallet.balances.some((balance) =>
+        data?.currencies.some(
+          (currency) =>
+            currency.id === balance.currencyId && currency.code !== "TOKEN",
+        ),
+      ),
+    )
+  );
+}
+
 export interface IAccountQuote {
   id: string;
   storeId: string;

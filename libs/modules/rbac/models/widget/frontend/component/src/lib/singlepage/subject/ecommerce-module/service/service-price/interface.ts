@@ -4,12 +4,14 @@ import type { ICustomerWorkOfferScope } from "@sps/rbac/models/subject/sdk/model
 
 export interface IServicePriceProps {
   showPaymentTiming?: boolean;
+  tariffInBooking?: boolean;
   ecommerceModuleProduct: IEcommerceModuleProduct;
   ecommerceModuleOffer: IEcommerceModuleOffer;
   language: string;
 }
 
 export interface IServiceTokenPriceProps {
+  tariffInBooking?: boolean;
   ecommerceModuleProductId: ICustomerWorkOfferScope["productId"];
   ecommerceModuleStoreId: ICustomerWorkOfferScope["storeId"];
   ecommerceModuleOfferId: ICustomerWorkOfferScope["offerId"];

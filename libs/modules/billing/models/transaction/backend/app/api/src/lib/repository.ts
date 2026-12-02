@@ -46,6 +46,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return record;
   }
 
+  async externalCreditByKey(operationKey: string) {
+    await this.trackRead();
+    const [receipt] = await this.db
+      .select()
+      .from(Table)
+      .where(
+        and(
+          eq(Table.operationType, "deposit"),
+          eq(Table.operationKey, operationKey),
+        ),
+      )
+      .limit(1);
+    return receipt;
+  }
+
   async listWalletOperations(
     walletIds: string[],
     params: { before?: string; limit?: number } = {},

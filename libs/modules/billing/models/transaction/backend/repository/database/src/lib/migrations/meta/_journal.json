@@ -43,6 +43,13 @@
       "when": 1796162824032,
       "tag": "0005_foamy_the_anarchist",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796173396654,
+      "tag": "0006_burly_captain_midlands",
+      "breakpoints": true
     }
   ]
 }

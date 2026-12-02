@@ -4,6 +4,8 @@ The default relation links a subject to its primary Billing wallet. Each subject
 
 The relation stores the display title. Only the Subject identified by `subjectId` can use the account to initiate an operation.
 
+For an assigned agent, the shop owner can set a USD payout account in the employee’s profile. The `workPayout` field on this relation identifies the agent’s selected personal account at the shop’s bank. A sole eligible account can receive payments automatically. Multiple eligible accounts require an explicit selection. Posted receipts and active reservations retain their original wallet IDs.
+
 ## Account operations through the Subject SDK
 
 Use the signed-in Subject's ID for `api.walletAccounts({ id })` and `api.walletCommand({ id, data })`. On the server, pass the caller's bearer token in `options.headers.Authorization`. The user role has permission for the accounts endpoint. The Subject verifies ownership before debiting the account. Store operations also require access to that Store.

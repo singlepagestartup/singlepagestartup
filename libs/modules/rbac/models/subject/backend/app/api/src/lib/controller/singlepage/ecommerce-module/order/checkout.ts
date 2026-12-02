@@ -47,6 +47,14 @@ export class Handler {
         throw new Error("Validation error. No provider provided");
       }
 
+      if (
+        data.depositWalletId !== undefined &&
+        (typeof data.depositWalletId !== "string" ||
+          !UUID_VALUE_REGEX.test(data.depositWalletId))
+      ) {
+        throw new Error("Validation error. Expected a deposit wallet ID");
+      }
+
       if (!data["email"]) {
         throw new Error("Validation error. No email provided");
       }
@@ -182,6 +190,7 @@ export class Handler {
         id,
         email: data.email,
         provider: data.provider,
+        ...(data.depositWalletId && { depositWalletId: data.depositWalletId }),
         ecommerceModule: {
           ...data.ecommerceModule,
           orders,

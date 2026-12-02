@@ -102,16 +102,6 @@ const parameters = {
     source: "provider",
     appliesTo: "work",
   },
-  topup_tokens: {
-    unit: "tokens",
-    source: "topup",
-    appliesTo: "work",
-  },
-  topup_usd: {
-    unit: "usd",
-    source: "topup",
-    appliesTo: "work",
-  },
 } as const satisfies Record<string, IParameterDefinition>;
 
 const indexedParameters = {
@@ -221,6 +211,9 @@ export function getStorePriceFormulaParameter(
 ): IPriceFormulaParameter | undefined {
   if (
     !priceFormulaIdentifierPattern.test(name) ||
+    name === "usd_per_million_wallet_tokens" ||
+    name === "topup_usd" ||
+    name === "topup_tokens" ||
     isPriceFormulaRuntimeInput(name)
   ) {
     return undefined;
@@ -236,7 +229,11 @@ export function getStorePriceFormulaParameter(
     source: label(language, "source.store"),
     description: label(
       language,
-      percent ? "store.percentDescription" : "store.currencyDescription",
+      name === "work_markup_percent"
+        ? "store.work_markup_percent.description"
+        : percent
+          ? "store.percentDescription"
+          : "store.currencyDescription",
     ),
     appliesTo: "both",
   };

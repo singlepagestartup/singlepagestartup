@@ -422,11 +422,15 @@ export class Service extends CRUDService<TTask> {
   private async readWork(input: IGetTaskWork, lock = false) {
     const data = getTaskWorkSchema.parse(input);
     const task = await this.requireTask(data, lock);
+    const entry = data.eventId
+      ? await this.module.tasksToStages.findById({ id: data.eventId })
+      : undefined;
+    if (entry && entry.taskId !== task.id) {
+      throw new Error(
+        "Conflict error. The work event belongs to a different task",
+      );
+    }
     if (task.status !== "active") {
-      const entry =
-        task.status === "waiting" && data.eventId
-          ? await this.module.tasksToStages.findById({ id: data.eventId })
-          : undefined;
       if (
         !entry?.pending ||
         !["stage-entry", "customer-message", "staff-message"].includes(
@@ -481,6 +485,7 @@ export class Service extends CRUDService<TTask> {
       task,
       stage,
       stageStates,
+      eventActorId: entry?.actorId ?? undefined,
       progression: employeeTraining ? undefined : funnel.definition.progression,
       funding: stageWorkFunding(funnel.definition, stage),
       taskFunding: funnel.definition.workFunding,
@@ -1515,6 +1520,7 @@ export class Service extends CRUDService<TTask> {
             budgetCurrencyId: funding.currencyId,
             budgetPriceKey: data.priceKey,
             budgetRates: data.rates,
+            ...(data.budgetWallets && { budgetWallets: data.budgetWallets }),
             approvedMaximum: data.approvedMaximum,
           },
           actorKind: "human",

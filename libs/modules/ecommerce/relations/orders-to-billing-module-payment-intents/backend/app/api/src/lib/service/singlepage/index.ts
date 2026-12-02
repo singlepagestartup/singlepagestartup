@@ -24,6 +24,86 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     super(repository);
   }
 
+  protected override insert(data: Record<string, unknown>) {
+    const snapshot = data.purchaseSnapshot as {
+      depositWalletId?: unknown;
+    } | null;
+    if (snapshot?.depositWalletId || data.depositCreditedAt != null) {
+      throw new Error(
+        "Permission error. Only order checkout can prepare a wallet deposit",
+      );
+    }
+    return super.insert(data);
+  }
+
+  override async update(props: {
+    id: string;
+    data: Partial<typeof Table.$inferSelect>;
+  }) {
+    if (
+      props.data.depositCreditedAt !== undefined ||
+      props.data.purchaseSnapshot?.depositWalletId
+    ) {
+      throw new Error(
+        "Permission error. The accepted wallet deposit cannot be edited",
+      );
+    }
+    const protectedFields = [
+      "purchaseSnapshot",
+      "billingModulePaymentIntentId",
+      "offerId",
+      "orderId",
+      "orderLineId",
+    ];
+    if (
+      protectedFields.some((key) => key in props.data) &&
+      (await this.findById({ id: props.id }))?.purchaseSnapshot?.depositWalletId
+    ) {
+      throw new Error(
+        "Permission error. The accepted wallet deposit cannot be edited",
+      );
+    }
+    return super.update(props);
+  }
+
+  override async delete(props: { id: string }) {
+    if ((await this.findById(props))?.purchaseSnapshot?.depositWalletId) {
+      throw new Error(
+        "Permission error. The accepted wallet deposit cannot be deleted",
+      );
+    }
+    return super.delete(props);
+  }
+
+  /** The order owner holds its fulfillment lock while applying the matching wallet credit. */
+  async claimDeposit(linkId: string, lineId: string) {
+    const prior = await this.find({
+      params: {
+        filters: {
+          and: [
+            { column: "orderLineId", method: "eq", value: lineId },
+            { column: "depositCreditedAt", method: "isNotNull", value: null },
+          ],
+        },
+      },
+    });
+    if (prior.length) {
+      return false;
+    }
+    const claimed = await this.repository.consumeFirstByField(
+      "id",
+      linkId,
+      { depositCreditedAt: new Date() },
+      {
+        and: [
+          { column: "orderLineId", method: "eq", value: lineId },
+          { column: "depositCreditedAt", method: "isNull", value: null },
+        ],
+      },
+    );
+    return Boolean(claimed);
+  }
+
   // stock_quantity is the number of inventory units for a catalog offer.
   async stockForOffers(offerIds: string[]) {
     const rows = await this.repository.stockRowsForOffers(
@@ -136,7 +216,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       repository: this.repository,
       service: {
         find: (props) => this.find(props),
-        create: (props) => this.create(props),
+        create: (props) =>
+          props.data.purchaseSnapshot?.depositWalletId
+            ? super.insert(props.data)
+            : this.create(props),
         update: (props) => this.update(props),
         stockForOffers: (offerIds) => this.stockForOffers(offerIds),
         reservedQuantities: (props) => this.reservedQuantities(props),

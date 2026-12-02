@@ -99,7 +99,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
             maxCostUsd: "1",
             inputUsdPerMillion: "1",
             outputUsdPerMillion: "1",
-            usdPerSps: "1",
+            settlementCurrency: "usd" as const,
             workMultiplier: "1",
             version: "test",
           },

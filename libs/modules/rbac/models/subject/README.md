@@ -899,18 +899,11 @@ remaining unread counts for the thread and chat.
 
 ### OpenRouter decisions and automatic replies
 
-OpenRouter admission checks the sum of all Subject balance relations in each
-accepted currency. A new request needs at least the one-token reservation;
-zero and negative totals are rejected before model selection or generation.
-Billing debits one stable balance row with a conditional write and rereads the
-total after a competing write, so concurrent requests cannot reserve the same
-last token. Exact provider usage is settled after the response. That final cost
-can exceed the reservation and leave a negative total; further requests remain
-blocked until the total covers a new reservation.
+AI Chat and Telegram dispatch paid model calls through pending CRM work. Each request reserves its authorized USD amount on the selected bank account. If the account cannot cover the hold or the request exceeds its limit, the agent reports the payment issue in the original chat or thread.
 
-Agent persists an insufficient-tokens reply in the requesting Chat or Thread,
-marked as system traffic excluded from model context. Web AI Chat receives the
-reply without a Telegram premium keyboard. Telegram retains its premium flow.
+For a customer-funded order, settlement debits the customer's approved account once, credits the shop's revenue account, then pays the assigned agent from those proceeds. The shop retains its agreed markup. For store-funded work the shop pays the agent directly from its USD work-funding account. The actor who triggered the request remains identified on the receipt.
+
+Explicit memory commands and responses to order or stage approval prompts are handled locally. A subsequent paid model call requires its own reservation.
 
 The store owner configures OpenRouter or OpenAI on a technical Subject. The chat reads the model bindings for its active CRM task. The worker reserves the published maximum, records the provider and model on an attempt, and stores metered usage. The OpenAI text adapter calculates USD using the rates saved with the attempt. OpenRouter reports a generation cost. The assigned employee contributes its profile and knowledge. The buyer contributes authorized personal memory scoped to the customer, store and project.
 

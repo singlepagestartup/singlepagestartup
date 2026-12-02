@@ -281,7 +281,7 @@ it.each([false, true])(
           storesToProducts: {
             findById: jest.fn().mockResolvedValue(offer),
             offersForProduct: jest.fn().mockResolvedValue([retired, offer]),
-            workTokenTariff: jest.fn(async (id: string) =>
+            workTariff: jest.fn(async (id: string) =>
               id === offer.id
                 ? { currencyId: "token", formula: "provider_usd * 2" }
                 : undefined,
@@ -295,7 +295,7 @@ it.each([false, true])(
     expect(result.offers?.map(({ id }) => id)).toEqual([offer.id]);
     expect(result.totals).toEqual([]);
     expect(result.work).toMatchObject({
-      paymentTiming: "tokens",
+      paymentTiming: "metered",
       state: registered ? "awaiting-result" : "requires-discussion",
     });
     service.modules.ecommerce.order.work.findByOrder.mockResolvedValue(null);

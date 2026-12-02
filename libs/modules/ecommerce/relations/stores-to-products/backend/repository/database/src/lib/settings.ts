@@ -9,6 +9,7 @@ export const offerSettingsSchema = z
     requiresResultAcceptance: z.boolean().optional(),
     closedForNewOrders: z.boolean().optional(),
     fullTextDraftPreview: z.literal(true).optional(),
+    walletDeposit: z.literal(true).optional(),
     initialGrant: z.boolean().optional(),
     initialGrantLegacyHistory: z.boolean().optional(),
     standalone: z.boolean().optional(),

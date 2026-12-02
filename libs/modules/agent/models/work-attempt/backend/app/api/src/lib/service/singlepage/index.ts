@@ -1,7 +1,11 @@
+import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { IWorkFundingSnapshot } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import {
+  orderWorkTariff,
+  isMeteredPaymentMode,
+} from "@sps/ecommerce/models/order/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
-import { TokenTopupRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/token-topup-rate";
+import { WorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-rate";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { createHash } from "node:crypto";
 import {
@@ -157,21 +161,29 @@ export class Service extends CRUDService<IModel> {
     }
     const compute =
       attempt.result &&
-      TokenTopupRate.providerCost(attempt.result.usage.usd, attempt.terms);
+      WorkRate.providerCost(attempt.result.usage.usd, attempt.terms);
     return this.modules.rbac.subject.workLedger.changeProviderWorkByReservationId(
       attempt.storeId,
       this.billingReservationId(attempt),
       (previous) => ({
         resolution: previous?.resolution,
         checkedAt: previous?.checkedAt,
-        uncoveredCostSps:
-          compute && compute.gt(attempt.maximum)
+        [attempt.terms.settlementCurrency === "usd"
+          ? "uncoveredCostUsd"
+          : "uncoveredCostSps"]:
+          attempt.terms.settlementPolicy !== "actual-usd" &&
+          compute &&
+          compute.gt(attempt.maximum)
             ? compute
                 .minus(attempt.maximum)
                 .toDecimalPlaces(attempt.budget?.precision ?? 12)
                 .toFixed()
             : undefined,
         providerMode: attempt.providerMode,
+        ...(attempt.providerMode === "identity" &&
+          attempt.terms.settlementCurrency === "usd" && {
+            providerSettlement: "external" as const,
+          }),
         executorId: attempt.executorId ?? undefined,
         connectionId: attempt.connectionId ?? undefined,
         provider: attempt.provider,
@@ -326,6 +338,7 @@ export class Service extends CRUDService<IModel> {
           task,
           stage,
           progression,
+          eventActorId,
           funding: stageFunding,
           taskFunding,
           maintenanceSourceId,
@@ -352,6 +365,15 @@ export class Service extends CRUDService<IModel> {
           }
           if (task.assigneeKind !== "ai" || !funding) {
             throw new Error("Permission error. No funded AI assignment");
+          }
+          if (
+            funding.payer === "customer" &&
+            funding.multiplier !== undefined &&
+            new Money(funding.multiplier).isZero()
+          ) {
+            throw new Error(
+              "Payment required. Configure the store's USD work budget before running a paid model",
+            );
           }
           const paymentConversation =
             stage.behavior === "ecommerce-module-order-payment" && !!funding;
@@ -456,15 +478,15 @@ export class Service extends CRUDService<IModel> {
               );
             }
             deliverFileInChat = Boolean(
-              order.workTokenTariff &&
+              orderWorkTariff(order) &&
               funding?.orderFormula &&
               !stage.resultPricing,
             );
             fullTextPreview =
               !deliverFileInChat &&
               output === "pdf" &&
-              isTokenPaymentMode(stage.resultPricing?.kind) &&
-              isTokenPaymentMode(order.paymentMode);
+              isMeteredPaymentMode(stage.resultPricing?.kind) &&
+              isMeteredPaymentMode(order.paymentMode);
             const draft = fullTextPreview ? order.files.at(-1) : undefined;
             draftAwaitingReview = Boolean(
               draft &&
@@ -520,6 +542,7 @@ export class Service extends CRUDService<IModel> {
               stage,
               funding,
               indexing?.ownerId,
+              taskFunding,
             ),
             selection,
           );
@@ -528,7 +551,7 @@ export class Service extends CRUDService<IModel> {
               "Conflict error. The cover's provider changed after the brief was confirmed",
             );
           }
-          const terms = binding.terms;
+          const terms: IProviderTerms = binding.terms;
           if (
             indexing &&
             (binding.ownerId !== indexing.ownerId ||
@@ -928,34 +951,51 @@ export class Service extends CRUDService<IModel> {
               secret,
             );
           }
-          const estimatedCharge = TokenTopupRate.workCharge(
+          const estimatedCharge = WorkRate.workCharge(
             estimate.usd.toFixed(),
             terms,
           );
           let payerId =
             funding.payer === "customer" ? task.customerId : binding.ownerId;
+          let recipientId = assigneeId;
           let workFunding: IWorkFundingSnapshot | undefined;
           if (estimatedCharge.gt(0)) {
             const orderIds = task.orderIds?.length
               ? task.orderIds
               : [task.orderId].filter((id): id is string => Boolean(id));
+            const approvedWallets =
+              "approvedWallets" in context
+                ? context.approvedWallets
+                : undefined;
+            if (
+              funding.payer === "customer" &&
+              terms.settlementCurrency === "usd" &&
+              !approvedWallets
+            ) {
+              throw new Error(
+                "Payment required. An approved USD wallet is required before paid work",
+              );
+            }
             const selected = await rbac.workPayment.select({
               storeId,
               taskId,
               orderIds,
               payer: funding.payer === "customer" ? "customer" : "store-owner",
               payerId,
-              recipientId: assigneeId,
-              providerSubjectId:
-                binding.mode === "identity" ? binding.executorId : undefined,
+              recipientId,
+              ...(terms.settlementPolicy === "actual-usd" && {
+                actualCost: true,
+              }),
+              ...(approvedWallets && { approvedWallets }),
               currencyId: funding.currencyId,
             });
+            recipientId = selected.recipientId;
             payerId = selected.payerId;
             workFunding = selected.workFunding;
           }
           if (isStoreTest(task.openingKey) && payerId !== task.customerId) {
             throw new Error(
-              "Permission error. A store test must use the initiating owner's token balance",
+              "Permission error. A store test must use the initiating owner's balance",
             );
           }
           if (
@@ -963,7 +1003,7 @@ export class Service extends CRUDService<IModel> {
             (funding.payer !== "store-owner" || payerId !== task.customerId)
           ) {
             throw new Error(
-              "Permission error. Employee training must use the initiating owner's token balance",
+              "Permission error. Employee training must use the initiating owner's balance",
             );
           }
           const maximum = estimatedCharge.toDecimalPlaces(
@@ -972,14 +1012,11 @@ export class Service extends CRUDService<IModel> {
           );
           if (
             estimate.input > terms.maxInputTokens ||
-            estimate.usd.gt(terms.maxCostUsd) ||
+            (terms.maxCostUsd !== undefined &&
+              estimate.usd.gt(terms.maxCostUsd)) ||
             (funding.maxRunAmount !== undefined &&
               maximum.gt(funding.maxRunAmount)) ||
-            (maximum.lte(0) &&
-              !(
-                funding.multiplier !== undefined &&
-                new Money(funding.multiplier).isZero()
-              ))
+            maximum.lte(0)
           ) {
             throw new Error(
               "Payment required. Provider operation exceeds its configured limits",
@@ -1025,9 +1062,9 @@ export class Service extends CRUDService<IModel> {
             const reservation = await rbac.workLedger.reserve({
               storeId,
               taskId,
-              actorId: assigneeId,
+              actorId: eventActorId ?? indexing?.ownerId ?? assigneeId,
               senderId: payerId,
-              recipientId: assigneeId,
+              recipientId,
               workFunding,
               operationKey: reservationKey(attempt.id),
               purpose: "agent-work",
@@ -1100,13 +1137,18 @@ export class Service extends CRUDService<IModel> {
           data: { state: "settled", updatedAt: now() },
         });
       }
-      const compute = TokenTopupRate.providerCost(
+      const compute = WorkRate.providerCost(
         current.result.usage.usd,
         current.terms,
       );
-      const work = Money.min(
-        current.maximum,
-        TokenTopupRate.workCharge(current.result.usage.usd, current.terms),
+      const actual = WorkRate.workCharge(
+        current.result.usage.usd,
+        current.terms,
+      );
+      const work = (
+        current.terms.settlementPolicy === "actual-usd"
+          ? actual
+          : Money.min(current.maximum, actual)
       ).toDecimalPlaces(current.budget?.precision ?? 12, Decimal.ROUND_HALF_UP);
       const cost = Money.min(work, compute).toDecimalPlaces(
         current.budget?.precision ?? 12,
@@ -1128,19 +1170,26 @@ export class Service extends CRUDService<IModel> {
           current.credentialVersion,
         );
       }
-      const receipts =
-        await this.modules.rbac.subject.workLedger.settleByReservationId({
-          storeId: current.storeId,
-          reservationId: this.billingReservationId(current),
-          recipientId: current.assigneeId,
-          workAmount: work.toFixed(),
-          ...(current.providerMode === "identity" && current.executorId
-            ? {
-                providerSubjectId: current.executorId,
-                providerAmount: cost.toFixed(),
-              }
-            : {}),
-        });
+      const ledger = this.modules.rbac.subject.workLedger;
+      const reservationId = this.billingReservationId(current);
+      const agentPayee =
+        current.terms.settlementCurrency === "usd"
+          ? (await ledger.reservationById(current.storeId, reservationId))
+              .workFunding?.provider?.subjectId
+          : current.providerMode === "identity"
+            ? current.executorId
+            : undefined;
+      const receipts = await ledger.settleByReservationId({
+        storeId: current.storeId,
+        reservationId,
+        workAmount: work.toFixed(),
+        ...(agentPayee
+          ? {
+              providerSubjectId: agentPayee,
+              providerAmount: cost.toFixed(),
+            }
+          : {}),
+      });
       return this.change({
         id: current.id,
         data: {
@@ -1450,6 +1499,17 @@ export class Service extends CRUDService<IModel> {
       }
       result = await this.runPending(input);
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith(
+          "Payment required. Insufficient available wallet balance",
+        ) &&
+        (await this.modules.rbac.subject.customerWork.notifyStoreFundingDelay(
+          input,
+        ))
+      ) {
+        return { id: input.eventId, state: "awaiting-funds" as const };
+      }
       if (input.purpose === "stage-check") {
         throw error;
       }

@@ -176,7 +176,14 @@ export class AccountOverview {
       ),
       this.ecommerce.storesToProducts.bank.acceptedForReceipts(receiptIds),
       this.subject.module.subjectsToBillingModuleTransactions.find(
-        inIds("transactionId", receiptIds),
+        inIds(
+          "transactionId",
+          new Set(
+            history.items.flatMap((row) =>
+              row.reservationId ? [row.id, row.reservationId] : [row.id],
+            ),
+          ),
+        ),
       ),
     ]);
     const checkouts =
@@ -207,8 +214,18 @@ export class AccountOverview {
           : null,
       ]),
     );
-    const workStore = new Map(
-      work.map((row) => [row.transactionId, row.storeId]),
+    const workByTransaction = new Map(
+      work.map((row) => [row.transactionId, row]),
+    );
+    const supplierIds = new Set(work.map((row) => row.storeId));
+    const supplierStores = supplierIds.size
+      ? await this.ecommerce.store.find(inIds("id", supplierIds))
+      : [];
+    const supplierNames = new Map(
+      supplierStores.map((store) => [
+        store.id,
+        store.title?.ru || store.title?.en || store.adminTitle || store.slug,
+      ]),
     );
     const receipts: IAccountReceipt[] = [];
     for (const row of history.items) {
@@ -232,39 +249,68 @@ export class AccountOverview {
               currencyId: row.currencyId,
             });
         }
+        const workRecord = workByTransaction.get(row.id);
+        const reservation = row.reservationId
+          ? workByTransaction.get(row.reservationId)
+          : workRecord;
+        const storeId = reservation?.storeId ?? workRecord?.storeId;
+        const agentPayout =
+          row.purpose === "agent-work-payout" ||
+          (reservation?.workFunding?.payer === "store-owner" &&
+            row.purpose === "agent-work" &&
+            row.kind === "transfer" &&
+            Boolean(reservation.workFunding.assignmentId));
         receipts.push({
           id: row.id,
-          storeId: workStore.get(row.id),
+          storeId,
+          storeTitle: storeId ? supplierNames.get(storeId) : undefined,
+          workPayer: agentPayout
+            ? "store-owner"
+            : reservation?.workFunding?.payer,
+          agentSubjectId: agentPayout ? workRecord?.recipientId : undefined,
           createdAt: new Date(row.createdAt).toISOString(),
           kind: row.kind,
           status: row.state,
           purpose: row.purpose,
           walletIds,
           movements,
-          historicalTerms: "unknown",
+          historicalTerms: reservation?.workFunding ? "recorded" : "unknown",
         });
         continue;
       }
-      const movements = post.movements.flatMap((movement) => [
-        ...(ownedIds.has(movement.fromWalletId)
-          ? [
-              {
-                walletId: movement.fromWalletId,
-                currencyId: movement.currencyId,
-                amount: "-" + movement.amount,
-              },
-            ]
-          : []),
-        ...(ownedIds.has(movement.toWalletId)
-          ? [
-              {
-                walletId: movement.toWalletId,
-                currencyId: movement.currencyId,
-                amount: movement.amount,
-              },
-            ]
-          : []),
-      ]);
+      const movements: IAccountReceipt["movements"] = post.movements.flatMap(
+        (movement) => [
+          ...(ownedIds.has(movement.fromWalletId)
+            ? [
+                {
+                  walletId: movement.fromWalletId,
+                  currencyId: movement.currencyId,
+                  amount: "-" + movement.amount,
+                },
+              ]
+            : []),
+          ...(ownedIds.has(movement.toWalletId)
+            ? [
+                {
+                  walletId: movement.toWalletId,
+                  currencyId: movement.currencyId,
+                  amount: movement.amount,
+                },
+              ]
+            : []),
+        ],
+      );
+      if (post.operationType === "deposit") {
+        for (const credit of post.totals) {
+          if (ownedIds.has(credit.walletId)) {
+            movements.push({
+              walletId: credit.walletId,
+              currencyId: credit.currencyId,
+              amount: credit.credited,
+            });
+          }
+        }
+      }
       const checkout = checkouts.get(refunds.get(row.id) ?? row.id);
       const bank = quotes.get(row.id) ?? checkout?.bank;
       const acceptedFees = checkout?.charges ?? bank?.charges ?? [];
@@ -298,7 +344,10 @@ export class AccountOverview {
           storeId: bank?.storeId ?? checkout?.servicing?.storeId,
           purpose: post.purpose,
           status: row.state,
-          historicalTerms: bank || checkout ? "recorded" : "unknown",
+          historicalTerms:
+            bank || checkout || post.operationType === "deposit"
+              ? "recorded"
+              : "unknown",
           versionId: bank?.versionId,
           offerId: bank?.offerId,
           rate: bank?.rate,

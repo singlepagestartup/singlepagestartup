@@ -98,6 +98,7 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
   scopeSchema
     .extend({
       operation: z.literal("approve-budget"),
+      walletId: z.uuid().optional(),
       taskId: z.uuid(),
       messageId: z.uuid().optional(),
       maximum: z
@@ -148,10 +149,13 @@ export interface ICustomerWorkOfferAvailability {
   order: boolean;
   payAfterAcceptance: boolean;
   workMetered?: boolean;
-  workTokenTariff?: ICustomerWorkTokenTariff;
+  workFundingRequired?: boolean;
+  /** Older cached offer availability response. */
+  workTokenTariff?: ICustomerWorkTariff;
+  workTariff?: ICustomerWorkTariff;
 }
 
-export interface ICustomerWorkTokenRate {
+export interface ICustomerWorkModelRate {
   capability: TStageWorkCapability;
   model: string;
   input: string;
@@ -160,10 +164,10 @@ export interface ICustomerWorkTokenRate {
   output?: string;
 }
 
-export interface ICustomerWorkTokenTariff {
+export interface ICustomerWorkTariff {
   /** Wallet currency in which the per-model-token rates are charged. */
   currency?: { slug: string; symbol: string };
-  rates: ICustomerWorkTokenRate[];
+  rates: ICustomerWorkModelRate[];
 }
 
 export interface ICustomerWorkMessage {
@@ -363,6 +367,8 @@ export interface ICustomerWorkView {
   fundingCurrency?: string;
   price?: ICustomerWorkPrice;
   approvedMaximum?: string;
+  workWallets?: { id: string; title: string }[];
+  approvedWalletId?: string;
   memory?: ICustomerWorkMemory;
   cartProposal?: ICustomerWorkCartProposal;
   messages: ICustomerWorkMessage[];

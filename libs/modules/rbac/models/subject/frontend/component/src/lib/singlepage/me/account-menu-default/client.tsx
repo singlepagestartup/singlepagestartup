@@ -21,10 +21,6 @@ export default function Client(props: IComponentProps) {
     id: props.data.id,
     reactQueryOptions: { retry: false },
   });
-  const balance = subjectApi.billingModuleBalance({
-    options: props.apiProps?.options,
-    id: props.data.id,
-  });
   const profile = profiles.data?.[0];
   const avatar = subjectApi.socialModuleProfileFindByIdAvatarFind({
     options: props.apiProps?.options,
@@ -35,7 +31,6 @@ export default function Client(props: IComponentProps) {
   if (
     profiles.isPending ||
     identities.isPending ||
-    balance.isPending ||
     (!!profile && avatar.isPending)
   )
     return props.skeleton ?? <Skeleton language={props.language} />;
@@ -45,7 +40,6 @@ export default function Client(props: IComponentProps) {
       accountProfile={profile}
       accountIdentities={identities.data}
       accountAvatar={avatar.data}
-      accountBalance={balance.data}
     />
   );
 }

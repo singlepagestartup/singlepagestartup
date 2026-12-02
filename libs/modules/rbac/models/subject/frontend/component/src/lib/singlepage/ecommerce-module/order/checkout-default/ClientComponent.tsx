@@ -1,6 +1,12 @@
 "use client";
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isCardPaymentProvider } from "@sps/billing/models/payment-intent/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
+import {
+  DepositWallet,
+  selectedDepositWallet,
+  type IDepositWallet,
+} from "./DepositWallet";
 import { WalletCheckout } from "./WalletCheckout";
 import { IComponentPropsExtended } from "./interface";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -35,7 +41,7 @@ const formSchema = z.object({
 export function Component(props: IComponentPropsExtended) {
   const order = props.ecommerceModuleOrder;
   const work = order.cartDetails?.work;
-  if (isTokenPaymentMode(work?.paymentTiming)) return null;
+  if (isMeteredPaymentMode(work?.paymentTiming)) return null;
   const discussion = order.cartDetails?.discussion;
   const ongoing =
     discussion &&
@@ -49,6 +55,7 @@ export function Component(props: IComponentPropsExtended) {
     <OrderCheckout
       key={props.data.id + ":" + order.id}
       currencyId={order.cartDetails?.billingModuleCurrencyId}
+      depositWallets={order.cartDetails?.depositWallets}
       subject={props.data}
       orderId={order.id}
       language={props.language}
@@ -63,6 +70,7 @@ interface IOrderCheckoutProps {
   subject: { id: string; authenticated?: boolean };
   orderId: string;
   currencyId?: string;
+  depositWallets?: IDepositWallet[];
   language: string;
   disabled?: boolean;
   className?: string;
@@ -72,6 +80,9 @@ interface IOrderCheckoutProps {
 export function OrderCheckout(props: IOrderCheckoutProps) {
   const router = useRouter();
   const ecommerceModuleOrderCheckout = api.ecommerceModuleOrderCheckout({});
+  const [selectedId, setSelectedId] = useState("");
+  const deposit = selectedDepositWallet(props.depositWallets, selectedId);
+  const needsWallet = Boolean(props.depositWallets && !deposit);
   const [error, setError] = useState("");
   const submitting = useRef(false);
 
@@ -104,6 +115,8 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
   async function onSubmit({ comment, ...data }: z.infer<typeof formSchema>) {
     if (
       props.disabled ||
+      needsWallet ||
+      (deposit && !isCardPaymentProvider(data.provider)) ||
       submitting.current ||
       ecommerceModuleOrderCheckout.isPending
     )
@@ -115,6 +128,7 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
         id: props.subject.id,
         data: {
           ...data,
+          ...(deposit && { depositWalletId: deposit.id }),
           ecommerceModule: { orders: [{ id: props.orderId }] },
           ...(comment ? { comment } : {}),
         },
@@ -168,7 +182,12 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
             ? "Выберите способ оплаты"
             : "Select a payment method"
         }
-        options={providers.map((provider) => [provider, provider])}
+        options={providers
+          .filter(
+            (provider) =>
+              !props.depositWallets || isCardPaymentProvider(provider),
+          )
+          .map((provider) => [provider, provider])}
       />
       <ReceiptEmail
         subject={props.subject}
@@ -176,6 +195,14 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
         label={props.language === "ru" ? "Email для чека" : "Receipt email"}
         placeholder="name@example.com"
       />
+      {props.depositWallets && (
+        <DepositWallet
+          wallets={props.depositWallets}
+          selectedId={selectedId}
+          onChange={setSelectedId}
+          language={props.language}
+        />
+      )}
       <OrderComment form={form} language={props.language} />
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -186,7 +213,11 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
         type="submit"
         variant="primary"
         className="min-h-11 w-full rounded-xl"
-        disabled={props.disabled || ecommerceModuleOrderCheckout.isPending}
+        disabled={
+          props.disabled ||
+          needsWallet ||
+          ecommerceModuleOrderCheckout.isPending
+        }
       >
         {props.language === "ru" ? "Перейти к оплате" : "Continue to payment"}
       </Button>
@@ -206,7 +237,7 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
           {title}
         </summary>
         {fields}
-        {props.currencyId && (
+        {!props.depositWallets && props.currencyId && (
           <WalletCheckout
             key={[props.subject.id, props.orderId, props.currencyId].join("/")}
             subjectId={props.subject.id}

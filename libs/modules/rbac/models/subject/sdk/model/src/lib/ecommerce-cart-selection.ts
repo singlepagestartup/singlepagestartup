@@ -9,7 +9,7 @@ export interface ICheckoutOrderSelection {
 }
 
 export interface ICartWork {
-  paymentTiming: "after-acceptance" | "tokens" | "work-tokens";
+  paymentTiming: "after-acceptance" | "metered" | "tokens" | "work-tokens";
   state:
     | "requires-discussion"
     | "discussion-unavailable"
@@ -28,6 +28,7 @@ export interface ICartDiscussion {
 
 export interface ISubjectCartDetails extends ICartDetails {
   storeIds: string[];
+  depositWallets?: { id: string; title: string }[];
   work?: ICartWork;
   discussion?: ICartDiscussion;
 }

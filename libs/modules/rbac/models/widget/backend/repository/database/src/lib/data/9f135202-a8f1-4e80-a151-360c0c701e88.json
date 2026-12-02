@@ -1,15 +1,15 @@
 {
   "className": "",
   "title": {
-    "en": "AI Chat token catalogue",
-    "ru": "Каталог токенов AI-чата"
+    "en": "Top up your RUB wallet",
+    "ru": "Пополнение рублёвого кошелька"
   },
   "subtitle": {},
   "description": {},
   "id": "9f135202-a8f1-4e80-a151-360c0c701e88",
   "createdAt": "2026-10-24T01:06:18.033Z",
-  "updatedAt": "2026-10-24T01:06:18.033Z",
+  "updatedAt": "2026-12-02T00:46:42.872Z",
   "variant": "subject-me-ecommerce-module-token-find",
-  "adminTitle": "AI Chat token catalogue",
+  "adminTitle": "Top up your RUB wallet",
   "slug": "framework-journey-token-catalog"
 }

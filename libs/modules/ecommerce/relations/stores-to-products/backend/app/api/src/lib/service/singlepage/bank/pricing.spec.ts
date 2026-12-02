@@ -37,6 +37,47 @@ describe("bank offer monetary quantity", () => {
       });
     },
   );
+  it("charges a rounded RUB fee only when the customer buys USD", () => {
+    const ask = {
+      ...terms,
+      side: "ask" as const,
+      rate: "87.668",
+      currencyId: "rub",
+      targetCurrencyId: "usd",
+      targetPrecision: 8,
+      fees: [
+        {
+          side: "ask" as const,
+          kind: "percentage" as const,
+          value: "1",
+          basis: "source" as const,
+          payer: "sender" as const,
+          refundable: false,
+        },
+      ],
+    };
+    expect(new BankPricing(ask).calculate("100.50", "principal")).toMatchObject(
+      {
+        sourceAmount: "100.5",
+        debit: "101.51",
+        charges: [{ amount: "1.01", currencyId: "rub" }],
+      },
+    );
+    const bid = {
+      ...ask,
+      side: "bid" as const,
+      rate: "85.932",
+      currencyId: "usd",
+      targetCurrencyId: "rub",
+      sourcePrecision: 8,
+      targetPrecision: 2,
+    };
+    expect(new BankPricing(bid).calculate("1", "principal")).toMatchObject({
+      debit: "1",
+      credit: "85.93",
+      charges: [],
+    });
+  });
   it.each([0, 2, 8, 18])(
     "preserves one minor unit with %i fractional digits",
     (precision) => {

@@ -8,7 +8,7 @@ import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Service as ReservationsService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service";
 import { OfferDI } from "../../di";
-import { Service as Catalog } from "./catalog";
+import type { Service as Catalog } from "./catalog";
 import type {
   IAddressSuggestionsInput,
   IOfferQuoteInput,
@@ -45,7 +45,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
 
   constructor(
     @inject(DI.IRepository) readonly repository: Repository,
-    @inject(OfferDI.ICatalogService) readonly catalog: Catalog,
+    @inject(OfferDI.ICatalogService)
+    readonly catalog: Pick<Catalog, "catalog" | "addressSuggestionsOffer">,
     @inject(OfferDI.IReservationsService)
     readonly reservations: Pick<ReservationsService, "reservedQuantities">,
   ) {
@@ -106,7 +107,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return quote;
   }
 
-  async workTokenTariff(offerId: string, proposedFormula?: string) {
+  async workTariff(offerId: string, proposedFormula?: string) {
     const catalog = await this.catalog.catalog(offerId);
     const offer = catalog.offers.get(offerId);
     if (!offer) {
@@ -119,7 +120,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         routing: () => this.resolveDeliveryRouting(),
         precision: currencyPrecision,
         now: new Date(),
-      }).workTokenTariff(offer, proposedFormula);
+      }).workTariff(offer, proposedFormula);
     } catch (error) {
       throw new Error(
         `Configuration error. ${error instanceof Error ? error.message : "Invalid work tariff"}`,

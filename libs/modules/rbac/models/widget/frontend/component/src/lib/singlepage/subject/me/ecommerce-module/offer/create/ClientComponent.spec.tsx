@@ -77,7 +77,7 @@ it("keeps ordinary delivery in the cart and opens a separate order for metered s
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
   expect(mockCreate.mock.calls[0][0].data.settings.standalone).toBeUndefined();
   fireEvent.change(screen.getByRole("textbox", { name: "Offer formula" }), {
-    target: { value: "provider_usd * topup_tokens / topup_usd" },
+    target: { value: "provider_usd" },
   });
   fireEvent.click(create);
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));

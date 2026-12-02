@@ -64,6 +64,28 @@ jest.mock("@sps/shared-ui-shadcn", () => ({
 }));
 
 jest.mock("@sps/ui-adapter", () => ({
+  Select: ({
+    value,
+    onValueChange,
+    disabled,
+    options,
+    placeholder,
+    ...props
+  }: any) => (
+    <select
+      aria-label={props["aria-label"]}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onValueChange(e.target.value)}
+    >
+      <option value="">{placeholder}</option>
+      {options.map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </select>
+  ),
   FormField: ({ name }: any) => <div data-testid={`field-${name}`} />,
 }));
 
@@ -130,6 +152,56 @@ describe("Given: order checkout-default action component", () => {
       }),
     );
   });
+
+  it.each([
+    ["sole", ["sole"]],
+    ["second", ["first", "second"]],
+  ])(
+    "sends the receiving RUB wallet %s after selection",
+    async (chosen, ids) => {
+      render(
+        <Component
+          isServer={false}
+          variant="ecommerce-module-order-checkout-default"
+          data={{ id: "subject-1" } as any}
+          ecommerceModuleProduct={{ id: "deposit" } as any}
+          ecommerceModuleOrder={
+            {
+              id: "order-1",
+              cartDetails: {
+                billingModuleCurrencyId: "rub",
+                depositWallets: (ids as string[]).map((id) => ({
+                  id,
+                  title: id,
+                })),
+              },
+            } as any
+          }
+          language="en"
+        />,
+      );
+      const button = screen.getByRole("button", {
+        name: "Continue to payment",
+      });
+      if (ids.length > 1) {
+        expect(button.hasAttribute("disabled")).toBe(true);
+        fireEvent.change(
+          screen.getByRole("combobox", { name: "Wallet to receive RUB" }),
+          { target: { value: chosen } },
+        );
+      }
+      expect(
+        screen.getByText("RUB will be credited after payment confirmation."),
+      ).toBeTruthy();
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(mutateAsyncMock).toHaveBeenCalledWith({
+          id: "subject-1",
+          data: { ...submitPayload, depositWalletId: chosen },
+        }),
+      );
+    },
+  );
 
   it("opens only the checkout form targeted by its exact order anchor", () => {
     window.history.replaceState(

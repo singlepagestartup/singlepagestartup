@@ -96,88 +96,159 @@ it("returns only the unallocated portion of legacy work and marks shared tasks f
   ]);
 });
 
-it("retains default funding for accepted legacy work and rejects shared work with conflicting funding", async () => {
-  const payerId = "original-owner";
-  const recipientId = "worker";
-  const currencyId = "token";
-  const providerSubjectId = "external-provider";
-  const accepted = {
-    assignmentId: "old-assignment",
-    walletId: "old-wallet",
-    ownerId: payerId,
-    currencyId,
+it("requires approval of the customer's bank account before a new paid request", async () => {
+  const payment = new WorkPayment({} as never);
+  await expect(
+    payment.select({
+      storeId: "store",
+      taskId: "task",
+      orderIds: [],
+      payer: "customer",
+      payerId: "buyer",
+      recipientId: "agent",
+      currencyId: "token",
+    }),
+  ).rejects.toThrow("Approve a bank-serviced USD account");
+});
+
+it("requires the customer to choose between eligible USD wallets and retains the selected wallet and merchant accounts", async () => {
+  const buyer = "buyer";
+  const seller = buyer;
+  const usd = "usd";
+  const accounts = [
+    "checking",
+    "savings",
+    "foreign-currency",
+    "other-bank",
+    "revenue",
+    "agent-account",
+  ];
+  const wallets = accounts.map((id) => ({
+    id,
+    allowedCurrencyIds: [id === "foreign-currency" ? "rub" : usd],
+  }));
+  const revenue = {
+    id: "revenue-assignment",
+    role: "revenue",
+    storeId: "merchant",
+    walletId: "revenue",
+    currencyId: usd,
   };
-  const findByOrder = jest.fn(async (id: string) => {
-    if (id === "legacy") {
-      return { storeId: "store" };
-    }
-    return { storeId: "store", workFundingWallets: [accepted] };
-  });
-  const settlement = jest.fn();
-  const providerWallet = {
-    id: "external-provider-wallet",
-    currencyMode: "single",
-    allowedCurrencyIds: [currencyId],
-  };
+  const owned = accounts
+    .filter((id) => id !== "agent-account")
+    .map((id) => ({ subjectId: buyer, billingModuleWalletId: id, title: id }));
+  const accessible = jest.fn(async (id: string) =>
+    id === "assistant"
+      ? [
+          {
+            subjectId: id,
+            billingModuleWalletId: "agent-account",
+            title: "USD",
+          },
+        ]
+      : owned,
+  );
+  const servicing = jest.fn(
+    async ({
+      walletId,
+      walletIds,
+    }: {
+      walletId?: string;
+      walletIds?: string[];
+    }) =>
+      (walletIds ?? [walletId])
+        .filter((id) => id && id !== "other-bank")
+        .map((id) => ({ walletId: id, storeId: "bank", role: "servicing" })),
+  );
   const service = new WorkPayment({
     module: {
       subjectsToBillingModuleWallets: {
-        ensureDefaultWallet: async (id: string) => id + "-wallet",
+        accessible,
+        forWallet: jest.fn().mockResolvedValue({ subjectId: seller }),
       },
     },
     modules: {
       ecommerce: {
-        order: { work: { findByOrder } },
         storesToBillingModuleWallets: {
-          settlement,
-          withAssignmentLocks: (
-            _scopes: unknown[],
-            run: () => Promise<unknown>,
-          ) => run(),
+          settlement: async () => revenue,
+          current: servicing,
+          findById: async () => revenue,
         },
       },
       billing: {
-        currency: {
-          findById: async () => ({
-            id: currencyId,
-            slug: "token",
-            minorUnitDigits: 8,
-          }),
-        },
         wallet: {
-          find: async () => [
-            { id: payerId + "-wallet", currencyMode: null },
-            { id: recipientId + "-wallet", currencyMode: null },
-            providerWallet,
-          ],
+          findById: async ({ id }: { id: string }) =>
+            wallets.find((row) => row.id === id),
+          find: async (query: {
+            params: { filters: { and: { value: string[] }[] } };
+          }) =>
+            wallets.filter((row) =>
+              query.params.filters.and[0].value.includes(row.id),
+            ),
         },
+        currency: { findById: async () => ({ slug: usd, minorUnitDigits: 8 }) },
       },
     },
   } as never);
-  const input = {
-    orderIds: ["legacy"],
+  const selection = await service.customerWallets("merchant", buyer, usd);
+  expect(selection.wallets.map((row) => row.id)).toEqual([
+    "checking",
+    "savings",
+  ]);
+  for (const selected of [
+    undefined,
+    "revenue",
+    "other-bank",
+    "foreign-currency",
+    "unowned",
+  ]) {
+    await expect(
+      service.approveWallets("merchant", buyer, usd, selected),
+    ).rejects.toThrow("Select an eligible USD account");
+  }
+  const approvedWallets = await service.approveWallets(
+    "merchant",
+    buyer,
+    usd,
+    "savings",
+  );
+  expect(approvedWallets).toMatchObject({
+    payerWalletId: "savings",
+    recipientWalletId: "revenue",
+    recipientSubjectId: seller,
+    bankStoreId: "bank",
+  });
+  const work = {
+    storeId: "merchant",
     taskId: "task",
-    storeId: "store",
-    currencyId,
-    providerSubjectId,
-    payerId,
-    recipientId,
-    payer: "store-owner" as const,
+    orderIds: ["order"],
+    payer: "customer" as const,
+    payerId: buyer,
+    recipientId: "assistant",
+    currencyId: usd,
+    approvedWallets,
   };
-  await expect(service.select(input)).resolves.toMatchObject({
-    payerId,
+  await expect(service.select(work)).resolves.toMatchObject({
+    payerId: buyer,
+    recipientId: seller,
     workFunding: {
-      payerWalletId: payerId + "-wallet",
+      payerWalletId: "savings",
+      recipientWalletId: "revenue",
+      assignmentId: revenue.id,
+      orderId: "order",
       precision: 8,
-      provider: { subjectId: providerSubjectId, walletId: providerWallet.id },
     },
   });
-  await expect(
-    service.select({ ...input, orderIds: ["legacy", "modern"] }),
-  ).rejects.toThrow("different funding wallets");
-  expect(settlement).not.toHaveBeenCalled();
-  providerWallet.allowedCurrencyIds = ["different"];
-  await expect(service.select(input)).rejects.toThrow(
-    "does not support this currency",
+  servicing.mockResolvedValueOnce([
+    { walletId: "savings", storeId: "bank", role: "servicing" },
+  ]);
+  await expect(service.select(work)).rejects.toThrow(
+    "Approved USD work accounts are unavailable",
   );
+  accessible.mockResolvedValue(
+    owned.filter((row) => row.billingModuleWalletId !== "savings"),
+  );
+  await expect(
+    service.approveWallets("merchant", buyer, usd),
+  ).resolves.toMatchObject({ payerWalletId: "checking" });
 });

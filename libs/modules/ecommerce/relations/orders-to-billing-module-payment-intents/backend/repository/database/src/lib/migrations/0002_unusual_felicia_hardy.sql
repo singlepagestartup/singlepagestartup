@@ -1,0 +1,2 @@
+ALTER TABLE "sps_ee_os_to_bg_me_pt_is_cvb" ADD COLUMN "deposit_credited_at" timestamp with time zone;--> statement-breakpoint
+CREATE UNIQUE INDEX "sps_ee_credited_deposit_line" ON "sps_ee_os_to_bg_me_pt_is_cvb" USING btree ("order_line_id") WHERE "sps_ee_os_to_bg_me_pt_is_cvb"."deposit_credited_at" IS NOT NULL;

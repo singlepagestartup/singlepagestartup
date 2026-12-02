@@ -1,14 +1,15 @@
 {
   "id": "7176c08f-2e22-43d0-b433-e82a7d807487",
   "createdAt": "2026-11-17T23:42:19.801Z",
-  "updatedAt": "2026-11-17T23:45:25.370Z",
-  "variant": "default",
+  "updatedAt": "2026-12-02T00:46:42.705Z",
+  "variant": "hidden",
   "orderIndex": 0,
   "className": null,
   "configurationKey": "",
   "settings": {
     "standalone": false,
     "initialGrant": true,
+    "closedForNewOrders": true,
     "initialGrantLegacyHistory": true
   },
   "sku": "registration-free-subscription",

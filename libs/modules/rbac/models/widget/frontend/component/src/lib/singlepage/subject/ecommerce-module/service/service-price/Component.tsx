@@ -8,6 +8,7 @@ export function ServicePrice({
   ecommerceModuleOffer,
   language,
   showPaymentTiming,
+  tariffInBooking,
 }: IServicePriceProps) {
   return (
     <EcommerceModuleStore
@@ -20,6 +21,7 @@ export function ServicePrice({
       workPriceSlot={
         <>
           <ServiceTokenPrice
+            tariffInBooking={tariffInBooking}
             ecommerceModuleOfferId={ecommerceModuleOffer.id}
             ecommerceModuleStoreId={ecommerceModuleOffer.storeId}
             ecommerceModuleProductId={ecommerceModuleProduct.id}

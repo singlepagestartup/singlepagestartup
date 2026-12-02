@@ -15,8 +15,8 @@ interface IProps {
   fee: IBankFee;
   language: string;
   currencies: IWalletOverview["currencies"];
-  sourceId?: string;
-  targetId?: string;
+  baseId?: string;
+  quoteId?: string;
   disabled: boolean;
   onChange: (fee: IBankFee) => void;
   onRemove: () => void;
@@ -25,8 +25,8 @@ export function BankFeeFields({
   fee,
   language,
   currencies,
-  sourceId,
-  targetId,
+  baseId,
+  quoteId,
   disabled,
   onChange,
   onRemove,
@@ -34,9 +34,19 @@ export function BankFeeFields({
   const ru = language === "ru";
   const refundableId = useId();
   const [sample, setSample] = useState("1000");
-  const currency = currencies.find(
-    (c) => c.id === (fee.basis === "source" ? sourceId : targetId),
-  );
+  const base = currencies.find((c) => c.id === baseId);
+  const quote = currencies.find((c) => c.id === quoteId);
+  const exchange = baseId !== quoteId;
+  const routes = exchange
+    ? [
+        { side: "bid" as const, source: base, target: quote },
+        { side: "ask" as const, source: quote, target: base },
+      ]
+    : [{ side: undefined, source: base, target: base }];
+  const applies = (route: (typeof routes)[number]) =>
+    !fee.side || fee.side === route.side;
+  const basisCurrency = (route: (typeof routes)[number]) =>
+    fee.basis === "source" ? route.source : route.target;
   const price = number.test(fee.value)
     ? new Money(fee.value.replace(",", "."))
     : undefined;
@@ -46,19 +56,46 @@ export function BankFeeFields({
   const invalid =
     !!fee.value &&
     (!price ||
-      (fee.kind === "fixed" && currency && price.dp() > currency.precision));
-  const preview =
-    !invalid && price && currency && (fee.kind === "fixed" || quantity)
-      ? (fee.kind === "fixed" ? price : quantity!.times(price).div(100))
-          .toDecimalPlaces(currency.precision)
-          .toFixed()
-      : undefined;
+      (fee.kind === "fixed" &&
+        routes.some(
+          (route) =>
+            applies(route) &&
+            price.dp() > (basisCurrency(route)?.precision ?? 18),
+        )));
+  const unrounded =
+    price && (fee.kind === "fixed" ? price : quantity?.times(price).div(100));
   return (
     <fieldset
       disabled={disabled}
       className="grid gap-3 rounded-md border p-3 sm:grid-cols-2"
     >
       <legend className="px-1 font-semibold">{ru ? "Комиссия" : "Fee"}</legend>
+      {exchange && (
+        <label className="grid gap-1">
+          {ru ? "Направление комиссии" : "Fee direction"}
+          <Select
+            ui="shadcn"
+            aria-label={ru ? "Направление комиссии" : "Fee direction"}
+            value={fee.side ?? "both"}
+            onValueChange={(side) =>
+              onChange({
+                ...fee,
+                side: side === "bid" || side === "ask" ? side : undefined,
+              })
+            }
+            options={[
+              {
+                value: "both",
+                label: ru ? "Оба направления" : "Both directions",
+              },
+              ...routes.map((route) => ({
+                value: route.side!,
+                label: `${route.source?.code ?? "—"} → ${route.target?.code ?? "—"}`,
+              })),
+            ]}
+          />
+        </label>
+      )}
       <label className="grid gap-1">
         {ru ? "Цена услуги" : "Service price"}
         <Select
@@ -168,7 +205,10 @@ export function BankFeeFields({
       {fee.kind === "percentage" && (
         <label className="grid gap-1">
           {ru ? "Сумма до комиссии для примера" : "Example amount before fees"}{" "}
-          {currency?.code}
+          {routes
+            .filter(applies)
+            .map((route) => basisCurrency(route)?.code)
+            .join(" / ")}
           <Input
             inputMode="decimal"
             maxLength={45}
@@ -184,12 +224,21 @@ export function BankFeeFields({
             : "Check the fee amount or rate."}
         </p>
       ) : (
-        preview && (
-          <output className="self-center">
-            {ru ? "Комиссия в примере" : "Example fee"} · {preview}{" "}
-            {currency?.code}
-          </output>
-        )
+        unrounded &&
+        routes.map((route) => {
+          const currency = basisCurrency(route);
+          if (!currency) return null;
+          const value = applies(route)
+            ? unrounded.toDecimalPlaces(currency.precision).toFixed()
+            : "0";
+          return (
+            <output key={route.side ?? "transfer"} className="self-center">
+              {ru ? "Комиссия в примере" : "Example fee"}{" "}
+              {exchange && `· ${route.source?.code} → ${route.target?.code} `}·{" "}
+              {value} {currency.code}
+            </output>
+          );
+        })
       )}
       <Button
         className="w-fit rounded-md"

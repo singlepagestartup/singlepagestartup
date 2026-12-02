@@ -22,8 +22,8 @@ export function Component(props: IContentProps) {
   const unavailable = (
     <p role="alert" className="p-6 text-sm text-muted-foreground">
       {props.language === "ru"
-        ? "Каталог токенов временно недоступен."
-        : "The token catalogue is currently unavailable."}
+        ? "Пополнение временно недоступно."
+        : "Deposits are currently unavailable."}
     </p>
   );
   if (!props.widgetId) return unavailable;
@@ -76,9 +76,10 @@ export function Component(props: IContentProps) {
             {({ data: links }) =>
               links === undefined ? (
                 <CollectionSkeleton />
-              ) : links.length !== 6 ||
+              ) : !links.length ||
                 links.some((link) => !link.productId) ||
-                new Set(links.map((link) => link.productId)).size !== 6 ? (
+                new Set(links.map((link) => link.productId)).size !==
+                  links.length ? (
                 unavailable
               ) : (
                 <EcommerceModuleProduct
@@ -107,28 +108,14 @@ export function Component(props: IContentProps) {
                       );
                       return product ? [product] : [];
                     });
-                    const subscriptions = ordered.filter(
-                      (product) => product.type === "subscription",
-                    );
                     const topups = ordered.filter(
                       (product) => product.type === "one_off",
                     );
-                    if (
-                      ordered.length !== 6 ||
-                      subscriptions.length !== 1 ||
-                      topups.length !== 5
-                    )
+                    if (ordered.length !== links.length || !topups.length)
                       return unavailable;
-                    const pro = subscriptions[0];
                     return (
                       <ClientComponent
                         language={props.language}
-                        proCard={
-                          <ProductCard
-                            ecommerceModuleProduct={pro}
-                            language={props.language}
-                          />
-                        }
                         topups={topups.map((product) => ({
                           id: product.id,
                           title:

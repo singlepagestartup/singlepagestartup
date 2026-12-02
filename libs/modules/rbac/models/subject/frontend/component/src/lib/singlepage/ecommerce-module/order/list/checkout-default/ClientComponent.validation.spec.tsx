@@ -197,7 +197,9 @@ it("shows token-funded work outside the postpayment section and checkout totals"
   };
   checkout.mockResolvedValue({ billingModule: { invoices: [] } });
   render(<Component {...props} />);
-  expect(screen.getByRole("heading", { name: "Оплата токенами" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "Оплата по расходу" }),
+  ).toBeTruthy();
   expect(screen.getByRole("button", { name: "Перейти в чат" })).toBeTruthy();
   expect(screen.queryByText("Оплата после принятия результата.")).toBeNull();
   expect(screen.getByText("К оплате сейчас")).toBeTruthy();
@@ -667,4 +669,49 @@ it("ignores blocked selections on removed rows and resets them when the Subject 
       .getByRole("button", { name: "Перейти к оплате" })
       .hasAttribute("disabled"),
   ).toBe(false);
+});
+
+it("takes external payment only for deposits that share an eligible receiving account", async () => {
+  const shared = { id: "shared", title: "Main" };
+  orderIds = ["one", "two"];
+  extraDetails = {
+    one: { depositWallets: [shared, { id: "other", title: "Other" }] },
+    two: { depositWallets: [shared] },
+  };
+  checkout.mockResolvedValue({
+    billingModule: { invoices: [{ paymentUrl: "/#bank-payment" }] },
+  });
+  render(<Component {...props} />);
+  expect(
+    screen.getByRole("combobox", { name: "Кошелёк для зачисления RUB" })
+      .textContent,
+  ).toContain("Main");
+  fireEvent.change(screen.getByLabelText("Email для чека"), {
+    target: { value: "buyer@example.test" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Перейти к оплате" }));
+  await waitFor(() =>
+    expect(checkout).toHaveBeenCalledWith({
+      id: "subject",
+      data: expect.objectContaining({
+        provider: "stripe",
+        depositWalletId: "shared",
+      }),
+    }),
+  );
+});
+
+it("blocks a checkout with deposits at banks that have no common receiving account", () => {
+  orderIds = ["one", "two"];
+  extraDetails = {
+    one: { depositWallets: [{ id: "one-bank", title: "First" }] },
+    two: { depositWallets: [{ id: "two-bank", title: "Second" }] },
+  };
+  render(<Component {...props} />);
+  expect(
+    screen
+      .getByRole("button", { name: "Перейти к оплате" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(checkout).not.toHaveBeenCalled();
 });

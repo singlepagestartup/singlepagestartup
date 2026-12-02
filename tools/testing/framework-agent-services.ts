@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 // Run against a local test installation from apps/api with an existing seller's Subject ID.
 import { createHash } from "node:crypto";
 import { v5 as funnelIdFromKey } from "uuid";
@@ -111,8 +111,18 @@ const briefProvider = {
   modelId: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
   reasoning: "medium",
 } as const;
-// The $0.75 provider limit at 2× and 769.230769 SPS per USD is 1153.8461535 SPS.
-const briefMaxRunAmount = "1200";
+// $0.75 of provider usage plus the Brief offer’s 100% markup.
+const briefMaxRunAmount = "1.50";
+
+async function prepareFixedServiceFunnel(
+  subject: ReturnType<typeof createService>,
+  input: ISaveFunnel & { operationKey: string },
+) {
+  const { funnel } = subject.modules.crm;
+  const id = funnelIdFromKey(input.operationKey, input.storeId);
+  if (await funnel.findById({ id })) return funnel.current(input.storeId, id);
+  return funnel.save(input);
+}
 
 async function publishBriefFunnel(
   subject: ReturnType<typeof createService>,
@@ -145,6 +155,8 @@ async function publishBriefFunnel(
       ? [
           previousId,
           funnelIdFromKey(`${input.operationKey}-astra`, input.storeId),
+          funnelIdFromKey(`${input.operationKey}-chat`, input.storeId),
+          funnelIdFromKey(`${input.operationKey}-chat-million`, input.storeId),
         ]
       : [previousId];
     const offerLinks = crm.funnelsToEcommerceModuleStoresToProducts;
@@ -179,7 +191,7 @@ async function publishBriefFunnel(
     }
     const next = await crm.funnel.save({
       ...input,
-      operationKey: `${input.operationKey}-${orderFormula ? "chat" : "astra"}`,
+      operationKey: `${input.operationKey}-${orderFormula ? "chat-usd" : "astra"}`,
       name: `${input.name} (GPT-6.2 Astra)`,
     });
     await crm.funnel.lock(input.storeId, next.id, "share");
@@ -207,7 +219,7 @@ async function publishBriefFunnel(
             !work ||
             work.taskId !== moveTaskId ||
             work.storeId !== input.storeId ||
-            !isTokenPaymentMode(work.paymentMode) ||
+            !isMeteredPaymentMode(work.paymentMode) ||
             work.state !== "awaiting-result" ||
             work.paid ||
             work.files.length ||
@@ -383,8 +395,8 @@ async function prepareConsultant(
           workFunding: {
             payerSubjectId: ownerId,
             currencyId,
-            maxRunAmount: "15",
-            maxStageAmount: "150",
+            maxRunAmount: "0.75",
+            maxStageAmount: "7.50",
           },
           provider: OPEN_AI_STAGE_TEXT_SOL,
           operations: ["knowledge-search"],
@@ -431,6 +443,16 @@ async function prepareConsultant(
           oldModel === OPEN_AI_STAGE_TEXT_DEFAULT.modelId);
       return {
         ...stage,
+        ...(stage.workFunding?.currencyId !== currencyId &&
+          stage.workFunding?.maxRunAmount === "15" &&
+          stage.workFunding.maxStageAmount === "150" && {
+            workFunding: {
+              ...stage.workFunding,
+              currencyId,
+              maxRunAmount: "0.75",
+              maxStageAmount: "7.50",
+            },
+          }),
         instruction: seedPrompts.includes(stage.instruction)
           ? initial.instruction
           : stage.instruction,
@@ -502,8 +524,8 @@ async function setup(
   const subject = createService(assembly);
   const { ecommerce, social, billing, knowledge, crm } = subject.modules;
   const slug = "framework-agent-services";
-  const [token] = await billing.currency.find(by("slug", "token"));
-  if (!token) throw new Error("Seed the token currency first.");
+  const [usd] = await billing.currency.find(by("slug", "usd"));
+  if (!usd) throw new Error("Seed the USD currency first.");
   if (!(await subject.findById({ id: ownerId })))
     throw new Error("Unknown seller Subject.");
   if (!["localhost", "127.0.0.1", "::1"].includes(DATABASE_HOST)) {
@@ -559,7 +581,7 @@ async function setup(
         subject,
         store.id,
         ownerId,
-        token.id,
+        usd.id,
         !options.skipIndex
           ? {
               managerId: options.consultantManagerId ?? ownerId,
@@ -684,16 +706,35 @@ async function setup(
       defaultAssigneeSubjectId: employee.id,
       skillIds: [skill.id],
     };
-    const metered = await ecommerce.storesToProducts.workTokenTariff(offer.id);
+    const metered = await ecommerce.storesToProducts.workTariff(offer.id);
     const meteredBrief = metered && service.slug === "business-brief";
+    if (metered && !meteredBrief)
+      throw new Error(
+        "Configure an approved USD run limit for " + service.slug,
+      );
     const orderFormula = Boolean(metered);
-    const workFunding = {
-      payer: "customer" as const,
-      ...(orderFormula ? { orderFormula: true as const } : { multiplier: "0" }),
-      currencyId: token.id,
-      maxRunAmount: metered ? (meteredBrief ? briefMaxRunAmount : "100") : "0",
-      ...(!metered && { maxStageAmount: "0" }),
-    };
+    const workFunding = orderFormula
+      ? {
+          payer: "customer" as const,
+          orderFormula: true as const,
+          currencyId: usd.id,
+          maxRunAmount: briefMaxRunAmount,
+        }
+      : { payerSubjectId: ownerId, currencyId: usd.id };
+    const payout = await subject.workPayment.agentPayoutOptions(
+      store.id,
+      employee.id,
+    );
+    if (payout && (payout.wallets.length === 0 || payout.selectedWalletId)) {
+      await subject.crmWorkspace.execute(ownerId, {
+        kind: "set-employee-work-wallet",
+        employee: {
+          storeId: store.id,
+          subjectId: employee.id,
+          walletId: payout.selectedWalletId,
+        },
+      });
+    }
     const paidWork = metered
       ? {
           provider: meteredBrief
@@ -766,11 +807,14 @@ async function setup(
     const funnelInput = {
       operationKey: metered ? productSlug + "-work-tokens" : productSlug,
       storeId: store.id,
-      name: metered ? service.title[0] + " за токены" : service.title[0],
+      name: metered ? service.title[0] + " в USD" : service.title[0],
       kind: "individual-service",
       bindings: { offerIds: [offer.id] },
       definition: {
         initialStageId: orderFormula ? collaborativeStage.id : "intake",
+        ...(!orderFormula && {
+          workFunding: { payer: "store-owner" as const, currencyId: usd.id },
+        }),
         stages: orderFormula
           ? [collaborativeStage]
           : [
@@ -801,7 +845,7 @@ async function setup(
                 workFunding,
                 provider: paidWork?.provider,
                 operations: paidWork && [...paidWork.operations],
-                resultPricing: metered ? { kind: "tokens" } : undefined,
+                resultPricing: metered ? { kind: "metered" } : undefined,
                 instruction: metered
                   ? [
                       service.method,
@@ -835,7 +879,7 @@ async function setup(
           options.moveTaskId,
           orderFormula,
         )
-      : await crm.funnel.save(funnelInput);
+      : await prepareFixedServiceFunnel(subject, funnelInput);
     records.push({
       slug: product.slug,
       productId: product.id,

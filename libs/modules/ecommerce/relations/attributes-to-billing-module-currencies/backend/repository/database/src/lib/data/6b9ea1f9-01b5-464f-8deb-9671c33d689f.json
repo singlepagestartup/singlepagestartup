@@ -1,0 +1,10 @@
+{
+  "id": "6b9ea1f9-01b5-464f-8deb-9671c33d689f",
+  "createdAt": "2026-12-02T00:53:03.323Z",
+  "updatedAt": "2026-12-02T00:53:03.323Z",
+  "variant": "bank-quote-currency",
+  "orderIndex": 0,
+  "className": null,
+  "attributeId": "c798a30f-3382-44b3-b3ec-66ef1f99d109",
+  "billingModuleCurrencyId": "311da2ee-6ee0-466c-bfca-bd0ecff7b549"
+}

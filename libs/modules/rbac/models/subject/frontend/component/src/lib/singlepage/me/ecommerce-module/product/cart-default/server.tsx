@@ -19,6 +19,8 @@ export default async function Server(props: IComponentProps) {
           variant={props.variant}
           language={props.language}
           withOneStepCheckout={props.withOneStepCheckout}
+          ecommerceModuleOfferId={props.ecommerceModuleOfferId}
+          openServiceDiscussionOnSubmit={props.openServiceDiscussionOnSubmit}
           className={props.className}
           skeleton={props.skeleton}
           ecommerceModuleProduct={props.ecommerceModuleProduct}

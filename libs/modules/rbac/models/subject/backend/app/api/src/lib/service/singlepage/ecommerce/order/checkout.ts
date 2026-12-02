@@ -12,6 +12,7 @@ import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import {
   type IModel as IBillingModulePaymentIntent,
   paymentProviderPrecision,
+  isCardPaymentProvider,
 } from "@sps/billing/models/payment-intent/sdk/model";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
@@ -34,6 +35,8 @@ import type { IReservationLine } from "@sps/ecommerce/relations/orders-to-billin
 import type { IAcceptedOrderWorkCheckout } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 
+import { DepositWallets } from "../../billing/accounts/deposits";
+
 export const ACTIVE_SUBSCRIPTION_ORDER_STATUSES = [
   "paying",
   "paid",
@@ -43,7 +46,7 @@ export const ACTIVE_SUBSCRIPTION_ORDER_STATUSES = [
   "delivered",
 ];
 
-export type IExecuteProps =
+export type IExecuteProps = { depositWalletId?: string } & (
   | {
       id: string;
       email?: string;
@@ -72,12 +75,13 @@ export type IExecuteProps =
       ecommerceModule: {
         orders: ICheckoutOrderSelection[];
       };
-    };
+    }
+);
 
 export interface IConstructorProps {
   module: Pick<
     SubjectServiceDependencies["module"],
-    "subjectsToEcommerceModuleOrders"
+    "subjectsToEcommerceModuleOrders" | "subjectsToBillingModuleWallets"
   >;
   modules: Pick<SubjectServiceDependencies["modules"], "billing" | "ecommerce">;
   repository: Pick<Repository, "withSubjectLock">;
@@ -238,6 +242,19 @@ export class Service {
         ...(guardedSelection ? { expectedLines: ordersToProducts } : {}),
       });
       if (existing.invoices) {
+        if (
+          props.depositWalletId &&
+          existingPaymentLinks.some(
+            (link) =>
+              link.purchaseSnapshot?.depositWalletId &&
+              link.purchaseSnapshot.depositWalletId !== props.depositWalletId &&
+              link.reservationStatus !== "released",
+          )
+        ) {
+          throw new Error(
+            "Conflict error. This payment already has a different deposit wallet",
+          );
+        }
         if (existing.preparedPaymentIntentIds?.length) {
           await this.validateOrderProductQuantities(ordersToProducts);
         }
@@ -911,6 +928,28 @@ export class Service {
       const quoteExpiresAt = accepted
         ? new Date(Date.now() + 5 * 60_000).toISOString()
         : selected!.quote.expiresAt;
+      let depositWalletId: string | undefined;
+      if (selected?.quote.walletDeposit) {
+        if (!isCardPaymentProvider(props.provider)) {
+          throw new Error(
+            "Validation error. Wallet deposits require an external card payment",
+          );
+        }
+        if (
+          quote.charges.length !== 1 ||
+          quote.charges[0].role !== "product" ||
+          checkoutAttributesByOrderId.get(orderId)?.type !== "one_off"
+        ) {
+          throw new Error(
+            "Configuration error. A wallet deposit must have one external payment charge",
+          );
+        }
+        depositWalletId = await new DepositWallets(
+          this.module.subjectsToBillingModuleWallets,
+          this.modules.billing,
+          this.modules.ecommerce.storesToBillingModuleWallets,
+        ).select(props.id, selected.quote, props.depositWalletId);
+      }
       const reservations: IReservationLine[] = quote.charges.map((charge) => {
         const line =
           lines.find((entry) => entry.id === charge.lineId) ??
@@ -942,6 +981,7 @@ export class Service {
           snapshot: {
             version: 1,
             currencyId,
+            ...(depositWalletId && { depositWalletId }),
             amount: charge.amount,
             orderAmount,
             purchaseType: checkoutAttributesByOrderId.get(orderId)!.type as

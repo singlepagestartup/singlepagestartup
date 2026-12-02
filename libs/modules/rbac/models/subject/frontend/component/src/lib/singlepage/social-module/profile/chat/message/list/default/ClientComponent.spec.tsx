@@ -499,6 +499,62 @@ describe("Social thread context", () => {
     ).toBeNull();
   });
 
+  it("requires a USD wallet when several are available and sends the selected account", async () => {
+    mockCustomerWork.mockReturnValue({
+      data: {
+        ...meteredOrder,
+        workWallets: [
+          { id: "main", title: "Основной" },
+          { id: "second", title: "Резервный" },
+        ],
+      },
+    });
+    renderComponent("customer-work", {
+      language: "ru",
+      socialModuleMessagesAndActionsQuery: [rateMessage()],
+    });
+    const button = screen.getByRole("button", { name: "Подтвердить тариф" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent =
+      MouseEvent;
+    HTMLElement.prototype.scrollIntoView ??= jest.fn();
+    fireEvent.keyDown(screen.getByLabelText("Кошелёк для оплаты в USD"), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "Резервный" }));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(mockChangeCustomerWork).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            operation: "approve-budget",
+            walletId: "second",
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("links to the wallet page when no USD account can pay", () => {
+    mockCustomerWork.mockReturnValue({
+      data: { ...meteredOrder, workWallets: [] },
+    });
+    renderComponent("customer-work", {
+      language: "ru",
+      socialModuleMessagesAndActionsQuery: [rateMessage()],
+    });
+    expect(
+      screen
+        .getByRole("button", { name: "Подтвердить тариф" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole("link", { name: "Кошельки и обмен RUB на USD" })
+        .getAttribute("href"),
+    ).toBe("/ru/rbac/subjects/wallets");
+  });
+
   it("prevents visitors without spending permission from approving a saved rate", () => {
     mockCustomerWork.mockReturnValue({
       data: { ...meteredOrder, canApproveRate: false },
@@ -969,7 +1025,12 @@ describe("Social thread context", () => {
         ...scope,
         state: "awaiting-result",
         files: [
-          { id: fileId, includedInWork: true, previewMimeType: "text/plain" },
+          {
+            id: fileId,
+            name: "Brief draft v1.txt",
+            includedInWork: true,
+            previewMimeType: "text/plain",
+          },
         ],
       },
     });

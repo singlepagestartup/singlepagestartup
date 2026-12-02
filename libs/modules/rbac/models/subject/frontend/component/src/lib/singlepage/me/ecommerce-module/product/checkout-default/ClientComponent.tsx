@@ -1,4 +1,5 @@
 "use client";
+import { isCardPaymentProvider } from "@sps/billing/models/payment-intent/sdk/model";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { route } from "@sps/rbac/models/subject/sdk/model";
@@ -8,6 +9,10 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Button, Form } from "@sps/shared-ui-shadcn";
+import {
+  DepositWallet,
+  selectedDepositWallet,
+} from "../../../../ecommerce-module/order/checkout-default/DepositWallet";
 import { ReceiptEmail } from "../../../../ecommerce-module/order/checkout-default/ReceiptEmail";
 import { CheckoutForm } from "../../../../ecommerce-module/order/checkout-default/CheckoutForm";
 import { FormField } from "@sps/ui-adapter";
@@ -99,6 +104,22 @@ export function Component(props: IComponentPropsExtended) {
   const [rejectedKey, setRejectedKey] = useState("");
   const liveConfiguration = props.purchaseConfiguration;
   const configuration = submittedConfiguration ?? liveConfiguration;
+  const depositRequired = Boolean(configuration?.quote.walletDeposit);
+  const accounts = api.walletAccounts({
+    id: props.data.id,
+    enabled: depositRequired,
+  });
+  const [depositSelection, setDepositSelection] = useState("");
+  const depositWallets =
+    accounts.data?.wallets.filter(
+      (w) =>
+        w.ownerId === props.data.id &&
+        w.bank?.id === configuration?.storeId &&
+        configuration &&
+        w.allowedCurrencyIds?.includes(configuration.selection.currencyId),
+    ) ?? [];
+  const depositWallet = selectedDepositWallet(depositWallets, depositSelection);
+  const needsWallet = depositRequired && !depositWallet;
   const configured =
     liveConfiguration !== undefined || submittedConfiguration !== null;
   const liveKey = liveConfiguration
@@ -132,7 +153,7 @@ export function Component(props: IComponentPropsExtended) {
   const form = useForm<ICheckoutFields>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      provider: "dummy",
+      provider: depositRequired ? "stripe" : "dummy",
       email: "",
       quantity: 1,
       comment: "",
@@ -140,9 +161,16 @@ export function Component(props: IComponentPropsExtended) {
       billingModule: { currency: { id: undefined } },
     },
   });
+  useLayoutEffect(() => {
+    if (depositRequired && !isCardPaymentProvider(form.getValues("provider"))) {
+      form.setValue("provider", "stripe");
+    }
+  }, [depositRequired, form]);
   async function submit(data: ICheckoutFields) {
     if (
       (configured && !configurationReady) ||
+      needsWallet ||
+      (depositRequired && !isCardPaymentProvider(data.provider)) ||
       checkout.isPending ||
       submittingRef.current ||
       paymentCreated ||
@@ -167,6 +195,8 @@ export function Component(props: IComponentPropsExtended) {
               provider: data.provider,
               email: data.email,
               comment: data.comment,
+              ...(depositRequired &&
+                depositWallet && { depositWalletId: depositWallet.id }),
               offerId: configuration.selection.offerId,
               storeId: configuration.storeId,
               quantity: configuration.selection.quantity,
@@ -387,9 +417,23 @@ export function Component(props: IComponentPropsExtended) {
                   ? "Выберите способ оплаты"
                   : "Select provider"
               }
-              options={providers.map((provider) => [provider, provider])}
+              options={providers
+                .filter(
+                  (provider) =>
+                    !depositRequired || isCardPaymentProvider(provider),
+                )
+                .map((provider) => [provider, provider])}
               inputClassName="rounded-xl"
             />
+            {depositRequired && (
+              <DepositWallet
+                wallets={depositWallets}
+                selectedId={depositSelection}
+                onChange={setDepositSelection}
+                language={props.language}
+                loading={accounts.isPending}
+              />
+            )}
             <ReceiptEmail
               subject={props.data}
               form={form}
@@ -452,6 +496,7 @@ export function Component(props: IComponentPropsExtended) {
               type="submit"
               variant="primary"
               disabled={
+                needsWallet ||
                 checkout.isPending ||
                 submitting ||
                 (configured && !configurationReady) ||

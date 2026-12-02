@@ -5,6 +5,7 @@ import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
+import { preferredPersonalWallet } from "@sps/rbac/models/subject/sdk/model";
 import type { IWalletPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
 import { Icon, Select } from "@sps/ui-adapter";
 import { WalletReceipt } from "./WalletReceipt";
@@ -51,8 +52,7 @@ function Accounts({
     [detail, setDetail] = useState("");
   const wallet =
     data?.wallets.find((w) => w.id === selected) ??
-    data?.wallets.find((w) => w.primary) ??
-    data?.wallets[0];
+    preferredPersonalWallet(data, subjectId);
   const [historyPages, setHistoryPages] = useState<string[]>([]);
   const history = api.walletRead({
     id: subjectId,
@@ -64,9 +64,15 @@ function Accounts({
     },
     enabled: Boolean(wallet),
   });
+  const activeCurrencies =
+    data?.currencies.filter(({ code }) => code.toUpperCase() !== "TOKEN") ?? [];
+  const activeBalances =
+    wallet?.balances.filter(({ currencyId }) =>
+      activeCurrencies.some((c) => c.id === currencyId),
+    ) ?? [];
   const balance =
-    wallet?.balances.find((b) => b.currencyId === selectedCurrency) ??
-    wallet?.balances[0];
+    activeBalances.find((b) => b.currencyId === selectedCurrency) ??
+    activeBalances[0];
   const currency = data?.currencies.find((c) => c.id === balance?.currencyId);
   const ru = language === "ru";
   const amount = (value: string) => formatCurrencyAmount(value, language);
@@ -108,8 +114,19 @@ function Accounts({
       o.baseCurrencyId === o.quoteCurrencyId &&
       o.baseCurrencyId === balance?.currencyId,
   );
+  const rubId = data?.currencies.find(
+    (c) => c.code.toUpperCase() === "RUB",
+  )?.id;
+  const acceptsDeposit =
+    wallet?.ownerId === subjectId &&
+    wallet?.bank &&
+    rubId &&
+    wallet.allowedCurrencyIds?.includes(rubId);
   const name = (kind: string) =>
     ({
+      deposit: ru ? "Пополнение счёта" : "Deposit",
+      reserve: ru ? "Резерв" : "Reservation",
+      checkout: ru ? "Оплата заказа" : "Order payment",
       transfer: ru ? "Перевод" : "Transfer",
       exchange: ru ? "Обмен" : "Exchange",
       pay: ru ? "Оплата" : "Payment",
@@ -155,6 +172,14 @@ function Accounts({
               </p>
             )}
             <div className="mt-auto flex flex-wrap gap-2 pt-5">
+              {acceptsDeposit && (
+                <a
+                  href={`/${language}/ecommerce`}
+                  className={action + " bg-white px-4 text-[#203722]"}
+                >
+                  {ru ? "Пополнить в RUB" : "Deposit RUB"}
+                </a>
+              )}
               <Button
                 variant="ghost"
                 type="button"
@@ -193,7 +218,7 @@ function Accounts({
             )}
           </>
         ),
-        currencies: wallet.balances.map((b) => (
+        currencies: activeBalances.map((b) => (
           <Button
             variant="ghost"
             type="button"
@@ -301,6 +326,37 @@ function Accounts({
                   </strong>
                 </div>
               </div>
+              {o.fees &&
+                (["bid", "ask"] as const).map((side) => {
+                  if (!o[side]) return null;
+                  const source = code(
+                    side === "bid" ? o.baseCurrencyId : o.quoteCurrencyId,
+                  );
+                  const target = code(
+                    side === "bid" ? o.quoteCurrencyId : o.baseCurrencyId,
+                  );
+                  const fees = o.fees!.filter(
+                    (fee) => !fee.side || fee.side === side,
+                  );
+                  return (
+                    <p key={side}>
+                      {source} → {target} ·{" "}
+                      {fees.length
+                        ? fees
+                            .map((fee) => {
+                              const currency =
+                                fee.basis === "source" ? source : target;
+                              return fee.kind === "fixed"
+                                ? `${amount(fee.value)} ${currency}`
+                                : `${amount(fee.value)}% ${ru ? "от суммы в" : "of the amount in"} ${currency}`;
+                            })
+                            .join(" + ")
+                        : ru
+                          ? "Без комиссии"
+                          : "No fee"}
+                    </p>
+                  );
+                })}
               <p className="break-all text-xs">
                 {ru ? "Цена за 1" : "Price per 1"} {code(o.baseCurrencyId)} ·{" "}
                 {ru ? "Версия" : "Version"} {o.versionId}
@@ -409,15 +465,38 @@ function Accounts({
                 {ru ? "Загружаем счета…" : "Loading accounts…"}
               </p>
             ) : (
-              <AccountPolicy
-                key={wallet?.id ?? subjectId}
-                wallet={wallet}
-                subjectId={subjectId}
-                currencies={data.currencies}
-                servicingBanks={data.servicingBanks ?? []}
-                language={language}
-                onSuccess={() => void reading.refetch()}
-              />
+              <>
+                {!wallet && data.wallets.length > 0 && (
+                  <Select
+                    ui="shadcn"
+                    aria-label={ru ? "Счёт" : "Account"}
+                    placeholder={ru ? "Выберите счёт" : "Choose an account"}
+                    value=""
+                    onValueChange={setSelected}
+                    options={data.wallets.map((w) => ({
+                      value: w.id,
+                      label: w.title,
+                    }))}
+                  />
+                )}
+                <AccountPolicy
+                  key={wallet?.id ?? subjectId}
+                  wallet={wallet}
+                  subjectId={subjectId}
+                  currencies={activeCurrencies}
+                  servicingBanks={data.servicingBanks ?? []}
+                  language={language}
+                  onSuccess={(createdWalletId) => {
+                    if (createdWalletId) {
+                      setSelected(createdWalletId);
+                      setCurrency("");
+                      setHistoryPages([]);
+                      setDetail("");
+                    }
+                    void reading.refetch();
+                  }}
+                />
+              </>
             )}
           </Frames>
         ) : (

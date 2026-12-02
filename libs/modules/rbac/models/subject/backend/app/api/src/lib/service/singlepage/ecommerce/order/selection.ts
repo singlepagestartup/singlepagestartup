@@ -28,7 +28,9 @@ export interface IQuoteProps {
 }
 export interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
-  service: SubjectServiceDependencies<"ecommerceModuleOrderAssertAccess">;
+  service: SubjectServiceDependencies<
+    "ecommerceModuleOrderAssertAccess" | "customerWork"
+  >;
 }
 
 export class Service {
@@ -374,6 +376,13 @@ export class Service {
             await service.modules.ecommerce.storesToProducts.findById({
               id: targetId,
             });
+          if (target?.settings?.requiresResultAcceptance) {
+            await service.customerWork.assertOrderFunding({
+              storeId: target.storeId,
+              offerId: target.id,
+              productId: target.productId,
+            });
+          }
           if (target?.settings?.closedForNewOrders) {
             throw new Error(
               "Conflict error. This offer is closed to new orders",

@@ -194,7 +194,7 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
             );
           },
           validateWorkTariff: (offerId, expression) =>
-            ecommerce.storesToProducts.workTokenTariff(offerId, expression),
+            ecommerce.storesToProducts.workTariff(offerId, expression),
           get stock() {
             return ecommerce.order.ordersToBillingModulePaymentIntents;
           },

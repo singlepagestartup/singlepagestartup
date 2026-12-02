@@ -164,6 +164,11 @@ export class WalletSettlement {
     if (!offer) {
       throw new Error("Not Found error. The order offer is unavailable");
     }
+    if (offer.settings?.walletDeposit) {
+      throw new Error(
+        "Validation error. Wallet deposits require an external payment",
+      );
+    }
     const quote = await this.order.module.storesToProducts.quote(
       selection,
       await this.order.fulfillmentQuoteOptions({ id: orderId }),
@@ -227,6 +232,7 @@ export class WalletSettlement {
       if (
         product?.type !== "one_off" ||
         !offer ||
+        offer.settings?.walletDeposit ||
         !(await this.assignments.settlement(
           work?.storeId ?? offer.storeId,
           "revenue",
@@ -890,7 +896,7 @@ export class WalletSettlement {
       const checkout = checkouts.get(originalReceiptId);
       const bank = banks.get(originalReceiptId);
       if (sellerStoreId) {
-        if (row.purpose === "work-expense") {
+        if (row.purpose === "work-expense" || receipt.purpose === "customer-work-payment") {
           if (!permittedWork.has(receipt.id)) {
             continue;
           }

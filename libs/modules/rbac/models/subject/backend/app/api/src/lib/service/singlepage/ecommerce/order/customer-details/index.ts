@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { orderWorkTariff, isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { addMoney, getHttpErrorType } from "@sps/backend-utils";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
@@ -10,7 +10,7 @@ import {
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
 import { collectOrderLines, distinctDeliveries, lineDelivery } from "./utils";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
-import { Service as TokenExpenses } from "../token-expenses";
+import { Service as WorkExpenses } from "../work-expenses";
 import { Service as Checkout } from "./checkout";
 import type { ISubjectCustomerOrderDetails } from "@sps/rbac/models/subject/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
@@ -87,7 +87,7 @@ export class Service {
         (file) => file.id === work.acceptedFileId,
       );
       const price = work.paid ?? accepted;
-      if (price && !isTokenPaymentMode(work.paymentMode)) {
+      if (price && !isMeteredPaymentMode(work.paymentMode)) {
         workPrices.set(orderId, {
           price: price.price,
           currencyId: price.currencyId,
@@ -95,19 +95,19 @@ export class Service {
         currencyIds.add(price.currencyId);
       }
       if (orderId === requestedOrderId) {
-        if (isTokenPaymentMode(work.paymentMode)) {
-          const expenses = await new TokenExpenses(service).forOrder(work);
+        if (isMeteredPaymentMode(work.paymentMode)) {
+          const expenses = await new WorkExpenses(service).forOrder(work);
           if (expenses) {
-            exactCheckout.tokenExpenses = expenses;
+            exactCheckout.workExpenses = expenses;
           }
         }
         const includesResult =
-          isTokenPaymentMode(work.paymentMode) && deliveredOrderWorkFile(work);
+          isMeteredPaymentMode(work.paymentMode) && deliveredOrderWorkFile(work);
         if (work.paid) {
           exactCheckout.paidAt = work.paid.paidAt;
         }
         const sharedDocument =
-          work.workTokenTariff &&
+          orderWorkTariff(work) &&
           work.state === "completed" &&
           work.sharedDocument;
         if (

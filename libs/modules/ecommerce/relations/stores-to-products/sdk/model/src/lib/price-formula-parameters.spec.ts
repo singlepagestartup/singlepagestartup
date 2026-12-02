@@ -21,19 +21,27 @@ it("lists checkout and metered parameters and resolves a concrete package index"
     "total_weight_kg",
     "total_volume_cm3",
     "provider_usd",
-    "topup_tokens",
-    "topup_usd",
     "package_1_length_cm",
     "package_1_width_cm",
     "package_1_height_cm",
     "package_1_weight_kg",
     "package_1_count",
   ]);
+  expect(
+    getPriceFormulaParameter("usd_per_million_wallet_tokens", "en"),
+  ).toBeUndefined();
+  expect(
+    getStorePriceFormulaParameter("usd_per_million_wallet_tokens", "ru"),
+  ).toBeUndefined();
   expect(getPriceFormulaParameter("package_2_weight_kg", "ru")).toMatchObject({
     name: "package_2_weight_kg",
     label: "Вес упаковки № 2 с содержимым",
     unit: "кг",
     appliesTo: "checkout",
+  });
+  expect(getPriceFormulaParameter("provider_usd", "ru")).toMatchObject({
+    label: "Стоимость работы исполнителя",
+    description: expect.stringContaining("USD-счёт исполнителя"),
   });
   expect(getPriceFormulaParameter("package_0_count", "ru")).toBeUndefined();
 });
@@ -41,7 +49,12 @@ it("lists checkout and metered parameters and resolves a concrete package index"
 it("describes unscoped store keys without supplying a store value", () => {
   expect(
     getStorePriceFormulaParameter("work_markup_percent", "ru"),
-  ).toMatchObject({ unit: "%", source: "Атрибуты магазина" });
+  ).toMatchObject({
+    label: "Наценка магазина",
+    unit: "%",
+    source: "Атрибуты магазина",
+    description: expect.stringContaining("1,20 USD"),
+  });
   expect(
     getStorePriceFormulaParameter("dispatch_fee", "en"),
   ).not.toHaveProperty("value");
@@ -54,7 +67,7 @@ it("supplies numeric coefficients for the selected store and their currencies", 
     owner: { type: "store", id: "seller" },
     key: "work_markup_percent",
     field: "number",
-    number: "200",
+    number: "20",
   };
   const attributes = [
     storeRate,
@@ -68,7 +81,7 @@ it("supplies numeric coefficients for the selected store and their currencies", 
   expect(
     getStorePriceFormulaParameters(attributes, "seller", "en"),
   ).toMatchObject([
-    { name: "work_markup_percent", value: "200", unit: "%" },
+    { name: "work_markup_percent", value: "20", unit: "%" },
     { name: "dispatch_fee", value: "20", currencyId: "rub" },
     { name: "dispatch_fee", value: "0.25", currencyId: "usd" },
   ]);
@@ -85,7 +98,7 @@ it("supplies numeric coefficients for the selected store and their currencies", 
     ],
   );
   expect(editorParameters.slice(-2)).toMatchObject([
-    { name: "work_markup_percent", value: "200%" },
+    { name: "work_markup_percent", value: "20%" },
     { name: "dispatch_fee", value: "20 RUB, 0.25 USD" },
   ]);
   expect(getPriceFormulaEditorParameters("en").at(-1)).not.toHaveProperty(
@@ -104,7 +117,7 @@ it("omits ambiguous rates while keeping valid rates for other currencies", () =>
   const markup = {
     ...storeRate,
     key: "work_markup_percent",
-    number: "200",
+    number: "20",
     currencyIds: [],
   };
   const attributes = [

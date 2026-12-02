@@ -30,6 +30,12 @@
         "default": "default"
       },
       {
+        "key": "bankPrice",
+        "label": "Bank Price",
+        "kind": "jsonb",
+        "nullable": true
+      },
+      {
         "key": "number",
         "label": "Number",
         "kind": "numeric",
@@ -86,6 +92,7 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
+      "bankPrice": {},
       "number": null,
       "boolean": null,
       "date": null,
@@ -100,6 +107,7 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
+      "bankPrice": {},
       "number": null,
       "boolean": null,
       "date": null,
@@ -114,6 +122,7 @@
       "createdAt": "2026-01-01T00:00:00.000Z",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "variant": "default",
+      "bankPrice": {},
       "number": null,
       "boolean": null,
       "date": null,

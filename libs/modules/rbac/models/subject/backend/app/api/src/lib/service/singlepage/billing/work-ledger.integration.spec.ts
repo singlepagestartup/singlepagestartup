@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { AccountOverview } from "./accounts/overview";
+import { WorkRate } from "./work-rate";
 import { inArray, eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
@@ -244,6 +246,253 @@ it("serializes last-balance reservations, posts each transfer once and releases 
   );
 });
 
+it("spends the exchanged dollars from the buyer account and credits a separate store account owned by the same subject", async () => {
+  const rollback = new Error("Roll back the bank and agent settlement");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const { billing, ecommerce } = service.modules;
+      const bankStore = await ecommerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      const createCurrency = (symbol: string, minorUnitDigits: number) =>
+        billing.currency.create({
+          data: { title: symbol, slug: randomUUID(), symbol, minorUnitDigits },
+        });
+      const usd = await createCurrency("USD", 8);
+      const rub = await createCurrency("RUB", 2);
+      const createWallet = (ids: string[]) =>
+        billing.wallet.create({
+          data: {
+            currencyMode: ids.length === 1 ? "single" : "multi",
+            allowedCurrencyIds: ids,
+          },
+        });
+      const buyer = await createWallet([rub.id, usd.id]);
+      const bankWallet = await createWallet([rub.id, usd.id]);
+      const storeWallet = await createWallet([usd.id]);
+      const agentWallet = await createWallet([usd.id]);
+      const accounts = ecommerce.storesToBillingModuleWallets;
+      for (const wallet of [buyer, storeWallet]) {
+        await service.module.subjectsToBillingModuleWallets.create({
+          data: {
+            subjectId: senderId,
+            billingModuleWalletId: wallet.id,
+            variant: "secondary",
+          },
+        });
+        await accounts.assign({
+          storeId: bankStore.id,
+          role: "servicing",
+          walletId: wallet.id,
+        });
+      }
+      for (const currency of [rub, usd]) {
+        await accounts.assign({
+          storeId: bankStore.id,
+          role: "bank-settlement",
+          walletId: bankWallet.id,
+          currencyId: currency.id,
+        });
+      }
+      await accounts.assign({
+        storeId: bankStore.id,
+        role: "commission",
+        currencyId: rub.id,
+        walletId: bankWallet.id,
+      });
+      const product = await ecommerce.product.create({
+        data: { kind: "service", type: "one_off", slug: randomUUID() },
+      });
+      const offer = await ecommerce.storesToProducts.create({
+        data: {
+          storeId: bankStore.id,
+          productId: product.id,
+          sku: randomUUID(),
+          settings: { standalone: true },
+        },
+      });
+      const fx = ecommerce.storesToProducts.bank;
+      await fx.publish({
+        offerId: offer.id,
+        storeId: bankStore.id,
+        baseCurrencyId: usd.id,
+        quoteCurrencyId: rub.id,
+        ask: "90",
+        quoteSeconds: 60,
+        fees: [
+          {
+            kind: "percentage",
+            basis: "source",
+            payer: "sender",
+            value: "1",
+            refundable: false,
+            recipientStoreId: bankStore.id,
+          },
+        ],
+      });
+      const balances = billing.walletsToCurrencies;
+      const deposit = {
+        walletId: buyer.id,
+        currencyId: rub.id,
+        amount: "200",
+        purpose: "card-deposit",
+        operationKey: randomUUID(),
+      };
+      const credited = await billing.transaction.creditExternal(deposit);
+      expect((await billing.transaction.creditExternal(deposit)).id).toBe(
+        credited.id,
+      );
+      await billing.transaction.creditExternal({
+        walletId: bankWallet.id,
+        currencyId: usd.id,
+        amount: "5",
+        purpose: "test-bank-reserve",
+        operationKey: randomUUID(),
+      });
+      const revenue = await accounts.assign({
+        storeId,
+        walletId: storeWallet.id,
+        currencyId: usd.id,
+        role: "revenue",
+      });
+      const workFunding = {
+        payer: "customer" as const,
+        payerWalletId: buyer.id,
+        recipientWalletId: storeWallet.id,
+        precision: 8,
+        assignmentId: revenue.id,
+        provider: { subjectId: providerSubjectId, walletId: agentWallet.id },
+      };
+      const reservation = {
+        ...input,
+        taskId: randomUUID(),
+        operationKey: randomUUID(),
+        amount: "1.50",
+        currencyId: usd.id,
+        recipientId: senderId,
+        workFunding,
+      };
+      await expect(service.workLedger.reserve(reservation)).rejects.toThrow(
+        "Insufficient available wallet balance",
+      );
+      const quote = await fx.quote({
+        offerId: offer.id,
+        storeId: bankStore.id,
+        senderWalletId: buyer.id,
+        recipientWalletId: buyer.id,
+        operationType: "exchange",
+        currencyId: rub.id,
+        targetCurrencyId: usd.id,
+        mode: "credit",
+        quantity: "2",
+        purpose: "Buy dollars",
+      });
+      expect(quote).toMatchObject({
+        debit: "181.8",
+        credit: "2",
+        charges: [{ amount: "1.8", currencyId: rub.id }],
+      });
+      const confirm = {
+        quoteId: quote.id,
+        senderWalletId: buyer.id,
+        operationKey: randomUUID(),
+      };
+      const exchanged = await fx.confirm(confirm);
+      expect((await fx.confirm(confirm)).receipt.id).toBe(exchanged.receipt.id);
+      await expect(
+        service.workLedger.reserve({
+          ...reservation,
+          workFunding: { ...workFunding, recipientWalletId: buyer.id },
+        }),
+      ).rejects.toThrow("different wallets");
+      const held = await service.workLedger.reserve(reservation);
+      expect((await service.workLedger.reserve(reservation)).id).toBe(held.id);
+      await service.workLedger.changeProviderWorkByReservationId(
+        storeId,
+        held.id,
+        () => ({
+          providerMode: "server",
+          provider: "openai",
+          externalAccount: "fixture",
+          model: "fixture",
+          state: "received",
+          usd: "0.0015",
+          basis: "provider",
+        }),
+      );
+      const payment = {
+        storeId,
+        reservationId: held.id,
+        workAmount: WorkRate.workCharge("0.0015", {
+          settlementCurrency: "usd",
+          workMultiplier: "1",
+          workTariff: JSON.stringify({
+            currencyId: usd.id,
+            settlementCurrency: "usd",
+            formula: "provider_usd * (1 + work_markup_percent / 100)",
+            inputs: { work_markup_percent: "20" },
+          }),
+        }).toFixed(),
+        providerSubjectId,
+        providerAmount: "0.0015",
+      };
+      await expect(
+        service.workLedger.settleByReservationId({
+          ...payment,
+          providerAmount: "0.0014",
+        }),
+      ).rejects.toThrow("differs from funded work");
+      await expect(
+        service.workLedger.settleByReservationId({ ...payment, recipientId }),
+      ).rejects.toThrow("differs from funded work");
+      const [posted, agentPayout] =
+        await service.workLedger.settleByReservationId(payment);
+      expect(
+        (await service.workLedger.settleByReservationId(payment))[0].id,
+      ).toBe(posted.id);
+      expect(
+        await billing.transaction.availableBalance(buyer.id, usd.id),
+      ).toMatchObject({ held: "0", available: "1.9982" });
+      expect(await balances.total(storeWallet.id, usd.id)).toBe("0.0003");
+      expect(await balances.total(agentWallet.id, usd.id)).toBe("0.0015");
+      expect(await balances.total(buyer.id, rub.id)).toBe("18.2");
+      expect(await balances.total(bankWallet.id, rub.id)).toBe("181.8");
+      expect(await balances.total(bankWallet.id, usd.id)).toBe("3");
+      const history = new AccountOverview(service);
+      const buyerHistory = await history.history(new Set([buyer.id]));
+      expect(
+        buyerHistory.items.filter((item) => item.id === credited.id),
+      ).toEqual([
+        expect.objectContaining({
+          kind: "deposit",
+          walletIds: [buyer.id],
+          movements: [
+            { walletId: buyer.id, currencyId: rub.id, amount: "200" },
+          ],
+        }),
+      ]);
+      expect(
+        buyerHistory.items.find((item) => item.id === posted.id),
+      ).toMatchObject({ storeId, workPayer: "customer" });
+      const sellerHistory = await history.history(new Set([storeWallet.id]));
+      expect(
+        sellerHistory.items.find((item) => item.id === agentPayout.id),
+      ).toMatchObject({
+        workPayer: "store-owner",
+        agentSubjectId: providerSubjectId,
+      });
+      expect(sellerHistory.items.map((item) => item.id)).not.toContain(
+        credited.id,
+      );
+      expect(
+        sellerHistory.items.find((item) => item.id === posted.id)?.movements[0],
+      ).toMatchObject({ walletId: storeWallet.id, currencyId: usd.id });
+
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
 it("credits a targeted advance once and returns its unused part on settlement", async () => {
   const payer = randomUUID(),
     task = randomUUID();
@@ -393,6 +642,138 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
   }
 });
 
+it("settles the measured expense beyond the estimate once without spending another run's hold", async () => {
+  const db = getDrizzle({});
+  const currencyId = randomUUID();
+  const [storeWallet, agentWallet] = await db
+    .insert(Wallet)
+    .values([{}, {}])
+    .returning();
+  const billing = service.modules.billing;
+  const ledger = service.workLedger;
+  try {
+    await db.insert(Currency).values({
+      id: currencyId,
+      slug: randomUUID(),
+      title: "Store USD test",
+      symbol: "$",
+      minorUnitDigits: 8,
+    });
+    for (const account of [storeWallet, agentWallet]) {
+      await billing.wallet.updateCurrencyPolicy(account.id, "single", [
+        currencyId,
+      ]);
+    }
+    const credit = (amount: string) =>
+      billing.transaction.creditExternal({
+        walletId: storeWallet.id,
+        currencyId,
+        purpose: "test-funding",
+        operationKey: randomUUID(),
+        amount,
+      });
+    await credit("8");
+    const reservation = {
+      storeId,
+      currencyId,
+      taskId,
+      senderId,
+      recipientId,
+      actorId: senderId,
+      purpose: "agent-work",
+      amount: "2",
+      workFunding: {
+        payer: "store-owner" as const,
+        actualCost: true as const,
+        payerWalletId: storeWallet.id,
+        recipientWalletId: agentWallet.id,
+        precision: 8,
+      },
+    };
+    await expect(
+      ledger.reserve({
+        ...reservation,
+        operationKey: randomUUID(),
+        budget: "3",
+      }),
+    ).rejects.toThrow("uncapped store-funded work");
+    await expect(
+      ledger.reserve({
+        ...reservation,
+        operationKey: randomUUID(),
+        workFunding: { ...reservation.workFunding, payer: "customer" },
+      }),
+    ).rejects.toThrow("uncapped store-funded work");
+    const held = await Promise.all(
+      ["first", "second"].map((label) =>
+        ledger.reserve({ ...reservation, operationKey: label + randomUUID() }),
+      ),
+    );
+    for (const row of held) {
+      expect(row.workFunding?.actualCost).toBe(true);
+      await ledger.changeProviderWorkByReservationId(storeId, row.id, () => ({
+        providerMode: "server",
+        provider: "openai",
+        externalAccount: "test",
+        model: "test",
+        state: "received",
+        usd: "6",
+      }));
+    }
+    const settle = (id: string, workAmount = "6") =>
+      ledger.settleByReservationId({ storeId, reservationId: id, workAmount });
+    await expect(settle(held[0].id, "5")).rejects.toThrow(
+      "recorded provider cost",
+    );
+    const claims = await Promise.allSettled(held.map((row) => settle(row.id)));
+    const winner = claims.findIndex((claim) => claim.status === "fulfilled");
+    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(
+      1,
+    );
+    expect(claims[1 - winner]).toMatchObject({
+      status: "rejected",
+      reason: expect.objectContaining({
+        message: expect.stringContaining(
+          "Insufficient available wallet balance",
+        ),
+      }),
+    });
+    const remaining = held[1 - winner];
+    expect(await ledger.reservationById(storeId, remaining.id)).toMatchObject({
+      state: "held",
+      providerWork: { state: "received", usd: "6" },
+    });
+    await expect(
+      ledger.releaseByReservationId(storeId, remaining.id),
+    ).rejects.toThrow("must be settled");
+    const total = (walletId: string) =>
+      billing.walletsToCurrencies.total(walletId, currencyId);
+    expect(Number(await total(storeWallet.id))).toBe(2);
+    expect(Number(await total(agentWallet.id))).toBe(6);
+    await credit("4");
+    const [first, retry] = await Promise.all([
+      settle(remaining.id),
+      settle(remaining.id),
+    ]);
+    expect(first.map((row) => row.id)).toEqual(retry.map((row) => row.id));
+    expect(Number(await total(storeWallet.id))).toBe(0);
+    expect(Number(await total(agentWallet.id))).toBe(12);
+    expect(
+      Number(
+        (await billing.transaction.obligations(storeWallet.id, currencyId))
+          .held,
+      ),
+    ).toBe(0);
+  } finally {
+    await db.delete(Operation).where(eq(Operation.currencyId, currencyId));
+    await db.delete(Funds).where(eq(Funds.currencyId, currencyId));
+    await db
+      .delete(Wallet)
+      .where(inArray(Wallet.id, [storeWallet.id, agentWallet.id]));
+    await db.delete(Currency).where(eq(Currency.id, currencyId));
+  }
+});
+
 it("shows the seller 8 spent from a reservation of 12 separately from the buyer payment of 15 after funding changes", async () => {
   const db = getDrizzle({});
   const complete = new Error("fixture rollback");
@@ -430,33 +811,24 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         role: "work-funding",
         currencyId,
       });
-      const task = {
-        storeId,
-        taskId,
-        orderIds: [orderId],
-        payer: "store-owner" as const,
-        payerId: senderId,
-        recipientId,
-        providerSubjectId,
-        currencyId,
-      };
       const providerWalletId =
         await owners.ensureDefaultWallet(providerSubjectId);
-      const selected = await service.workPayment.select(task);
-      expect(selected.workFunding).toMatchObject({
+      const historicalFunding = {
+        payer: "store-owner" as const,
         payerWalletId: opening.id,
+        recipientWalletId: await owners.ensureDefaultWallet(recipientId),
         assignmentId: assigned.id,
         precision: 2,
-        provider: { subjectId: providerSubjectId, walletId: providerWalletId },
         orderId,
-      });
+        provider: { subjectId: providerSubjectId, walletId: providerWalletId },
+      };
       const reservationKey = randomUUID(),
         ledger = service.workLedger;
       const held = await ledger.reserve({
         ...input,
         operationKey: reservationKey,
         amount: "12",
-        workFunding: selected.workFunding,
+        workFunding: historicalFunding,
       });
       const [other] = await db
         .insert(Currency)
@@ -492,8 +864,12 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         role: "work-funding",
         currencyId,
       });
-      const following = await service.workPayment.select(task);
-      expect(following.workFunding.payerWalletId).toBe(next.id);
+      const following = await assignments.settlement(
+        storeId,
+        "work-funding",
+        currencyId,
+      );
+      expect(following?.walletId).toBe(next.id);
       const settlement = {
         storeId,
         reservationKey,

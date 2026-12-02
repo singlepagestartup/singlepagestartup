@@ -50,6 +50,13 @@ export interface ITaskEventDetail {
   previousCustomerId?: string;
   approvedMaximum?: string;
   budgetCurrencyId?: string;
+  budgetWallets?: {
+    payerWalletId: string;
+    recipientWalletId: string;
+    recipientSubjectId: string;
+    revenueAssignmentId: string;
+    bankStoreId: string;
+  };
   budgetPriceKey?: string;
   budgetRates?: Record<string, string | number>[];
   cartSelection?: {

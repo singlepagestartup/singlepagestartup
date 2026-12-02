@@ -1,0 +1,18 @@
+{
+  "metadata": {},
+  "id": "37cf9a1d-b324-40ed-8d63-e3e1b5d9b02a",
+  "createdAt": "2026-12-01T20:40:25.850Z",
+  "updatedAt": "2026-12-01T20:40:25.850Z",
+  "variant": "default",
+  "kind": "service",
+  "type": "one_off",
+  "singleUnitPerOrder": false,
+  "slug": "demo-bank-448-exchange",
+  "title": {
+    "en": "Simulated currency exchange",
+    "ru": "Тестовый обмен валют"
+  },
+  "shortDescription": {},
+  "description": {},
+  "adminTitle": "Демо-банк #448 · обмен"
+}

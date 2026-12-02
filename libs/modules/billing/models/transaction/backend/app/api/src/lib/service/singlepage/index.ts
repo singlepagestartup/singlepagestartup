@@ -27,6 +27,16 @@ export class Service extends CRUDService<IModel> {
       createParties(this.appAssembly),
     );
   }
+  creditExternal(input: {
+    walletId: string;
+    currencyId: string;
+    amount: string;
+    operationKey: string;
+    purpose: string;
+  }) {
+    return this.walletPostingService.creditExternal(input);
+  }
+
   postWalletOperation(input: IWalletPosting) {
     return this.walletPostingService.post(input);
   }

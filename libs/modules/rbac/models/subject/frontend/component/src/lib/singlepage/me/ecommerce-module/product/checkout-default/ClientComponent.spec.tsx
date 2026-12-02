@@ -9,6 +9,7 @@ import {
 import type { IConfiguredPurchase } from "@sps/rbac/models/subject/frontend/component";
 const mockCheckout = jest.fn();
 const mockCart = jest.fn();
+const mockAccounts = jest.fn();
 const mockInvalidate = jest.fn();
 const mockQueries = { invalidateQueries: mockInvalidate };
 jest.mock("next/navigation", () => ({
@@ -32,6 +33,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     }),
     changeCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
     identityFind: () => ({ data: [] }),
+    walletAccounts: () => mockAccounts(),
     ecommerceModuleProductCheckout: () => ({
       mutateAsync: mockCheckout,
       isPending: false,
@@ -200,6 +202,7 @@ const props = {
 beforeEach(() => {
   mockCheckout.mockReset();
   mockCart.mockReset();
+  mockAccounts.mockReturnValue({ data: { wallets: [] } });
   mockInvalidate.mockReset().mockResolvedValue(undefined);
   window.location.hash = "";
 });
@@ -903,3 +906,74 @@ it.each(["subject", "product", "store"] as const)(
     expect(mockCheckout).toHaveBeenCalledTimes(1);
   },
 );
+
+it("collects the RUB deposit through an external payment into the selected bank wallet", async () => {
+  const wallet = {
+    id: "one",
+    title: "Main",
+    ownerId: "subject",
+    bank: { id: "configured-store" },
+    allowedCurrencyIds: ["rub"],
+  };
+  mockAccounts.mockReturnValue({
+    data: {
+      wallets: [
+        wallet,
+        { ...wallet, id: "two", title: "Savings" },
+        {
+          ...wallet,
+          id: "other",
+          title: "Different bank",
+          bank: { id: "another-store" },
+        },
+      ],
+    },
+  });
+  mockCheckout.mockResolvedValue({
+    billingModule: {
+      invoices: [{ id: "invoice", paymentUrl: "/#deposit-payment" }],
+    },
+  });
+  render(
+    <Component
+      {...props}
+      purchaseConfiguration={{
+        ...purchaseConfiguration,
+        currencySymbol: "₽",
+        selection: { ...purchaseConfiguration.selection, currencyId: "rub" },
+        quote: {
+          ...purchaseConfiguration.quote,
+          currencyId: "rub",
+          amount: "3",
+          walletDeposit: true,
+        },
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByText("One step checkout"));
+  const button = screen.getByRole("button", { name: "Continue to payment" });
+  expect(button.hasAttribute("disabled")).toBe(true);
+  expect(screen.queryByRole("option", { name: "dummy" })).toBeNull();
+  expect(screen.queryByRole("option", { name: "Different bank" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Wallet to receive RUB"), {
+    target: { value: "two" },
+  });
+  fireEvent.change(screen.getByLabelText("Email for a bill"), {
+    target: { value: "customer@example.com" },
+  });
+  fireEvent.submit(button.closest("form")!);
+  await waitFor(() =>
+    expect(mockCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          provider: "stripe",
+          depositWalletId: "two",
+          quantity: 3,
+        }),
+      }),
+    ),
+  );
+  expect(
+    await screen.findByRole("link", { name: "Pay invoice 1" }),
+  ).toBeTruthy();
+});

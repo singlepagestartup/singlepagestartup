@@ -395,8 +395,9 @@ async function prepareStageReply(
           workCredential: jest.fn().mockResolvedValue("test-credential"),
         },
         workPayment: {
-          select: jest.fn(async ({ payerId, payer }) => ({
+          select: jest.fn(async ({ payerId, recipientId, payer }) => ({
             payerId,
+            recipientId,
             workFunding: {
               payer,
               payerWalletId: "wallet",
@@ -592,6 +593,15 @@ it.each([
       const providers = new ProviderConnections(
         {
           findById: jest.fn().mockResolvedValue({ variant: "agent" }),
+          modules: {
+            billing: {
+              currency: {
+                findById: jest
+                  .fn()
+                  .mockResolvedValue({ id: "currency", slug: "usd" }),
+              },
+            },
+          },
           module: {
             subjectsToEcommerceModuleStores: {
               find: jest.fn().mockResolvedValue([{ subjectId: "owner" }]),

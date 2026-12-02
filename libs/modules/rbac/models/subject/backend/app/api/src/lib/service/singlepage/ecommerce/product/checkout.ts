@@ -1,3 +1,4 @@
+import { DepositWallets } from "../../billing/accounts/deposits";
 import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceProductCheckoutInput } from "@sps/rbac/models/subject/sdk/model";
@@ -7,7 +8,10 @@ import {
   assertSingleUnitPerOrder,
   providerMinorUnits,
 } from "@sps/backend-utils";
-import { paymentProviderPrecision } from "@sps/billing/models/payment-intent/sdk/model";
+import {
+  isCardPaymentProvider,
+  paymentProviderPrecision,
+} from "@sps/billing/models/payment-intent/sdk/model";
 
 export interface IExecuteProps {
   id: string;
@@ -166,6 +170,18 @@ export class Service {
         }
       }
     }
+    if (quote.walletDeposit && !isCardPaymentProvider(data.provider)) {
+      throw new Error(
+        "Validation error. Wallet deposits require an external card payment",
+      );
+    }
+    const depositWalletId = quote.walletDeposit
+      ? await new DepositWallets(
+          this.service.module.subjectsToBillingModuleWallets,
+          this.service.modules.billing,
+          this.service.modules.ecommerce.storesToBillingModuleWallets,
+        ).select(id, quote, data.depositWalletId)
+      : undefined;
     const created = await this.service.ecommerceModuleOrderCreate({
       subjectId: id,
       productId,
@@ -183,6 +199,7 @@ export class Service {
       email: data.email,
       account: data.account,
       provider: data.provider,
+      ...(depositWalletId && { depositWalletId }),
       ecommerceModule: { orders: [{ id: created.orderId }] },
       comment: data.comment,
     });

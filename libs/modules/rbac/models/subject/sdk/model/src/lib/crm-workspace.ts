@@ -249,6 +249,12 @@ export const crmWorkspaceCommandSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("assign"), assignment: crmWorkspaceAssignSchema }),
   z.object({
+    kind: z.literal("set-employee-work-wallet"),
+    employee: crmWorkspaceEmployeeDetailSchema.extend({
+      walletId: z.uuid().optional(),
+    }),
+  }),
+  z.object({
     kind: z.literal("create-employee"),
     employee: z.object({
       storeId: z.uuid(),
@@ -334,6 +340,11 @@ export interface ICrmWorkspaceEmployee {
 }
 export interface ICrmWorkspaceEmployeeProfile extends ICrmWorkspaceParticipant {
   canTrain: boolean;
+  workPayout?: {
+    wallets: { id: string; title: string }[];
+    selectedWalletId?: string;
+    bankStoreId: string;
+  };
   training?: ICrmWorkspaceEmployeeTraining;
 }
 
@@ -472,6 +483,7 @@ export interface ICrmWorkspaceThreadMessage extends z.input<
 }
 
 export type TCrmWorkspaceCommandResult =
+  | { kind: "set-employee-work-wallet"; data: { id: string; walletId: string } }
   | { kind: "save"; data: ICrmWorkspaceFunnel }
   | {
       [K in TFunnelEditCommand["kind"]]: {

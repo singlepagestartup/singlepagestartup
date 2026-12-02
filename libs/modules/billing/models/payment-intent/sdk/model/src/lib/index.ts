@@ -18,6 +18,22 @@ import {
   type ICurrencyPrecisionInput,
 } from "@sps/billing/models/currency/sdk/model";
 
+export function isCardPaymentProvider(
+  provider: string | null | undefined,
+): boolean {
+  return (
+    !!provider &&
+    (["stripe", "paykeeper", "tiptoppay", "cloudpayments"].includes(provider) ||
+      provider === "payselection" ||
+      provider.startsWith("payselection-"))
+  );
+}
+
+/** Regional Payselection checkout routes issue invoices under the shared provider name. */
+export function cardInvoiceProvider(provider: string | null | undefined) {
+  return provider?.startsWith("payselection-") ? "payselection" : provider;
+}
+
 export function paymentProviderPrecision(
   provider: string,
   currency: string | ICurrencyPrecisionInput,
@@ -29,7 +45,15 @@ export function paymentProviderPrecision(
   if (provider === "dummy") {
     return precision;
   }
-  if (provider === "stripe" && precision !== 2) {
+  const currencySlug = (
+    typeof currency === "string" ? currency : currency.slug
+  )?.toLowerCase();
+  if (
+    provider === "stripe" &&
+    precision !== 2 &&
+    currencySlug !== "usd" &&
+    currencySlug !== "rub"
+  ) {
     throw new Error(
       "Validation error. This Stripe adapter supports currencies with two decimal places; choose another payment provider",
     );

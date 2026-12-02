@@ -13,6 +13,16 @@ export function WalletReceipt({
 }) {
   const ru = language === "ru";
   const amount = (value: string) => formatCurrencyAmount(value, language);
+  const purposeLabels: Record<string, string> = {
+    "card-deposit": ru ? "Пополнение с карты" : "Card deposit",
+    "agent-work-payout": ru ? "Выплата за работу агента" : "Agent payout",
+    "customer-work-payment": ru
+      ? "Оплата услуги магазина"
+      : "Store service payment",
+    "agent-work": ru ? "Работа агента" : "Agent work",
+  };
+  const purpose =
+    receipt.purpose && (purposeLabels[receipt.purpose] ?? receipt.purpose);
   return (
     <article className="space-y-2 break-words">
       <h3 className="break-all text-xl font-semibold">
@@ -22,12 +32,39 @@ export function WalletReceipt({
         {new Date(receipt.createdAt).toLocaleString(language)} ·{" "}
         {receipt.status}
       </p>
-      <p>
-        {ru ? "Исполнитель" : "Bank"} · {bankTitle || receipt.storeId || "—"}
-      </p>
-      {receipt.purpose && (
+      {(receipt.storeTitle || bankTitle || receipt.storeId) && (
         <p>
-          {ru ? "Основание" : "Purpose"} · {receipt.purpose}
+          {receipt.workPayer
+            ? ru
+              ? "Магазин"
+              : "Store"
+            : ru
+              ? "Исполнитель"
+              : "Operator"}{" "}
+          · {receipt.storeTitle || bankTitle || receipt.storeId}
+        </p>
+      )}
+      {receipt.workPayer && (
+        <p>
+          {ru ? "Оплата со счёта" : "Paid from"} ·{" "}
+          {receipt.workPayer === "customer"
+            ? ru
+              ? "Клиент"
+              : "Customer"
+            : ru
+              ? "Магазин"
+              : "Store"}
+        </p>
+      )}
+      {receipt.agentSubjectId && (
+        <p className="break-all">
+          {ru ? "Агент-получатель" : "Agent receiving payment"} ·{" "}
+          {receipt.agentSubjectId}
+        </p>
+      )}
+      {purpose && (
+        <p>
+          {ru ? "Основание" : "Purpose"} · {purpose}
         </p>
       )}
       {receipt.historicalTerms === "unknown" && (

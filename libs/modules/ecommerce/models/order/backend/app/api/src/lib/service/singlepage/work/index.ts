@@ -1,5 +1,8 @@
 import Decimal from "decimal.js";
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import {
+  isMeteredPaymentMode,
+  orderWorkTariff,
+} from "@sps/ecommerce/models/order/sdk/model";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -107,8 +110,8 @@ export class Service {
         this.verifyScope(previous, input);
         if (
           previous.kind !== input.kind ||
-          isTokenPaymentMode(previous.paymentMode) !==
-            isTokenPaymentMode(input.paymentMode)
+          isMeteredPaymentMode(previous.paymentMode) !==
+            isMeteredPaymentMode(input.paymentMode)
         ) {
           throw new Error(
             "Conflict error. Another work type is active for the order",
@@ -125,7 +128,7 @@ export class Service {
       const now = new Date().toISOString();
       let state: IWork["state"] = "awaiting-payment";
       if (input.kind === "individual-service") {
-        state = input.workTokenTariff ? "in-progress" : "awaiting-result";
+        state = orderWorkTariff(input) ? "in-progress" : "awaiting-result";
       }
       const assignments =
         await this.order.module.storesToBillingModuleWallets.current({
@@ -143,6 +146,8 @@ export class Service {
             ]
           : [],
       );
+      const { paymentMode, workTariff, workTokenTariff, ...scope } = input;
+      const tariff = workTariff ?? workTokenTariff;
       const record: IWork = {
         workFundingWallets,
         id: randomUUID(),
@@ -158,10 +163,11 @@ export class Service {
         receiptFileId: null,
         resultFileId: null,
         paidDispatchedAt: null,
-        ...input,
-        ...(isTokenPaymentMode(input.paymentMode) && {
-          paymentMode: "tokens" as const,
+        ...scope,
+        ...(isMeteredPaymentMode(paymentMode) && {
+          paymentMode: "metered" as const,
         }),
+        ...(tariff && { workTariff: tariff }),
         state,
       };
       return this.order.repository.saveFulfillment(input.orderId, record);
@@ -192,8 +198,8 @@ export class Service {
       const work = await this.require(input);
       if (
         work.kind !== "individual-service" ||
-        !isTokenPaymentMode(work.paymentMode) ||
-        !work.workTokenTariff ||
+        !isMeteredPaymentMode(work.paymentMode) ||
+        !orderWorkTariff(work) ||
         (work.state !== "in-progress" && work.state !== "awaiting-result")
       ) {
         throw new Error(
@@ -220,8 +226,8 @@ export class Service {
       const work = await this.require(input);
       if (
         work.kind !== "individual-service" ||
-        !isTokenPaymentMode(work.paymentMode) ||
-        !work.workTokenTariff ||
+        !isMeteredPaymentMode(work.paymentMode) ||
+        !orderWorkTariff(work) ||
         (work.state !== "in-progress" && work.state !== "awaiting-result") ||
         work.files.length > 0 ||
         !(await verifyOwner())
@@ -345,7 +351,7 @@ export class Service {
       }
       if (
         offer.settings?.standalone &&
-        (await this.order.module.storesToProducts.workTokenTariff(offer.id))
+        (await this.order.module.storesToProducts.workTariff(offer.id))
       ) {
         return true;
       }
@@ -362,7 +368,7 @@ export class Service {
     const fileId = record?.paid?.fileId ?? record?.acceptedFileId;
     if (
       record?.kind !== "individual-service" ||
-      isTokenPaymentMode(record.paymentMode) ||
+      isMeteredPaymentMode(record.paymentMode) ||
       !fileId
     ) {
       return null;
@@ -509,14 +515,14 @@ export class Service {
         );
       }
       if (
-        isTokenPaymentMode(record.paymentMode) !==
-        isTokenPaymentMode(input.priceBasis?.kind)
+        isMeteredPaymentMode(record.paymentMode) !==
+        isMeteredPaymentMode(input.priceBasis?.kind)
       ) {
         throw new Error(
           "Conflict error. The result price does not match the order's payment terms",
         );
       }
-      if (isTokenPaymentMode(record.paymentMode)) {
+      if (isMeteredPaymentMode(record.paymentMode)) {
         if (Number(price) !== 0) {
           throw new Error(
             "Validation error. A result covered by work charges must have a zero checkout price",
@@ -661,7 +667,7 @@ export class Service {
       return this.order.repository.patchFulfillment(record.orderId, {
         acceptedFileId,
         state: acceptedFileId
-          ? isTokenPaymentMode(record.paymentMode)
+          ? isMeteredPaymentMode(record.paymentMode)
             ? "accepted"
             : "awaiting-payment"
           : "awaiting-result",
@@ -709,9 +715,9 @@ export class Service {
     if (record?.kind !== "individual-service") {
       return null;
     }
-    if (isTokenPaymentMode(record.paymentMode)) {
+    if (isMeteredPaymentMode(record.paymentMode)) {
       throw new Error(
-        "Conflict error. This order is covered by token charges for work",
+        "Conflict error. This order is covered by metered work charges",
       );
     }
     if (
@@ -1105,12 +1111,12 @@ export class Service {
     return this.withOrderLock(input.orderId, async () => {
       const work = await this.require(input);
       if (
-        !isTokenPaymentMode(work.paymentMode) ||
+        !isMeteredPaymentMode(work.paymentMode) ||
         work.acceptedFileId !== input.fileId ||
         !["accepted", "delivered"].includes(work.state)
       ) {
         throw new Error(
-          "Conflict error. The order has no accepted token-funded file",
+          "Conflict error. The order has no accepted file paid for by usage",
         );
       }
       const file = this.file(work, input.fileId);

@@ -1,4 +1,8 @@
-import { isTokenPaymentMode,orderWorkPaymentId } from "@sps/ecommerce/models/order/sdk/model";
+import {
+  orderWorkTariff,
+  isMeteredPaymentMode,
+  orderWorkPaymentId,
+} from "@sps/ecommerce/models/order/sdk/model";
 import { McpCatalogUnavailable } from "../../social-module/profile/mcp/catalog";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -91,7 +95,7 @@ import type {
   ICustomerWorkOfferAvailability,
   ICustomerWorkOfferScope,
   ICustomerWorkPrice,
-  ICustomerWorkTokenTariff,
+  ICustomerWorkTariff,
   ICustomerWorkReply,
   ICustomerWorkRun,
   ICustomerWorkRunAttachment,
@@ -143,12 +147,14 @@ import {
   customerWorkRateNotice,
   customerWorkRateCapabilities,
   inIds,
+  isOrderPaymentStatusMessage,
   isStorefrontConsultation,
   meteredOrderStages,
   supportsOrderPricing,
+  fixedWorkFundingRequired,
   readStorefrontOrderReply,
   storefrontOrderReference,
-  workTokenTariff,
+  workTariff,
   usesPlatformWorkPricing,
   type ICustomerWorkFunding,
 } from "./utils";
@@ -222,9 +228,8 @@ interface IChatDecisionCandidate {
   id: string;
   messageId: string;
   action: Exclude<TChatDecision, { operation: "clarify" }>;
-  instruction: string;
   label?: string;
-  requiresEvidence?: boolean;
+  awaitingRevision?: boolean;
 }
 
 const savedCheckoutPaymentSchema = z.object({
@@ -444,6 +449,18 @@ export class Service {
     return view;
   }
 
+  async assertOrderFunding(scope: ICustomerWorkOfferScope) {
+    const order = await this.crm.funnel.resolve({
+      ...scope,
+      kind: "individual-service",
+    });
+    if (order && fixedWorkFundingRequired(order.definition)) {
+      throw new Error(
+        "Configuration error. Set up USD funding for this service before opening a new order",
+      );
+    }
+  }
+
   async availability(
     scope: ICustomerWorkOfferScope,
     { includeTariff = true }: { includeTariff?: boolean } = {},
@@ -473,21 +490,27 @@ export class Service {
     const workMetered = Boolean(meter);
     const tariff =
       includeTariff && workOrder && order && meter
-        ? await this.offerWorkTokenTariff(order.definition, meter)
+        ? await this.offerWorkTariff(order.definition, meter)
         : undefined;
     return {
       consultation: Boolean(consultation),
       order: workOrder,
       payAfterAcceptance: workOrder && service && !workMetered,
       ...(workMetered && { workMetered }),
-      ...(tariff && { workTokenTariff: tariff }),
+      ...(!workMetered &&
+        service &&
+        order &&
+        fixedWorkFundingRequired(order.definition) && {
+          workFundingRequired: true,
+        }),
+      ...(tariff && { workTariff: tariff }),
     };
   }
 
-  private async offerWorkTokenTariff(
+  private async offerWorkTariff(
     definition: IFunnelDefinition,
-    catalogTariff: NonNullable<ICustomerWorkFunding["workTokenTariff"]>,
-  ): Promise<ICustomerWorkTokenTariff | undefined> {
+    catalogTariff: NonNullable<ICustomerWorkFunding["workTariff"]>,
+  ): Promise<ICustomerWorkTariff | undefined> {
     const stages = meteredOrderStages(definition, catalogTariff);
     if (!stages) {
       return undefined;
@@ -500,7 +523,7 @@ export class Service {
         }),
         providers.serverWorkFundingTerms({
           currencyId: catalogTariff.currencyId,
-          workTokenTariff: catalogTariff,
+          workTariff: catalogTariff,
         }),
       ]);
       if (!currency) {
@@ -529,7 +552,7 @@ export class Service {
         }
       }
       if (rates.length) {
-        return workTokenTariff(rates, currency);
+        return workTariff(rates, currency);
       }
       return undefined;
     } catch (error) {
@@ -902,7 +925,7 @@ export class Service {
     }
     const workTariff =
       product.kind === "service"
-        ? await ecommerce.storesToProducts.workTokenTariff(offer.id)
+        ? await ecommerce.storesToProducts.workTariff(offer.id)
         : undefined;
     return { offer, product, workTariff };
   }
@@ -1630,6 +1653,16 @@ export class Service {
           id: funding.currencyId,
         })
       : undefined;
+    const walletSelection =
+      customerPays &&
+      price?.rates.some((rate) => rate.settlementCurrency === "usd") &&
+      !approval
+        ? await this.subject.workPayment.customerWallets(
+            task.storeId,
+            task.customerId,
+            funding.currencyId,
+          )
+        : undefined;
     const primary = await this.channel(task.id);
     const channel = {
       ...primary,
@@ -1808,6 +1841,10 @@ export class Service {
       fundingCurrency: currency?.slug?.toUpperCase(),
       price,
       approvedMaximum: approval?.approvedMaximum,
+      ...(walletSelection && { workWallets: walletSelection.wallets }),
+      ...(approval?.budgetWallets && {
+        approvedWalletId: approval.budgetWallets.payerWalletId,
+      }),
       rateApproved: Boolean(approval),
       canApproveRate,
       ratePromptMessageId,
@@ -2065,11 +2102,16 @@ export class Service {
             "Not Found error. The store has no workflow for this offer",
           );
         }
-        const workTokenTariff =
+        const workTariff =
           kind === "individual-service" ? selection.workTariff : undefined;
+        if (workTariff && workTariff.settlementCurrency !== "usd") {
+          throw new Error(
+            "Configuration error. New metered orders require a USD tariff",
+          );
+        }
         if (
           kind === "individual-service" &&
-          !supportsOrderPricing(funnel.definition, workTokenTariff)
+          !supportsOrderPricing(funnel.definition, workTariff)
         ) {
           throw new Error(
             "Conflict error. The order workflow does not match the store offer pricing",
@@ -2152,10 +2194,10 @@ export class Service {
             storeId: task.storeId,
             customerId,
             kind: funnel.kind,
-            ...(workTokenTariff && {
-              paymentMode: "tokens" as const,
+            ...(workTariff && {
+              paymentMode: "metered" as const,
             }),
-            ...(workTokenTariff && { workTokenTariff }),
+            ...(workTariff && { workTariff }),
           });
         }
         const title =
@@ -2988,16 +3030,17 @@ export class Service {
           task.orderId,
         )
       : null;
-    if (!funding.orderFormula && !order?.workTokenTariff) {
+    const tariff = orderWorkTariff(order);
+    if (!funding.orderFormula && !tariff) {
       return funding;
     }
     if (
       order?.taskId !== task.id ||
       order.customerId !== task.customerId ||
       order.storeId !== task.storeId ||
-      !isTokenPaymentMode(order.paymentMode) ||
-      !order.workTokenTariff ||
-      order.workTokenTariff.currencyId !== funding.currencyId
+      !isMeteredPaymentMode(order.paymentMode) ||
+      !tariff ||
+      tariff.currencyId !== funding.currencyId
     ) {
       throw new Error(
         "Conflict error. The order is missing its agreed work tariff",
@@ -3007,7 +3050,7 @@ export class Service {
       ...funding,
       orderFormula: true,
       multiplier: undefined,
-      workTokenTariff: order.workTokenTariff,
+      workTariff: tariff,
     };
   }
 
@@ -3027,6 +3070,12 @@ export class Service {
     );
     if (!stage) {
       return undefined;
+    }
+    if (!usesPlatformWorkPricing(funding)) {
+      const currency = await this.subject.modules.billing.currency.findById({
+        id: funding.currencyId,
+      });
+      if (currency?.slug !== "usd") return undefined;
     }
     const rates: ICustomerWorkPrice["rates"] = [];
     const connectionIds: string[] = [];
@@ -3618,51 +3667,77 @@ export class Service {
       return;
     }
     const available = Array.from(candidates.values());
+    const normalize = (value: string) =>
+      value
+        .trim()
+        .toLowerCase()
+        .replace(/ё/gu, "е")
+        .replace(/[.!]+$/u, "")
+        .trim();
+    const reply = normalize(text);
     const mayAuthorize = !input.hasAttachments && !/[?？]/u.test(text);
-    const choices = available.filter(({ id }) => {
-      if (id === "revise-result") {
-        return true;
-      }
-      return mayAuthorize;
-    });
-    if (choices.length) {
-      try {
-        const selected =
-          await this.subject.providerConnections.decideCustomerWorkAction({
-            prompts: prompts
-              .map(({ message }) => ({
-                id: message.id,
-                text: message.description?.slice(0, 8000) ?? "",
-              }))
-              .reverse(),
-            reply: text,
-            actions: choices.map(({ id, instruction, messageId }) => ({
-              id,
-              instruction,
-              messageId,
-            })),
-          });
-        const choice = choices.find(({ id }) => id === selected.actionId);
-        const rejectsApproval =
-          /^(?:нет|no)(?=$|[\s,.!?])/iu.test(text) ||
-          /(?:^|[\s,])(?:не (?:согласен|согласна|подтверждаю|принимаю|одобряю)|(?:don['’]t|do not|won['’]t|will not) (?:agree|approve|accept|confirm|pay))(?=$|[\s,.!?])/iu.test(
-            text,
+    const soleConfirmation =
+      available.filter(({ id }) =>
+        [
+          "approve-budget",
+          "approve-result",
+          "confirm-cart",
+          "proceed-to-payment",
+        ].includes(id),
+      ).length === 1;
+    const confirmsOne =
+      soleConfirmation &&
+      ["подтверждаю", "я подтверждаю", "i confirm"].includes(reply);
+    const matches = available.filter((candidate) => {
+      if (candidate.id === "revise-result") {
+        const specificRequest =
+          /^(?:добавь(?:те)?|измени(?:те)?|исправь(?:те)?|удали(?:те)?|убери(?:те)?|замени(?:те)?|перепиши(?:те)?|add|change|correct|remove|replace|rewrite)\s+\S+/iu.test(
+            reply,
           );
-        const grounded = selected.evidence && text.includes(selected.evidence);
-        if (
-          choice &&
-          (!choice.requiresEvidence || (grounded && !rejectsApproval))
-        ) {
-          return choice.action;
-        }
-      } catch (error) {
-        logger.warn("Customer work could not classify a chat reply", {
-          taskId: task.id,
-          type: error instanceof Error ? error.name : typeof error,
-        });
+        const detailsRequested =
+          candidate.awaitingRevision && replyTo === candidate.messageId;
+        return !/[?？]/u.test(text) && (specificRequest || detailsRequested);
       }
-    }
-    if (checkoutState?.step === "email" || checkoutState?.step === "comment") {
+      if (!mayAuthorize || !candidate.label) return false;
+      const label = normalize(candidate.label);
+      if (reply === label) return true;
+      if (candidate.id.startsWith("method:")) {
+        const method = reply.match(
+          /^(?:оплачу через|pay with|i will pay with)\s+(.+)$/u,
+        )?.[1];
+        return method === label;
+      }
+      switch (candidate.id) {
+        case "skip":
+          return reply === "давайте без комментария";
+        case "proceed-to-payment":
+          return reply === "перейдем к оплате";
+        case "approve-budget":
+          if (
+            [
+              "подтверждаю тариф",
+              "с тарифом согласен",
+              "с тарифом согласна",
+              "i approve the rate",
+              "i confirm the rate",
+              "с тарифом ознакомился, условия меня устраивают, подтверждаю",
+            ].includes(reply)
+          )
+            return true;
+          return confirmsOne;
+        case "approve-result":
+          return confirmsOne;
+        default:
+          return false;
+      }
+    });
+    if (matches.length === 1) return matches[0].action;
+    if (
+      checkoutState &&
+      (isOrderPaymentStatusMessage(text) ||
+        checkoutState.step === "email" ||
+        checkoutState.step === "comment")
+    ) {
       return;
     }
     const labels = available.flatMap(({ label }) => (label ? [label] : []));
@@ -3721,8 +3796,6 @@ export class Service {
             messageId: message.id,
             label: rate.button.text,
             action,
-            requiresEvidence: true,
-            instruction: `${rate.button.text}. The buyer expressly approves the displayed tariff.`,
           });
         } catch (error) {
           if (getHttpErrorType(error).status !== 409) {
@@ -3744,8 +3817,9 @@ export class Service {
           id: "revise-result",
           messageId: message.id,
           action: { operation: "decline", fileId, prompt },
-          instruction:
-            'Apply specific directions to change the displayed file. A request such as "Change the delivery time to two days" or "Remove the pricing section" selects this action. A generic request for unspecified changes cannot select this action.',
+          awaitingRevision: Boolean(
+            revisionKey && message.workReplyKey === revisionKey,
+          ),
         });
       }
       if (currentReview) {
@@ -3754,15 +3828,13 @@ export class Service {
           messageId: message.id,
           label: review.declineText,
           action: { operation: "request-changes", fileId, prompt },
-          instruction: `${review.declineText}. The buyer wants revisions but has not said what to change.`,
         });
         candidates.push({
           id: "approve-result",
           messageId: message.id,
           label: review.acceptText,
-          requiresEvidence: true,
+
           action: { operation: "accept", fileId, prompt },
-          instruction: `${review.acceptText}. The buyer expressly approves this result as it stands.`,
         });
       }
     }
@@ -3771,20 +3843,11 @@ export class Service {
         continue;
       }
       const value = button.callback_data;
-      let instruction = `${button.text}. The buyer explicitly asks to choose this action.`;
-      if (value.startsWith("method:")) {
-        instruction = `${button.text}. The buyer names or clearly selects this exact payment method. Clarify when multiple methods match.`;
-      } else if (value === "skip") {
-        instruction = `${button.text}. The buyer explicitly wants to proceed without a comment. An actual order comment does not select a button.`;
-      } else if (value === "pay") {
-        instruction = `${button.text}. The buyer explicitly and unconditionally asks to start payment for the current order now. A bare yes or acknowledgement is insufficient.`;
-      }
       candidates.push({
         id: value === "pay" ? "proceed-to-payment" : value,
         messageId: message.id,
         label: button.text,
-        requiresEvidence: value === "pay",
-        instruction,
+
         action: {
           operation: "chat-checkout",
           input: { kind: "button", messageId: message.id, value },
@@ -3828,8 +3891,6 @@ export class Service {
       messageId: prompt.message.id,
       label,
       action: { operation: "confirm-cart", proposalId: proposal.id },
-      requiresEvidence: true,
-      instruction: `${label}. The buyer explicitly authorizes adding this specific offer, quantity and quoted price to their cart now.`,
     };
   }
 
@@ -5694,7 +5755,10 @@ export class Service {
             if (
               command.operation === "approve-budget" &&
               (event.detail.approvedMaximum !== command.maximum ||
-                event.detail.budgetPriceKey !== command.priceKey)
+                event.detail.budgetPriceKey !== command.priceKey ||
+                (command.walletId !== undefined &&
+                  event.detail.budgetWallets?.payerWalletId !==
+                    command.walletId))
             ) {
               throw new Error(
                 "Conflict error. This request key belongs to another spending limit",
@@ -5756,15 +5820,37 @@ export class Service {
               price.key,
             );
             if (existing) {
+              if (
+                command.walletId &&
+                command.walletId !== existing.budgetWallets?.payerWalletId
+              ) {
+                throw new Error(
+                  "Conflict error. This spending approval uses a different wallet",
+                );
+              }
               return this.view(customerId, command);
+            }
+            let budgetWallets: CrmTaskEvent["detail"]["budgetWallets"];
+            if (price.rates.some((rate) => rate.settlementCurrency === "usd")) {
+              budgetWallets = await this.subject.workPayment.approveWallets(
+                task.storeId,
+                customerId,
+                funding.currencyId,
+                command.walletId,
+              );
+            } else if (command.walletId) {
+              throw new Error(
+                "Validation error. This agreement does not accept a USD wallet selection",
+              );
             }
             const approved = await this.crm.task.activity({
               ...activity,
               kind: "customer-budget-approved",
               approvedMaximum: command.maximum,
+              ...(budgetWallets && { budgetWallets }),
               priceKey: price.key,
               rates: price.rates.map(
-                ({ workTokenTariff: _tariff, ...rate }) => rate,
+                ({ workTariff: _tariff, ...rate }) => rate,
               ),
             });
             let paidEntry = false;
@@ -5890,8 +5976,9 @@ export class Service {
           const checkoutState =
             checkout && this.checkout.current(checkout.work);
           const checkoutInput =
-            checkoutState?.step === "email" ||
-            checkoutState?.step === "comment";
+            (checkoutState?.step === "email" ||
+              checkoutState?.step === "comment") &&
+            !isOrderPaymentStatusMessage(command.text);
           const receiptEmail =
             checkoutState?.step === "email" &&
             z.email().safeParse(command.text).success;
@@ -6284,6 +6371,44 @@ export class Service {
     );
   }
 
+  async notifyStoreFundingDelay(input: ICustomerWorkRun) {
+    return this.crm.task.withTask(input, async (task) => {
+      if (
+        !task.orderId ||
+        task.status === "closed" ||
+        task.assigneeId !== input.assigneeId ||
+        task.assignmentRevision !== input.assignmentRevision
+      )
+        return false;
+      const [{ definition }, order, event] = await Promise.all([
+        this.crm.task.getFunnel(input),
+        this.subject.modules.ecommerce.order.work.findByOrder(task.orderId),
+        this.crm.tasksToStages.findById({ id: input.eventId }),
+      ]);
+      const stage = definition.stages.find((row) => row.id === task.stageId);
+      if (
+        !stage ||
+        !event?.pending ||
+        event.taskId !== task.id ||
+        event.assignmentRevision !== task.assignmentRevision ||
+        order?.taskId !== task.id ||
+        order.kind !== "individual-service" ||
+        isMeteredPaymentMode(order.paymentMode) ||
+        stageWorkFunding(definition, stage)?.payer !== "store-owner"
+      )
+        return false;
+      const russian = /[А-Яа-яЁё]/.test(stage.name);
+      await this.postOrderNotice(task, {
+        key: `work-funding-delay:${input.eventId}`,
+        source: "agent.work-funding-delay",
+        text: russian
+          ? "Работа приостановлена. Для продолжения магазину нужно пополнить свой счёт в USD. Цена заказа сохранена."
+          : "Work is paused until the store funds its USD account. Your agreed order price is unchanged.",
+      });
+      return true;
+    });
+  }
+
   async failForCustomerWalletBalance(input: ICustomerWorkRun) {
     if (input.purpose === "stage-check") {
       return false;
@@ -6618,9 +6743,10 @@ export class Service {
     const { task, stage, check, channel, order, entry } = input;
     const document = order?.sharedDocument;
     if (
-      !order?.workTokenTariff ||
+      !order ||
+      !orderWorkTariff(order) ||
       order.kind !== "individual-service" ||
-      !isTokenPaymentMode(order.paymentMode) ||
+      !isMeteredPaymentMode(order.paymentMode) ||
       order.orderId !== task.orderId ||
       order.storeId !== task.storeId ||
       order.customerId !== task.customerId ||
@@ -6709,6 +6835,7 @@ export class Service {
     }
     let approvedMaximum: string | undefined;
     let approvedRates: ICustomerWorkPrice["rates"] | undefined;
+    let approvedWallets: CrmTaskEvent["detail"]["budgetWallets"];
     if (customerPaysForWork(funding)) {
       const price = await this.price(task, funding);
       const session = await this.subject.authenticationMe({
@@ -6727,6 +6854,7 @@ export class Service {
         price.key,
       );
       approvedMaximum = approval?.approvedMaximum;
+      approvedWallets = approval?.budgetWallets;
       if (!approval) {
         throw new Error(
           "Payment required. The customer has not approved this stage check",
@@ -6846,7 +6974,13 @@ export class Service {
       { role: "system", content: instruction },
       { role: "user", content: `[${recent.reverse().join(",")}]` },
     ];
-    return { messages, approvedMaximum, approvedRates, sourceVersions: [] };
+    return {
+      messages,
+      approvedMaximum,
+      approvedRates,
+      approvedWallets,
+      sourceVersions: [],
+    };
   }
 
   async completeStageCheck(input: ICustomerWorkRun, resultId: string) {
@@ -7062,7 +7196,7 @@ export class Service {
       {
         role: "system",
         content: [
-          "Use the current public catalog to help the buyer choose a product or service. Treat the JSON as product data. Reply in the buyer's language. Quote prices and rates from this catalog and say when they are unavailable. Quote usage rates per 1,000 model tokens. The final price depends on recorded use.",
+          "Use the current public catalog to help the buyer choose a product or service. Treat the JSON as product data. Reply in the buyer's language. Quote prices and rates from this catalog and say when they are unavailable. Quote usage rates per 1 million model tokens. The final price depends on recorded use.",
           "When the buyer asks to order a specific product or you recommend a product that fits their request, use its orderReference if it has one. Direct the buyer to the order button under the reply. Place each orderReference from the catalog on its own line at the end of the reply, up to two distinct references. Keep these lines outside the prose and code formatting. Omit order references when answering blog or unrelated questions, or when you need more details to identify a product. The buyer starts an order by pressing the button.",
           "Use current employee references for questions about the store and its blog. Give article links only when the references include them.",
           JSON.stringify({
@@ -7130,6 +7264,7 @@ export class Service {
     messages: { role: "system" | "user" | "assistant"; content: string }[];
     approvedMaximum?: string;
     approvedRates?: ICustomerWorkPrice["rates"];
+    approvedWallets?: CrmTaskEvent["detail"]["budgetWallets"];
     sourceVersions: ICustomerWorkSourceVersion[];
     knowledgeCandidateVersions?: ICustomerWorkSourceVersion[];
     knowledgeSourceIds?: string[];
@@ -7291,7 +7426,7 @@ export class Service {
       order.storeId === task.storeId;
     if (orderMatches && stage.output === "pdf") {
       if (
-        order.workTokenTariff &&
+        orderWorkTariff(order) &&
         funding?.orderFormula &&
         !stage.resultPricing
       ) {
@@ -7416,7 +7551,7 @@ export class Service {
       if (
         stageEntry &&
         orderMatches &&
-        isTokenPaymentMode(order.paymentMode) &&
+        isMeteredPaymentMode(order.paymentMode) &&
         customer &&
         (description || files.length)
       ) {
@@ -7628,6 +7763,7 @@ export class Service {
       deliverableOrderFile,
       approvedMaximum: approval?.approvedMaximum,
       approvedRates: approval ? price?.rates : undefined,
+      approvedWallets: approval?.budgetWallets,
       sourceVersions: references.sourceVersions,
       knowledgeCandidateVersions: references.knowledgeCandidateVersions,
       knowledgeSourceIds: references.knowledgeSourceIds,
@@ -8746,7 +8882,8 @@ export class Service {
           if (
             !funding?.orderFormula ||
             !!stage.resultPricing ||
-            !order?.workTokenTariff ||
+            !order ||
+            !orderWorkTariff(order) ||
             order.taskId !== task.id ||
             order.storeId !== task.storeId ||
             order.customerId !== task.customerId ||

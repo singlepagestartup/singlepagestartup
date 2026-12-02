@@ -193,8 +193,8 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
     }
     if (payload.replyFailure === "wallet-balance") {
       label = isRussian
-        ? "В кошельке не хватило токенов для ответа. Пополните баланс и напишите в чат, чтобы продолжить."
-        : "The wallet balance was too low for this reply. Top up and send a message to continue.";
+        ? "На счёте недостаточно средств для ответа. Проверьте доступный остаток в валюте заказа и повторите запрос."
+        : "The account has insufficient funds for this reply. Check the available balance in the order currency and try again.";
     }
     return (
       <div
@@ -203,7 +203,14 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
         className="flex items-center gap-2 rounded-xl border border-destructive/30 px-3 py-2 text-sm text-destructive"
       >
         <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-        {label}
+        <span>
+          {label}
+          {payload.replyFailure === "wallet-balance" && (
+            <a href={`/${props.language}/rbac/subjects/wallets`} className="ml-2 underline">
+              {isRussian ? "Кошельки и обмен" : "Wallets and exchange"}
+            </a>
+          )}
+        </span>
       </div>
     );
   }

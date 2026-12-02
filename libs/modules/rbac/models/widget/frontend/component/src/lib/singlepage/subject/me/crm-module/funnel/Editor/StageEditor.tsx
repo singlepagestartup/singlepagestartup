@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import Link from "next/link";
 import { Button, Checkbox, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
@@ -25,6 +25,8 @@ interface IStageEditorProps {
   stage: IFunnelStage;
   options: ICrmWorkspaceOptions;
   legacyFunding?: IWorkFunding;
+  taskMaximum?: string;
+  onTaskMaximumChange?: (value: string) => void;
   maintenance: boolean;
   employeesUrl: string;
   kind: TFunnelKind;
@@ -40,6 +42,8 @@ export function StageEditor({
   stage,
   options,
   legacyFunding,
+  taskMaximum,
+  onTaskMaximumChange,
   maintenance,
   employeesUrl,
   kind,
@@ -53,7 +57,7 @@ export function StageEditor({
   const russian = language === "ru";
   const removeLabel = russian ? "Удалить этап" : "Delete stage";
   const modelLabel = russian ? "Используемая модель" : "Model in use";
-  const workTokens = isTokenPaymentMode(stage.resultPricing?.kind);
+  const metered = isMeteredPaymentMode(stage.resultPricing?.kind);
   const usesAstraByDefault =
     stage.output !== "image" &&
     (Boolean(stage.workFunding) || legacyFunding?.payer !== "customer");
@@ -202,10 +206,10 @@ export function StageEditor({
             <Field
               label={russian ? "Формат результата" : "Result format"}
               hint={
-                workTokens
+                metered
                   ? russian
-                    ? "Результат этого этапа с оплатой в Token выдаётся в PDF."
-                    : "This stage delivers a PDF under its Token payment terms."
+                    ? "Покупатель получает PDF после подтверждения результата."
+                    : "The buyer receives the PDF after accepting the result."
                   : undefined
               }
             >
@@ -223,7 +227,7 @@ export function StageEditor({
                         : undefined,
                   });
                 }}
-                disabled={stage.archived || workTokens}
+                disabled={stage.archived || metered}
                 options={[
                   { value: "chat", label: "Ответ в чате" },
                   {
@@ -240,14 +244,13 @@ export function StageEditor({
               />
             </Field>
           )}
-          {!workTokens &&
-            (stage.output === "image" || stage.output === "pdf") && (
-              <p className="text-sm text-muted-foreground">
-                {russian
-                  ? "Для предпросмотра в чате сервер создаёт копию с водяным знаком."
-                  : "The server creates a watermarked copy for preview in the chat."}
-              </p>
-            )}
+          {!metered && (stage.output === "image" || stage.output === "pdf") && (
+            <p className="text-sm text-muted-foreground">
+              {russian
+                ? "Для предпросмотра в чате сервер создаёт копию с водяным знаком."
+                : "The server creates a watermarked copy for preview in the chat."}
+            </p>
+          )}
           {(!stage.behavior || agent) && (
             <Field
               label={modelLabel}
@@ -374,6 +377,8 @@ export function StageEditor({
               individualService={kind === "individual-service"}
               stage={stage}
               legacyFunding={legacyFunding}
+              taskMaximum={taskMaximum}
+              onTaskMaximumChange={onTaskMaximumChange}
               options={options}
               onChange={onChange}
             />

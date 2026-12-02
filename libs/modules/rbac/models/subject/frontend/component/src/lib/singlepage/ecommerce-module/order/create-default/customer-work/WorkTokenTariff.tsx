@@ -1,6 +1,6 @@
 import type {
-  ICustomerWorkTokenRate,
-  ICustomerWorkTokenTariff,
+  ICustomerWorkModelRate,
+  ICustomerWorkTariff,
 } from "@sps/rbac/models/subject/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import {
@@ -10,7 +10,7 @@ import {
 import Decimal from "decimal.js";
 
 export interface IWorkTokenTariffProps {
-  tariff: ICustomerWorkTokenTariff;
+  tariff: ICustomerWorkTariff;
   language: string;
   compact?: boolean;
 }
@@ -21,9 +21,11 @@ export function WorkTokenTariff({
   compact,
 }: IWorkTokenTariffProps) {
   const ru = language === "ru";
-  const title = ru ? "Тариф за 1 токен модели" : "Rate per model token";
+  const title = ru
+    ? "Тариф за 1 млн токенов модели"
+    : "Rate per 1 million model tokens";
   const currency =
-    tariff.currency?.symbol || tariff.currency?.slug.toUpperCase();
+    tariff.currency?.slug.toUpperCase() || tariff.currency?.symbol;
   const models = tariff.rates.filter(
     ({ capability }) => capability === "text" || capability === "image",
   );
@@ -41,7 +43,7 @@ export function WorkTokenTariff({
     vision: ru ? "Анализ изображений" : "Image analysis",
     transcription: ru ? "Расшифровка аудио" : "Audio transcription",
   };
-  const modelName = ({ model }: ICustomerWorkTokenRate) =>
+  const modelName = ({ model }: ICustomerWorkModelRate) =>
     model === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
       ? OPEN_AI_STAGE_TEXT_MODEL_LABEL
       : model;
@@ -50,8 +52,11 @@ export function WorkTokenTariff({
 
   function row(label: string, amount: string | undefined) {
     if (amount === undefined) return null;
-    const value = new Decimal(amount);
-    const display = value.toSignificantDigits(8);
+    const value = new Decimal(amount).times(1_000_000);
+    const display =
+      tariff.currency?.slug === "usd"
+        ? value.toDecimalPlaces(8, Decimal.ROUND_HALF_UP)
+        : value.toSignificantDigits(8);
     const approximate = !display.eq(value);
     return (
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -59,7 +64,9 @@ export function WorkTokenTariff({
         <dd
           className="font-medium tabular-nums text-foreground [overflow-wrap:anywhere]"
           title={
-            approximate ? formatCurrencyAmount(amount, language) : undefined
+            approximate
+              ? formatCurrencyAmount(value.toFixed(), language)
+              : undefined
           }
         >
           {approximate ? "≈ " : ""}
@@ -80,7 +87,7 @@ export function WorkTokenTariff({
         <h3 className="text-sm font-semibold">{title}</h3>
         {currency && (
           <p className="text-xs text-muted-foreground">
-            {ru ? "Валюта кошелька" : "Wallet currency"} — {currency}
+            {ru ? "Валюта оплаты" : "Payment currency"} — {currency}
           </p>
         )}
       </div>

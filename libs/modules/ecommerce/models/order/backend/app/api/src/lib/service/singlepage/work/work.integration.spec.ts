@@ -67,7 +67,7 @@ it.each([
   ["audio.mp3", "audio/mpeg"],
   ["source.zip", "application/zip"],
 ])(
-  "releases the token-funded %s once on acceptance without opening checkout",
+  "releases the metered %s once on acceptance without opening checkout",
   async (name, mimeType) => {
     const order = createOrder(createAppAssembly());
     const db = getDrizzle({});
@@ -87,15 +87,15 @@ it.each([
     const registered = await order.work.register({
       ...scope,
       kind: "individual-service",
-      paymentMode: name === "source.zip" ? "work-tokens" : "tokens",
-      workTokenTariff: {
+      paymentMode: "metered",
+      workTariff: {
         currencyId: currency.id,
-        formula: "provider_usd * topup_tokens / topup_usd",
+        formula: "provider_usd",
         formulaVersion: "1",
         inputs: {},
       },
     });
-    expect(registered.paymentMode).toBe("tokens");
+    expect(registered.paymentMode).toBe("metered");
     expect(registered.state).toBe("in-progress");
     await order.work.startServiceDiscussion(scope);
     const input = {
@@ -105,7 +105,7 @@ it.each([
       currencyId: currency.id,
       price: "0",
       priceBasis: {
-        kind: "tokens" as const,
+        kind: "metered" as const,
         publicationId: randomUUID(),
         stageId: "prepare",
         quotedAt: new Date().toISOString(),
@@ -144,11 +144,11 @@ it.each([
     const grant = jest.fn(async () => {});
     await expect(
       order.work.releaseIncludedFile(selection, grant),
-    ).rejects.toThrow("no accepted token-funded file");
+    ).rejects.toThrow("no accepted file paid for by usage");
     await order.work.accept(selection);
     await expect(
       order.work.acceptedCheckout({ ...scope, lines: [] }),
-    ).rejects.toThrow("covered by token charges");
+    ).rejects.toThrow("covered by metered work charges");
     const released = await order.work.releaseIncludedFile(selection, grant);
     expect(released).toMatchObject({
       paid: null,
@@ -184,7 +184,7 @@ it("keeps a completed conversation closed when a new file arrives", async () => 
     paymentMode: "work-tokens",
     workTokenTariff: {
       currencyId,
-      formula: "provider_usd * topup_tokens / topup_usd",
+      formula: "provider_usd",
       formulaVersion: "1",
       inputs: {},
     },

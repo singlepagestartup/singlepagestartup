@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "sps_bg_external_credit_key" ON "sps_bg_transaction" USING btree ("operation_key") WHERE "sps_bg_transaction"."operation_type" = 'deposit';

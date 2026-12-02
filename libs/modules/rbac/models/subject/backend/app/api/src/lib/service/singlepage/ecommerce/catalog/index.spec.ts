@@ -650,6 +650,9 @@ describe("seller catalogue ownership and atomic writes", () => {
     await expect(
       edit({ string: { en: "unit_price * quantity", ru: "unit_price" } }),
     ).rejects.toThrow("Supply one price formula");
+    await expect(
+      edit({ formula: "unit_price / usd_per_million_wallet_tokens" }),
+    ).rejects.toThrow("Wallet-token conversion inputs");
     await expect(edit({ formula: "process.exit()" })).rejects.toThrow(
       "Validation error.",
     );
@@ -1120,8 +1123,8 @@ test("Subject mutations create caller ownership and reject foreign edits and own
   });
 });
 
-describe("registration configuration", () => {
-  test.each(["initialGrant", "initialGrantLegacyHistory"])(
+describe("administrator-managed offers", () => {
+  test.each(["initialGrant", "initialGrantLegacyHistory", "walletDeposit"])(
     "a seller cannot enable %s in either catalogue entry point",
     async (flag) => {
       const { service, tables } = setup();

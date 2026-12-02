@@ -115,6 +115,31 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         "Validation error. Allocation currency differs from the receipt",
       );
     }
+    if (
+      row.reservationId &&
+      row.kind === "transfer" &&
+      row.state === "posted" &&
+      ((row.purpose === "customer-work-payment" &&
+        entry.purpose === "purchase") ||
+        (row.purpose === "agent-work-payout" &&
+          entry.purpose === "work-expense"))
+    ) {
+      const reserved = await this.modules.billing.transaction.findById({
+        id: row.reservationId,
+      });
+      if (
+        reserved?.kind !== "reserve" ||
+        reserved.state !== "settled" ||
+        !reserved.providerWalletId ||
+        reserved.currencyId !== row.currencyId ||
+        !reserved.settlement
+      ) {
+        throw new Error(
+          "Conflict error. Agent payment requires a settled work reservation",
+        );
+      }
+      return row.amount;
+    }
     if (entry.purpose === "work-expense") {
       if (
         row.purpose === "agent-work" &&

@@ -19,14 +19,24 @@ import {
 } from "@sps/rbac/models/subject/sdk/model";
 import type {
   ICustomerWorkRate,
-  ICustomerWorkTokenRate,
-  ICustomerWorkTokenTariff,
+  ICustomerWorkModelRate,
+  ICustomerWorkTariff,
 } from "@sps/rbac/models/subject/sdk/model";
 import Decimal from "decimal.js";
 import type { IWorkFunding } from "@sps/crm/models/funnel/sdk/model";
-import type { IOfferWorkTokenTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
-import { TokenTopupRate } from "../../billing/token-topup-rate";
+import { WorkRate } from "../../billing/work-rate";
+
+export function isOrderPaymentStatusMessage(text: string) {
+  return [
+    /\b(?:payment status|(?:what is|what's) the status|status of (?:my |the )?payment)\b/iu,
+    /\b(?:(?:already|just|i(?:'ve| have)?) paid|(?:did|has) (?:my |the )?payment|payment (?:received|confirmed))\b/iu,
+    /(?:статус (?:оплаты|плат[её]жа)|какой (?:сейчас )?статус)/iu,
+    /(?:^|\s)(?:оплатил[аи]?|заплатил[аи]?)(?=$|[\s,!.?])/iu,
+    /(?:(?:прош[её]л|подтвержд[её]н) (?:ли )?плат[её]ж|оплата (?:прошла|подтверждена)|плат[её]ж (?:прош[её]л|подтвержд[её]н))/iu,
+  ].some((expression) => expression.test(text));
+}
 
 export function isStorefrontConsultation(task: { openingKey?: string | null }) {
   return task.openingKey?.startsWith(storefrontConsultationPrefix) === true;
@@ -62,11 +72,11 @@ export function readStorefrontOrderReply(reply: string) {
 }
 
 export interface ICustomerWorkFunding extends IWorkFunding {
-  workTokenTariff?: IOfferWorkTokenTariff;
+  workTariff?: IOfferWorkTariff;
 }
 
 export function usesPlatformWorkPricing(funding: ICustomerWorkFunding) {
-  return funding.multiplier !== undefined || Boolean(funding.workTokenTariff);
+  return funding.multiplier !== undefined || Boolean(funding.workTariff);
 }
 
 interface IWorkRateBinding {
@@ -119,17 +129,41 @@ export function meteredOrderStages(
   return customerStages.length ? customerStages : undefined;
 }
 
+export function fixedWorkFundingRequired(definition: IFunnelDefinition) {
+  return definition.stages.some((stage) => {
+    if (stage.archived || stage.behavior || !stage.defaultAssigneeSubjectId)
+      return false;
+    const requiresModel =
+      stage.output === "image" ||
+      stage.output === "pdf" ||
+      stage.actions.some((action) => action.evidence?.includes("model-result"));
+    if (!requiresModel) return false;
+    const funding = stageWorkFunding(definition, stage);
+    return (
+      !funding ||
+      (funding.maxRunAmount !== undefined &&
+        new Decimal(funding.maxRunAmount).isZero()) ||
+      (funding.payer === "customer" &&
+        funding.multiplier !== undefined &&
+        new Decimal(funding.multiplier).isZero())
+    );
+  });
+}
+
 export function supportsOrderPricing(
   definition: IFunnelDefinition,
-  tariff?: IOfferWorkTokenTariff,
+  tariff?: IOfferWorkTariff,
 ) {
   if (tariff) {
     return Boolean(meteredOrderStages(definition, tariff));
   }
-  return definition.stages.every(
-    (stage) =>
-      stage.archived ||
-      !customerPaysForWork(stageWorkFunding(definition, stage)),
+  return (
+    !fixedWorkFundingRequired(definition) &&
+    definition.stages.every(
+      (stage) =>
+        stage.archived ||
+        !customerPaysForWork(stageWorkFunding(definition, stage)),
+    )
   );
 }
 
@@ -144,15 +178,15 @@ export function customerWorkRateCapabilities(
   return required;
 }
 
-export function workTokenTariff(
+export function workTariff(
   rates: ICustomerWorkRate[],
-  { slug, symbol }: NonNullable<ICustomerWorkTokenTariff["currency"]>,
-): ICustomerWorkTokenTariff {
-  const distinct = new Map<string, ICustomerWorkTokenRate>();
+  { slug, symbol }: NonNullable<ICustomerWorkTariff["currency"]>,
+): ICustomerWorkTariff {
+  const distinct = new Map<string, ICustomerWorkModelRate>();
   for (const rate of rates) {
     const perToken = (usd: string) =>
-      TokenTopupRate.workCharge(usd, rate).div(1_000_000).toFixed();
-    const item: ICustomerWorkTokenRate = {
+      WorkRate.workCharge(usd, rate).div(1_000_000).toFixed();
+    const item: ICustomerWorkModelRate = {
       capability: rate.capability,
       model: rate.model,
       input: perToken(rate.inputUsdPerMillion),
@@ -209,7 +243,7 @@ export function catalogFixedPriceLabel(
   return { ru: ru.join(" / "), en: en.join(" / ") };
 }
 
-export function catalogUsagePriceLabel(tariff?: ICustomerWorkTokenTariff) {
+export function catalogUsagePriceLabel(tariff?: ICustomerWorkTariff) {
   const currency = tariff?.currency;
   const rates = tariff?.rates.filter(
     ({ capability }) => capability === "text" || capability === "image",
@@ -220,9 +254,9 @@ export function catalogUsagePriceLabel(tariff?: ICustomerWorkTokenTariff) {
       en: "Usage-based. Current rates are unavailable.",
     };
   }
-  const input = rates.map(({ input }) => new Decimal(input).times(1000));
+  const input = rates.map(({ input }) => new Decimal(input).times(1_000_000));
   const output = rates.flatMap(({ output }) =>
-    output === undefined ? [] : [new Decimal(output).times(1000)],
+    output === undefined ? [] : [new Decimal(output).times(1_000_000)],
   );
   const unit = currency.symbol || currency.slug.toUpperCase();
   const display = (value: Decimal, language: "en" | "ru") => {
@@ -244,8 +278,8 @@ export function catalogUsagePriceLabel(tariff?: ICustomerWorkTokenTariff) {
     ? ` and ${range(output, "en")} ${unit} for output`
     : "";
   return {
-    ru: `По расходу. За 1 000 токенов модели запрос стоит ${range(input, "ru")} ${unit}${outputRu}. Для кэша и дополнительных операций действуют свои ставки.`,
-    en: `Usage-based. Per 1,000 model tokens, ${range(input, "en")} ${unit} for input${outputEn}. Cache and additional operations have their own rates.`,
+    ru: `По расходу. За 1 млн токенов модели запрос стоит ${range(input, "ru")} ${unit}${outputRu}. Для кэша и дополнительных операций действуют свои ставки.`,
+    en: `Usage-based. Per 1 million model tokens, ${range(input, "en")} ${unit} for input${outputEn}. Cache and additional operations have their own rates.`,
   };
 }
 
@@ -253,7 +287,7 @@ export function customerWorkRateNotice(input: {
   stage: IFunnelStage;
   initial: boolean;
   rates: ICustomerWorkRate[];
-  currency: NonNullable<ICustomerWorkTokenTariff["currency"]>;
+  currency: NonNullable<ICustomerWorkTariff["currency"]>;
   requestMaximum?: string;
   taskMaximum?: string;
 }) {
@@ -281,16 +315,16 @@ export function customerWorkRateNotice(input: {
     return fraction ? `${grouped}${ru ? "," : "."}${fraction}` : grouped;
   };
   const unitRate = (value: string) => {
-    const exact = new Decimal(value);
+    const exact = new Decimal(value).times(1_000_000);
     if (walletTokens) {
-      return formatWalletTokens(exact.times(1000), ru ? "ru" : "en", {
+      return formatWalletTokens(exact, ru ? "ru" : "en", {
         approximate: true,
       });
     }
     const rounded = exact.toSignificantDigits(8);
     return `${rounded.eq(exact) ? "" : "≈ "}${amount(rounded.toFixed())}`;
   };
-  const detail = workTokenTariff(rates, currency).rates.map((rate) => {
+  const detail = workTariff(rates, currency).rates.map((rate) => {
     const model =
       rate.model === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
         ? OPEN_AI_STAGE_TEXT_MODEL_LABEL
@@ -320,11 +354,9 @@ export function customerWorkRateNotice(input: {
     : ru
       ? `Продолжаю работу. Следующий этап — «${stage.name}».`
       : `The next stage is “${stage.name}”.`;
-  const unitRu = walletTokens ? "1 000 токенов модели" : "1 токен модели";
-  const unitEn = walletTokens ? "1,000 model tokens" : "model token";
   const tariff = ru
-    ? `Тариф за ${unitRu} в ${unit}`
-    : `Rate per ${unitEn} in ${unit}`;
+    ? `Тариф за 1 млн токенов модели в ${unit}`
+    : `Rate per 1 million model tokens in ${unit}`;
   const limit = (value: string) =>
     walletTokens
       ? formatWalletTokens(new Decimal(value).ceil(), ru ? "ru" : "en")

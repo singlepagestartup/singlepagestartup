@@ -1,0 +1,15 @@
+{
+  "id": "fd8cbfd3-b1d2-44e7-930b-66aff0c26c44",
+  "createdAt": "2026-12-01T20:40:25.850Z",
+  "updatedAt": "2026-12-02T00:53:03.370Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "configurationKey": "",
+  "settings": {
+    "standalone": true
+  },
+  "sku": "demo-fx-usd-rub",
+  "storeId": "6b578d2e-8987-4905-8eb4-db44a0cd0805",
+  "productId": "37cf9a1d-b324-40ed-8d63-e3e1b5d9b02a"
+}

@@ -132,6 +132,7 @@ export class Service {
       [...productOffers, ...directOffers].every(
         (offer) =>
           offer.storeId === storeId &&
+          !offer.settings.walletDeposit &&
           !offer.settings.initialGrant &&
           !offer.settings.initialGrantLegacyHistory,
       )

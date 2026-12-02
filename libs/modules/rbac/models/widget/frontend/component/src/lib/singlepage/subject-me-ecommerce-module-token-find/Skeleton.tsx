@@ -2,9 +2,9 @@ import { Component as Product } from "@sps/ecommerce/models/product/frontend/com
 
 export function Component() {
   return (
-    <div role="status" aria-label="Loading token catalogue">
+    <div role="status" aria-label="Loading deposit offers">
       <div aria-hidden="true" className="grid gap-6 lg:grid-cols-2">
-        {[0, 1].map((id) => (
+        {[0].map((id) => (
           <Product key={id} isServer={false} variant="loading" />
         ))}
       </div>

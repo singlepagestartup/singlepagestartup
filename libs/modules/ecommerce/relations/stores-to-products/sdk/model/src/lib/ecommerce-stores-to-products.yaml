@@ -18,6 +18,9 @@ allOf:
             type: boolean
             enum: [true]
             description: Show the complete text draft for commissioned PDFs in the order chat.
+          walletDeposit:
+            type: boolean
+            description: Credit the confirmed external card payment to a bank wallet selected by its owner. Only administrators can configure a deposit offer.
           initialGrant:
             type: boolean
             description: An administrator can assign this offer to registered Subjects once per Product.

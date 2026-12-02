@@ -875,7 +875,7 @@ it("opens a closed offer only for the order that already has the exact saved off
         product: { findById: jest.fn().mockResolvedValue(product) },
         storesToProducts: {
           offersForProduct: jest.fn().mockResolvedValue([offer]),
-          workTokenTariff: jest.fn().mockResolvedValue(undefined),
+          workTariff: jest.fn().mockResolvedValue(undefined),
         },
         ordersToProducts: { find: lines },
         storesToOrders: { find: jest.fn().mockResolvedValue([{ storeId }]) },

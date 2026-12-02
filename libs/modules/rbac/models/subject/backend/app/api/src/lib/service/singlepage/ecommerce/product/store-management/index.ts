@@ -409,7 +409,9 @@ export class Service {
       !sharedProduct &&
       !allOffers.some(
         ({ settings }) =>
-          settings.initialGrant || settings.initialGrantLegacyHistory,
+          settings.walletDeposit ||
+          settings.initialGrant ||
+          settings.initialGrantLegacyHistory,
       ) &&
       formulas.length <= 1 &&
       (!formula ||
@@ -451,7 +453,9 @@ export class Service {
     if (
       offers.some(
         ({ settings }) =>
-          settings.initialGrant || settings.initialGrantLegacyHistory,
+          settings.walletDeposit ||
+          settings.initialGrant ||
+          settings.initialGrantLegacyHistory,
       )
     ) {
       return false;

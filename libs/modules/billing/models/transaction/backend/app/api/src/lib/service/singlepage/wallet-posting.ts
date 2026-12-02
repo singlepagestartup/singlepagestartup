@@ -164,17 +164,61 @@ export class WalletPosting {
     }
     const input = parsed.data;
     this.verifyWalletMovements(input);
+    return this.postValidated(input);
+  }
+
+  /** Posts funds confirmed outside the wallet ledger. No wallet acts as the payer. */
+  async creditExternal(data: {
+    walletId: string;
+    currencyId: string;
+    amount: string;
+    operationKey: string;
+    purpose: string;
+  }) {
+    const input = z
+      .strictObject({
+        walletId: id,
+        currencyId: id,
+        amount,
+        operationKey: label,
+        purpose: label,
+      })
+      .parse(data);
+    if (new Money(input.amount).lte(0)) {
+      throw new Error("Validation error. External credit must be positive");
+    }
+    // The wallet index and existing party relation require both account keys.
+    // Its receipt has one credit, no debit, and no transfer movements.
+    const { walletId, ...fields } = input;
+    return this.postValidated({
+      ...fields,
+      operationType: "deposit",
+      senderWalletId: walletId,
+      recipientWalletId: walletId,
+      movements: [],
+      charges: [],
+    });
+  }
+
+  private async postValidated(input: IWalletPosting) {
     return this.records.repository.atomic(async () => {
       await this.records.repository.lockOperation(
-        input.senderWalletId,
+        input.operationType === "deposit"
+          ? "external-credit"
+          : input.senderWalletId,
         input.operationType,
         input.operationKey,
       );
-      const prior = await this.records.walletOperationByKey(
-        input.senderWalletId,
-        input.operationType,
-        input.operationKey,
-      );
+      const prior =
+        input.operationType === "deposit"
+          ? await this.records.repository.externalCreditByKey(
+              input.operationKey,
+            )
+          : await this.records.walletOperationByKey(
+              input.senderWalletId,
+              input.operationType,
+              input.operationKey,
+            );
       if (prior) {
         const { currencyPrecisions, totals, ...priorTerms } =
           prior.walletPosting ?? {};
@@ -186,16 +230,18 @@ export class WalletPosting {
         return prior;
       }
       const currencyIds = [
-        ...new Set(
-          [...input.movements, ...input.charges].map((row) => row.currencyId),
-        ),
+        ...new Set([
+          input.currencyId,
+          ...input.movements.map((row) => row.currencyId),
+          ...input.charges.map((row) => row.currencyId),
+        ]),
       ];
       const ids = input.movements.flatMap((movement) => [
         movement.fromWalletId,
         movement.toWalletId,
       ]);
       const { wallets: rows, currencies } = await this.balances.lockAccounts(
-        [...new Set(ids)],
+        [...new Set([input.recipientWalletId, ...ids])],
         currencyIds,
       );
       const precision = new Map(
@@ -214,7 +260,24 @@ export class WalletPosting {
           credited: Decimal;
         }
       >();
-      for (const row of [...input.movements, ...input.charges]) {
+      if (input.operationType === "deposit") {
+        const wallet = wallets.get(input.recipientWalletId);
+        if (
+          !wallet?.currencyMode ||
+          !wallet.allowedCurrencyIds?.includes(input.currencyId)
+        ) {
+          throw new Error(
+            "Validation error. Wallet does not support this currency",
+          );
+        }
+        changes.set(input.recipientWalletId + ":" + input.currencyId, {
+          walletId: input.recipientWalletId,
+          currencyId: input.currencyId,
+          credited: new Money(input.amount),
+          debited: new Money(0),
+        });
+      }
+      for (const row of [input, ...input.movements, ...input.charges]) {
         if (new Money(row.amount).dp() > precision.get(row.currencyId)!) {
           throw new Error(
             "Validation error. Amount exceeds currency precision",

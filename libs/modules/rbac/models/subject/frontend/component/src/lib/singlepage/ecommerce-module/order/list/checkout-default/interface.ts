@@ -127,6 +127,7 @@ export interface IServiceOptionsProps {
 }
 
 export interface IQuantityInputProps {
+  walletDeposit?: boolean;
   id: string;
   label: string;
   contextLabel: string;

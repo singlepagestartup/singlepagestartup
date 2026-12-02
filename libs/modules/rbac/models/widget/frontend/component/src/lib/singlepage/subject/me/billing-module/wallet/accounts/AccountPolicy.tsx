@@ -24,30 +24,39 @@ export function AccountPolicy({
   currencies: IWalletOverview["currencies"];
   servicingBanks: { id: string; title: string }[];
   language: string;
-  onSuccess: () => void;
+  onSuccess: (createdWalletId?: string) => void;
 }) {
   const ru = language === "ru";
   const currencyGroupId = useId();
   const [creating, setCreating] = useState(!wallet);
   const own = wallet?.ownerId === subjectId;
-  const policyCurrencies =
+  const policyCurrencies = (
     wallet?.allowedCurrencyIds ??
     wallet?.balances.map((b) => b.currencyId) ??
-    [];
+    []
+  ).filter((id) => currencies.some((c) => c.id === id));
+  const initialCurrencies = currencies
+    .filter((c) => ["RUB", "USD"].includes(c.code))
+    .map((c) => c.id);
+  const initialMode = initialCurrencies.length > 1 ? "multi" : "single";
   const [title, setTitle] = useState("");
   const [mode, setMode] = useState<"single" | "multi">(
-    wallet?.mode ?? "single",
+    wallet?.mode ?? initialMode,
   );
-  const [ids, setIds] = useState<string[]>(policyCurrencies);
+  const [ids, setIds] = useState<string[]>(
+    wallet ? policyCurrencies : initialCurrencies,
+  );
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const [bank, setBank] = useState(wallet?.bank?.id ?? "");
+  const [bank, setBank] = useState(
+    wallet?.bank?.id ??
+      (servicingBanks.length === 1 ? servicingBanks[0].id : ""),
+  );
   async function submit(
     command: Extract<
       IWalletCommand,
       {
-        operation:
-          "create" | "policy" | "assign" | "endAssignment";
+        operation: "create" | "policy" | "assign" | "endAssignment";
       }
     >,
   ) {
@@ -55,9 +64,10 @@ export function AccountPolicy({
     setBusy(true);
     setMessage("");
     try {
-      await api.walletCommand({ id: subjectId, data: command });
+      const result = await api.walletCommand({ id: subjectId, data: command });
       setMessage(ru ? "Сохранено." : "Saved.");
-      onSuccess();
+      if (command.operation === "create") setCreating(false);
+      onSuccess(command.operation === "create" ? result.id : undefined);
     } catch (e) {
       setMessage(
         e instanceof Error
@@ -135,8 +145,8 @@ export function AccountPolicy({
           onClick={() => {
             setCreating(!creating);
             setTitle("");
-            setIds(creating ? policyCurrencies : []);
-            setMode(creating ? (wallet.mode ?? "single") : "single");
+            setIds(creating ? policyCurrencies : initialCurrencies);
+            setMode(creating ? (wallet.mode ?? "single") : initialMode);
             setMessage("");
           }}
         >

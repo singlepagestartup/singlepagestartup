@@ -44,8 +44,8 @@ export function Component(props: IComponentPropsExtended) {
           ) : (
             <p role="alert" className="p-6 text-sm text-muted-foreground">
               {language === "ru"
-                ? "Каталог токенов временно недоступен."
-                : "The token catalogue is currently unavailable."}
+                ? "Пополнение временно недоступно."
+                : "Deposits are currently unavailable."}
             </p>
           )
         }

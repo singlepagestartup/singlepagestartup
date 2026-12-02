@@ -8,19 +8,20 @@ import {
   Receipt,
   Settings,
   Store,
+  Wallet,
 } from "lucide-react";
+import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { preferredPersonalWallet } from "@sps/rbac/models/subject/sdk/model";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import type {
   IComponentPropsExtended,
   IAccountEmailProps,
   IAccountAvatarProps,
-  IAccountTokenBalanceProps,
   IAccountMenuProps,
 } from "./interface";
 import { Icon } from "@sps/ui-adapter";
 import { internationalization } from "@sps/shared-configuration";
-import { formatWalletTokens } from "@sps/shared-utils";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -32,7 +33,6 @@ export function Component(props: IComponentPropsExtended) {
       profile={props.accountProfile}
       accountIdentities={props.accountIdentities}
       accountAvatar={props.accountAvatar}
-      accountBalance={props.accountBalance}
     />
   );
 }
@@ -51,6 +51,36 @@ function AccountEmail({ identities }: IAccountEmailProps) {
   );
 }
 
+function AccountFunds({
+  subjectId,
+  language,
+}: {
+  subjectId: string;
+  language: string;
+}) {
+  const { data } = subjectApi.walletAccounts({ id: subjectId });
+  const wallet = preferredPersonalWallet(data, subjectId);
+  const balances = wallet?.balances.flatMap((balance) => {
+    const currency = data?.currencies.find((c) => c.id === balance.currencyId);
+    return currency && ["USD", "RUB"].includes(currency.code)
+      ? [{ currency, balance }]
+      : [];
+  });
+  if (!wallet || !balances?.length) return null;
+  return (
+    <div className="mt-2 space-y-0.5 text-xs">
+      <span className="block break-words text-muted-foreground">
+        {language === "ru" ? "Доступно" : "Available"} · {wallet.title}
+      </span>
+      {balances.map(({ currency, balance }) => (
+        <span key={currency.id} className="block tabular-nums">
+          {formatCurrencyAmount(balance.available, language)} {currency.code}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function AccountAvatar(props: IAccountAvatarProps) {
   return (
     <SocialModuleProfile
@@ -65,24 +95,6 @@ function AccountAvatar(props: IAccountAvatarProps) {
   );
 }
 
-function AccountTokenBalance({ balance, language }: IAccountTokenBalanceProps) {
-  const amount = balance?.amount ?? "";
-  const valid = amount.trim() !== "" && Number.isFinite(Number(amount));
-  const label = valid ? formatWalletTokens(amount, language) : "—";
-  const plural = new Intl.PluralRules(language, {
-    maximumFractionDigits: 0,
-  }).select(valid ? Number(amount) : 0);
-  const units: Partial<Record<Intl.LDMLPluralRule, string>> =
-    language === "ru"
-      ? { one: "токен", few: "токена", other: "токенов" }
-      : { one: "token", other: "tokens" };
-  return (
-    <span className="block text-xs font-normal text-muted-foreground">
-      {label} {units[plural] ?? units.other}
-    </span>
-  );
-}
-
 function AccountMenu({
   subjectId,
   subjectSlug,
@@ -91,7 +103,6 @@ function AccountMenu({
   settingsSelected,
   accountIdentities,
   accountAvatar,
-  accountBalance,
 }: IAccountMenuProps) {
   const localeBase = `/${language}`;
   const logout = subjectApi.authenticationLogout({});
@@ -138,11 +149,6 @@ function AccountMenu({
               >
                 {name}
               </span>
-              <AccountTokenBalance
-                subjectId={subjectId}
-                language={language}
-                balance={accountBalance}
-              />
             </span>
             <ChevronDown className="hidden size-4 text-muted-foreground sm:block" />
           </button>
@@ -158,14 +164,30 @@ function AccountMenu({
               <span className="block truncate text-sm font-semibold">
                 {name}
               </span>
-              <AccountTokenBalance
-                subjectId={subjectId}
-                language={language}
-                balance={accountBalance}
-              />
               <AccountEmail identities={accountIdentities} />
+              <AccountFunds subjectId={subjectId} language={language} />
             </DropdownMenu.Label>
             <DropdownMenu.Separator className="my-1 h-px bg-border" />
+            <DropdownMenu.Item asChild>
+              <Link
+                href={`${localeBase}/rbac/subjects/wallets`}
+                className={menuItemClassName}
+              >
+                <Wallet aria-hidden="true" className="size-5" />
+                {language === "ru"
+                  ? "Кошельки и обмен"
+                  : "Wallets and exchange"}
+              </Link>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item asChild>
+              <Link
+                href={`${localeBase}/ecommerce`}
+                className={menuItemClassName}
+              >
+                <Receipt aria-hidden="true" className="size-5" />
+                {language === "ru" ? "Пополнить в рублях" : "Deposit RUB"}
+              </Link>
+            </DropdownMenu.Item>
             <DropdownMenu.Item asChild>
               <Link
                 href={`${localeBase}/rbac/subjects/settings`}

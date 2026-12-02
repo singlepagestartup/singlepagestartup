@@ -14,11 +14,16 @@ import type {
   IOfferQuote,
   IOfferServiceOption,
   IOfferServiceSelection,
-  IOfferWorkTokenTariff,
+  IOfferWorkTariff,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IDeliveryRouting } from "./routing";
 
-const workInputs = { provider_usd: "0", topup_tokens: "1", topup_usd: "1" };
+const workInputs = { provider_usd: "0" };
+const retiredWalletInputs = [
+  "usd_per_million_wallet_tokens",
+  "topup_tokens",
+  "topup_usd",
+];
 
 const unitFormula = "unit_price * quantity";
 const unitFormulaPattern = /^unit_price\s*\*\s*quantity$/;
@@ -63,10 +68,10 @@ export class Service {
 
   constructor(private readonly deps: IDependencies) {}
 
-  workTokenTariff(
+  workTariff(
     offer: IModel,
     proposedFormula?: string,
-  ): IOfferWorkTokenTariff | undefined {
+  ): IOfferWorkTariff | undefined {
     const { catalog } = this.deps;
     const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
     const expression = proposedFormula ?? Service.offerFormula(offerAttrs);
@@ -74,6 +79,9 @@ export class Service {
       return undefined;
     }
     const compiled = compileTariffFormula(expression);
+    if (compiled.variables.some((name) => retiredWalletInputs.includes(name))) {
+      throw new Error("Metered work is priced directly in USD");
+    }
     if (!compiled.variables.includes("provider_usd")) {
       return undefined;
     }
@@ -84,11 +92,13 @@ export class Service {
       product.type !== "one_off" ||
       !offer.settings.standalone ||
       !currencyId ||
-      !catalog.currencies.some(({ id }) => id === currencyId) ||
+      !catalog.currencies.some(
+        ({ id, slug }) => id === currencyId && slug === "usd",
+      ) ||
       !new Decimal(this.priceFor(offerAttrs, currencyId)).isZero()
     ) {
       throw new Error(
-        "Metered work requires a standalone service and exactly one zero price in its wallet currency",
+        "Metered work requires a standalone service and exactly one zero price in USD",
       );
     }
     const version = offerAttrs.find(({ key }) => key === "formula_version");
@@ -114,7 +124,13 @@ export class Service {
     ) {
       throw new Error("The work tariff must be proportional to provider_usd");
     }
-    return { currencyId, formula: expression, formulaVersion, inputs };
+    return {
+      currencyId,
+      formula: expression,
+      formulaVersion,
+      inputs,
+      settlementCurrency: "usd",
+    };
   }
 
   async execute(request: IOfferQuoteInput): Promise<IOfferQuote> {
@@ -148,6 +164,7 @@ export class Service {
       currencyId: input.currencyId,
       quantity: input.quantity,
       ...(primaryProduct?.singleUnitPerOrder && { singleUnitPerOrder: true }),
+      ...(main.settings.walletDeposit === true && { walletDeposit: true }),
       amount: null,
       availableQuantity: null,
       currencyIds: [],
@@ -240,7 +257,7 @@ export class Service {
       }
       const coefficients = catalog.storeAttributes.get(offer.storeId) ?? [];
       try {
-        const workTariff = this.workTokenTariff(offer);
+        const workTariff = this.workTariff(offer);
         const pricing = Service.offerPricing(offer, this.deps.catalog);
         const formula = compileTariffFormula(pricing.formula);
         formulas.set(offer.id, formula);
@@ -758,6 +775,7 @@ export class Service {
             .sort((a, b) => a.offerId.localeCompare(b.offerId)),
           result.issues,
           result.currencyIds,
+          ...(result.walletDeposit ? ["wallet-deposit"] : []),
           (result.selectedServices ?? [])
             .map(({ lineId, ...selection }) => selection)
             .sort((a, b) => a.offerId.localeCompare(b.offerId)),
@@ -897,14 +915,17 @@ export class Service {
       }
     } else if (attributes.some(({ key }) => key === "price_formula")) {
       formula = this.productFormula(attributes);
-      if (
-        !specified &&
-        compileTariffFormula(formula).variables.includes("provider_usd")
-      ) {
-        throw new Error("A work price formula must belong to the store offer");
-      }
     } else {
       throw new Error("Missing or ambiguous price_formula");
+    }
+    if (
+      !specified &&
+      compileTariffFormula(formula).variables.some(
+        (name) =>
+          Object.hasOwn(workInputs, name) || retiredWalletInputs.includes(name),
+      )
+    ) {
+      throw new Error("A work price formula must belong to the store offer");
     }
     const unitPricing = ordinaryPhysical && unitFormulaPattern.test(formula);
     const hasVersion = attributes.some(({ key }) => key === "formula_version");

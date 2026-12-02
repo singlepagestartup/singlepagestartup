@@ -1,10 +1,53 @@
 "use client";
 
+import { useState } from "react";
+import Decimal from "decimal.js";
 import { Button, Input } from "@sps/shared-ui-shadcn";
 import { Icon } from "@sps/ui-adapter";
 import type { IQuantityInputProps } from "./interface";
 
+function DepositAmountInput(props: IQuantityInputProps) {
+  const [draft, setDraft] = useState<{ units: string; text: string }>();
+  const value =
+    draft?.units === props.value
+      ? draft.text
+      : /^\d+$/.test(props.value)
+        ? new Decimal(props.value).div(100).toFixed(2)
+        : "";
+  const units = Number(props.value);
+  const valid =
+    props.value !== "" &&
+    Number.isSafeInteger(units) &&
+    units >= props.min &&
+    units <= props.max;
+  return (
+    <div className="grid min-w-0 gap-1 text-xs font-medium">
+      <label htmlFor={props.id}>{props.label}</label>
+      <Input
+        id={props.id}
+        type="text"
+        inputMode="decimal"
+        maxLength={16}
+        className="h-12 rounded-xl tabular-nums"
+        placeholder="0.00"
+        value={value}
+        aria-invalid={!valid || undefined}
+        disabled={props.disabled}
+        onChange={(event) => {
+          const text = event.target.value;
+          const units = /^\d+(?:[.,]\d{0,2})?$/.test(text)
+            ? new Decimal(text.replace(",", ".")).times(100).toFixed(0)
+            : "";
+          setDraft({ text, units });
+          props.onValueChange(units);
+        }}
+      />
+    </div>
+  );
+}
+
 export function QuantityInput(props: IQuantityInputProps) {
+  if (props.walletDeposit) return <DepositAmountInput {...props} />;
   const numeric = Number(props.value);
   const canStep = Number.isSafeInteger(props.max) && props.max >= props.min;
   const valid =

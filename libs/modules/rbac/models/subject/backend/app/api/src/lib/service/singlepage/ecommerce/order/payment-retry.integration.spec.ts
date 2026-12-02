@@ -120,7 +120,7 @@ function track(service: any) {
   return service;
 }
 
-async function fixture(type = "one_off") {
+async function fixture(type = "one_off", walletDeposit = false) {
   const suffix = randomUUID();
   const subjectRepository = new SubjectRepository(new SubjectConfiguration());
   const subjects = track(new CRUDService(subjectRepository));
@@ -210,13 +210,18 @@ async function fixture(type = "one_off") {
       new OfferAttributeRepository(new OfferAttributeConfiguration()),
     ),
   );
-  const money = await currency.create({
-    data: {
-      slug: `retry-money-${suffix}`,
-      title: "Retry fixture",
-      symbol: "T",
-    },
-  });
+  const [ruble] = walletDeposit
+    ? await currency.find(where("slug", "rub"))
+    : [];
+  const money =
+    ruble ??
+    (await currency.create({
+      data: {
+        slug: walletDeposit ? "rub" : `retry-money-${suffix}`,
+        title: "Retry fixture",
+        symbol: "T",
+      },
+    }));
   const item = await product.create({
     data: { slug: `retry-product-${suffix}`, type, kind: "digital" },
   });
@@ -235,7 +240,9 @@ async function fixture(type = "one_off") {
   const priceKey = await attributeKey.create({
     data: { slug: `retry-price-${suffix}`, type: "price", field: "number" },
   });
-  const price = await attribute.create({ data: { number: "100" } });
+  const price = await attribute.create({
+    data: { number: walletDeposit ? "100.25" : "100" },
+  });
   await productAttributes.create({
     data: { productId: item.id, attributeId: price.id },
   });
@@ -274,6 +281,7 @@ async function fixture(type = "one_off") {
         productId,
         storeId: store.id,
         sku: `retry-offer-${randomUUID()}`,
+        ...(walletDeposit && { settings: { walletDeposit: true } }),
       },
     });
     await offerAttributes.create({
@@ -621,138 +629,294 @@ function installProviderRoutes(f: Awaited<ReturnType<typeof fixture>>) {
   });
 }
 
-it("checks out at a store without a revenue wallet and records one external purchase after repeated Stripe webhooks", async () => {
-  const f = await fixture();
-  const order = await f.createCart();
-  const billing = f.subject.modules.billing;
-  const ecommerce = f.subject.modules.ecommerce;
-  const accounts = createSubjectService(createAppAssembly()).walletAccounts;
-  const identity = await track(f.subject.module.identity).create({
-    data: { email: randomUUID() + "@example.test" },
-  });
-  await f.services.identities.create({
-    data: { subjectId: f.buyer.id, identityId: identity.id },
-  });
-  const token = await accessToken(f.buyer.id);
-  const revenue = () =>
-    ecommerce.storesToBillingModuleWallets.current({
-      storeId: f.store.id,
-      role: "revenue",
-      currencyId: f.money.id,
+it.each([false, true])(
+  "records one external purchase after repeated Stripe webhooks (wallet deposit %s)",
+  async (deposit) => {
+    const f = await fixture("one_off", deposit);
+    const amount = deposit ? 100.25 : 100;
+    const cents = deposit ? 10025 : 10000;
+    const order = await f.createCart();
+    const billing = f.subject.modules.billing;
+    const ecommerce = f.subject.modules.ecommerce;
+    let depositWalletId: string | undefined;
+    let otherWalletId: string | undefined;
+    if (deposit) {
+      track(billing.transaction);
+      track(billing.transactionsToWallets);
+      const wallets = track(billing.wallet);
+      const owners = track(f.subject.module.subjectsToBillingModuleWallets);
+      const walletIds: string[] = [];
+      for (const { ownerId, workPayout, merchant } of [
+        { ownerId: f.buyer.id },
+        { ownerId: f.buyer.id },
+        { ownerId: f.stranger.id },
+        { ownerId: f.buyer.id, workPayout: true },
+        { ownerId: f.buyer.id, merchant: true },
+      ]) {
+        const wallet = await wallets.create({
+          data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
+        });
+        await owners.create({
+          data: {
+            subjectId: ownerId,
+            workPayout,
+            billingModuleWalletId: wallet.id,
+            variant: "secondary",
+          },
+        });
+        await ecommerce.storesToBillingModuleWallets.assign({
+          storeId: f.store.id,
+          walletId: wallet.id,
+          role: "servicing",
+        });
+        if (merchant) {
+          await ecommerce.storesToBillingModuleWallets.assign({
+            storeId: f.store.id,
+            walletId: wallet.id,
+            role: "work-funding",
+            currencyId: f.money.id,
+          });
+        }
+        walletIds.push(wallet.id);
+      }
+      depositWalletId = walletIds[1];
+      otherWalletId = walletIds[0];
+      cleanup.push(async () => {
+        await db
+          .delete(WalletAssignment)
+          .where(eq(WalletAssignment.storeId, f.store.id));
+        await db
+          .delete(WalletFunds)
+          .where(inArray(WalletFunds.walletId, walletIds));
+      });
+      await expect(
+        f.subject.ecommerceOrderCheckout({
+          id: f.buyer.id,
+          provider: "dummy",
+          email: "buyer@example.test",
+          depositWalletId,
+          ecommerceModule: { orders: [{ id: order.id }] },
+        }),
+      ).rejects.toThrow("external card");
+      for (const invalid of [undefined, ...walletIds.slice(2)]) {
+        await expect(
+          f.subject.ecommerceOrderCheckout({
+            id: f.buyer.id,
+            provider: "stripe",
+            email: "buyer@example.test",
+            depositWalletId: invalid,
+            ecommerceModule: { orders: [{ id: order.id }] },
+          }),
+        ).rejects.toThrow("eligible wallet");
+      }
+    }
+    const accounts = createSubjectService(createAppAssembly()).walletAccounts;
+    const identity = await track(f.subject.module.identity).create({
+      data: { email: randomUUID() + "@example.test" },
     });
-  expect(await revenue()).toEqual([]);
-  expect(
-    await accounts.execute(f.buyer.id, token, {
-      operation: "checkoutOptions",
-      orderId: order.id,
-      currencyId: f.money.id,
-    }),
-  ).toBeNull();
+    await f.services.identities.create({
+      data: { subjectId: f.buyer.id, identityId: identity.id },
+    });
+    const token = await accessToken(f.buyer.id);
+    const revenue = () =>
+      ecommerce.storesToBillingModuleWallets.current({
+        storeId: f.store.id,
+        role: "revenue",
+        currencyId: f.money.id,
+      });
+    expect(await revenue()).toEqual([]);
+    expect(
+      await accounts.execute(f.buyer.id, token, {
+        operation: "checkoutOptions",
+        orderId: order.id,
+        currencyId: f.money.id,
+      }),
+    ).toBeNull();
 
-  const sessionId = "cs_" + randomUUID().replaceAll("-", "");
-  const event = {
-    id: "evt_" + randomUUID().replaceAll("-", ""),
-    object: "event",
-    type: "checkout.session.completed",
-    data: {
-      object: {
-        id: sessionId,
-        object: "checkout.session",
-        status: "complete",
-        payment_status: "paid",
-        amount_total: 10000,
-        currency: f.money.slug,
+    const sessionId = "cs_" + randomUUID().replaceAll("-", "");
+    const event = {
+      id: "evt_" + randomUUID().replaceAll("-", ""),
+      object: "event",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: sessionId,
+          object: "checkout.session",
+          status: "complete",
+          payment_status: "paid",
+          amount_total: cents,
+          currency: f.money.slug,
+        },
       },
-    },
-  };
-  const createSession = jest
-    .fn()
-    .mockResolvedValue({ id: sessionId, url: "https://checkout.example/pay" });
-  mockStripeClient = {
-    products: {
-      search: jest.fn().mockResolvedValue({ data: [{ id: "product" }] }),
-    },
-    prices: {
-      list: jest
-        .fn()
-        .mockResolvedValue({ data: [{ id: "price", unit_amount: 10000 }] }),
-    },
-    checkout: { sessions: { create: createSession } },
-    events: { retrieve: jest.fn().mockResolvedValue(event) },
-  };
-  jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
-  jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
-  installProviderRoutes(f);
-  const webhook = new ProviderWebhook(
-    f.intents,
-    f.subject.ecommerceModuleOrderStripePayment,
-  );
-  const webhookRoute =
-    "/api/rbac/subjects/ecommerce-module/orders/payment-intents";
-  f.http.post(webhookRoute + "/:provider/webhook", (c, next) =>
-    webhook.execute(c, next),
-  );
-  const result = await f.subject.ecommerceOrderCheckout({
-    id: f.buyer.id,
-    provider: "stripe",
-    email: "buyer@example.test",
-    ecommerceModule: { orders: [{ id: order.id }] },
-  });
-  expect(createSession).toHaveBeenCalledTimes(1);
-  expect(result.billingModule.invoices).toHaveLength(1);
-  const [invoice] = result.billingModule.invoices;
-  expect(invoice).toMatchObject({
-    provider: "stripe",
-    providerId: sessionId,
-    amount: 100,
-    status: "open",
-  });
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await f.http.request(webhookRoute + "/stripe/webhook", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: event.id }),
+    };
+    const createSession = jest.fn().mockResolvedValue({
+      id: sessionId,
+      url: "https://checkout.example/pay",
     });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ data: { received: true } });
-    await f.check(order.id);
-    await f.proceed.execute({ subjectId: f.buyer.id });
-  }
-  expect(mockStripeClient.events.retrieve).toHaveBeenCalledTimes(2);
-  expect(await f.grantRows()).toHaveLength(1);
-  expect((await f.invoices.findById({ id: invoice.id })).status).toBe("paid");
-  expect(
-    await accounts.execute(f.buyer.id, token, {
-      operation: "orderPayments",
-      orderId: order.id,
-    }),
-  ).toEqual([
-    expect.objectContaining({
-      source: "external",
-      purpose: "purchase",
-      receiptId: invoice.id,
-      amount: "100",
-      currencyId: f.money.id,
-    }),
-  ]);
-  expect(
-    await ecommerce.ordersToBillingModuleTransactions.find(
-      where("orderId", order.id),
-    ),
-  ).toHaveLength(0);
-  const wallets =
-    await f.subject.module.subjectsToBillingModuleWallets.accessible(
-      f.buyer.id,
+    mockStripeClient = {
+      products: {
+        search: jest.fn().mockResolvedValue({ data: [{ id: "product" }] }),
+      },
+      prices: {
+        list: jest
+          .fn()
+          .mockResolvedValue({ data: [{ id: "price", unit_amount: cents }] }),
+      },
+      checkout: { sessions: { create: createSession } },
+      events: { retrieve: jest.fn().mockResolvedValue(event) },
+    };
+    jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+    jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
+    installProviderRoutes(f);
+    const webhook = new ProviderWebhook(
+      f.intents,
+      f.subject.ecommerceModuleOrderStripePayment,
     );
-  expect(
-    (
-      await billing.transaction.listWalletOperations(
-        wallets.map((owner) => owner.billingModuleWalletId),
-      )
-    ).items,
-  ).toHaveLength(0);
-  expect(await revenue()).toEqual([]);
-});
+    const webhookRoute =
+      "/api/rbac/subjects/ecommerce-module/orders/payment-intents";
+    f.http.post(webhookRoute + "/:provider/webhook", (c, next) =>
+      webhook.execute(c, next),
+    );
+    const result = await f.subject.ecommerceOrderCheckout({
+      id: f.buyer.id,
+      provider: "stripe",
+      depositWalletId,
+      email: "buyer@example.test",
+      ecommerceModule: { orders: [{ id: order.id }] },
+    });
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(result.billingModule.invoices).toHaveLength(1);
+    const [invoice] = result.billingModule.invoices;
+    expect(invoice).toMatchObject({
+      provider: "stripe",
+      providerId: sessionId,
+      amount,
+      status: "open",
+    });
+    if (otherWalletId) {
+      await expect(
+        f.subject.ecommerceOrderCheckout({
+          id: f.buyer.id,
+          provider: "stripe",
+          depositWalletId: otherWalletId,
+          email: "buyer@example.test",
+          ecommerceModule: { orders: [{ id: order.id }] },
+        }),
+      ).rejects.toThrow("different deposit wallet");
+    }
+    if (depositWalletId) {
+      expect(
+        await billing.walletsToCurrencies.total(depositWalletId, f.money.id),
+      ).toBe("0");
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await f.http.request(webhookRoute + "/stripe/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: event.id }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ data: { received: true } });
+      await f.check(order.id);
+      await f.proceed.execute({ subjectId: f.buyer.id });
+    }
+    if (depositWalletId && otherWalletId) {
+      expect(
+        await billing.walletsToCurrencies.total(depositWalletId, f.money.id),
+      ).toBe(String(amount));
+      expect(
+        await billing.walletsToCurrencies.total(otherWalletId, f.money.id),
+      ).toBe("0");
+      const [link] = await f.order.ordersToBillingModulePaymentIntents.find(
+        where("orderId", order.id),
+      );
+      expect(link.purchaseSnapshot?.depositWalletId).toBe(depositWalletId);
+      expect(link.depositCreditedAt).toBeTruthy();
+      const allocations = f.order.ordersToBillingModulePaymentIntents;
+      const replacement = {
+        ...link.purchaseSnapshot!,
+        depositWalletId: otherWalletId,
+      };
+      await expect(
+        allocations.create({
+          data: { ...link, purchaseSnapshot: replacement },
+        }),
+      ).rejects.toThrow("Only order checkout");
+      await expect(
+        allocations.update({
+          id: link.id,
+          data: { purchaseSnapshot: replacement },
+        }),
+      ).rejects.toThrow("cannot be edited");
+      await expect(
+        allocations.update({ id: link.id, data: { depositCreditedAt: null } }),
+      ).rejects.toThrow("cannot be edited");
+      await expect(allocations.delete({ id: link.id })).rejects.toThrow(
+        "cannot be deleted",
+      );
+      const receipt = await billing.transaction.walletOperationByKey(
+        depositWalletId,
+        "deposit",
+        link.orderLineId!,
+      );
+      await expect(
+        billing.transaction.creditExternal({
+          walletId: otherWalletId,
+          currencyId: f.money.id,
+          operationKey: link.orderLineId!,
+          purpose: "card-deposit",
+          amount: String(amount),
+        }),
+      ).rejects.toThrow("different terms");
+      expect(receipt.walletPosting).toMatchObject({
+        purpose: "card-deposit",
+        movements: [],
+        totals: [
+          {
+            walletId: depositWalletId,
+            credited: String(amount),
+            debited: "0",
+            net: String(amount),
+          },
+        ],
+      });
+    }
+    expect(mockStripeClient.events.retrieve).toHaveBeenCalledTimes(2);
+    expect(await f.grantRows()).toHaveLength(1);
+    expect((await f.invoices.findById({ id: invoice.id })).status).toBe("paid");
+    expect(
+      await accounts.execute(f.buyer.id, token, {
+        operation: "orderPayments",
+        orderId: order.id,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        source: "external",
+        purpose: "purchase",
+        receiptId: invoice.id,
+        amount: String(amount),
+        currencyId: f.money.id,
+      }),
+    ]);
+    expect(
+      await ecommerce.ordersToBillingModuleTransactions.find(
+        where("orderId", order.id),
+      ),
+    ).toHaveLength(0);
+    const wallets =
+      await f.subject.module.subjectsToBillingModuleWallets.accessible(
+        f.buyer.id,
+      );
+    expect(
+      (
+        await billing.transaction.listWalletOperations(
+          wallets.map((owner) => owner.billingModuleWalletId),
+        )
+      ).items,
+    ).toHaveLength(deposit ? 1 : 0);
+    expect(await revenue()).toEqual([]);
+  },
+);
 
 it("posts only one buyer debit when two simultaneous wallet checkouts use distinct keys for one order", async () => {
   const f = await fixture();

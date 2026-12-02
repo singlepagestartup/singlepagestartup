@@ -29,6 +29,7 @@ export function OrderCheckoutDetails({
 }: IDetailsProps) {
   const ru = language === "ru";
   const checkout = order.customerDetails?.checkout;
+  const workExpenses = checkout?.workExpenses ?? checkout?.tokenExpenses;
   const delivery = checkout?.delivery ?? [];
   const receipts = checkout?.receipts ?? [];
   const period = [
@@ -44,7 +45,7 @@ export function OrderCheckoutDetails({
     checkout?.paymentProvider ||
     checkout?.paidAt ||
     checkout?.total ||
-    checkout?.tokenExpenses ||
+    workExpenses ||
     delivery.length ||
     receipts.length ||
     order.receipt ||
@@ -59,21 +60,18 @@ export function OrderCheckoutDetails({
             {`${formatCurrencyAmount(checkout.total.exactAmount ?? checkout.total.amount, language)} ${checkout.total.symbol}`}
           </Field>
         )}
-        {checkout?.tokenExpenses && (
+        {workExpenses && (
           <Field label={ru ? "Списано за работу" : "Charged for work"}>
-            {checkout.tokenExpenses.exactAmount !== undefined
-              ? formatCurrencyAmount(
-                  checkout.tokenExpenses.exactAmount,
-                  language,
-                )
-              : checkout.tokenExpenses.currencySlug === "token"
-                ? formatWalletTokens(checkout.tokenExpenses.amount, language, {
+            {workExpenses.exactAmount !== undefined
+              ? formatCurrencyAmount(workExpenses.exactAmount, language)
+              : workExpenses.currencySlug === "token"
+                ? formatWalletTokens(workExpenses.amount, language, {
                     approximate: true,
                   })
                 : new Intl.NumberFormat(language, {
-                    maximumFractionDigits: checkout.tokenExpenses.precision,
-                  }).format(checkout.tokenExpenses.amount)}
-             {checkout.tokenExpenses.symbol}
+                    maximumFractionDigits: workExpenses.precision,
+                  }).format(workExpenses.amount)}
+             {workExpenses.symbol}
           </Field>
         )}
         {checkout?.paymentProvider && (

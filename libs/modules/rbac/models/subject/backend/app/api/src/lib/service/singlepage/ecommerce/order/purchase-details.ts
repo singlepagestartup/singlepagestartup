@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IModel as IEcommerceModuleOrder,
   IPurchaseDetails,
@@ -162,7 +162,7 @@ export class Service {
           ? { taskId: work.taskId, storeId: work.storeId }
           : undefined;
       const productId = productIdByOrder.get(order.id);
-      const totals = isTokenPaymentMode(work?.paymentMode)
+      const totals = isMeteredPaymentMode(work?.paymentMode)
         ? { totals: [], unpriced: [] }
         : payment
           ? { totals: payment.totals, unpriced: [] }
@@ -181,7 +181,7 @@ export class Service {
             ? slugByProduct.get(productId)
             : undefined,
           canRepeatPayment:
-            !isTokenPaymentMode(work?.paymentMode) &&
+            !isMeteredPaymentMode(work?.paymentMode) &&
             retryableIds.has(order.id) &&
             !closedOfferOrders.has(order.id),
           ...(nextBySource.has(order.id)

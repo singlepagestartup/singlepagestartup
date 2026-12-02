@@ -9,7 +9,7 @@ export interface ISettlementTerms {
   providerAmount?: string;
 }
 export type IWalletOperationType =
-  "transfer" | "exchange" | "checkout" | "refund" | "payout";
+  "transfer" | "exchange" | "checkout" | "refund" | "payout" | "deposit";
 export interface IWalletMovement {
   fromWalletId: string;
   toWalletId: string;
@@ -59,7 +59,7 @@ export const Table = pg.pgTable(
       .defaultNow()
       .notNull(),
     operationType: pg.text("operation_type", {
-      enum: ["transfer", "exchange", "checkout", "refund", "payout"],
+      enum: ["transfer", "exchange", "checkout", "refund", "payout", "deposit"],
     }),
     walletPosting: pg.jsonb("wallet_posting").$type<IWalletPostingReceipt>(),
     currencyId: pg.uuid("currency_id").notNull(),
@@ -80,6 +80,10 @@ export const Table = pg.pgTable(
     settlement: pg.jsonb("settlement").$type<ISettlementTerms>(),
   },
   (t) => [
+    pg
+      .uniqueIndex("sps_bg_external_credit_key")
+      .on(t.operationKey)
+      .where(sql`${t.operationType} = 'deposit'`),
     pg
       .uniqueIndex("sps_bg_wallet_posting_key")
       .on(

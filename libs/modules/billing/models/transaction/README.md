@@ -10,6 +10,8 @@ Posting checks currency support and precision under the wallet locks, updates ba
 
 `transaction.listWalletOperations(walletIds, { before, limit })` returns receipts and the next page cursor. A wallet matches its principal movements, fee movements and outstanding advance. The Subject reader authorizes access to the wallets. `transaction.availableBalance(walletId, currencyId)` returns decimal strings for `total`, `held` and `available`.
 
+A confirmed external payment credits the recipient with `transaction.creditExternal`. The caller supplies the destination wallet, currency, amount, purpose and an operation key. The receipt has a positive total on the receiving wallet. Repeating the same credit returns that receipt. The card checkout calls this operation only after verifying the provider's paid invoice.
+
 ## Work funding and order expenses
 
 CRM links tasks to Billing transactions and records the accepted stage and run budgets. RBAC records the authorized parties, funding assignment and provider reconciliation on its Subject-to-Transaction relation. RBAC locks the work request and task budget, computes spending across linked transactions, and posts the reservation and its associations in the same database transaction. Settlement uses the wallets selected at reservation. Billing retains the currency precision and any provider wallet needed to protect an outstanding hold.

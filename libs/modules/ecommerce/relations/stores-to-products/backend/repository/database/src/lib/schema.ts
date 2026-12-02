@@ -6,6 +6,7 @@ export interface IOfferSettings {
   requiresResultAcceptance?: boolean;
   closedForNewOrders?: boolean;
   fullTextDraftPreview?: true;
+  walletDeposit?: true;
   initialGrant?: boolean;
   initialGrantLegacyHistory?: boolean;
   standalone?: boolean;

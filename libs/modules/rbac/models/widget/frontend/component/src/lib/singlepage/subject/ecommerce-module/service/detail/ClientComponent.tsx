@@ -1,12 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { api } from "@sps/rbac/models/subject/sdk/client";
+import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import type { IBookingProps } from "./interface";
 
 type TBookingAuthenticationMode =
   "authentication" | "registration" | "forgot-password";
+
+function GuestBooking({
+  scope,
+  language,
+  children,
+}: {
+  scope: Parameters<typeof api.customerWorkAvailability>[0];
+  language: string;
+  children: ReactNode;
+}) {
+  const availability = api.customerWorkAvailability(scope);
+  if (availability.data?.workFundingRequired) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        {language === "ru"
+          ? "Заказ временно недоступен. Магазин настраивает оплату работы исполнителя в USD."
+          : "Booking is temporarily unavailable while the store sets up USD payments to the agent."}
+      </p>
+    );
+  }
+  return children;
+}
 
 export function Component({
   language,
@@ -50,6 +73,18 @@ export function Component({
             withOneStepCheckout
             openServiceDiscussionOnSubmit
           />
+        ) : data ? (
+          <GuestBooking
+            language={language}
+            scope={{
+              id: data.id,
+              storeId: ecommerceModuleStore.id,
+              productId: ecommerceModuleProduct.id,
+              offerId: ecommerceModuleOfferId,
+            }}
+          >
+            {signIn}
+          </GuestBooking>
         ) : (
           signIn
         )

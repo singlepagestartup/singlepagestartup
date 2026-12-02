@@ -42,12 +42,10 @@ function fixture() {
   const owners = jest.fn().mockResolvedValue([{ subjectId: customerId }]);
   const members = jest.fn().mockResolvedValue([{ profileId: "buyer-profile" }]);
   const authenticationMe = jest.fn().mockResolvedValue({ authenticated: true });
-  const decideCustomerWorkAction = jest.fn();
   const channels = jest.fn().mockResolvedValue([{ chatId, threadId }]);
   const getFunnel = jest.fn().mockResolvedValue({ definition: { stages: [] } });
   const service = new Service({
     authenticationMe,
-    providerConnections: { decideCustomerWorkAction },
     module: {
       identity: {
         find: async () => [{ id: "telegram-identity", usage: "login" }],
@@ -89,7 +87,6 @@ function fixture() {
     owners,
     members,
     authenticationMe,
-    decideCustomerWorkAction,
     channels,
     getFunnel,
     customerId,
@@ -203,66 +200,36 @@ it.each([
   "Подтверждаю",
   "С тарифом ознакомился, условия меня устраивают, подтверждаю",
 ])(
-  "binds a model-recognized approval to the stored rate through an intervening status notice (%s)",
+  "binds an explicit approval to the stored rate through an intervening status notice (%s)",
   async (text) => {
     const f = chatDecisionFixture();
-    f.decideCustomerWorkAction.mockResolvedValue({
-      actionId: "approve-budget",
-      evidence: text,
-    });
     await expect(f.classify(text)).resolves.toMatchObject({
       operation: "approve-budget",
       messageId: f.message.id,
       priceKey: f.priceKey,
     });
-    expect(f.decideCustomerWorkAction).toHaveBeenCalledWith({
-      prompts: [{ id: f.message.id, text: f.rate.message.description }],
-      reply: text,
-      actions: [
-        {
-          id: "approve-budget",
-          messageId: f.message.id,
-          instruction: expect.stringContaining("Подтвердить тариф"),
-        },
-      ],
-    });
   },
 );
 
-it("does not infer authorization from a question, invented evidence, or an unresolved quote", async () => {
+it("does not infer authorization from a question, a negation, or an unresolved quote", async () => {
   const f = chatDecisionFixture();
-  f.decideCustomerWorkAction.mockResolvedValue({
-    actionId: "approve-budget",
-    evidence: "Подтверждаю",
-  });
   await expect(f.classify("А как подтвердить тариф?")).resolves.toMatchObject({
     operation: "clarify",
     choices: ["Подтвердить тариф"],
   });
   await expect(f.classify("Подтверждаю", null)).resolves.toBeUndefined();
-  expect(f.decideCustomerWorkAction).not.toHaveBeenCalled();
   await expect(f.classify("Я ещё думаю")).resolves.toMatchObject({
     operation: "clarify",
-  });
-  f.decideCustomerWorkAction.mockResolvedValueOnce({
-    actionId: "approve-budget",
-    evidence: "подтверждаю",
   });
   await expect(f.classify("Я не подтверждаю")).resolves.toMatchObject({
     operation: "clarify",
   });
-  expect(f.decideCustomerWorkAction).toHaveBeenCalledTimes(2);
 });
 
 it("limits a normalized Social reply to the quoted native work prompt", async () => {
   const f = chatDecisionFixture();
-  f.decideCustomerWorkAction.mockResolvedValue({
-    actionId: "approve-budget",
-    evidence: "Подтверждаю",
-  });
   const quote = (messageId: string) => f.classify("Подтверждаю", messageId);
   await expect(quote(randomUUID())).resolves.toBeUndefined();
-  expect(f.decideCustomerWorkAction).not.toHaveBeenCalled();
   await expect(quote(f.message.id)).resolves.toMatchObject({
     operation: "approve-budget",
     messageId: f.message.id,
@@ -299,10 +266,6 @@ it("selects a named method from the saved checkout prompt", async () => {
     { text: "Stripe", callback_data: "method:stripe" },
     { text: "PayKeeper", callback_data: "method:paykeeper" },
   ]);
-  f.decideCustomerWorkAction.mockResolvedValue({
-    actionId: "method:paykeeper",
-    evidence: "",
-  });
   await expect(f.answer("Оплачу через PayKeeper")).resolves.toEqual({
     operation: "chat-checkout",
     input: {
@@ -313,27 +276,34 @@ it("selects a named method from the saved checkout prompt", async () => {
   });
 });
 
+it.each([
+  "I already paid, what is the status?",
+  "Я уже оплатил заказ",
+  "Прошёл ли платёж?",
+])(
+  "keeps a payment status message in the order conversation (%s)",
+  async (text) => {
+    const f = checkoutReply("ready", [
+      { text: "Перейти к оплате", callback_data: "pay" },
+    ]);
+    await expect(f.answer(text)).resolves.toBeUndefined();
+  },
+);
+
 it("routes explicit skip and leaves an ordinary order comment as text", async () => {
   const f = checkoutReply("comment", [
     { text: "Без комментария", callback_data: "skip" },
   ]);
-  f.decideCustomerWorkAction
-    .mockResolvedValueOnce({ actionId: "skip", evidence: "" })
-    .mockResolvedValueOnce({ evidence: "" });
   await expect(f.answer("Давайте без комментария")).resolves.toMatchObject({
     input: { value: "skip" },
   });
   await expect(f.answer("Пришлите документы в PDF")).resolves.toBeUndefined();
 });
 
-it("requires the current payment button and explicit grounded consent before dispatch", async () => {
+it("requires the current payment button and explicit consent before dispatch", async () => {
   const f = checkoutReply("ready", [
     { text: "Перейти к оплате", callback_data: "pay" },
   ]);
-  f.decideCustomerWorkAction.mockResolvedValue({
-    actionId: "proceed-to-payment",
-    evidence: "Перейдём к оплате",
-  });
   await expect(f.answer("А можно оплатить позже?")).resolves.toMatchObject({
     operation: "clarify",
     choices: ["Перейти к оплате"],
@@ -346,13 +316,12 @@ it("requires the current payment button and explicit grounded consent before dis
   });
 });
 
-it("never asks the decision model to approve a replaced tariff", async () => {
+it("refuses approval of a replaced tariff", async () => {
   const f = chatDecisionFixture();
   f.assertRatePrompt.mockRejectedValue(
     new Error("Conflict error. The work rate message is no longer current"),
   );
   await expect(f.classify("Подтверждаю")).resolves.toBeUndefined();
-  expect(f.decideCustomerWorkAction).not.toHaveBeenCalled();
 });
 
 it("finds the current keyboard beyond a page of status and buyer messages", async () => {
@@ -365,10 +334,6 @@ it("finds the current keyboard beyond a page of status and buyer messages", asyn
   f.messagePage
     .mockResolvedValueOnce({ entries: [f.status, buyer], hasNextPage: true })
     .mockResolvedValueOnce({ entries: [f.rate, f.status], hasNextPage: false });
-  f.decideCustomerWorkAction.mockResolvedValue({
-    actionId: "approve-budget",
-    evidence: reply,
-  });
   await expect(f.classify(reply)).resolves.toMatchObject({
     operation: "approve-budget",
     messageId: f.message.id,
@@ -401,12 +366,6 @@ it("uses three current agent messages and can retry after a clarification", asyn
     ],
     hasNextPage: false,
   });
-  f.decideCustomerWorkAction
-    .mockResolvedValueOnce({ evidence: "" })
-    .mockResolvedValueOnce({
-      actionId: "approve-budget",
-      evidence: "С тарифом согласен",
-    });
 
   await expect(f.classify("А что дальше")).resolves.toMatchObject({
     operation: "clarify",
@@ -415,20 +374,6 @@ it("uses three current agent messages and can retry after a clarification", asyn
   await expect(f.classify("С тарифом согласен")).resolves.toMatchObject({
     operation: "approve-budget",
     messageId: f.message.id,
-  });
-  expect(f.decideCustomerWorkAction).toHaveBeenLastCalledWith({
-    prompts: [
-      { id: earlier.id, text: earlier.description },
-      { id: f.message.id, text: f.rate.message.description },
-      { id: latest.id, text: latest.description },
-    ],
-    reply: "С тарифом согласен",
-    actions: [
-      expect.objectContaining({
-        id: "approve-budget",
-        messageId: f.message.id,
-      }),
-    ],
   });
 });
 
@@ -508,10 +453,6 @@ it("binds a concrete chat correction to the current brief and ignores a supersed
     ],
     hasNextPage: false,
   });
-  f.decideCustomerWorkAction.mockResolvedValue({
-    actionId: "revise-result",
-    evidence: "",
-  });
   const text = "Добавь в бриф, что в комплекте три плавника.";
   await expect(
     f.classify(text, undefined, undefined, true),
@@ -519,17 +460,11 @@ it("binds a concrete chat correction to the current brief and ignores a supersed
     operation: "decline",
     fileId,
   });
-  expect(f.decideCustomerWorkAction).toHaveBeenCalledWith(
-    expect.objectContaining({
-      actions: [expect.objectContaining({ id: "revise-result" })],
-    }),
-  );
   await expect(
     f.classify("", undefined, undefined, true),
   ).resolves.toBeUndefined();
   current.mockResolvedValue({ previewFileId: randomUUID() });
   await expect(f.classify(text)).resolves.toBeUndefined();
-  expect(f.decideCustomerWorkAction).toHaveBeenCalledTimes(1);
 });
 
 it("uses one saved Social message and buyer scope to approve the delivered Telegram rate", async () => {
@@ -579,20 +514,20 @@ it("refuses copied callbacks before authorizing any work", async () => {
 it.each([
   [
     { slug: "token", symbol: "T" },
-    "1 000 токенов модели в T",
-    "вход ≈ 12, выход ≈ 62",
+    "1 млн токенов модели в T",
+    "вход ≈ 12\u00a0308, выход ≈ 61\u00a0538",
     /до 1\s200 T/,
   ],
   [
     { slug: "rub", symbol: "₽" },
-    "1 токен модели в ₽",
-    "вход ≈ 0,012307692, выход ≈ 0,061538462",
+    "1 млн токенов модели в ₽",
+    "вход ≈ 12\u00a0307,692, выход ≈ 61\u00a0538,462",
     /до 1\s199,1 ₽/,
   ],
   [
     { slug: "usd", symbol: "" },
-    "1 токен модели в USD",
-    "вход ≈ 0,012307692, выход ≈ 0,061538462",
+    "1 млн токенов модели в USD",
+    "вход ≈ 12\u00a0307,692, выход ≈ 61\u00a0538,462",
     /до 1\s199,1 USD/,
   ],
 ] as const)(

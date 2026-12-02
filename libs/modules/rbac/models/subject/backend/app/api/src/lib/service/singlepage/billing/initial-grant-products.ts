@@ -23,7 +23,9 @@ export class Service {
     });
     return offers.filter(
       (offer) =>
-        offer.settings?.initialGrant === true && offer.variant !== "hidden",
+        offer.settings?.initialGrant === true &&
+        offer.variant !== "hidden" &&
+        offer.settings.closedForNewOrders !== true,
     );
   }
 

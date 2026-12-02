@@ -46,6 +46,8 @@ interface ISettlement {
   providerAmount?: string;
 }
 
+type WorkMovement = "work" | "provider" | "advance" | "refund";
+
 interface IWalletOwnership {
   defaultWallet(subjectId: string): Promise<string | undefined>;
   ensureDefaultWallet(subjectId: string): Promise<string>;
@@ -103,40 +105,58 @@ export class WorkLedger {
     return parties;
   }
 
-  private async reservedParties(input: IOperation, reservation: IReceipt) {
+  private async reservedParties(
+    input: IOperation,
+    reservation: IReceipt,
+    movement: WorkMovement,
+  ) {
     const saved = await this.savedWallets(reservation);
-    const ids = new Map([
-      [reservation.senderId, saved.senderWalletId],
-      [reservation.recipientId, saved.recipientWalletId],
-    ]);
-    const provider = reservation.workFunding?.provider;
-    if (provider) {
-      ids.set(provider.subjectId, provider.walletId);
-    }
-    if (reservation.advanceRecipientId && saved.advanceRecipientWalletId) {
-      ids.set(reservation.advanceRecipientId, saved.advanceRecipientWalletId);
-    }
-    for (const id of [input.senderId, input.recipientId].sort()) {
-      if (!ids.has(id)) {
-        ids.set(id, await this.owners.ensureDefaultWallet(id));
-      }
-    }
-    return {
-      senderWalletId: ids.get(input.senderId)!,
-      recipientWalletId: ids.get(input.recipientId)!,
+    const parties = {
+      senderWalletId: saved.senderWalletId,
+      recipientWalletId: saved.recipientWalletId,
       currencyId: input.currencyId,
     };
+    if (movement === "work") {
+      return parties;
+    }
+    if (movement === "refund") {
+      if (!saved.advanceRecipientWalletId) {
+        throw new Error("Data integrity error. The advance wallet is missing");
+      }
+      return {
+        ...parties,
+        senderWalletId: saved.advanceRecipientWalletId,
+        recipientWalletId: saved.senderWalletId,
+      };
+    }
+    if (movement === "provider") {
+      parties.senderWalletId = saved.recipientWalletId;
+    }
+    const provider = reservation.workFunding?.provider;
+    if (
+      reservation.advanceRecipientId === input.recipientId &&
+      saved.advanceRecipientWalletId
+    ) {
+      parties.recipientWalletId = saved.advanceRecipientWalletId;
+    } else if (provider?.subjectId === input.recipientId) {
+      parties.recipientWalletId = provider.walletId;
+    } else if (input.recipientId !== reservation.recipientId) {
+      parties.recipientWalletId = await this.owners.ensureDefaultWallet(
+        input.recipientId,
+      );
+    }
+    return parties;
   }
 
   private walletKey(subjectId: string, currencyId: string) {
     return `balance:${subjectId}:${currencyId}`;
   }
 
-  private positive(input: IOperation) {
-    if (
-      new Money(input.amount).lte(0) ||
-      input.senderId === input.recipientId
-    ) {
+  private positive(input: IOperation, funding?: IWorkFundingSnapshot) {
+    const sameWallet = funding
+      ? funding.payerWalletId === funding.recipientWalletId
+      : input.senderId === input.recipientId;
+    if (new Money(input.amount).lte(0) || sameWallet) {
       throw new Error(
         "Validation error. A positive transfer between different wallets is required",
       );
@@ -188,6 +208,11 @@ export class WorkLedger {
     const parties = await this.parties(input, workFunding);
     const walletIds = [walletId, parties.recipientWalletId];
     if (workFunding?.provider) {
+      if (workFunding.provider.walletId === parties.recipientWalletId) {
+        throw new Error(
+          "Validation error. Merchant and agent payments require different wallets",
+        );
+      }
       walletIds.push(workFunding.provider.walletId);
     }
     await this.balances.checkWorkCurrency(
@@ -240,12 +265,21 @@ export class WorkLedger {
     }
   }
 
-  private async post(input: IOperation, reservation?: IReceipt) {
+  private async post(
+    input: IOperation,
+    reservation?: IReceipt,
+    movement: WorkMovement = "work",
+  ) {
     let parties;
     if (reservation) {
-      parties = await this.reservedParties(input, reservation);
+      parties = await this.reservedParties(input, reservation, movement);
     } else {
       parties = await this.parties(input);
+    }
+    if (parties.senderWalletId === parties.recipientWalletId) {
+      throw new Error(
+        "Validation error. A transfer requires two different wallets",
+      );
     }
     const walletIds = new Set([
       parties.senderWalletId,
@@ -333,6 +367,7 @@ export class WorkLedger {
         workFunding: terms.workFunding
           ? {
               payer: terms.workFunding.payer,
+              actualCost: terms.workFunding.actualCost,
               providerSubjectId: terms.workFunding.provider?.subjectId,
               assignmentId: terms.workFunding.assignmentId,
               orderId: terms.workFunding.orderId,
@@ -391,6 +426,7 @@ export class WorkLedger {
         workFunding: z
           .object({
             payer: z.enum(["customer", "store-owner"]),
+            actualCost: z.literal(true).optional(),
             payerWalletId: z.uuid(),
             recipientWalletId: z.uuid(),
             provider: z
@@ -415,7 +451,19 @@ export class WorkLedger {
         "Validation error. A run limit and event ID are required together",
       );
     }
-    this.positive(input);
+    if (
+      workFunding?.actualCost &&
+      (workFunding.payer !== "store-owner" ||
+        workFunding.provider ||
+        budget !== undefined ||
+        taskBudget !== undefined ||
+        runBudget !== undefined)
+    ) {
+      throw new Error(
+        "Validation error. Actual-cost settlement requires uncapped store-funded work",
+      );
+    }
+    this.positive(input, workFunding);
     return this.withLocks(
       [
         ...this.keys(input),
@@ -547,7 +595,7 @@ export class WorkLedger {
             "Conflict error. Advance differs from the funded reservation",
           );
         }
-        const receipt = await this.post(input, row);
+        const receipt = await this.post(input, row, "advance");
         const [link] = await this.transactionWallets.find({
           params: {
             filters: {
@@ -623,8 +671,21 @@ export class WorkLedger {
         if (row.state === "released") {
           return row;
         }
+        if (
+          row.workFunding?.actualCost &&
+          row.providerWork?.usd &&
+          new Money(row.providerWork.usd).gt(0)
+        ) {
+          throw new Error(
+            "Conflict error. Recorded provider usage must be settled",
+          );
+        }
         if (row.advanceRecipientId && new Money(row.advanceAmount).gt(0)) {
-          await this.post(this.refund(row, new Money(row.advanceAmount)), row);
+          await this.post(
+            this.refund(row, new Money(row.advanceAmount)),
+            row,
+            "refund",
+          );
         }
         await this.transactions.update({
           id: row.id,
@@ -653,7 +714,10 @@ export class WorkLedger {
 
   // Only a verified provider result may settle; an unknown outcome retains the hold.
   async settleByReservationId(
-    data: Omit<ISettlement, "reservationKey"> & { reservationId: string },
+    data: Omit<ISettlement, "reservationKey" | "recipientId"> & {
+      reservationId: string;
+      recipientId?: string;
+    },
   ) {
     const { reservationId, ...terms } = data;
     const reservation = await this.reservationById(
@@ -661,7 +725,11 @@ export class WorkLedger {
       reservationId,
     );
     return this.settle(
-      { ...terms, reservationKey: reservation.operationKey },
+      {
+        ...terms,
+        recipientId: terms.recipientId ?? reservation.recipientId,
+        reservationKey: reservation.operationKey,
+      },
       reservationId,
     );
   }
@@ -686,20 +754,49 @@ export class WorkLedger {
     const work = new Money(input.workAmount);
     const compute = new Money(input.providerAmount ?? "0");
     const server = row.providerWork?.providerMode === "server";
+    const funding = row.workFunding;
+    const agent = funding?.provider;
+    const needsProviderTransfer =
+      Boolean(agent) ||
+      (!server && row.providerWork?.providerSettlement !== "external");
+    const hasProviderTransfer =
+      input.providerSubjectId !== undefined &&
+      input.providerAmount !== undefined;
+    if (server && funding?.provider) {
+      const usd = row.providerWork?.usd;
+      if (
+        usd === undefined ||
+        !compute.eq(
+          Money.min(work, usd).toDecimalPlaces(
+            funding.precision,
+            Decimal.ROUND_HALF_UP,
+          ),
+        )
+      ) {
+        throw new Error(
+          "Validation error. Settlement differs from funded work",
+        );
+      }
+    }
     if (
-      (server
-        ? Boolean(input.providerSubjectId || input.providerAmount)
-        : !input.providerSubjectId || input.providerAmount === undefined) ||
-      (row.workFunding?.provider &&
-        row.workFunding.provider.subjectId !== input.providerSubjectId) ||
+      needsProviderTransfer !== hasProviderTransfer ||
+      (input.providerSubjectId === undefined) !==
+        (input.providerAmount === undefined) ||
+      (agent && agent.subjectId !== input.providerSubjectId) ||
       row.recipientId !== input.recipientId ||
-      work.gt(row.amount) ||
+      (!funding?.actualCost && work.gt(row.amount)) ||
       compute.gt(work) ||
-      input.providerSubjectId === input.recipientId ||
-      input.providerSubjectId === row.senderId
+      (!agent &&
+        input.providerSubjectId !== undefined &&
+        (input.providerSubjectId === input.recipientId ||
+          input.providerSubjectId === row.senderId))
     ) {
       throw new Error("Validation error. Settlement differs from funded work");
     }
+    const customerAgentJob =
+      funding?.payer === "customer" &&
+      agent &&
+      (server || row.providerWork?.providerSettlement === "external");
     const workKey = `settlement:${row.id}:work`;
     const providerKey = `settlement:${row.id}:provider`;
     const workPayment: IOperation = {
@@ -711,7 +808,7 @@ export class WorkLedger {
       recipientId: row.recipientId,
       amount: work.toFixed(),
       operationKey: workKey,
-      purpose: row.purpose,
+      purpose: customerAgentJob ? "customer-work-payment" : row.purpose,
     };
     let providerPayment: IOperation | undefined;
     if (input.providerSubjectId) {
@@ -721,7 +818,7 @@ export class WorkLedger {
         recipientId: input.providerSubjectId,
         amount: compute.toFixed(),
         operationKey: providerKey,
-        purpose: "provider-work",
+        purpose: customerAgentJob ? "agent-work-payout" : "provider-work",
       };
     }
     const keys = [
@@ -744,19 +841,41 @@ export class WorkLedger {
       ) {
         throw new Error("Conflict error. Wrong advance recipient");
       }
+      if (current.workFunding?.actualCost) {
+        const measured = current.providerWork?.usd;
+        if (
+          !measured ||
+          !work.eq(
+            new Money(measured).toDecimalPlaces(
+              current.workFunding.precision,
+              Decimal.ROUND_HALF_UP,
+            ),
+          )
+        ) {
+          throw new Error(
+            "Validation error. The payout must match the recorded provider cost",
+          );
+        }
+      }
       const advance = new Money(current.advanceAmount);
       const used = Money.min(advance, compute);
-      const payments: IOperation[] = [
-        { ...workPayment, amount: work.minus(used).toFixed() },
+      const payments: { movement: WorkMovement; terms: IOperation }[] = [
+        {
+          movement: "work",
+          terms: { ...workPayment, amount: work.minus(used).toFixed() },
+        },
       ];
       if (providerPayment) {
         payments.push({
-          ...providerPayment,
-          amount: compute.minus(used).toFixed(),
+          movement: "provider",
+          terms: { ...providerPayment, amount: compute.minus(used).toFixed() },
         });
       }
       if (advance.gt(used)) {
-        payments.push(this.refund(current, advance.minus(used)));
+        payments.push({
+          movement: "refund",
+          terms: this.refund(current, advance.minus(used)),
+        });
       }
       if (current.state === "settled") {
         if (
@@ -768,7 +887,7 @@ export class WorkLedger {
           throw new Error("Conflict error. Settlement terms changed");
         }
         const receipts: IReceipt[] = [];
-        for (const payment of payments) {
+        for (const { terms: payment } of payments) {
           const previous = await this.subjects.byKey(
             row.storeId,
             payment.operationKey,
@@ -782,10 +901,34 @@ export class WorkLedger {
         await this.allocateWorkExpense?.(current);
         return receipts;
       }
+      if (current.workFunding?.actualCost && work.gt(current.amount)) {
+        const { payerWalletId, recipientWalletId, precision } =
+          current.workFunding;
+        await this.balances.checkWorkCurrency(
+          [payerWalletId, recipientWalletId],
+          current.currencyId,
+          [work.toFixed()],
+          precision,
+        );
+        const total = await this.balances.total(
+          payerWalletId,
+          current.currencyId,
+        );
+        const { held } = await this.transactions.obligations(
+          payerWalletId,
+          current.currencyId,
+        );
+        const extra = work.minus(current.amount);
+        if (new Money(total).minus(held).lt(extra)) {
+          throw new Error(
+            "Payment required. Insufficient available wallet balance to settle actual work",
+          );
+        }
+      }
       const receipts: IReceipt[] = [];
-      for (const payment of payments) {
+      for (const { terms: payment, movement } of payments) {
         if (new Money(payment.amount).gt(0)) {
-          receipts.push(await this.post(payment, current));
+          receipts.push(await this.post(payment, current, movement));
         }
       }
       await this.subjects.update({

@@ -939,7 +939,16 @@ export function Selection(props: ISelectionProps) {
         ) : (
           <QuantityInput
             id={`${controlId}-quantity`}
-            label={ru ? "Количество" : "Quantity"}
+            walletDeposit={available?.walletDeposit}
+            label={
+              available?.walletDeposit
+                ? ru
+                  ? "Сумма, ₽"
+                  : "Deposit amount, RUB"
+                : ru
+                  ? "Количество"
+                  : "Quantity"
+            }
             contextLabel={productTitle}
             decreaseLabel={`${ru ? "Уменьшить количество товара" : "Decrease product quantity"}: ${productTitle}`}
             increaseLabel={`${ru ? "Увеличить количество товара" : "Increase product quantity"}: ${productTitle}`}
@@ -975,32 +984,34 @@ export function Selection(props: ISelectionProps) {
             }))}
           />
         </div>
-        <div className="col-span-2 flex min-w-0 flex-col items-end justify-center gap-0.5 text-right leading-tight @[420px]:col-span-1 @[420px]:min-h-12">
-          <output
-            aria-label={ru ? "Цена за 1 шт." : "Unit price"}
-            className="min-w-0 break-words text-sm font-semibold tabular-nums"
-          >
-            {(() => {
-              const amount =
-                productCharge?.unitAmount !== undefined
-                  ? productCharge.unitAmount
-                  : productCharge?.quantity === 1
-                    ? productCharge.amount
-                    : undefined;
-              if (
-                productAmountReady &&
-                amount !== null &&
-                amount !== undefined
-              ) {
-                return `${formatCurrencyAmount(amount, props.language)} ${selectedCurrencySymbol}`;
-              }
-              return pending || closePending.current ? "…" : "—";
-            })()}
-          </output>{" "}
-          <span className="whitespace-nowrap text-xs text-muted-foreground">
-            {ru ? "за 1 шт." : "per item"}
-          </span>
-        </div>
+        {!available?.walletDeposit && (
+          <div className="col-span-2 flex min-w-0 flex-col items-end justify-center gap-0.5 text-right leading-tight @[420px]:col-span-1 @[420px]:min-h-12">
+            <output
+              aria-label={ru ? "Цена за 1 шт." : "Unit price"}
+              className="min-w-0 break-words text-sm font-semibold tabular-nums"
+            >
+              {(() => {
+                const amount =
+                  productCharge?.unitAmount !== undefined
+                    ? productCharge.unitAmount
+                    : productCharge?.quantity === 1
+                      ? productCharge.amount
+                      : undefined;
+                if (
+                  productAmountReady &&
+                  amount !== null &&
+                  amount !== undefined
+                ) {
+                  return `${formatCurrencyAmount(amount, props.language)} ${selectedCurrencySymbol}`;
+                }
+                return pending || closePending.current ? "…" : "—";
+              })()}
+            </output>{" "}
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
+              {ru ? "за 1 шт." : "per item"}
+            </span>
+          </div>
+        )}
       </div>
       <div className="grid gap-1 text-xs font-medium">
         <label htmlFor={`${controlId}-store`}>{ru ? "Магазин" : "Store"}</label>
@@ -1320,7 +1331,10 @@ export function Selection(props: ISelectionProps) {
             return (
               <div key={charge.offerId} className="flex justify-between gap-2">
                 <dt className="min-w-0">
-                  {title} × {charge.quantity}
+                  {title}{" "}
+                  {!(
+                    currentReceipt?.walletDeposit && charge.role === "product"
+                  ) && <>× {charge.quantity}</>}
                 </dt>
                 <dd className="shrink-0 tabular-nums">
                   {formatCurrencyAmount(charge.amount, props.language)} {symbol}

@@ -7,6 +7,14 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: { walletRead: jest.fn(), walletCommand: jest.fn() },
 }));
 
+beforeAll(() => {
+  global.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
 it("publishes a replacement bid in the offer's currencies and reloads its dated attributes", async () => {
   const refetch = jest.fn();
   jest.mocked(api.walletRead).mockReturnValue({
@@ -21,7 +29,16 @@ it("publishes a replacement bid in the offer's currencies and reloads its dated 
         quoteCurrencyId: "rub",
         bid: "90",
         ask: "92",
-        fees: [],
+        fees: [
+          {
+            side: "ask",
+            value: "1",
+            kind: "percentage",
+            basis: "source",
+            payer: "sender",
+            refundable: false,
+          },
+        ],
         quoteSeconds: 60,
         startsAt: "2026-11-30T12:00:00.000Z",
       },
@@ -43,6 +60,8 @@ it("publishes a replacement bid in the offer's currencies and reloads its dated 
   );
   fireEvent.click(screen.getByText("Bank offers and tariffs"));
   const bid = await screen.findByLabelText(/Bank buys/);
+  expect(screen.getByText(/Example fee · RUB → USD · 10 RUB/)).toBeTruthy();
+  expect(screen.getByText(/Example fee · USD → RUB · 0 USD/)).toBeTruthy();
   fireEvent.change(bid, { target: { value: "91,5" } });
   fireEvent.click(screen.getByRole("button", { name: "Publish terms" }));
   await screen.findByText("Published version replacement");
@@ -56,7 +75,16 @@ it("publishes a replacement bid in the offer's currencies and reloads its dated 
       quoteCurrencyId: "rub",
       bid: "91.5",
       ask: "92",
-      fees: [],
+      fees: [
+        {
+          side: "ask",
+          value: "1",
+          kind: "percentage",
+          basis: "source",
+          payer: "sender",
+          refundable: false,
+        },
+      ],
       quoteSeconds: 60,
     },
   });

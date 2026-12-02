@@ -1,3 +1,4 @@
+import { workAccounts } from "../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
 import {
   createAppAssembly,
@@ -85,13 +86,17 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             sku: randomUUID(),
           },
         });
-        const currency = await billing.currency.create({
-          data: {
-            slug: `fixture-credits-${randomUUID()}`,
-            title: "Work credits",
-            symbol: "SPS",
-          },
-        });
+        const {
+          usd: currency,
+          storeWallet,
+          open,
+        } = await workAccounts(subject, store.id, owner.id);
+        await open(assigneeId);
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          currency.id,
+          "10",
+        );
         await tx.insert(Wallet).values({
           subjectId: owner.id,
           billingModuleCurrencyId: currency.id,
@@ -467,6 +472,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           if (otherEmployee.kind !== "create-employee") {
             throw new Error("Expected another store employee");
           }
+          await open(otherEmployee.data.id);
           await crm.funnel.save({
             storeId: store.id,
             funnelId: draft.id,
@@ -681,7 +687,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           ).toEqual([
             expect.objectContaining({
               state: "posted",
-              amount: "0.014400000000",
+              amount: "0.000720000000",
               senderId: owner.id,
             }),
           ]);
@@ -746,16 +752,23 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             amount: "1",
             budget: "10",
           });
-          await worker.update({id:historic.id,data:{billingReservationId:hold.id}});
-          await subject.workLedger.changeProviderWorkByReservationId(store.id, hold.id, () => ({
-            executorId: executor.id,
-            connectionId: historic.connectionId!,
-            provider: "openrouter",
-            externalAccount: historic.externalAccount,
-            model: historic.model,
-            state: "received",
-            providerRequestId: oldRequest,
-          }));
+          await worker.update({
+            id: historic.id,
+            data: { billingReservationId: hold.id },
+          });
+          await subject.workLedger.changeProviderWorkByReservationId(
+            store.id,
+            hold.id,
+            () => ({
+              executorId: executor.id,
+              connectionId: historic.connectionId!,
+              provider: "openrouter",
+              externalAccount: historic.externalAccount,
+              model: historic.model,
+              state: "received",
+              providerRequestId: oldRequest,
+            }),
+          );
           await worker.reconcile(30, store.id);
           await worker.reconcile(30, store.id);
           const settled = await worker.findById({ id: historic.id });

@@ -8,19 +8,17 @@ describe("tariff formula", () => {
       "1.9",
     );
   });
-  it("applies literal factors to Token charges and reads existing percent-based tariffs", () => {
-    const base = "provider_usd * topup_tokens / topup_usd";
+  it("prices metered USD charges with literal factors and percentage tariffs", () => {
+    const base = "provider_usd";
     const inputs = {
-      provider_usd: "0.08",
-      topup_tokens: "1000",
-      topup_usd: "2",
-      work_markup_percent: "200",
+      provider_usd: "0.004",
+      work_markup_percent: "20",
     };
     for (const [factor, expected] of [
-      ["2", "80"],
-      ["0.2", "8"],
-      ["1.2", "48"],
-      ["work_markup_percent / 100", "80"],
+      ["2", "0.008"],
+      ["0.2", "0.0008"],
+      ["1.2", "0.0048"],
+      ["(1 + work_markup_percent / 100)", "0.0048"],
     ]) {
       const formula = compileTariffFormula(`${base} * ${factor}`);
       expect(formula.isLinearIn("provider_usd")).toBe(true);
@@ -30,6 +28,21 @@ describe("tariff formula", () => {
       expect(formula.evaluate(inputs).toFixed()).toBe(expected);
     }
   });
+  it.each([
+    ["1", "20", "1.20"],
+    ["0.12", "100", "0.24"],
+    ["1", "0", "1.00"],
+  ])(
+    "adds %s USD of work at %s percent",
+    (provider_usd, work_markup_percent, price) => {
+      const formula = compileTariffFormula(
+        "provider_usd * (1 + work_markup_percent / 100)",
+      );
+      expect(
+        formula.evaluate({ provider_usd, work_markup_percent }).toFixed(2),
+      ).toBe(price);
+    },
+  );
   it.each(["", "4 +", "(x", "x()", "a b", "1.2.3", "a;b", "1 neg 2"])(
     "rejects invalid arithmetic: %s",
     (source) => {

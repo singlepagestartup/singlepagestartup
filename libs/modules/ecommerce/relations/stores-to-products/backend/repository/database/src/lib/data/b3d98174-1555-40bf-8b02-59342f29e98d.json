@@ -1,0 +1,15 @@
+{
+  "id": "b3d98174-1555-40bf-8b02-59342f29e98d",
+  "createdAt": "2026-12-02T00:37:02.840Z",
+  "updatedAt": "2026-12-02T00:46:42.756Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "configurationKey": "",
+  "settings": {
+    "standalone": true
+  },
+  "sku": "framework-business-brief-usd",
+  "storeId": "57407484-0471-4465-b0fa-4fd6a46b9012",
+  "productId": "6cf87096-77c1-405e-8070-5a28fb20457b"
+}

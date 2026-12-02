@@ -1,10 +1,15 @@
+import { orderWorkTariff } from "@sps/ecommerce/models/order/sdk/model";
 import {
   createMemoryCache,
   RBAC_SECRET_KEY,
   REGISTRATION_GRANT_VARIANT,
 } from "@sps/shared-utils";
 import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
-import { isConfirmedInvoice } from "@sps/billing/models/payment-intent/sdk/model";
+import {
+  isConfirmedInvoice,
+  isCardPaymentProvider,
+  cardInvoiceProvider,
+} from "@sps/billing/models/payment-intent/sdk/model";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
@@ -131,7 +136,7 @@ export interface IConstructorProps {
   >;
   modules: Pick<
     SubjectServiceDependencies["modules"],
-    "crm" | "ecommerce" | "notification" | "social"
+    "billing" | "crm" | "ecommerce" | "notification" | "social"
   >;
   repository: Repository;
   ecommerceProductCheckout: IEcommerceProductCheckout;
@@ -966,6 +971,75 @@ export class Service {
     if (result) await this.dispatchPaidEffects(result);
   }
 
+  private async creditPaidDeposits(props: ILifecycleProps) {
+    for (const link of props.extendedOrder
+      .ordersToBillingModulePaymentIntents) {
+      const snapshot = link.purchaseSnapshot;
+      const walletId = snapshot?.depositWalletId;
+      if (!walletId || !snapshot || link.depositCreditedAt) {
+        continue;
+      }
+      const intent = link.billingModulePaymentIntent;
+      const invoices = intent.paymentIntentsToInvoices
+        .map(({ invoice }) => invoice)
+        .filter((invoice) => isConfirmedInvoice(intent, invoice));
+      if (!invoices.length) {
+        continue;
+      }
+      const payment = await this.modules.ecommerce.order.paymentIntent.findById(
+        { id: intent.id },
+      );
+      const amount = new WalletAmount(snapshot.amount);
+      if (
+        !link.orderLineId ||
+        snapshot.charge.role !== "product" ||
+        snapshot.purchaseType !== "one_off" ||
+        !payment ||
+        payment.status !== "succeeded" ||
+        payment.type !== "one_off" ||
+        !isCardPaymentProvider(payment.checkoutProvider) ||
+        payment.checkoutCurrencyId !== snapshot.currencyId ||
+        !amount.isFinite() ||
+        amount.lte(0) ||
+        !amount.eq(snapshot.orderAmount) ||
+        !amount.eq(snapshot.charge.amount) ||
+        amount.gt(intent.amount) ||
+        !invoices.some(
+          (invoice) =>
+            invoice &&
+            invoice.provider ===
+              cardInvoiceProvider(payment.checkoutProvider) &&
+            new WalletAmount(invoice.amount).eq(payment.amount),
+        )
+      ) {
+        throw new Error(
+          "Conflict error. The confirmed external payment does not match the wallet deposit",
+        );
+      }
+      const owner =
+        await this.module.subjectsToBillingModuleWallets.forWallet(walletId);
+      if (owner?.subjectId !== props.subjectToEcommerceModuleOrder.subjectId) {
+        throw new Error(
+          "Conflict error. The deposit wallet no longer belongs to the order owner",
+        );
+      }
+      const claimed =
+        await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.claimDeposit(
+          link.id,
+          link.orderLineId,
+        );
+      if (claimed) {
+        await this.modules.billing.transaction.creditExternal({
+          walletId,
+          currencyId: snapshot.currencyId,
+          amount: amount.toFixed(),
+          operationKey: link.orderLineId,
+          purpose: "card-deposit",
+        });
+      }
+    }
+  }
+
   private async applyPaidStatus(
     props: ILifecycleProps,
   ): Promise<IPaidFulfillmentEffect | undefined> {
@@ -997,6 +1071,7 @@ export class Service {
       return;
     }
 
+    await this.creditPaidDeposits(props);
     const free = await this.isInitialFree(props.extendedOrder);
     if (free && !(await this.freeDeliveryEligible(props))) {
       return;
@@ -1369,7 +1444,7 @@ export class Service {
     ) {
       return;
     }
-    if (work.workTokenTariff) {
+    if (orderWorkTariff(work)) {
       await this.modules.ecommerce.order.work.completeMeteredDiscussion(
         work,
         async () => {

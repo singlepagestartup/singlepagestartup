@@ -60,6 +60,7 @@ export function Component({
                   ecommerceModuleOffer={offer}
                   language={language}
                   showPaymentTiming
+                  tariffInBooking
                 />
               ),
             }}

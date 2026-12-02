@@ -339,7 +339,7 @@ export function estimateWork(request: IWorkRequest) {
     } else {
       // A compressed document, recording or model-specific image encoding has
       // no reliable token count from the length of its transport bytes.
-      if (!request.maxInputTokens || request.maxCostUsd === undefined) {
+      if (!request.maxInputTokens) {
         throw new WorkInputFileRejected(request.model, file.name);
       }
       reserveInputLimit = true;
@@ -353,8 +353,8 @@ export function estimateWork(request: IWorkRequest) {
     input,
     files.some(({ kind }) => kind === "audio"),
   );
-  if (reserveInputLimit) {
-    usd = Price.max(usd, request.maxCostUsd!);
+  if (reserveInputLimit && request.maxCostUsd !== undefined) {
+    usd = Price.max(usd, request.maxCostUsd);
   }
   return { input, usd };
 }

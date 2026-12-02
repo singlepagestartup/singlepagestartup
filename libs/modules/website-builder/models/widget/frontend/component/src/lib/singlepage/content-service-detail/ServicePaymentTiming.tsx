@@ -9,8 +9,8 @@ export function ServicePaymentTiming({
     return (
       <>
         {language === "ru"
-          ? "Токены списываются за работу ИИ по тарифу, который вы подтвердите в чате."
-          : "AI work uses tokens from your balance at the rate you approve in chat."}
+          ? "Выберите кошелёк в USD и подтвердите тариф в чате заказа. Магазин получит оплату за фактический расход модели."
+          : "Choose a USD wallet and approve the rate in the order chat. Your wallet pays for measured model usage."}
       </>
     );
   }

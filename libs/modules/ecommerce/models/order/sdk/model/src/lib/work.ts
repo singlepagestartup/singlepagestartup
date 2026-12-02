@@ -1,6 +1,6 @@
 import type {
   IOfferQuote,
-  IOfferWorkTokenTariff,
+  IOfferWorkTariff,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
 export type TWorkKind = "individual-service" | "physical-order";
@@ -25,8 +25,9 @@ export interface IOrderWorkScope {
 
 export interface IRegisterOrderWork extends IOrderWorkScope {
   kind: TWorkKind;
-  paymentMode?: "tokens" | "work-tokens";
-  workTokenTariff?: IOfferWorkTokenTariff;
+  paymentMode?: "metered" | "tokens" | "work-tokens";
+  workTariff?: IOfferWorkTariff;
+  workTokenTariff?: IOfferWorkTariff;
 }
 
 export interface IOrderWorkArtifact {
@@ -75,7 +76,7 @@ export type TOrderWorkPriceBasis = {
 } & (
   | { kind: "offer"; quoteVersion: string }
   | { kind: "cart-price" }
-  | { kind: "tokens" | "work-tokens" }
+  | { kind: "metered" | "tokens" | "work-tokens" }
   | {
       kind: "confirmed-cost";
       multiplier: string;
@@ -233,17 +234,28 @@ export interface IOrderWork extends IRegisterOrderWork {
   fulfillment: IOrderPhysicalEvent[];
 }
 
-export function isTokenPaymentMode(
-  mode: unknown,
-): mode is "tokens" | "work-tokens" {
-  return mode === "tokens" || mode === "work-tokens";
+export function orderWorkTariff(
+  work:
+    | Pick<IRegisterOrderWork, "workTariff" | "workTokenTariff">
+    | null
+    | undefined,
+) {
+  return work?.workTariff ?? work?.workTokenTariff;
 }
+
+export function isMeteredPaymentMode(
+  mode: unknown,
+): mode is "metered" | "tokens" | "work-tokens" {
+  return mode === "metered" || mode === "tokens" || mode === "work-tokens";
+}
+
+export const isTokenPaymentMode = isMeteredPaymentMode;
 
 export function deliveredOrderWorkFile(work: IOrderWork | null | undefined) {
   if (!work?.deliveredAt || !work.resultFileId) {
     return undefined;
   }
-  const fileId = isTokenPaymentMode(work.paymentMode)
+  const fileId = isMeteredPaymentMode(work.paymentMode)
     ? work.acceptedFileId
     : work.paid?.fileId;
   return work.files.find(

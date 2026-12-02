@@ -37,14 +37,24 @@ export function StoreWalletSettings({
     commission: ru ? "Банковская комиссия" : "Bank fees",
     servicing: ru ? "Обслуживание счёта" : "Account servicing",
   };
-  const wallets =
-    overview.data?.wallets.filter((w) => w.ownerId === subjectId) ?? [];
-  const wallet = wallets.find((w) => w.id === walletId) ?? wallets[0];
-  const currency =
-    wallet?.balances.find((c) => c.currencyId === currencyId) ??
-    wallet?.balances[0];
+  const currencies =
+    overview.data?.currencies.filter((c) => c.code !== "TOKEN") ?? [];
   const code = (id: string) =>
     overview.data?.currencies.find((c) => c.id === id)?.code ?? id;
+  const allowed = (currencyId: string) =>
+    role === "work-funding"
+      ? code(currencyId) === "USD"
+      : currencies.some((c) => c.id === currencyId);
+  const wallets =
+    overview.data?.wallets.filter(
+      (w) =>
+        w.ownerId === subjectId &&
+        w.balances.some((b) => allowed(b.currencyId)),
+    ) ?? [];
+  const wallet = wallets.find((w) => w.id === walletId) ?? wallets[0];
+  const balances = wallet?.balances.filter((b) => allowed(b.currencyId)) ?? [];
+  const currency =
+    balances.find((c) => c.currencyId === currencyId) ?? balances[0];
   async function save(
     command: Extract<IWalletCommand, { operation: "assign" | "endAssignment" }>,
     key: string,
@@ -121,12 +131,12 @@ export function StoreWalletSettings({
               : "Wallet payments are off. External providers do not require a settlement account."}
           </p>
         )}
-      {wallet ? (
+      {overview.data?.wallets.some((w) => w.ownerId === subjectId) ? (
         <form
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (currency)
+            if (wallet && currency)
               void save(
                 {
                   operation: "assign",
@@ -156,7 +166,7 @@ export function StoreWalletSettings({
             <Select
               ui="shadcn"
               aria-label={ru ? "Кошелёк магазина" : "Store wallet"}
-              value={wallet.id}
+              value={wallet?.id ?? ""}
               onValueChange={(v) => {
                 setWallet(v);
                 setCurrency("");
@@ -171,12 +181,19 @@ export function StoreWalletSettings({
               aria-label={ru ? "Валюта" : "Currency"}
               value={currency?.currencyId ?? ""}
               onValueChange={setCurrency}
-              options={wallet.balances.map((b) => ({
+              options={balances.map((b) => ({
                 label: code(b.currencyId),
                 value: b.currencyId,
               }))}
             />
           </label>
+          {role === "work-funding" && (
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              {ru
+                ? "С этого счёта магазин оплачивает работу назначенного агента. Средства поступят на личный USD-счёт агента."
+                : "The store pays the assigned agent from this account. The agent receives the payment in their own USD account."}
+            </p>
+          )}
           <Button
             variant="ghost"
             className="self-end min-h-11 w-fit rounded-md bg-[#173b26] px-4 font-semibold text-white"
@@ -188,8 +205,8 @@ export function StoreWalletSettings({
       ) : (
         <p className="text-sm">
           {ru
-            ? "Для подключения внутренней оплаты откройте счёт в разделе «Переводы»."
-            : "Open an account in Transfers to enable wallet payments."}
+            ? "Откройте кошелёк для расчётов магазина."
+            : "Open a wallet for store payments."}
         </p>
       )}
       {message && (
@@ -202,7 +219,7 @@ export function StoreWalletSettings({
           subjectId={subjectId}
           storeId={storeId}
           language={language}
-          currencies={overview.data.currencies}
+          currencies={currencies}
         />
       )}
     </section>

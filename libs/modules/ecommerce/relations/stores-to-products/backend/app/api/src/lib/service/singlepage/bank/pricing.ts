@@ -46,21 +46,23 @@ export class BankPricing {
       mode === "credit" ? terms.targetPrecision : terms.sourcePrecision,
     );
     const rate = new Money(terms.rate);
-    const fees = terms.fees.map((fee) => {
-      if (fee.kind === "fixed") {
-        BankPricing.amount(
-          fee.value,
-          fee.basis === "source"
-            ? terms.sourcePrecision
-            : terms.targetPrecision,
-          true,
-        );
-      }
-      const formula =
-        fee.kind === "fixed" ? "fixed_price" : "quantity * rate / 100";
-      const expression = compileTariffFormula(formula, "1e96");
-      return { fee, formula, expression };
-    });
+    const fees = terms.fees
+      .filter((fee) => !fee.side || fee.side === terms.side)
+      .map((fee) => {
+        if (fee.kind === "fixed") {
+          BankPricing.amount(
+            fee.value,
+            fee.basis === "source"
+              ? terms.sourcePrecision
+              : terms.targetPrecision,
+            true,
+          );
+        }
+        const formula =
+          fee.kind === "fixed" ? "fixed_price" : "quantity * rate / 100";
+        const expression = compileTariffFormula(formula, "1e96");
+        return { fee, formula, expression };
+      });
     const calculate = (units: bigint) => {
       const source = new Money(units.toString()).times(sourceUnit);
       // Deliver only whole target units covered by the published bank price.

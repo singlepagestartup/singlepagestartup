@@ -26,6 +26,7 @@ export class BankOffers {
   async publish(input: IBankPublication) {
     const fee = z
       .object({
+        side: z.enum(["bid", "ask"]).optional(),
         kind: z.enum(["fixed", "percentage"]),
         basis: z.enum(["source", "target"]),
         payer: z.enum(["sender", "recipient"]),
@@ -83,6 +84,11 @@ export class BankOffers {
       );
     }
     for (const fee of terms.fees) {
+      if (fee.side && !terms[fee.side]) {
+        throw new Error(
+          "Validation error. A directional fee requires an open exchange side",
+        );
+      }
       BankPricing.amount(fee.value, 18, true);
       if (fee.offerId) {
         const service = await this.offers.findById({ id: fee.offerId });

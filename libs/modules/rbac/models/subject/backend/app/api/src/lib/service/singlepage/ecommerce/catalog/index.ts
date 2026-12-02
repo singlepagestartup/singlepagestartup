@@ -328,6 +328,15 @@ export class Service {
       throw new Error(`Validation error. ${reason}`);
     }
     if (
+      ["usd_per_million_wallet_tokens", "topup_tokens", "topup_usd"].some(
+        (variable) => compiled.variables.includes(variable),
+      )
+    ) {
+      throw new Error(
+        "Validation error. Wallet-token conversion inputs cannot price a new offer",
+      );
+    }
+    if (
       compiled.variables.includes("provider_usd") &&
       !compiled.isLinearIn("provider_usd")
     ) {
@@ -448,6 +457,16 @@ export class Service {
       const offers = await this.find("stores-to-products", {
         [type === "offer" ? "id" : "productId"]: id,
       });
+      if (
+        offers.some(
+          (offer) =>
+            (offer.settings as IOffer["settings"] | undefined)?.walletDeposit,
+        )
+      ) {
+        throw new Error(
+          "Permission error. Wallet deposits require an administrator",
+        );
+      }
       if (
         offers.some(
           (offer) =>
@@ -700,6 +719,14 @@ export class Service {
       const previousSettings = previous?.settings as
         IOffer["settings"] | undefined;
       const settings = data.settings as IOffer["settings"] | undefined;
+      if (
+        !admin &&
+        (previousSettings?.walletDeposit || settings?.walletDeposit)
+      ) {
+        throw new Error(
+          "Permission error. Wallet deposits require an administrator",
+        );
+      }
       if (
         !admin &&
         (previousSettings?.initialGrant === true ||
@@ -1608,6 +1635,14 @@ export class Service {
   }): Promise<ICatalogCreateOfferResult> {
     const input = catalogCreateOfferSchema.parse(props.data);
     if (
+      input.settings?.walletDeposit &&
+      !(await this.dependencies.isAdmin(props.subjectId))
+    ) {
+      throw new Error(
+        "Permission error. Wallet deposits require an administrator",
+      );
+    }
+    if (
       (input.settings?.initialGrant ||
         input.settings?.initialGrantLegacyHistory) &&
       !(await this.dependencies.isAdmin(props.subjectId))
@@ -1686,7 +1721,12 @@ export class Service {
           await this.createPriceFormulaAttribute(
             { type: "offer", id: offer.id },
             "formula_version",
-            input.product?.formulaVersion ?? "1",
+            input.product?.formulaVersion ??
+              (compileTariffFormula(expression).variables.includes(
+                "provider_usd",
+              )
+                ? "2"
+                : "1"),
           );
           await this.validateWorkOffer(offer.id);
         }

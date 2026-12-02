@@ -152,3 +152,15 @@ it("does not quote a service that is not standalone or a missing product", async
   await Component({ ...baseProps, product: { ...product, id: "" } });
   expect(mockFind).not.toHaveBeenCalled();
 });
+
+it("preserves the tariff and payment timing supplied by the service frame", async () => {
+  const result = await Component({
+    ...baseProps,
+    workPriceSlot: "Service tariff",
+    fixedPriceNoteSlot: "Payment timing",
+  });
+  expect(result.props).toMatchObject({
+    workPriceSlot: "Service tariff",
+    fixedPriceNoteSlot: "Payment timing",
+  });
+});

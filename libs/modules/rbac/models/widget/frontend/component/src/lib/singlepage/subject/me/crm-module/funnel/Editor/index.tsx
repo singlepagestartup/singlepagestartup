@@ -1,4 +1,5 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import Decimal from "decimal.js";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { storeSectionHref } from "../../../ecommerce-module/store/paths";
 import { Select } from "@sps/ui-adapter";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
@@ -123,6 +124,7 @@ export function Editor({
     ];
   }, [drafts, savedDefinition, savedStageIds]);
   const selected = stages.find((stage) => stage.id === selectedId) ?? stages[0];
+  const [taskMaximum, setTaskMaximum] = useState<string>();
   const [removing, setRemoving] = useState<IFunnelStage>();
   const [pending, setPending] = useState<TFunnelCommand["kind"]>();
   const [feedback, setFeedback] = useState<TFeedback>();
@@ -183,7 +185,7 @@ export function Editor({
       coverAttachmentRole,
       ...editable
     } = stage;
-    if (!isTokenPaymentMode(editable.resultPricing?.kind)) {
+    if (!isMeteredPaymentMode(editable.resultPricing?.kind)) {
       delete editable.resultPricing;
     }
     const ai = options.participants.some(
@@ -196,20 +198,43 @@ export function Editor({
     if (!ai && !stage.workFunding && !savedDefinition?.workFunding)
       return editable;
     const previousStoreFunding =
-      stage.workFunding?.payerSubjectId ||
+      (stage.workFunding && stage.workFunding.payer !== "customer") ||
       (!stage.workFunding &&
         savedDefinition?.workFunding?.payer === "store-owner");
     if (
-      kind === "individual-service" &&
       previousStoreFunding &&
-      !isTokenPaymentMode(stage.resultPricing?.kind)
+      !isMeteredPaymentMode(stage.resultPricing?.kind)
     ) {
+      if (
+        stage.workFunding &&
+        stage.workFunding !== original?.workFunding &&
+        (!stageWorkFundingSchema.safeParse(stage.workFunding).success ||
+          [
+            stage.workFunding.maxRunAmount,
+            stage.workFunding.maxStageAmount,
+          ].some(
+            (amount) => amount !== undefined && new Decimal(amount).dp() > 8,
+          ))
+      ) {
+        throw new Error(
+          "Выберите владельца. Каждый заданный лимит должен быть положительной суммой в USD. Укажите не более восьми знаков после запятой. Лимит запуска не может превышать лимит этапа.",
+        );
+      }
       return stage;
     }
-    const defaultCurrency =
-      options.currencies.find(({ slug }) => slug?.toLowerCase() === "token") ??
-      (options.currencies.length === 1 ? options.currencies[0] : undefined);
-    const workFunding = customerStageFunding(stage, defaultCurrency?.id ?? "");
+    const defaultCurrency = options.currencies.find(
+      ({ slug }) => slug?.toLowerCase() === "usd",
+    );
+    if (
+      stage.workFunding?.maxRunAmount !== undefined &&
+      stage.workFunding.currencyId !== defaultCurrency?.id
+    ) {
+      throw new Error("Укажите лимит одного запуска в USD.");
+    }
+    const workFunding = {
+      ...customerStageFunding(stage, defaultCurrency?.id ?? ""),
+      currencyId: defaultCurrency?.id ?? "",
+    };
     if (!stageWorkFundingSchema.safeParse(workFunding).success) {
       throw new Error("Проверьте валюту и условия оплаты этапа.");
     }
@@ -264,6 +289,42 @@ export function Editor({
     [execute, locked, refresh],
   );
 
+  function taskFundingFor(stage: IFunnelStage) {
+    const stageFunding = stage.workFunding;
+    if (
+      taskMaximum === undefined ||
+      !stageFunding ||
+      stageFunding.payer === "customer"
+    )
+      return undefined;
+    const previous = savedDefinition?.workFunding;
+    const inheritedRun =
+      previous?.payer === "store-owner" &&
+      previous.currencyId === stageFunding.currencyId
+        ? previous.maxRunAmount
+        : undefined;
+    if (
+      taskMaximum &&
+      (!/^\d+(?:\.\d{1,8})?$/u.test(taskMaximum) ||
+        new Decimal(taskMaximum).lte(0) ||
+        [
+          inheritedRun,
+          stageFunding.maxRunAmount,
+          stageFunding.maxStageAmount,
+        ].some((value) => value && new Decimal(taskMaximum).lt(value)))
+    ) {
+      throw new Error(
+        "Общий лимит задачи в USD должен быть положительной суммой и покрывать заданные лимиты запуска и этапа.",
+      );
+    }
+    return {
+      payer: "store-owner" as const,
+      currencyId: stageFunding.currencyId,
+      ...(taskMaximum && { maxTaskAmount: taskMaximum }),
+      ...(inheritedRun && { maxRunAmount: inheritedRun }),
+    };
+  }
+
   async function submitSettings() {
     if (!name.trim()) {
       setFeedback({
@@ -296,9 +357,11 @@ export function Editor({
       );
     } else {
       const prepared: IFunnelStage[] = [];
+      let taskWorkFunding: ReturnType<typeof taskFundingFor>;
       for (const stage of stages) {
         try {
           prepared.push(prepareStage(stage));
+          taskWorkFunding ??= taskFundingFor(stage);
         } catch (error) {
           setSelectedId(stage.id);
           setFeedback({
@@ -317,6 +380,7 @@ export function Editor({
         maintenanceSourceId: settings.maintenanceSourceId,
         initialStageId: prepared.find((stage) => !stage.archived)!.id,
         stages: prepared,
+        ...(taskWorkFunding && { workFunding: taskWorkFunding }),
       });
       saved = await persist(
         {
@@ -352,8 +416,10 @@ export function Editor({
   async function saveStage() {
     if (!scope) return;
     let stage: IFunnelStage;
+    let taskWorkFunding: ReturnType<typeof taskFundingFor>;
     try {
       stage = prepareStage(selected);
+      taskWorkFunding = taskFundingFor(stage);
     } catch (error) {
       setFeedback({
         scope: "stage",
@@ -363,12 +429,21 @@ export function Editor({
       return;
     }
     const saved = await persist(
-      { kind: "save-funnel-stage", funnel: { ...scope, stage } },
+      {
+        kind: "save-funnel-stage",
+        funnel: {
+          ...scope,
+          stage,
+          ...(taskWorkFunding && { taskWorkFunding }),
+        },
+      },
       "stage",
       "Этап сохранён.",
     );
-    if (saved)
+    if (saved) {
+      if (taskWorkFunding) setTaskMaximum(undefined);
       setDrafts((current) => current.filter((item) => item.id !== stage.id));
+    }
   }
 
   const moveStage = useCallback(
@@ -611,6 +686,8 @@ export function Editor({
             <StageEditor
               employeesUrl={employeesUrl}
               legacyFunding={savedDefinition?.workFunding}
+              taskMaximum={taskMaximum}
+              onTaskMaximumChange={setTaskMaximum}
               maintenance={Boolean(
                 funnel
                   ? savedDefinition?.maintenanceSourceId

@@ -72,7 +72,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return [];
     }
     const { query } = await this.receipts();
-    return query.where(and(eq(Table.storeId, storeId), inArray(Table.transactionId, transactionIds)));
+    return query.where(
+      and(
+        eq(Table.storeId, storeId),
+        inArray(Table.transactionId, transactionIds),
+      ),
+    );
   }
 
   async forTasks(
@@ -89,7 +94,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           eq(Table.storeId, storeId),
           inArray(Tasks.taskId, taskIds),
-          eq(Transaction.purpose, "agent-work"),
+          inArray(Transaction.purpose, [
+            "agent-work",
+            "agent-work-payout",
+            "customer-work-payment",
+          ]),
           filters.senderId ? eq(Table.senderId, filters.senderId) : undefined,
           filters.settledOnly
             ? and(

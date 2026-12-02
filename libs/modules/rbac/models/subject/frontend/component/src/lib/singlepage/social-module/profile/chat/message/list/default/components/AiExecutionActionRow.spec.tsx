@@ -158,8 +158,9 @@ describe("Given: an ai-execution action in the message timeline", () => {
       ),
     );
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      "Пополните баланс и напишите в чат",
+      "Проверьте доступный остаток в валюте заказа",
     );
+    expect(container.querySelector('[role="alert"] a')?.getAttribute("href")).toBe("/ru/rbac/subjects/wallets");
   });
 
   /**

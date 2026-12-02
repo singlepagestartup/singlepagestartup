@@ -200,7 +200,7 @@ export class Service {
         if (row.reservationStatus !== "reconciliation") {
           await service.update({
             id: row.id,
-            data: { ...row, reservationStatus: "reconciliation" },
+            data: { reservationStatus: "reconciliation" },
           });
         }
       }
@@ -215,7 +215,7 @@ export class Service {
     for (const row of remaining) {
       await service.update({
         id: row.id,
-        data: { ...row, reservationStatus: "consumed" },
+        data: { reservationStatus: "consumed" },
       });
     }
     for (const [offerId, quantity] of quantities) {
@@ -255,7 +255,7 @@ export class Service {
       if (current?.reservationStatus === "held") {
         await service.update({
           id: row.id,
-          data: { ...row, reservationStatus: "released" },
+          data: { reservationStatus: "released" },
         });
       }
     }

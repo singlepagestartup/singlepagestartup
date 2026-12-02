@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_subject_wallet" ADD COLUMN "work_payout" boolean DEFAULT false NOT NULL;

@@ -21,17 +21,11 @@ For a commissioned service, the seller can choose **After accepting the result**
 
 ### Usage pricing for an agent service
 
-1. In the seller workspace select **Products → Edit → Details and prices → Store offer**. Choose the SKU and save a checkout price of `0` in the wallet currency. The offer owns this numeric price through `stores-to-products-to-attributes`.
-2. Select the offer and open **Pricing formula**. Enter the expression once. The offer owns the formula through `stores-to-products-to-attributes`. Include `provider_usd` to charge for measured work. For example, `provider_usd * topup_tokens / topup_usd * 2` charges twice the provider cost in wallet currency.
-3. Assign the same wallet currency to the funded CRM stages, choose the order formula and publish. The zero checkout price identifies the wallet currency for this offer. Each metered offer has one such price. A separate offer for the same product can have its own fixed price.
+1. In the seller workspace select **Products → Edit → Details and prices → Store offer**. Choose the service SKU and save one checkout price of zero in USD.
+2. Set the numeric store attribute `work_markup_percent`, then open **Pricing formula** for the offer. Enter `provider_usd * (1 + work_markup_percent / 100)`. Set the formula version to `2`. At a markup of 20% the customer pays $1.20 for $1.00 of work. The framework brief uses a 100% markup. For a $0.12 run, the customer pays the store $0.24 and the store pays $0.12 to the assigned agent’s own USD account.
+3. Set the customer-funded CRM stages to USD, select the order formula and publish. The order captures the formula and coefficients when the customer starts the work.
 
-RBAC Subject captures the formula and its store coefficients for the order. The per-token rates shown before ordering and the charge for a run use the same evaluator. The Agent records provider usage and its cost in USD. The reference wallet top-up supplies the Token/USD exchange rate. Input, output and supported cache operations have separate rates.
-
-Use a decimal point in numeric literals. In a usage formula,
-`provider_usd * topup_tokens / topup_usd` gives the provider cost in Tokens.
-Appending `* 2` charges twice that amount, `* 0.2` charges 20% of it, and
-`* 1.2` adds 20%. The work charge must be proportional to `provider_usd` and
-equal zero when the provider cost is zero.
+The storefront and chat show USD per million model tokens for input, output and supported cache operations. After approval the selected USD wallet funds measured usage. Numeric literals use a decimal point. A metered tariff must be proportional to provider cost and equal zero when that cost is zero.
 
 Orders that already use a published approval or postpayment workflow keep their recorded terms. An offer marked `settings.closedForNewOrders` remains accessible through its existing orders. The optional `settings.fullTextDraftPreview` flag lets those buyers read a generated text draft while the original follows the order’s settlement terms.
 
@@ -41,16 +35,16 @@ The offer owns its currency prices through `stores-to-products-to-attributes`. U
 
 ### Formula parameters
 
-| Parameters                                                                                                   | Source and units                                                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unit_price`, `quantity`                                                                                     | Offer price per unit in the selected currency and the main product quantity from the cart. Metered work uses `0` and `1`.                                               |
-| `serviced_qty`, `serviced_subtotal`                                                                          | Number of main-product units covered by the selected service and their share of the main product charge in the selected currency.                                       |
-| `distance_km`                                                                                                | Road distance from the configured shipping origin to the buyer’s address, in kilometres.                                                                                |
-| `length_cm`, `width_cm`, `height_cm`, `weight_kg`                                                            | Outside dimensions and gross weight from the main offer when it has one package type.                                                                                   |
-| `package_1_length_cm`, `package_1_width_cm`, `package_1_height_cm`, `package_1_weight_kg`, `package_1_count` | Values for a specific package type in the main offer. Number package types from 1. The count is per unit of the main product.                                           |
-| `total_weight_kg`, `total_volume_cm3`                                                                        | Gross weight and total outside volume for all packages across the ordered quantity.                                                                                     |
-| `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                                                         |
-| `topup_tokens`, `topup_usd`                                                                                  | Token amount and USD price from the reference wallet top-up. The `wallet-topup-rate` Product → Attribute relation selects the reference credit for the wallet currency. |
+| Parameters                                                                                                   | Source and units                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit_price`, `quantity`                                                                                     | Offer price per unit in the selected currency and the main product quantity from the cart. Metered work uses `0` and `1`.                                             |
+| `serviced_qty`, `serviced_subtotal`                                                                          | Number of main-product units covered by the selected service and their share of the main product charge in the selected currency.                                     |
+| `distance_km`                                                                                                | Road distance from the configured shipping origin to the buyer’s address, in kilometres.                                                                              |
+| `length_cm`, `width_cm`, `height_cm`, `weight_kg`                                                            | Outside dimensions and gross weight from the main offer when it has one package type.                                                                                 |
+| `package_1_length_cm`, `package_1_width_cm`, `package_1_height_cm`, `package_1_weight_kg`, `package_1_count` | Values for a specific package type in the main offer. Number package types from 1. The count is per unit of the main product.                                         |
+| `total_weight_kg`, `total_volume_cm3`                                                                        | Gross weight and total outside volume for all packages across the ordered quantity.                                                                                   |
+| `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                                                       |
+| `work_markup_percent` | Numeric store attribute. Zero passes through the provider cost. A value of 20 adds 20% and 100 doubles the customer price. |
 
 Formulas can also reference a numeric attribute of the store. Use a key
 that starts with a lowercase letter and contains only lowercase letters, digits
@@ -102,11 +96,7 @@ For a later subscription period, the owning Order verifies the paid source invoi
 
 The primary charge includes `unitAmount`, calculated by the server from the product formula for one unit in the selected currency. Quantity-dependent package inputs are recalculated for one unit. A formula that cannot price one unit returns `null`. Older stored quotes may omit this field. Clients show an older charge's amount as a unit price only when its quantity is one. Receipts use each charge's `amount` and the quote total. Display-only `unitAmount` is excluded from the quote version.
 
-The framework seed includes seller prices for five token packages and the Pro subscription. The historical `website` product’s 510 and 590 amounts lack currency links. Assign a currency-specific price to its offer before selling it.
-
-Each token package and Pro also offers two demo services from Single Page Shop. Accelerated electronic account credit costs 20 RUB or 0.25 USD. AI chat setup costs 50 RUB or 0.60 USD per selected unit. Accelerated credit is the configured fulfillment choice and its charge is included in the complete selection; AI chat setup is optional. These demo services do not perform external fulfillment. Their service Products use one-time billing, their offer links charge only the first subscription cycle, and neither needs a postal address. Both services accept either currency when the main offer supports it.
-
-The demo services use the existing store, currency and attribute-key seeds. Their snapshots contain no Subject ownership records or local account references. Store owners can manage their offers through the catalogue; shared Product metadata remains subject to the Product ownership rules.
+The public `wallet-rub-deposit` offer uses one kopeck per unit. The customer enters an amount in rubles and kopecks and chooses a wallet serviced by the bank. The external payment confirmation credits that wallet. Exchange into USD is a separate bank operation. The customer reviews the published rate, fees and amounts before confirming it.
 
 ## Registration grants
 

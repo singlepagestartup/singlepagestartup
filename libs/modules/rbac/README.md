@@ -41,7 +41,7 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 
 Open **Funnels** on a store page to see its CRM funnels. The list lives at `/:language/ecommerce/stores/:storeSlug/crm/funnels`. Open `/new` under that path to create a funnel, or open `/:funnelSlug` to edit its stages and run a store test. Renaming a funnel preserves its address. The link in a test chat returns to the editor for that funnel.
 
-Stores link to their catalog at `/products`, employees at `/employees`, tasks at `/crm` and funnels at `/crm/funnels`, relative to the store URL. Owners can open `/settings` to connect a provider, assign it to an agent and inspect token reservations and transfers for tasks. Set the payer and spending limits in the funnel editor.
+Stores link to their catalog at `/products`, employees at `/employees`, tasks at `/crm` and funnels at `/crm/funnels`, relative to the store URL. Owners can open `/settings` to connect a provider, assign it to an agent and inspect wallet reservations and transfers for tasks. Set the payer and spending limits in the funnel editor.
 
 The **Employees** page lets an owner or administrator create a named AI Subject and open a private conversation with its Social profile. Reopening the employee returns to the same conversation for that operator. Send “Remember…” or “Запомни…” to save a source in the employee’s profile. The sidebar also lets the operator edit sources, upload reference files and manage the employee’s skills.
 
@@ -130,9 +130,7 @@ AI profile UUID literal, and the role is
 assigned to the authenticated owner through `subjects-to-roles`. No
 profile-to-role relation or extra authorization middleware is introduced.
 
-The AI Chat account menu reads the single token balance through
-`GET /api/rbac/subjects/:id/billing-module/balance`. The private account role
-grants that exact Subject path, and owner middleware rejects another Subject.
+The account menu links to RUB deposits and to wallet accounts. The authenticated Subject's wallet page shows the available and reserved amounts in each currency, bank offers and posted transactions.
 Project, Skill and Source record wrappers use scoped SDK query functions.
 Scoped message responses include their authors and ordered Files, so chat
 rows need no global relation or File listing permission. Reading an owned
@@ -183,29 +181,9 @@ free-subscription provisioning only when bootstrap returns
 `shouldCheckoutFreeSubscription=true` (registration or `/start`); ordinary
 messages remain independent from billing.
 
-Email/password, OAuth and wallet authentication ensure the shared
-`free-subscription` product after creating the personal profile. Existing
-active subscriptions retain their terms; signing in again does not create a
-second order or grant another allowance. A new free order completes local
-zero-price invoice settlement and delivery before authentication returns.
-Personal Profile creation and the initial Free grant use a Subject-scoped
-transaction lock; fulfillment also locks the Order. The graph, accepted
-Invoice, Role and initial 3000 credits commit together. Free provisioning owns
-that transaction and dispatches effects after commit; it makes no loopback
-checkout or payment-provider call inside the transaction.
+Email/password, OAuth and wallet authentication check the store associations enabled for registration grants. Existing grants retain their original order and invoice. Historical zero-price grants keep the access and credits recorded at fulfillment.
 
-Configure the free product through the runtime API or admin interface: price
-zero, interval `day`, token top-up `3000`, and the associated access role.
-Keep its interval and top-up attributes separate from other tariffs. The
-internal `dummy` provider records the local zero-price settlement. Free grants
-3000 credits once per registered account and cannot be repurchased or renewed
-through self-service checkout. Its interval remains Order metadata, not a
-daily credit schedule. Paid subscription cycles and one-off top-ups add their
-configured credits once per accepted Invoice; pack quantities multiply the
-credit amount. Expiry, cancellation and revocation do not reset wallets or
-remove previously granted credits. CRM work debits the funding wallet through the work ledger. Order and Subject jobs still
-manage paid subscription lifecycle and access. Repository data snapshots are
-not the configuration interface.
+A RUB deposit uses a card payment and the bank wallet selected at checkout. The wallet receives the purchased amount after payment confirmation. The buyer can then request a RUB-to-USD bank quote, confirm it, and approve the USD rate for a service in the order chat. The work ledger reserves and settles the measured cost against the approved wallet.
 
 ### Repair and rollout
 

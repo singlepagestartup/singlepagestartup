@@ -4,7 +4,7 @@ import { websiteContent } from "./content";
 import { SiteShell } from "./Site";
 import Modules from "./Modules";
 import Tokens from "./Tokens";
-import { pageContent, tokenCredit } from "./Tokens/content";
+import { pageContent } from "./Tokens/content";
 import {
   frameworkModules,
   filterModules,
@@ -34,9 +34,10 @@ test("module search and deep links retain their business context", () => {
     'href="/framework/modules/rbac"',
   );
 });
-test("token pricing and layout consume the same owned data", () => {
-  expect(pageContent.topups.packages.length).toBeGreaterThan(0);
-  for (const pack of pageContent.topups.packages)
-    expect(tokenCredit(pack)).toBe(Math.round(pack.amount / pack.rate));
-  expect(renderToStaticMarkup(<Tokens />)).toContain(pageContent.hero.title);
+test("the wallet page shows deposit, exchange and charge terms from its own content", () => {
+  const html = renderToStaticMarkup(<Tokens />);
+  for (const section of [pageContent.hero,pageContent.deposit,pageContent.exchange,pageContent.work]) {
+    expect(html).toContain(section.title);
+  }
+  expect(html).toContain(pageContent.labels["wallet-href"]);
 });

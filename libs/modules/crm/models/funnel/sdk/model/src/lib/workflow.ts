@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
   stageIdSchema,
   stageSchema,
@@ -272,14 +272,14 @@ export function stageWorkFunding(
 
 export function customerStageFunding(
   stage: Pick<IFunnelStage, "workFunding" | "resultPricing">,
-  tokenCurrencyId: string,
+  defaultCurrencyId: string,
 ): IStageWorkFunding & { payer: "customer" } {
   const existing = stage.workFunding;
-  if (isTokenPaymentMode(stage.resultPricing?.kind)) {
+  if (isMeteredPaymentMode(stage.resultPricing?.kind)) {
     return {
       payer: "customer",
       orderFormula: true,
-      currencyId: existing?.currencyId ?? tokenCurrencyId,
+      currencyId: existing?.currencyId ?? defaultCurrencyId,
       ...(existing?.maxRunAmount !== undefined && {
         maxRunAmount: existing.maxRunAmount,
       }),
@@ -297,7 +297,7 @@ export function customerStageFunding(
   }
   return {
     payer: "customer",
-    currencyId: tokenCurrencyId,
+    currencyId: defaultCurrencyId,
     multiplier: "0",
   };
 }
@@ -368,7 +368,14 @@ export const funnelEditCommands = [
   }),
   z.object({
     kind: z.literal("save-funnel-stage"),
-    funnel: editFunnelScopeSchema.extend({ stage: stageSchema }).strict(),
+    funnel: editFunnelScopeSchema
+      .extend({
+        stage: stageSchema,
+        taskWorkFunding: workFundingSchema
+          .safeExtend({ payer: z.literal("store-owner") })
+          .optional(),
+      })
+      .strict(),
   }),
   z.object({
     kind: z.literal("move-funnel-stage"),

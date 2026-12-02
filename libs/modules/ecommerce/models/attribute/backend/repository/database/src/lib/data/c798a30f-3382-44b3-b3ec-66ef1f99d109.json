@@ -1,0 +1,30 @@
+{
+  "id": "c798a30f-3382-44b3-b3ec-66ef1f99d109",
+  "createdAt": "2026-12-02T00:53:03.323Z",
+  "updatedAt": "2026-12-02T00:53:03.323Z",
+  "variant": "bank-price",
+  "bankPrice": {
+    "ask": "87.668",
+    "bid": "85.932",
+    "sku": "demo-fx-usd-rub",
+    "fees": [
+      {
+        "kind": "percentage",
+        "side": "ask",
+        "basis": "source",
+        "payer": "sender",
+        "value": "1",
+        "refundable": false
+      }
+    ],
+    "quoteSeconds": 1800
+  },
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": "2026-12-02T00:53:03.359Z",
+  "formula": null,
+  "string": {},
+  "adminTitle": "demo-fx-usd-rub",
+  "slug": "boring-turquoise-seahorse-2571"
+}

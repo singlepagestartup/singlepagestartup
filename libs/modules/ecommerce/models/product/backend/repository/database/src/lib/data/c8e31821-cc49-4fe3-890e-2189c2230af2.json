@@ -1,0 +1,24 @@
+{
+  "metadata": {},
+  "id": "c8e31821-cc49-4fe3-890e-2189c2230af2",
+  "createdAt": "2026-12-02T00:46:42.596Z",
+  "updatedAt": "2026-12-02T00:50:14.978Z",
+  "variant": "default",
+  "kind": "digital",
+  "type": "one_off",
+  "singleUnitPerOrder": false,
+  "slug": "wallet-rub-deposit",
+  "title": {
+    "en": "Top up your RUB wallet",
+    "ru": "Пополнение рублёвого кошелька"
+  },
+  "shortDescription": {
+    "en": "Add rubles and kopecks to your bank wallet by card.",
+    "ru": "Пополните банковский кошелёк картой на сумму в рублях и копейках."
+  },
+  "description": {
+    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Enter the amount in rubles and kopecks and select your bank wallet. After card payment is confirmed, the full amount is added to that wallet.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"To pay for a business brief in USD, open your wallet and exchange rubles. The bank shows the rate and fee before you confirm.\"}]}]}",
+    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Укажите сумму в рублях и копейках и выберите банковский кошелёк. После подтверждения оплаты картой вся сумма поступит на этот кошелёк.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Чтобы оплатить бизнес-бриф в USD, откройте кошелёк и обменяйте рубли. Перед подтверждением банк покажет курс и комиссию.\"}]}]}"
+  },
+  "adminTitle": "Top up your RUB wallet"
+}

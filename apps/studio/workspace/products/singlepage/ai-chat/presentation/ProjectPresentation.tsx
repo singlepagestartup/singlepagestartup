@@ -253,29 +253,15 @@ export const presentationContent = {
                 Оплата работы ассистента
               </p>
               <h1 className="text-[150px] font-semibold leading-none tracking-tight">
-                0,13 ₽
+                0,24 USD
               </h1>
-              <p className="mt-6 text-4xl">за внутренний токен сервиса</p>
-              <p className="mt-10 max-w-xl text-[26px] leading-snug text-[var(--workspace-brand-muted)]">
-                Расход зависит от объёма задачи. Фиксированной цены за статью
-                нет.
-              </p>
+              <p className="mt-6 text-4xl">за работу при расходе модели 0,12 USD и наценке магазина 100%</p>
             </div>
             <div className="space-y-8 text-[28px] leading-snug">
-              <div className="rounded-3xl bg-[var(--workspace-brand-accent)] p-8">
-                <h2 className="font-semibold">Пополнение от 100 ₽</h2>
-                <p className="mt-4">
-                  Пакеты на 100, 300, 500, 1 000 и 3 000 ₽. Токены не сгорают.
-                </p>
-              </div>
-              <p>
-                Списание: один токен при старте запроса, остальное — после
-                ответа.
-              </p>
-              <p>При ошибке или отмене запроса списание возвращается.</p>
-              <p className="text-xl text-[var(--workspace-brand-muted)]">
-                При отрицательном балансе 2 000 токенов или больше новые запросы
-                приостанавливаются до пополнения.
+              <h2 className="font-semibold">С рублёвого пополнения до оплаты агента</h2>
+              <p>Оплата картой в рублях зачисляется на выбранный счёт после подтверждения.</p>
+              <p>Банк показывает курс RUB к USD, комиссию и сумму к зачислению перед обменом.</p>
+              <p>Магазин получает оплату в USD за фактически выполненную работу.
               </p>
             </div>
           </div>

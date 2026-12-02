@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -23,9 +23,6 @@ import {
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Table as PublicFile } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
-import { Table as TaskTransaction } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/repository/database";
-import { Table as WalletOperation } from "@sps/billing/models/transaction/backend/repository/database";
-import { Table as WalletBalance } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as BroadcastDelivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import type {
@@ -35,6 +32,8 @@ import type {
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { getApiUrl, getRequiredEnv } from "../issue-154/test-utils/env";
+
+import { workAccounts } from "../../test-utils/work-accounts";
 
 const cleanup: Array<() => Promise<unknown>> = [];
 const by = (column: string, value: string) => ({
@@ -65,6 +64,41 @@ afterAll(async () => {
     provider.client.disconnect();
   }
 });
+
+async function storeWorkAccounts(
+  subjects: ReturnType<typeof createSubject>,
+  storeId: string,
+  ownerId: string,
+  assignees: string[],
+) {
+  const { bank, open, storeWallet, usd } = await workAccounts(
+    subjects,
+    storeId,
+    ownerId,
+  );
+  const wallets = [storeWallet];
+  cleanup.push(async () => {
+    await getPostgresClient().begin(async (sql) => {
+      await sql`delete from sps_bg_transaction where id in (
+        select transaction_id from sps_bg_transaction_wallet
+        where sender_wallet_id = any(${wallets}::uuid[])
+           or recipient_wallet_id = any(${wallets}::uuid[])
+      )`;
+      await sql`delete from sps_bg_wallet_currency where wallet_id = any(${wallets}::uuid[])`;
+      await sql`delete from sps_ee_store_wallet where wallet_id = any(${wallets}::uuid[])`;
+      await sql`delete from sps_rc_subject_wallet where wallet_id = any(${wallets}::uuid[])`;
+      await sql`delete from sps_bg_wallet where id = any(${wallets}::uuid[])`;
+    });
+    await subjects.modules.ecommerce.store.delete({ id: bank.id });
+  });
+  for (const assignee of assignees) wallets.push(await open(assignee));
+  await subjects.modules.billing.walletsToCurrencies.applyDelta(
+    storeWallet,
+    usd.id,
+    "100",
+  );
+  return { usd, storeWallet, agentWallets: wallets.slice(1) };
+}
 
 async function fixture(
   kind: "individual-service" | "physical-order",
@@ -314,22 +348,21 @@ async function fixture(
     fileDelivery === "agent-followup" || fileDelivery === "agent-legacy"
       ? await createAgent()
       : undefined;
-  const [token] = supportAgent
-    ? await billing.currency.find(by("slug", "token"))
-    : [];
-  const agentFunding = {
-    payer: "customer" as const,
-    multiplier: "0",
-    currencyId: token?.id ?? currency.id,
-    maxStageAmount: "0",
-    maxRunAmount: "0",
-  };
+  const agents = supportAgent
+    ? await storeWorkAccounts(subjects, store.id, manager.id, [
+        supportAgent,
+        ...(nextAgent ? [nextAgent] : []),
+      ])
+    : undefined;
   const draft = await crm.funnel.save({
     storeId: store.id,
     name: `Fixture ${kind}`,
     kind,
     definition: {
       initialStageId,
+      ...(agents && {
+        workFunding: { payer: "store-owner", currencyId: agents.usd.id },
+      }),
       stages: [
         {
           id: initialStageId,
@@ -358,7 +391,6 @@ async function fixture(
           ...(fileDelivery && { behavior: "ecommerce-module-order-payment" }),
           ...(supportAgent && {
             defaultAssigneeSubjectId: supportAgent,
-            workFunding: agentFunding,
           }),
           actions: [
             {
@@ -404,7 +436,6 @@ async function fixture(
                 behavior: "order-file-delivery" as const,
                 ...(supportAgent && {
                   defaultAssigneeSubjectId: supportAgent,
-                  workFunding: agentFunding,
                 }),
                 actions: [
                   {
@@ -436,7 +467,6 @@ async function fixture(
                 instruction:
                   "Send the accepted original if the order was paid.",
                 defaultAssigneeSubjectId: nextAgent,
-                workFunding: agentFunding,
                 actions: [
                   {
                     id: "close",
@@ -678,32 +708,13 @@ it("keeps a converted result price in cart totals and the invoice after an offer
   const f = await fixture("individual-service");
   const assignee = await f.subjects.create({ data: { variant: "agent" } });
   cleanup.push(() => f.subjects.delete({ id: assignee.id }));
-  const executor = await f.subjects.create({ data: { variant: "agent" } });
-  cleanup.push(() => f.subjects.delete({ id: executor.id }));
-  const expenses = await f.billing.currency.create({
-    data: {
-      slug: `work-cost-${randomUUID()}`,
-      title: "Work credits",
-      symbol: "SPS",
-      minorUnitDigits: 8,
-    },
-  });
-  cleanup.push(async () => {
-    await f.db
-      .delete(WalletOperation)
-      .where(inArray(WalletOperation.id, f.db.select({id: TaskTransaction.transactionId}).from(TaskTransaction).where(eq(TaskTransaction.taskId, f.task.id))));
-    await f.db
-      .delete(WalletBalance)
-      .where(eq(WalletBalance.billingModuleCurrencyId, expenses.id));
-    await f.billing.currency.delete({ id: expenses.id });
-  });
-  await f.subjects.module.subjectsToBillingModuleCurrencies.create({
-    data: {
-      subjectId: f.manager.id,
-      billingModuleCurrencyId: expenses.id,
-      amount: "100",
-    },
-  });
+  const {
+    usd: expenses,
+    storeWallet,
+    agentWallets: [agentWallet],
+  } = await storeWorkAccounts(f.subjects, f.scope.storeId, f.manager.id, [
+    assignee.id,
+  ]);
   const assigned = await f.crm.task.assign({
     ...f.scope,
     assigneeId: assignee.id,
@@ -727,8 +738,6 @@ it("keeps a converted result price in cart totals and the invoice after an offer
         workFunding: {
           payer: "store-owner",
           currencyId: expenses.id,
-          maxTaskAmount: "50",
-          maxRunAmount: "10",
         },
         stages: current.definition.stages.map((stage) =>
           stage.id === task.stageId
@@ -784,29 +793,42 @@ it("keeps a converted result price in cart totals and the invoice after an offer
     operationKey: randomUUID(),
     purpose: "agent-work",
     currencyId: expenses.id,
-    amount: "8",
-    budget: "50",
-  });
-  await work.advance(
-    {
-      ...f.scope,
-      actorId: f.manager.id,
-      senderId: f.manager.id,
-      recipientId: executor.id,
-      operationKey: randomUUID(),
-      purpose: "provider-advance",
-      currencyId: expenses.id,
-      amount: "2",
+    amount: "1",
+    workFunding: {
+      payer: "store-owner",
+      actualCost: true,
+      payerWalletId: storeWallet,
+      recipientWalletId: agentWallet,
+      precision: expenses.minorUnitDigits,
     },
-    reserve.operationKey,
+  });
+  await work.changeProviderWorkByReservationId(
+    f.scope.storeId,
+    reserve.id,
+    () => ({
+      providerMode: "server",
+      provider: "openai",
+      externalAccount: "test",
+      model: "fixture",
+      state: "received",
+      usd: "3.24",
+    }),
   );
-  await work.settle({
+  await work.settleByReservationId({
     storeId: f.scope.storeId,
-    reservationKey: reserve.operationKey,
-    recipientId: assignee.id,
-    providerSubjectId: executor.id,
+    reservationId: reserve.id,
     workAmount: "3.24",
-    providerAmount: "2.2",
+  });
+  const balances = f.billing.walletsToCurrencies;
+  expect(Number(await balances.total(storeWallet, expenses.id))).toBe(96.76);
+  expect(Number(await balances.total(agentWallet, expenses.id))).toBe(3.24);
+  const fixed = await f.subjects.orderWork.publishResultFromRun(
+    artifacts(2, liveTask.assignmentRevision),
+  );
+  expect(fixed).toMatchObject({
+    price: "25.00000000",
+    priceBasis: { kind: "offer" },
+    currencyId: f.currency.id,
   });
   const conversion = {
     fromCurrencyId: expenses.id,

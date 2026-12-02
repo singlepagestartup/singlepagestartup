@@ -37,8 +37,8 @@ export function Component(props: IComponentPropsExtended) {
         (props.workPriceSlot ?? (
           <span className="font-semibold">
             {props.language === "ru"
-              ? "Оплата за использованные токены модели"
-              : "Pay per model token used"}
+              ? "Оплата в USD по расходу модели"
+              : "Usage billed in USD"}
           </span>
         ))
       ) : (

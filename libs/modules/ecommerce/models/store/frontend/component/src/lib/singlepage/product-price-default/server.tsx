@@ -68,6 +68,8 @@ export async function Component(props: IComponentProps) {
       language={props.language}
       className={props.className}
       readOnly={props.readOnly}
+      workPriceSlot={props.workPriceSlot}
+      fixedPriceNoteSlot={props.fixedPriceNoteSlot}
       quote={quote}
       selectedOffer={selectedOffer}
       storeTitle={

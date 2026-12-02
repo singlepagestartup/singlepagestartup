@@ -20,7 +20,6 @@ export interface IComponentPropsExtended extends IParentExtended<
   accountProfile?: IResult["ISocialModuleProfileFindResult"][number];
   accountIdentities?: IResult["IIdentityFindResult"];
   accountAvatar?: IResult["ISocialModuleProfileFindByIdAvatarFindResult"];
-  accountBalance?: IResult["IBillingModuleBalanceResult"];
 }
 
 export interface IAccountEmailProps {
@@ -35,15 +34,9 @@ export interface IAccountAvatarProps {
   avatar?: IComponentPropsExtended["accountAvatar"];
 }
 
-export interface IAccountTokenBalanceProps {
-  balance?: IComponentPropsExtended["accountBalance"];
-  subjectId: string;
-  language: string;
-}
-
 export interface IAccountMenuProps extends Pick<
   IComponentPropsExtended,
-  "accountIdentities" | "accountAvatar" | "accountBalance"
+  "accountIdentities" | "accountAvatar"
 > {
   subjectId: string;
   subjectSlug: string;

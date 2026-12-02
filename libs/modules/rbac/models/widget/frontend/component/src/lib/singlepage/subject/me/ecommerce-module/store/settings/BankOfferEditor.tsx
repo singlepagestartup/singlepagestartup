@@ -165,6 +165,12 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
                 )}
                 {v.fees?.map((fee, i) => (
                   <p key={i}>
+                    {v.baseCurrencyId !== v.quoteCurrencyId &&
+                      (fee.side
+                        ? `${code(fee.side === "ask" ? v.quoteCurrencyId : v.baseCurrencyId)} → ${code(fee.side === "ask" ? v.baseCurrencyId : v.quoteCurrencyId)} · `
+                        : ru
+                          ? "Оба направления · "
+                          : "Both directions · ")}
                     {fee.value}{" "}
                     {fee.kind === "percentage"
                       ? "%"
@@ -276,7 +282,11 @@ function BankTerms({
           ...(validUntil
             ? { validUntil: new Date(validUntil).toISOString() }
             : {}),
-          fees: fees.map(({ fee }) => ({ ...fee, value: decimal(fee.value) })),
+          fees: fees.map(({ fee }) => ({
+            ...fee,
+            ...(kind === "transfer" && { side: undefined }),
+            value: decimal(fee.value),
+          })),
         },
       });
       refresh(saved.id);
@@ -402,8 +412,8 @@ function BankTerms({
           fee={fee}
           language={language}
           currencies={currencies}
-          sourceId={currencyId}
-          targetId={kind === "exchange" ? quoteCurrencyId : currencyId}
+          baseId={currencyId}
+          quoteId={kind === "exchange" ? quoteCurrencyId : currencyId}
           disabled={pending}
           onChange={(fee) =>
             setFees((rows) =>

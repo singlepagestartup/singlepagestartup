@@ -15,6 +15,13 @@
       "when": 1794872331872,
       "tag": "0001_cute_the_captain",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796171635550,
+      "tag": "0002_unusual_felicia_hardy",
+      "breakpoints": true
     }
   ]
 }

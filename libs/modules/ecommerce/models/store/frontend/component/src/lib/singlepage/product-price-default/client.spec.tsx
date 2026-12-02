@@ -26,6 +26,8 @@ jest.mock("./Component", () => ({
         symbol: props.currencySymbol,
         selectedOffer: props.selectedOffer,
         readOnly: props.readOnly,
+        workPriceSlot: props.workPriceSlot,
+        fixedPriceNoteSlot: props.fixedPriceNoteSlot,
         storeTitle: props.storeTitle,
       })}
     </output>
@@ -300,5 +302,19 @@ it("uses a generic public store label only after the selected store is loaded", 
   );
   expect(JSON.parse(screen.getByRole("status").textContent!)).toMatchObject({
     storeTitle: "Магазин",
+  });
+});
+
+it("passes the selected service’s USD tariff and payment timing to the price view", () => {
+  render(
+    <Component
+      {...baseProps}
+      workPriceSlot="Service tariff"
+      fixedPriceNoteSlot="Payment timing"
+    />,
+  );
+  expect(JSON.parse(screen.getByRole("status").textContent!)).toMatchObject({
+    workPriceSlot: "Service tariff",
+    fixedPriceNoteSlot: "Payment timing",
   });
 });

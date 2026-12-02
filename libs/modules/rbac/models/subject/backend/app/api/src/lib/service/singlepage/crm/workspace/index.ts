@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import {
   isStoreEmployeeTraining,
   type IModel as ITask,
@@ -430,10 +431,22 @@ export class Service {
         const training = managed
           ? await this.employees.currentChat(actorId, storeId, subjectId)
           : undefined;
+        const owner =
+          managed &&
+          (await this.grants({ storeId, subjectId: actorId })).some(
+            (row) => row.variant === "owner",
+          );
+        const workPayout = owner
+          ? await this.subject.workPayment.agentPayoutOptions(
+              storeId,
+              subjectId,
+            )
+          : undefined;
         return {
           id: employee.id,
           name: employee.name,
           kind: "ai",
+          ...(workPayout && { workPayout }),
           canTrain: Boolean(managed),
           ...(training && { training }),
         };
@@ -1646,6 +1659,63 @@ export class Service {
     options: ICrmWorkspaceOptions,
     stageId?: string,
   ) {
+    const taskFunding = funnel.definition.workFunding;
+    const ownerBudgetChanged =
+      (taskFunding?.payer === "store-owner" &&
+        JSON.stringify(taskFunding) !==
+          JSON.stringify(current?.definition.workFunding)) ||
+      funnel.definition.stages.some(
+        (stage) =>
+          stage.workFunding?.payerSubjectId &&
+          JSON.stringify(stage.workFunding) !==
+            JSON.stringify(
+              current?.definition.stages.find(
+                (previous) => previous.id === stage.id,
+              )?.workFunding,
+            ),
+      );
+    if (
+      ownerBudgetChanged &&
+      !(
+        await this.grants({ storeId: funnel.storeId, subjectId: actorId })
+      ).some((row) => row.variant === "owner")
+    ) {
+      throw new Error(
+        "Permission error. Only a store owner can set the store's USD work budget",
+      );
+    }
+    if (taskFunding?.payer === "store-owner") {
+      const currency = options.currencies.find(
+        (row) => row.id === taskFunding.currencyId,
+      );
+      if (
+        currency?.slug !== "usd" ||
+        (taskFunding.maxRunAmount !== undefined &&
+          taskFunding.maxTaskAmount !== undefined &&
+          new Decimal(taskFunding.maxRunAmount).gt(taskFunding.maxTaskAmount))
+      )
+        throw new Error(
+          "Validation error. The USD task budget must cover a run",
+        );
+      for (const stage of funnel.definition.stages) {
+        const funding = stage.workFunding;
+        if (
+          !stage.archived &&
+          funding?.payerSubjectId &&
+          (funding.currencyId !== taskFunding.currencyId ||
+            [funding.maxRunAmount, funding.maxStageAmount].some(
+              (amount) =>
+                amount !== undefined &&
+                taskFunding.maxTaskAmount !== undefined &&
+                new Decimal(amount).gt(taskFunding.maxTaskAmount),
+            ))
+        ) {
+          throw new Error(
+            "Validation error. The USD task budget must cover the stage and run limits",
+          );
+        }
+      }
+    }
     for (const stage of funnel.definition.stages) {
       if (stageId && stage.id !== stageId) {
         continue;
@@ -1664,22 +1734,9 @@ export class Service {
         );
       }
       if (
-        funnel.definition.progression === "linear" &&
-        !funnel.definition.maintenanceSourceId &&
-        !stage.archived &&
-        (stage.behavior === "ecommerce-module-order-payment"
-          ? Boolean(stage.workFunding)
-          : !stage.behavior) &&
-        (stage.workFunding || funnel.definition.workFunding) &&
-        stage.workFunding?.payer !== "customer"
-      ) {
-        throw new Error(
-          "Validation error. Configure the customer tariff for this stage",
-        );
-      }
-      if (
         stage.behavior !== "order-file-delivery" &&
         needsStageWorkFunding(stage, existing) &&
+        !taskFunding &&
         options.participants.some(
           ({ id, kind }) =>
             id === stage.defaultAssigneeSubjectId && kind === "ai",
@@ -1713,15 +1770,9 @@ export class Service {
             "Validation error. The stage payer must be a store owner",
           );
         }
-        if (
-          !options.currencies.some(
-            ({ id, slug }) =>
-              id === currencyId && slug?.toLowerCase() === "token",
-          )
-        ) {
-          throw new Error(
-            "Validation error. Choose the Token currency for stage work",
-          );
+        const currency = options.currencies.find(({ id }) => id === currencyId);
+        if (currency?.slug !== "usd") {
+          throw new Error("Validation error. Choose a supported work currency");
         }
       }
       if (
@@ -1791,6 +1842,22 @@ export class Service {
   async execute(actorId: string, command: TCrmWorkspaceCommand) {
     const crm = this.subject.modules.crm;
     switch (command.kind) {
+      case "set-employee-work-wallet": {
+        const { storeId, subjectId, walletId } = command.employee;
+        const owner = (await this.grants({ storeId, subjectId: actorId })).some(
+          (row) => row.variant === "owner",
+        );
+        if (!owner || !(await this.employees.employee(storeId, subjectId)))
+          throw new Error(
+            "Permission error. Store ownership and a managed agent are required",
+          );
+        const data = await this.subject.workPayment.setAgentPayoutWallet(
+          storeId,
+          subjectId,
+          walletId,
+        );
+        return { kind: command.kind, data: { id: subjectId, ...data } };
+      }
       case "create-employee": {
         const data = await this.employees.create(actorId, command.employee);
         return { kind: command.kind, data };

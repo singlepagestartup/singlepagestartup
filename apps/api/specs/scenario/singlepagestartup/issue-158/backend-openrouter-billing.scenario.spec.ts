@@ -20,7 +20,7 @@ import {
   changeProviderConnection,
 } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/provider-connections";
 import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
-import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
+import { workAccounts } from "../../test-utils/work-accounts";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { loadScenarioEnv } from "../issue-154/test-utils/env";
@@ -133,17 +133,25 @@ it.each(["openrouter", "openai"] as const)(
             },
           });
           const storeId = store.id;
-          const currencyId = randomUUID();
+          const { usd, open, storeWallet } = await workAccounts(
+            rbac.subject,
+            storeId,
+            owner.id,
+          );
+          const currencyId = usd.id;
+          const customerWallet = await open(customer.id);
+          await service.modules.billing.walletsToCurrencies.applyDelta(
+            customerWallet,
+            currencyId,
+            "20",
+          );
           await tx
-            .insert(Currency)
-            .values({ id: currencyId, title: "Work credits", symbol: "SPS" });
-          await tx.insert(Wallet).values(
-            [customer.id, owner.id].map((subjectId) => ({
-              subjectId,
+            .insert(Wallet)
+            .values({
+              subjectId: owner.id,
               billingModuleCurrencyId: currencyId,
               amount: "20",
-            })),
-          );
+            });
           await rbac.subjectsToEcommerceModuleStores.create({
             data: {
               subjectId: owner.id,
@@ -161,6 +169,7 @@ it.each(["openrouter", "openai"] as const)(
           });
           if (employee.kind !== "create-employee")
             throw new Error("Expected a store employee");
+          const agentWallet = await open(employee.data.id);
           await crm.funnel.save({
             storeId,
             name: "Product question",
@@ -235,7 +244,7 @@ it.each(["openrouter", "openai"] as const)(
                 maxCostUsd: "1",
                 inputUsdPerMillion: "2",
                 outputUsdPerMillion: "4",
-                usdPerSps: "0.01",
+                settlementCurrency: "usd" as const,
                 workMultiplier: "1.5",
                 version: "test-v1",
               },
@@ -329,6 +338,7 @@ it.each(["openrouter", "openai"] as const)(
           );
           expect(held?.providerWork).toMatchObject({
             provider,
+            providerSettlement: "external",
             attemptId: reply.id,
             stepKey: "reply",
             eventId: pending.eventId,
@@ -336,25 +346,43 @@ it.each(["openrouter", "openai"] as const)(
             basis: provider === "openrouter" ? "provider" : "rate-card",
           });
           expect(transfers).toHaveLength(2);
-          const charge = provider === "openrouter" ? 0.1 : 0.012;
+          const charge = provider === "openrouter" ? 0.001 : 0.00012;
           expect(
             Number(transfers.find((op) => op.senderId === customer.id)?.amount),
           ).toBeCloseTo(charge * 1.5, 10);
           expect(
             Number(
               transfers.find(
-                (op) => op.recipientId === report.connections[0].subjectId,
+                (op) =>
+                  op.recipientId === employee.data.id &&
+                  op.senderId === owner.id,
               )?.amount,
             ),
           ).toBeCloseTo(charge, 10);
           expect(
             Number(
-              await rbac.subjectsToBillingModuleCurrencies.total(
-                customer.id,
+              await service.modules.billing.walletsToCurrencies.total(
+                customerWallet,
                 currencyId,
               ),
             ),
           ).toBeCloseTo(20 - charge * 1.5, 10);
+          expect(
+            Number(
+              await service.modules.billing.walletsToCurrencies.total(
+                agentWallet,
+                currencyId,
+              ),
+            ),
+          ).toBeCloseTo(charge, 10);
+          expect(
+            Number(
+              await service.modules.billing.walletsToCurrencies.total(
+                storeWallet,
+                currencyId,
+              ),
+            ),
+          ).toBeCloseTo(charge * 0.5, 10);
           const ambiguous = await rbac.subject.customerWork.execute(
             customer.id,
             {
@@ -470,7 +498,11 @@ it.each(["openrouter", "openai"] as const)(
               provider,
               externalAccount: previous.externalAccount,
               model: previous.model,
-              terms: previous.terms,
+              terms: {
+                ...previous.terms,
+                settlementCurrency: undefined,
+                usdPerSps: "0.01",
+              },
               currencyId,
               maximum: "1",
               state: "unknown",

@@ -1,4 +1,5 @@
 export interface IBankFee {
+  side?: "bid" | "ask";
   recipientStoreId?: string;
   offerId?: string;
   kind: "fixed" | "percentage";

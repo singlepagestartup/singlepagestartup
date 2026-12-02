@@ -1019,6 +1019,7 @@ it("resolves employee profiles only in the requested store and keeps training pe
     title: { ru: "Редактор" },
   };
   const service = new Service({
+    workPayment: { agentPayoutOptions: jest.fn().mockResolvedValue(undefined) },
     isAdmin: jest.fn().mockResolvedValue(false),
     findById: jest.fn(async ({ id }: { id: string }) => ({
       id,
