@@ -15,7 +15,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { workAccounts } from "../../test-utils/work-accounts";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
@@ -442,7 +442,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         await expect(
           subject.customerWork.deliverReply({
             ...run,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Other store",
             cartSelection: { ...selection, offerId: foreign.offer.id },
           }),
@@ -715,7 +715,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         const expiryId = randomUUID();
         const delivered = await subject.customerWork.deliverReply({
           ...expiryRun,
-          attemptId: expiryId,
+          executionId: expiryId,
           text: "This quote will expire",
           cartSelection: selection,
         });

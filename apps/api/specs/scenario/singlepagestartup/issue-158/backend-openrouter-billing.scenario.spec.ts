@@ -11,7 +11,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
 import { bootstrap as bootstrapRbac } from "@sps/rbac/backend/app/api/src/lib/bootstrap";
@@ -336,7 +336,7 @@ it.each(["openrouter", "openai"] as const)(
           ).toBe("private, no-store");
           const held = report.operations.find(
             (op) =>
-              op.kind === "reserve" && op.providerWork?.attemptId === reply.id,
+              op.kind === "reserve" && op.providerWork?.executionId === reply.id,
           );
           const transfers = report.operations.filter(
             (op) => op.kind === "transfer" && op.reservationId === held?.id,
@@ -344,7 +344,7 @@ it.each(["openrouter", "openai"] as const)(
           expect(held?.providerWork).toMatchObject({
             provider,
             providerSettlement: "external",
-            attemptId: reply.id,
+            executionId: reply.id,
             stepKey: "reply",
             eventId: pending.eventId,
             state: "delivered",
@@ -433,10 +433,10 @@ it.each(["openrouter", "openai"] as const)(
             storeId,
             connectionId: otherConnection.id,
           };
-          const foreign = await post({ ...wrongScope, attemptId: unknown.id });
+          const foreign = await post({ ...wrongScope, executionId: unknown.id });
           const missing = await post({
             ...wrongScope,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
           });
           for (const response of [foreign, missing]) {
             expect(response.status).toBe(404);
@@ -445,7 +445,7 @@ it.each(["openrouter", "openai"] as const)(
             });
           }
           const heldUnknown = (await providerConnections(sdk)).operations.find(
-            (row) => row.providerWork?.attemptId === unknown.id,
+            (row) => row.providerWork?.executionId === unknown.id,
           );
           expect(heldUnknown?.providerWork?.reconcileRequested).toBeFalsy();
           const resolution =
@@ -464,13 +464,13 @@ it.each(["openrouter", "openai"] as const)(
               operation: "reconcile",
               storeId,
               connectionId: connected.id,
-              attemptId: unknown.id,
+              executionId: unknown.id,
               resolution,
             },
           });
           await service.reconcile(30, storeId);
           const reconciled = (await providerConnections(sdk)).operations.find(
-            (op) => op.providerWork?.attemptId === unknown.id,
+            (op) => op.providerWork?.executionId === unknown.id,
           );
           expect(reconciled?.state).toBe(
             provider === "openai" ? "released" : "settled",
@@ -548,13 +548,13 @@ it.each(["openrouter", "openai"] as const)(
             },
           });
           await service.stageLinks.link({
-            workAttemptId: historic.id,
+            executionId: historic.id,
             crmModuleTaskStageId: historicStage.id,
             crmModuleTaskStageEventId: historicEvent.id,
           });
           await rbac.subject.workParticipants.create({
             data: {
-              workAttemptId: historic.id,
+              executionId: historic.id,
               subjectId: owner.id,
               variant: "requester",
               origin: true,
@@ -562,7 +562,7 @@ it.each(["openrouter", "openai"] as const)(
           });
           await rbac.subject.workParticipants.create({
             data: {
-              workAttemptId: historic.id,
+              executionId: historic.id,
               subjectId: historicTask.assigneeId,
               variant: "executor",
               origin: true,
@@ -599,7 +599,7 @@ it.each(["openrouter", "openai"] as const)(
           });
           await service.transactionLinks.create({
             data: {
-              workAttemptId: historic.id,
+              executionId: historic.id,
               billingModuleTransactionId: oldHold.id,
               variant: "reservation",
             },
@@ -619,7 +619,7 @@ it.each(["openrouter", "openai"] as const)(
             operation: "fund" as const,
             storeId,
             connectionId: connected.id,
-            attemptId: historic.id,
+            executionId: historic.id,
             taskId: historicTask.id,
             currencyId,
             amount: "0.00000001",
@@ -645,7 +645,7 @@ it.each(["openrouter", "openai"] as const)(
               operation: "reconcile",
               storeId,
               connectionId: connected.id,
-              attemptId: historic.id,
+              executionId: historic.id,
               resolution: historicStatement,
             },
           });
@@ -660,7 +660,7 @@ it.each(["openrouter", "openai"] as const)(
           ).toMatchObject({
             state: "settled",
             providerWork: {
-              attemptId: historic.id,
+              executionId: historic.id,
               stepKey: historic.stepKey,
               eventId: historicEvent.id,
               publicationId: historic.publicationId,
@@ -732,7 +732,7 @@ it.each(["openrouter", "openai"] as const)(
             await service.reconcile(30, storeId);
             const updated = await providerConnections(sdk);
             const entry = updated.operations.find(
-              (op) => op.providerWork?.attemptId === interrupted.id,
+              (op) => op.providerWork?.executionId === interrupted.id,
             );
             expect(entry).toMatchObject({
               state: "settled",

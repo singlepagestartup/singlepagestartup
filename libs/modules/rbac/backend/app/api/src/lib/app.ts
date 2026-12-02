@@ -8,8 +8,8 @@ import {
 } from "@sps/shared-backend-api";
 import { inject, injectable } from "inversify";
 import { Apps } from "./apps";
-import { createService as createWorkAttempt } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { ProviderConnections } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/service/singlepage/provider-connections";
+import { createService as createExecution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 
 export interface IApp extends IModuleApp<Apps> {
   resolveSubjectId(token: string): Promise<string>;
@@ -25,7 +25,7 @@ export class App extends ModuleApp<Apps> implements IApp {
   }
 
   protected override configureApps() {
-    const work = createWorkAttempt(this.assembly);
+    const work = createExecution(this.assembly);
     const subject = work.modules.rbac.subject;
     subject.configureProviderConnections(new ProviderConnections(work));
     subject.configureCustomerWorkWakeup((taskId) =>

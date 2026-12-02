@@ -54,7 +54,7 @@ interface IPurchase extends IOrderWorkScope {
 interface IProduceOrderResult extends IOrderWorkScope {
   assigneeId: string;
   assignmentRevision: number;
-  attemptId: string;
+  executionId: string;
   original: IOrderWorkArtifact;
   preview: IOrderWorkArtifact;
 }
@@ -348,7 +348,7 @@ export class Service {
   prepareImageResult = imageOrderResult;
 
   async publishResultFromRun(input: IProduceOrderResult) {
-    const { storeId, taskId, assigneeId, assignmentRevision, attemptId } =
+    const { storeId, taskId, assigneeId, assignmentRevision, executionId } =
       input;
     const tasks = this.subject.modules.crm.task;
     return tasks.withWork(
@@ -371,7 +371,7 @@ export class Service {
         };
         await this.owner(scope.customerId, scope.orderId);
         return this.work.withOrderLock(scope.orderId, async () => {
-          const operationKey = `work-result:${attemptId}`;
+          const operationKey = `work-result:${executionId}`;
           const existing = await this.work.read(scope);
           const previous = existing.files.find(
             (version) => version.operationKey === operationKey,

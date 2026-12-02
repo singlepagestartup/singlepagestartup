@@ -497,10 +497,10 @@ running the two `exec` commands.
 ### Agent and RBAC worker schedules
 
 `api.sh` schedules a POST every minute to `/api/agent/agents/cron` for Agent
-jobs and to `/api/rbac/work-attempts/cron` for paid work.
+jobs and to `/api/rbac/executions/cron` for paid work.
 These scheduler calls use empty requests. Apply the Agent and RBAC repository
 migrations before starting the updated API. PostgreSQL tracks each Agent job’s
-next eligible run and the state of each RBAC work attempt.
+next eligible run and the state of each RBAC execution.
 The API uses its own RBAC credential to dispatch individual handlers.
 
 The job calls the public API hostname and verifies its certificate. With

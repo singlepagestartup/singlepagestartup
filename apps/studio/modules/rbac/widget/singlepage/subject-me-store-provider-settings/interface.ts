@@ -33,7 +33,7 @@ export interface ICredentialValues {
   secret: string;
 }
 
-export interface IProviderAttempt {
+export interface IProviderExecution {
   id: string;
   provider: Provider;
   subjectName: string;
@@ -72,7 +72,7 @@ export interface IComponentProps {
   connections: IConnection[];
   assignment: IAssignment;
   budget: IWorkBudget;
-  attempts: IProviderAttempt[];
+  executions: IProviderExecution[];
   feedback?: string;
   onAssign: (assignment: IAssignment) => void;
   onSaveCredential: (values: ICredentialValues) => void;

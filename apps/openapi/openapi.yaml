@@ -345,25 +345,25 @@ paths:
   /rbac/subjects-to-social-module-profiles/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-social-module-profiles/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-social-module-profiles~1{id}"
 
-  # rbac/models/work-attempt
-  /rbac/work-attempts/admin-records:
-    $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts~1admin-records"
-  /rbac/work-attempts/{id}/knowledge-index:
-    $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts~1{id}~1knowledge-index"
-  /rbac/work-attempts/cron:
-    $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts~1cron"
+  # rbac/models/execution
+  /rbac/executions/admin-records:
+    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1admin-records"
+  /rbac/executions/{id}/knowledge-index:
+    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1{id}~1knowledge-index"
+  /rbac/executions/cron:
+    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1cron"
 
-  # rbac/relations/subjects-to-work-attempts
-  /rbac/subjects-to-work-attempts/admin-records:
-    $ref: "../../libs/modules/rbac/relations/subjects-to-work-attempts/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-work-attempts~1admin-records"
+  # rbac/relations/subjects-to-executions
+  /rbac/subjects-to-executions/admin-records:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-executions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-executions~1admin-records"
 
-  # rbac/relations/work-attempts-to-crm-module-tasks-to-stages
-  /rbac/work-attempts-to-crm-module-tasks-to-stages/admin-records:
-    $ref: "../../libs/modules/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts-to-crm-module-tasks-to-stages~1admin-records"
+  # rbac/relations/executions-to-crm-module-tasks-to-stages
+  /rbac/executions-to-crm-module-tasks-to-stages/admin-records:
+    $ref: "../../libs/modules/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-crm-module-tasks-to-stages~1admin-records"
 
-  # rbac/relations/work-attempts-to-billing-module-transactions
-  /rbac/work-attempts-to-billing-module-transactions/admin-records:
-    $ref: "../../libs/modules/rbac/relations/work-attempts-to-billing-module-transactions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts-to-billing-module-transactions~1admin-records"
+  # rbac/relations/executions-to-billing-module-transactions
+  /rbac/executions-to-billing-module-transactions/admin-records:
+    $ref: "../../libs/modules/rbac/relations/executions-to-billing-module-transactions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-billing-module-transactions~1admin-records"
 
   # agent/agent
   /agent/agents:
@@ -1386,14 +1386,14 @@ components:
       description: Session cookie authentication
 
   schemas:
-    "rbac-work-attempt":
-      $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/rbac-work-attempt.yaml"
-    "rbac-subjects-to-work-attempts":
-      $ref: "../../libs/modules/rbac/relations/subjects-to-work-attempts/sdk/model/src/lib/rbac-subjects-to-work-attempts.yaml"
-    "rbac-work-attempts-to-crm-module-tasks-to-stages":
-      $ref: "../../libs/modules/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/sdk/model/src/lib/rbac-work-attempts-to-crm-module-tasks-to-stages.yaml"
-    "rbac-work-attempts-to-billing-module-transactions":
-      $ref: "../../libs/modules/rbac/relations/work-attempts-to-billing-module-transactions/sdk/model/src/lib/rbac-work-attempts-to-billing-module-transactions.yaml"
+    "rbac-execution":
+      $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/rbac-execution.yaml"
+    "rbac-subjects-to-executions":
+      $ref: "../../libs/modules/rbac/relations/subjects-to-executions/sdk/model/src/lib/rbac-subjects-to-executions.yaml"
+    "rbac-executions-to-crm-module-tasks-to-stages":
+      $ref: "../../libs/modules/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/model/src/lib/rbac-executions-to-crm-module-tasks-to-stages.yaml"
+    "rbac-executions-to-billing-module-transactions":
+      $ref: "../../libs/modules/rbac/relations/executions-to-billing-module-transactions/sdk/model/src/lib/rbac-executions-to-billing-module-transactions.yaml"
     "host-layout":
       $ref: "../../libs/modules/host/models/layout/sdk/model/src/lib/host-layout.yaml"
     "host-layout-input":

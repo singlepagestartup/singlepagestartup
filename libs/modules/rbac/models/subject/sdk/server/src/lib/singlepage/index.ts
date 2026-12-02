@@ -1,4 +1,4 @@
-import { api as workAttemptApi } from "@sps/rbac/models/work-attempt/sdk/server";
+import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
   approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
@@ -793,7 +793,7 @@ export const api = {
   orderWork,
   protectedFileContent,
   protectedFileContentHeaders,
-  queueWorkKnowledgeIndex: workAttemptApi.queueKnowledgeIndex,
+  queueWorkKnowledgeIndex: executionApi.queueKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,
   providerConnections,

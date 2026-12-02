@@ -12,8 +12,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { ProviderConnections } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/service/singlepage/provider-connections";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Handler as TypingHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/thread/typing";
 import { Service as ChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/actions";
 import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
@@ -599,7 +599,7 @@ async function verifyCover({
                   {
                     column: "workReplyKey",
                     method: "eq",
-                    value: `attempt:${result.id}`,
+                    value: `execution:${result.id}`,
                   },
                 ],
               },
@@ -1266,8 +1266,8 @@ async function verifyCover({
             );
             expect(decisionTransfer).toMatchObject({ state: "posted" });
             expect(Number(decisionTransfer?.amount)).toBeGreaterThan(0);
-            const attempt = await worker.findAttempt(generated.id);
-            expect(attempt).toMatchObject({
+            const execution = await worker.findExecution(generated.id);
+            expect(execution).toMatchObject({
               eventId: imageRequest.eventId,
               capability: "image",
               model: "gpt-image-2.5-flare-2026-09-08",
@@ -1282,7 +1282,7 @@ async function verifyCover({
             const laterMessage = await post(moreInput);
             const laterRequest = await pending(laterMessage);
             const waited = await worker.dispatch(laterRequest);
-            expect(await worker.findAttempt(waited.id)).toMatchObject({
+            expect(await worker.findExecution(waited.id)).toMatchObject({
               capability: "decision",
               stepKey: "request-routing",
               eventId: laterRequest.eventId,
@@ -1657,9 +1657,9 @@ async function verifyCover({
           const approval = await submit("Генерируй");
           expect(approval.state).toBe("delivered");
           expect(backgroundsSent).toBe(1);
-          const attempt = await worker.findAttempt(approval.id);
+          const execution = await worker.findExecution(approval.id);
           const transactionIds = await worker.transactionIds(approval.id);
-          expect(attempt).toMatchObject({
+          expect(execution).toMatchObject({
             provider: "openai",
             providerMode: "server",
             stageId: "design",
@@ -1672,7 +1672,7 @@ async function verifyCover({
           );
           expect(reservation).toMatchObject({
             senderId: owner.id,
-            recipientId: attempt?.executorId,
+            recipientId: execution?.executorId,
             state: "settled",
             providerWork: {
               usd: "0.00081",
@@ -1686,7 +1686,7 @@ async function verifyCover({
           expect(transfers[0]).toMatchObject({
             id: transactionIds.get("payout"),
             senderId: owner.id,
-            recipientId: attempt?.executorId,
+            recipientId: execution?.executorId,
             state: "posted",
             amount: "0.000810000000",
           });

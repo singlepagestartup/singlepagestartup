@@ -23,7 +23,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
     methods: ["GET", "PATCH"],
   },
   {
-    regexPath: /^\/api\/rbac\/work-attempts\/[^/]+\/knowledge-index\/?$/,
+    regexPath: /^\/api\/rbac\/executions\/[^/]+\/knowledge-index\/?$/,
     methods: ["POST"],
   },
   {
@@ -130,7 +130,7 @@ export const privateCommerceRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/(?:subjects-to-work-attempts|work-attempts(?:-to-(?:billing-module-transactions|crm-module-tasks-to-stages))?)(?:\/.*)?$/i,
+      /^\/api\/rbac\/(?:subjects-to-executions|executions(?:-to-(?:billing-module-transactions|crm-module-tasks-to-stages))?)(?:\/.*)?$/i,
   },
   {
     regexPath:

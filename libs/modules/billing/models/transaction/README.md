@@ -16,7 +16,7 @@ A confirmed external payment credits the recipient with `transaction.creditExter
 
 For a usage-priced order, RBAC places a customer hold for the amount in the accepted tariff. Each executor receives the measured cost in a separate store-funded transfer. After the request completes, RBAC collects one payment including the store’s markup and releases the hold. The collection can leave the customer’s USD balance negative. An ordinary wallet transfer still requires sufficient available funds.
 
-Ecommerce allocates each payout and the customer payment to the order. A fixed-price order records the store’s actual expenses and collects its agreed price at the configured stage. RBAC links the receipts to the work attempt and its participants. [WorkAttempt](../../../rbac/models/work-attempt/README.md)
+Ecommerce allocates each payout and the customer payment to the order. A fixed-price order records the store’s actual expenses and collects its agreed price at the configured stage. RBAC links the receipts to the execution and its participants. [Execution](../../../rbac/models/execution/README.md)
 
 ## Installation
 

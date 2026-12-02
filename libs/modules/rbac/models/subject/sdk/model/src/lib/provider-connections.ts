@@ -130,8 +130,8 @@ export type IReservationConnectionCommand = z.infer<
 >;
 export const connectionCommand = z.discriminatedUnion("operation", [
   ...accountCommands,
-  reconcile.extend({ attemptId: z.uuid() }),
-  fund.extend({ attemptId: z.uuid().optional() }),
+  reconcile.extend({ executionId: z.uuid() }),
+  fund.extend({ executionId: z.uuid().optional() }),
 ]);
 export type IConnectionCommand = z.infer<typeof connectionCommand>;
 export type IProviderType = z.infer<typeof providerType>;
@@ -143,7 +143,7 @@ export interface IProviderTerms extends Omit<
   maxCostUsd?: string;
   settlementPolicy?: "actual-usd";
   settlementCurrency?: "usd";
-  /** Serialized order tariff saved with the work attempt. */
+  /** Serialized order tariff saved with the execution. */
   workTariff?: string;
 }
 
@@ -173,7 +173,7 @@ export interface IProviderAssignment {
 type IWorkReceipt =
   import("@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model").IWorkReceipt;
 type IReportedProviderWork = NonNullable<IWorkReceipt["providerWork"]> & {
-  attemptId: string;
+  executionId: string;
   stepKey?: string;
   eventId?: string;
   publicationId?: string;

@@ -428,11 +428,28 @@ export function customerWorkAttachmentPath(
   return `/api/rbac/subjects/${encodeURIComponent(subjectId)}/customer-work/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
+const executionReplyPrefix = "execution:";
+const previousExecutionReplyPrefix = "attempt:";
+
+export function executionReplyKeys(id: string) {
+  return [
+    `${executionReplyPrefix}${id}`,
+    `${previousExecutionReplyPrefix}${id}`,
+  ] as const;
+}
+
+export function executionReplyReference(key?: string | null) {
+  const prefix = [executionReplyPrefix, previousExecutionReplyPrefix].find(
+    (prefix) => key?.startsWith(prefix),
+  );
+  return prefix ? key?.slice(prefix.length) : undefined;
+}
+
 export interface ICustomerWorkReply extends ICustomerWorkRun {
   releaseOrderFile?: { paymentId: string; fileId: string };
   orderResultFileId?: string;
   workDocumentId?: string;
-  attemptId: string;
+  executionId?: string;
   text: string;
   sourceVersions?: ICustomerWorkSourceVersion[];
   cartSelection?: ICustomerWorkCartSelection;

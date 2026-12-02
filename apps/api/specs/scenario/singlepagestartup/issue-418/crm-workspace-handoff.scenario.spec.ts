@@ -23,7 +23,7 @@ import {
   RequestCustomerWorkChat,
   RequestSubjectIdOwner,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { createService as createWorker } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { Handler as SocialActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Handler as SocialMessageCreate } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as AddMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/profile/create";
@@ -351,13 +351,13 @@ it("transfers an eligible task between a manager and an agent without losing con
         await assert.rejects(
           subject.customerWork.deliverReply({
             ...work[0],
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Obsolete assignment",
           }),
         );
         const agentReply = {
           ...latestWork[0],
-          attemptId: randomUUID(),
+          executionId: randomUUID(),
           text: "Font received.",
         };
         const firstReply = await subject.customerWork.deliverReply(agentReply);
@@ -652,7 +652,7 @@ it("transfers an eligible task between a manager and an agent without losing con
           });
           const answer = await subject.customerWork.deliverReply({
             ...staffWork,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Ответ на вопрос менеджера.",
           });
           const discussion = await subject.crmWorkspace.thread(owner.id, {
@@ -697,7 +697,7 @@ it("transfers an eligible task between a manager and an agent without losing con
         await assert.rejects(
           subject.customerWork.deliverReply({
             ...interruptedWork,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Запоздалый ответ",
           }),
         );
@@ -804,7 +804,7 @@ it("transfers an eligible task between a manager and an agent without losing con
         );
         const response = await subject.customerWork.deliverReply({
           ...pendingReply,
-          attemptId: randomUUID(),
+          executionId: randomUUID(),
           text: "Delivery on Monday.",
         });
         const placement = await social.threadsToMessages.find({
@@ -916,7 +916,7 @@ it("transfers an eligible task between a manager and an agent without losing con
         assert.ok(pendingResend);
         await subject.customerWork.deliverReply({
           ...pendingResend,
-          attemptId: randomUUID(),
+          executionId: randomUUID(),
           text: "Delivery confirmed.",
         });
         await subject.customerWork.ack(pendingResend);

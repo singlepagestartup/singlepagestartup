@@ -17,7 +17,7 @@ it("links both order result files to the assignee within the order transaction",
     taskId: "task",
     assigneeId: "assignee",
     assignmentRevision: 1,
-    attemptId: "attempt",
+    executionId: "attempt",
     original: {
       name: "original.txt",
       mimeType: "text/plain",

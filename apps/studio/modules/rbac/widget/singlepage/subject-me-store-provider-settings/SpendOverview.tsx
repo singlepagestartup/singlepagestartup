@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { Component as SharedIcon } from "../../../../shared/icon";
-import type { IComponentProps, IProviderAttempt } from "./interface";
+import type { IComponentProps, IProviderExecution } from "./interface";
 
 const budgetStatuses = {
   ready: "Готово к вызову",
@@ -12,7 +12,7 @@ const budgetStatuses = {
   reconciling: "Ожидает сверки",
 } as const;
 
-const attemptStatuses = {
+const executionStatuses = {
   reserved: "Резерв открыт",
   reconciling: "На сверке",
   settled: "Расход подтверждён",
@@ -28,7 +28,7 @@ const primary =
 
 export function SpendOverview({
   budget,
-  attempts,
+  executions,
   assistant,
   onSaveLimit,
   onReserve,
@@ -36,7 +36,7 @@ export function SpendOverview({
 }: Pick<
   IComponentProps,
   | "budget"
-  | "attempts"
+  | "executions"
   | "assistant"
   | "onSaveLimit"
   | "onReserve"
@@ -51,7 +51,7 @@ export function SpendOverview({
       budget.wallet - budget.reserved,
     ),
   );
-  const attemptOpen = attempts.some(
+  const hasOpenExecution = executions.some(
     ({ state }) => state === "reserved" || state === "reconciling",
   );
   const minimum = budget.spent + budget.reserved;
@@ -148,19 +148,19 @@ export function SpendOverview({
             {budget.status === "waiting-provider"
               ? "Выберите активное подключение или обновите ключ."
               : budget.status === "waiting-budget"
-                ? `Для новой попытки требуется ${budget.required} SPS. Доступно ${available} SPS.`
+                ? `Для нового запуска требуется ${budget.required} SPS. Доступно ${available} SPS.`
                 : budget.status === "reconciling"
                   ? "Открытый резерв сохраняется до сверки ответа провайдера."
-                  : `Верхняя сумма попытки · ${budget.required} SPS.`}
+                  : `Предельная сумма запуска · ${budget.required} SPS.`}
           </p>
           <button
             type="button"
             onClick={onReserve}
-            disabled={budget.status === "waiting-provider" || attemptOpen}
+            disabled={budget.status === "waiting-provider" || hasOpenExecution}
             className={`${primary} mt-3`}
           >
             <SharedIcon variant="phosphor" name="play" size={20} /> Запустить
-            попытку
+            запуск
           </button>
         </div>
       </section>
@@ -170,15 +170,15 @@ export function SpendOverview({
         className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6"
       >
         <h2 className="text-xl font-semibold">Вызовы и сверка</h2>
-        {attempts.length === 0 && (
+        {executions.length === 0 && (
           <p className="mt-3 text-sm text-muted-foreground">
             У задачи пока нет внешних вызовов.
           </p>
         )}
         <ul className="mt-3 space-y-2">
-          {attempts.map((attempt) => (
+          {executions.map((execution) => (
             <li
-              key={attempt.id}
+              key={execution.id}
               className="min-w-0 rounded-xl border border-border bg-background"
             >
               <details className="group">
@@ -191,25 +191,25 @@ export function SpendOverview({
                       className="shrink-0 transition-transform group-open:rotate-180"
                     />
                     <span>
-                      {attempt.provider} · {attempt.id}
+                      {execution.provider} · {execution.id}
                     </span>
                   </span>
                   <span className="text-xs font-medium text-muted-foreground">
-                    {attemptStatuses[attempt.state]}
+                    {executionStatuses[execution.state]}
                   </span>
                 </summary>
-                <AttemptDetails
-                  attempt={attempt}
+                <ExecutionDetails
+                  execution={execution}
                   payer={budget.payer}
                   assistant={assistant.name}
                 />
               </details>
-              {(attempt.state === "reserved" ||
-                attempt.state === "reconciling") && (
+              {(execution.state === "reserved" ||
+                execution.state === "reconciling") && (
                 <div className="px-3 pb-3">
                   <button
                     type="button"
-                    onClick={() => onReconcile(attempt.id)}
+                    onClick={() => onReconcile(execution.id)}
                     className={secondary}
                   >
                     <SharedIcon
@@ -229,44 +229,44 @@ export function SpendOverview({
   );
 }
 
-function AttemptDetails({
-  attempt,
+function ExecutionDetails({
+  execution,
   payer,
   assistant,
 }: {
-  attempt: IProviderAttempt;
+  execution: IProviderExecution;
   payer: string;
   assistant: string;
 }) {
   const internalSpend =
-    attempt.spend ?? (attempt.state === "denied" ? 0 : undefined);
+    execution.spend ?? (execution.state === "denied" ? 0 : undefined);
 
   return (
     <div className="border-t border-border p-3 text-sm">
       <dl className="grid gap-3 break-words sm:grid-cols-2">
         <div>
           <dt className="text-xs text-muted-foreground">Исполнитель</dt>
-          <dd>{attempt.subjectName}</dd>
+          <dd>{execution.subjectName}</dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Подключение</dt>
           <dd>
-            {attempt.connectionLabel}, версия {attempt.connectionVersion}
+            {execution.connectionLabel}, версия {execution.connectionVersion}
           </dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Внешний аккаунт</dt>
-          <dd>{attempt.externalAccount}</dd>
+          <dd>{execution.externalAccount}</dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Модель и цель</dt>
           <dd>
-            {attempt.model} · {attempt.purpose}
+            {execution.model} · {execution.purpose}
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Резерв попытки</dt>
-          <dd>{attempt.reserve} SPS</dd>
+          <dt className="text-xs text-muted-foreground">Резерв на запуск</dt>
+          <dd>{execution.reserve} SPS</dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Внутренний расход</dt>
@@ -279,40 +279,41 @@ function AttemptDetails({
         <div>
           <dt className="text-xs text-muted-foreground">Внешняя стоимость</dt>
           <dd>
-            {attempt.externalCost
-              ? `${attempt.externalCost} USD${attempt.estimated ? " · расчётная" : ""}`
+            {execution.externalCost
+              ? `${execution.externalCost} USD${execution.estimated ? " · расчётная" : ""}`
               : "Нет суммы"}
           </dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">
-            {attempt.provider === "OpenRouter" ? "ID генерации" : "ID ответа"}
+            {execution.provider === "OpenRouter" ? "ID генерации" : "ID ответа"}
           </dt>
           <dd className="break-all">
-            {attempt.externalId ?? "Ожидает ответа"}
+            {execution.externalId ?? "Ожидает ответа"}
           </dd>
         </div>
-        {attempt.units && (
+        {execution.units && (
           <div className="sm:col-span-2">
             <dt className="text-xs text-muted-foreground">Токены модели</dt>
             <dd>
-              {attempt.units.input} на входе · {attempt.units.output} на выходе
+              {execution.units.input} на входе · {execution.units.output} на
+              выходе
             </dd>
           </div>
         )}
       </dl>
-      {attempt.receipt && (
+      {execution.receipt && (
         <section className="mt-4 rounded-lg bg-muted p-3">
           <h3 className="text-sm font-semibold">
-            Квитанция {attempt.receipt.id}
+            Квитанция {execution.receipt.id}
           </h3>
           <ul className="mt-2 space-y-1 text-xs leading-relaxed">
             <li>
-              {payer} → {assistant} · {attempt.receipt.work} SPS
+              {payer} → {assistant} · {execution.receipt.work} SPS
             </li>
             <li>
-              {assistant} → {attempt.subjectName} · {attempt.receipt.delegated}{" "}
-              SPS
+              {assistant} → {execution.subjectName} ·{" "}
+              {execution.receipt.delegated} SPS
             </li>
           </ul>
         </section>

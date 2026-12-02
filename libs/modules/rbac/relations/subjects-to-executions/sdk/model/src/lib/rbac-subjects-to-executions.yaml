@@ -1,0 +1,12 @@
+type: object
+required: [id, createdAt, updatedAt, executionId, subjectId, variant, origin]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  executionId: { type: string, format: uuid }
+  subjectId: { type: string, format: uuid }
+  variant: { type: string, enum: [requester, executor] }
+  origin:
+    type: boolean
+    description: Whether this Subject originated the execution in this role.

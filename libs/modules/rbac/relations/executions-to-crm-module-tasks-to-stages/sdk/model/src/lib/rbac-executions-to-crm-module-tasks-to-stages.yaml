@@ -1,0 +1,24 @@
+type: object
+required:
+  [
+    id,
+    createdAt,
+    updatedAt,
+    executionId,
+    crmModuleTaskStageId,
+    crmModuleTaskStageEventId,
+  ]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  executionId: { type: string, format: uuid }
+  crmModuleTaskStageId:
+    type: string
+    format: uuid
+    description: ID of a stable CRM task-stage record.
+  crmModuleTaskStageEventId:
+    type: string
+    format: uuid
+    nullable: true
+    description: Originating CRM history event, present on the origin link.

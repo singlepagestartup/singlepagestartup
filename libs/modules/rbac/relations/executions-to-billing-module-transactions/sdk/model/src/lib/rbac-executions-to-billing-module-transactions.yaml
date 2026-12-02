@@ -1,0 +1,10 @@
+type: object
+required:
+  [id, createdAt, updatedAt, executionId, billingModuleTransactionId, variant]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  executionId: { type: string, format: uuid }
+  billingModuleTransactionId: { type: string, format: uuid }
+  variant: { type: string, enum: [reservation, payout] }

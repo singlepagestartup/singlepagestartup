@@ -534,7 +534,7 @@ function directOpenAiUsage(raw: unknown, id: string): ICompletedWork["usage"] {
 export async function sendImageWork(
   request: IImageWorkRequest,
   secret: string,
-  attemptId: string,
+  clientRequestId: string,
   network: typeof fetch = fetch,
 ): Promise<ICompletedImageWork> {
   estimateImageWork(request);
@@ -565,7 +565,7 @@ export async function sendImageWork(
   };
   const headers = {
     Authorization: `Bearer ${secret}`,
-    "X-Client-Request-Id": attemptId,
+    "X-Client-Request-Id": clientRequestId,
   };
   let url = route.url;
   let payloadBody: string | FormData;

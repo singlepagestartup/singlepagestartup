@@ -286,7 +286,7 @@ it("resumes the latest file-only input by audit order without writing a Social m
       message: {
         description: "Earlier answer",
         metadata: { customerWorkPostedRevision: 6 },
-        workReplyKey: "attempt:old",
+        workReplyKey: "execution:old",
       },
     },
     { ...f.placement, message: { description: "Earlier customer question" } },
@@ -345,7 +345,7 @@ it.each(["staff reply", "agent reply", "reminder"])(
             kind === "reminder"
               ? "reminder:previous"
               : kind === "agent reply"
-                ? "attempt:answer"
+                ? "execution:answer"
                 : null,
           metadata: { customerWorkPostedRevision: f.source.revision },
         },

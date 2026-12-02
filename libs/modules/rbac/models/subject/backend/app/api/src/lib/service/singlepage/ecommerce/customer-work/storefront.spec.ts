@@ -6,7 +6,7 @@ import {
   storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model";
 
-function recommendation() {
+function recommendation(prefix = "execution") {
   const customerId = randomUUID();
   const storeId = randomUUID();
   const productId = randomUUID();
@@ -30,7 +30,7 @@ function recommendation() {
   const message = {
     id: randomUUID(),
     variant: "customer-work",
-    workReplyKey: "attempt:" + randomUUID(),
+    workReplyKey: `${prefix}:${randomUUID()}`,
     metadata: { [storefrontOrderButtonsMetadataKey]: true },
     interaction: {
       inline_keyboard: [
@@ -119,28 +119,31 @@ function recommendation() {
   };
 }
 
-it("orders from the verified source and resumes the same order if a post-conversion click is retried", async () => {
-  const f = recommendation();
-  await expect(f.click()).resolves.toEqual({ view: f.orderView });
-  expect(f.openStorefrontOrder).toHaveBeenCalledWith(
-    f.customerId,
-    expect.objectContaining({
-      productId: f.productId,
-      offerId: f.offerId,
-      consultationTaskId: f.source.id,
-      selection: { quantity: 1 },
-    }),
-  );
-  f.catalog.mockResolvedValue([]);
-  await expect(f.click()).resolves.toEqual({ view: f.orderView });
-  expect(f.openStorefrontOrder).toHaveBeenCalledTimes(1);
-  expect(f.select).toHaveBeenLastCalledWith(
-    f.customerId,
-    f.storeId,
-    "web",
-    f.orderTask.id,
-  );
-});
+it.each(["execution", "attempt"])(
+  "resumes the same order on repeated checkout from a %s reply",
+  async (prefix) => {
+    const f = recommendation(prefix);
+    await expect(f.click()).resolves.toEqual({ view: f.orderView });
+    expect(f.openStorefrontOrder).toHaveBeenCalledWith(
+      f.customerId,
+      expect.objectContaining({
+        productId: f.productId,
+        offerId: f.offerId,
+        consultationTaskId: f.source.id,
+        selection: { quantity: 1 },
+      }),
+    );
+    f.catalog.mockResolvedValue([]);
+    await expect(f.click()).resolves.toEqual({ view: f.orderView });
+    expect(f.openStorefrontOrder).toHaveBeenCalledTimes(1);
+    expect(f.select).toHaveBeenLastCalledWith(
+      f.customerId,
+      f.storeId,
+      "web",
+      f.orderTask.id,
+    );
+  },
+);
 
 it("checks the buyer, displayed action, open source and current catalog before creating an order", async () => {
   const f = recommendation();

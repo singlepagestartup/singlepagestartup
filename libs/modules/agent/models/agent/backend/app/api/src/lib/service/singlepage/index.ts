@@ -2368,7 +2368,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           messageId: props.socialModuleMessage.id,
         });
       if (!pending) return;
-      const result = await this.modules.rbac.workAttempt.dispatch(pending);
+      const result = await this.modules.rbac.execution.dispatch(pending);
       if (["delivered", "stale", "failed"].includes(result.state)) {
         await this.modules.rbac.subject.customerWork.ack({
           eventId: pending.eventId,

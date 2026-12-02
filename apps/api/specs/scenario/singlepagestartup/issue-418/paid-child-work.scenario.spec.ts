@@ -9,8 +9,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { ProviderConnections } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/service/singlepage/provider-connections";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
@@ -164,8 +164,8 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             ).toBe(true);
             const content = String(options?.body);
             expect(content).not.toContain(secret);
-            const attempts = await worker.findForTask({ taskId: task.id });
-            const step = attempts.find(
+            const executions = await worker.findForTask({ taskId: task.id });
+            const step = executions.find(
               (entry) => entry.state === "dispatching",
             );
             expect(step).toBeDefined();
@@ -273,14 +273,14 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           const operationCalls = () => external.mock.calls;
           const run = { ...message, capability: "text" as const };
           // The routing step has already settled when preparing the final reply fails.
-          const createAttempt = worker.create.bind(worker);
+          const createExecution = worker.create.bind(worker);
           const outage = jest
             .spyOn(worker, "create")
             .mockImplementation(async (props) => {
               if (props.data.stepKey === "reply") {
                 throw new Error("Temporary failure preparing the reply");
               }
-              return createAttempt(props);
+              return createExecution(props);
             });
           try {
             await worker.drain(1, run.taskId);
@@ -308,15 +308,15 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             throw new Error("Expected two stable stages on the task");
           }
           const relatedStageInput = {
-            workAttemptId: result.id,
+            executionId: result.id,
             crmModuleTaskStageId: relatedStage.id,
           };
           const relatedLink = await worker.stageLinks.link(relatedStageInput);
           await expect(
             worker.stageLinks.link(relatedStageInput),
           ).resolves.toEqual(relatedLink);
-          const attempts = await worker.findForTask({ taskId: task.id });
-          expect(attempts.map(({ stepKey }) => stepKey).sort()).toEqual([
+          const executions = await worker.findForTask({ taskId: task.id });
+          expect(executions.map(({ stepKey }) => stepKey).sort()).toEqual([
             "reply",
             "request-routing",
           ]);
@@ -325,9 +325,9 @@ it("reserves separate private steps through the server OpenAI key and publishes 
               filters: {
                 and: [
                   {
-                    column: "workAttemptId",
+                    column: "executionId",
                     method: "inArray",
-                    value: attempts.map(({ id }) => id),
+                    value: executions.map(({ id }) => id),
                   },
                 ],
               },
@@ -341,17 +341,17 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           ).toHaveLength(2);
           expect(
             stageLinks.filter(
-              ({ workAttemptId }) => workAttemptId === result.id,
+              ({ executionId }) => executionId === result.id,
             ),
           ).toHaveLength(2);
           await subject.workParticipants.create({
             data: {
-              workAttemptId: result.id,
+              executionId: result.id,
               variant: "executor",
               subjectId: owner.id,
             },
           });
-          expect(await worker.findAttempt(result.id)).toMatchObject({
+          expect(await worker.findExecution(result.id)).toMatchObject({
             executorId: assigneeId,
             requesterId: customer.id,
             stageId: "reply",
@@ -806,13 +806,13 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             },
           });
           await worker.stageLinks.link({
-            workAttemptId: historic.id,
+            executionId: historic.id,
             crmModuleTaskStageId: historicStage.id,
             crmModuleTaskStageEventId: historicEvent.id,
           });
           await subject.workParticipants.create({
             data: {
-              workAttemptId: historic.id,
+              executionId: historic.id,
               subjectId: owner.id,
               variant: "requester",
               origin: true,
@@ -820,7 +820,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           });
           await subject.workParticipants.create({
             data: {
-              workAttemptId: historic.id,
+              executionId: historic.id,
               subjectId: assigneeId,
               variant: "executor",
               origin: true,
@@ -841,7 +841,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           });
           await worker.transactionLinks.create({
             data: {
-              workAttemptId: historic.id,
+              executionId: historic.id,
               billingModuleTransactionId: hold.id,
               variant: "reservation",
             },

@@ -407,7 +407,7 @@ it("requests details in the thread with the saved review, including older review
     profileId: "agent",
     message: {
       variant: "customer-work",
-      workReplyKey: "attempt:review",
+      workReplyKey: "execution:review",
       metadata: { orderResultFileId: fileId },
       interaction: orderFileReviewInteraction(fileId, true),
     },
@@ -444,7 +444,7 @@ it("binds a concrete chat correction to the current brief and ignores a supersed
         message: {
           id: randomUUID(),
           variant: "customer-work",
-          workReplyKey: "attempt:test",
+          workReplyKey: "execution:test",
           description: "Проверьте черновик.",
           metadata: { orderResultFileId: fileId },
           interaction: orderFileReviewInteraction(fileId, true),

@@ -77,6 +77,8 @@ import {
   customerWorkRateCallback,
   customerWorkReplyFailureNoticeKey,
   customerWorkRatePromptKey,
+  executionReplyKeys,
+  executionReplyReference,
   readCustomerWorkRatePrompt,
   canDiscussCompletedOrder,
   isStoreTest,
@@ -2493,7 +2495,8 @@ export class Service {
 
   private cartProposal(entries: IMessageEntry[], proposalId?: string) {
     for (const { message } of [...entries].reverse()) {
-      if (!message.workReplyKey?.startsWith("attempt:")) {
+      const replyReference = executionReplyReference(message.workReplyKey);
+      if (!replyReference) {
         continue;
       }
       const proposal = this.cart.read(
@@ -2501,7 +2504,7 @@ export class Service {
       );
       if (
         proposal &&
-        message.workReplyKey === `attempt:${proposal.id}` &&
+        replyReference === proposal.id &&
         (!proposalId || proposal.id === proposalId)
       ) {
         return proposal;
@@ -3701,7 +3704,8 @@ export class Service {
       const prompt =
         proposal &&
         prompts.find(
-          ({ message }) => message.workReplyKey === `attempt:${proposal.id}`,
+          ({ message }) =>
+            executionReplyReference(message.workReplyKey) === proposal.id,
         );
       if (proposal && prompt && (!replyTo || replyTo === prompt.message.id)) {
         const candidate = await this.cartDecisionCandidate(
@@ -6790,9 +6794,9 @@ export class Service {
       if (event.kind !== "stage-entry") {
         return;
       }
-      // An immediate reply has no provider attempt to replay.
+      // An immediate reply is keyed by its event.
       const [message] = await this.social.message.find(
-        criteria({ workReplyKey: `attempt:${event.id}` }),
+        inIds("workReplyKey", executionReplyKeys(event.id)),
       );
       const origin = replyEventSchema.safeParse(
         message?.metadata?.customerWorkReplyEvent,
@@ -7498,7 +7502,7 @@ export class Service {
       {
         agentProfileId: agent.id,
         stage,
-        // Storefront retrieval runs as a metered operation in WorkAttempt.
+        // Storefront retrieval runs as a metered operation in Execution.
         knowledgeScopeOnly: true,
       },
       question,
@@ -7772,7 +7776,7 @@ export class Service {
       const metadata = message.metadata;
       const isDesignReply =
         profileId === agent.id &&
-        message.workReplyKey?.startsWith("attempt:") &&
+        executionReplyReference(message.workReplyKey) &&
         metadata?.customerWorkImageDraft === undefined &&
         metadata?.orderResultFileId === undefined &&
         metadata?.customerWorkResultVersionId === undefined &&
@@ -8752,10 +8756,11 @@ export class Service {
     event: IReplyEvent,
   ) {
     const key = entry.message.workReplyKey;
+    const replyReference = executionReplyReference(key);
     if (
       !key ||
-      key === `attempt:${event.id}` ||
-      !(key.startsWith("attempt:") || key.startsWith("reminder:"))
+      replyReference === event.id ||
+      (!replyReference && !key.startsWith("reminder:"))
     ) {
       return undefined;
     }
@@ -8886,7 +8891,7 @@ export class Service {
           ? "Бюджет обучения изменён или отключён. Отправьте сообщение заново после настройки бюджета."
           : "The training budget changed or was disabled. Send the message again once the budget is set.";
       }
-      await this.deliverReply({ ...input, attemptId: input.eventId, text });
+      await this.deliverReply({ ...input, text });
     } catch (error) {
       if (![403, 404, 409].includes(getHttpErrorType(error).status)) {
         throw error;
@@ -9053,9 +9058,11 @@ export class Service {
   }
 
   async deliverReply(input: ICustomerWorkReply) {
-    const key = input.releaseOrderFile
-      ? `order-file-delivery:${input.releaseOrderFile.paymentId}`
-      : `attempt:${input.attemptId}`;
+    const replyReference = input.executionId ?? input.eventId;
+    const keys = input.releaseOrderFile
+      ? [`order-file-delivery:${input.releaseOrderFile.paymentId}`]
+      : executionReplyKeys(replyReference);
+    const [key, previousKey] = keys;
     const service = this.crm.task;
     return service.withWork(
       { ...input, expectedAssignmentRevision: input.assignmentRevision },
@@ -9065,7 +9072,9 @@ export class Service {
           input.releaseOrderFile ? task : undefined,
         );
         const [previous] = await this.social.message.find(
-          criteria({ workReplyKey: key }),
+          previousKey
+            ? inIds("workReplyKey", keys)
+            : criteria({ workReplyKey: key }),
         );
         if (previous) {
           return { messageId: previous.id, queuedWork: false };
@@ -9116,6 +9125,7 @@ export class Service {
             ? await this.cart.propose(
                 {
                   ...input,
+                  executionId: replyReference,
                   selection: input.cartSelection,
                 },
                 task,

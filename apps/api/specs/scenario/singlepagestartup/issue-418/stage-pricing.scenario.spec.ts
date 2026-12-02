@@ -10,7 +10,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { loadScenarioEnv } from "../issue-154/test-utils/env";
@@ -329,14 +329,14 @@ it.each([
             await expect(worker.dispatch(event)).rejects.toThrow(
               /Insufficient|insufficient/,
             );
-            const attempts = (
+            const executions = (
               await worker.findForTask({ taskId: event.taskId })
             ).filter(({ eventId }) => eventId === event.eventId);
-            expect(attempts).toHaveLength(1);
-            expect(attempts[0].state).toBe("received");
-            expect(attempts[0].terms.maxCostUsd).toBeUndefined();
-            expect(attempts[0].terms.settlementPolicy).toBe("actual-usd");
-            expect(new Decimal(attempts[0].maximum).lt(1)).toBe(true);
+            expect(executions).toHaveLength(1);
+            expect(executions[0].state).toBe("received");
+            expect(executions[0].terms.maxCostUsd).toBeUndefined();
+            expect(executions[0].terms.settlementPolicy).toBe("actual-usd");
+            expect(new Decimal(executions[0].maximum).lt(1)).toBe(true);
             expect(reply).toHaveBeenCalledTimes(1);
             expect(
               await billing.walletsToCurrencies.total(agentWallet!, usd.id),
@@ -351,7 +351,7 @@ it.each([
           expect(first.state).toBe("delivered");
           expect(await worker.dispatch(event)).toEqual(first);
           expect(reply).toHaveBeenCalledTimes(1);
-          const attempt = await worker.findAttempt(first.id);
+          const execution = await worker.findExecution(first.id);
           const reservationId = (await worker.transactionIds(first.id)).get(
             "reservation",
           );
@@ -438,7 +438,7 @@ it.each([
             expect((await worker.transactionIds(first.id)).has("payout")).toBe(
               false,
             );
-            expect(attempt?.terms.workMultiplier).toBe("0");
+            expect(execution?.terms.workMultiplier).toBe("0");
           }
           throw rollback;
         }),

@@ -16,7 +16,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
 import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
@@ -366,7 +366,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
                 {
                   column: "workReplyKey",
                   method: "eq",
-                  value: `attempt:${key}`,
+                  value: `execution:${key}`,
                 },
               ],
             },
@@ -523,13 +523,13 @@ it("delivers a private answer while the owner edits its budget and stops work wh
             usage: { input_tokens: 100, output_tokens: 25 },
           });
         });
-      let attemptId: string;
+      let executionId: string;
       try {
         const result = await worker.dispatch(pending);
         await Promise.all(providerFetch.mock.results.map(({ value }) => value));
         expect(result.state).toBe("delivered");
-        attemptId = result.id;
-        await replyInThread(attemptId, reply);
+        executionId = result.id;
+        await replyInThread(executionId, reply);
         if (!inFlight.followUp) {
           throw new Error(
             "Expected a second training message after editing the funnel",
@@ -919,8 +919,8 @@ it("delivers a private answer while the owner edits its budget and stops work wh
       });
       expect(await balance(storeWallet)).toBeLessThan(25);
       expect(await balance(buyerWallet)).toBe(25);
-      const attempt = await worker.findAttempt(attemptId);
-      expect(attempt).toMatchObject({
+      const execution = await worker.findExecution(executionId);
+      expect(execution).toMatchObject({
         state: "delivered",
         requesterId: owner.id,
         taskId: task.id,

@@ -728,7 +728,7 @@ describe.each(administrativeControllers)(
 );
 describe.each([
   ...administrativeControllers.map(([route]) => route),
-  "/api/rbac/work-attempts-to-billing-module-transactions",
+  "/api/rbac/executions-to-billing-module-transactions",
 ])("administrative reads of %s", (collection) => {
   it.each([
     ["anonymous", undefined, undefined, false, false],

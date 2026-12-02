@@ -90,7 +90,7 @@ describe("Service recommendations in Social chat", () => {
       id: messageId,
       variant: "customer-work",
       description: "Two services could help.",
-      workReplyKey: "attempt:aa0edae4-698e-4282-b582-ce9dce1ccb58",
+      workReplyKey: "execution:aa0edae4-698e-4282-b582-ce9dce1ccb58",
       metadata: { [storefrontOrderButtonsMetadataKey]: true },
       interaction: {
         inline_keyboard: [
@@ -1045,7 +1045,7 @@ describe("Social thread context", () => {
             id: "draft-1",
             description: "Read the brief draft.",
             variant: "customer-work",
-            workReplyKey: "attempt:draft-1",
+            workReplyKey: "execution:draft-1",
             createdAt: new Date(),
             metadata: { orderResultFileId: fileId },
             interaction: orderFileReviewInteraction(fileId, false),

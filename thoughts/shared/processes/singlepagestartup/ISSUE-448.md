@@ -21,7 +21,7 @@ current_phase: implement
 - Plan: completed
 - Implement: completed
 - Current phase: implement
-- Next step: ревью пересобранной модели WorkAttempt и расчётов в PR #453
+- Next step: ревью пересобранной модели Execution и расчётов в PR #453
 
 ## Phase Notes
 

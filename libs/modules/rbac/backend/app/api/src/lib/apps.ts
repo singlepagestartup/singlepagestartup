@@ -1,7 +1,7 @@
-import { serviceBootstrap as workAttemptsToBillingModuleTransactions } from "@sps/rbac/relations/work-attempts-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as workAttemptsToCrmModuleTasksToStages } from "@sps/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as subjectsToWorkAttempts } from "@sps/rbac/relations/subjects-to-work-attempts/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as workAttempt } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as executionsToBillingModuleTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as executionsToCrmModuleTasksToStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToExecutions } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as execution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as SubjectsToBillingModuleTransactionsApp } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToCrmModuleTasks } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToSocialModuleChats } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/bootstrap";
@@ -53,23 +53,23 @@ export class Apps {
   bindApps() {
     this.apps.push({
       type: "relation",
-      route: "/work-attempts-to-billing-module-transactions",
-      app: createModuleChildApp(workAttemptsToBillingModuleTransactions, this.assembly),
+      route: "/executions-to-billing-module-transactions",
+      app: createModuleChildApp(executionsToBillingModuleTransactions, this.assembly),
     });
     this.apps.push({
       type: "relation",
-      route: "/work-attempts-to-crm-module-tasks-to-stages",
-      app: createModuleChildApp(workAttemptsToCrmModuleTasksToStages, this.assembly),
+      route: "/executions-to-crm-module-tasks-to-stages",
+      app: createModuleChildApp(executionsToCrmModuleTasksToStages, this.assembly),
     });
     this.apps.push({
       type: "relation",
-      route: "/subjects-to-work-attempts",
-      app: createModuleChildApp(subjectsToWorkAttempts, this.assembly),
+      route: "/subjects-to-executions",
+      app: createModuleChildApp(subjectsToExecutions, this.assembly),
     });
     this.apps.push({
       type: "model",
-      route: "/work-attempts",
-      app: createModuleChildApp(workAttempt, this.assembly),
+      route: "/executions",
+      app: createModuleChildApp(execution, this.assembly),
     });
     this.apps.push({
       type: "relation",

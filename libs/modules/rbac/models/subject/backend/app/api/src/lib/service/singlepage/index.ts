@@ -1,4 +1,4 @@
-import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-work-attempts/backend/app/api/src/lib/bootstrap";
+import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "./billing/work-payment";
 import { ProtectedFile } from "./protected-file";
 import { createModule } from "../module";

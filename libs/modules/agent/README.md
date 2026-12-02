@@ -112,4 +112,4 @@ The home page resolves the latest profile/File Storage relation using the same
 ordering as the web sidebar, reports whether an avatar is set, and exposes the
 current image through an inline link.
 
-Paid CRM work runs in [RBAC WorkAttempt](../rbac/models/work-attempt/README.md).
+Paid CRM work runs in [RBAC Execution](../rbac/models/execution/README.md).

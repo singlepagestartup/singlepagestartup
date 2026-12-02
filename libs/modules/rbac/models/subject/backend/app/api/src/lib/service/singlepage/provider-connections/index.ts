@@ -664,7 +664,7 @@ export class ProviderConnections {
           }
           if (!["unknown", "dispatching"].includes(record.state)) {
             throw new Error(
-              "Conflict error. This attempt cannot be reconciled",
+              "Conflict error. This execution cannot be reconciled",
             );
           }
           if (
@@ -672,7 +672,7 @@ export class ProviderConnections {
             (record.state !== "unknown" || record.resolution)
           ) {
             throw new Error(
-              "Conflict error. An external statement requires an unresolved attempt",
+              "Conflict error. An external statement requires an unresolved execution",
             );
           }
           return {

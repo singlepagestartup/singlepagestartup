@@ -14,7 +14,7 @@ import {
 } from "@sps/shared-backend-database-config";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { currencyPrecision } from "@sps/shared-utils";
-import { createService as createWorker } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   orderWorkPath,
@@ -106,8 +106,8 @@ async function storeWorkAccounts(
            or recipient_wallet_id = any(${wallets}::uuid[])
       `;
       const ids = transactions.map(({ transaction_id }) => transaction_id);
-      await sql`delete from sps_rc_work_attempt where id in (
-        select work_attempt_id from sps_rc_work_attempt_transaction
+      await sql`delete from sps_rc_execution where id in (
+        select execution_id from sps_rc_execution_transaction
         where billing_module_transaction_id = any(${ids}::uuid[])
       )`;
       await sql`delete from sps_ee_order_transaction
@@ -185,11 +185,11 @@ async function fixture(
       const taskIds = tasks.map((row) => row.task_id);
       const stages =
         await sql`delete from sps_cm_funnels_to_stages where funnel_id=any(${funnelIds}::uuid[]) returning stage_id`;
-      await sql`delete from sps_rc_work_attempt where id in (
-        select attempt.work_attempt_id
-        from sps_rc_work_attempt_task_stage attempt
+      await sql`delete from sps_rc_execution where id in (
+        select execution.execution_id
+        from sps_rc_execution_task_stage execution
         join sps_cm_tasks_to_stages stage
-          on stage.id in (attempt.crm_task_stage_id, attempt.crm_task_stage_event_id)
+          on stage.id in (execution.crm_task_stage_id, execution.crm_task_stage_event_id)
         where stage.task_id = any(${taskIds}::uuid[])
       )`;
       await sql`delete from sps_cm_tasks_to_stages where task_id=any(${taskIds}::uuid[])`;
@@ -817,7 +817,7 @@ it("keeps a converted result price in cart totals and the invoice after an offer
     ...f.scope,
     assigneeId: assignee.id,
     assignmentRevision,
-    attemptId: randomUUID(),
+    executionId: randomUUID(),
     original: {
       name: `cover-${number}.png`,
       mimeType: "image/png",

@@ -47,7 +47,7 @@ it("meters direct image usage at the pinned rates with a bounded generation requ
   const response = await sendImageWork(
     direct,
     "test-secret",
-    "attempt",
+    "client-request",
     network,
   );
   expect(response).toEqual({
@@ -92,7 +92,7 @@ it("preserves OpenRouter usage even when a returned URL cannot become an artifac
   const response = await sendImageWork(
     router,
     "test-secret",
-    "attempt",
+    "client-request",
     network,
   );
   expect(response.bytes).toBeUndefined();
@@ -130,7 +130,7 @@ it("sends source bytes to OpenAI image edits and reserves for the image input", 
   const response = await sendImageWork(
     request,
     "test-secret",
-    "attempt",
+    "client-request",
     network,
   );
   const [url, init] = network.mock.calls[0];
@@ -151,7 +151,7 @@ it("sends source bytes to OpenAI image edits and reserves for the image input", 
     sendImageWork(
       { ...router, sourceImages: [source] },
       "test-secret",
-      "attempt",
+      "client-request",
       network,
     ),
   ).rejects.toThrow("Unsupported image source inputs");
@@ -193,7 +193,7 @@ it("requests a native portrait cover edit with medium quality within the existin
   const result = await sendImageWork(
     request,
     "test-secret",
-    "attempt",
+    "client-request",
     network,
   );
   const [url, init] = network.mock.calls[0];
@@ -264,7 +264,7 @@ it.each([true, false])(
       ),
     );
 
-    const result = await sendImageWork(work, "test-secret", "attempt", network);
+    const result = await sendImageWork(work, "test-secret", "client-request", network);
     const [url, init] = network.mock.calls[0];
     const form = init?.body as FormData;
     const prompt = String(form.get("prompt"));
@@ -320,7 +320,7 @@ it.each([true, false])(
       sendImageWork(
         { ...work, ...router, coverBackground: work.coverBackground },
         "test-secret",
-        "attempt",
+        "client-request",
         network,
       ),
     ).rejects.toThrow("Unsupported image source inputs");
@@ -358,7 +358,7 @@ it("forwards the design conversation and original images for direct cover artwor
       },
     }),
   );
-  const result = await sendImageWork(work, "test-secret", "attempt", network);
+  const result = await sendImageWork(work, "test-secret", "client-request", network);
   const [url, init] = network.mock.calls[0];
   expect(url).toBe("https://api.openai.com/v1/images/edits");
   const form = init?.body as FormData;
@@ -428,7 +428,7 @@ it.each([
       ...withoutSkill,
       coverBackground: { ...withoutSkill.coverBackground!, skillGuidance },
     };
-    await sendImageWork(withSkill, "test-secret", "attempt", network);
+    await sendImageWork(withSkill, "test-secret", "client-request", network);
     const [, init] = network.mock.calls[0];
     const prompt =
       init?.body instanceof FormData
@@ -449,7 +449,7 @@ it("refuses an unpriced request before sending and never repeats a request with 
     sendImageWork(
       { ...router, outputUsdPerMillion: "1" },
       "test-secret",
-      "attempt",
+      "client-request",
       network,
     ),
   ).rejects.toThrow("ceilings are too low");
@@ -457,7 +457,7 @@ it("refuses an unpriced request before sending and never repeats a request with 
     sendImageWork(
       { ...router, model: "other-model" },
       "test-secret",
-      "attempt",
+      "client-request",
       network,
     ),
   ).rejects.toThrow("does not support metered image work");
@@ -470,7 +470,7 @@ it("refuses an unpriced request before sending and never repeats a request with 
     ),
   );
   await expect(
-    sendImageWork(router, "test-secret", "attempt", network),
+    sendImageWork(router, "test-secret", "client-request", network),
   ).rejects.toMatchObject({
     requestId: "gen-unknown",
     constructor: ProviderOutcomeUnknown,
@@ -479,7 +479,7 @@ it("refuses an unpriced request before sending and never repeats a request with 
 
   network.mockResolvedValueOnce(new Response(null, { status: 429 }));
   await expect(
-    sendImageWork(router, "test-secret", "attempt", network),
+    sendImageWork(router, "test-secret", "client-request", network),
   ).rejects.toBeInstanceOf(ProviderRejected);
   expect(network).toHaveBeenCalledTimes(2);
 });

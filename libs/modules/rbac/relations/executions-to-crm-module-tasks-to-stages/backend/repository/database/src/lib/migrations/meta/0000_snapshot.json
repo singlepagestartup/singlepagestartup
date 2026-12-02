@@ -1,0 +1,179 @@
+{
+  "id": "deaebe2d-0c3f-4c49-9d67-4c1584f90da9",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_rc_execution_task_stage": {
+      "name": "sps_rc_execution_task_stage",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "execution_id": {
+          "name": "execution_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "crm_task_stage_event_id": {
+          "name": "crm_task_stage_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "crm_task_stage_id": {
+          "name": "crm_task_stage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "rc_execution_stage_pair": {
+          "name": "rc_execution_stage_pair",
+          "columns": [
+            {
+              "expression": "execution_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "crm_task_stage_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rc_execution_origin_stage": {
+          "name": "rc_execution_origin_stage",
+          "columns": [
+            {
+              "expression": "execution_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sps_rc_execution_task_stage\".\"crm_task_stage_event_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rc_task_stage_executions": {
+          "name": "rc_task_stage_executions",
+          "columns": [
+            {
+              "expression": "crm_task_stage_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rc_task_stage_event_executions": {
+          "name": "rc_task_stage_event_executions",
+          "columns": [
+            {
+              "expression": "crm_task_stage_event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rc_execution_task_stage_execution_fk": {
+          "name": "rc_execution_task_stage_execution_fk",
+          "tableFrom": "sps_rc_execution_task_stage",
+          "tableTo": "sps_rc_execution",
+          "columnsFrom": [
+            "execution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rc_execution_task_stage_event_fk": {
+          "name": "rc_execution_task_stage_event_fk",
+          "tableFrom": "sps_rc_execution_task_stage",
+          "tableTo": "sps_cm_tasks_to_stages",
+          "columnsFrom": [
+            "crm_task_stage_event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "rc_execution_task_stage_stage_fk": {
+          "name": "rc_execution_task_stage_stage_fk",
+          "tableFrom": "sps_rc_execution_task_stage",
+          "tableTo": "sps_cm_tasks_to_stages",
+          "columnsFrom": [
+            "crm_task_stage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -4,4 +4,4 @@ For each work transaction RBAC records the acting Subject and the accepted fundi
 
 When a store pays for measured usage without a spending limit, the reservation records `workFunding.actualCost`. The store reserves the estimated cost before the provider call. Settlement pays the agent the recorded USD cost. If it exceeds the estimate, settlement uses the store’s available balance after other reservations. When the balance is insufficient, the completed result and the original reservation stay available for retry after funding.
 
-Agent links the work attempt to its Billing reservation through its transaction relation. The provider settings API uses the link to include the attempt, step, event and publication in the store owner’s history.
+RBAC links the execution to its Billing reservation. The provider settings API uses that link to show the execution ID, step, event and publication in the store owner’s history.

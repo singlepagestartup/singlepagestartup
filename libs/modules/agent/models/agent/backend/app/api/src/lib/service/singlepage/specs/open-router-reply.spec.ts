@@ -85,7 +85,7 @@ function createService() {
     .fn()
     .mockResolvedValue(undefined);
   (service as any).modules.rbac = {
-    workAttempt: { dispatch: mockDispatch },
+    execution: { dispatch: mockDispatch },
     subject: {
       customerWork: {
         pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
@@ -133,7 +133,7 @@ function createService() {
 
 describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
   beforeEach(() => {
-    mockDispatch.mockResolvedValue({ id: "attempt", state: "delivered" });
+    mockDispatch.mockResolvedValue({ id: "execution", state: "delivered" });
     jest.clearAllMocks();
     mockedSign.mockResolvedValue("signed-jwt");
   });
@@ -1043,7 +1043,7 @@ describe("Given web AI Chat uses token billing and Telegram uses subscription ga
   beforeEach(() => {
     jest.clearAllMocks();
     mockedSign.mockResolvedValue("signed-jwt");
-    mockDispatch.mockResolvedValue({ id: "attempt", state: "delivered" });
+    mockDispatch.mockResolvedValue({ id: "execution", state: "delivered" });
   });
   it("dispatches the assigned work from a web chat without a tariff membership", async () => {
     await withoutSubscription().openRouterReplyMessageCreate(props("ai-chat"));
