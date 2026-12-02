@@ -274,6 +274,8 @@ export interface IAccountQuote {
   debit: { currencyId: string; amount: string };
   credit: { currencyId: string; amount: string };
   fees: {
+    kind?: IBankFee["kind"];
+    value?: string;
     currencyId: string;
     amount: string;
     payer: "sender" | "recipient";

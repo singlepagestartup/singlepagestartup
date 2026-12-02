@@ -63,6 +63,12 @@ describe("bank offer monetary quantity", () => {
         charges: [{ amount: "1.01", currencyId: "rub" }],
       },
     );
+    expect(new BankPricing(ask).calculate("10000", "debit")).toMatchObject({
+      sourceAmount: "9900.99",
+      debit: "10000",
+      credit: "112.93733175",
+      charges: [{ value: "1", amount: "99.01", quantity: "9900.99" }],
+    });
     const bid = {
       ...ask,
       side: "bid" as const,

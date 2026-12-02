@@ -12,8 +12,11 @@ function minor(value: string) {
     ? BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"))
     : 0n;
 }
+function decimalAmount(value: bigint) {
+  return `${value / 100n},${String(value % 100n).padStart(2, "0")}`;
+}
 function money(value: bigint, currency: string) {
-  return `${value / 100n},${String(value % 100n).padStart(2, "0")} ${currency}`;
+  return `${decimalAmount(value)} ${currency}`;
 }
 
 export function AccountOperationPreview(props: {
@@ -38,7 +41,7 @@ export function AccountOperationPreview(props: {
       ? "RUB"
       : "USD"
     : props.currency;
-  const [quantity, setQuantity] = useState("100,00");
+  const [quantity, setQuantity] = useState(exchange ? "" : "100,00");
   const [mode, setMode] = useState("debit");
   const [recipient, setRecipient] = useState("boris");
   const [purpose, setPurpose] = useState("");
@@ -67,7 +70,7 @@ export function AccountOperationPreview(props: {
       : exchange
         ? sellsUsd
           ? (quantityMinor + rate - 1n) / rate
-          : ((2n * quantityMinor - 1n) * rate + 1n) / 2n
+          : quantityMinor * rate
         : quantityMinor + fee;
   const credit =
     mode === "credit"
@@ -77,6 +80,27 @@ export function AccountOperationPreview(props: {
           ? quantityMinor * rate
           : (quantityMinor + rate / 2n) / rate
         : quantityMinor - fee;
+  const exchangeError = (() => {
+    if (!exchange || committed || !quantity.trim()) return "";
+    if (quantityMinor <= 0n || credit <= 0n) {
+      return "Введите положительную сумму с точностью до двух знаков.";
+    }
+    if (mode === "credit" && sellsUsd && quantityMinor % rate !== 0n) {
+      return "Такую сумму нельзя получить с точностью исходной валюты.";
+    }
+    if (debit > minor(props.available)) {
+      return "На счёте недостаточно доступных средств.";
+    }
+    return "";
+  })();
+
+  function changeExchangeAmount(side: "debit" | "credit", value: string) {
+    setMode(side);
+    setQuantity(value);
+    setExpires(Date.now() + 60_000);
+    setError("");
+  }
+
   function reset() {
     if (stage === "quote" || stage === "expired") setRefreshQuote(true);
     setStage("input");
@@ -84,16 +108,9 @@ export function AccountOperationPreview(props: {
   }
   function quote() {
     setRefreshQuote(false);
-    if (
-      exchange &&
-      mode === "credit" &&
-      sellsUsd &&
-      quantityMinor % rate !== 0n
-    ) {
-      setError("Такую сумму нельзя получить с точностью исходной валюты.");
-    } else if (!exchange && recipientCode !== props.currency) {
+    if (recipientCode !== props.currency) {
       setError("Счёт получателя принимает только USD.");
-    } else if (!exchange && !purpose.trim()) {
+    } else if (!purpose.trim()) {
       setError("Укажите основание перевода.");
     } else if (quantityMinor <= 0n || credit <= 0n) {
       setError("Укажите положительную сумму, достаточную для оплаты комиссии.");
@@ -107,6 +124,11 @@ export function AccountOperationPreview(props: {
   }
   function confirm() {
     if (!committed && Date.now() >= expires) {
+      if (exchange) {
+        setExpires(Date.now() + 60_000);
+        setError("Курс обновлён. Проверьте суммы и подтвердите обмен.");
+        return;
+      }
       setStage("expired");
       return;
     }
@@ -116,7 +138,7 @@ export function AccountOperationPreview(props: {
         debit,
         credit,
         creditCode: target,
-        purpose,
+        purpose: exchange ? "Обмен валюты" : purpose,
         recipientName: recipient === "boris" ? "Борис К." : "Счёт в USD",
         fee,
       });
@@ -150,26 +172,98 @@ export function AccountOperationPreview(props: {
       </article>
     );
   }
+  if (exchange) {
+    const canExchange = Boolean(quantity.trim()) && !exchangeError;
+    return (
+      <form
+        className="mt-4 space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (committed || canExchange) confirm();
+        }}
+      >
+        <fieldset disabled={committed} className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm">
+            Вы отдаёте, {props.currency}
+            <input
+              inputMode="decimal"
+              className={input}
+              placeholder="0,00"
+              value={
+                mode === "debit"
+                  ? quantity
+                  : canExchange
+                    ? decimalAmount(debit)
+                    : ""
+              }
+              onChange={(event) =>
+                changeExchangeAmount("debit", event.target.value)
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Вы получаете, {target}
+            <input
+              inputMode="decimal"
+              className={input}
+              placeholder="0,00"
+              value={
+                mode === "credit"
+                  ? quantity
+                  : canExchange
+                    ? decimalAmount(credit)
+                    : ""
+              }
+              onChange={(event) =>
+                changeExchangeAmount("credit", event.target.value)
+              }
+            />
+          </label>
+        </fieldset>
+        <dl className="grid gap-2 text-sm">
+          <div className="flex justify-between gap-3">
+            <dt>Курс</dt>
+            <dd>1 USD = {rate.toString()},00 RUB</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt>Комиссия</dt>
+            <dd>{money(fee, props.currency)}</dd>
+          </div>
+        </dl>
+        {(error || exchangeError) && (
+          <p role="alert" className="text-sm text-red-800">
+            {error || exchangeError}
+          </p>
+        )}
+        <Button
+          variant="ghost"
+          type="submit"
+          className={button}
+          disabled={!committed && !canExchange}
+        >
+          {committed ? "Проверить операцию" : "Подтвердить обмен"}
+        </Button>
+      </form>
+    );
+  }
   return (
     <div className="mt-4 space-y-4">
       <fieldset disabled={committed} className="grid gap-3 sm:grid-cols-2">
-        {!exchange && (
-          <label className="grid gap-1 text-sm">
-            Получатель
-            <AccountSelect
-              aria-label="Получатель"
-              value={recipient}
-              onValueChange={(v) => {
-                setRecipient(v);
-                reset();
-              }}
-              options={[
-                { value: "boris", label: "Борис К." },
-                { value: "foreign", label: "Счёт в USD" },
-              ]}
-            />
-          </label>
-        )}
+        <label className="grid gap-1 text-sm">
+          Получатель
+          <AccountSelect
+            aria-label="Получатель"
+            value={recipient}
+            onValueChange={(v) => {
+              setRecipient(v);
+              reset();
+            }}
+            options={[
+              { value: "boris", label: "Борис К." },
+              { value: "foreign", label: "Счёт в USD" },
+            ]}
+          />
+        </label>
         <label className="grid gap-1 text-sm">
           Сумма операции
           <AccountSelect
@@ -198,19 +292,17 @@ export function AccountOperationPreview(props: {
             }}
           />
         </label>
-        {!exchange && (
-          <label className="grid gap-1 text-sm">
-            Основание
-            <input
-              className={input}
-              value={purpose}
-              onChange={(e) => {
-                setPurpose(e.target.value);
-                reset();
-              }}
-            />
-          </label>
-        )}
+        <label className="grid gap-1 text-sm">
+          Основание
+          <input
+            className={input}
+            value={purpose}
+            onChange={(e) => {
+              setPurpose(e.target.value);
+              reset();
+            }}
+          />
+        </label>
       </fieldset>
       {error && (
         <p role="alert" className="text-sm text-red-800">
@@ -224,36 +316,19 @@ export function AccountOperationPreview(props: {
         <div className="space-y-3">
           <dl className="grid gap-2 rounded-xl bg-[#f4f6ef] p-4 text-sm">
             {[
-              [exchange ? "Оператор" : "Банк обоих счетов", "Банк А"],
-              ...(exchange
-                ? [
-                    ["Предложение", "USD/RUB · версия 24"],
-                    ["Курс предложения", rate + ",00 ₽ за 1 $"],
-                  ]
-                : [
-                    [
-                      "Получатель",
-                      recipient === "boris" ? "Борис К." : "Счёт в USD",
-                    ],
-                  ]),
-              [
-                "Сумма до комиссии",
-                money(exchange ? debit : credit, props.currency),
-              ],
+              ["Банк обоих счетов", "Банк А"],
+              ["Получатель", recipient === "boris" ? "Борис К." : "Счёт в USD"],
+              ["Сумма до комиссии", money(credit, props.currency)],
               [
                 "Режим ввода",
                 mode === "debit" ? "Списать ровно" : "Получить ровно",
               ],
-              ["Основание", exchange ? "Обмен валюты" : purpose],
+              ["Основание", purpose],
               ["Спишется", money(debit, props.currency)],
               ["Поступит", money(credit, target)],
               ["Комиссия", money(fee, props.currency)],
-              ...(!exchange
-                ? [
-                    ["Плательщик комиссии", "Отправитель"],
-                    ["Получатель комиссии", "Банк А"],
-                  ]
-                : []),
+              ["Плательщик комиссии", "Отправитель"],
+              ["Получатель комиссии", "Банк А"],
               ["Действует до", new Date(expires).toLocaleTimeString("ru-RU")],
             ].map(([label, value]) => (
               <div

@@ -285,6 +285,8 @@ export class WalletAccounts {
       debit: { currencyId: q.currencyId, amount: q.debit },
       credit: { currencyId: q.targetCurrencyId, amount: q.credit },
       fees: q.charges.map((fee) => ({
+        kind: fee.kind,
+        value: fee.value,
         amount: fee.amount,
         currencyId: fee.currencyId,
         payer: fee.payer,

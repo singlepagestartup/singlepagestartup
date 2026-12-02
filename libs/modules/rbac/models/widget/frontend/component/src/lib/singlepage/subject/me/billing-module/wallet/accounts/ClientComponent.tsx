@@ -363,9 +363,9 @@ function Accounts({
                     </p>
                   );
                 })}
-              <p className="break-all text-xs">
-                {ru ? "Цена за 1" : "Price per 1"} {code(o.baseCurrencyId)} ·{" "}
-                {ru ? "Версия" : "Version"} {o.versionId}
+              <p className="text-xs text-muted-foreground">
+                {ru ? "Курс в" : "Rate in"} {code(o.quoteCurrencyId)}{" "}
+                {ru ? "за 1" : "per 1"} {code(o.baseCurrencyId)}
               </p>
             </article>
           ))

@@ -12,6 +12,7 @@ import type {
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Select } from "@sps/ui-adapter";
+import { WalletExchange } from "./WalletExchange";
 
 const field = "grid min-w-0 content-start gap-1 text-sm font-medium";
 const input =
@@ -31,41 +32,92 @@ interface IProps {
   onReceipt: (id: string) => void;
 }
 
-export function WalletOperation({
+export function WalletOperation(props: IProps) {
+  const [result, setResult] = useState<{
+    quote: IAccountQuote;
+    receipt: IAccountPayment;
+  }>();
+  const confirmed = (quote: IAccountQuote, receipt: IAccountPayment) => {
+    setResult({ quote, receipt });
+    props.onSuccess();
+  };
+  if (result) {
+    const { quote, receipt } = result;
+    const { wallet, language, currencies, onReceipt } = props;
+    const ru = language === "ru";
+    const amount = (value: string) => formatCurrencyAmount(value, language);
+    const code = (id: string) =>
+      currencies.find((c) => c.id === id)?.code ?? id;
+    return (
+      <article aria-live="polite" className="space-y-2 break-words">
+        <h3 className="text-xl font-semibold">
+          {ru ? "Квитанция" : "Receipt"} № {receipt.receiptId}
+        </h3>
+        <p>{wallet.bank?.title}</p>
+        <p>
+          {ru ? "Списано" : "Debited"} {amount(quote.debit.amount)}{" "}
+          {code(quote.debit.currencyId)} · {ru ? "Поступило" : "Credited"}{" "}
+          {amount(quote.credit.amount)} {code(quote.credit.currencyId)}
+        </p>
+        <Button
+          variant="ghost"
+          type="button"
+          className="w-fit rounded-md border px-3 py-2"
+          onClick={() => onReceipt(receipt.receiptId)}
+        >
+          {ru ? "Открыть квитанцию" : "View receipt"}
+        </Button>
+        {receipt.orderId && (
+          <Link
+            className="underline"
+            href={`/${language}/rbac/subjects/orders/${receipt.orderId}`}
+          >
+            {ru ? "Заказ на обмен" : "Exchange order"}
+          </Link>
+        )}
+      </article>
+    );
+  }
+  if (props.kind === "exchange")
+    return (
+      <WalletExchange
+        subjectId={props.subjectId}
+        language={props.language}
+        wallet={props.wallet}
+        currencyId={props.currencyId}
+        offers={props.offers}
+        currencies={props.currencies}
+        onConfirmed={confirmed}
+      />
+    );
+  return <WalletTransfer {...props} onConfirmed={confirmed} />;
+}
+
+function WalletTransfer({
   subjectId,
   language,
-  kind,
   wallet,
   wallets,
   currencyId,
   offers,
   currencies,
-  onSuccess,
-  onReceipt,
-}: IProps) {
-  const ru = language === "ru",
-    exchange = kind === "exchange";
+  onConfirmed,
+}: IProps & {
+  onConfirmed: (quote: IAccountQuote, receipt: IAccountPayment) => void;
+}) {
+  const ru = language === "ru";
   const [offerId, setOfferId] = useState(offers[0]?.id ?? "");
   const offer = offers.find((o) => o.id === offerId);
-  const targetCurrencyId =
-    exchange && offer
-      ? offer.baseCurrencyId === currencyId
-        ? offer.quoteCurrencyId
-        : offer.baseCurrencyId
-      : currencyId;
   const amount = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) => currencies.find((c) => c.id === id)?.code ?? id;
   const [mode, setMode] = useState<"debit" | "credit">("debit");
   const [quantity, setQuantity] = useState("");
-  const [purpose, setPurpose] = useState(
-    exchange ? (ru ? "Обмен валюты" : "Currency exchange") : "",
-  );
+  const [purpose, setPurpose] = useState("");
   const [recipient, setRecipient] = useState("");
   const [recipientChoice, setRecipientChoice] = useState("external");
   const savedRecipients = wallets.filter((w) => w.id !== wallet.id);
   const knownRecipient = savedRecipients.find((w) => w.id === recipientChoice);
   const [quote, setQuote] = useState<IAccountQuote | null>(null);
-  const [receipt, setReceipt] = useState<IAccountPayment | null>(null);
   const [expired, setExpired] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -121,21 +173,18 @@ export function WalletOperation({
             operationKey: key.current,
           },
         });
-        setReceipt(result);
-        onSuccess();
+        onConfirmed(quote, result);
       } else {
         const result = await api.walletCommand({
           id: subjectId,
           data: {
             operation: "quote",
-            kind,
+            kind: "transfer",
             walletId: wallet.id,
-            recipientWalletId: exchange
-              ? wallet.id
-              : (knownRecipient?.id ?? recipient.trim()),
+            recipientWalletId: knownRecipient?.id ?? recipient.trim(),
             offerId: offer?.id,
             currencyId,
-            targetCurrencyId,
+            targetCurrencyId: currencyId,
             quantity: quantity.trim().replace(",", "."),
             mode,
             purpose: purpose.trim(),
@@ -172,36 +221,6 @@ export function WalletOperation({
       setPending(false);
     }
   }
-  if (receipt && quote)
-    return (
-      <article aria-live="polite" className="space-y-2 break-words">
-        <h3 className="text-xl font-semibold">
-          {ru ? "Квитанция" : "Receipt"} № {receipt.receiptId}
-        </h3>
-        <p>{wallet.bank?.title}</p>
-        <p>
-          {ru ? "Списано" : "Debited"} {amount(quote.debit.amount)}{" "}
-          {code(quote.debit.currencyId)} · {ru ? "Поступило" : "Credited"}{" "}
-          {amount(quote.credit.amount)} {code(quote.credit.currencyId)}
-        </p>
-        <Button
-          variant="ghost"
-          type="button"
-          className="w-fit rounded-md border px-3 py-2"
-          onClick={() => onReceipt(receipt.receiptId)}
-        >
-          {ru ? "Открыть квитанцию" : "View receipt"}
-        </Button>
-        {receipt.orderId && (
-          <Link
-            className="underline"
-            href={`/${language}/rbac/subjects/orders/${receipt.orderId}`}
-          >
-            {ru ? "Заказ на обмен" : "Exchange order"}
-          </Link>
-        )}
-      </article>
-    );
   return (
     <form
       ref={form}
@@ -211,17 +230,9 @@ export function WalletOperation({
         void submit(Boolean(quote) && (!expired || sent));
       }}
     >
-      <h3 className="text-xl font-semibold">
-        {exchange
-          ? ru
-            ? "Обменять валюту"
-            : "Exchange currency"
-          : ru
-            ? "Перевести"
-            : "Transfer"}
-      </h3>
+      <h3 className="text-xl font-semibold">{ru ? "Перевести" : "Transfer"}</h3>
       <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
-        {!exchange && savedRecipients.length > 0 && (
+        {savedRecipients.length > 0 && (
           <label className={field}>
             {ru ? "Получатель" : "Recipient"}
             <Select
@@ -245,7 +256,7 @@ export function WalletOperation({
             />
           </label>
         )}
-        {!exchange && !knownRecipient && (
+        {!knownRecipient && (
           <label className={field}>
             {ru ? "Счёт получателя" : "Recipient account"}
             <input
@@ -299,8 +310,7 @@ export function WalletOperation({
           />
         </label>
         <label className={field}>
-          {ru ? "Сумма" : "Amount"} ·{" "}
-          {code(mode === "debit" ? currencyId : targetCurrencyId)}
+          {ru ? "Сумма" : "Amount"} · {code(currencyId)}
           <input
             className={input}
             inputMode="decimal"
@@ -354,31 +364,7 @@ export function WalletOperation({
               ? [
                   [
                     ru ? "Запрошенная сумма" : "Requested amount",
-                    amount(quote.quantity) +
-                      " " +
-                      code(mode === "debit" ? currencyId : targetCurrencyId),
-                  ],
-                ]
-              : []),
-            ...(exchange && quote.side
-              ? [
-                  [
-                    ru ? "Сторона банка" : "Bank side",
-                    quote.side === "bid"
-                      ? ru
-                        ? "Покупка"
-                        : "Buy"
-                      : ru
-                        ? "Продажа"
-                        : "Sell",
-                  ],
-                ]
-              : []),
-            ...(exchange && offer
-              ? [
-                  [
-                    ru ? "Курс предложения" : "Offer price",
-                    `${quote.rate ? amount(quote.rate) : "—"} ${code(offer.quoteCurrencyId)} / ${code(offer.baseCurrencyId)}`,
+                    amount(quote.quantity) + " " + code(currencyId),
                   ],
                 ]
               : []),
