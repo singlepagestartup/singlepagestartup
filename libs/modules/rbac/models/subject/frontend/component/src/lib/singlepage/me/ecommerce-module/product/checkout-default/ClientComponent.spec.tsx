@@ -907,73 +907,111 @@ it.each(["subject", "product", "store"] as const)(
   },
 );
 
-it("collects the RUB deposit through an external payment into the selected bank wallet", async () => {
-  const wallet = {
-    id: "one",
-    title: "Main",
-    ownerId: "subject",
-    bank: { id: "configured-store" },
-    allowedCurrencyIds: ["rub"],
-  };
-  mockAccounts.mockReturnValue({
-    data: {
-      wallets: [
-        wallet,
-        { ...wallet, id: "two", title: "Savings" },
-        {
-          ...wallet,
-          id: "other",
-          title: "Different bank",
-          bank: { id: "another-store" },
-        },
-      ],
-    },
-  });
-  mockCheckout.mockResolvedValue({
-    billingModule: {
-      invoices: [{ id: "invoice", paymentUrl: "/#deposit-payment" }],
-    },
-  });
-  render(
-    <Component
-      {...props}
-      purchaseConfiguration={{
-        ...purchaseConfiguration,
-        currencySymbol: "₽",
-        selection: { ...purchaseConfiguration.selection, currencyId: "rub" },
-        quote: {
-          ...purchaseConfiguration.quote,
-          currencyId: "rub",
-          amount: "3",
-          walletDeposit: true,
-        },
-      }}
-    />,
-  );
-  fireEvent.click(screen.getByText("One step checkout"));
-  const button = screen.getByRole("button", { name: "Continue to payment" });
-  expect(button.hasAttribute("disabled")).toBe(true);
-  expect(screen.queryByRole("option", { name: "dummy" })).toBeNull();
-  expect(screen.queryByRole("option", { name: "Different bank" })).toBeNull();
-  fireEvent.change(screen.getByLabelText("Wallet to receive RUB"), {
-    target: { value: "two" },
-  });
-  fireEvent.change(screen.getByLabelText("Email for a bill"), {
-    target: { value: "customer@example.com" },
-  });
-  fireEvent.submit(button.closest("form")!);
-  await waitFor(() =>
-    expect(mockCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          provider: "stripe",
-          depositWalletId: "two",
-          quantity: 3,
+it.each([
+  { provider: "stripe", allowed: ["stripe"] },
+  { provider: "dummy", allowed: ["dummy"] },
+  { provider: "dummy", allowed: ["stripe", "dummy"] },
+])(
+  "collects the RUB deposit through $provider from $allowed into the selected bank wallet",
+  async ({ provider, allowed }) => {
+    const wallet = {
+      id: "one",
+      title: "Main",
+      ownerId: "subject",
+      bank: { id: "configured-store" },
+      allowedCurrencyIds: ["rub"],
+    };
+    mockAccounts.mockReturnValue({
+      data: {
+        depositPaymentProviders: allowed,
+        wallets: [
+          wallet,
+          { ...wallet, id: "two", title: "Savings" },
+          {
+            ...wallet,
+            id: "other",
+            title: "Different bank",
+            bank: { id: "another-store" },
+          },
+        ],
+      },
+    });
+    mockCheckout.mockResolvedValue({
+      billingModule: {
+        invoices: [
+          {
+            id: "invoice",
+            provider,
+            status: "open",
+            paymentUrl: "/#deposit-payment",
+          },
+        ],
+      },
+    });
+    render(
+      <Component
+        {...props}
+        purchaseConfiguration={{
+          ...purchaseConfiguration,
+          currencySymbol: "₽",
+          selection: { ...purchaseConfiguration.selection, currencyId: "rub" },
+          quote: {
+            ...purchaseConfiguration.quote,
+            currencyId: "rub",
+            amount: "3",
+            walletDeposit: true,
+          },
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByText("One step checkout"));
+    const button = screen.getByRole("button", { name: "Continue to payment" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    if (provider === "dummy") {
+      expect(
+        screen.getByRole("option", { name: /^dummy$/ }),
+      ).toBeTruthy();
+      if (allowed.includes("stripe")) {
+        const select = screen
+          .getByRole("option", { name: "stripe" })
+          .closest("select")!;
+        expect(select.value).toBe("stripe");
+        fireEvent.change(select, { target: { value: "dummy" } });
+      } else
+        expect(screen.queryByRole("option", { name: "stripe" })).toBeNull();
+    } else
+      expect(
+        screen.queryByRole("option", { name: /^dummy$/ }),
+      ).toBeNull();
+    expect(screen.queryByRole("option", { name: "Different bank" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Wallet to receive RUB"), {
+      target: { value: "two" },
+    });
+    fireEvent.change(screen.getByLabelText("Email for a bill"), {
+      target: { value: "customer@example.com" },
+    });
+    fireEvent.submit(button.closest("form")!);
+    await waitFor(() =>
+      expect(mockCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            provider,
+            depositWalletId: "two",
+            quantity: 3,
+          }),
         }),
-      }),
-    ),
-  );
-  expect(
-    await screen.findByRole("link", { name: "Pay invoice 1" }),
-  ).toBeTruthy();
-});
+      ),
+    );
+    if (provider === "dummy") {
+      expect(await screen.findByText(/Test payment submitted/)).toBeTruthy();
+      expect(
+        screen
+          .getByRole("link", { name: "Check balance" })
+          .getAttribute("href"),
+      ).toBe("/en/rbac/subjects/wallets?walletId=two");
+    } else
+      expect(
+        await screen.findByRole("link", { name: "Pay invoice 1" }),
+      ).toBeTruthy();
+  },
+);

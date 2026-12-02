@@ -1,3 +1,4 @@
+import { orderCheckoutProviders } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import {
   currencyPrecision,
   type IModel as Currency,
@@ -154,6 +155,9 @@ export class AccountOverview {
       memberships.flatMap((m) => m.versions).map((v) => [v.id, v]),
     );
     return {
+      depositPaymentProviders: billing.paymentIntent.walletDepositProviders(
+        orderCheckoutProviders,
+      ),
       servicingBanks,
       wallets: memberships.map((m) => m.wallet),
       currencies: visibleCurrencies,

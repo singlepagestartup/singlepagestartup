@@ -52,6 +52,28 @@ describe("Given: the payment-intent service", () => {
     ).toBe(true);
   });
 
+  it("lists the checkout methods that can fund a wallet and pass the active provider policy", () => {
+    const candidates = [
+      "wallet",
+      "stripe",
+      "dummy",
+      "paykeeper",
+      "0xprocessing",
+    ];
+    mockEnvs.ALLOWED_BILLING_SERVICE_PROVIDERS = "stripe,0xprocessing,dummy";
+    expect(createService().walletDepositProviders(candidates)).toEqual([
+      "stripe",
+      "dummy",
+    ]);
+    class CardOnlyService extends Service {
+      override isProviderAllowed({ provider }: { provider: string }) {
+        return provider === "paykeeper";
+      }
+    }
+    const service = new CardOnlyService(new Repository(new Configuration()));
+    expect(service.walletDepositProviders(candidates)).toEqual(["paykeeper"]);
+  });
+
   afterEach(() => {
     mockEnvs.ALLOWED_BILLING_SERVICE_PROVIDERS = "stripe,payselection,dummy";
   });

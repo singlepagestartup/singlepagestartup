@@ -211,31 +211,34 @@ export class Service {
         action: "create",
       });
 
-      setTimeout(async () => {
-        if (!RBAC_SECRET_KEY) {
-          return;
-        }
+      // Checkout confirms a wallet top-up before it returns the credited balance.
+      if (entity.checkoutMetadata?.testWalletDeposit !== true) {
+        setTimeout(async () => {
+          if (!RBAC_SECRET_KEY) {
+            return;
+          }
 
-        fetch(`${API_SERVICE_URL}${orderPaymentIntentsRoute}/dummy/webhook`, {
-          credentials: "include",
-          method: "POST",
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            data: {
-              id: result.id,
+          fetch(`${API_SERVICE_URL}${orderPaymentIntentsRoute}/dummy/webhook`, {
+            credentials: "include",
+            method: "POST",
+            headers: {
+              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+              "Content-Type": "application/json",
             },
-          }),
-        } as Partial<NextRequestOptions>)
-          .then(async (res) => {
-            return res.json();
-          })
-          .catch((error) => {
-            logger.error("Error:", error);
-          });
-      }, 10000);
+            body: JSON.stringify({
+              data: {
+                id: result.id,
+              },
+            }),
+          } as Partial<NextRequestOptions>)
+            .then(async (res) => {
+              return res.json();
+            })
+            .catch((error) => {
+              logger.error("Error:", error);
+            });
+        }, 10000);
+      }
     } else if (provider === "paykeeper") {
       result = await this.service.paykeeper({
         entity,

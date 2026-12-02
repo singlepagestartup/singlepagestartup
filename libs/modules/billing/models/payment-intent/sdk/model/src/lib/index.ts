@@ -29,6 +29,12 @@ export function isCardPaymentProvider(
   );
 }
 
+export function isWalletDepositPaymentProvider(
+  provider: string | null | undefined,
+): boolean {
+  return provider === "dummy" || isCardPaymentProvider(provider);
+}
+
 /** Regional Payselection checkout routes issue invoices under the shared provider name. */
 export function cardInvoiceProvider(provider: string | null | undefined) {
   return provider?.startsWith("payselection-") ? "payselection" : provider;

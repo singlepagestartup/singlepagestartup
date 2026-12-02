@@ -1,6 +1,7 @@
 import { createModule } from "../module";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import { z } from "zod";
+import { isWalletDepositPaymentProvider } from "@sps/billing/models/payment-intent/sdk/model";
 import { Service as Settlement } from "../startup/settlement";
 import { Service as PaykeeperSettlement } from "../startup/paykeeper-settlement";
 import type {
@@ -98,6 +99,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   isProviderAllowed(props: { provider: string }) {
     return ALLOWED_BILLING_SERVICE_PROVIDERS.split(",").includes(
       props.provider,
+    );
+  }
+
+  walletDepositProviders(candidates: readonly string[]): string[] {
+    return candidates.filter(
+      (provider) =>
+        isWalletDepositPaymentProvider(provider) &&
+        this.isProviderAllowed({ provider }),
     );
   }
 

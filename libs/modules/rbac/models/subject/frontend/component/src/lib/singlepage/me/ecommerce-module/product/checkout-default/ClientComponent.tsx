@@ -1,5 +1,10 @@
 "use client";
-import { isCardPaymentProvider } from "@sps/billing/models/payment-intent/sdk/model";
+import {
+  CheckoutProvider,
+  depositPaymentProviders,
+  depositTestPayment,
+  DepositTestPaymentResult,
+} from "../../../../ecommerce-module/order/checkout-default/DepositPayment";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { route } from "@sps/rbac/models/subject/sdk/model";
@@ -83,6 +88,8 @@ export function Component(props: IComponentPropsExtended) {
   const checkout = api.ecommerceModuleProductCheckout({});
   const queries = useQueryClient();
   const [error, setError] = useState("");
+  const [testPayment, setTestPayment] =
+    useState<ReturnType<typeof depositTestPayment>>();
   const [invoices, setInvoices] = useState<IBillingModuleInvoice[]>([]);
   const [paymentCreated, setPaymentCreated] = useState(false);
   const [failedAttempt, setFailedAttempt] = useState(false);
@@ -119,6 +126,9 @@ export function Component(props: IComponentPropsExtended) {
         w.allowedCurrencyIds?.includes(configuration.selection.currencyId),
     ) ?? [];
   const depositWallet = selectedDepositWallet(depositWallets, depositSelection);
+  const availableProviders = depositRequired
+    ? depositPaymentProviders(accounts.data?.depositPaymentProviders)
+    : providers;
   const needsWallet = depositRequired && !depositWallet;
   const configured =
     liveConfiguration !== undefined || submittedConfiguration !== null;
@@ -153,7 +163,7 @@ export function Component(props: IComponentPropsExtended) {
   const form = useForm<ICheckoutFields>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      provider: depositRequired ? "stripe" : "dummy",
+      provider: depositRequired ? (availableProviders[0] ?? "") : "dummy",
       email: "",
       quantity: 1,
       comment: "",
@@ -161,16 +171,12 @@ export function Component(props: IComponentPropsExtended) {
       billingModule: { currency: { id: undefined } },
     },
   });
-  useLayoutEffect(() => {
-    if (depositRequired && !isCardPaymentProvider(form.getValues("provider"))) {
-      form.setValue("provider", "stripe");
-    }
-  }, [depositRequired, form]);
   async function submit(data: ICheckoutFields) {
     if (
       (configured && !configurationReady) ||
       needsWallet ||
-      (depositRequired && !isCardPaymentProvider(data.provider)) ||
+      (depositRequired &&
+        !availableProviders.some((provider) => provider === data.provider)) ||
       checkout.isPending ||
       submittingRef.current ||
       paymentCreated ||
@@ -216,6 +222,14 @@ export function Component(props: IComponentPropsExtended) {
       });
       if (!mounted.current) return;
       setPaymentCreated(true);
+      const test = depositTestPayment(
+        depositRequired ? depositWallet?.id : undefined,
+        result.billingModule.invoices,
+      );
+      if (test) {
+        setTestPayment(test);
+        return;
+      }
       const payable = result.billingModule.invoices.filter((invoice) =>
         invoice.paymentUrl?.trim(),
       );
@@ -313,6 +327,13 @@ export function Component(props: IComponentPropsExtended) {
     !Object.keys(form.formState.errors).length
   )
     return null;
+  if (testPayment)
+    return (
+      <DepositTestPaymentResult
+        payment={testPayment}
+        language={props.language}
+      />
+    );
   return (
     <details
       data-module="rbac"
@@ -404,25 +425,11 @@ export function Component(props: IComponentPropsExtended) {
                   : "Complete the product, fulfillment and service selection."}
               </p>
             )}
-            <FormField
-              ui="shadcn"
-              type="select"
-              name="provider"
+            <CheckoutProvider
+              deposit={depositRequired}
+              providers={availableProviders}
               form={form}
-              label={
-                props.language === "ru" ? "Способ оплаты" : "Payment method"
-              }
-              placeholder={
-                props.language === "ru"
-                  ? "Выберите способ оплаты"
-                  : "Select provider"
-              }
-              options={providers
-                .filter(
-                  (provider) =>
-                    !depositRequired || isCardPaymentProvider(provider),
-                )
-                .map((provider) => [provider, provider])}
+              language={props.language}
               inputClassName="rounded-xl"
             />
             {depositRequired && (
@@ -497,6 +504,7 @@ export function Component(props: IComponentPropsExtended) {
               variant="primary"
               disabled={
                 needsWallet ||
+                !availableProviders.length ||
                 checkout.isPending ||
                 submitting ||
                 (configured && !configurationReady) ||

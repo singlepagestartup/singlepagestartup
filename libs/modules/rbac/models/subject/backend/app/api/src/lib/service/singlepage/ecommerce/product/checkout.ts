@@ -9,7 +9,7 @@ import {
   providerMinorUnits,
 } from "@sps/backend-utils";
 import {
-  isCardPaymentProvider,
+  isWalletDepositPaymentProvider,
   paymentProviderPrecision,
 } from "@sps/billing/models/payment-intent/sdk/model";
 
@@ -170,9 +170,14 @@ export class Service {
         }
       }
     }
-    if (quote.walletDeposit && !isCardPaymentProvider(data.provider)) {
+    if (quote.walletDeposit && product.type !== "one_off") {
       throw new Error(
-        "Validation error. Wallet deposits require an external card payment",
+        "Configuration error. Wallet deposits require a one-off product",
+      );
+    }
+    if (quote.walletDeposit && !isWalletDepositPaymentProvider(data.provider)) {
+      throw new Error(
+        "Validation error. Selected payment provider is unavailable for wallet deposits",
       );
     }
     const depositWalletId = quote.walletDeposit

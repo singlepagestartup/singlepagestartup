@@ -218,6 +218,7 @@ export interface IAccountReceipt {
   movements: { walletId: string; currencyId: string; amount: string }[];
 }
 export interface IWalletOverview {
+  depositPaymentProviders?: string[];
   servicingBanks?: { id: string; title: string }[];
   wallets: IAccountWallet[];
   currencies: { id: string; code: string; title: string; precision: number }[];

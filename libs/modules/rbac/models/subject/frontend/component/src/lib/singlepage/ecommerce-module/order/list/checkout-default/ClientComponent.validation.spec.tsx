@@ -11,6 +11,7 @@ const openWork = jest.fn();
 const push = jest.fn();
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
+  usePathname: () => "/ru/ecommerce",
 }));
 let pending = 0;
 let fetching = 0;
@@ -47,8 +48,12 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
-  Component: ({ children, variant, ecommerceModuleOrder }: any) =>
-    variant === "ecommerce-module-order-checkout-default" ? (
+  Component: ({ children, variant, ecommerceModuleOrder, ...props }: any) =>
+    variant === "ecommerce-module-order-list-quantity-default" ? (
+      children({ data: orderIds.length })
+    ) : variant === "ecommerce-module-order-list-checkout-default" ? (
+      <Component {...props} variant={variant} />
+    ) : variant === "ecommerce-module-order-checkout-default" ? (
       <div
         role="group"
         aria-label={`accepted-checkout-${ecommerceModuleOrder.id}`}
@@ -116,6 +121,7 @@ jest.mock("./Row", () => ({
   },
 }));
 import { Component } from "./ClientComponent";
+import { Component as Cart } from "../../../../me/ecommerce-module/cart-default/ClientComponent";
 const props = {
   isServer: false,
   variant: "ecommerce-module-order-list-checkout-default",
@@ -675,8 +681,11 @@ it("takes external payment only for deposits that share an eligible receiving ac
   const shared = { id: "shared", title: "Main" };
   orderIds = ["one", "two"];
   extraDetails = {
-    one: { depositWallets: [shared, { id: "other", title: "Other" }] },
-    two: { depositWallets: [shared] },
+    one: {
+      depositPaymentProviders: ["stripe", "dummy"],
+      depositWallets: [shared, { id: "other", title: "Other" }],
+    },
+    two: { depositPaymentProviders: ["stripe"], depositWallets: [shared] },
   };
   checkout.mockResolvedValue({
     billingModule: { invoices: [{ paymentUrl: "/#bank-payment" }] },
@@ -714,4 +723,106 @@ it("blocks a checkout with deposits at banks that have no common receiving accou
       .hasAttribute("disabled"),
   ).toBe(true);
   expect(checkout).not.toHaveBeenCalled();
+});
+
+it("uses only the enabled dummy in the cart, then shows a pending test payment with a balance link", async () => {
+  extraDetails = {
+    order: {
+      depositWallets: [{ id: "chosen", title: "Main" }],
+      depositPaymentProviders: ["dummy"],
+    },
+  };
+  checkout.mockResolvedValue({
+    billingModule: {
+      invoices: [{ status: "open", provider: "dummy", paymentUrl: "/" }],
+    },
+  });
+  render(<Component {...props} />);
+  await waitFor(() =>
+    expect(
+      screen.getByRole("combobox", { name: "Способ оплаты" }).textContent,
+    ).toContain("dummy"),
+  );
+  fireEvent.change(screen.getByLabelText("Email для чека"), {
+    target: { value: "buyer@example.test" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Перейти к оплате" }));
+  expect(await screen.findByText(/Тестовый платёж отправлен/)).toBeTruthy();
+  expect(checkout).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        provider: "dummy",
+        depositWalletId: "chosen",
+      }),
+    }),
+  );
+  expect(
+    screen.getByRole("link", { name: "Проверить баланс" }).getAttribute("href"),
+  ).toBe("/ru/rbac/subjects/wallets?walletId=chosen");
+});
+it("blocks the cart deposit when the server offers no eligible providers", () => {
+  extraDetails = {
+    order: {
+      depositWallets: [{ id: "one", title: "Main" }],
+      depositPaymentProviders: [],
+    },
+  };
+  render(<Component {...props} />);
+  expect(
+    screen.getByText("Сейчас нет доступных способов пополнения."),
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "Перейти к оплате" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+});
+
+it("changes from Stripe to the test provider and reopens the cart with its current orders", async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const details = {
+    depositWallets: [{ id: "customer-wallet", title: "Main" }],
+    depositPaymentProviders: ["stripe", "dummy"],
+  };
+  extraDetails = { order: details };
+  checkout.mockResolvedValue({
+    billingModule: {
+      invoices: [{ status: "paid", provider: "dummy", paymentUrl: "/" }],
+    },
+  });
+  render(<Cart {...props} variant="me-ecommerce-module-cart-default" />);
+  fireEvent.click(screen.getByRole("button", { name: "Открыть корзину" }));
+  const select = screen.getByRole("combobox", { name: "Способ оплаты" });
+  expect(select.textContent).toContain("stripe");
+  fireEvent.keyDown(select, { key: "Enter" });
+  fireEvent.click(
+    await screen.findByRole("option", { name: /^dummy$/ }),
+  );
+  expect(select.textContent).toContain("dummy");
+  fireEvent.change(screen.getByLabelText("Email для чека"), {
+    target: { value: "buyer@example.test" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Перейти к оплате" }));
+  expect(await screen.findByText("Тестовый платёж подтверждён.")).toBeTruthy();
+  expect(checkout).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        provider: "dummy",
+        depositWalletId: "customer-wallet",
+      }),
+    }),
+  );
+  expect(
+    screen.getByRole("link", { name: "Проверить баланс" }).getAttribute("href"),
+  ).toBe("/ru/rbac/subjects/wallets?walletId=customer-wallet");
+  fireEvent.click(screen.getByRole("button", { name: "Закрыть корзину" }));
+  await waitFor(() =>
+    expect(screen.queryByText("Тестовый платёж подтверждён.")).toBeNull(),
+  );
+  orderIds = ["new-order"];
+  extraDetails = { "new-order": details };
+  fireEvent.click(screen.getByRole("button", { name: "Открыть корзину" }));
+  expect(await screen.findByTestId("order-new-order")).toBeTruthy();
+  expect(screen.queryByText("Тестовый платёж подтверждён.")).toBeNull();
+  expect(checkout).toHaveBeenCalledTimes(1);
 });

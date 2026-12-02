@@ -774,7 +774,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       providerContractPaymentIntentId?: string;
     },
   ) {
-    return new EcommerceOrderCheckout({
+    const result = await new EcommerceOrderCheckout({
       repository: this.repository,
       assertPaymentStage: (subjectId, orderId) =>
         this.orderWork.assertPaymentStage(subjectId, orderId),
@@ -783,6 +783,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       module: this.module,
       modules: this.modules,
     }).execute(props, internal);
+    if (
+      props.provider === "dummy" &&
+      result.billingModule.invoices.some((invoice) => invoice.provider === "dummy")
+    ) {
+      result.billingModule.invoices =
+        await this.ecommerceOrderProceedService.completeTestWalletDeposits(
+          props.id,
+          props.ecommerceModule.orders.map((order) => order.id),
+          result.billingModule.invoices,
+        );
+    }
+    return result;
   }
 
   async crmModuleFormRequestCreate(props: ICrmFormRequestCreateProps) {

@@ -14,6 +14,7 @@ export function WalletReceipt({
   const ru = language === "ru";
   const amount = (value: string) => formatCurrencyAmount(value, language);
   const purposeLabels: Record<string, string> = {
+    "test-deposit": ru ? "Тестовое пополнение" : "Test deposit",
     "card-deposit": ru ? "Пополнение с карты" : "Card deposit",
     "agent-work-payout": ru ? "Выплата за работу агента" : "Agent payout",
     "customer-work-payment": ru

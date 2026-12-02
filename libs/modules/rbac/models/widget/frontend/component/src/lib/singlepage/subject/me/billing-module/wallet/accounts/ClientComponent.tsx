@@ -1,6 +1,6 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
@@ -50,6 +50,12 @@ function Accounts({
   const [selected, setSelected] = useState(""),
     [selectedCurrency, setCurrency] = useState(""),
     [detail, setDetail] = useState("");
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get(
+      "walletId",
+    );
+    if (requested) setSelected(requested);
+  }, []);
   const wallet =
     data?.wallets.find((w) => w.id === selected) ??
     preferredPersonalWallet(data, subjectId);

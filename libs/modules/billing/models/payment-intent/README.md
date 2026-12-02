@@ -109,8 +109,12 @@ All supported providers use the Payment Intent settlement service:
 `stripe`, `cloudpayments`, `tiptoppay`, `0xprocessing`, `payselection`,
 `paykeeper`, `telegram-star` and `dummy`. External providers verify their
 notifications before calling `settlePayment({ invoiceId, provider, amount, ... })`.
-The dummy provider simulates a payment when explicitly enabled. Provider API
-requests finish before database locks are acquired.
+Provider API requests finish before database locks are acquired.
+
+A wallet deposit lists the methods enabled by the API. In a development checkout
+with `dummy` enabled, the buyer can select `dummy`. The one-time
+payment confirms immediately and credits the selected wallet. Its receipt
+identifies the credit as a test deposit.
 
 Settlement locks the linked Payment Intents in ascending UUID order, then the
 Invoice, and rereads their amounts, statuses, provider identity and associations.

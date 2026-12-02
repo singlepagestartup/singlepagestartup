@@ -28,6 +28,7 @@ export interface ICartDiscussion {
 
 export interface ISubjectCartDetails extends ICartDetails {
   storeIds: string[];
+  depositPaymentProviders?: string[];
   depositWallets?: { id: string; title: string }[];
   work?: ICartWork;
   discussion?: ICartDiscussion;

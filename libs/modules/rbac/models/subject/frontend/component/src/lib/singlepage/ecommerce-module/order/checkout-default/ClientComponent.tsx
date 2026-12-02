@@ -1,5 +1,10 @@
 "use client";
-import { isCardPaymentProvider } from "@sps/billing/models/payment-intent/sdk/model";
+import {
+  CheckoutProvider,
+  depositPaymentProviders,
+  depositTestPayment,
+  DepositTestPaymentResult,
+} from "./DepositPayment";
 import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
 import {
@@ -19,7 +24,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ReceiptEmail } from "./ReceiptEmail";
 import { CheckoutForm } from "./CheckoutForm";
 import { OrderComment } from "./OrderComment";
-import { FormField } from "@sps/ui-adapter";
 import { orderCheckoutAnchor } from "../list/checkout-default/utils";
 import { cn } from "@sps/shared-frontend-client-utils";
 
@@ -56,6 +60,7 @@ export function Component(props: IComponentPropsExtended) {
       key={props.data.id + ":" + order.id}
       currencyId={order.cartDetails?.billingModuleCurrencyId}
       depositWallets={order.cartDetails?.depositWallets}
+      allowedProviders={order.cartDetails?.depositPaymentProviders}
       subject={props.data}
       orderId={order.id}
       language={props.language}
@@ -71,6 +76,7 @@ interface IOrderCheckoutProps {
   orderId: string;
   currencyId?: string;
   depositWallets?: IDepositWallet[];
+  allowedProviders?: string[];
   language: string;
   disabled?: boolean;
   className?: string;
@@ -82,6 +88,11 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
   const ecommerceModuleOrderCheckout = api.ecommerceModuleOrderCheckout({});
   const [selectedId, setSelectedId] = useState("");
   const deposit = selectedDepositWallet(props.depositWallets, selectedId);
+  const availableProviders = props.depositWallets
+    ? depositPaymentProviders(props.allowedProviders)
+    : providers;
+  const [testPayment, setTestPayment] =
+    useState<ReturnType<typeof depositTestPayment>>();
   const needsWallet = Boolean(props.depositWallets && !deposit);
   const [error, setError] = useState("");
   const submitting = useRef(false);
@@ -99,7 +110,7 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
   const form = useForm({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      provider: "stripe",
+      provider: availableProviders[0],
       email: "",
       comment: "",
       ecommerceModule: {
@@ -116,7 +127,7 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
     if (
       props.disabled ||
       needsWallet ||
-      (deposit && !isCardPaymentProvider(data.provider)) ||
+      (props.depositWallets && !availableProviders.includes(data.provider)) ||
       submitting.current ||
       ecommerceModuleOrderCheckout.isPending
     )
@@ -133,6 +144,15 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
           ...(comment ? { comment } : {}),
         },
       });
+      const test = depositTestPayment(
+        deposit?.id,
+        result.billingModule.invoices,
+        props.orderId,
+      );
+      if (test) {
+        setTestPayment(test);
+        return;
+      }
       const invoice = result.billingModule.invoices[0];
       if (invoice?.provider === "dummy" || invoice?.status === "paid") {
         if (props.discussionHref) {
@@ -171,23 +191,11 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
       onSubmit={form.handleSubmit(onSubmit)}
       className="space-y-3 border-t border-border p-4"
     >
-      <FormField
-        ui="shadcn"
-        type="select"
-        name="provider"
+      <CheckoutProvider
+        deposit={Boolean(props.depositWallets)}
+        providers={availableProviders}
+        language={props.language}
         form={form}
-        label={props.language === "ru" ? "Способ оплаты" : "Payment method"}
-        placeholder={
-          props.language === "ru"
-            ? "Выберите способ оплаты"
-            : "Select a payment method"
-        }
-        options={providers
-          .filter(
-            (provider) =>
-              !props.depositWallets || isCardPaymentProvider(provider),
-          )
-          .map((provider) => [provider, provider])}
       />
       <ReceiptEmail
         subject={props.subject}
@@ -216,6 +224,7 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
         disabled={
           props.disabled ||
           needsWallet ||
+          !availableProviders.length ||
           ecommerceModuleOrderCheckout.isPending
         }
       >
@@ -224,6 +233,13 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
     </CheckoutForm>
   );
 
+  if (testPayment)
+    return (
+      <DepositTestPaymentResult
+        payment={testPayment}
+        language={props.language}
+      />
+    );
   return (
     <Form
       data-module="rbac"

@@ -11,6 +11,7 @@ const mockSubjectsToRolesDelete = jest.fn();
 const mockSubjectsToBillingModuleCurrenciesCreate = jest.fn();
 const mockSubjectsToBillingModuleCurrenciesUpdate = jest.fn();
 const mockEcommerceOrderUpdate = jest.fn();
+const mockEcommerceOrderCheck = jest.fn();
 const mockSubjectProductCheckout = jest.fn();
 const mockSubjectNotify = jest.fn();
 const mockLoggerError = jest.fn();
@@ -48,6 +49,7 @@ jest.mock(
 jest.mock("@sps/ecommerce/models/order/sdk/server", () => ({
   api: {
     update: (...args: unknown[]) => mockEcommerceOrderUpdate(...args),
+    check: (...args: unknown[]) => mockEcommerceOrderCheck(...args),
   },
 }));
 
@@ -755,6 +757,9 @@ function createService(props?: {
       subjectsToIdentities: { find: jest.fn().mockResolvedValue([]) } as any,
     },
     modules: {
+      billing: {
+        paymentIntentsToInvoices: { find: jest.fn().mockResolvedValue([]) },
+      } as any,
       crm: { task: { get: jest.fn() } } as any,
       social: {
         attribute: { find: jest.fn().mockResolvedValue([]) },
@@ -1870,4 +1875,87 @@ it("completes scoped formula work once through the common CRM completion callbac
   });
   expect(patchFulfillment).toHaveBeenCalledTimes(1);
   expect(work.state).toBe("completed");
+});
+
+it("retries a confirmed test wallet deposit in a mixed checkout without fulfilling the unrelated order", async () => {
+  const invoice = {
+    id: "invoice",
+    provider: "dummy",
+    amount: 105,
+    status: "open",
+  };
+  const paid = { ...invoice, status: "paid" };
+  const deposit = {
+    id: "line",
+    orderId: "top-up",
+    purchaseSnapshot: { purchaseType: "one_off", depositWalletId: "account" },
+    depositCreditedAt: null as Date | null,
+  };
+  const item = {
+    orderId: "purchase",
+    purchaseSnapshot: { purchaseType: "one_off" },
+  };
+  const intent = {
+    id: "intent",
+    checkoutProvider: "dummy",
+    checkoutMetadata: { testWalletDeposit: true },
+    amount: 105,
+    type: "one_off",
+  };
+  const payment = {
+    findById: jest.fn().mockResolvedValue(intent),
+    isProviderAllowed: jest.fn().mockReturnValue(false),
+    settlePayment: jest.fn().mockResolvedValue(paid),
+  };
+  const service = new Service({
+    repository: {
+      withOrderDelivery: (_scope: unknown, run: () => Promise<unknown>) =>
+        run(),
+    },
+    modules: {
+      billing: {
+        paymentIntentsToInvoices: {
+          find: jest.fn().mockResolvedValue([{ paymentIntentId: "intent" }]),
+        },
+      },
+      ecommerce: {
+        order: {
+          paymentIntent: payment,
+          ordersToBillingModulePaymentIntents: {
+            find: jest.fn().mockResolvedValue([deposit, item]),
+            findById: jest.fn().mockResolvedValue(deposit),
+          },
+        },
+      },
+    },
+  } as any);
+  const fulfil = jest
+    .spyOn(service, "fulfillPaidOrderInTransaction")
+    .mockRejectedValueOnce(new Error("posting interrupted"))
+    .mockImplementation(async () => {
+      deposit.depositCreditedAt = new Date();
+      return undefined;
+    });
+  const complete = () =>
+    service.completeTestWalletDeposits(
+      "buyer",
+      ["purchase", "top-up"],
+      [invoice as any],
+    );
+  await expect(complete()).rejects.toThrow("unavailable");
+  expect(payment.settlePayment).not.toHaveBeenCalled();
+  payment.isProviderAllowed.mockReturnValue(true);
+  await expect(complete()).rejects.toThrow("posting interrupted");
+  await expect(complete()).resolves.toEqual([paid]);
+  await expect(complete()).resolves.toEqual([paid]);
+  expect(fulfil.mock.calls).toEqual([
+    [{ subjectId: "buyer", orderId: "top-up" }],
+    [{ subjectId: "buyer", orderId: "top-up" }],
+  ]);
+  expect(payment.settlePayment).toHaveBeenCalledWith({
+    invoiceId: "invoice",
+    paymentIntentId: "intent",
+    provider: "dummy",
+    amount: 105,
+  });
 });

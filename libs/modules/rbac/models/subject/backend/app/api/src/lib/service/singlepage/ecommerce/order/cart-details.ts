@@ -1,3 +1,4 @@
+import { orderCheckoutProviders } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { DepositWallets } from "../../billing/accounts/deposits";
 import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import type { ICartDetails } from "@sps/ecommerce/models/order/sdk/model";
@@ -227,7 +228,13 @@ export class Service {
       : undefined;
     return {
       ...details,
-      ...(depositWallets && { depositWallets }),
+      ...(depositWallets && {
+        depositWallets,
+        depositPaymentProviders:
+          service.modules.billing.paymentIntent.walletDepositProviders(
+            orderCheckoutProviders,
+          ),
+      }),
       ...(isMeteredPaymentMode(work?.paymentTiming) && { totals: [] }),
       availableCurrencyIds,
       offerQuotes: quotes,

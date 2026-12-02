@@ -1,4 +1,9 @@
-import { cardInvoiceProvider, paymentProviderPrecision } from "./index";
+import {
+  cardInvoiceProvider,
+  isCardPaymentProvider,
+  isWalletDepositPaymentProvider,
+  paymentProviderPrecision,
+} from "./index";
 import { providerMinorUnits } from "@sps/backend-utils";
 
 it("allows an exact provider after PayKeeper cannot represent a three-place amount", () => {
@@ -38,4 +43,12 @@ it.each(["usd", "rub"])(
 it("matches regional Payselection checkouts to their confirmed invoice provider", () => {
   expect(cardInvoiceProvider("payselection-rub")).toBe("payselection");
   expect(cardInvoiceProvider("stripe")).toBe("stripe");
+});
+
+it("accepts simulated deposits separately from card providers and excludes internal balances", () => {
+  expect(isWalletDepositPaymentProvider("dummy")).toBe(true);
+  expect(isCardPaymentProvider("dummy")).toBe(false);
+  expect(isWalletDepositPaymentProvider("stripe")).toBe(true);
+  expect(isWalletDepositPaymentProvider("wallet")).toBe(false);
+  expect(isWalletDepositPaymentProvider(undefined)).toBe(false);
 });

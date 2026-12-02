@@ -1,3 +1,5 @@
+import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import { api as invoiceLinkApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 /**
  * PostgreSQL coverage for failed purchases, repeated carts and Subject Roles.
@@ -38,7 +40,11 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { logger, signJwt } from "@sps/backend-utils";
-import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import {
+  KV_PROVIDER,
+  RBAC_JWT_SECRET,
+  RBAC_SECRET_KEY,
+} from "@sps/shared-utils";
 import { Service as PasswordAuthentication } from "../../../startup/authentication/email-and-password";
 import { Handler as PasswordLogin } from "../../../../controller/singlepage/authentication/email-and-password/authentication";
 import { Service as MergeGuestCart } from "./merge-guest-cart";
@@ -629,9 +635,13 @@ function installProviderRoutes(f: Awaited<ReturnType<typeof fixture>>) {
   });
 }
 
-it.each([false, true])(
-  "records one external purchase after repeated Stripe webhooks (wallet deposit %s)",
-  async (deposit) => {
+it.each([
+  { provider: "stripe", deposit: false },
+  { provider: "stripe", deposit: true },
+  { provider: "dummy", deposit: true },
+])(
+  "records one external purchase after repeated $provider webhooks (wallet deposit $deposit)",
+  async ({ provider, deposit }) => {
     const f = await fixture("one_off", deposit);
     const amount = deposit ? 100.25 : 100;
     const cents = deposit ? 10025 : 10000;
@@ -689,15 +699,21 @@ it.each([false, true])(
           .delete(WalletFunds)
           .where(inArray(WalletFunds.walletId, walletIds));
       });
-      await expect(
-        f.subject.ecommerceOrderCheckout({
-          id: f.buyer.id,
-          provider: "dummy",
-          email: "buyer@example.test",
-          depositWalletId,
-          ecommerceModule: { orders: [{ id: order.id }] },
-        }),
-      ).rejects.toThrow("external card");
+      const providerGate = jest
+        .spyOn(f.intents, "isProviderAllowed")
+        .mockReturnValue(false);
+      for (const unavailable of ["dummy", "wallet"]) {
+        await expect(
+          f.subject.ecommerceOrderCheckout({
+            id: f.buyer.id,
+            provider: unavailable,
+            email: "buyer@example.test",
+            depositWalletId,
+            ecommerceModule: { orders: [{ id: order.id }] },
+          }),
+        ).rejects.toThrow("unavailable for wallet deposits");
+      }
+      providerGate.mockRestore();
       for (const invalid of [undefined, ...walletIds.slice(2)]) {
         await expect(
           f.subject.ecommerceOrderCheckout({
@@ -777,23 +793,38 @@ it.each([false, true])(
     f.http.post(webhookRoute + "/:provider/webhook", (c, next) =>
       webhook.execute(c, next),
     );
+    if (provider === "dummy") {
+      jest
+        .spyOn(invoiceApi, "create")
+        .mockImplementation(async (props) =>
+          f.invoices.create({ data: props.data }),
+        );
+      jest
+        .spyOn(invoiceApi, "find")
+        .mockImplementation(async (props) => f.invoices.find(props));
+      jest
+        .spyOn(invoiceLinkApi, "create")
+        .mockImplementation(async (props) =>
+          billing.paymentIntentsToInvoices.create({ data: props.data }),
+        );
+    }
     const result = await f.subject.ecommerceOrderCheckout({
       id: f.buyer.id,
-      provider: "stripe",
+      provider,
       depositWalletId,
       email: "buyer@example.test",
       ecommerceModule: { orders: [{ id: order.id }] },
     });
-    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(createSession).toHaveBeenCalledTimes(provider === "stripe" ? 1 : 0);
     expect(result.billingModule.invoices).toHaveLength(1);
     const [invoice] = result.billingModule.invoices;
     expect(invoice).toMatchObject({
-      provider: "stripe",
-      providerId: sessionId,
+      provider,
+      ...(provider === "stripe" && { providerId: sessionId }),
       amount,
-      status: "open",
+      status: provider === "dummy" ? "paid" : "open",
     });
-    if (otherWalletId) {
+    if (otherWalletId && provider === "stripe") {
       await expect(
         f.subject.ecommerceOrderCheckout({
           id: f.buyer.id,
@@ -807,16 +838,30 @@ it.each([false, true])(
     if (depositWalletId) {
       expect(
         await billing.walletsToCurrencies.total(depositWalletId, f.money.id),
-      ).toBe("0");
+      ).toBe(provider === "dummy" ? String(amount) : "0");
     }
     for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await f.http.request(webhookRoute + "/stripe/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: event.id }),
-      });
+      const response = await f.http.request(
+        webhookRoute + "/" + provider + "/webhook",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(provider === "dummy" && {
+              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY!,
+            }),
+          },
+          body: JSON.stringify(
+            provider === "dummy"
+              ? { data: { id: invoice.id } }
+              : { id: event.id },
+          ),
+        },
+      );
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ data: { received: true } });
+      expect(await response.json()).toEqual({
+        data: provider === "dummy" ? { ok: true } : { received: true },
+      });
       await f.check(order.id);
       await f.proceed.execute({ subjectId: f.buyer.id });
     }
@@ -864,12 +909,12 @@ it.each([false, true])(
           walletId: otherWalletId,
           currencyId: f.money.id,
           operationKey: link.orderLineId!,
-          purpose: "card-deposit",
+          purpose: provider === "dummy" ? "test-deposit" : "card-deposit",
           amount: String(amount),
         }),
       ).rejects.toThrow("different terms");
       expect(receipt.walletPosting).toMatchObject({
-        purpose: "card-deposit",
+        purpose: provider === "dummy" ? "test-deposit" : "card-deposit",
         movements: [],
         totals: [
           {
@@ -881,7 +926,9 @@ it.each([false, true])(
         ],
       });
     }
-    expect(mockStripeClient.events.retrieve).toHaveBeenCalledTimes(2);
+    expect(mockStripeClient.events.retrieve).toHaveBeenCalledTimes(
+      provider === "stripe" ? 2 : 0,
+    );
     expect(await f.grantRows()).toHaveLength(1);
     expect((await f.invoices.findById({ id: invoice.id })).status).toBe("paid");
     expect(

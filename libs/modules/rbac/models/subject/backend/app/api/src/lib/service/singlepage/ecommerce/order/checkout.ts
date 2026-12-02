@@ -12,7 +12,7 @@ import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import {
   type IModel as IBillingModulePaymentIntent,
   paymentProviderPrecision,
-  isCardPaymentProvider,
+  isWalletDepositPaymentProvider,
 } from "@sps/billing/models/payment-intent/sdk/model";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
@@ -930,9 +930,15 @@ export class Service {
         : selected!.quote.expiresAt;
       let depositWalletId: string | undefined;
       if (selected?.quote.walletDeposit) {
-        if (!isCardPaymentProvider(props.provider)) {
+        if (
+          !isWalletDepositPaymentProvider(props.provider) ||
+          (props.provider === "dummy" &&
+            !this.modules.ecommerce.order.paymentIntent.isProviderAllowed({
+              provider: props.provider,
+            }))
+        ) {
           throw new Error(
-            "Validation error. Wallet deposits require an external card payment",
+            "Validation error. Selected payment provider is unavailable for wallet deposits",
           );
         }
         if (
@@ -1408,6 +1414,12 @@ export class Service {
               currencyId: attempt.billingModuleCurrencyId,
               metadata: {
                 ...metadata,
+                ...(props.provider === "dummy" &&
+                  attempt.orderIds.some(
+                    (id) => orderQuotes.get(id)?.quote.walletDeposit,
+                  ) && {
+                    testWalletDeposit: true,
+                  }),
                 ...(internal?.providerContractPaymentIntentId
                   ? {
                       providerContractPaymentIntentId:
