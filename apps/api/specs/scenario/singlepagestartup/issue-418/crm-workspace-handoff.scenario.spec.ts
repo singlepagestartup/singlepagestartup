@@ -22,7 +22,7 @@ import {
   RequestCustomerWorkChat,
   RequestSubjectIdOwner,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { createService as createWorker } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService as createWorker } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { Handler as SocialActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Handler as SocialMessageCreate } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as AddMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/profile/create";

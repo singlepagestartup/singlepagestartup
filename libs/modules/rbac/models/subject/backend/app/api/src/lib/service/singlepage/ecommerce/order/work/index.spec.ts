@@ -4,6 +4,110 @@ import type { Service as Subject } from "../../../index";
 import { pdfOrderResult } from "./utils";
 import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
 
+it("links both order result files to the assignee within the order transaction", async () => {
+  const task = {
+    orderId: "order",
+    customerId: "buyer",
+    assigneeKind: "ai",
+    offerId: "offer",
+    publicationId: "publication",
+  };
+  const input = {
+    storeId: "store",
+    taskId: "task",
+    assigneeId: "assignee",
+    assignmentRevision: 1,
+    attemptId: "attempt",
+    original: {
+      name: "original.txt",
+      mimeType: "text/plain",
+      bytes: Buffer.from("original"),
+    },
+    preview: {
+      name: "preview.txt",
+      mimeType: "text/plain",
+      bytes: Buffer.from("preview"),
+    },
+  };
+  const result = {
+    operationKey: "work-result:attempt",
+    originalFileId: "original",
+    previewFileId: "preview",
+    price: "0",
+    currencyId: "currency",
+  };
+  let locked = false;
+  const read = jest
+    .fn()
+    .mockResolvedValueOnce({ files: [] })
+    .mockResolvedValue({ files: [result] });
+  const publishResult = jest.fn().mockResolvedValue(result);
+  const createOwner = jest.fn(async (_input: unknown) => {
+    expect(locked).toBe(true);
+  });
+  const service = new Service({
+    ecommerceModuleOrderAssertAccess: jest.fn(),
+    module: {
+      subjectsToFileStorageModuleFiles: { create: createOwner },
+    },
+    modules: {
+      crm: {
+        task: {
+          withWork: async (
+            _: unknown,
+            run: (input: {
+              task: typeof task;
+              stage: { id: string };
+            }) => unknown,
+          ) => run({ task, stage: { id: "stage" } }),
+        },
+      },
+      ecommerce: {
+        order: {
+          findByIdCartDetails: async () => ({
+            billingModuleCurrencyId: "currency",
+            lines: [{ id: "line", offerId: "offer", quantity: "1" }],
+          }),
+          work: {
+            read,
+            publishResult,
+            withOrderLock: async (_: string, run: () => Promise<unknown>) => {
+              locked = true;
+              try {
+                return await run();
+              } finally {
+                locked = false;
+              }
+            },
+          },
+        },
+        storesToProducts: {
+          quote: async () => ({
+            amount: "0",
+            issues: [],
+            charges: [],
+            version: "quote-version",
+          }),
+        },
+      },
+    },
+  } as unknown as Subject);
+
+  await expect(service.publishResultFromRun(input)).resolves.toBe(result);
+  await expect(service.publishResultFromRun(input)).resolves.toBe(result);
+  expect(createOwner.mock.calls).toEqual(
+    ["original", "preview"].map((fileStorageModuleFileId) => [
+      {
+        data: {
+          subjectId: input.assigneeId,
+          fileStorageModuleFileId,
+          variant: "owner",
+        },
+      },
+    ]),
+  );
+});
+
 it("routes an open renewal invoice to its buyer's existing order chat", async () => {
   const parent = { id: "first" };
   const renewal = { id: "renewal", subscriptionSourceOrderId: parent.id };
@@ -198,8 +302,8 @@ it("opens a completed metered document and saves only that granted file to the b
     taskId: "task",
     customerId: "buyer",
     storeId: "store",
-    paymentMode: "work-tokens",
-    workTokenTariff: {},
+    paymentMode: "metered",
+    workTariff: {},
     state: "completed",
     files: [],
     sharedDocument: document,
@@ -325,8 +429,8 @@ it.each([
       taskId: "task",
       customerId: "buyer",
       storeId: "store",
-      paymentMode: "work-tokens",
-      workTokenTariff: {},
+      paymentMode: "metered",
+      workTariff: {},
       state: "awaiting-result",
       files: [
         {

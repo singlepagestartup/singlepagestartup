@@ -217,31 +217,37 @@ describe("Given: a role-less permission on a sensitive route", () => {
    * When: an anonymous request is authorized.
    * Then: it is refused instead of falling public by omission.
    */
-  it("When: an anonymous request hits it Then: refuses the read", async () => {
-    const service = new Service(createSubjectRepository() as any, {
-      permission: createPermissionService({
-        permission: {
-          id: "permission-identities-find",
-          type: "HTTP",
-          method: "GET",
-          path: "/api/rbac/identities",
-        },
-      }) as any,
-      rolesToPermissions: { find: jest.fn().mockResolvedValue([]) } as any,
-      subjectsToRoles: { find: jest.fn() } as any,
-    });
+  it.each([
+    "/api/rbac/identities",
+    "/api/rbac/subjects-to-file-storage-module-files",
+  ])(
+    "denies an anonymous read with a role-less permission for %s",
+    async (path) => {
+      const service = new Service(createSubjectRepository() as any, {
+        permission: createPermissionService({
+          permission: {
+            id: `roleless:${path}`,
+            type: "HTTP",
+            method: "GET",
+            path,
+          },
+        }) as any,
+        rolesToPermissions: { find: jest.fn().mockResolvedValue([]) } as any,
+        subjectsToRoles: { find: jest.fn() } as any,
+      });
 
-    await expect(
-      service.execute({
-        permission: {
-          route: "/api/rbac/identities",
-          method: "GET",
-          type: "HTTP",
-        },
-        authorization: {},
-      }),
-    ).rejects.toThrow("Permission error");
-  });
+      await expect(
+        service.execute({
+          permission: {
+            route: path,
+            method: "GET",
+            type: "HTTP",
+          },
+          authorization: {},
+        }),
+      ).rejects.toThrow("Permission error");
+    },
+  );
 
   /**
    * BDD Scenario
@@ -722,7 +728,7 @@ describe.each(administrativeControllers)(
 );
 describe.each([
   ...administrativeControllers.map(([route]) => route),
-  "/api/agent/work-attempts-to-billing-module-transactions",
+  "/api/rbac/work-attempts-to-billing-module-transactions",
 ])("administrative reads of %s", (collection) => {
   it.each([
     ["anonymous", undefined, undefined, false, false],
@@ -875,6 +881,7 @@ describe("catalogue write permissions", () => {
       "social/profiles-to-chats",
       "social/chats-to-file-storage-module-files",
       "rbac/subjects-to-social-module-chats",
+      "rbac/subjects-to-file-storage-module-files",
     ]) {
       for (const [method, suffix] of [
         ["POST", ""],

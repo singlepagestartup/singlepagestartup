@@ -178,7 +178,10 @@ describe("per-offer quote", () => {
       attr("price", "0", "usd"),
       ...workFormula,
     ]);
-    catalog.productAttributes.set("assembly", formula("unit_price * quantity"));
+    catalog.productAttributes.set("assembly", [
+      ...formula("unit_price * quantity"),
+      attr("work_request_reserve_usd", "2"),
+    ]);
     const request = { offerId: "work", currencyId: "usd", quantity: 1 };
     await expect(service.execute(request)).resolves.toMatchObject({
       amount: "0.00",
@@ -194,6 +197,44 @@ describe("per-offer quote", () => {
       formulaVersion: "2",
       inputs: { unit_price: "0", quantity: "1", work_markup_percent: "20" },
     });
+    expect(() => service.workTariff(offer, "provider_usd * 2")).toThrow(
+      /work_markup_percent/,
+    );
+    expect(() =>
+      service.workTariff(
+        offer,
+        "provider_usd * (2 + work_markup_percent / 100)",
+      ),
+    ).toThrow(/work_markup_percent/);
+    const markup = catalog.storeAttributes.get("seller")![0];
+    markup.number = "1.234567890123456789";
+    expect(service.workTariff(offer)?.inputs.work_markup_percent).toBe(
+      markup.number,
+    );
+    markup.number = "0.1234567890123456789";
+    expect(() => service.workTariff(offer)).toThrow(/work_markup_percent/);
+    markup.number = "20.0000000000000000000";
+    expect(service.workTariff(offer)?.inputs.work_markup_percent).toBe("20");
+    const initialQuote = await service.execute(request);
+    expect(initialQuote.workTariff?.reserveUsd).toBe("2");
+    const productAttributes = catalog.productAttributes.get("assembly")!;
+    const reserveAttribute = productAttributes.find(
+      (row) => row.key === "work_request_reserve_usd",
+    )!;
+    reserveAttribute.number = "0.01";
+    expect((await service.execute(request)).version).not.toBe(
+      initialQuote.version,
+    );
+    for (const invalid of ["0", "0.001", "0.000000001", null]) {
+      reserveAttribute.number = invalid;
+      expect(() => service.workTariff(offer)).toThrow(
+        /work_request_reserve_usd/,
+      );
+    }
+    productAttributes.push(attr("work_request_reserve_usd", "2"));
+    expect(() => service.workTariff(offer)).toThrow(/ambiguous/);
+    productAttributes.pop();
+    reserveAttribute.number = "2";
     catalog.storeAttributes
       .get("seller")!
       .push(

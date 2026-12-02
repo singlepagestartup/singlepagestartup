@@ -15,7 +15,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { workAccounts } from "../../test-utils/work-accounts";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
@@ -485,9 +485,15 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         try {
           const execution = await worker.dispatch(run);
           expect(execution.state).toBe("delivered");
-          expect((await worker.findById({ id: execution.id }))?.payerId).toBe(
-            owner.id,
+          const reservationId = (await worker.transactionIds(execution.id)).get(
+            "reservation",
           );
+          expect(reservationId).toBeDefined();
+          expect(
+            await subject.workLedger.reservationById(store.id, reservationId!),
+          ).toMatchObject({
+            senderId: owner.id,
+          });
           expect(
             external.mock.calls.filter(([url]) =>
               String(url).endsWith("/chat/completions"),

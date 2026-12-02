@@ -451,7 +451,7 @@ it("continues from the text and attachments that the customer sent before metere
     taskId: f.task.id,
     storeId: f.task.storeId,
     customerId: f.task.customerId,
-    paymentMode: "work-tokens",
+    paymentMode: "metered",
   });
 
   const context = await f.service.contextForRun(f.input);
@@ -508,7 +508,7 @@ it("loads the exact declined draft when its message is outside the history windo
     task: f.task,
     stage: {
       output: "pdf",
-      resultPricing: { kind: "work-tokens" },
+      resultPricing: { kind: "metered" },
       actions: [],
     },
   });
@@ -517,7 +517,7 @@ it("loads the exact declined draft when its message is outside the history windo
     taskId: f.task.id,
     storeId: f.task.storeId,
     customerId: f.task.customerId,
-    paymentMode: "work-tokens",
+    paymentMode: "metered",
     files: [
       { id: previewFileId, previewFileId, previewMimeType: "text/plain" },
       { id: "newer", previewFileId: "newer", previewMimeType: "text/plain" },

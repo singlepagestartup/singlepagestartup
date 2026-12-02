@@ -1,3 +1,4 @@
+import { api as workAttemptApi } from "@sps/rbac/models/work-attempt/sdk/server";
 import {
   approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
@@ -14,7 +15,10 @@ import {
   changeStorefrontConversation,
 } from "./ecommerce-module/storefront";
 import { socialModuleProfileChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
-import { protectedFileContent } from "./protected-file";
+import {
+  protectedFileContent,
+  protectedFileContentHeaders,
+} from "./protected-file";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
 import { walletAccounts, walletCommand } from "./wallet-accounts";
@@ -788,6 +792,8 @@ export const api = {
   changeStorefrontConversation,
   orderWork,
   protectedFileContent,
+  protectedFileContentHeaders,
+  queueWorkKnowledgeIndex: workAttemptApi.queueKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,
   providerConnections,

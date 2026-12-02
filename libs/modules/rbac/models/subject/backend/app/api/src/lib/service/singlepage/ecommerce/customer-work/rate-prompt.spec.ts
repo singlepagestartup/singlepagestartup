@@ -511,59 +511,35 @@ it("refuses copied callbacks before authorizing any work", async () => {
   expect(f.execute).not.toHaveBeenCalled();
 });
 
-it.each([
-  [
-    { slug: "token", symbol: "T" },
-    "1 млн токенов модели в T",
-    "вход ≈ 12\u00a0308, выход ≈ 61\u00a0538",
-    /до 1\s200 T/,
-  ],
-  [
-    { slug: "rub", symbol: "₽" },
-    "1 млн токенов модели в ₽",
-    "вход ≈ 12\u00a0307,692, выход ≈ 61\u00a0538,462",
-    /до 1\s199,1 ₽/,
-  ],
-  [
-    { slug: "usd", symbol: "" },
-    "1 млн токенов модели в USD",
-    "вход ≈ 12\u00a0307,692, выход ≈ 61\u00a0538,462",
-    /до 1\s199,1 USD/,
-  ],
-] as const)(
-  "describes rates and the actual cap in the buyer's wallet currency %j",
-  (currency, unit, rates, cap) => {
-    const notice = customerWorkRateNotice({
-      stage: {
-        id: "intake",
-        name: "Уточнение задачи",
-        instruction: "",
-        provider: { modelId: "gpt-6.2-astra", reasoning: "medium" },
-        actions: [],
-      },
-      initial: true,
-      rates: [
-        {
-          capability: "text",
-          provider: "openai",
-          version: "published",
-          model: "gpt-6.2-astra",
-          maxInputTokens: 50_000,
-          maxOutputTokens: 2_048,
-          maxCostUsd: "0.75",
-          inputUsdPerMillion: "8",
-          outputUsdPerMillion: "40",
-          usdPerSps: "0.0013",
-          workMultiplier: "2",
-        },
-      ],
-      currency,
-      requestMaximum: "1199.1",
-    });
-    expect(notice.text).toMatch(/чем занимается ваш бизнес/);
-    expect(notice.text).toContain(`Тариф за ${unit}`);
-    expect(notice.text).toContain(`GPT-6.2 Astra · medium — ${rates}`);
-    expect(notice.text).toMatch(cap);
-    expect(notice.text.length).toBeLessThan(4000);
-  },
-);
+it("explains the reserve separately from the final USD charge", () => {
+  const notice = customerWorkRateNotice({
+    stage: {
+      id: "intake",
+      name: "Уточнение задачи",
+      instruction: "",
+      provider: { modelId: "gpt-6.2-astra", reasoning: "medium" },
+      actions: [],
+    },
+    initial: true,
+    rates: [
+      {
+        capability: "text",
+        model: "gpt-6.2-astra",
+        provider: "openai",
+        inputUsdPerMillion: "8",
+        outputUsdPerMillion: "40",
+        settlementCurrency: "usd",
+        workMultiplier: "1.2",
+      } as Parameters<typeof customerWorkRateNotice>[0]["rates"][number],
+    ],
+    currency: { slug: "usd", symbol: "USD" },
+    requestReserve: "2",
+  });
+  expect(notice.text).toContain("Тариф за 1 млн токенов модели в USD");
+  expect(notice.text).toContain("GPT-6.2 Astra · medium — вход 9,6, выход 48");
+  expect(notice.text).toContain("резервируется 2 USD");
+  expect(notice.text).toContain(
+    "Если работа стоит дороже, спишется полная сумма",
+  );
+  expect(notice.text).not.toContain("За одно обращение — до");
+});

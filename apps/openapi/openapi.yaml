@@ -138,6 +138,8 @@ paths:
     $ref: "../../libs/modules/rbac/models/role/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1roles~1{id}"
 
   # rbac/subject
+  /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
+    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1file-storage-module~1files~1{fileId}~1content"
   /rbac/subjects/ecommerce-module/orders/payment-intents/{id}/providers/{provider}:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1ecommerce-module~1orders~1payment-intents~1{id}~1providers~1{provider}"
   /rbac/subjects/ecommerce-module/orders/payment-intents/{provider}/webhook:
@@ -311,6 +313,14 @@ paths:
   /rbac/subjects-to-identities/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1{id}"
 
+  # rbac/relations/subjects-to-file-storage-module-files
+  /rbac/subjects-to-file-storage-module-files:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-file-storage-module-files/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-file-storage-module-files"
+  /rbac/subjects-to-file-storage-module-files/count:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-file-storage-module-files/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-file-storage-module-files~1count"
+  /rbac/subjects-to-file-storage-module-files/{id}:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-file-storage-module-files/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-file-storage-module-files~1{id}"
+
   # rbac/relations/subjects-to-notification-module-topics
   /rbac/subjects-to-notification-module-topics:
     $ref: "../../libs/modules/rbac/relations/subjects-to-notification-module-topics/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-notification-module-topics"
@@ -334,6 +344,26 @@ paths:
     $ref: "../../libs/modules/rbac/relations/subjects-to-social-module-profiles/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-social-module-profiles~1count"
   /rbac/subjects-to-social-module-profiles/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-social-module-profiles/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-social-module-profiles~1{id}"
+
+  # rbac/models/work-attempt
+  /rbac/work-attempts/admin-records:
+    $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts~1admin-records"
+  /rbac/work-attempts/{id}/knowledge-index:
+    $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts~1{id}~1knowledge-index"
+  /rbac/work-attempts/cron:
+    $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts~1cron"
+
+  # rbac/relations/subjects-to-work-attempts
+  /rbac/subjects-to-work-attempts/admin-records:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-work-attempts/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-work-attempts~1admin-records"
+
+  # rbac/relations/work-attempts-to-crm-module-tasks-to-stages
+  /rbac/work-attempts-to-crm-module-tasks-to-stages/admin-records:
+    $ref: "../../libs/modules/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts-to-crm-module-tasks-to-stages~1admin-records"
+
+  # rbac/relations/work-attempts-to-billing-module-transactions
+  /rbac/work-attempts-to-billing-module-transactions/admin-records:
+    $ref: "../../libs/modules/rbac/relations/work-attempts-to-billing-module-transactions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1work-attempts-to-billing-module-transactions~1admin-records"
 
   # agent/agent
   /agent/agents:
@@ -400,10 +430,6 @@ paths:
     $ref: "../../libs/modules/billing/models/currency/sdk/model/src/lib/paths.yaml#/paths/~1billing~1currencies~1count"
   /billing/currencies/{id}:
     $ref: "../../libs/modules/billing/models/currency/sdk/model/src/lib/paths.yaml#/paths/~1billing~1currencies~1{id}"
-  /billing/currencies/{id}/rates:
-    $ref: "../../libs/modules/billing/models/currency/sdk/model/src/lib/paths.yaml#/paths/~1billing~1currencies~1{id}~1rates"
-  /billing/currencies/{id}/rates/refresh:
-    $ref: "../../libs/modules/billing/models/currency/sdk/model/src/lib/paths.yaml#/paths/~1billing~1currencies~1{id}~1rates~1refresh"
 
   # billing/invoice
   /billing/invoices:
@@ -1360,6 +1386,14 @@ components:
       description: Session cookie authentication
 
   schemas:
+    "rbac-work-attempt":
+      $ref: "../../libs/modules/rbac/models/work-attempt/sdk/model/src/lib/rbac-work-attempt.yaml"
+    "rbac-subjects-to-work-attempts":
+      $ref: "../../libs/modules/rbac/relations/subjects-to-work-attempts/sdk/model/src/lib/rbac-subjects-to-work-attempts.yaml"
+    "rbac-work-attempts-to-crm-module-tasks-to-stages":
+      $ref: "../../libs/modules/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/sdk/model/src/lib/rbac-work-attempts-to-crm-module-tasks-to-stages.yaml"
+    "rbac-work-attempts-to-billing-module-transactions":
+      $ref: "../../libs/modules/rbac/relations/work-attempts-to-billing-module-transactions/sdk/model/src/lib/rbac-work-attempts-to-billing-module-transactions.yaml"
     "host-layout":
       $ref: "../../libs/modules/host/models/layout/sdk/model/src/lib/host-layout.yaml"
     "host-layout-input":

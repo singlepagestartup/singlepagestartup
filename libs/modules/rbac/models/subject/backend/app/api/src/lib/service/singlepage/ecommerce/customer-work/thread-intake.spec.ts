@@ -305,8 +305,8 @@ it("resumes the latest file-only input by audit order without writing a Social m
     operationKey: `resume-work:${f.task.assignmentRevision}:${f.source.id}`,
   });
   expect(f.queue.setPending.mock.calls).toEqual([
-    [f.source.id, false],
     [f.resumed.id, true],
+    [f.source.id, false],
   ]);
 });
 
@@ -374,6 +374,7 @@ it("leaves an already queued assignment alone and drops a resumed input when the
   await expect(f.service.listPendingWork()).resolves.toEqual([]);
   expect(f.queue.finishPending).toHaveBeenCalledWith(
     f.resumed.id,
+    expect.any(Function),
     expect.any(Function),
   );
 });

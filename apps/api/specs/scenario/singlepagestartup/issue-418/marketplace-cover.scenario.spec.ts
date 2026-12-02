@@ -12,8 +12,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { ProviderConnections } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/service/singlepage/provider-connections";
+import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { ProviderConnections } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Handler as TypingHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/thread/typing";
 import { Service as ChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/actions";
 import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
@@ -1657,17 +1657,14 @@ async function verifyCover({
           const approval = await submit("Генерируй");
           expect(approval.state).toBe("delivered");
           expect(backgroundsSent).toBe(1);
-          const attempt = await worker.findById({ id: approval.id });
+          const attempt = await worker.findAttempt(approval.id);
           const transactionIds = await worker.transactionIds(approval.id);
-          expect(transactionIds.has("expense")).toBe(false);
           expect(attempt).toMatchObject({
             provider: "openai",
             providerMode: "server",
-            payerId: owner.id,
             stageId: "design",
-            connectionId: null,
-            identityId: null,
-            executorId: null,
+            providerConnectionId: null,
+            providerIdentityId: null,
           });
           const operations = await receipts();
           const reservation = operations.find(
@@ -1675,7 +1672,7 @@ async function verifyCover({
           );
           expect(reservation).toMatchObject({
             senderId: owner.id,
-            recipientId: attempt?.assigneeId,
+            recipientId: attempt?.executorId,
             state: "settled",
             providerWork: {
               usd: "0.00081",
@@ -1687,9 +1684,9 @@ async function verifyCover({
           );
           expect(transfers).toHaveLength(1);
           expect(transfers[0]).toMatchObject({
-            id: transactionIds.get("work"),
+            id: transactionIds.get("payout"),
             senderId: owner.id,
-            recipientId: attempt?.assigneeId,
+            recipientId: attempt?.executorId,
             state: "posted",
             amount: "0.000810000000",
           });

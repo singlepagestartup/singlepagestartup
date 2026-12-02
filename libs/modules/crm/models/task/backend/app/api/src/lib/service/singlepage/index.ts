@@ -77,12 +77,6 @@ type TTask = { [K in keyof IModel]: IModel[K] };
 type TRawTask = typeof Table.$inferSelect;
 type TTaskPatch = Partial<TTask>;
 
-interface IMoveUnstartedTask extends ITaskScope {
-  fromId: string;
-  toId: string;
-  offerId: string;
-}
-
 interface ICommand extends ITaskScope {
   expectedRevision: number;
   actorId: string;
@@ -315,72 +309,6 @@ export class Service extends CRUDService<TTask> {
     });
   }
 
-  async moveUnstartedTask(
-    input: IMoveUnstartedTask,
-    checkExternalActivity: (orderId: string) => Promise<void>,
-  ) {
-    return this.withTask(input, async (task) => {
-      if (task.funnelId === input.toId && task.offerId === input.offerId) {
-        return;
-      }
-      const [source, destination, history] = await Promise.all([
-        this.module.funnel.current(input.storeId, input.fromId),
-        this.module.funnel.current(input.storeId, input.toId),
-        this.module.tasksToStages.page(task.id, { limit: 3 }),
-      ]);
-      const stage = source.definition.stages.find(
-        ({ id }) => id === task.stageId,
-      );
-      const nextStage = destination.definition.stages.find(
-        ({ id }) => id === task.stageId,
-      );
-      const stages = (definition: IFunnelDefinition) =>
-        definition.stages
-          .filter(({ archived }) => !archived)
-          .map(({ id }) => id);
-      const [assigned, opened] = history.items;
-      if (
-        task.funnelId !== source.id ||
-        task.publicationId !== source.id ||
-        task.offerId !== input.offerId ||
-        task.offerIds.length !== 1 ||
-        !task.orderId ||
-        task.status !== "active" ||
-        task.assigneeKind !== "ai" ||
-        !task.assigneeId ||
-        task.stageId !== source.definition.initialStageId ||
-        task.stageId !== destination.definition.initialStageId ||
-        task.assigneeId !== stage?.defaultAssigneeSubjectId ||
-        task.assigneeId !== nextStage?.defaultAssigneeSubjectId ||
-        source.kind !== destination.kind ||
-        !destination.bindings.offerIds.includes(input.offerId) ||
-        !isDeepStrictEqual(
-          stages(source.definition),
-          stages(destination.definition),
-        ) ||
-        history.items.length !== 2 ||
-        assigned?.kind !== "assigned" ||
-        assigned.pending ||
-        assigned.revision !== task.revision ||
-        opened?.kind !== "opened" ||
-        opened.pending
-      ) {
-        throw new Error(
-          "Conflict error. The task is no longer eligible to move",
-        );
-      }
-      await checkExternalActivity(task.orderId);
-      // Keep the original opening event and its publication ID for replay.
-      await this.module.funnel.replaceTaskPrimaryFunnel({
-        taskId: task.id,
-        fromId: source.id,
-        toId: destination.id,
-        revision: task.revision + 1,
-        assignmentRevision: task.assignmentRevision + 1,
-      });
-    });
-  }
-
   private async funnel(task: TTask) {
     return this.module.funnel.current(task.storeId, task.funnelId);
   }
@@ -485,6 +413,7 @@ export class Service extends CRUDService<TTask> {
       task,
       stage,
       stageStates,
+      event: entry,
       eventActorId: entry?.actorId ?? undefined,
       progression: employeeTraining ? undefined : funnel.definition.progression,
       funding: stageWorkFunding(funnel.definition, stage),
@@ -1230,6 +1159,7 @@ export class Service extends CRUDService<TTask> {
           detail: {
             messageId: source.detail.messageId,
             sourceRevision: source.revision,
+            workRequestEventId: source.id,
             assigneeId: data.assigneeId,
             assignmentRevision: current.assignmentRevision,
             publicationId: current.publicationId,
@@ -1370,7 +1300,7 @@ export class Service extends CRUDService<TTask> {
     return event;
   }
 
-  async queueStageEntry(task: TTask) {
+  async queueStageEntry(task: TTask, workRequestEventId?: string) {
     const stages = this.module.tasksToStages;
     return this.withTask(
       { storeId: task.storeId, taskId: task.id },
@@ -1418,6 +1348,7 @@ export class Service extends CRUDService<TTask> {
             detail: {
               publicationId: current.publicationId,
               assigneeId: current.assigneeId!,
+              workRequestEventId,
             },
           }),
         );
@@ -1431,7 +1362,12 @@ export class Service extends CRUDService<TTask> {
     );
   }
 
-  async queueStageCheck(task: TTask, actorId: string, messageId: string) {
+  async queueStageCheck(
+    task: TTask,
+    actorId: string,
+    messageId: string,
+    workRequestEventId?: string,
+  ) {
     if (
       task.status !== "active" ||
       task.assigneeKind !== "ai" ||
@@ -1472,6 +1408,7 @@ export class Service extends CRUDService<TTask> {
         actorKind: "system",
         detail: {
           messageId,
+          workRequestEventId,
           publicationId: task.publicationId,
           assigneeId: task.assigneeId!,
         },

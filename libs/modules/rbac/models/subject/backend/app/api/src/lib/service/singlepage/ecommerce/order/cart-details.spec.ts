@@ -261,7 +261,7 @@ it.each([false, true])(
                       kind: "individual-service",
                       storeId: offer.storeId,
                       taskId: "task",
-                      paymentMode: "work-tokens",
+                      paymentMode: "metered",
                     }
                   : null,
               ),

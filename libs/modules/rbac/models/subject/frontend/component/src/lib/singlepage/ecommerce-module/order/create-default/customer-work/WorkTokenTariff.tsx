@@ -90,6 +90,12 @@ export function WorkTokenTariff({
             {ru ? "Валюта оплаты" : "Payment currency"} — {currency}
           </p>
         )}
+        {tariff.reserveUsd && (
+          <p className="text-xs text-muted-foreground">
+            {ru ? "Резерв перед каждым обращением" : "Hold before each request"}{" "}
+            — {formatCurrencyAmount(tariff.reserveUsd, language)} USD
+          </p>
+        )}
       </div>
       {models.map((rate) => (
         <div key={`${rate.capability}:${rate.model}`} className="space-y-1">

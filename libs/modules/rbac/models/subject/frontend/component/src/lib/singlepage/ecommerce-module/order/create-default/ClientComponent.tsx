@@ -169,8 +169,7 @@ export function Component(props: IComponentPropsExtended) {
     productId: props.ecommerceModuleProduct.id,
   });
   const workMetered = workQuery.data?.workMetered;
-  const workTariff =
-    workQuery.data?.workTariff ?? workQuery.data?.workTokenTariff;
+  const workTariff = workQuery.data?.workTariff;
   const canBookMeteredOffer = Boolean(
     workQuery.data?.order && workMetered && workTariff?.rates.length,
   );

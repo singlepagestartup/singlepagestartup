@@ -1069,11 +1069,7 @@ export class ProviderConnections {
       ...prices,
       ...fundingTerms,
     };
-    if (
-      scope.actualCost &&
-      scope.payer === "store-owner" &&
-      terms.settlementCurrency === "usd"
-    ) {
+    if (scope.actualCost && terms.settlementCurrency === "usd") {
       delete terms.maxCostUsd;
       terms.settlementPolicy = "actual-usd";
     }
@@ -1232,10 +1228,14 @@ export class ProviderConnections {
     }
     return {
       payer: funding.payer,
+      ...((funding.fixedPrice || funding.workTariff?.reserveUsd) && {
+        actualCost: true,
+      }),
       ...(funding.payer === "store-owner" && {
         storeFundingCurrencyId: funding.currencyId,
         ...(!funding.maxRunAmount &&
           !funding.maxTaskAmount &&
+          !stage.workFunding?.maxStageAmount &&
           !taskFunding?.maxRunAmount &&
           !taskFunding?.maxTaskAmount && { actualCost: true }),
       }),

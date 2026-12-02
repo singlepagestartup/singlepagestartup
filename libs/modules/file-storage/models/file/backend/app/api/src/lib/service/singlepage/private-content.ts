@@ -14,7 +14,6 @@ interface IPrivateUpload {
   mimeType: string;
   bytes: Uint8Array;
   legacyOriginId?: string;
-  ownerId?: string;
   variant?: string;
 }
 
@@ -51,7 +50,7 @@ export class PrivateContent {
     return this.store({ ...input, variant: "knowledge-material" });
   }
 
-  writeOpaque(input: Pick<IPrivateUpload, "name" | "bytes" | "ownerId">) {
+  writeOpaque(input: Pick<IPrivateUpload, "name" | "bytes">) {
     return this.store({ ...input, mimeType: "application/octet-stream" }, true);
   }
 
@@ -82,7 +81,6 @@ export class PrivateContent {
           mimeType: input.mimeType,
           privateDigest: digest,
           legacyOriginId: input.legacyOriginId,
-          privateOwnerId: input.ownerId,
           variant: input.variant,
         })
         .returning({ createdAt: Table.createdAt });
@@ -102,23 +100,6 @@ export class PrivateContent {
       await this.directory.remove(id);
       throw error;
     }
-  }
-
-  async ownedBy(id: string, subjectId: string) {
-    await trackRepositoryRead(Table, this.repository.db, {
-      and: [{ column: "id", method: "eq", value: id }],
-    });
-    const [file] = await this.repository.db
-      .select({ id: Table.id })
-      .from(Table)
-      .where(
-        and(
-          eq(Table.id, id),
-          eq(Table.privateOwnerId, subjectId),
-          isNotNull(Table.privateDigest),
-        ),
-      );
-    return Boolean(file);
   }
 
   async metadataByIds(ids: string[]) {

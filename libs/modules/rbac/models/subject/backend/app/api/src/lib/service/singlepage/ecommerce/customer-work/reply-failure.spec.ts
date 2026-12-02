@@ -180,7 +180,7 @@ it("records a reservation refusal in the triggering thread under the assigned pr
     metadata: {
       customerWorkReplyFailure: "wallet-balance",
       systemMessage: {
-        source: "agent.work-reply-failure",
+        source: "rbac.work-reply-failure",
         excludeFromOpenRouter: true,
       },
     },

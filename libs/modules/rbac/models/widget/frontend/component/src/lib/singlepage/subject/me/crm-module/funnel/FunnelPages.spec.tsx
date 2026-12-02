@@ -639,7 +639,7 @@ it("upgrades the saved token-funded result to the offer formula when editing the
       maxRunAmount: "1200",
     },
     operations: ["knowledge-search"],
-    resultPricing: { kind: "work-tokens" },
+    resultPricing: { kind: "metered" },
     actions: [
       {
         id: "accept",

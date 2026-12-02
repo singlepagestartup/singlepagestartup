@@ -42,6 +42,8 @@ export interface ITaskEventDetail {
   orderId?: string;
   formId?: string;
   messageId?: string;
+  workRequestEventId?: string;
+  workReplyCompleted?: true;
   preparationFailures?: number;
   replyActionId?: string;
   coverAttachmentRole?: TCoverAttachmentRole;

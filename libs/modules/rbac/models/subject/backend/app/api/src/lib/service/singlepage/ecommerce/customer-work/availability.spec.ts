@@ -44,7 +44,7 @@ function fixture(
       operations: ["knowledge-search"],
       resultPricing:
         !formulaPricing && id === "prepare"
-          ? { kind: "work-tokens" }
+          ? { kind: "metered" }
           : undefined,
     })),
   };
@@ -52,6 +52,7 @@ function fixture(
     formula: "provider_usd * (1 + work_markup_percent / 100)",
     settlementCurrency: "usd" as const,
     formulaVersion: "2",
+    reserveUsd: "2",
     currencyId: currency.slug,
     inputs: { work_markup_percent: formulaPricing ? "150" : "100" },
   };
@@ -114,7 +115,7 @@ it("uses the offer formula for live rates and keeps pinned settlement terms", as
     await providerConnections.serverWorkFundingTerms(customerPricing);
   const terms = await providerConnections.serverWorkRate("text", funding);
   expect(WorkRate.workCharge("0.08", terms).toFixed()).toBe("0.2");
-  expect(WorkRate.providerCost("0.08", terms).toFixed()).toBe("0.08");
+  expect(WorkRate.providerCost("0.08").toFixed()).toBe("0.08");
 
   catalogTariff.inputs.work_markup_percent = "300";
   expect((await service.availability(scope)).workTariff?.rates[0].input).toBe(
@@ -166,6 +167,7 @@ it("quotes the configured model and retrieval rates in USD", async () => {
     payAfterAcceptance: false,
     workMetered: true,
     workTariff: {
+      reserveUsd: "2",
       currency: { slug: "usd", symbol: "$" },
       rates: [
         {
@@ -268,20 +270,20 @@ it("describes only complete quotes and actual per-token rates in the storefront"
     ]),
   ).toEqual({ ru: "≈ 20 SPS", en: "≈ 20 SPS" });
   const rate = catalogUsagePriceLabel({
-    currency: { slug: "token", symbol: "T" },
+    currency: { slug: "usd", symbol: "$" },
     rates: [
       {
         capability: "text",
         model: "configured-model",
-        input: "0.0125",
-        output: "0.0625",
+        input: "0.000008",
+        output: "0.000040",
       },
     ],
   });
-  expect(rate.ru).toContain("12\u00a0500 T");
-  expect(rate.en).toContain("62,500 T for output");
+  expect(rate.ru).toContain("8 $");
+  expect(rate.en).toContain("40 $ for output");
   const small = catalogUsagePriceLabel({
-    currency: { slug: "token", symbol: "T" },
+    currency: { slug: "usd", symbol: "$" },
     rates: [
       {
         capability: "text",
@@ -291,7 +293,7 @@ it("describes only complete quotes and actual per-token rates in the storefront"
       },
     ],
   });
-  expect(small.en).toContain("200 T for input and 0 T for output");
+  expect(small.en).toContain("200 $ for input and 0 $ for output");
   const fractional = {
     rates: [{ capability: "text" as const, model: "model", input: "0.00025" }],
   };
@@ -310,7 +312,7 @@ it("describes only complete quotes and actual per-token rates in the storefront"
   expect(catalogUsagePriceLabel().en).toContain("rates are unavailable");
 });
 
-it("uses the captured offer formula after a stage-rate edit and retains prior orders without a formula", async () => {
+it("uses the accepted reserve and markup after a stage-rate edit", async () => {
   const { catalogTariff } = fixture();
   const task = {
     id: "task",
@@ -322,7 +324,7 @@ it("uses the captured offer formula after a stage-rate edit and retains prior or
     taskId: task.id,
     storeId: task.storeId,
     customerId: task.customerId,
-    paymentMode: "tokens",
+    paymentMode: "metered",
     workTariff: catalogTariff,
   };
   const findByOrder = jest.fn().mockResolvedValue(order);
@@ -355,10 +357,10 @@ it("uses the captured offer formula after a stage-rate edit and retains prior or
       ...oldStage,
       currencyId: "different",
     }),
-  ).rejects.toThrow("agreed work tariff");
+  ).rejects.toThrow("agreed USD work reserve");
   findByOrder.mockResolvedValue({
     ...order,
-    paymentMode: "work-tokens",
+    paymentMode: "metered",
     workTariff: undefined,
   });
   await expect(
@@ -400,7 +402,7 @@ it("pauses model-dependent fixed orders until the store funds the stage, includi
   await expect(service.assertOrderFunding(scope)).resolves.toBeUndefined();
 });
 
-it("writes a store funding delay against one stable event key only for fixed orders", async () => {
+it("uses one persistent funding-delay message per event for fixed and metered orders", async () => {
   const scope = {
     storeId: "store",
     taskId: "task",
@@ -465,8 +467,8 @@ it("writes a store funding delay against one stable event key only for fixed ord
     "work-funding-delay:event",
     "work-funding-delay:event",
   ]);
-  expect(notice.mock.calls[0][1].text).toContain("Цена заказа сохранена");
+  expect(notice.mock.calls[0][1].text).toContain("магазину нужно пополнить свой счёт в USD");
   order.paymentMode = "metered";
-  await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(false);
-  expect(notice).toHaveBeenCalledTimes(2);
+  await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(true);
+  expect(notice.mock.calls[2][1].key).toBe("work-funding-delay:event");
 });

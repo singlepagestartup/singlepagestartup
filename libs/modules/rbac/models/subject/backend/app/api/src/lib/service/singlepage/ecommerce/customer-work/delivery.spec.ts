@@ -43,7 +43,7 @@ it("delivers an agent's saved failure message as text to the customer's linked T
     description:
       "Недостаточно USD для ответа. Пополните счёт и отправьте запрос ещё раз.",
     metadata: withSocialMessageSystemMetadata({
-      source: "agent.work-reply-failure",
+      source: "rbac.work-reply-failure",
     }),
   } as Message;
   const input = {

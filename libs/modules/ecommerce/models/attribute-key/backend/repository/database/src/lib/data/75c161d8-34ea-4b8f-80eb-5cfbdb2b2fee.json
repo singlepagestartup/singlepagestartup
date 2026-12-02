@@ -1,0 +1,16 @@
+{
+  "id": "75c161d8-34ea-4b8f-80eb-5cfbdb2b2fee",
+  "createdAt": "2026-12-02T18:26:06.512Z",
+  "updatedAt": "2026-12-02T18:26:06.512Z",
+  "variant": "default",
+  "type": "feature",
+  "field": "number",
+  "adminTitle": "Work request reserve (USD)",
+  "slug": "work_request_reserve_usd",
+  "title": {
+    "en": "Reserve per request, USD",
+    "ru": "Резерв на обращение, USD"
+  },
+  "prefix": {},
+  "suffix": {}
+}

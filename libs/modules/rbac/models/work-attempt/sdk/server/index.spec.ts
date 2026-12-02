@@ -1,0 +1,101 @@
+import { api as attempts } from "@sps/rbac/models/work-attempt/sdk/server";
+import { api as subjects } from "@sps/rbac/relations/subjects-to-work-attempts/sdk/server";
+import { api as stages } from "@sps/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/sdk/server";
+import { api as transactions } from "@sps/rbac/relations/work-attempts-to-billing-module-transactions/sdk/server";
+import { api as subject } from "@sps/rbac/models/subject/sdk/server";
+
+const host = "http://sps.test";
+const id = "11111111-1111-4111-8111-111111111111";
+const fileId = "22222222-2222-4222-8222-222222222222";
+const taskId = "33333333-3333-4333-8333-333333333333";
+const options = { headers: { Authorization: "Bearer proof" } };
+
+afterEach(() => jest.restoreAllMocks());
+
+it.each([
+  ["work-attempts", attempts],
+  ["subjects-to-work-attempts", subjects],
+  ["work-attempts-to-crm-module-tasks-to-stages", stages],
+  ["work-attempts-to-billing-module-transactions", transactions],
+] as const)(
+  "requests only the %s administrator read",
+  async (resource, api) => {
+    const fetch = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ data: [] }));
+    await expect(
+      api.findAdminRecords({ options, params: { limit: 2 } }),
+    ).resolves.toEqual([]);
+    const [url, init] = fetch.mock.calls.at(-1)!;
+    const request = new Request(new URL(String(url), host), init);
+    expect(new URL(request.url).pathname).toBe(
+      "/api/rbac/" + resource + "/admin-records",
+    );
+    expect(new URL(request.url).searchParams.get("limit")).toBe("2");
+    expect(request.method).toBe("GET");
+    expect(request.headers.get("Authorization")).toBe("Bearer proof");
+  },
+);
+
+it("uses POST for owner maintenance and accepts the cron's empty response", async () => {
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({ data: { taskId, eventId: id } }, { status: 202 }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const data = { storeId: fileId, taskId };
+  await expect(
+    subject.queueWorkKnowledgeIndex({ id, data, host, options }),
+  ).resolves.toEqual({ taskId, eventId: id });
+  expect(fetch).toHaveBeenNthCalledWith(
+    1,
+    host + "/api/rbac/work-attempts/" + id + "/knowledge-index",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify(data),
+      cache: "no-store",
+    }),
+  );
+  await expect(attempts.runCron({ host })).resolves.toBeUndefined();
+  expect(fetch).toHaveBeenNthCalledWith(
+    2,
+    host + "/api/rbac/work-attempts/cron",
+    expect.objectContaining({ method: "POST", cache: "no-store" }),
+  );
+});
+
+it("reads protected content and headers through the signed-in Subject path", async () => {
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      new Response("content", { headers: { "Content-Type": "text/plain" } }),
+    )
+    .mockResolvedValueOnce(
+      new Response(null, { headers: { "Content-Length": "7" } }),
+    );
+  const props = { id, fileId, host, options };
+  const path =
+    host +
+    "/api/rbac/subjects/" +
+    id +
+    "/file-storage-module/files/" +
+    fileId +
+    "/content";
+  expect(await (await subject.protectedFileContent(props)).text()).toBe(
+    "content",
+  );
+  expect(fetch).toHaveBeenNthCalledWith(
+    1,
+    path,
+    expect.objectContaining({ method: "GET", ...options }),
+  );
+  expect(
+    (await subject.protectedFileContentHeaders(props)).get("Content-Length"),
+  ).toBe("7");
+  expect(fetch).toHaveBeenNthCalledWith(
+    2,
+    path,
+    expect.objectContaining({ method: "HEAD", ...options }),
+  );
+});

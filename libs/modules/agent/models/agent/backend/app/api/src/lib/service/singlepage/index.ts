@@ -1,4 +1,3 @@
-import { createService as createWorkAttempt } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import {
@@ -155,10 +154,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   telegramConversationRuntime: ITelegramConversationRuntime;
   agentRun: AgentRun;
   cronQueue: CronQueue;
-
-  get workAttempt() {
-    return createWorkAttempt(this.appAssembly);
-  }
 
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
@@ -2373,7 +2368,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           messageId: props.socialModuleMessage.id,
         });
       if (!pending) return;
-      const result = await this.workAttempt.dispatch(pending);
+      const result = await this.modules.rbac.workAttempt.dispatch(pending);
       if (["delivered", "stale", "failed"].includes(result.state)) {
         await this.modules.rbac.subject.customerWork.ack({
           eventId: pending.eventId,

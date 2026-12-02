@@ -1823,8 +1823,8 @@ it("completes scoped formula work once through the common CRM completion callbac
   } as const;
   let work = {
     kind: "individual-service",
-    paymentMode: "work-tokens",
-    workTokenTariff: {},
+    paymentMode: "metered",
+    workTariff: {},
     files: [],
     state: "in-progress",
     orderId: task.orderId,

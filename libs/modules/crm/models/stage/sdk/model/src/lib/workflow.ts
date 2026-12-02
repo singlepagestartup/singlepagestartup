@@ -84,11 +84,7 @@ const resultConversionSchema = z
 
 const resultPricingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("offer") }),
-  z.object({
-    kind: z
-      .enum(["metered", "tokens", "work-tokens"])
-      .transform(() => "metered" as const),
-  }),
+  z.object({ kind: z.literal("metered") }),
   z.object({
     kind: z.literal("confirmed-cost"),
     multiplier: positiveAmount,

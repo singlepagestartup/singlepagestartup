@@ -551,7 +551,7 @@ export class Service {
         }
       }
       if (rates.length) {
-        return workTariff(rates, currency);
+        return { ...workTariff(rates, currency), reserveUsd: catalogTariff.reserveUsd };
       }
       return undefined;
     } catch (error) {
@@ -3017,40 +3017,98 @@ export class Service {
         "Conflict error. The consultation is no longer funded by the store",
       );
     }
-    if (
-      !funding ||
-      (!funding.orderFormula &&
-        (!task.orderId || !customerPaysForWork(funding)))
-    ) {
+    if (!funding || !task.orderId) {
       return funding;
     }
-    const order = task.orderId
-      ? await this.subject.modules.ecommerce.order.work.findByOrder(
-          task.orderId,
-        )
-      : null;
-    const tariff = this.subject.modules.ecommerce.order.work.tariff(order);
+    const orders = this.subject.modules.ecommerce.order.work;
+    const order = await orders.findByOrder(task.orderId);
+    const matchesOrder =
+      order?.taskId === task.id &&
+      order.customerId === task.customerId &&
+      order.storeId === task.storeId;
+    const {
+      maxRunAmount: _maxRun,
+      maxTaskAmount: _maxTask,
+      ...uncappedFunding
+    } = funding;
+    if (
+      matchesOrder &&
+      order.kind === "individual-service" &&
+      !isMeteredPaymentMode(order.paymentMode) &&
+      funding.payer === "store-owner"
+    ) {
+      return { ...uncappedFunding, fixedPrice: true };
+    }
+
+    if (!funding.orderFormula && !customerPaysForWork(funding)) {
+      return funding;
+    }
+    const tariff = orders.tariff(order);
     if (!funding.orderFormula && !tariff) {
       return funding;
     }
     if (
-      order?.taskId !== task.id ||
-      order.customerId !== task.customerId ||
-      order.storeId !== task.storeId ||
+      !matchesOrder ||
       !isMeteredPaymentMode(order.paymentMode) ||
-      !tariff ||
+      !tariff?.reserveUsd ||
       tariff.currencyId !== funding.currencyId
     ) {
       throw new Error(
-        "Conflict error. The order is missing its agreed work tariff",
+        "Conflict error. The order is missing its agreed USD work reserve",
       );
     }
     return {
-      ...funding,
+      ...uncappedFunding,
       orderFormula: true,
       multiplier: undefined,
       workTariff: tariff,
     };
+  }
+
+  async reserveRequest(
+    task: CrmTask,
+    event: CrmTaskEvent,
+    funding: ICustomerWorkFunding,
+    approvedWallets?: CrmTaskEvent["detail"]["budgetWallets"],
+  ) {
+    const tariff = funding.workTariff;
+    const markupPercent = tariff?.inputs.work_markup_percent;
+    if (!tariff?.reserveUsd || markupPercent === undefined || !task.orderId) {
+      throw new Error(
+        "Conflict error. The order is missing its USD work reserve or agreed markup",
+      );
+    }
+    if (!event.pending || event.taskId !== task.id) {
+      throw new Error("Conflict error. The work request is no longer pending");
+    }
+    const eventId = event.detail.workRequestEventId ?? event.id;
+    const origin = eventId === event.id
+      ? event
+      : await this.crm.tasksToStages.findById({ id: eventId });
+    if (
+      !origin ||
+      origin.taskId !== task.id ||
+      (eventId !== event.id && origin.revision >= event.revision)
+    ) {
+      throw new Error("Conflict error. The original work request is unavailable");
+    }
+    if (
+      origin.actorId !== task.customerId ||
+      !["customer-message", "customer-budget-approved"].includes(origin.kind)
+    ) {
+      return;
+    }
+    return this.subject.workPayment.holdRequest(this.subject.workLedger, {
+      storeId: task.storeId,
+      taskId: task.id,
+      orderId: task.orderId,
+      eventId,
+      customerId: task.customerId,
+      currencyId: tariff.currencyId,
+      amount: tariff.reserveUsd,
+      markupPercent,
+      approvedWallets,
+    });
   }
 
   private async price(
@@ -3286,7 +3344,7 @@ export class Service {
     input: {
       stage: IFunnelStage;
       initial: boolean;
-      funding: IWorkFunding;
+      funding: ICustomerWorkFunding;
       price: ICustomerWorkPrice;
       channel: { chatId: string; threadId: string };
     },
@@ -3337,7 +3395,10 @@ export class Service {
           initial: input.initial,
           rates: input.price.rates,
           currency,
-          requestMaximum: input.funding.maxRunAmount,
+          requestReserve: input.funding.workTariff?.reserveUsd,
+          requestMaximum: input.funding.workTariff
+            ? undefined
+            : input.funding.maxRunAmount,
           taskMaximum: input.funding.maxTaskAmount,
         });
         const posted = await this.postOrderNotice(
@@ -4376,7 +4437,7 @@ export class Service {
     return { ...channel, title: thread.title };
   }
 
-  async queueStageEntry(task: CrmTask) {
+  async queueStageEntry(task: CrmTask, workRequestEventId?: string) {
     if (!this.hasActiveAgentAssignment(task)) {
       return;
     }
@@ -4423,7 +4484,9 @@ export class Service {
     if (!task.orderId) {
       return;
     }
-    const queued = await this.crm.task.queueStageEntry(task);
+    const queued = workRequestEventId
+      ? await this.crm.task.queueStageEntry(task, workRequestEventId)
+      : await this.crm.task.queueStageEntry(task);
     if (queued) {
       await this.startReplyAction(queued.task, queued.event, channel);
       this.wakePendingWork(task.id);
@@ -4464,6 +4527,15 @@ export class Service {
     const source = await this.latestCustomerInput(task, channel.threadId);
     if (!source?.detail.messageId) {
       return undefined;
+    }
+    if (funding.workTariff?.reserveUsd) {
+      const hold = await this.subject.workLedger.customerRequest(
+        task.storeId,
+        source.id,
+      );
+      if (hold && hold.state !== "held") {
+        return undefined;
+      }
     }
 
     if (stage.output && stage.output !== "chat") {
@@ -4528,12 +4600,12 @@ export class Service {
       expectedAssignmentRevision: task.assignmentRevision,
       operationKey: `resume-work:${task.assignmentRevision}:${source.id}`,
     });
+    await stages.setPending(resumed.event.id, true);
     if (previous.pending) {
       await this.ack({ eventId: previous.id });
     } else {
       await stages.setPending(previous.id, false);
     }
-    await stages.setPending(resumed.event.id, true);
     return resumed.task;
   }
 
@@ -4545,11 +4617,13 @@ export class Service {
     task: CrmTask,
     authorId: string,
     messageId: string,
+    workRequestEventId?: string,
   ) {
     const check = await this.crm.task.queueStageCheck(
       task,
       authorId,
       messageId,
+      workRequestEventId,
     );
     if (check) {
       this.wakePendingWork(task.id);
@@ -4734,7 +4808,12 @@ export class Service {
         await this.canFundMessageReply(recorded.task, recorded.event, funding)
       ) {
         await this.queueMessageReply(recorded.task, recorded.event, channel);
-        await this.checkStageAfterMessage(recorded.task, actorId, message.id);
+        await this.checkStageAfterMessage(
+          recorded.task,
+          actorId,
+          message.id,
+          recorded.event.id,
+        );
       }
     }
     return message;
@@ -5904,7 +5983,7 @@ export class Service {
               }
             }
             if (!paidEntry) {
-              await this.queueStageEntry(approved.task);
+              await this.queueStageEntry(approved.task, approved.event.id);
             }
             return this.view(customerId, command);
           }
@@ -6183,6 +6262,7 @@ export class Service {
                 recorded.task,
                 customerId,
                 message.id,
+                recorded.event.id,
               );
             }
           }
@@ -6244,7 +6324,10 @@ export class Service {
         task.status === "closed" ||
         (task.assignmentExpiresAt && task.assignmentExpiresAt <= new Date())
       ) {
-        await this.ack({ eventId: event.id });
+        const finished = await this.ack({ eventId: event.id, stale: true });
+        if (finished === false) {
+          await this.defer({ eventId: event.id });
+        }
         continue;
       }
       if (
@@ -6330,10 +6413,11 @@ export class Service {
   async ack(input: {
     eventId: string;
     failed?: boolean;
+    stale?: boolean;
     replyFailure?: TCustomerWorkReplyFailure;
     rejectedFile?: { name: string; model: string };
   }) {
-    await this.crm.tasksToStages.finishPending(
+    return this.crm.tasksToStages.finishPending(
       input.eventId,
       async (actionId) => {
         if (!actionId) {
@@ -6356,6 +6440,56 @@ export class Service {
         ) {
           await this.social.action.delete({ id: actionId });
         }
+      },
+      async (event) => {
+        const requestId = event.detail.workRequestEventId ?? event.id;
+        const [scope] = await this.crm.funnel.taskScopes({
+          taskIds: [event.taskId],
+          primaryOnly: true,
+        });
+        if (!scope) {
+          return true;
+        }
+        const ledger = this.subject.workLedger;
+        const hold = await ledger.customerRequest(scope.storeId, requestId);
+        if (input.failed && (hold || input.replyFailure === "wallet-balance")) {
+          await this.crm.tasksToStages.cancelPendingWorkChecks(
+            event.taskId,
+            requestId,
+            event.id,
+          );
+        }
+        if (!hold) {
+          return true;
+        }
+        const continuing = await this.crm.tasksToStages.hasOtherPendingWork(
+          event.taskId,
+          requestId,
+          event.id,
+        );
+        if (continuing) {
+          return true;
+        }
+        if (input.stale && hold.state === "held") {
+          const task = await this.crm.task.findById({ id: event.taskId });
+          if (
+            task &&
+            task.status !== "closed" &&
+            (!task.deadlineAt || task.deadlineAt > new Date()) &&
+            (task.assigneeKind !== "ai" ||
+              task.assigneeId !== event.detail.assigneeId ||
+              task.assignmentRevision !== event.assignmentRevision ||
+              (task.assignmentExpiresAt &&
+                task.assignmentExpiresAt <= new Date())) &&
+            !(await this.crm.tasksToStages.hasCompletedWorkReply(
+              event.taskId,
+              requestId,
+            ))
+          ) {
+            return false;
+          }
+        }
+        return ledger.finishCustomerRequest(scope.storeId, requestId);
       },
     );
   }
@@ -6444,7 +6578,7 @@ export class Service {
       task,
       {
         key,
-        source: "agent.work-reply-failure",
+        source: "rbac.work-reply-failure",
         text: customerWorkReplyFailureText(
           reason,
           russian,
@@ -6487,26 +6621,23 @@ export class Service {
         event.assignmentRevision !== task.assignmentRevision ||
         order?.taskId !== task.id ||
         order.kind !== "individual-service" ||
-        isMeteredPaymentMode(order.paymentMode) ||
-        stageWorkFunding(definition, stage)?.payer !== "store-owner"
+        (!isMeteredPaymentMode(order.paymentMode) &&
+          stageWorkFunding(definition, stage)?.payer !== "store-owner")
       )
         return false;
       const russian = /[А-Яа-яЁё]/.test(stage.name);
       await this.postOrderNotice(task, {
         key: `work-funding-delay:${input.eventId}`,
-        source: "agent.work-funding-delay",
+        source: "rbac.work-funding-delay",
         text: russian
-          ? "Работа приостановлена. Для продолжения магазину нужно пополнить свой счёт в USD. Цена заказа сохранена."
-          : "Work is paused until the store funds its USD account. Your agreed order price is unchanged.",
+          ? "Работа приостановлена. Для продолжения магазину нужно пополнить свой счёт в USD."
+          : "Work is paused until the store funds its USD account.",
       });
       return true;
     });
   }
 
   async failForCustomerWalletBalance(input: ICustomerWorkRun) {
-    if (input.purpose === "stage-check") {
-      return false;
-    }
     return this.crm.task.withTask(input, async (task) => {
       if (
         !task.orderId ||
@@ -6542,6 +6673,14 @@ export class Service {
           }),
         );
         return saved?.metadata?.customerWorkReplyFailure === "wallet-balance";
+      }
+      if (input.purpose === "stage-check") {
+        await this.ack({
+          eventId: event.id,
+          failed: true,
+          replyFailure: "wallet-balance",
+        });
+        return true;
       }
       if (!event.detail.replyActionId) {
         const channel = await this.replyChannel(
@@ -7221,7 +7360,10 @@ export class Service {
       );
       if (next) {
         const assigned = await this.assignStageEmployee(transitioned, next);
-        await this.queueStageEntry(assigned);
+        await this.queueStageEntry(
+          assigned,
+          event.detail.workRequestEventId ?? event.id,
+        );
       }
     });
   }
@@ -9078,6 +9220,7 @@ export class Service {
           imageDraft,
         });
         await this.social.message.bindWorkReply(message.id, key);
+        await this.crm.tasksToStages.completeWorkReply(event.id);
         if (input.workDocumentId && task.orderId) {
           const document = customerWorkAttachments(message).find(
             ({ id }) => id === input.workDocumentId,
@@ -9122,6 +9265,7 @@ export class Service {
               latest,
               input.assigneeId,
               message.id,
+              event.detail.workRequestEventId ?? event.id,
             );
           }
         }

@@ -50,6 +50,11 @@ ownership of values passed at runtime.
 - RBAC subject operations orchestrate lower domain capabilities with the
   caller's access scope. The global permission resolver retains its narrow
   authorization role; the module order does not move domain rules into it.
+- RBAC WorkAttempt runs paid CRM work and links its Subjects, CRM task-stage
+  state and Billing reservation or payout. Agent transport commands can
+  dispatch to RBAC WorkAttempt through the RBAC service registry.
+- RBAC owns Subject-to-File ownership and creates the link in the transaction
+  that saves the private file. File Storage owns bytes and storage metadata.
 - `libs/modules/startup` is the project widget module. The `startup` extension
   layer inside packages is a separate inheritance mechanism and does not
   change an import's owning module.

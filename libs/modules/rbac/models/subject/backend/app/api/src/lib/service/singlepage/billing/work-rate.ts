@@ -6,26 +6,19 @@ import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-produc
 const Money = Decimal.clone({ precision: 56 });
 
 export class WorkRate {
-  static providerCost(
-    usd: string,
-    terms: Pick<IProviderTerms, "settlementCurrency" | "usdPerSps">,
-  ) {
-    if (terms.settlementCurrency === "usd") {
-      return new Money(usd);
-    }
-    if (!terms.usdPerSps) {
-      throw new Error(
-        "Configuration error. The provider agreement has no settlement rate",
-      );
-    }
-    return new Money(usd).div(terms.usdPerSps);
+  static requestCharge(usd: string, markupPercent: string) {
+    return new Money(usd).times(new Money(markupPercent).div(100).plus(1));
+  }
+
+  static providerCost(usd: string) {
+    return new Money(usd);
   }
 
   static workCharge(
     usd: string,
     terms: Pick<
       IProviderTerms,
-      "settlementCurrency" | "usdPerSps" | "workMultiplier" | "workTariff"
+      "workMultiplier" | "workTariff" | "settlementCurrency"
     >,
   ) {
     if (terms.workTariff) {
@@ -38,6 +31,6 @@ export class WorkRate {
     if (new Money(terms.workMultiplier).isZero()) {
       return new Money(0);
     }
-    return this.providerCost(usd, terms).times(terms.workMultiplier);
+    return this.providerCost(usd).times(terms.workMultiplier);
   }
 }

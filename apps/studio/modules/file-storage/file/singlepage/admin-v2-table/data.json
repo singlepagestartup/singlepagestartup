@@ -5,12 +5,6 @@
     "entityType": "model",
     "fields": [
       {
-        "key": "privateOwnerId",
-        "label": "Private Owner Id",
-        "kind": "uuid",
-        "nullable": true
-      },
-      {
         "key": "privateDigest",
         "label": "Private Digest",
         "kind": "text",
@@ -117,7 +111,6 @@
   },
   "records": [
     {
-      "privateOwnerId": null,
       "privateDigest": null,
       "legacyOriginId": null,
       "id": "419f5780-8433-43c1-afb9-a32c6be1a79d",
@@ -137,7 +130,6 @@
       "slug": "file-example-1"
     },
     {
-      "privateOwnerId": null,
       "privateDigest": null,
       "legacyOriginId": null,
       "id": "8a5fb3ae-dad4-45ae-a3be-ff10d1a2281d",
@@ -157,7 +149,6 @@
       "slug": "file-example-2"
     },
     {
-      "privateOwnerId": null,
       "privateDigest": null,
       "legacyOriginId": null,
       "id": "2239cc1b-ea20-4313-a367-ee1c3ab48be1",

@@ -136,13 +136,21 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (
         reserved?.kind !== "reserve" ||
         reserved.state !== "settled" ||
-        !settlement.providerWalletId ||
         reserved.currencyId !== row.currencyId ||
         !reserved.settlement
       ) {
         throw new Error(
           "Conflict error. Agent payment requires a settled work reservation",
         );
+      }
+      const directPurpose =
+        entry.purpose === "purchase" ? "customer-work-hold" : "agent-work";
+      if (
+        !settlement.providerWalletId &&
+        (reserved.purpose !== directPurpose ||
+          !new Money(reserved.settlement.workAmount).eq(row.amount))
+      ) {
+        throw new Error("Conflict error. Allocation differs from settled work");
       }
       return row.amount;
     }

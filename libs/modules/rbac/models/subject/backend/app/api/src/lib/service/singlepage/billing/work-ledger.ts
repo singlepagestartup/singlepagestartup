@@ -3,6 +3,7 @@ import type { Service as TaskEvents } from "@sps/crm/relations/tasks-to-stages-t
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import { z } from "zod";
+import { WorkRate } from "./work-rate";
 import type { Service as Transactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/service";
 import type { Service as Subjects } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/service";
 import type { Service as Tasks } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/service";
@@ -17,6 +18,7 @@ import type {
 const Money = Decimal.clone({ precision: 56 });
 const amount = z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/);
 const key = z.string().trim().min(1).max(180);
+const requestKey = (eventId: string) => `customer-work-request:${eventId}`;
 const operation = z
   .object({
     storeId: z.uuid(),
@@ -61,6 +63,14 @@ export class InsufficientWorkBalance extends Error {
   }
 }
 
+export class InsufficientStoreWorkBalance extends Error {
+  constructor() {
+    super(
+      "Payment required. Insufficient available wallet balance for store work",
+    );
+  }
+}
+
 export class WorkLedger {
   constructor(
     private readonly transactions: Transactions,
@@ -75,7 +85,10 @@ export class WorkLedger {
       keys: string[],
       run: () => Promise<T>,
     ) => Promise<T>,
-    private readonly allocateWorkExpense?: (receipt: IReceipt) => Promise<void>,
+    private readonly allocateWorkExpense?: (
+      receipt: IReceipt,
+      orderId?: string,
+    ) => Promise<void>,
   ) {}
 
   private async parties(input: IOperation, funding?: IWorkFundingSnapshot) {
@@ -247,6 +260,9 @@ export class WorkLedger {
       stageId,
     );
     if (new Money(total).minus(held).lt(input.amount)) {
+      if (workFunding?.actualCost) {
+        throw new InsufficientStoreWorkBalance();
+      }
       throw new InsufficientWorkBalance();
     }
     if (
@@ -389,6 +405,8 @@ export class WorkLedger {
               providerSubjectId: terms.workFunding.provider?.subjectId,
               assignmentId: terms.workFunding.assignmentId,
               orderId: terms.workFunding.orderId,
+              requestMarkupPercent: terms.workFunding.requestMarkupPercent,
+              requestHoldId: terms.workFunding.requestHoldId,
             }
           : undefined,
       },
@@ -454,6 +472,8 @@ export class WorkLedger {
             precision: z.number().int().min(0).max(18),
             assignmentId: z.uuid().optional(),
             orderId: z.uuid().optional(),
+            requestMarkupPercent: amount.optional(),
+            requestHoldId: z.uuid().optional(),
           })
           .strict()
           .optional(),
@@ -481,10 +501,27 @@ export class WorkLedger {
         "Validation error. Actual-cost settlement requires uncapped store-funded work",
       );
     }
+    const holdId = workFunding?.requestHoldId;
+    const isRequestHold = workFunding?.requestMarkupPercent !== undefined;
+    if (
+      (holdId &&
+        (!workFunding?.actualCost || !workFunding.orderId || !eventId)) ||
+      (isRequestHold &&
+        (!eventId ||
+          input.operationKey !== requestKey(eventId) ||
+          input.purpose !== "customer-work-hold" ||
+          workFunding?.payer !== "customer" ||
+          !workFunding.orderId ||
+          workFunding.provider ||
+          holdId))
+    ) {
+      throw new Error("Validation error. Invalid customer work hold terms");
+    }
     this.positive(input, workFunding);
     return this.withLocks(
       [
         ...this.keys(input),
+        ...(holdId ? [`request-hold:${holdId}`] : []),
         `task-budget:${input.storeId}:${input.taskId}:${input.currencyId}`,
       ],
       async () => {
@@ -510,6 +547,20 @@ export class WorkLedger {
           }
           return this.previous(prior, input, "reserve", budget);
         }
+        if (holdId) {
+          const hold = await this.reservationById(input.storeId, holdId);
+          if (
+            hold.state !== "held" ||
+            hold.taskId !== input.taskId ||
+            hold.currencyId !== input.currencyId ||
+            hold.workFunding?.requestMarkupPercent === undefined ||
+            hold.workFunding.orderId !== workFunding?.orderId
+          ) {
+            throw new Error(
+              "Conflict error. Customer work hold is unavailable",
+            );
+          }
+        }
         await this.fundCheck(
           input,
           budget,
@@ -528,6 +579,99 @@ export class WorkLedger {
           stageId,
           workFunding,
         });
+      },
+    );
+  }
+
+  customerRequest(storeId: string, eventId: string) {
+    return this.subjects.byKey(storeId, requestKey(eventId));
+  }
+
+  reserveCustomerRequest(
+    data: Omit<IReservation, "operationKey" | "purpose" | "eventId"> & {
+      eventId: string;
+    },
+  ) {
+    return this.reserve({
+      ...data,
+      purpose: "customer-work-hold",
+      operationKey: requestKey(data.eventId),
+    });
+  }
+
+  async finishCustomerRequest(storeId: string, eventId: string) {
+    const hold = await this.customerRequest(storeId, eventId);
+    if (!hold) {
+      return true;
+    }
+    const payment: IOperation = {
+      storeId,
+      taskId: hold.taskId!,
+      currencyId: hold.currencyId,
+      senderId: hold.senderId,
+      recipientId: hold.recipientId,
+      actorId: hold.actorId,
+      amount: "0",
+      operationKey: `settlement:${hold.id}:customer-request`,
+      purpose: "customer-work-payment",
+    };
+    return this.withLocks(
+      [...this.keys(payment), `request-hold:${hold.id}`],
+      async () => {
+        const current = await this.reservationById(storeId, hold.id);
+        const terms = current.workFunding;
+        if (
+          current.eventId !== eventId ||
+          !current.taskId ||
+          terms?.requestMarkupPercent === undefined ||
+          !terms.orderId
+        ) {
+          throw new Error(
+            "Conflict error. Customer work hold terms are missing",
+          );
+        }
+        if (current.state !== "held") {
+          return true;
+        }
+        const work = await this.subjects.requestWork(
+          storeId,
+          current.taskId,
+          current.id,
+        );
+        if (work.some(({ state }) => state === "held")) {
+          return false;
+        }
+        const paid = work.reduce(
+          (sum, row) => sum.plus(row.settlement?.workAmount ?? "0"),
+          new Money(0),
+        );
+        const charged = WorkRate.requestCharge(
+          paid.toFixed(),
+          terms.requestMarkupPercent,
+        )
+          .toDecimalPlaces(terms.precision, Decimal.ROUND_HALF_UP)
+          .toFixed();
+        if (new Money(charged).isZero()) {
+          await this.transactions.update({
+            id: current.id,
+            data: { state: "released", updatedAt: new Date() },
+          });
+          return true;
+        }
+        const settlement = await this.post(
+          { ...payment, amount: charged },
+          current,
+        );
+        await this.transactions.update({
+          id: current.id,
+          data: {
+            state: "settled",
+            settlement: { workAmount: charged },
+            updatedAt: new Date(),
+          },
+        });
+        await this.allocateWorkExpense?.(settlement, terms.orderId);
+        return true;
       },
     );
   }
@@ -598,6 +742,8 @@ export class WorkLedger {
         }
         const advanced = new Money(row.advanceAmount).plus(input.amount);
         if (
+          row.workFunding?.requestMarkupPercent !== undefined ||
+          row.workFunding?.requestHoldId !== undefined ||
           row.providerWork?.providerMode === "server" ||
           (row.workFunding?.provider &&
             row.workFunding.provider.subjectId !== input.recipientId) ||
@@ -677,6 +823,11 @@ export class WorkLedger {
       [...wallets, `key:${storeId}:${reservationKey}`],
       async () => {
         const row = await this.reservation(storeId, reservationKey, first.id);
+        if (row.workFunding?.requestMarkupPercent !== undefined) {
+          throw new Error(
+            "Conflict error. Finish the original request to release its hold",
+          );
+        }
         if (row.state === "settled") {
           throw new Error(
             "Conflict error. The reservation has already settled",
@@ -769,6 +920,11 @@ export class WorkLedger {
     const compute = new Money(input.providerAmount ?? "0");
     const server = row.providerWork?.providerMode === "server";
     const funding = row.workFunding;
+    if (funding?.requestMarkupPercent !== undefined) {
+      throw new Error(
+        "Conflict error. Finish the original request to settle its hold",
+      );
+    }
     const agent = funding?.provider;
     const needsProviderTransfer =
       Boolean(agent) ||
@@ -822,7 +978,11 @@ export class WorkLedger {
       recipientId: row.recipientId,
       amount: work.toFixed(),
       operationKey: workKey,
-      purpose: customerAgentJob ? "customer-work-payment" : row.purpose,
+      purpose: customerAgentJob
+        ? "customer-work-payment"
+        : funding?.actualCost
+          ? "agent-work-payout"
+          : row.purpose,
     };
     let providerPayment: IOperation | undefined;
     if (input.providerSubjectId) {

@@ -9,7 +9,7 @@ export interface ICheckoutOrderSelection {
 }
 
 export interface ICartWork {
-  paymentTiming: "after-acceptance" | "metered" | "tokens" | "work-tokens";
+  paymentTiming: "after-acceptance" | "metered";
   state:
     | "requires-discussion"
     | "discussion-unavailable"

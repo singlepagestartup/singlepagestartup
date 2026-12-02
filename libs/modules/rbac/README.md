@@ -60,15 +60,15 @@ Knowledge, use the sidebar.
 
 Choose the employee as the assignee in a funnel stage and select the skills that stage needs. An operator can also assign an existing task from its details. Customer replies use the assigned employee’s knowledge. The worker includes the chosen skills for the current stage. Private training messages stay in the operator’s conversation.
 
-A customer's message belongs to a Social thread linked to a CRM task. RBAC verifies the customer and the current assignment. The Agent worker claims the message event and calls the provider connection assigned to that assistant and capability. The store's current funnel determines who funds the task and its spending limit. A task funded by the customer also requires the customer's approval.
+A customer's message belongs to a Social thread linked to a CRM task. RBAC verifies the customer and the current assignment. The WorkAttempt service claims the message event and calls the provider connection assigned to that assistant and capability. The store funds each executor payout. For usage-priced orders, the buyer approves the rate and selects a USD wallet before sending a paid request.
 
 Store owners can assign provider capabilities to AI Subjects with an `assistant` or `crm-agent` grant in that store. The same grant check applies when the worker resolves a model for the current assignee.
 
 The worker processes each CRM task’s pending messages in order for the current assignment, and a manager can take over in the same thread. Knowledge draws on permitted sources linked to the customer’s sending profile and the assigned product expert’s profile. The composer saves the model choice on each message, and RBAC resolves it through an active provider connection allowed for the current stage.
 
-Work receipt history combines the authorized Subjects, the CRM task and the Billing receipt. Store keys and task spending limits are checked before a reservation is written. [Work transaction associations](./relations/subjects-to-billing-module-transactions/README.md)
+Each WorkAttempt links the requester and the executor to the CRM task’s stage record and to its Billing receipts. The order records the store’s payouts and the buyer’s payment. [WorkAttempt](./models/work-attempt/README.md)
 
-Each external call has an attempt ID and a reserved maximum. Settlement records the provider's charge or a rate-card estimate, the internal currency transfers and the released amount. The technical provider Subject identifies the external account. Replies use the assigned executor and the current stage. The customer can read the result from the original conversation. [Billing transactions](../billing/models/transaction/README.md)
+For usage pricing, the first paid operation places one hold for the incoming request. The product attribute `work_request_reserve_usd` supplies the amount recorded in the accepted tariff. As each provider call completes, the store pays that executor. At the end of the request the buyer pays the total of the payouts plus the store’s markup. Billing releases the hold and records any remaining debt on the buyer’s USD account. Each subsequent request needs enough available funds for its own hold. For a fixed-price order, the buyer pays the agreed price at the stage configured in the offer. [Billing transactions](../billing/models/transaction/README.md)
 
 AI Chat composers accumulate file selections in one horizontally scrolling row
 above the text field. Cards have previews, removal, drag reordering and arrow
@@ -234,6 +234,7 @@ may share the `default` variant and remain separate records.
 | [permission](./models/permission/README.md) | Permission rules (method/path) |
 | [role](./models/role/README.md)             | Role definitions               |
 | [subject](./models/subject/README.md)       | Authenticated subjects         |
+| [work-attempt](./models/work-attempt/README.md) | Paid work execution and recovery |
 | [widget](./models/widget/README.md)         | Auth UI widgets                |
 
 ---
@@ -249,11 +250,15 @@ may share the `default` variant and remain separate records.
 | [subjects-to-blog-module-articles](./relations/subjects-to-blog-module-articles/README.md)                     | Link subjects to articles        |
 | [subjects-to-ecommerce-module-orders](./relations/subjects-to-ecommerce-module-orders/README.md)               | Link subjects to orders          |
 | [subjects-to-ecommerce-module-products](./relations/subjects-to-ecommerce-module-products/README.md)           | Link subjects to products        |
+| [subjects-to-file-storage-module-files](./relations/subjects-to-file-storage-module-files/README.md) | Record private file ownership |
 | [subjects-to-identities](./relations/subjects-to-identities/README.md)                                         | Link subjects to identities      |
 | [subjects-to-notification-module-topics](./relations/subjects-to-notification-module-topics/README.md)         | Link subjects to topics          |
 | [subjects-to-roles](./relations/subjects-to-roles/README.md)                                                   | Link subjects to roles           |
 | [subjects-to-social-module-chats](./relations/subjects-to-social-module-chats/README.md)                       | Record the creator of a chat     |
 | [subjects-to-social-module-profiles](./relations/subjects-to-social-module-profiles/README.md)                 | Link subjects to social profiles |
+| [subjects-to-work-attempts](./relations/subjects-to-work-attempts/README.md) | Record requester and executor |
+| [work-attempts-to-billing-module-transactions](./relations/work-attempts-to-billing-module-transactions/README.md) | Link work reservations and payouts |
+| [work-attempts-to-crm-module-tasks-to-stages](./relations/work-attempts-to-crm-module-tasks-to-stages/README.md) | Link CRM stage state and history event |
 
 ---
 

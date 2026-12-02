@@ -112,6 +112,9 @@
           },
           {
             "command": "nx run @sps/rbac:models:widget:repository-generate"
+          },
+          {
+            "command": "nx run @sps/rbac:models:work-attempt:repository-generate"
           }
         ]
       }
@@ -124,6 +127,9 @@
         "commands": [
           {
             "command": "nx run @sps/rbac:relations:roles-to-ecommerce-module-products:repository-generate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:subjects-to-file-storage-module-files:repository-generate"
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-notification-module-topics:repository-generate"
@@ -175,6 +181,15 @@
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-billing-module-transactions:repository-generate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:work-attempts-to-billing-module-transactions:repository-generate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:work-attempts-to-crm-module-tasks-to-stages:repository-generate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:subjects-to-work-attempts:repository-generate"
           }
         ]
       }
@@ -202,6 +217,9 @@
           },
           {
             "command": "nx run @sps/rbac:models:widget:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/rbac:models:work-attempt:repository-migrate"
           }
         ]
       }
@@ -214,6 +232,9 @@
         "commands": [
           {
             "command": "nx run @sps/rbac:relations:roles-to-ecommerce-module-products:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:subjects-to-file-storage-module-files:repository-migrate"
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-notification-module-topics:repository-migrate"
@@ -265,6 +286,15 @@
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-billing-module-transactions:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:work-attempts-to-billing-module-transactions:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:work-attempts-to-crm-module-tasks-to-stages:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:subjects-to-work-attempts:repository-migrate"
           }
         ]
       }
@@ -1042,6 +1072,156 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "models:work-attempt:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/rbac/models/work-attempt/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:work-attempts-to-billing-module-transactions:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/rbac/relations/work-attempts-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:work-attempts-to-crm-module-tasks-to-stages:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:subjects-to-work-attempts:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/rbac/relations/subjects-to-work-attempts/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "models:work-attempt:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/rbac/models/work-attempt/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:work-attempts-to-billing-module-transactions:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/rbac/relations/work-attempts-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:work-attempts-to-crm-module-tasks-to-stages:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:subjects-to-work-attempts:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/rbac/relations/subjects-to-work-attempts/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:subjects-to-file-storage-module-files:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/rbac/relations/subjects-to-file-storage-module-files/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:subjects-to-file-storage-module-files:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/rbac/relations/subjects-to-file-storage-module-files/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

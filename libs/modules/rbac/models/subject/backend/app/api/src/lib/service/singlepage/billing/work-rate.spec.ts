@@ -12,7 +12,7 @@ it("calculates the USD charge from provider usage and the captured offer multipl
     workMultiplier: "1",
     workTariff: JSON.stringify(tariff),
   };
-  expect(WorkRate.providerCost("0.0018", terms).toFixed()).toBe("0.0018");
+  expect(WorkRate.providerCost("0.0018").toFixed()).toBe("0.0018");
   expect(WorkRate.workCharge("0.0018", terms).toFixed()).toBe("0.0036");
   expect(WorkRate.workCharge("0.75", terms).toFixed()).toBe("1.5");
   for (const [markup, price] of [
@@ -31,11 +31,9 @@ it("calculates the USD charge from provider usage and the captured offer multipl
   expect(WorkRate.workCharge("0.75", terms).toFixed()).toBe("1.5");
 });
 
-it("uses the recorded settlement rate for direct provider agreements", () => {
-  expect(
-    WorkRate.workCharge("0.08", {
-      usdPerSps: "0.05",
-      workMultiplier: "2",
-    }).toFixed(),
-  ).toBe("3.2");
+it("settles the entire request in USD with the recorded markup", () => {
+  expect(WorkRate.requestCharge("2", "20").toFixed()).toBe("2.4");
+  expect(WorkRate.requestCharge("0.12345678", "0").toFixed()).toBe(
+    "0.12345678",
+  );
 });

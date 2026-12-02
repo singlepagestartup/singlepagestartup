@@ -1,3 +1,4 @@
+import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-work-attempts/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "./billing/work-payment";
 import { ProtectedFile } from "./protected-file";
 import { createModule } from "../module";
@@ -230,6 +231,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.customerWorkWakeup = wake;
   }
 
+  get workParticipants() {
+    return createWorkParticipants(this.appAssembly);
+  }
+
   get workPayment() { return new WorkPayment(this); }
 
   get workLedger() {
@@ -243,7 +248,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.modules.crm.tasksToStagesToBillingModuleTransactions,
       this.module.subjectsToBillingModuleWallets,
       (keys, run) => this.repository.withWalletLocks(keys, run),
-      (receipt) => this.workPayment.allocate(receipt),
+      (receipt, orderId) => this.workPayment.allocate(receipt, orderId),
     );
   }
 

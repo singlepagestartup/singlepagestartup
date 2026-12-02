@@ -84,10 +84,8 @@ function createService() {
   (service as any).telegramBotPremiumMessageWithKeyboardCreate = jest
     .fn()
     .mockResolvedValue(undefined);
-  Object.defineProperty(service, "workAttempt", {
-    value: { dispatch: mockDispatch },
-  });
   (service as any).modules.rbac = {
+    workAttempt: { dispatch: mockDispatch },
     subject: {
       customerWork: {
         pendingForMessage: jest.fn().mockResolvedValue(assignedWork),

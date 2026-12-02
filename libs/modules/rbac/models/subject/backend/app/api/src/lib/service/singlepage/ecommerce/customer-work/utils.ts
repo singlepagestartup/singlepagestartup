@@ -125,6 +125,7 @@ export function readStorefrontOrderReply(reply: string) {
 
 export interface ICustomerWorkFunding extends IWorkFunding {
   workTariff?: IOfferWorkTariff;
+  fixedPrice?: true;
 }
 
 export function usesPlatformWorkPricing(funding: ICustomerWorkFunding) {
@@ -312,9 +313,6 @@ export function catalogUsagePriceLabel(tariff?: ICustomerWorkTariff) {
   );
   const unit = currency.symbol || currency.slug.toUpperCase();
   const display = (value: Decimal, language: "en" | "ru") => {
-    if (currency.slug === "token") {
-      return formatWalletTokens(value, language, { approximate: true });
-    }
     const rounded = value.toSignificantDigits(8);
     return `${rounded.eq(value) ? "" : "≈ "}${catalogNumber(rounded, language)}`;
   };
@@ -340,14 +338,21 @@ export function customerWorkRateNotice(input: {
   initial: boolean;
   rates: ICustomerWorkRate[];
   currency: NonNullable<ICustomerWorkTariff["currency"]>;
+  requestReserve?: string;
   requestMaximum?: string;
   taskMaximum?: string;
 }) {
-  const { stage, initial, rates, currency, requestMaximum, taskMaximum } =
-    input;
+  const {
+    stage,
+    initial,
+    rates,
+    currency,
+    requestReserve,
+    requestMaximum,
+    taskMaximum,
+  } = input;
   const ru = /\p{Script=Cyrillic}/u.test(stage.name);
   const unit = currency.symbol || currency.slug.toUpperCase();
-  const walletTokens = currency.slug === "token";
   const reasoning = stageWorkModelSelection(stage, "text")?.reasoning;
   const labels = {
     text: ru ? "Текст" : "Text",
@@ -368,11 +373,6 @@ export function customerWorkRateNotice(input: {
   };
   const unitRate = (value: string) => {
     const exact = new Decimal(value).times(1_000_000);
-    if (walletTokens) {
-      return formatWalletTokens(exact, ru ? "ru" : "en", {
-        approximate: true,
-      });
-    }
     const rounded = exact.toSignificantDigits(8);
     return `${rounded.eq(exact) ? "" : "≈ "}${amount(rounded.toFixed())}`;
   };
@@ -409,25 +409,26 @@ export function customerWorkRateNotice(input: {
   const tariff = ru
     ? `Тариф за 1 млн токенов модели в ${unit}`
     : `Rate per 1 million model tokens in ${unit}`;
-  const limit = (value: string) =>
-    walletTokens
-      ? formatWalletTokens(new Decimal(value).ceil(), ru ? "ru" : "en")
-      : amount(value);
+  const reserve = requestReserve
+    ? ru
+      ? `Перед ответом на вашем счёте резервируется ${amount(requestReserve)} ${unit}. После ответа магазин спишет стоимость выполненной работы и освободит остаток резерва. Если работа стоит дороже, спишется полная сумма.`
+      : `Before each reply, your wallet holds ${amount(requestReserve)} ${unit}. After the reply, the store charges the actual cost and releases any unused funds. The charge can exceed the hold.`
+    : "";
   const cap = requestMaximum
     ? ru
-      ? `За одно обращение — до ${limit(requestMaximum)} ${unit}.`
-      : `Up to ${limit(requestMaximum)} ${unit} per request.`
+      ? `За одно обращение — до ${amount(requestMaximum)} ${unit}.`
+      : `Up to ${amount(requestMaximum)} ${unit} per request.`
     : "";
   const budget = taskMaximum
     ? ru
-      ? `За всю работу по задаче — до ${limit(taskMaximum)} ${unit}.`
-      : `Up to ${limit(taskMaximum)} ${unit} for the whole task.`
+      ? `За всю работу по задаче — до ${amount(taskMaximum)} ${unit}.`
+      : `Up to ${amount(taskMaximum)} ${unit} for the whole task.`
     : "";
   const consent = ru
     ? "Подтвердите тариф. С кошелька спишется стоимость токенов и операций, которые понадобятся для ответа."
     : "Approve the rate to continue. Your wallet pays for the tokens and operations used for the reply.";
   return {
-    text: [intro, tariff, detail.join("\n"), cap, budget, consent]
+    text: [intro, tariff, detail.join("\n"), reserve, cap, budget, consent]
       .filter(Boolean)
       .join("\n\n"),
     button: ru ? "Подтвердить тариф" : "Approve rate",

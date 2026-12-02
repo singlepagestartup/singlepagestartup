@@ -1,0 +1,148 @@
+{
+  "id": "b0a20b30-4840-4a6d-9b49-0dc85245d385",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.rc_subject_to_file_storage_file": {
+      "name": "rc_subject_to_file_storage_file",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'owner'"
+        },
+        "order_index": {
+          "name": "order_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "class_name": {
+          "name": "class_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_storage_file_id": {
+          "name": "file_storage_file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "rc_private_file_owner": {
+          "name": "rc_private_file_owner",
+          "columns": [
+            {
+              "expression": "file_storage_file_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rc_subject_private_files": {
+          "name": "rc_subject_private_files",
+          "columns": [
+            {
+              "expression": "subject_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rc_subject_to_file_storage_file_subject_id_sps_rc_subject_id_fk": {
+          "name": "rc_subject_to_file_storage_file_subject_id_sps_rc_subject_id_fk",
+          "tableFrom": "rc_subject_to_file_storage_file",
+          "tableTo": "sps_rc_subject",
+          "columnsFrom": [
+            "subject_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rc_subject_to_file_storage_file_file_storage_file_id_sps_f_s_file_id_fk": {
+          "name": "rc_subject_to_file_storage_file_file_storage_file_id_sps_f_s_file_id_fk",
+          "tableFrom": "rc_subject_to_file_storage_file",
+          "tableTo": "sps_f_s_file",
+          "columnsFrom": [
+            "file_storage_file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "rc_private_file_owner_variant": {
+          "name": "rc_private_file_owner_variant",
+          "value": "\"rc_subject_to_file_storage_file\".\"variant\" = 'owner'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

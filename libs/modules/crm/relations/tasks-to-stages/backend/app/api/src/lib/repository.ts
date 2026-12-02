@@ -95,6 +95,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row.stage;
   }
 
+  async stateForTask(taskId: string, key: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "taskId", method: "eq", value: taskId }],
+    });
+    const [row] = await this.db
+      .select()
+      .from(Table)
+      .where(
+        and(
+          eq(Table.taskId, taskId),
+          ne(Table.variant, "history"),
+          eq(sql`${Table.detail}->>'stageId'`, key),
+        ),
+      );
+    return row;
+  }
+
   async stageStates(taskId: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "taskId", method: "eq", value: taskId }],
@@ -172,8 +189,31 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async finishPending(
     id: string,
     onFinish: (actionId?: string) => Promise<void>,
+    beforeFinish?: (event: typeof Table.$inferSelect) => Promise<boolean>,
   ) {
     return withConsistencyTransaction(this.db, async () => {
+      if (beforeFinish) {
+        const task = this.db
+          .select({ id: Table.taskId })
+          .from(Table)
+          .where(eq(Table.id, id));
+        await this.db
+          .select({ id: Task.id })
+          .from(Task)
+          .where(inArray(Task.id, task))
+          .for("update");
+        const [event] = await this.db
+          .select()
+          .from(Table)
+          .where(and(eq(Table.id, id), eq(Table.pending, true)))
+          .for("update");
+        if (!event) {
+          return true;
+        }
+        if (!(await beforeFinish(event))) {
+          return false;
+        }
+      }
       const [event] = await this.db
         .update(Table)
         .set({ pending: false })
@@ -182,7 +222,71 @@ export class Repository extends DatabaseRepository<typeof Table> {
       if (event) {
         await onFinish(event.detail.replyActionId);
       }
+      return true;
     });
+  }
+
+  async hasOtherPendingWork(
+    taskId: string,
+    requestId: string,
+    eventId: string,
+  ) {
+    const [event] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.taskId, taskId),
+          eq(Table.pending, true),
+          ne(Table.id, eventId),
+          sql`(${Table.id} = ${requestId}::uuid OR ${Table.detail}->>'workRequestEventId' = ${requestId})`,
+        ),
+      )
+      .limit(1);
+    return Boolean(event);
+  }
+
+  async completeWorkReply(eventId: string) {
+    await this.db
+      .update(Table)
+      .set({
+        detail: sql`jsonb_set(${Table.detail}, '{workReplyCompleted}', 'true'::jsonb)`,
+      })
+      .where(eq(Table.id, eventId));
+  }
+
+  async hasCompletedWorkReply(taskId: string, requestId: string) {
+    const [event] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.taskId, taskId),
+          sql`(${Table.id} = ${requestId}::uuid OR ${Table.detail}->>'workRequestEventId' = ${requestId})`,
+          sql`${Table.detail}->>'workReplyCompleted' = 'true'`,
+        ),
+      )
+      .limit(1);
+    return Boolean(event);
+  }
+
+  async cancelPendingWorkChecks(
+    taskId: string,
+    requestId: string,
+    eventId: string,
+  ) {
+    await this.db
+      .update(Table)
+      .set({ pending: false })
+      .where(
+        and(
+          eq(Table.taskId, taskId),
+          eq(Table.pending, true),
+          eq(Table.kind, "stage-check"),
+          ne(Table.id, eventId),
+          sql`${Table.detail}->>'workRequestEventId' = ${requestId}`,
+        ),
+      );
   }
 
   async retryPreparation(id: string, failures: number, delayMs: number) {

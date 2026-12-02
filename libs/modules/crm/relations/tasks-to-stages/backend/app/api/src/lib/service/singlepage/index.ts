@@ -107,6 +107,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     }));
   }
 
+  stateForTask(taskId: string, key: string) {
+    return this.owner().stateForTask(taskId, key);
+  }
+
   stageForTask(taskId: string, key: string) {
     return this.owner().stageForTask(taskId, key);
   }
@@ -129,8 +133,24 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return this.owner().linkReplyAction(id, actionId);
   }
 
-  finishPending(id: string, onFinish: (actionId?: string) => Promise<void>) {
-    return this.owner().finishPending(id, onFinish);
+  finishPending(...input: Parameters<Repository["finishPending"]>) {
+    return this.owner().finishPending(...input);
+  }
+
+  hasOtherPendingWork(taskId: string, requestId: string, eventId: string) {
+    return this.owner().hasOtherPendingWork(taskId, requestId, eventId);
+  }
+
+  completeWorkReply(eventId: string) {
+    return this.owner().completeWorkReply(eventId);
+  }
+
+  hasCompletedWorkReply(taskId: string, requestId: string) {
+    return this.owner().hasCompletedWorkReply(taskId, requestId);
+  }
+
+  cancelPendingWorkChecks(taskId: string, requestId: string, eventId: string) {
+    return this.owner().cancelPendingWorkChecks(taskId, requestId, eventId);
   }
 
   retryPreparation(id: string, failures: number, delayMs: number) {

@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { AccountOverview } from "./accounts/overview";
 import { WorkRate } from "./work-rate";
 import { inArray, eq } from "drizzle-orm";
+import type {
+  ITaskEventDetail,
+  TTaskEventKind,
+} from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { signJwt } from "@sps/backend-utils";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -86,20 +90,29 @@ async function createTask(scope: string, id = randomUUID()) {
   fixtureFunnels.push(funnel.id);
   return id;
 }
-async function createEvent(taskId: string, revision: number) {
-  const [event] = await getDrizzle({})
+async function createEvent(
+  taskId: string,
+  revision: number,
+  workRequestEventId?: string,
+  kind: TTaskEventKind = workRequestEventId
+    ? "stage-check"
+    : "customer-message",
+) {
+  const db = consistencyContext.getStore()?.database ?? getDrizzle({});
+  const detail: ITaskEventDetail = { stageId: "work", workRequestEventId };
+  const [event] = await db
     .insert(TaskStages)
     .values({
       taskId,
       stageId,
       status: "active",
-      kind: "customer-message",
+      kind,
       variant: "history",
       revision,
       assignmentRevision: 0,
       operationKey: randomUUID(),
       operationDigest: randomUUID(),
-      detail: { stageId: "work" },
+      detail,
     })
     .returning();
   return event.id;
@@ -627,6 +640,364 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
         sellerHistory.items.find((item) => item.id === posted.id)?.movements[0],
       ).toMatchObject({ walletId: storeWallet.id, currencyId: usd.id });
 
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
+it("pays each executor before billing one metered request and preserves fixed-price funding", async () => {
+  const rollback = new Error("Roll back request settlement fixtures");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const db = consistencyContext.getStore()!.database!;
+      const { billing, crm, ecommerce } = service.modules;
+      const ledger = service.workLedger;
+      const currency = await billing.currency.create({
+        data: {
+          title: "Work integration USD",
+          slug: randomUUID(),
+          symbol: "$",
+          minorUnitDigits: 8,
+        },
+      });
+      const secondExecutorId = randomUUID();
+      await db.insert(Subject).values({ id: secondExecutorId });
+      const wallet = async (subjectId: string) => {
+        const { id } = await billing.wallet.create({
+          data: { currencyMode: "single", allowedCurrencyIds: [currency.id] },
+        });
+        await service.module.subjectsToBillingModuleWallets.create({
+          data: {
+            subjectId,
+            billingModuleWalletId: id,
+            variant: "secondary",
+          },
+        });
+        return id;
+      };
+      const [buyer, merchant, funding, executor, secondExecutor] =
+        await Promise.all(
+          [
+            senderId,
+            recipientId,
+            recipientId,
+            providerSubjectId,
+            secondExecutorId,
+          ].map(wallet),
+        );
+      const credit = (walletId: string, amount: string) =>
+        billing.transaction.creditExternal({
+          walletId,
+          amount,
+          currencyId: currency.id,
+          purpose: "request-settlement-test",
+          operationKey: randomUUID(),
+        });
+      await credit(buyer, "2");
+      await credit(funding, "5");
+      const [meteredOrder, fixedOrder] = await db
+        .insert(Order)
+        .values([
+          { status: "new", type: "cart" },
+          { status: "new", type: "cart" },
+        ])
+        .returning({ id: Order.id });
+      const workTask = await createTask(storeId);
+      await service.module.subjectsToCrmModuleTasks.setCustomer(
+        workTask,
+        senderId,
+      );
+      await service.module.subjectsToCrmModuleTasks.setAssignee(
+        workTask,
+        providerSubjectId,
+      );
+      const eventId = await createEvent(workTask, 1);
+      const stageCheckId = await createEvent(workTask, 2, eventId);
+      const resumedId = await createEvent(
+        workTask,
+        3,
+        eventId,
+        "customer-work-resumed",
+      );
+      const nextId = await createEvent(workTask, 4);
+      await db
+        .update(Task)
+        .set({
+          assigneeKind: "ai",
+          assignmentRevision: 1,
+          assignmentExpiresAt: new Date(0),
+        })
+        .where(eq(Task.id, workTask));
+      await crm.tasksToStages.setPending(eventId, true);
+      const terms = {
+        storeId,
+        taskId: workTask,
+        eventId,
+        senderId,
+        recipientId,
+        actorId: senderId,
+        currencyId: currency.id,
+        amount: "2",
+        workFunding: {
+          payer: "customer" as const,
+          payerWalletId: buyer,
+          recipientWalletId: merchant,
+          precision: 8,
+          orderId: meteredOrder.id,
+          requestMarkupPercent: "20",
+        },
+      };
+      const hold = await ledger.reserveCustomerRequest(terms);
+      expect((await ledger.reserveCustomerRequest(terms)).id).toBe(hold.id);
+      await expect(
+        ledger.reserveCustomerRequest({
+          ...terms,
+          workFunding: { ...terms.workFunding, requestMarkupPercent: "90" },
+        }),
+      ).rejects.toThrow("terms changed");
+      const available = () =>
+        billing.transaction.availableBalance(buyer, currency.id);
+      expect(await available()).toMatchObject({ available: "0", held: "2" });
+      const reserve = (
+        recipientId: string,
+        recipientWalletId: string,
+        eventId: string,
+        orderId: string,
+        requestHoldId?: string,
+      ) =>
+        ledger.reserve({
+          storeId,
+          taskId: workTask,
+          senderId: terms.recipientId,
+          recipientId,
+          actorId: senderId,
+          currencyId: currency.id,
+          eventId,
+          amount: "0.5",
+          operationKey: randomUUID(),
+          purpose: "agent-work",
+          workFunding: {
+            payer: "store-owner",
+            actualCost: true,
+            payerWalletId: funding,
+            recipientWalletId,
+            precision: 8,
+            orderId,
+            ...(requestHoldId && { requestHoldId }),
+          },
+        });
+      const pay = async (reservationId: string, workAmount: string) => {
+        const payment = { storeId, reservationId, workAmount };
+        await ledger.changeProviderWorkByReservationId(
+          storeId,
+          reservationId,
+          () => ({
+            providerMode: "server",
+            provider: "openai",
+            externalAccount: "fixture",
+            model: "fixture",
+            state: "received",
+            usd: workAmount,
+          }),
+        );
+        const [receipt] = await ledger.settleByReservationId(payment);
+        expect((await ledger.settleByReservationId(payment))[0].id).toBe(
+          receipt.id,
+        );
+        return receipt;
+      };
+      const first = await reserve(
+        providerSubjectId,
+        executor,
+        eventId,
+        meteredOrder.id,
+        hold.id,
+      );
+      const paidFirst = await pay(first.id, "0.8");
+      expect(await available()).toMatchObject({ available: "0", held: "2" });
+      expect(
+        await billing.walletsToCurrencies.total(executor, currency.id),
+      ).toBe("0.8");
+      expect(await service.customerWork.ack({ eventId, stale: true })).toBe(
+        false,
+      );
+      expect((await crm.tasksToStages.findById({ id: eventId }))?.pending).toBe(
+        true,
+      );
+      expect((await ledger.customerRequest(storeId, eventId))?.state).toBe(
+        "held",
+      );
+      await service.module.subjectsToCrmModuleTasks.setAssignee(
+        workTask,
+        secondExecutorId,
+      );
+      await db
+        .update(Task)
+        .set({
+          assignmentRevision: 2,
+          assignmentExpiresAt: null,
+        })
+        .where(eq(Task.id, workTask));
+      await crm.tasksToStages.setPending(stageCheckId, true);
+      await crm.tasksToStages.setPending(resumedId, true);
+      expect((await ledger.reserveCustomerRequest(terms)).id).toBe(hold.id);
+      const second = await reserve(
+        secondExecutorId,
+        secondExecutor,
+        resumedId,
+        meteredOrder.id,
+        hold.id,
+      );
+      const failed = await reserve(
+        secondExecutorId,
+        secondExecutor,
+        stageCheckId,
+        meteredOrder.id,
+        hold.id,
+      );
+      await service.customerWork.ack({ eventId });
+      expect((await ledger.customerRequest(storeId, eventId))?.state).toBe(
+        "held",
+      );
+      const paidSecond = await pay(second.id, "1.2");
+      await crm.tasksToStages.completeWorkReply(resumedId);
+      await service.customerWork.ack({ eventId: resumedId });
+      await service.customerWork.ack({ eventId: stageCheckId, stale: true });
+      expect(
+        (await crm.tasksToStages.findById({ id: stageCheckId }))?.pending,
+      ).toBe(true);
+      await ledger.releaseByReservationId(storeId, failed.id);
+      await service.customerWork.ack({ eventId: stageCheckId, stale: true });
+      await service.customerWork.ack({ eventId: stageCheckId, stale: true });
+      expect(await available()).toMatchObject({ available: "-0.4", held: "0" });
+      expect(
+        await billing.walletsToCurrencies.total(merchant, currency.id),
+      ).toBe("2.4");
+      expect(
+        await billing.walletsToCurrencies.total(secondExecutor, currency.id),
+      ).toBe("1.2");
+      expect(
+        await billing.walletsToCurrencies.total(funding, currency.id),
+      ).toBe("3");
+      const allocated = async (orderId: string) =>
+        (
+          await ecommerce.ordersToBillingModuleTransactions.find({
+            params: {
+              filters: {
+                and: [{ column: "orderId", method: "eq", value: orderId }],
+              },
+            },
+          })
+        ).map((row) => ({
+          receipt: row.transactionId,
+          purpose: row.purpose,
+          amount: Number(row.amount),
+        }));
+      expect(await allocated(meteredOrder.id)).toEqual(
+        expect.arrayContaining([
+          { receipt: paidFirst.id, purpose: "work-expense", amount: 0.8 },
+          { receipt: paidSecond.id, purpose: "work-expense", amount: 1.2 },
+          { receipt: expect.any(String), purpose: "purchase", amount: 2.4 },
+        ]),
+      );
+      expect(await allocated(meteredOrder.id)).toHaveLength(3);
+      const buyerOrderHistory = await ecommerce.order.walletSettlement.history({
+        orderId: meteredOrder.id,
+        includeExpenses: false,
+      });
+      expect(buyerOrderHistory.items).toEqual([
+        expect.objectContaining({
+          amount: "2.4",
+          currencyId: currency.id,
+          purpose: "purchase",
+          source: "wallet",
+        }),
+      ]);
+      const buyerAccountHistory = await new AccountOverview(service).history(
+        new Set([buyer]),
+      );
+      expect(
+        buyerAccountHistory.items.filter(
+          (item) => item.purpose === "customer-work-payment",
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          id: buyerOrderHistory.items[0].transactionId,
+          workPayer: "customer",
+          movements: [
+            {
+              walletId: buyer,
+              amount: "-2.400000000000000000",
+              currencyId: currency.id,
+            },
+          ],
+        }),
+      ]);
+      await expect(
+        ledger.reserveCustomerRequest({ ...terms, eventId: nextId }),
+      ).rejects.toThrow("Insufficient available wallet balance");
+      const fixed = await reserve(
+        providerSubjectId,
+        executor,
+        nextId,
+        fixedOrder.id,
+      );
+      const paidFixed = await pay(fixed.id, "0.7");
+      expect(await allocated(fixedOrder.id)).toEqual([
+        { receipt: paidFixed.id, purpose: "work-expense", amount: 0.7 },
+      ]);
+      expect(await available()).toMatchObject({ available: "-0.4", held: "0" });
+
+      const rejected = await createEvent(workTask, 5);
+      await credit(buyer, "2.4");
+      await crm.tasksToStages.setPending(rejected, true);
+      const unused = await ledger.reserveCustomerRequest({
+        ...terms,
+        eventId: rejected,
+      });
+      await db
+        .update(Task)
+        .set({ status: "closed" })
+        .where(eq(Task.id, workTask));
+      await service.customerWork.ack({ eventId: rejected, stale: true });
+      expect((await ledger.reservationById(storeId, unused.id)).state).toBe(
+        "released",
+      );
+      expect(await available()).toMatchObject({ available: "2", held: "0" });
+      const replied = await createEvent(workTask, 6);
+      const lateCheck = await createEvent(workTask, 7, replied);
+      await db
+        .update(Task)
+        .set({
+          status: "active",
+          assignmentExpiresAt: null,
+        })
+        .where(eq(Task.id, workTask));
+      await crm.tasksToStages.setPending(replied, true);
+      await crm.tasksToStages.setPending(lateCheck, true);
+      const oldHold = await ledger.reserveCustomerRequest({
+        ...terms,
+        eventId: replied,
+      });
+      await crm.tasksToStages.completeWorkReply(replied);
+      expect(await crm.tasksToStages.findById({ id: replied })).toMatchObject({
+        pending: true,
+        detail: { workReplyCompleted: true },
+      });
+      expect((await ledger.reservationById(storeId, oldHold.id)).state).toBe(
+        "held",
+      );
+      await db
+        .update(Task)
+        .set({ assignmentExpiresAt: new Date(0) })
+        .where(eq(Task.id, workTask));
+      await service.customerWork.ack({ eventId: replied, stale: true });
+      await service.customerWork.ack({ eventId: lateCheck, stale: true });
+      expect((await ledger.reservationById(storeId, oldHold.id)).state).toBe(
+        "released",
+      );
+      expect(await available()).toMatchObject({ available: "2", held: "0" });
+      expect(await allocated(meteredOrder.id)).toHaveLength(3);
       throw rollback;
     }),
   ).rejects.toBe(rollback);

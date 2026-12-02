@@ -317,6 +317,11 @@ describe("is-authorized allowed routes", () => {
     expect(matcher.matches("/api/agent/agents/cron/extra", "POST")).toBe(false);
     expect(matcher.matches("/api/agent/agents", "POST")).toBe(false);
     expect(matcher.matches("/api/agent/agents/dummy", "POST")).toBe(false);
+    expect(matcher.matches("/api/rbac/work-attempts/cron", "POST")).toBe(true);
+    expect(matcher.matches("/api/rbac/work-attempts/cron", "GET")).toBe(false);
+    expect(matcher.matches("/api/rbac/work-attempts/cron/extra", "POST")).toBe(
+      false,
+    );
   });
 
   /**

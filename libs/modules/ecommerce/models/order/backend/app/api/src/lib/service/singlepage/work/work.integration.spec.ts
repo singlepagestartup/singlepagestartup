@@ -181,8 +181,8 @@ it("keeps a completed conversation closed when a new file arrives", async () => 
   await order.work.register({
     ...scope,
     kind: "individual-service",
-    paymentMode: "work-tokens",
-    workTokenTariff: {
+    paymentMode: "metered",
+    workTariff: {
       currencyId,
       formula: "provider_usd",
       formulaVersion: "1",

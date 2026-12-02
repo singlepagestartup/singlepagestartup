@@ -23,7 +23,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
     methods: ["GET", "PATCH"],
   },
   {
-    regexPath: /^\/api\/agent\/work-attempts\/[^/]+\/knowledge-index\/?$/,
+    regexPath: /^\/api\/rbac\/work-attempts\/[^/]+\/knowledge-index\/?$/,
     methods: ["POST"],
   },
   {
@@ -126,7 +126,11 @@ export const controllerGuardedRoutes: IRouteRule[] = [
 export const privateCommerceRoutes: IRouteRule[] = [
   {
     regexPath:
-      /^\/api\/(?:billing\/transactions-to-transactions|agent\/work-attempts-to-billing-module-transactions|ecommerce\/(?:orders-to-billing-module-payment-intents-to-billing-module-wallets|orders-to-orders|order-quotes-to-billing-module-transactions))(?:\/.*)?$/i,
+      /^\/api\/(?:billing\/transactions-to-transactions|ecommerce\/(?:orders-to-billing-module-payment-intents-to-billing-module-wallets|orders-to-orders|order-quotes-to-billing-module-transactions))(?:\/.*)?$/i,
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/(?:subjects-to-work-attempts|work-attempts(?:-to-(?:billing-module-transactions|crm-module-tasks-to-stages))?)(?:\/.*)?$/i,
   },
   {
     regexPath:
@@ -157,8 +161,16 @@ const catalogueWriteRoutes: IRouteRule[] = [
   },
 ];
 
+export const privateFileOwnershipRoute: IRouteRule = {
+  regexPath: /^\/api\/rbac\/subjects-to-file-storage-module-files(?:\/.*)?$/i,
+};
+
 /** End-user permissions cannot grant these infrastructure operations. */
 export const operatorOnlyRoutes: IRouteRule[] = [
+  {
+    ...privateFileOwnershipRoute,
+    methods: ["POST", "PATCH", "PUT", "DELETE"],
+  },
   {
     // Chat edits from a Subject use the owner-checked Social operations.
     regexPath:
@@ -197,6 +209,7 @@ export const crmAdminListRoute: IRouteRule = {
 };
 
 export const sensitiveRoutes: IRouteRule[] = [
+  privateFileOwnershipRoute,
   crmAdminListRoute,
   ...privateCommerceRoutes,
   {

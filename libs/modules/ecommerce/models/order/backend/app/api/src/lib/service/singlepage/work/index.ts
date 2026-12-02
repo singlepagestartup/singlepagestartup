@@ -45,13 +45,8 @@ export class Service {
     return id;
   }
 
-  tariff(
-    work:
-      | Pick<IRegisterOrderWork, "workTariff" | "workTokenTariff">
-      | null
-      | undefined,
-  ) {
-    return work?.workTariff ?? work?.workTokenTariff;
+  tariff(work: Pick<IRegisterOrderWork, "workTariff"> | null | undefined) {
+    return work?.workTariff;
   }
 
   withOrderLock<T>(orderId: string, operation: () => Promise<T>) {
@@ -159,8 +154,7 @@ export class Service {
             ]
           : [],
       );
-      const { paymentMode, workTariff, workTokenTariff, ...scope } = input;
-      const tariff = workTariff ?? workTokenTariff;
+      const { paymentMode, ...scope } = input;
       const record: IWork = {
         workFundingWallets,
         id: randomUUID(),
@@ -180,7 +174,6 @@ export class Service {
         ...(isMeteredPaymentMode(paymentMode) && {
           paymentMode: "metered" as const,
         }),
-        ...(tariff && { workTariff: tariff }),
         state,
       };
       return this.order.repository.saveFulfillment(input.orderId, record);
@@ -579,14 +572,8 @@ export class Service {
       }
 
       const files = this.order.modules.fileStorage.file.privateContent;
-      const original = await files.writeAttachment({
-        ...input.original,
-        ownerId: input.actorId,
-      });
-      const preview = await files.writeAttachment({
-        ...input.preview,
-        ownerId: input.actorId,
-      });
+      const original = await files.writeAttachment(input.original);
+      const preview = await files.writeAttachment(input.preview);
       for (const [fileId, variant] of [
         [preview.id, "result-preview"],
         [original.id, "result-original"],

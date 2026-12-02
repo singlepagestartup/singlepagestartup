@@ -145,12 +145,12 @@ it.each(["cart", "history"])(
   async (type) => {
     const { service, ecommerce, findByIdTotal, transactions, tasks } = setup();
     ecommerce.order.work.findByOrder.mockResolvedValue({
-      paymentMode: "work-tokens",
+      paymentMode: "metered",
       taskId: "main",
       storeId: "store",
       customerId: "buyer",
       orderId: "order",
-      workTokenTariff: { currencyId: "rub" },
+      workTariff: { currencyId: "rub" },
     });
     const links = [
       { taskId: "main", orderId: "order" },

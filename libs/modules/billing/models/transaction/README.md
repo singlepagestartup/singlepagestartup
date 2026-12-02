@@ -14,9 +14,9 @@ A confirmed external payment credits the recipient with `transaction.creditExter
 
 ## Work funding and order expenses
 
-CRM links tasks to Billing transactions and records the accepted stage and run budgets. RBAC records the authorized parties, funding assignment and provider reconciliation on its Subject-to-Transaction relation. RBAC locks the work request and task budget, computes spending across linked transactions, and posts the reservation and its associations in the same database transaction. Settlement uses the wallets selected at reservation. Billing retains the currency precision and any provider wallet needed to protect an outstanding hold.
+For a usage-priced order, RBAC places a customer hold for the amount in the accepted tariff. Each executor receives the measured cost in a separate store-funded transfer. After the request completes, RBAC collects one payment including the store’s markup and releases the hold. The collection can leave the customer’s USD balance negative. An ordinary wallet transfer still requires sufficient available funds.
 
-Ecommerce records the accepted commercial terms on the order. A settled expense of 8 from a reservation of 12 allocates 8 to the order. Any subsequent customer payment is a separate receipt.
+Ecommerce allocates each payout and the customer payment to the order. A fixed-price order records the store’s actual expenses and collects its agreed price at the configured stage. RBAC links the receipts to the work attempt and its participants. [WorkAttempt](../../../rbac/models/work-attempt/README.md)
 
 ## Installation
 

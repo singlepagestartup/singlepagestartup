@@ -13,3 +13,11 @@
           curl --fail --silent --show-error --request POST
           'https://{{ api_service_url }}/api/agent/agents/cron'
           >> /home/code/api_agent_agents_cron.log 2>&1
+    - name: rbac work attempt cron
+      cron:
+        name: "rbac work attempt cron"
+        minute: "*"
+        job: >-
+          curl --fail --silent --show-error --request POST
+          'https://{{ api_service_url }}/api/rbac/work-attempts/cron'
+          >> /home/code/api_rbac_work_attempts_cron.log 2>&1

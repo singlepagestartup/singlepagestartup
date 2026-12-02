@@ -134,11 +134,22 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return (
       await this.repository.forTasks(storeId, taskIds, {
         senderId: filters?.senderId,
-        purposes: ["agent-work", "agent-work-payout", "customer-work-payment"],
+        purposes: [
+          "agent-work",
+          "agent-work-payout",
+          "customer-work-hold",
+          "customer-work-payment",
+        ],
         ...(filters?.settledOnly && { kind: "reserve", state: "settled" }),
       })
     ).map((row) => this.receipt(row));
   }
+  async requestWork(storeId: string, taskId: string, holdId: string) {
+    return (await this.repository.requestWork(storeId, taskId, holdId)).map(
+      (row) => this.receipt(row),
+    );
+  }
+
   async budgetCommitted(
     storeId: string,
     taskId: string,
@@ -161,7 +172,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           : row.state === "settled"
             ? row.settlement?.workAmount
             : undefined;
-      if (!amount) continue;
+      if (!amount || row.purpose === "customer-work-hold") continue;
       committed = committed.plus(amount);
       if (row.stageId === null || row.stageId === stageId)
         stageCommitted = stageCommitted.plus(amount);

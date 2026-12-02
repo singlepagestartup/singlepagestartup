@@ -197,7 +197,7 @@ it("shows token-funded work outside the postpayment section and checkout totals"
     work: {
       orderId: "brief",
       storeId: "store",
-      paymentTiming: "work-tokens",
+      paymentTiming: "metered",
       state: "requires-discussion",
     },
   };

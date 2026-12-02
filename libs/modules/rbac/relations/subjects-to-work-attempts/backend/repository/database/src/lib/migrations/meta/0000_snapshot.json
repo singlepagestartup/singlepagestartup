@@ -1,0 +1,181 @@
+{
+  "id": "f6c2b24d-d75f-40dc-8b15-81a64b22d480",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_rc_subject_work_attempt": {
+      "name": "sps_rc_subject_work_attempt",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "work_attempt_id": {
+          "name": "work_attempt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "rc_work_attempt_subject_role": {
+          "name": "rc_work_attempt_subject_role",
+          "columns": [
+            {
+              "expression": "work_attempt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "subject_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "variant",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rc_work_attempt_origin_subject": {
+          "name": "rc_work_attempt_origin_subject",
+          "columns": [
+            {
+              "expression": "work_attempt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "variant",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sps_rc_subject_work_attempt\".\"origin\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "rc_subject_work_attempts": {
+          "name": "rc_subject_work_attempts",
+          "columns": [
+            {
+              "expression": "subject_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "variant",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sps_rc_subject_work_attempt_work_attempt_id_sps_rc_work_attempt_id_fk": {
+          "name": "sps_rc_subject_work_attempt_work_attempt_id_sps_rc_work_attempt_id_fk",
+          "tableFrom": "sps_rc_subject_work_attempt",
+          "tableTo": "sps_rc_work_attempt",
+          "columnsFrom": [
+            "work_attempt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_rc_subject_work_attempt_subject_id_sps_rc_subject_id_fk": {
+          "name": "sps_rc_subject_work_attempt_subject_id_sps_rc_subject_id_fk",
+          "tableFrom": "sps_rc_subject_work_attempt",
+          "tableTo": "sps_rc_subject",
+          "columnsFrom": [
+            "subject_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "rc_work_attempt_subject_role_check": {
+          "name": "rc_work_attempt_subject_role_check",
+          "value": "\"sps_rc_subject_work_attempt\".\"variant\" in ('requester','executor')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

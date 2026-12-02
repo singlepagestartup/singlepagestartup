@@ -8,9 +8,22 @@ import type { SubjectServiceDependencies } from "../index";
 import type { ITaskEventDetail } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 
 import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
+import type { WorkLedger } from "./work-ledger";
 import { criteria, inIds } from "../ecommerce/customer-work/utils";
 
 const Money = Decimal.clone({ precision: 96 });
+
+interface IRequestHold {
+  storeId: string;
+  taskId: string;
+  orderId: string;
+  eventId: string;
+  customerId: string;
+  currencyId: string;
+  amount: string;
+  markupPercent: string;
+  approvedWallets?: ITaskEventDetail["budgetWallets"];
+}
 
 interface IAcceptedWork {
   storeId: string;
@@ -21,6 +34,7 @@ interface IAcceptedWork {
   recipientId: string;
   currencyId: string;
   actualCost?: true;
+  requestHoldId?: string;
   approvedWallets?: ITaskEventDetail["budgetWallets"];
 }
 
@@ -286,8 +300,8 @@ export class WorkPayment {
     return { payerWalletId, ...recipient };
   }
 
-  private async customerPayment(
-    input: IAcceptedWork,
+  private async validateCustomerWallets(
+    input: { storeId: string; payerId: string; currencyId: string },
     accepted: NonNullable<IAcceptedWork["approvedWallets"]>,
   ) {
     const { billing, ecommerce } = this.subject.modules;
@@ -308,7 +322,6 @@ export class WorkPayment {
         }),
       ]);
     if (
-      input.payer !== "customer" ||
       payer?.subjectId !== input.payerId ||
       recipient?.subjectId !== accepted.recipientSubjectId ||
       revenue?.walletId !== accepted.recipientWalletId ||
@@ -326,12 +339,72 @@ export class WorkPayment {
         "Conflict error. Approved USD work accounts are unavailable",
       );
     }
+    return currencyPrecision(currency);
+  }
+
+  async holdRequest(ledger: WorkLedger, input: IRequestHold) {
+    const prior = await ledger.customerRequest(input.storeId, input.eventId);
+    if (prior) {
+      if (
+        prior.taskId !== input.taskId ||
+        prior.workFunding?.orderId !== input.orderId ||
+        prior.senderId !== input.customerId ||
+        prior.currencyId !== input.currencyId
+      ) {
+        throw new Error("Conflict error. Customer work hold is unavailable");
+      }
+      if (prior.state === "held") {
+        return prior;
+      }
+      throw new Error(
+        "Conflict error. Customer work request has already finished",
+      );
+    }
+    const accepted = input.approvedWallets;
+    if (!accepted) {
+      throw new Error(
+        "Payment required. Approve a bank-serviced USD account before starting work",
+      );
+    }
+    const precision = await this.validateCustomerWallets(
+      { ...input, payerId: input.customerId },
+      accepted,
+    );
+    return ledger.reserveCustomerRequest({
+      storeId: input.storeId,
+      taskId: input.taskId,
+      eventId: input.eventId,
+      senderId: input.customerId,
+      recipientId: accepted.recipientSubjectId,
+      actorId: input.customerId,
+      currencyId: input.currencyId,
+      amount: input.amount,
+      workFunding: {
+        payer: "customer",
+        payerWalletId: accepted.payerWalletId,
+        recipientWalletId: accepted.recipientWalletId,
+        precision,
+        assignmentId: accepted.revenueAssignmentId,
+        orderId: input.orderId,
+        requestMarkupPercent: input.markupPercent,
+      },
+    });
+  }
+
+  private async customerPayment(
+    input: IAcceptedWork,
+    accepted: NonNullable<IAcceptedWork["approvedWallets"]>,
+  ) {
+    const precision = await this.validateCustomerWallets(input, accepted);
     const provider = await this.agentWallet(
       input.recipientId,
       input.currencyId,
       accepted.bankStoreId,
     );
-    if (ids.includes(provider.walletId))
+    if (
+      provider.walletId === accepted.payerWalletId ||
+      provider.walletId === accepted.recipientWalletId
+    )
       throw new Error(
         "Configuration error. The assigned agent needs a distinct receiving USD account",
       );
@@ -340,7 +413,7 @@ export class WorkPayment {
       payer: "customer",
       payerWalletId: accepted.payerWalletId,
       recipientWalletId: accepted.recipientWalletId,
-      precision: currencyPrecision(currency),
+      precision,
       assignmentId: accepted.revenueAssignmentId,
       ...(input.orderIds.length === 1 && { orderId: input.orderIds[0] }),
     };
@@ -418,6 +491,7 @@ export class WorkPayment {
       const workFunding: IWorkFundingSnapshot = {
         payer: "store-owner",
         ...(input.actualCost && { actualCost: true }),
+        ...(input.requestHoldId && { requestHoldId: input.requestHoldId }),
         payerWalletId: walletId,
         recipientWalletId: agent.walletId,
         precision: currencyPrecision(currency),
@@ -535,7 +609,20 @@ export class WorkPayment {
     return result;
   }
 
-  async allocate(receipt: IReceipt) {
+  async allocate(receipt: IReceipt, requestOrderId?: string) {
+    const allocations =
+      this.subject.modules.ecommerce.ordersToBillingModuleTransactions;
+    if (requestOrderId) {
+      await allocations.allocate({
+        orderId: requestOrderId,
+        transactionId: receipt.id,
+        purpose: "purchase",
+        currencyId: receipt.currencyId,
+        amount: receipt.amount,
+      });
+      return;
+    }
+
     const source = receipt.workFunding;
     const amount = receipt.settlement?.workAmount;
     if (!source?.orderId || !amount || new Money(amount).lte(0)) return;
@@ -592,14 +679,27 @@ export class WorkPayment {
       }
       return;
     }
-    await this.subject.modules.ecommerce.ordersToBillingModuleTransactions.allocate(
-      {
-        transactionId: receipt.id,
-        orderId: source.orderId,
-        amount,
-        currencyId: receipt.currencyId,
-        purpose: "work-expense",
-      },
-    );
+    const payout = source.actualCost
+      ? await this.subject.module.subjectsToBillingModuleTransactions.byKey(
+          receipt.storeId,
+          `settlement:${receipt.id}:work`,
+        )
+      : receipt;
+    if (
+      !payout ||
+      (source.actualCost &&
+        (payout.reservationId !== receipt.id ||
+          payout.purpose !== "agent-work-payout" ||
+          payout.state !== "posted"))
+    ) {
+      throw new Error("Conflict error. The order's agent payout is missing");
+    }
+    await allocations.allocate({
+      transactionId: payout.id,
+      orderId: source.orderId,
+      amount,
+      currencyId: receipt.currencyId,
+      purpose: "work-expense",
+    });
   }
 }

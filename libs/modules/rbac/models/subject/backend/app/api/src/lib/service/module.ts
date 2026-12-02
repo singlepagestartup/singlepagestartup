@@ -14,6 +14,7 @@ import { createService as createSubjectsToBlogModuleArticlesService } from "@sps
 import { createService as createSubjectsToEcommerceModuleOrdersService } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleProductsService } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleStoresService } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
+import { createService as createSubjectsToFileStorageModuleFilesService } from "@sps/rbac/relations/subjects-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToIdentitiesService } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToNotificationModuleTopicsService } from "@sps/rbac/relations/subjects-to-notification-module-topics/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap";
@@ -63,6 +64,9 @@ export function createModule(assembly: IAppAssembly) {
     },
     get subjectsToEcommerceModuleStores() {
       return createSubjectsToEcommerceModuleStoresService(assembly);
+    },
+    get subjectsToFileStorageModuleFiles() {
+      return createSubjectsToFileStorageModuleFilesService(assembly);
     },
     get subjectsToIdentities() {
       return createSubjectsToIdentitiesService(assembly);

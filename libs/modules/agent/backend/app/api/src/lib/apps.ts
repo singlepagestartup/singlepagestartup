@@ -1,5 +1,3 @@
-import { serviceBootstrap as workAttemptsToBillingModuleTransactionsApp } from "@sps/agent/relations/work-attempts-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as workAttemptApp } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import {
   createModuleChildApp,
   defaultAppAssembly,
@@ -17,19 +15,6 @@ export class Apps {
   }
 
   bindApps() {
-    this.apps.push({
-      type: "relation",
-      route: "/work-attempts-to-billing-module-transactions",
-      app: createModuleChildApp(
-        workAttemptsToBillingModuleTransactionsApp,
-        this.assembly,
-      ),
-    });
-    this.apps.push({
-      type: "model",
-      route: "/work-attempts",
-      app: createModuleChildApp(workAttemptApp, this.assembly),
-    });
     this.apps.push({
       type: "model",
       route: "/widgets",

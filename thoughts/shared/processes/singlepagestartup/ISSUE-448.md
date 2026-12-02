@@ -3,9 +3,9 @@ issue_number: 448
 issue_title: "Связать магазины с расчётными кошельками, а заказы — с денежными операциями"
 repository: singlepagestartup
 created_at: 2026-11-28T10:38:12Z
-last_updated: 2026-12-01T02:13:07Z
-status: complete
-current_phase: complete
+last_updated: 2026-12-02T18:56:39Z
+status: in_review
+current_phase: implement
 ---
 
 # Process Log: ISSUE-448 — Связать магазины с расчётными кошельками, а заказы — с денежными операциями
@@ -20,8 +20,8 @@ current_phase: complete
 - Research: completed
 - Plan: completed
 - Implement: completed
-- Current phase: complete
-- Next step: code review / merge
+- Current phase: implement
+- Next step: ревью пересобранной модели WorkAttempt и расчётов в PR #453
 
 ## Phase Notes
 

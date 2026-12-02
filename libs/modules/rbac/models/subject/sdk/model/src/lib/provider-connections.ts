@@ -142,8 +142,6 @@ export interface IProviderTerms extends Omit<
 > {
   maxCostUsd?: string;
   settlementPolicy?: "actual-usd";
-  /** Captured historical attempts can retain their original unit conversion. */
-  usdPerSps?: string;
   settlementCurrency?: "usd";
   /** Serialized order tariff saved with the work attempt. */
   workTariff?: string;

@@ -87,14 +87,15 @@ export class Service {
     }
     const product = catalog.products.get(offer.productId);
     const currencyId = Service.workCurrencyId(offerAttrs);
+    const settlementCurrency = catalog.currencies.find(
+      ({ id, slug }) => id === currencyId && slug === "usd",
+    );
     if (
       product?.kind !== "service" ||
       product.type !== "one_off" ||
       !offer.settings.standalone ||
       !currencyId ||
-      !catalog.currencies.some(
-        ({ id, slug }) => id === currencyId && slug === "usd",
-      ) ||
+      !settlementCurrency ||
       !new Decimal(this.priceFor(offerAttrs, currencyId)).isZero()
     ) {
       throw new Error(
@@ -124,7 +125,47 @@ export class Service {
     ) {
       throw new Error("The work tariff must be proportional to provider_usd");
     }
+    const markup =
+      inputs.work_markup_percent === undefined
+        ? undefined
+        : new Decimal(inputs.work_markup_percent);
+    if (
+      markup === undefined ||
+      markup.isNegative() ||
+      markup.decimalPlaces() > 18 ||
+      markup.gte("1e26") ||
+      !compiled
+        .evaluate({ ...inputs, provider_usd: "1" })
+        .minus(1)
+        .times(100)
+        .equals(markup)
+    ) {
+      throw new Error(
+        "The work tariff must charge provider cost plus the store's work_markup_percent",
+      );
+    }
+    inputs.work_markup_percent = markup.toFixed();
+    const reserveKey = "work_request_reserve_usd";
+    const reserve = new Decimal(
+      this.numberSetting(
+        (catalog.productAttributes.get(offer.productId) ?? []).filter(
+          (row) => row.key === reserveKey,
+        ),
+        reserveKey,
+      ),
+    );
+    if (
+      reserve.lte(0) ||
+      reserve.gte("1e26") ||
+      reserve.decimalPlaces() >
+        Math.min(8, this.deps.precision(settlementCurrency))
+    ) {
+      throw new Error(
+        "work_request_reserve_usd must be positive and fit the USD wallet precision (up to eight decimal places)",
+      );
+    }
     return {
+      reserveUsd: reserve.toFixed(),
       currencyId,
       formula: expression,
       formulaVersion,
@@ -258,6 +299,7 @@ export class Service {
       const coefficients = catalog.storeAttributes.get(offer.storeId) ?? [];
       try {
         const workTariff = this.workTariff(offer);
+        if (offer.id === main.id && workTariff) result.workTariff = workTariff;
         const pricing = Service.offerPricing(offer, this.deps.catalog);
         const formula = compileTariffFormula(pricing.formula);
         formulas.set(offer.id, formula);
@@ -776,6 +818,7 @@ export class Service {
           result.issues,
           result.currencyIds,
           ...(result.walletDeposit ? ["wallet-deposit"] : []),
+          ...(result.workTariff ? [result.workTariff] : []),
           (result.selectedServices ?? [])
             .map(({ lineId, ...selection }) => selection)
             .sort((a, b) => a.offerId.localeCompare(b.offerId)),

@@ -47,6 +47,8 @@ export interface IWorkFundingSnapshot {
   precision: number;
   assignmentId?: string;
   orderId?: string;
+  requestMarkupPercent?: string;
+  requestHoldId?: string;
 }
 export interface IWorkFundingSource {
   payer: IWorkFundingSnapshot["payer"];
@@ -54,6 +56,8 @@ export interface IWorkFundingSource {
   providerSubjectId?: string;
   assignmentId?: string;
   orderId?: string;
+  requestMarkupPercent?: string;
+  requestHoldId?: string;
 }
 
 export const moduleName = "sps_rc";

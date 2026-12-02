@@ -10,7 +10,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { loadScenarioEnv } from "../issue-154/test-utils/env";
@@ -329,15 +329,9 @@ it.each([
             await expect(worker.dispatch(event)).rejects.toThrow(
               /Insufficient|insufficient/,
             );
-            const attempts = await worker.find({
-              params: {
-                filters: {
-                  and: [
-                    { column: "eventId", method: "eq", value: event.eventId },
-                  ],
-                },
-              },
-            });
+            const attempts = (
+              await worker.findForTask({ taskId: event.taskId })
+            ).filter(({ eventId }) => eventId === event.eventId);
             expect(attempts).toHaveLength(1);
             expect(attempts[0].state).toBe("received");
             expect(attempts[0].terms.maxCostUsd).toBeUndefined();
@@ -357,8 +351,21 @@ it.each([
           expect(first.state).toBe("delivered");
           expect(await worker.dispatch(event)).toEqual(first);
           expect(reply).toHaveBeenCalledTimes(1);
-          const attempt = await worker.findById({ id: first.id });
-          expect(attempt?.payerId).toBe(payer);
+          const attempt = await worker.findAttempt(first.id);
+          const reservationId = (await worker.transactionIds(first.id)).get(
+            "reservation",
+          );
+          if (paid) {
+            expect(reservationId).toBeDefined();
+            expect(
+              await rbac.subject.workLedger.reservationById(
+                store.id,
+                reservationId!,
+              ),
+            ).toMatchObject({
+              senderId: payer,
+            });
+          }
           const charges = (
             await rbac.subject.providerConnections.list(owner.id, store.id)
           ).operations.filter((it) => it.kind === "transfer");
@@ -428,7 +435,7 @@ it.each([
               ),
             ).toBe(true);
           } else {
-            expect((await worker.transactionIds(first.id)).has("work")).toBe(
+            expect((await worker.transactionIds(first.id)).has("payout")).toBe(
               false,
             );
             expect(attempt?.terms.workMultiplier).toBe("0");

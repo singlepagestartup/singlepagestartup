@@ -1,4 +1,5 @@
 import { WorkPayment } from "./work-payment";
+import type { WorkLedger } from "./work-ledger";
 
 it("returns only the unallocated portion of legacy work and marks shared tasks for review", async () => {
   const links = jest
@@ -251,4 +252,38 @@ it("requires the customer to choose between eligible USD wallets and retains the
   await expect(
     service.approveWallets("merchant", buyer, usd),
   ).resolves.toMatchObject({ payerWalletId: "checking" });
+});
+
+it("reuses an open hold and refuses to reopen a terminal customer request", async () => {
+  const operation = {
+    storeId: "store",
+    taskId: "task",
+    orderId: "order",
+    eventId: "original-request",
+    customerId: "buyer",
+    currencyId: "usd",
+    amount: "2",
+    markupPercent: "20",
+  };
+  const previous = {
+    id: "hold",
+    taskId: operation.taskId,
+    senderId: operation.customerId,
+    currencyId: operation.currencyId,
+    workFunding: { orderId: operation.orderId },
+    state: "settled",
+  };
+  const ledger = {
+    customerRequest: jest.fn().mockResolvedValue(previous),
+    reserveCustomerRequest: jest.fn(),
+  };
+  const service = new WorkPayment({} as never);
+  await expect(
+    service.holdRequest(ledger as unknown as WorkLedger, operation),
+  ).rejects.toThrow("already finished");
+  ledger.customerRequest.mockResolvedValue({ ...previous, state: "held" });
+  await expect(
+    service.holdRequest(ledger as unknown as WorkLedger, operation),
+  ).resolves.toMatchObject({ id: previous.id, state: "held" });
+  expect(ledger.reserveCustomerRequest).not.toHaveBeenCalled();
 });

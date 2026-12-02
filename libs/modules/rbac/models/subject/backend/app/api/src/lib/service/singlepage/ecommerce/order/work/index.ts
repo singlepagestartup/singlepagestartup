@@ -531,13 +531,27 @@ export class Service {
             }
           }
 
-          return this.work.publishResult({
+          const result = await this.work.publishResult({
             ...artifact,
             price,
             currencyId,
             priceBasis,
             purchaseQuote,
           });
+          const ownership = this.subject.module.subjectsToFileStorageModuleFiles;
+          for (const fileStorageModuleFileId of [
+            result.originalFileId,
+            result.previewFileId,
+          ]) {
+            await ownership.create({
+              data: {
+                subjectId: assigneeId,
+                fileStorageModuleFileId,
+                variant: "owner",
+              },
+            });
+          }
+          return result;
         });
       },
     );

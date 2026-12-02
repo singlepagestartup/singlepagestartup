@@ -227,6 +227,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
+  async requestWork(storeId: string, taskId: string, holdId: string) {
+    const { query } = await this.receipts();
+    return query.where(
+      and(
+        eq(Funnels.storeId, storeId),
+        eq(Tasks.taskId, taskId),
+        eq(Transaction.kind, "reserve"),
+        eq(sql`${Table.workFunding}->>'requestHoldId'`, holdId),
+      ),
+    );
+  }
+
   async pendingReconciliations(
     limit: number,
     storeId: string | undefined,

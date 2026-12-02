@@ -262,8 +262,8 @@ it("uses only the file shared by the assigned agent in the current formula stage
   };
   const order = {
     kind: "individual-service",
-    paymentMode: "work-tokens",
-    workTokenTariff: { currencyId: "wallet" },
+    paymentMode: "metered",
+    workTariff: { currencyId: "wallet", reserveUsd: "2" },
     orderId: task.orderId,
     storeId: task.storeId,
     customerId: task.customerId,

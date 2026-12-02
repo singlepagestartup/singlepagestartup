@@ -1,3 +1,7 @@
+import { createService as createWorkAttemptsToBillingModuleTransactionsService } from "@sps/rbac/relations/work-attempts-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { createService as createWorkAttemptsToCrmModuleTasksToStagesService } from "@sps/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { createService as createSubjectsToWorkAttemptsService } from "@sps/rbac/relations/subjects-to-work-attempts/backend/app/api/src/lib/bootstrap";
+import { createService as createWorkAttemptService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBillingModuleTransactionsService } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToCrmModuleTasksService } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToSocialModuleChatsService } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/bootstrap";
@@ -19,6 +23,7 @@ import { createService as createSubjectsToBlogModuleArticlesService } from "@sps
 import { createService as createSubjectsToEcommerceModuleOrdersService } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleProductsService } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleStoresService } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
+import { createService as createSubjectsToFileStorageModuleFilesService } from "@sps/rbac/relations/subjects-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToIdentitiesService } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToNotificationModuleTopicsService } from "@sps/rbac/relations/subjects-to-notification-module-topics/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap";
@@ -30,6 +35,18 @@ import { createService as createWidgetsToWebsiteBuilderModuleWidgetsService } fr
 
 export function createServices(assembly: IAppAssembly) {
   return {
+    get workAttemptsToBillingModuleTransactions() {
+      return createWorkAttemptsToBillingModuleTransactionsService(assembly);
+    },
+    get workAttemptsToCrmModuleTasksToStages() {
+      return createWorkAttemptsToCrmModuleTasksToStagesService(assembly);
+    },
+    get subjectsToWorkAttempts() {
+      return createSubjectsToWorkAttemptsService(assembly);
+    },
+    get workAttempt() {
+      return createWorkAttemptService(assembly);
+    },
     get subjectsToBillingModuleTransactions() {
       return createSubjectsToBillingModuleTransactionsService(assembly);
     },
@@ -87,6 +104,9 @@ export function createServices(assembly: IAppAssembly) {
     },
     get subjectsToEcommerceModuleStores() {
       return createSubjectsToEcommerceModuleStoresService(assembly);
+    },
+    get subjectsToFileStorageModuleFiles() {
+      return createSubjectsToFileStorageModuleFilesService(assembly);
     },
     get subjectsToIdentities() {
       return createSubjectsToIdentitiesService(assembly);

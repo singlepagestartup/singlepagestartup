@@ -64,6 +64,11 @@ multipart request. Set `FILE_STORAGE_MAX_UPLOAD_BYTES` and
 
 The message shows each filename with a download button. The download requires
 an active buyer session and checks the task, thread, message and file together.
+
+RBAC also records direct access for the uploader through the [Subject file
+ownership relation](../../relations/subjects-to-file-storage-module-files/README.md).
+The protected file endpoint checks this relation or an exact path and method
+permission on one of the caller's roles.
 After guest transfer, the registered buyer can still download files from
 the transferred conversation. The response is an attachment with an opaque
 media type and private cache headers.

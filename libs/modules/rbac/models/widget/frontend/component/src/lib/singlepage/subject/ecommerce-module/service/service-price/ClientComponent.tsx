@@ -44,7 +44,7 @@ function TokenPrice({
     productId: ecommerceModuleProductId,
     offerId: ecommerceModuleOfferId,
   });
-  const tariff = data?.workTariff ?? data?.workTokenTariff;
+  const tariff = data?.workTariff;
   const status = error && "status" in error ? error.status : undefined;
   if (tariff?.rates.length && status !== 401 && status !== 403) {
     return <WorkTokenTariff tariff={tariff} language={language} compact />;

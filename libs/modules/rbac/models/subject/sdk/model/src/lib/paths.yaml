@@ -3580,29 +3580,49 @@ paths:
 
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: fileId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
+      - name: id
+        in: path
+        required: true
+        description: Signed-in Subject ID.
+        schema: { type: string, format: uuid }
+      - name: fileId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
     get:
       tags: [rbac-subject]
-      summary: Download a protected file owned by or granted to this subject
+      operationId: downloadProtectedFile
+      summary: Download a protected file
+      description: Sign in as the owner or a Subject with a role granting GET on this exact path.
+      security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: File bytes with private no-store caching }
-        "401": { description: Sign in as the subject in the URL }
-        "404": { description: File unavailable to this subject }
+        "200":
+          description: Private download. The API returns the stored MIME type.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { description: Sign in as the Subject in the URL. }
+        "404": { description: File unavailable to this Subject. }
+        "422": { description: The file ID is invalid. }
     head:
       tags: [rbac-subject]
-      summary: Read headers for a protected file owned by or granted to this subject
+      operationId: getProtectedFileHeaders
+      summary: Read protected file headers
+      description: Sign in as the owner or a Subject with a role granting HEAD on this exact path.
+      security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: Content type and byte length }
-        "401": { description: Sign in as the subject in the URL }
-        "404": { description: File unavailable to this subject }
+        "200":
+          description: File headers.
+          headers:
+            Content-Type:
+              schema: { type: string }
+            Content-Length:
+              schema: { type: integer }
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+        "401": { description: Sign in as the Subject in the URL. }
+        "404": { description: File unavailable to this Subject. }
+        "422": { description: The file ID is invalid. }

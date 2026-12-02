@@ -16,7 +16,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
 import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
@@ -805,21 +805,15 @@ it("delivers a private answer while the owner edits its budget and stops work wh
           expect(await social.profilesToActions.find(placement)).toEqual([
             expect.objectContaining({ profileId: employee.profileId }),
           ]);
-          const charges = await worker.find({
-            params: {
-              filters: {
-                and: [
-                  { column: "eventId", method: "eq", value: stockRun.eventId },
-                ],
-              },
-            },
-          });
+          const charges = (
+            await worker.findForTask({ taskId: stockRun.taskId })
+          ).filter(({ eventId }) => eventId === stockRun.eventId);
           expect(
             await Promise.all(
               charges.map(async ({ id, stepKey, state }) => ({
                 stepKey,
                 state,
-                paid: (await worker.transactionIds(id)).has("work"),
+                paid: (await worker.transactionIds(id)).has("payout"),
               })),
             ),
           ).toEqual(
@@ -921,11 +915,10 @@ it("delivers a private answer while the owner edits its budget and stops work wh
       });
       expect(await balance(storeWallet)).toBeLessThan(25);
       expect(await balance(buyerWallet)).toBe(25);
-      const attempt = await worker.findById({ id: attemptId });
+      const attempt = await worker.findAttempt(attemptId);
       expect(attempt).toMatchObject({
         state: "delivered",
-        payerId: owner.id,
-        ownerId: owner.id,
+        requesterId: owner.id,
         taskId: task.id,
         model,
         terms: { inputUsdPerMillion: "8", outputUsdPerMillion: "40" },

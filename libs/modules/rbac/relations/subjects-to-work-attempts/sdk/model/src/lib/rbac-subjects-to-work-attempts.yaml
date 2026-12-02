@@ -1,0 +1,12 @@
+type: object
+required: [id, createdAt, updatedAt, workAttemptId, subjectId, variant, origin]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  workAttemptId: { type: string, format: uuid }
+  subjectId: { type: string, format: uuid }
+  variant: { type: string, enum: [requester, executor] }
+  origin:
+    type: boolean
+    description: Whether this Subject originated the attempt in this role.

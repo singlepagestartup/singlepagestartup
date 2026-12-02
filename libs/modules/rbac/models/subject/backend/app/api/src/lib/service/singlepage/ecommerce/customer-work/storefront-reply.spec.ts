@@ -61,6 +61,7 @@ function fixture() {
     variant: "customer-work",
   }));
   const bindWorkReply = jest.fn();
+  const completeWorkReply = jest.fn().mockResolvedValue(undefined);
   const service = new Service({
     storefront: { catalogForStore },
     modules: {
@@ -68,7 +69,10 @@ function fixture() {
         task: {
           withWork: jest.fn(async (_, run) => run({ task, stage })),
         },
-        tasksToStages: { findById: jest.fn().mockResolvedValue(event) },
+        tasksToStages: {
+          findById: jest.fn().mockResolvedValue(event),
+          completeWorkReply,
+        },
       },
       social: {
         message: {
@@ -99,6 +103,7 @@ function fixture() {
     services,
     catalogForStore,
     bindWorkReply,
+    completeWorkReply,
     queue,
   };
 }
@@ -113,6 +118,7 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     services,
     catalogForStore,
     bindWorkReply,
+    completeWorkReply,
     queue,
   } = fixture();
   const [brief, strategy, brand, unavailable] = services;
@@ -133,6 +139,10 @@ it("publishes two distinct order buttons from the current catalog", async () => 
   expect(catalogForStore).toHaveBeenCalledWith(task.storeId);
   const [{ message }] = queue.mock.calls[0];
   expect(bindWorkReply).toHaveBeenCalledWith(message.id, message.workReplyKey);
+  expect(completeWorkReply).toHaveBeenCalledWith(input.eventId);
+  expect(bindWorkReply.mock.invocationCallOrder[0]).toBeLessThan(
+    completeWorkReply.mock.invocationCallOrder[0],
+  );
   expect(message.description).toBe(text);
   expect(message.metadata?.[storefrontOrderButtonsMetadataKey]).toBe(true);
   expect(readStorefrontOrderButtons(message)).toEqual(

@@ -320,7 +320,10 @@ describe("catalogue actor write boundaries", () => {
 
 it.each([
   "/api/billing/transactions-to-transactions/admin-records",
-  "/api/agent/work-attempts-to-billing-module-transactions/admin-records",
+  "/api/rbac/work-attempts/admin-records",
+  "/api/rbac/subjects-to-work-attempts/admin-records",
+  "/api/rbac/work-attempts-to-billing-module-transactions/admin-records",
+  "/api/rbac/work-attempts-to-crm-module-tasks-to-stages/admin-records",
   "/api/crm/tasks-to-stages-to-billing-module-transactions/admin-records",
   "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets/admin-records",
   "/api/ecommerce/orders-to-orders/admin-records",

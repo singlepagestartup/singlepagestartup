@@ -11,7 +11,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
 import { bootstrap as bootstrapAgent } from "@sps/agent/backend/app/api/src/lib/bootstrap";
@@ -480,37 +480,53 @@ it.each(["openrouter", "openai"] as const)(
           });
           expect(reconciled?.providerWork?.state).toBe("failed");
           expect(external).toHaveBeenCalledTimes(2);
-          const previous = await service.findById({ id: unknown.id });
+          const previous = await service.findAttempt(unknown.id);
           if (!previous)
             throw new Error("Expected the external provider attempt");
           const historic = await service.create({
             data: {
-              storeId,
-              taskId: task.id,
-              eventId: randomUUID(),
-              stageId: previous.stageId,
-              assigneeId: previous.assigneeId,
               assignmentRevision: previous.assignmentRevision,
               publicationId: previous.publicationId,
               stepKey: "request-routing",
               capability: "decision",
-              ownerId: owner.id,
-              payerId: owner.id,
-              executorId: previous.executorId,
-              connectionId: connected.id,
-              identityId: previous.identityId,
+              providerConnectionId: connected.id,
+              providerIdentityId: previous.providerIdentityId,
               credentialVersion: previous.credentialVersion,
               provider,
               externalAccount: previous.externalAccount,
               model: previous.model,
-              terms: {
-                ...previous.terms,
-                settlementCurrency: undefined,
-                usdPerSps: "0.01",
-              },
+              terms: { ...previous.terms, settlementCurrency: "usd" },
               currencyId,
               maximum: "1",
               state: "unknown",
+            },
+          });
+          const historicStage = await crm.tasksToStages.stateForTask(
+            task.id,
+            previous.stageId,
+          );
+          if (!historicStage) {
+            throw new Error("Expected the store task stage");
+          }
+          await service.stageLinks.link({
+            workAttemptId: historic.id,
+            crmModuleTaskStageId: historicStage.id,
+            crmModuleTaskStageEventId: previous.eventId,
+          });
+          await rbac.subject.workParticipants.create({
+            data: {
+              workAttemptId: historic.id,
+              subjectId: owner.id,
+              variant: "requester",
+              origin: true,
+            },
+          });
+          await rbac.subject.workParticipants.create({
+            data: {
+              workAttemptId: historic.id,
+              subjectId: previous.executorId,
+              variant: "executor",
+              origin: true,
             },
           });
           const ledger = rbac.subject.workLedger;
@@ -591,7 +607,7 @@ it.each(["openrouter", "openai"] as const)(
             providerWork: {
               attemptId: historic.id,
               stepKey: historic.stepKey,
-              eventId: historic.eventId,
+              eventId: previous.eventId,
               publicationId: historic.publicationId,
               resolution: { ...historicStatement, actorId: owner.id },
             },

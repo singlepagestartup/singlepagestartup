@@ -150,8 +150,6 @@ export interface ICustomerWorkOfferAvailability {
   payAfterAcceptance: boolean;
   workMetered?: boolean;
   workFundingRequired?: boolean;
-  /** Older cached offer availability response. */
-  workTokenTariff?: ICustomerWorkTariff;
   workTariff?: ICustomerWorkTariff;
 }
 
@@ -165,6 +163,7 @@ export interface ICustomerWorkModelRate {
 }
 
 export interface ICustomerWorkTariff {
+  reserveUsd?: string;
   /** Wallet currency in which the per-model-token rates are charged. */
   currency?: { slug: string; symbol: string };
   rates: ICustomerWorkModelRate[];

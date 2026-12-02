@@ -1,3 +1,7 @@
+import { serviceBootstrap as workAttemptsToBillingModuleTransactions } from "@sps/rbac/relations/work-attempts-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as workAttemptsToCrmModuleTasksToStages } from "@sps/rbac/relations/work-attempts-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToWorkAttempts } from "@sps/rbac/relations/subjects-to-work-attempts/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as workAttempt } from "@sps/rbac/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as SubjectsToBillingModuleTransactionsApp } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToCrmModuleTasks } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToSocialModuleChats } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/bootstrap";
@@ -15,6 +19,7 @@ import { serviceBootstrap as action } from "@sps/rbac/models/action/backend/app/
 import { serviceBootstrap as permission } from "@sps/rbac/models/permission/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as identity } from "@sps/rbac/models/identity/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as rolesToPermissions } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToFileStorageModuleFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToActions } from "@sps/rbac/relations/subjects-to-actions/backend/app/api/src/lib/bootstrap";
@@ -46,6 +51,26 @@ export class Apps {
   }
 
   bindApps() {
+    this.apps.push({
+      type: "relation",
+      route: "/work-attempts-to-billing-module-transactions",
+      app: createModuleChildApp(workAttemptsToBillingModuleTransactions, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/work-attempts-to-crm-module-tasks-to-stages",
+      app: createModuleChildApp(workAttemptsToCrmModuleTasksToStages, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-work-attempts",
+      app: createModuleChildApp(subjectsToWorkAttempts, this.assembly),
+    });
+    this.apps.push({
+      type: "model",
+      route: "/work-attempts",
+      app: createModuleChildApp(workAttempt, this.assembly),
+    });
     this.apps.push({
       type: "relation",
       route: "/subjects-to-billing-module-transactions",
@@ -159,6 +184,11 @@ export class Apps {
       type: "relation",
       route: "/subjects-to-ecommerce-module-orders",
       app: createModuleChildApp(subjectsToEcommerceModuleOrders, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-file-storage-module-files",
+      app: createModuleChildApp(subjectsToFileStorageModuleFiles, this.assembly),
     });
     this.apps.push({
       type: "relation",

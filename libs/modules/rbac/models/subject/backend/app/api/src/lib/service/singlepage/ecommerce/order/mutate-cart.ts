@@ -12,7 +12,9 @@ export interface IExecuteProps {
 }
 export interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
-  service: SubjectServiceDependencies<"ecommerceModuleOrderAssertAccess">;
+  service: SubjectServiceDependencies<
+    "ecommerceModuleOrderAssertAccess" | "customerWork"
+  >;
   closeRemovedWork?: (props: {
     customerId: string;
     orderId: string;

@@ -11,21 +11,28 @@ interface IRequest {
   options?: Partial<NextRequestOptions>;
 }
 
-export async function protectedFileContent({
-  id,
-  fileId,
-  host = serverHost,
-  options,
-}: IRequest) {
+async function requestFile(
+  { id, fileId, host = serverHost, options }: IRequest,
+  method: "GET" | "HEAD",
+) {
   const response = await fetch(host + protectedFileContentPath(id, fileId), {
     ...options,
     cache: "no-store",
     credentials: "include",
-    method: "GET",
+    method,
   });
   if (!response.ok) {
     await responsePipe({ res: response });
-    throw new Error("File could not be read");
   }
+  return response;
+}
+
+export async function protectedFileContent(props: IRequest) {
+  const response = await requestFile(props, "GET");
   return response.blob();
+}
+
+export async function protectedFileContentHeaders(props: IRequest) {
+  const response = await requestFile(props, "HEAD");
+  return response.headers;
 }
