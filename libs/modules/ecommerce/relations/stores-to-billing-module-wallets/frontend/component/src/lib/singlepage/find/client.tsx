@@ -13,14 +13,14 @@ import {
 
 import type { IComponentProps } from "./interface";
 
-const roles = {
+const roles: Record<string, string> = {
   servicing: "Servicing bank",
   revenue: "Revenue",
   "work-funding": "Work funding",
   commission: "Commission",
   exchange: "Exchange",
   "bank-settlement": "Bank settlement",
-} satisfies Record<IModel["role"], string>;
+};
 
 interface IAssignment extends IModel {
   currencyTitle?: string;
@@ -42,7 +42,7 @@ function columnsFor(
           walletId
         ),
     },
-    { label: "Purpose", cell: (row) => roles[row.role] },
+    { label: "Purpose", cell: (row) => roles[row.variant] ?? row.variant },
     {
       label: "Currency",
       cell: (row) =>
@@ -134,7 +134,7 @@ export function Component({
         { column: "id", match: "uuid" },
         { column: "walletId", match: "uuid" },
         { column: "currencyId", match: "uuid" },
-        { column: "role", match: "text" },
+        { column: "variant", match: "text" },
       ]}
       title="Wallet assignments"
       columns={columns}

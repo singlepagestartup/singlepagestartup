@@ -65,7 +65,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       ? sql`(${Table.createdAt},${Table.id}) < (select created_at,id from sps_bg_transaction where id = ${before})`
       : undefined;
     return this.db
-      .select({
+      .selectDistinct({
         ...getTableColumns(Table),
         reservationId: Settlements.reservationTransactionId,
         senderWalletId: Parties.senderWalletId,
@@ -73,7 +73,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       })
       .from(Table)
       .innerJoin(Parties, eq(Parties.transactionId, Table.id))
-      .leftJoin(Settlements, eq(Settlements.settlementTransactionId, Table.id))
+      .leftJoin(
+        Settlements,
+        and(
+          eq(Settlements.settlementTransactionId, Table.id),
+          eq(Settlements.variant, "settlement"),
+        ),
+      )
       .where(and(matches, earlier))
       .orderBy(desc(Table.createdAt), desc(Table.id))
       .limit(limit);

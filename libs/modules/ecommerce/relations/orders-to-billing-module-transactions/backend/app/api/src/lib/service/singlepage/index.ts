@@ -2,12 +2,16 @@ import "reflect-metadata";
 import Decimal from "decimal.js";
 import { z } from "zod";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  DI,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import type { IModel as IReceipt } from "@sps/billing/models/transaction/sdk/model";
 import {
   Table,
-  purposes,
+  allocationVariants,
 } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import { Repository } from "../../repository";
@@ -16,7 +20,7 @@ export interface IAllocation {
   orderId: string;
   orderLineId?: string;
   transactionId: string;
-  purpose: (typeof purposes)[number];
+  purpose: (typeof allocationVariants)[number];
   currencyId: string;
   amount: string;
   chargeId?: string;
@@ -30,9 +34,32 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
+  async findAllocations(props?: FindServiceProps) {
+    const filters = props?.params?.filters;
+    const rows = await this.find({
+      params: {
+        ...props?.params,
+        filters: {
+          ...filters,
+          and: [
+            ...(filters?.and ?? []),
+            {
+              column: "variant",
+              method: "inArray",
+              value: [...allocationVariants],
+            },
+          ],
+        },
+      },
+    });
+    return rows.filter(
+      (row): row is typeof row & { amount: string } => row.amount !== null,
+    );
+  }
+
   receiptCurrencyId(
     receipt: IReceipt,
-    allocation: Pick<typeof Table.$inferSelect, "purpose" | "chargeId">,
+    allocation: Pick<typeof Table.$inferSelect, "variant" | "chargeId">,
   ) {
     const posting = receipt.walletPosting;
     if (allocation.chargeId) {
@@ -44,7 +71,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       }
       return charge.currencyId;
     }
-    if (allocation.purpose === "exchange-credit") {
+    if (allocation.variant === "exchange-credit") {
       const counter = posting?.movements.find(
         (movement) =>
           movement.currencyId !== receipt.currencyId && !movement.chargeId,
@@ -66,7 +93,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         filters: {
           and: [
             { column: "transactionId", method: "inArray", value: receiptIds },
-            { column: "purpose", method: "eq", value: "refund" },
+            { column: "variant", method: "eq", value: "refund" },
           ],
         },
       },
@@ -106,7 +133,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       entry.chargeId &&
       row.walletPosting?.charges.find((c) => c.id === entry.chargeId);
     const currencyId = this.receiptCurrencyId(row, {
-      purpose: entry.purpose,
+      variant: entry.purpose,
       chargeId: entry.chargeId ?? null,
     });
     if (currencyId !== entry.currencyId) {
@@ -243,7 +270,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         orderId: z.uuid(),
         orderLineId: z.uuid().optional(),
         transactionId: z.uuid(),
-        purpose: z.enum(purposes).exclude(["refund", "fee-refund"]),
+        purpose: z.enum(allocationVariants).exclude(["refund", "fee-refund"]),
         currencyId: z.uuid(),
         amount: z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/),
         chargeId: z.string().trim().min(1).max(180).optional(),
@@ -274,7 +301,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (amount.lte(0) || amount.dp() > precision) {
         throw new Error("Validation error. Invalid allocation amount");
       }
-      const rows = await this.find({
+      const rows = await this.findAllocations({
         params: {
           filters: {
             and: [{ column: "transactionId", method: "eq", value: row.id }],
@@ -284,7 +311,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       const previous = rows.find(
         (a) =>
           a.orderId === entry.orderId &&
-          a.purpose === entry.purpose &&
+          a.variant === entry.purpose &&
           a.orderLineId === (entry.orderLineId ?? null) &&
           a.chargeId === (entry.chargeId ?? null),
       );
@@ -310,8 +337,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (allocated.plus(amount).gt(cap)) {
         throw new Error("Conflict error. Allocations exceed the posted amount");
       }
-      const { currencyId, ...allocation } = entry;
-      return this.create({ data: allocation });
+      const { currencyId, purpose, ...allocation } = entry;
+      return this.create({ data: { ...allocation, variant: purpose } });
     });
   }
 }

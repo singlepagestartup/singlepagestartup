@@ -1,5 +1,4 @@
 import * as pg from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
@@ -32,8 +31,6 @@ export const Table = pg.pgTable(
       .uuid("wallet_id")
       .notNull()
       .references(() => Wallet.id, { onDelete: "restrict" }),
-    // The principal enrolled for this assignment period.
-    role: pg.text("role", { enum: roles }).notNull(),
     // A Store chooses its settlement account independently for each role and currency.
     currencyId: pg
       .uuid("currency_id")
@@ -45,17 +42,9 @@ export const Table = pg.pgTable(
     endsAt: pg.timestamp("ends_at", { withTimezone: true }),
   },
   (t) => [
+    pg.index("sps_ee_store_wallet_servicing").on(t.walletId, t.variant),
     pg
-      .uniqueIndex("sps_ee_servicing_wallet_active")
-      .on(t.walletId)
-      .where(sql`${t.role}='servicing' and ${t.endsAt} is null`),
-    pg
-      .uniqueIndex("sps_ee_store_wallet_role_active")
-      .on(t.storeId, t.role, t.currencyId)
-      .where(sql`${t.role}<>'servicing' and ${t.endsAt} is null`),
-    pg.check(
-      "sps_ee_store_wallet_currency",
-      sql`(${t.role}='servicing') = (${t.currencyId} is null)`,
-    ),
+      .index("sps_ee_store_wallet_assignment")
+      .on(t.storeId, t.variant, t.currencyId),
   ],
 );

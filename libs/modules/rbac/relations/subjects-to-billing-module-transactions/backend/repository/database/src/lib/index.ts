@@ -12,6 +12,7 @@ export const adminRecordSchema = selectSchema
     createdAt: true,
     updatedAt: true,
     transactionId: true,
+    variant: true,
     actorId: true,
     settlementProviderSubjectId: true,
   })

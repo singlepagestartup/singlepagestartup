@@ -8,7 +8,6 @@ required:
     storeId,
     walletId,
     currencyId,
-    role,
     startsAt,
     endsAt,
     orderIndex,
@@ -22,19 +21,6 @@ properties:
   storeId: { type: string, format: uuid }
   walletId: { type: string, format: uuid }
   currencyId: { type: string, format: uuid, nullable: true }
-  role:
-    {
-      type: string,
-      enum:
-        [
-          servicing,
-          revenue,
-          work-funding,
-          commission,
-          exchange,
-          bank-settlement,
-        ],
-    }
   startsAt: { type: string, format: date-time }
   endsAt: { type: string, format: date-time, nullable: true }
   orderIndex: { type: integer }

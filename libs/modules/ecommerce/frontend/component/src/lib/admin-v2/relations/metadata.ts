@@ -7,5 +7,4 @@ export const associations = {
 } as const;
 export const endpointColumns = {
   "offers-to-offers": ["sourceOfferId", "targetOfferId"],
-  "order-quotes-to-billing-module-transactions": ["quoteId", "transactionId"],
 } as const;

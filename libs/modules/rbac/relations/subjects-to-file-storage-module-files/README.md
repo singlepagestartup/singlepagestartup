@@ -1,8 +1,8 @@
 # Subject file ownership
 
 The `owner` relation links one Subject to a File Storage file. It stores the
-Subject ID in `subjectId` and the File ID in `fileStorageModuleFileId`. Each file
-can have one owner. Deleting either record removes the link.
+Subject ID in `subjectId` and the File ID in `fileStorageModuleFileId`. A file can have several Subject links. Each Subject linked
+as `owner` can read its protected content. Deleting either record removes the link.
 
 RBAC creates the link when a Subject uploads a training or customer work
 attachment and when an assignee publishes an order result. The file and its

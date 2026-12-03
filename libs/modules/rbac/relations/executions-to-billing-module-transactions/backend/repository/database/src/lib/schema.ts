@@ -1,7 +1,6 @@
 import * as pg from "drizzle-orm/pg-core";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database/src/lib/schema";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database/src/lib/schema";
-import { sql } from "drizzle-orm";
 
 export const moduleName = "sps_rc";
 export const table = "execution_transaction";
@@ -21,7 +20,7 @@ export const Table = pg.pgTable(
     billingModuleTransactionId: pg
       .uuid("billing_module_transaction_id")
       .notNull(),
-    variant: pg.text("variant", { enum: ["reservation", "payout"] }).notNull(),
+    variant: pg.text("variant").notNull().default("default"),
   },
   (t) => [
     pg
@@ -38,15 +37,9 @@ export const Table = pg.pgTable(
         foreignColumns: [Transaction.id],
       })
       .onDelete("restrict"),
+    pg.index("rc_execution_transactions").on(t.executionId, t.variant),
     pg
-      .uniqueIndex("rc_execution_transaction_role")
-      .on(t.executionId, t.variant),
-    pg
-      .uniqueIndex("rc_transaction_execution_role")
+      .index("rc_transaction_executions")
       .on(t.billingModuleTransactionId, t.variant),
-    pg.check(
-      "rc_execution_transaction_role_check",
-      sql`${t.variant} in ('reservation','payout')`,
-    ),
   ],
 );

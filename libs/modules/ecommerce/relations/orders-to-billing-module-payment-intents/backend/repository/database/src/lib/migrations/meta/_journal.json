@@ -29,6 +29,13 @@
       "when": 1796331005297,
       "tag": "0003_familiar_umar",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796335649244,
+      "tag": "0004_naive_karnak",
+      "breakpoints": true
     }
   ]
 }

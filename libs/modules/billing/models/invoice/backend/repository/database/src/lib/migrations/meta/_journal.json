@@ -22,6 +22,13 @@
       "when": 1796331111408,
       "tag": "0002_bent_meltdown",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796335561168,
+      "tag": "0003_familiar_the_liberteens",
+      "breakpoints": true
     }
   ]
 }

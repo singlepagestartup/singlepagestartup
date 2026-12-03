@@ -2,7 +2,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
-import { Table as QuoteReceipt } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database";
+import { Table as OrderTransaction } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Assignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
@@ -187,6 +187,32 @@ it("binds a no-fee transfer to the common bank and returns its receipt after rea
     ).toBe("50");
     await f.wallets.endAssignment({ id: quote.senderAssignmentId });
     expect((await service.confirm(input)).receipt.id).toBe(posted.receipt.id);
+    const relations = commerce.ordersToBillingModuleTransactions;
+    const forQuote = {
+      params: {
+        filters: { and: [{ column: "orderId", method: "eq" as const, value: quote.id }] },
+      },
+    };
+    const links = await relations.find(forQuote);
+    expect(links).toEqual([
+      expect.objectContaining({
+        variant: "bank-quote-confirmation",
+        transactionId: posted.receipt.id,
+        amount: null,
+      }),
+    ]);
+
+    const projectRelation = {
+      orderId: quote.id,
+      transactionId: posted.receipt.id,
+      variant: "project-reference",
+    };
+    const first = await relations.create({ data: projectRelation });
+    const second = await relations.create({ data: projectRelation });
+    expect(second.id).not.toBe(first.id);
+    expect(await relations.findAllocations(forQuote)).toEqual([]);
+    expect((await service.confirm(input)).receipt.id).toBe(posted.receipt.id);
+
     await expect(service.quote(f.request)).rejects.toThrow("same bank");
   }));
 it("lists each bank with an executable publication once and exposes recipient currency codes only after checking service", () =>
@@ -324,6 +350,20 @@ it("retains a published FX price, atomically links the exchange order, and honor
       credit: "902.5",
     });
     expect((await offers.confirm(input)).receipt.id).toBe(accepted.receipt.id);
+    const exchangeLinks = await commerce.ordersToBillingModuleTransactions.find({
+      params: {
+        filters: {
+          and: [{ column: "transactionId", method: "eq", value: accepted.receipt.id }],
+        },
+      },
+    });
+    expect(
+      exchangeLinks.map((link) => [link.orderId, link.variant]).sort(),
+    ).toEqual([
+      [quote.id, "bank-quote-confirmation"],
+      [quote.id, "exchange-credit"],
+      [quote.id, "exchange-debit"],
+    ]);
     const history = await commerce.order.walletSettlement.history({
       orderId: accepted.orderId!,
       includeExpenses: false,
@@ -1045,8 +1085,8 @@ it("serializes parallel confirmations, publications and servicing periods while 
         .from(Order)
         .where(sql`${Order.bankQuote}->>'senderWalletId' = ${f.client.id}`);
       await tx
-        .delete(QuoteReceipt)
-        .where(inArray(QuoteReceipt.quoteId, quotes));
+        .delete(OrderTransaction)
+        .where(inArray(OrderTransaction.orderId, quotes));
       await tx
         .delete(Order)
         .where(sql`${Order.bankQuote}->>'senderWalletId' = ${f.client.id}`);

@@ -79,11 +79,11 @@ export const Table = pg.pgTable(
   },
   (t) => [
     pg
-      .uniqueIndex("sps_bg_external_credit_key")
+      .index("sps_bg_external_credit_key")
       .on(t.operationKey)
       .where(sql`${t.operationType} = 'deposit'`),
     pg
-      .uniqueIndex("sps_bg_wallet_posting_key")
+      .index("sps_bg_wallet_posting_key")
       .on(
         sql`(${t.walletPosting}->>'senderWalletId')`,
         t.operationType,

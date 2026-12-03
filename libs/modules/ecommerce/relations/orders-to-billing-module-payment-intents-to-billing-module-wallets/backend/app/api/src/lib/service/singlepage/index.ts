@@ -12,6 +12,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       params: {
         filters: {
           and: [
+            { column: "variant", method: "eq", value: "deposit" },
             {
               column: "orderPaymentAllocationId",
               method: "inArray",
@@ -21,11 +22,16 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         },
       },
     });
-    return new Map(
-      links.map((link) => [
-        link.orderPaymentAllocationId,
-        link.billingModuleWalletId,
-      ]),
-    );
+    const wallets = new Map<string, string>();
+    for (const link of links) {
+      const current = wallets.get(link.orderPaymentAllocationId);
+      if (current && current !== link.billingModuleWalletId) {
+        throw new Error(
+          "Conflict error. Payment line has multiple deposit wallets",
+        );
+      }
+      wallets.set(link.orderPaymentAllocationId, link.billingModuleWalletId);
+    }
+    return wallets;
   }
 }

@@ -325,7 +325,7 @@ export class WorkPayment {
       payer?.subjectId !== input.payerId ||
       recipient?.subjectId !== accepted.recipientSubjectId ||
       revenue?.walletId !== accepted.recipientWalletId ||
-      revenue.role !== "revenue" ||
+      revenue.variant !== "revenue" ||
       revenue.storeId !== input.storeId ||
       revenue.currencyId !== input.currencyId ||
       currency?.slug !== "usd" ||
@@ -568,9 +568,9 @@ export class WorkPayment {
         principalByMovement.set(row.id, row.reservationId);
       }
     }
-    const allocations = await ecommerce.ordersToBillingModuleTransactions.find(
+    const allocations = await ecommerce.ordersToBillingModuleTransactions.findAllocations(
       inIds("transactionId", principalByMovement.keys(), {
-        purpose: "work-expense",
+        variant: "work-expense",
       }),
     );
     const allocated = new Map<string, Decimal>();

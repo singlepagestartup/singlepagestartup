@@ -49,7 +49,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
 
     return this.db
-      .select({
+      .selectDistinct({
         transactionId: Transaction.id,
         storeId: Funnels.storeId,
         senderId: Sender.subjectId,
@@ -73,7 +73,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
           Wallets.advanceRecipientWalletId,
         ),
       )
-      .leftJoin(Tasks, eq(Tasks.transactionId, Transaction.id))
+      .leftJoin(
+        Tasks,
+        and(eq(Tasks.transactionId, Transaction.id), eq(Tasks.variant, "work")),
+      )
       .leftJoin(
         FunnelTasks,
         and(
@@ -101,9 +104,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
     return {
       query: this.db
-        .select({
+        .selectDistinct({
           ...getTableColumns(Transaction),
           subjectTransactionId: Table.id,
+          subjectTransactionUpdatedAt: Table.updatedAt,
           storeId: Funnels.storeId,
           actorId: Table.actorId,
           senderId: Sender.subjectId,
@@ -125,8 +129,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
           advanceRecipientWalletId: Wallets.advanceRecipientWalletId,
         })
         .from(Table)
-        .innerJoin(Transaction, eq(Table.transactionId, Transaction.id))
-        .innerJoin(Tasks, eq(Tasks.transactionId, Transaction.id))
+        .innerJoin(
+          Transaction,
+          and(
+            eq(Table.transactionId, Transaction.id),
+            eq(Table.variant, "work"),
+          ),
+        )
+        .innerJoin(
+          Tasks,
+          and(
+            eq(Tasks.transactionId, Transaction.id),
+            eq(Tasks.variant, "work"),
+          ),
+        )
         .innerJoin(Wallets, eq(Wallets.transactionId, Transaction.id))
         .innerJoin(
           Sender,
@@ -153,9 +169,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .innerJoin(Funnels, eq(Funnels.id, FunnelTasks.funnelId))
         .leftJoin(
           Reservations,
-          eq(Reservations.settlementTransactionId, Transaction.id),
+          and(
+            eq(Reservations.settlementTransactionId, Transaction.id),
+            eq(Reservations.variant, "settlement"),
+          ),
         )
-        .leftJoin(Events, eq(Events.transactionId, Transaction.id)),
+        .leftJoin(
+          Events,
+          and(
+            eq(Events.transactionId, Transaction.id),
+            eq(Events.variant, "work"),
+          ),
+        ),
     };
   }
 
@@ -177,7 +202,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
         Recipient,
         eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
       )
-      .innerJoin(Tasks, eq(Tasks.transactionId, Wallets.transactionId))
+      .innerJoin(
+        Tasks,
+        and(
+          eq(Tasks.transactionId, Wallets.transactionId),
+          eq(Tasks.variant, "work"),
+        ),
+      )
       .innerJoin(
         FunnelTasks,
         and(
@@ -252,7 +283,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { query } = await this.receipts();
     const earlier = before
       ? sql`(${Transaction.createdAt},${Transaction.id}) < (
-      select t.created_at,t.id from ${Transaction} t join ${Tasks} l on l.transaction_id=t.id
+      select t.created_at,t.id from ${Transaction} t join ${Tasks} l on l.transaction_id=t.id and l.variant='work'
       join ${FunnelTasks} ft on ft.task_id=l.task_id and ft.variant='primary'
       join ${Funnels} f on f.id=ft.funnel_id where f.store_id=${storeId} and t.id=${before})`
       : undefined;
@@ -300,7 +331,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { query } = await this.receipts();
     return query
       .where(and(storeId ? eq(Funnels.storeId, storeId) : undefined, eligible))
-      .orderBy(Table.updatedAt, Table.transactionId)
+      .orderBy(Table.updatedAt, Transaction.id)
       .limit(limit);
   }
 }

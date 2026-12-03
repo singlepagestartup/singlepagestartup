@@ -52,7 +52,7 @@ it("returns only the unallocated portion of legacy work and marks shared tasks f
     ]),
   };
   const allocations = {
-    find: jest.fn().mockResolvedValue([
+    findAllocations: jest.fn().mockResolvedValue([
       {
         transactionId: "hold-leg",
         purpose: "work-expense",
@@ -131,6 +131,7 @@ it("requires the customer to choose between eligible USD wallets and retains the
   const revenue = {
     id: "revenue-assignment",
     role: "revenue",
+    variant: "revenue",
     storeId: "merchant",
     walletId: "revenue",
     currencyId: usd,

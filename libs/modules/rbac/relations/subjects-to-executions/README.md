@@ -1,7 +1,7 @@
 # Execution subject roles
 
-A Subject can request or execute many executions. An execution can have
-several Subjects in either role. Each Subject has one link per role on the
-same execution. The request records one originating requester and one
-originating executor. Billing records identify who funded the work and who
-received each payment.
+An Execution can have several Subjects, and each Subject can take part in several
+Executions. The work service records the requesting and executing Subjects with
+the `requester` and `executor` variants. Its originating participants have
+`origin: true`. Projects can store additional participant roles on this relation.
+Billing records identify who funded the work and who received each payment.

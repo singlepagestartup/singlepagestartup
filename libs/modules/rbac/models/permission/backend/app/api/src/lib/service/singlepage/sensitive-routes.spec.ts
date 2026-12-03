@@ -338,7 +338,6 @@ it.each([
   "/api/rbac/executions-to-crm-module-tasks-to-stages/admin-records",
   "/api/crm/tasks-to-stages-to-billing-module-transactions/admin-records",
   "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets/admin-records",
-  "/api/ecommerce/order-quotes-to-billing-module-transactions/admin-records",
 ])("requires a granted role to read %s", async (path) => {
   await expect(createService().isSensitiveRoute(path, "GET")).resolves.toBe(
     true,

@@ -6,7 +6,7 @@ properties:
   updatedAt: { type: string, format: date-time }
   executionId: { type: string, format: uuid }
   subjectId: { type: string, format: uuid }
-  variant: { type: string, enum: [requester, executor] }
+  variant: { type: string }
   origin:
     type: boolean
     description: Whether this Subject originated the execution in this role.

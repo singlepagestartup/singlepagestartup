@@ -7,4 +7,4 @@ properties:
   updatedAt: { type: string, format: date-time }
   executionId: { type: string, format: uuid }
   billingModuleTransactionId: { type: string, format: uuid }
-  variant: { type: string, enum: [reservation, payout] }
+  variant: { type: string }

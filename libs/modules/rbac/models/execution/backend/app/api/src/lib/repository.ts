@@ -16,6 +16,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     // Completed intermediate steps are reused by their step key on the next preparation.
     await trackRepositoryRead(TaskStageLink, this.db, {
       and: [
+        { column: "variant", method: "eq", value: "stage" },
         { column: "crmModuleTaskStageEventId", method: "eq", value: eventId },
       ],
     });
@@ -26,6 +27,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .innerJoin(TaskStageLink, eq(Table.id, TaskStageLink.executionId))
       .where(
         and(
+          eq(TaskStageLink.variant, "stage"),
           eq(TaskStageLink.crmModuleTaskStageEventId, eventId),
           or(ne(Table.state, "delivered"), eq(Table.stepKey, "reply")),
         ),

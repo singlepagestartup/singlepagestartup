@@ -33,7 +33,6 @@ import { Component as WidgetForm } from "@sps/ecommerce/frontend/component/src/l
 import { Component as WidgetsToCategories } from "@sps/ecommerce/relations/widgets-to-categories/frontend/component";
 import { Component as WidgetsToProducts } from "@sps/ecommerce/relations/widgets-to-products/frontend/component";
 import { Component as WidgetsToStores } from "@sps/ecommerce/relations/widgets-to-stores/frontend/component";
-import { useAdminRecords as useOrderQuotesToBillingModuleTransactionsRecords } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useOrdersToBillingModulePaymentIntentsToBillingModuleWalletsRecords } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/sdk/client";
 import {
   useAdminRecords as useOrdersToBillingModuleTransactionsRecords,
@@ -87,10 +86,6 @@ export const relationBindings = {
     ...relationOptions["offers-to-offers"],
   }),
   order: relationTable(Order, relationOptions["order"]),
-  "order-quotes-to-billing-module-transactions": readOnlyRelationTable(
-    useOrderQuotesToBillingModuleTransactionsRecords,
-    relationOptions["order-quotes-to-billing-module-transactions"],
-  ),
   "orders-to-billing-module-currencies": relationTable(
     OrdersToBillingModuleCurrencies,
     {

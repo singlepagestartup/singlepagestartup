@@ -171,6 +171,7 @@ export class Service extends CRUDService<IModel> {
       params: {
         filters: {
           and: [
+            { column: "variant", method: "eq", value: "stage" },
             {
               column: "crmModuleTaskStageId",
               method: "inArray",
@@ -207,6 +208,7 @@ export class Service extends CRUDService<IModel> {
       params: {
         filters: {
           and: [
+            { column: "variant", method: "eq", value: "stage" },
             { column: "executionId", method: "eq", value: execution.id },
             {
               column: "crmModuleTaskStageEventId",
@@ -320,28 +322,54 @@ export class Service extends CRUDService<IModel> {
         },
       },
     });
-    const byExecution = new Map(
-      links.map((link) => [link.executionId, link.billingModuleTransactionId]),
+    const projections = await Promise.all(
+      executions.map((execution) => this.withContext(execution)),
     );
-    return Promise.all(
-      executions.map(async (execution) => ({
-        ...(await this.withContext(execution)),
-        billingModuleTransactionId: byExecution.get(execution.id)!,
-      })),
+    const byId = new Map(
+      projections.map((execution) => [execution.id, execution]),
     );
+    const linked = new Map<
+      string,
+      IExecution & { billingModuleTransactionId: string }
+    >();
+    for (const { executionId, billingModuleTransactionId } of links) {
+      const execution = byId.get(executionId);
+      if (execution) {
+        linked.set(executionId + ":" + billingModuleTransactionId, {
+          ...execution,
+          billingModuleTransactionId,
+        });
+      }
+    }
+    return [...linked.values()];
   }
 
   async transactionIds(executionId: string) {
     const rows = await this.transactionLinks.find({
       params: {
         filters: {
-          and: [{ column: "executionId", method: "eq", value: executionId }],
+          and: [
+            { column: "executionId", method: "eq", value: executionId },
+            {
+              column: "variant",
+              method: "inArray",
+              value: ["reservation", "payout"],
+            },
+          ],
         },
       },
     });
-    return new Map(
-      rows.map((row) => [row.variant, row.billingModuleTransactionId]),
-    );
+    const linked = new Map<string, string>();
+    for (const { variant, billingModuleTransactionId } of rows) {
+      const existing = linked.get(variant);
+      if (existing && existing !== billingModuleTransactionId) {
+        throw new Error(
+          `Conflict error. Multiple ${variant} transactions for this execution`,
+        );
+      }
+      linked.set(variant, billingModuleTransactionId);
+    }
+    return linked;
   }
 
   private async reservationTransactionId(executionId: string) {
@@ -415,6 +443,7 @@ export class Service extends CRUDService<IModel> {
       params: {
         filters: {
           and: [
+            { column: "variant", method: "eq", value: "stage" },
             {
               column: "crmModuleTaskStageEventId",
               method: "eq",

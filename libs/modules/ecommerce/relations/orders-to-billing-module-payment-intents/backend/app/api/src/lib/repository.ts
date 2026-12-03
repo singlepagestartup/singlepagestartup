@@ -118,6 +118,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .where(
         and(
+          eq(Table.variant, walletCheckoutVariant),
           isNotNull(Table.walletPurchaseTerms),
           inArray(byReceipt ? Receipt.id : Table.orderId, ids),
         ),
@@ -131,7 +132,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [link] = await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(and(eq(Table.id, id), isNotNull(Table.walletPurchaseTerms)));
+      .where(and(eq(Table.id, id), eq(Table.variant, walletCheckoutVariant)));
     return Boolean(link);
   }
 

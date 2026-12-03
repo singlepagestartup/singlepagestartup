@@ -1,5 +1,4 @@
 import * as pg from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database/src/lib/schema";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database/src/lib/schema";
 
@@ -17,6 +16,7 @@ export const Table = pg.pgTable(
       .timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    variant: pg.text("variant").notNull().default("stage"),
     executionId: pg.uuid("execution_id").notNull(),
     crmModuleTaskStageEventId: pg.uuid("crm_task_stage_event_id"),
     crmModuleTaskStageId: pg.uuid("crm_task_stage_id").notNull(),
@@ -43,13 +43,7 @@ export const Table = pg.pgTable(
         foreignColumns: [TaskStage.id],
       })
       .onDelete("restrict"),
-    pg
-      .uniqueIndex("rc_execution_stage_pair")
-      .on(t.executionId, t.crmModuleTaskStageId),
-    pg
-      .uniqueIndex("rc_execution_origin_stage")
-      .on(t.executionId)
-      .where(sql`${t.crmModuleTaskStageEventId} is not null`),
+    pg.index("rc_execution_stages").on(t.executionId),
     pg.index("rc_task_stage_executions").on(t.crmModuleTaskStageId),
     pg.index("rc_task_stage_event_executions").on(t.crmModuleTaskStageEventId),
   ],

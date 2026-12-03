@@ -4,7 +4,6 @@ allOf:
     properties:
       variant:
         type: string
-        enum: [owner]
       subjectId:
         type: string
         format: uuid

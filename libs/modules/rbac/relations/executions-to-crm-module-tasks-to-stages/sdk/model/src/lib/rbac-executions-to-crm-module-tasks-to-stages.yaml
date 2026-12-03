@@ -5,6 +5,7 @@ required:
     createdAt,
     updatedAt,
     executionId,
+    variant,
     crmModuleTaskStageId,
     crmModuleTaskStageEventId,
   ]
@@ -12,6 +13,7 @@ properties:
   id: { type: string, format: uuid }
   createdAt: { type: string, format: date-time }
   updatedAt: { type: string, format: date-time }
+  variant: { type: string }
   executionId: { type: string, format: uuid }
   crmModuleTaskStageId:
     type: string

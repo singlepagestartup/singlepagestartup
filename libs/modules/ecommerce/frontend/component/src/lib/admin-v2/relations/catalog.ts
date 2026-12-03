@@ -31,10 +31,6 @@ export const catalog = [
     { column: "subscriptionSourceOrderId", module: "ecommerce", name: "order", kind: "model", label: "Subscription Source Order" },
     { column: "subscriptionSourceInvoiceId", module: "billing", name: "invoice", kind: "model", label: "Subscription Source Invoice" },
   ] },
-  { module: "ecommerce", name: "order-quotes-to-billing-module-transactions", kind: "relation", left: "quoteId", right: "transactionId", title: "Order Quotes to Transactions", fields: [
-    { column: "quoteId", module: "ecommerce", name: "order", kind: "model", label: "Quote" },
-    { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
-  ] },
   { module: "ecommerce", name: "orders-to-billing-module-currencies", kind: "relation", left: "orderId", right: "billingModuleCurrencyId", title: "Orders to Currencies", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "billingModuleCurrencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
@@ -45,7 +41,7 @@ export const catalog = [
     { column: "orderLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Order Line" },
     { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
   ] },
-  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-billing-module-wallets", kind: "relation", left: "orderPaymentAllocationId", right: "billingModuleWalletId", title: "Orders to Payment Intents to Wallets", fields: [
+  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-billing-module-wallets", kind: "relation", left: "orderPaymentAllocationId", right: "billingModuleWalletId", title: "Orders to Payment Intents to Wallets", roleColumn: "variant", fields: [
     { column: "orderPaymentAllocationId", module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", label: "Order Payment Allocation" },
     { column: "billingModuleWalletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
   ] },
@@ -82,7 +78,7 @@ export const catalog = [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "attributeId", module: "ecommerce", name: "attribute", kind: "model", label: "Attribute" },
   ] },
-  { module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", left: "storeId", right: "walletId", title: "Stores to Wallets", roleColumn: "role", fields: [
+  { module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", left: "storeId", right: "walletId", title: "Stores to Wallets", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "walletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },

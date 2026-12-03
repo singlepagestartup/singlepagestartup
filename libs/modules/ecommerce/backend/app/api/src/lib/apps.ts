@@ -1,4 +1,3 @@
-import { serviceBootstrap as orderQuotesToBillingModuleTransactionsApp } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as ordersToBillingModulePaymentIntentsToBillingModuleWalletsApp } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as OrdersToBillingModuleTransactionsApp } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as StoresToBillingModuleWalletsApp } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
@@ -44,7 +43,6 @@ export class Apps {
   }
 
   bindApps() {
-    this.apps.push({type:"relation",route:"/order-quotes-to-billing-module-transactions",app:createModuleChildApp(orderQuotesToBillingModuleTransactionsApp,this.assembly)});
     this.apps.push({
       type: "relation",
       route: "/orders-to-billing-module-payment-intents-to-billing-module-wallets",

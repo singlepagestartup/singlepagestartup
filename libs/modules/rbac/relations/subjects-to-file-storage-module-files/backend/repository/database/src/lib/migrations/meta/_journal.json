@@ -8,6 +8,13 @@
       "when": 1796235813360,
       "tag": "0000_glorious_mentor",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796335661605,
+      "tag": "0001_graceful_brother_voodoo",
+      "breakpoints": true
     }
   ]
 }

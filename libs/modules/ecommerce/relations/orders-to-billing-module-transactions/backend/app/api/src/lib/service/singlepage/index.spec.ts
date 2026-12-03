@@ -16,13 +16,13 @@ it("resolves an opaque charge label after the posted fees change order", () => {
   } as Receipt;
   expect(
     service.receiptCurrencyId(receipt, {
-      purpose: "service-fee",
+      variant: "service-fee",
       chargeId: "sender-fee",
     }),
   ).toBe("usd");
   expect(() =>
     service.receiptCurrencyId(receipt, {
-      purpose: "service-fee",
+      variant: "service-fee",
       chargeId: "missing",
     }),
   ).toThrow("missing from receipt");

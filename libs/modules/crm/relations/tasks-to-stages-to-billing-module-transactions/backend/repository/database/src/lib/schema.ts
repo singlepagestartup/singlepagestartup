@@ -8,6 +8,7 @@ export const Table = pg.pgTable(
   `${moduleName}_${table}`,
   {
     id: pg.uuid("id").primaryKey().defaultRandom(),
+    variant: pg.text("variant").notNull().default("work"),
     createdAt: pg
       .timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -23,8 +24,10 @@ export const Table = pg.pgTable(
     transactionId: pg
       .uuid("transaction_id")
       .notNull()
-      .unique()
       .references(() => Transaction.id, { onDelete: "cascade" }),
   },
-  (t) => [pg.index("cm_transaction_for_task_event").on(t.taskToStageId)],
+  (t) => [
+    pg.index("cm_transaction_for_task_event").on(t.taskToStageId),
+    pg.index("cm_task_stage_transaction").on(t.transactionId),
+  ],
 );

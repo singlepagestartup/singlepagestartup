@@ -16,6 +16,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         "Conflict error. The work event must belong to the funded task",
       );
     }
-    return this.create({ data: { taskToStageId, transactionId } });
+    return this.create({
+      data: { taskToStageId, transactionId, variant: "work" },
+    });
   }
 }

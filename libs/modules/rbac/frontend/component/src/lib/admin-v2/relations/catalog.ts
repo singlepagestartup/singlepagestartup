@@ -12,7 +12,7 @@ export const catalog = [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
-  { module: "rbac", name: "executions-to-crm-module-tasks-to-stages", kind: "relation", left: "executionId", right: "crmModuleTaskStageId", title: "Executions to Tasks to Stages", fields: [
+  { module: "rbac", name: "executions-to-crm-module-tasks-to-stages", kind: "relation", left: "executionId", right: "crmModuleTaskStageId", title: "Executions to Tasks to Stages", roleColumn: "variant", fields: [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "crmModuleTaskStageEventId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage Event" },
     { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
@@ -37,7 +37,7 @@ export const catalog = [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "billingModulePaymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
   ] },
-  { module: "rbac", name: "subjects-to-billing-module-transactions", kind: "relation", left: "actorId", right: "transactionId", title: "Subjects to Transactions", fields: [
+  { module: "rbac", name: "subjects-to-billing-module-transactions", kind: "relation", left: "actorId", right: "transactionId", title: "Subjects to Transactions", roleColumn: "variant", fields: [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
     { column: "actorId", module: "rbac", name: "subject", kind: "model", label: "Actor" },
     { column: "settlementProviderSubjectId", module: "rbac", name: "subject", kind: "model", label: "Settlement Provider Subject" },

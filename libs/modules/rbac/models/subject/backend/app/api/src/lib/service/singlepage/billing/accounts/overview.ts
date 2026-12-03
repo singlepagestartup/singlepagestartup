@@ -233,7 +233,7 @@ export class AccountOverview {
     const allocation = this.ecommerce.ordersToBillingModuleTransactions;
     const returnedFees = refunds.size
       ? await allocation.find(
-          inIds("transactionId", refunds.keys(), { purpose: "fee-refund" }),
+          inIds("transactionId", refunds.keys(), { variant: "fee-refund" }),
         )
       : [];
     const originalIds = returnedFees.flatMap((row) =>

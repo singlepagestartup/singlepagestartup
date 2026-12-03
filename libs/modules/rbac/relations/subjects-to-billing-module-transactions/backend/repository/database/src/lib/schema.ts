@@ -66,10 +66,10 @@ export const Table = pg.pgTable(
   `${moduleName}_${table}`,
   {
     id: pg.uuid("id").primaryKey().defaultRandom(),
+    variant: pg.text("variant").notNull().default("work"),
     transactionId: pg
       .uuid("transaction_id")
       .notNull()
-      .unique()
       .references(() => Transaction.id, { onDelete: "cascade" }),
     createdAt: pg
       .timestamp("created_at", { withTimezone: true })
@@ -85,5 +85,8 @@ export const Table = pg.pgTable(
     providerWork: pg.jsonb("provider_work").$type<IProviderWork>(),
     workFunding: pg.jsonb("work_funding").$type<IWorkFundingSource>(),
   },
-  (t) => [pg.index("rc_work_operation_key").on(t.operationKey)],
+  (t) => [
+    pg.index("rc_work_operation_key").on(t.operationKey),
+    pg.index("rc_transaction_subjects").on(t.transactionId, t.variant),
+  ],
 );

@@ -1,0 +1,130 @@
+{
+  "id": "5cfe56d2-516b-4b1f-a755-a4efcfffac61",
+  "prevId": "64b20e93-8bbc-4275-aec5-3e6b89206432",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_cm_task_stage_transaction": {
+      "name": "sps_cm_task_stage_transaction",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'work'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "task_to_stage_id": {
+          "name": "task_to_stage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "cm_transaction_for_task_event": {
+          "name": "cm_transaction_for_task_event",
+          "columns": [
+            {
+              "expression": "task_to_stage_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cm_task_stage_transaction": {
+          "name": "cm_task_stage_transaction",
+          "columns": [
+            {
+              "expression": "transaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sps_cm_task_stage_transaction_task_to_stage_id_sps_cm_tasks_to_stages_id_fk": {
+          "name": "sps_cm_task_stage_transaction_task_to_stage_id_sps_cm_tasks_to_stages_id_fk",
+          "tableFrom": "sps_cm_task_stage_transaction",
+          "tableTo": "sps_cm_tasks_to_stages",
+          "columnsFrom": [
+            "task_to_stage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "sps_cm_task_stage_transaction_transaction_id_sps_bg_transaction_id_fk": {
+          "name": "sps_cm_task_stage_transaction_transaction_id_sps_bg_transaction_id_fk",
+          "tableFrom": "sps_cm_task_stage_transaction",
+          "tableTo": "sps_bg_transaction",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -1,10 +1,10 @@
 import * as pg from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Line } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 
-export const purposes = [
+export const bankQuoteConfirmationVariant = "bank-quote-confirmation";
+export const allocationVariants = [
   "purchase",
   "refund",
   "work-expense",
@@ -36,19 +36,14 @@ export const Table = pg.pgTable(
       .uuid("transaction_id")
       .notNull()
       .references(() => Transaction.id, { onDelete: "restrict" }),
-    amount: pg.numeric("amount", { precision: 44, scale: 18 }).notNull(),
-    purpose: pg.text("purpose", { enum: purposes }).notNull(),
+    amount: pg.numeric("amount", { precision: 44, scale: 18 }),
     chargeId: pg.text("charge_id"),
     originalAllocationId: pg
       .uuid("original_allocation_id")
       .references((): pg.AnyPgColumn => Table.id, { onDelete: "restrict" }),
   },
   (t) => [
-    pg
-      .unique("sps_ee_receipt_allocation")
-      .on(t.transactionId, t.orderId, t.orderLineId, t.purpose, t.chargeId)
-      .nullsNotDistinct(),
     pg.index("sps_ee_order_transaction_order").on(t.orderId),
-    pg.check("sps_ee_order_transaction_positive", sql`${t.amount}>0`),
+    pg.index("sps_ee_order_transaction_receipt").on(t.transactionId),
   ],
 );

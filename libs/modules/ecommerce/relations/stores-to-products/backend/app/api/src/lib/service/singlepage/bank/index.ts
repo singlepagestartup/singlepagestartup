@@ -599,7 +599,7 @@ export class BankOffers {
       });
     const assignments = await read();
     const scopes = assignments.map((assignment) =>
-      this.assignments.scope(assignment),
+      this.assignments.scope({ ...assignment, role: assignment.variant }),
     );
     return this.assignments.withAssignmentLocks(scopes, async () => {
       const active = new Map(

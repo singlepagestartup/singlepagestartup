@@ -159,9 +159,6 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-billing-module-wallets:repository-migrate"
-          },
-          {
-            "command": "nx run @sps/ecommerce:relations:order-quotes-to-billing-module-transactions:repository-migrate"
           }
         ]
       }
@@ -270,9 +267,6 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-billing-module-wallets:repository-generate"
-          },
-          {
-            "command": "nx run @sps/ecommerce:relations:order-quotes-to-billing-module-transactions:repository-generate"
           }
         ]
       }
@@ -1185,36 +1179,6 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
-    "relations:order-quotes-to-billing-module-transactions:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:order-quotes-to-billing-module-transactions:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

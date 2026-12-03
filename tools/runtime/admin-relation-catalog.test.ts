@@ -17,6 +17,34 @@ test("the catalog and SDK readers match the mounted repository schemas", async (
   }
 });
 
+test("each pair of business entities has one registered relation", () => {
+  const owners = new Map<string, Set<string>>();
+  for (const relation of relationCatalog) {
+    if (relation.kind !== "relation") continue;
+    const endpointNames = (column: string | undefined) =>
+      relation.fields
+        .filter((field) => field.column === column)
+        .map((field) => [field.module, field.kind, field.name].join("/"));
+    const left = endpointNames(relation.left);
+    const right = endpointNames(relation.right);
+    expect(left.length).toBeGreaterThan(0);
+    expect(right.length).toBeGreaterThan(0);
+    for (const source of left) {
+      for (const target of right) {
+        const pair = [source, target].sort().join(" ↔ ");
+        const names = owners.get(pair) ?? new Set<string>();
+        names.add(relation.module + "/" + relation.name);
+        owners.set(pair, names);
+      }
+    }
+  }
+  const duplicates = Array.from(owners, ([pair, names]) => ({
+    pair,
+    relations: Array.from(names),
+  })).filter(({ relations }) => relations.length > 1);
+  expect(duplicates).toEqual([]);
+});
+
 test("each mounted association has one table in its owning module", async () => {
   const generated = await generateAdminRelationFiles();
   const sources = new Set(
@@ -144,7 +172,7 @@ test("Wallet currency policy is separate from wallet currency balances", () => {
   ).not.toHaveProperty("many");
 });
 
-test("association roles use the explicit role before the variant", () => {
+test("association rows expose their variant and standalone models have no relation role", () => {
   const subjectStore = relationCatalog.find(
     ({ module, name }) =>
       module === "rbac" && name === "subjects-to-ecommerce-module-stores",
@@ -157,7 +185,7 @@ test("association roles use the explicit role before the variant", () => {
     ({ module, name }) => module === "ecommerce" && name === "order",
   );
   expect(subjectStore).toHaveProperty("roleColumn", "variant");
-  expect(storeWallet).toHaveProperty("roleColumn", "role");
+  expect(storeWallet).toHaveProperty("roleColumn", "variant");
   expect(order).not.toHaveProperty("roleColumn");
 });
 

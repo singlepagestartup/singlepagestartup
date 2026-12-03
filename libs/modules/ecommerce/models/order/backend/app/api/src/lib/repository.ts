@@ -7,7 +7,10 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
-import { Table as Confirmation } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database";
+import {
+  Table as OrderTransaction,
+  bankQuoteConfirmationVariant,
+} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type {
@@ -105,7 +108,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           eq(Table.id, id),
           eq(Table.type, "quote"),
-          sql`not exists (select 1 from ${Confirmation} where ${Confirmation.quoteId} = ${Table.id})`,
+          sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${bankQuoteConfirmationVariant})`,
           sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
         ),
       )
@@ -172,9 +175,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .for("update");
     if (row?.terms) {
       const [confirmation] = await this.db
-        .select({ receiptId: Confirmation.transactionId })
-        .from(Confirmation)
-        .where(eq(Confirmation.quoteId, id));
+        .select({ receiptId: OrderTransaction.transactionId })
+        .from(OrderTransaction)
+        .where(
+          and(
+            eq(OrderTransaction.orderId, id),
+            eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
+          ),
+        );
       return {
         terms: { ...row.terms, id },
         receiptId: confirmation?.receiptId ?? null,
@@ -185,8 +193,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
     await this.db
-      .insert(Confirmation)
-      .values({ quoteId: id, transactionId: receiptId });
+      .insert(OrderTransaction)
+      .values({
+        orderId: id,
+        transactionId: receiptId,
+        variant: bankQuoteConfirmationVariant,
+      });
     await this.db
       .update(Table)
       .set({
@@ -200,19 +212,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return [];
     }
     await this.trackRead();
-    await trackRepositoryRead(Confirmation, this.db);
+    await trackRepositoryRead(OrderTransaction, this.db);
     const rows = await this.db
       .select({
         id: Table.id,
-        receiptId: Confirmation.transactionId,
+        receiptId: OrderTransaction.transactionId,
         terms: Table.bankQuote,
         type: Table.type,
       })
       .from(Table)
-      .innerJoin(Confirmation, eq(Confirmation.quoteId, Table.id))
+      .innerJoin(OrderTransaction, eq(OrderTransaction.orderId, Table.id))
       .where(
         and(
-          inArray(Confirmation.transactionId, receiptIds),
+          eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
+          inArray(OrderTransaction.transactionId, receiptIds),
           sql`${Table.status} <> 'duplicate'`,
           isNotNull(Table.bankQuote),
         ),

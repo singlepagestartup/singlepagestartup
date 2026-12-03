@@ -8,6 +8,13 @@
       "when": 1796248580614,
       "tag": "0000_overconfident_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796335657934,
+      "tag": "0001_fixed_slipstream",
+      "breakpoints": true
     }
   ]
 }

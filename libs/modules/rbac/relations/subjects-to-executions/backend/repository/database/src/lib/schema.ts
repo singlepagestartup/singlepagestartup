@@ -1,7 +1,6 @@
 import * as pg from "drizzle-orm/pg-core";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database/src/lib/schema";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database/src/lib/schema";
-import { sql } from "drizzle-orm";
 
 export const moduleName = "sps_rc";
 export const table = "subject_execution";
@@ -19,7 +18,7 @@ export const Table = pg.pgTable(
       .defaultNow(),
     executionId: pg.uuid("execution_id").notNull(),
     subjectId: pg.uuid("subject_id").notNull(),
-    variant: pg.text("variant", { enum: ["requester", "executor"] }).notNull(),
+    variant: pg.text("variant").notNull().default("default"),
     origin: pg.boolean("origin").notNull().default(false),
   },
   (t) => [
@@ -37,17 +36,7 @@ export const Table = pg.pgTable(
         foreignColumns: [Subject.id],
       })
       .onDelete("restrict"),
-    pg
-      .uniqueIndex("rc_execution_subject_role")
-      .on(t.executionId, t.subjectId, t.variant),
-    pg
-      .uniqueIndex("rc_execution_origin_subject")
-      .on(t.executionId, t.variant)
-      .where(sql`${t.origin}`),
+    pg.index("rc_execution_subject_roles").on(t.executionId, t.variant),
     pg.index("rc_subject_executions").on(t.subjectId, t.variant),
-    pg.check(
-      "rc_execution_subject_role_check",
-      sql`${t.variant} in ('requester','executor')`,
-    ),
   ],
 );

@@ -14,10 +14,10 @@ export const Table = pg.pgTable(`${moduleName}_${table}`, {
     .timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  variant: pg.text("variant").notNull().default("deposit"),
   orderPaymentAllocationId: pg
     .uuid("order_payment_allocation_id")
     .notNull()
-    .unique()
     .references(() => Allocation.id, { onDelete: "restrict" }),
   billingModuleWalletId: pg
     .uuid("billing_module_wallet_id")

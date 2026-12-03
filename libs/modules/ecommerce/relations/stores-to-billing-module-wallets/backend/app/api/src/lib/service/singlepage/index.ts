@@ -22,6 +22,8 @@ interface IAssignment {
   role: TWalletRole;
   currencyId?: string;
 }
+const walletRole = z.enum(roles);
+
 type AssignmentScope =
   | { role: "servicing"; walletId: string }
   | {
@@ -35,16 +37,21 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   constructor(@inject(DI.IRepository) readonly repository: Repository) {
     super(repository);
   }
-  current(filter: IAssignmentFilter) {
-    const { walletIds, ...fields } = filter;
+  async current(filter: IAssignmentFilter) {
+    const { walletIds, role, ...fields } = filter;
     const matches = Object.entries(fields).flatMap(([column, value]) =>
       value === undefined ? [] : [{ column, method: "eq" as const, value }],
     );
-    return this.find({
+    const rows = await this.find({
       params: {
         filters: {
           and: [
             { column: "endsAt", method: "isNull", value: null },
+            {
+              column: "variant",
+              method: "inArray",
+              value: role ? [role] : [...roles],
+            },
             ...matches,
             ...(walletIds
               ? [
@@ -59,15 +66,17 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         },
       },
     });
+    return rows.map((row) => ({ ...row, role: walletRole.parse(row.variant) }));
   }
   scope(assignment: {
-    role: TWalletRole;
+    role: string;
     walletId: string;
     storeId: string;
     currencyId?: string | null;
   }): AssignmentScope {
-    if (assignment.role === "servicing") {
-      return { role: assignment.role, walletId: assignment.walletId };
+    const role = walletRole.parse(assignment.role);
+    if (role === "servicing") {
+      return { role, walletId: assignment.walletId };
     }
     if (!assignment.currencyId) {
       throw new Error(
@@ -75,7 +84,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       );
     }
     return {
-      role: assignment.role,
+      role,
       storeId: assignment.storeId,
       currencyId: assignment.currencyId,
     };
@@ -93,7 +102,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       .object({
         storeId: z.uuid(),
         walletId: z.uuid(),
-        role: z.enum(roles),
+        role: walletRole,
         currencyId: z.uuid().optional(),
       })
       .strict()
@@ -116,7 +125,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (old) {
         await this.update({ id: old.id, data: { endsAt: now } });
       }
-      return this.create({ data: { ...assignment, startsAt: now } });
+      const { role, ...fields } = assignment;
+      const row = await this.create({
+        data: { ...fields, variant: role, startsAt: now },
+      });
+      return { ...row, role };
     });
   }
   async endAssignment({ id }: { id: string }) {
@@ -124,13 +137,16 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (!row) {
       throw new Error("Not Found error. Store wallet assignment not found");
     }
-    return this.withAssignmentLocks([this.scope(row)], async () => {
-      const current = await this.findById({ id });
-      if (!current || current.endsAt) {
-        return current;
-      }
-      return this.update({ id, data: { endsAt: new Date() } });
-    });
+    return this.withAssignmentLocks(
+      [this.scope({ ...row, role: row.variant })],
+      async () => {
+        const current = await this.findById({ id });
+        if (!current || current.endsAt) {
+          return current;
+        }
+        return this.update({ id, data: { endsAt: new Date() } });
+      },
+    );
   }
   async settlement(storeId: string, role: TWalletRole, currencyId: string) {
     const [specific] = await this.current({ storeId, role, currencyId });

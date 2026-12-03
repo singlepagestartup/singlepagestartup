@@ -1,6 +1,8 @@
-# Order transaction allocations
+# Orders to Billing transactions
 
-Each allocation records how much of one posted Billing transaction belongs to an Order or one of its product lines. Several orders or lines can share a receipt. The allocation identifies the receipt, Order, optional line, purpose and optional fee charge. Repeating the same allocation returns its original row. The combined allocations in each currency must fit the posted principal or fee.
+A bank transfer or exchange stores its accepted terms on an Order. When the customer confirms, a row with variant `bank-quote-confirmation` links that Order to the posted Billing transaction. Its amount is empty. The bank locks the Order before checking for an earlier confirmation, so the same request returns the same receipt.
+
+Each allocation records how much of one posted Billing transaction belongs to an Order or one of its product lines. Several orders or lines can share a receipt. The allocation identifies the receipt, Order, optional line, and optional fee charge. Its variant identifies the purpose, such as `purchase`, `exchange-debit`, or `exchange-credit`. Repeating the same allocation returns its original row. The allocation service locks the receipt while checking the combined amounts in each currency against the posted principal or fee. Only allocation variants contribute to these totals and the order payment history.
 
 Wallet checkout records a purchase against each paid product line, consumes inventory and marks the Order paid in one transaction. An exchange records its debit and credit separately. A bank fee uses the `chargeId` from the posted receipt and accepted quote. When the buyer purchases the fee as an add-on, its allocation also identifies that order line.
 

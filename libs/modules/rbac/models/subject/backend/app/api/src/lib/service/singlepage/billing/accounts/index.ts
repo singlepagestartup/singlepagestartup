@@ -128,7 +128,7 @@ export class WalletAccounts {
               row.walletId !== command.walletId
             )
               throw new Error("Permission error. Assignment unavailable");
-            if (row.role === "servicing")
+            if (row.variant === "servicing")
               await this.access.wallet(actorId, row.walletId);
             else await this.access.store(actorId, row.storeId);
             await assignments.endAssignment({ id: row.id });

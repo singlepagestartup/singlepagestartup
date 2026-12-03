@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
@@ -95,16 +94,8 @@ export const Table = pgTable(
   },
   (table) => [
     pgCore
-      .uniqueIndex("sps_ee_wallet_checkout_intent")
-      .on(table.billingModulePaymentIntentId)
-      .where(sql`${table.walletPurchaseTerms} IS NOT NULL`),
-    pgCore
       .uniqueIndex("sps_ee_payment_attempt_order_line_unique")
       .on(table.billingModulePaymentIntentId, table.orderLineId),
-    pgCore
-      .uniqueIndex("sps_ee_credited_deposit_line")
-      .on(table.orderLineId)
-      .where(sql`${table.depositCreditedAt} IS NOT NULL`),
     pgCore
       .index("sps_ee_offer_reservation_status")
       .on(table.offerId, table.reservationStatus),

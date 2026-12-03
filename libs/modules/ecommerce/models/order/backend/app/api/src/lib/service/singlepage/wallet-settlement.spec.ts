@@ -42,7 +42,7 @@ it("matches a purchased fee to its order line and charges the buyer once", async
     },
     fulfillmentQuoteOptions: async () => ({}),
     module: {
-      ordersToBillingModuleTransactions: { find: async () => [] },
+      ordersToBillingModuleTransactions: { findAllocations: async () => [] },
       ordersToProducts: {
         find: async () => [],
         offerSelection: () => ({ offerId: "goods-offer" }),
@@ -117,7 +117,7 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
     transactionId: id,
     orderId: "order",
     amount: "10",
-    purpose: id === "expense" ? "work-expense" : "payout",
+    variant: id === "expense" ? "work-expense" : "payout",
     chargeId: null,
     originalAllocationId: null,
   }));
@@ -134,7 +134,7 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
         },
       },
       ordersToBillingModuleTransactions: {
-        find: async () => rows,
+        findAllocations: async () => rows,
         receiptCurrencyId: () => "rub",
       },
     },

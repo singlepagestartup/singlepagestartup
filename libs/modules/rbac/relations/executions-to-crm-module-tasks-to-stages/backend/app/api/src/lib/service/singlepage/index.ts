@@ -16,40 +16,38 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     crmModuleTaskStageEventId?: string;
   }) {
     return this.repository.withExecutionLock(input.executionId, async () => {
-      const [existing] = await this.find({
+      const links = await this.find({
         params: {
           filters: {
             and: [
-              {
-                column: "executionId",
-                method: "eq",
-                value: input.executionId,
-              },
-              {
-                column: "crmModuleTaskStageId",
-                method: "eq",
-                value: input.crmModuleTaskStageId,
-              },
+              { column: "executionId", method: "eq", value: input.executionId },
+              { column: "variant", method: "eq", value: "stage" },
             ],
           },
         },
       });
+      const existing = links.find(
+        (row) =>
+          row.crmModuleTaskStageId === input.crmModuleTaskStageId &&
+          (!input.crmModuleTaskStageEventId ||
+            row.crmModuleTaskStageEventId === input.crmModuleTaskStageEventId),
+      );
       if (existing) {
-        if (
-          existing.crmModuleTaskStageEventId !==
-          (input.crmModuleTaskStageEventId ?? null)
-        ) {
-          throw new Error(
-            "Conflict error. A different event already owns this execution stage link",
-          );
-        }
         return existing;
+      }
+      if (
+        input.crmModuleTaskStageEventId &&
+        links.some((row) => row.crmModuleTaskStageEventId)
+      ) {
+        throw new Error(
+          "Conflict error. The execution already has an originating task stage",
+        );
       }
       await this.repository.validateTaskStage(
         input.crmModuleTaskStageId,
         input.crmModuleTaskStageEventId,
       );
-      return this.create({ data: input });
+      return this.create({ data: { ...input, variant: "stage" } });
     });
   }
 }

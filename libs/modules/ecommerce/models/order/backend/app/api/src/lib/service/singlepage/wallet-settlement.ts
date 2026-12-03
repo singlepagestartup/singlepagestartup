@@ -92,13 +92,13 @@ export class WalletSettlement {
     return Boolean(payment && (await ownsWallet(payment.terms.payerWalletId)));
   }
   async savedPayment(orderId: string) {
-    const rows = await this.allocations.find({
+    const rows = await this.allocations.findAllocations({
       params: {
         filters: {
           and: [
             { column: "orderId", method: "eq", value: orderId },
             {
-              column: "purpose",
+              column: "variant",
               method: "inArray",
               value: ["purchase", "exchange-debit"],
             },
@@ -113,7 +113,7 @@ export class WalletSettlement {
         throw new Error("Conflict error. Payment allocation has no receipt");
       }
       const currencyId = this.allocations.receiptCurrencyId(receipt, row);
-      if (row.purpose === "purchase") {
+      if (row.variant === "purchase") {
         const total = (await this.acceptedForReceipts([receipt.id])).get(
           receipt.id,
         )?.amount;
@@ -502,7 +502,7 @@ export class WalletSettlement {
     const [order, attempts, allocations] = await Promise.all([
       this.order.findById({ id: orderId }),
       this.order.ordersToBillingModulePaymentIntents.find(orderFilter(orderId)),
-      this.allocations.find(orderFilter(orderId)),
+      this.allocations.findAllocations(orderFilter(orderId)),
     ]);
     const work = order?.fulfillmentWork;
     const accepted =
@@ -516,7 +516,7 @@ export class WalletSettlement {
     return (
       (newCart || accepted) &&
       !attempts.some((attempt) => attempt.variant !== walletCheckoutVariant) &&
-      !allocations.some((a) => a.purpose === "purchase")
+      !allocations.some((a) => a.variant === "purchase")
     );
   }
   private async assertUnpaid(orderId: string) {
@@ -810,9 +810,11 @@ export class WalletSettlement {
     soleSeller?: boolean;
     permittedWorkReceiptIds?: string[];
   }) {
-    const allocations = await this.allocations.find(orderFilter(orderId));
+    const allocations = await this.allocations.findAllocations(
+      orderFilter(orderId),
+    );
     const visible = allocations.filter(
-      (a) => includeExpenses || a.purpose !== "work-expense",
+      (a) => includeExpenses || a.variant !== "work-expense",
     );
     const ids = [...new Set(visible.map((row) => row.transactionId))];
     const receipts = ids.length
@@ -833,7 +835,7 @@ export class WalletSettlement {
     for (const row of visible) {
       if (
         row.originalAllocationId &&
-        (row.purpose === "refund" || row.purpose === "fee-refund")
+        (row.variant === "refund" || row.variant === "fee-refund")
       ) {
         refunded.set(
           row.originalAllocationId,
@@ -857,7 +859,7 @@ export class WalletSettlement {
       const bank = banks.get(originalReceiptId);
       if (sellerStoreId) {
         if (
-          row.purpose === "work-expense" ||
+          row.variant === "work-expense" ||
           receipt.purpose === "customer-work-payment"
         ) {
           if (!permittedWork.has(receipt.id)) {
@@ -865,7 +867,7 @@ export class WalletSettlement {
           }
         } else {
           const storeId =
-            row.purpose === "payout"
+            row.variant === "payout"
               ? bank?.payoutStoreId
               : (checkout?.storeId ?? bank?.storeId);
           if (storeId !== sellerStoreId) {
@@ -875,13 +877,14 @@ export class WalletSettlement {
       }
       const item: IMovement = {
         ...row,
+        purpose: row.variant,
         source: "wallet",
         currencyId: this.allocations.receiptCurrencyId(receipt, row),
         amount: new Money(row.amount).toFixed(),
         originalReceiptId: original?.transactionId,
       };
       if (
-        row.purpose === "exchange-debit" &&
+        row.variant === "exchange-debit" &&
         bank &&
         bank.side !== "transfer"
       ) {
@@ -900,7 +903,7 @@ export class WalletSettlement {
       }
       if (
         checkout &&
-        (row.purpose === "purchase" || row.purpose === "service-fee")
+        (row.variant === "purchase" || row.variant === "service-fee")
       ) {
         const fee = checkout.charges.find(
           (charge) => charge.id === row.chargeId,

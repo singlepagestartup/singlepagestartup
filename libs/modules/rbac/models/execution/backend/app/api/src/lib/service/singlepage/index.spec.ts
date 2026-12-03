@@ -828,6 +828,51 @@ it("uses the ordinary evidence instructions when the stage has no permitted refe
   );
 });
 
+it("returns each execution and reservation pair when IDs repeat", async () => {
+  const service = new Service({} as never);
+  const links = [
+    { executionId: "first", billingModuleTransactionId: "A" },
+    { executionId: "first", billingModuleTransactionId: "B" },
+    { executionId: "first", billingModuleTransactionId: "A" },
+    { executionId: "second", billingModuleTransactionId: "B" },
+  ];
+  const findLinks = jest.fn().mockResolvedValue(links);
+  jest
+    .spyOn(service, "transactionLinks", "get")
+    .mockReturnValue({ find: findLinks } as never);
+  jest
+    .spyOn(service, "find")
+    .mockResolvedValue([{ id: "first" }, { id: "second" }] as never);
+  jest
+    .spyOn(
+      service as unknown as {
+        withContext(row: { id: string }): Promise<{ id: string }>;
+      },
+      "withContext",
+    )
+    .mockImplementation(async (row) => row);
+
+  expect(await service.byReservationTransactionIds(["A", "B"])).toEqual([
+    { id: "first", billingModuleTransactionId: "A" },
+    { id: "first", billingModuleTransactionId: "B" },
+    { id: "second", billingModuleTransactionId: "B" },
+  ]);
+  expect(findLinks).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [
+          {
+            column: "billingModuleTransactionId",
+            method: "inArray",
+            value: ["A", "B"],
+          },
+          { column: "variant", method: "eq", value: "reservation" },
+        ],
+      },
+    },
+  });
+});
+
 it("recovers a paid execution from the store's reservation ID", async () => {
   const service = new Service({} as never);
   const record = {

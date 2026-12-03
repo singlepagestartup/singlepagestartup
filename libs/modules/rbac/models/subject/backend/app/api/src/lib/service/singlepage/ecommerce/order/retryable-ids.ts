@@ -118,7 +118,7 @@ export class Service {
       return records;
     }
     const { ecommerce, billing } = this.dependencies.modules;
-    const allocations=await ecommerce.ordersToBillingModuleTransactions.find({params:{filters:{and:[{column:"orderId",method:"inArray",value:orderIds},{column:"purpose",method:"eq",value:"purchase"}]}}});
+    const allocations=await ecommerce.ordersToBillingModuleTransactions.find({params:{filters:{and:[{column:"orderId",method:"inArray",value:orderIds},{column:"variant",method:"eq",value:"purchase"}]}}});
     records.walletPaidOrderIds=allocations.map(row=>row.orderId);
     records.orderIntents =
       await ecommerce.order.ordersToBillingModulePaymentIntents.find(

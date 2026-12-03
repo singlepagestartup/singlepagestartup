@@ -46,7 +46,6 @@ it.each([
   "/api/ecommerce/stores-to-billing-module-wallets/admin-records",
   "/api/rbac/subjects-to-billing-module-wallets/admin-records",
   "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets/admin-records",
-  "/api/ecommerce/order-quotes-to-billing-module-transactions/admin-records",
   `${commerce}/catalogue-context`,
   `${commerce}/orders-to-products`,
   `${commerce}/orders`,

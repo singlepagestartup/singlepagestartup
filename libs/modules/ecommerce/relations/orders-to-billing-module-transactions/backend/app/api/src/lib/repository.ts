@@ -10,7 +10,7 @@ import { Table as Line } from "@sps/ecommerce/relations/orders-to-products/backe
 import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Wallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import { trackRepositoryRead } from "@sps/shared-backend-api";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
@@ -27,7 +27,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
         Wallets,
         eq(Wallets.transactionId, Reservations.reservationTransactionId),
       )
-      .where(eq(Reservations.settlementTransactionId, transactionId));
+      .where(
+        and(
+          eq(Reservations.variant, "settlement"),
+          eq(Reservations.settlementTransactionId, transactionId),
+        ),
+      );
     return source;
   }
   async lineOrderId(id: string) {

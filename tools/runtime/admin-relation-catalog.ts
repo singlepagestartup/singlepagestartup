@@ -442,7 +442,7 @@ async function buildCatalog(
 
     const roleColumn =
       source.kind === "relation"
-        ? (["role", "variant"] as const).find(
+        ? (["variant", "role"] as const).find(
             (column) =>
               schemaColumns[column]?.dataType === "string" &&
               selectSchema?.shape[column],

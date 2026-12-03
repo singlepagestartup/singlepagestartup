@@ -162,6 +162,13 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
 
 ### Blocking domain architecture findings
 
+Block a second table for the same pair of business entities. Resolve both ends,
+including relation endpoints and reverse order, and check how the existing
+`variant` can represent the change. Flag endpoint, pair or role uniqueness
+introduced for one workflow without an explicit requirement or evidence of
+widespread downstream harm. Follow a replay-sensitive operation through its owning
+service and test concurrent requests for the same payment. Run `npm run admin-v2:relations:check` to verify endpoint pairs against the registered catalog.
+
 Apply the [domain data and relations contract](../../contracts/engineering/backend-code-style.md#domain-data-and-relations)
 to changed schemas and their callers. Trace each relation to its endpoints,
 API response, SDK and operator screen. Check that the ID in the response resolves

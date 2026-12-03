@@ -39,9 +39,19 @@
 
 ## Domain data and relations
 
-- Before adding a relation, name its two endpoints and the fact a row records.
-  Check existing relations for the same fact. For an unordered pair, enforce
-  uniqueness in both input orders. Record direction on the operation that uses it.
+- A pair of business entities has one many-to-many relation. Either endpoint
+  can be a model or another relation. Resolve the real endpoints through the
+  registered schema before adding a table, including renamed fields, foreign
+  keys and the reverse direction. Use the existing relation's `variant` for
+  roles such as confirmation, debit and credit. Apply the same rule to a
+  model whose behavior depends on its variant.
+- Relation rows have their own primary key. Repeated endpoint IDs, pairs and
+  variants are valid. Enforce a rule such as one settlement per request in the
+  owning service, using its transaction and lock when simultaneous requests
+  can move money twice. Before proposing database cardinality limits, document
+  the explicit operator requirement or evidence of widespread downstream harm
+  and why checking the operation in its service is insufficient.
+  Keep foreign keys to the actual endpoints.
 - Give each independently stored domain model or relation an owning API and SDK.
   Register its effective table and route with Consistency. Follow a returned ID
   through the SDK to a record of that same kind. A read-only resource can expose

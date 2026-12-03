@@ -57,14 +57,23 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       );
     // The same Store and operation key must resolve to one receipt under concurrent retries.
     return this.create({
-      data: { ...record, id: uuidFromKey(record.operationKey, storeId) },
+      data: {
+        ...record,
+        variant: "work",
+        id: uuidFromKey(record.operationKey, storeId),
+      },
     });
   }
 
   protected receipt(
     row: ReceiptRow,
   ): IWorkReceipt & { subjectTransactionId: string } {
-    const { workFunding, settlementProviderSubjectId, ...fields } = row;
+    const {
+      workFunding,
+      settlementProviderSubjectId,
+      subjectTransactionUpdatedAt,
+      ...fields
+    } = row;
     let funding: IWorkReceipt["workFunding"] = null;
     if (workFunding) {
       const { providerSubjectId, ...source } = workFunding;

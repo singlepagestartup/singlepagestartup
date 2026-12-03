@@ -373,6 +373,7 @@ export class WorkLedger {
     if (terms.reservationId) {
       await this.settlements.create({
         data: {
+          variant: "settlement",
           settlementTransactionId: receipt.id,
           reservationTransactionId: terms.reservationId,
         },
@@ -383,6 +384,7 @@ export class WorkLedger {
     }
     await this.tasks.create({
       data: {
+        variant: "work",
         transactionId: receipt.id,
         taskId: input.taskId,
         stageId: terms.stageId,

@@ -208,6 +208,14 @@ it("pages through every receipt even when wallet operations share a timestamp", 
         taskId: historyTask,
       })),
     );
+    await db.insert(TaskTransactions).values([
+      { transactionId: receipts[0].id, taskId: historyTask, variant: "work" },
+      {
+        transactionId: receipts[0].id,
+        taskId: historyTask,
+        variant: "reference",
+      },
+    ]);
     await db.insert(SubjectTransactions).values(
       receipts.map(({ id }, i) => ({
         id,
@@ -216,6 +224,12 @@ it("pages through every receipt even when wallet operations share a timestamp", 
         operationKey: String(i),
       })),
     );
+    await db.insert(SubjectTransactions).values({
+      transactionId: receipts[0].id,
+      actorId: senderId,
+      variant: "reference",
+      operationKey: "other-role",
+    });
     const owners = service.module.subjectsToBillingModuleWallets;
     const senderWalletId = await owners.ensureDefaultWallet(senderId);
     const recipientWalletId = await owners.ensureDefaultWallet(recipientId);
@@ -346,6 +360,14 @@ it("serializes last-balance reservations, posts each transfer once and releases 
     "retain its owner",
   );
   const records = service.module.subjectsToBillingModuleTransactions;
+  await getDrizzle({}).insert(Settlements).values({
+    settlementTransactionId: first[0].id,
+    reservationTransactionId: first[1].id,
+    variant: "related",
+  });
+  const payouts = await records.forWalletHistory([first[0].id]);
+  expect(payouts).toHaveLength(1);
+  expect(payouts[0].reservationId).toBe(winner.value.id);
   for (const saved of [
     await records.byKey(storeId, reservationKey),
     (await records.history(storeId)).items.find(
@@ -902,7 +924,7 @@ it("pays each executor before billing one metered request and preserves fixed-pr
           })
         ).map((row) => ({
           receipt: row.transactionId,
-          purpose: row.purpose,
+          purpose: row.variant,
           amount: Number(row.amount),
         }));
       expect(await allocated(meteredOrder.id)).toEqual(
@@ -1455,7 +1477,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
       expect(assignmentsForOrder).toHaveLength(1);
       expect(assignmentsForOrder[0]).toMatchObject({
         transactionId: held.id,
-        purpose: "work-expense",
+        variant: "work-expense",
       });
       expect(Number(assignmentsForOrder[0].amount)).toBe(8);
       expect(

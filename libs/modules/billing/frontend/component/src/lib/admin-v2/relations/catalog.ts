@@ -16,7 +16,7 @@ export const catalog = [
   { module: "billing", name: "transaction", kind: "model", title: "Transaction", fields: [
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "billing", name: "transactions-to-transactions", kind: "relation", left: "settlementTransactionId", right: "reservationTransactionId", title: "Transactions to Transactions", fields: [
+  { module: "billing", name: "transactions-to-transactions", kind: "relation", left: "settlementTransactionId", right: "reservationTransactionId", title: "Transactions to Transactions", roleColumn: "variant", fields: [
     { column: "settlementTransactionId", module: "billing", name: "transaction", kind: "model", label: "Settlement Transaction" },
     { column: "reservationTransactionId", module: "billing", name: "transaction", kind: "model", label: "Reservation Transaction" },
   ] },

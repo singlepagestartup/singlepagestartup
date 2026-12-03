@@ -80,7 +80,7 @@ export class AccountOrders {
       ),
       this.ecommerce.order.work.findByOrder(orderId),
       this.ecommerce.ordersToBillingModuleTransactions.find(
-        criteria({ orderId, purpose: "work-expense" }),
+        criteria({ orderId, variant: "work-expense" }),
       ),
     ]);
     const taskIds = new Set(tasks.map((task) => task.taskId));
