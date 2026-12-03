@@ -28,15 +28,22 @@ function areSameStringArray(left: readonly string[], right: readonly string[]) {
 interface ITableRowSelectionProps {
   rowIds: readonly string[];
   onDelete: (id: string) => Promise<unknown>;
+  getDeleteBatches?: (ids: readonly string[]) => readonly (readonly string[])[];
+  getDeleteErrorMessage?: (error: unknown) => string | undefined;
   confirmationDescription?: string;
 }
 
 export function TableRowSelection({
   rowIds,
   onDelete,
+  getDeleteBatches,
+  getDeleteErrorMessage,
   confirmationDescription,
 }: ITableRowSelectionProps) {
-  const [failedCount, setFailedCount] = useState(0);
+  const [failure, setFailure] = useState<{
+    count: number;
+    messages: string[];
+  }>();
   const {
     selectedRowIds = [],
     bulkDeletePending = false,
@@ -103,21 +110,33 @@ export function TableRowSelection({
       return;
     }
 
-    setFailedCount(0);
+    setFailure(undefined);
     setState((prev) => ({
       ...prev,
       bulkDeletePending: true,
     }));
 
-    const results = await Promise.allSettled(
-      selectedVisibleRowIds.map(async (id) => onDelete(id)),
-    );
-    const failures = new Set(
-      selectedVisibleRowIds.filter(
-        (_, index) => results[index].status === "rejected",
-      ),
-    );
-    setFailedCount(failures.size);
+    const batches = getDeleteBatches?.(selectedVisibleRowIds) ?? [
+      selectedVisibleRowIds,
+    ];
+    const failures = new Set<string>();
+    const messages = new Set<string>();
+    for (const batch of batches) {
+      const results = await Promise.allSettled(
+        batch.map(async (id) => onDelete(id)),
+      );
+      batch.forEach((id, index) => {
+        const result = results[index];
+        if (result.status === "rejected") {
+          failures.add(id);
+          const message = getDeleteErrorMessage?.(result.reason);
+          if (message) messages.add(message);
+        }
+      });
+    }
+    if (failures.size) {
+      setFailure({ count: failures.size, messages: Array.from(messages) });
+    }
     setState((prev) => ({
       ...prev,
       selectedRowIds: prev.selectedRowIds.filter((id) => failures.has(id)),
@@ -127,11 +146,16 @@ export function TableRowSelection({
 
   return (
     <>
-      {failedCount > 0 && (
-        <p role="alert" className="text-sm text-destructive">
-          Couldn’t remove {failedCount} selected{" "}
-          {failedCount === 1 ? "row" : "rows"}.
-        </p>
+      {failure && (
+        <div role="alert" className="text-sm text-destructive">
+          <p>
+            Couldn’t remove {failure.count} selected{" "}
+            {failure.count === 1 ? "row" : "rows"}.
+          </p>
+          {failure.messages.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
       )}
       {hasSelectedRows ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">

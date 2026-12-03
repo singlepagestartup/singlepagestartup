@@ -42,7 +42,7 @@ export function Component<M extends { id: string }, V>(
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
   const [isLeftModelAdminFormOpen, setIsLeftModelAdminFormOpen] =
     useState(false);
   const [isRightModelAdminFormOpen, setIsRightModelAdminFormOpen] =
@@ -60,11 +60,13 @@ export function Component<M extends { id: string }, V>(
       return;
     }
     setIsDeleting(true);
-    setDeleteFailed(false);
+    setDeleteError(undefined);
     try {
       await props.onDelete(event);
-    } catch {
-      setDeleteFailed(true);
+    } catch (error) {
+      setDeleteError(
+        props.getDeleteErrorMessage?.(error) ?? "Couldn’t complete the action.",
+      );
     } finally {
       setIsDeleting(false);
     }
@@ -331,9 +333,9 @@ export function Component<M extends { id: string }, V>(
                   </AlertDialogContent>
                 </AlertDialog>
               )}
-              {canDelete && deleteFailed && (
+              {canDelete && deleteError && (
                 <p role="alert" className="max-w-40 text-xs text-destructive">
-                  Couldn’t complete the action.
+                  {deleteError}
                 </p>
               )}
             </div>

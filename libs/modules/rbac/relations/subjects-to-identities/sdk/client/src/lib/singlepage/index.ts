@@ -22,9 +22,11 @@ export const api = factory<IModel>({
   options,
 });
 
-export const { find: useAdminRecords } = factory<IAdminRecord>({
-  host: clientHost,
-  route: adminRecordsRoute,
-  silentFindErrorStatuses: [403],
-  queryClient,
-});
+export const { find: useAdminRecords, delete: useDeleteAdminRecord } =
+  factory<IAdminRecord>({
+    host: clientHost,
+    route: adminRecordsRoute,
+    silentFindErrorStatuses: [403],
+    showDeleteErrorToast: false,
+    queryClient,
+  });

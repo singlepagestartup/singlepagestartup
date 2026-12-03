@@ -25,12 +25,15 @@ filter. Mount nested forms when opened. Keep cross-module imports in the
 composition layer.
 
 For editable associations, expose Add, Edit, both endpoint actions, Delete,
-per-row selection and confirmed deletion of selected rows. Confirm which
-variants the owning service accepts before enabling those mutations. For a
-relation written by a domain operation, expose its supported commands under
-their own names. Keep endpoint navigation, search and pagination available
-on historical and protected rows. Use the authorized details reader for an
-endpoint whose ordinary form cannot read that kind of record.
+per-row selection and confirmed deletion of selected rows. Delete removes the
+selected relation by its stored ID. The owning API enforces the administrative
+DELETE permission and reports any dependencies that prevent removal. Use the
+same delete action for a row reached from either endpoint. Expose domain
+commands such as revoking a provider connection under their own names. A
+revoked connection remains eligible for explicit deletion. Keep endpoint
+navigation, search and pagination available on historical and protected rows.
+Use the authorized details reader for an endpoint whose ordinary form cannot
+read that kind of record.
 
 Verify a populated tab in the browser. Open both arrows and check the actual
 record IDs. In a tab that mixes variants, check each variant, select a single

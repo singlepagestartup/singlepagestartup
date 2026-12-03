@@ -351,6 +351,9 @@ it.each(["assistant", "crm-agent"])(
         }),
       },
       subjectsToIdentities: {
+        withProviderStoreLock: jest.fn(
+          async (_storeId: string, run: () => Promise<unknown>) => run(),
+        ),
         providerAssignments: jest.fn(
           async (
             _store: string,
@@ -612,14 +615,12 @@ function setupAssociationCommands() {
   const setProviderAssignment = jest.fn();
   const storeOwners = jest.fn().mockResolvedValue([{ id: "owner-grant" }]);
   const subject = {
-    repository: {
-      withWalletLocks: jest.fn(
-        async (_keys: string[], run: () => Promise<unknown>) => run(),
-      ),
-    },
     module: {
       subjectsToEcommerceModuleStores: { find: storeOwners },
       subjectsToIdentities: {
+        withProviderStoreLock: jest.fn(
+          async (_storeId: string, run: () => Promise<unknown>) => run(),
+        ),
         removeProviderAssignment,
         providerConnections,
         providerAssignments,

@@ -1,13 +1,24 @@
 import "reflect-metadata";
-import { and, eq, getOperators, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  getOperators,
+  gt,
+  inArray,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
+  consistencyContext,
   type FindServiceProps,
   queryBuilder,
   trackRepositoryRead,
+  withConsistencyTransaction,
 } from "@sps/shared-backend-api";
+import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
 import {
   Table,
   adminRecordColumns,
@@ -49,6 +60,81 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .offset(Number(params?.offset))
       .orderBy(...order)
       .execute();
+  }
+
+  async deleteAdminRecord(id: string) {
+    const [record] = await this.db
+      .delete(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          inArray(Table.variant, providerIdentityRelationVariants),
+        ),
+      )
+      .returning(adminRecordColumns);
+    return record;
+  }
+
+  async findProviderAdminRecord(id: string) {
+    const [record] = await this.db
+      .select(adminRecordColumns)
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          inArray(Table.variant, providerIdentityRelationVariants),
+        ),
+      );
+    return record;
+  }
+
+  async hasProviderAssignments(storeId: string, identityId: string) {
+    const [assignment] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.storeId, storeId),
+          eq(Table.identityId, identityId),
+          inArray(Table.variant, ["provider-default", "provider-assignment"]),
+        ),
+      )
+      .limit(1);
+    return Boolean(assignment);
+  }
+
+  async hasPendingProviderExecutions(connectionId: string) {
+    const [execution] = await this.db
+      .select({ id: Execution.id })
+      .from(Execution)
+      .where(
+        and(
+          eq(Execution.providerConnectionId, connectionId),
+          eq(Execution.providerMode, "identity"),
+          gt(Execution.maximum, "0"),
+          inArray(Execution.state, [
+            "reserved",
+            "dispatching",
+            "unknown",
+            "received",
+          ]),
+        ),
+      )
+      .limit(1);
+    return Boolean(execution);
+  }
+
+  withProviderStoreLock<T>(storeId: string, operation: () => Promise<T>) {
+    const run = async () => {
+      await this.db.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`rbac.wallet:provider-store:${storeId}`}))`,
+      );
+      return operation();
+    };
+    if (consistencyContext.getStore()?.database) {
+      return run();
+    }
+    return withConsistencyTransaction(this.db, run);
   }
 
   async providerConnections(

@@ -214,10 +214,22 @@ export const relationAdminListRoute: IRouteRule = {
   methods: ["GET", "HEAD"],
 };
 
+export const providerIdentityAdminDeletePermissionPath =
+  "/api/rbac/subjects-to-identities/admin-records/[rbac.subjects-to-identities.id]";
+
+const providerIdentityAdminRecordsPath =
+  "/api/rbac/subjects-to-identities/admin-records";
+
+export const providerIdentityAdminDeleteRoute: IRouteRule = {
+  regexPath: new RegExp(`^${providerIdentityAdminRecordsPath}/[^/]+/?$`, "i"),
+  methods: ["DELETE"],
+};
+
 export const sensitiveRoutes: IRouteRule[] = [
   privateFileOwnershipRoute,
   crmAdminListRoute,
   relationAdminListRoute,
+  providerIdentityAdminDeleteRoute,
   ...privateCommerceRoutes,
   {
     regexPath:

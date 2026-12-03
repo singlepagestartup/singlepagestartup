@@ -3,6 +3,7 @@ import {
   type IProps as IParentProps,
   type IResult as IParentResult,
 } from "../singlepage";
+export { deleteAdminRecord } from "../singlepage";
 
 export type IProps = IParentProps & {};
 

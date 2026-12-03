@@ -26,8 +26,11 @@ export function Component(props: IComponentProps) {
   if (query.status === "pending") {
     return <Skeleton />;
   }
-  if (query.status === "error" || !data) {
+  if (query.status === "error") {
     return <p role="alert">Couldn’t load the identity association.</p>;
+  }
+  if (!data) {
+    return <p>No identity association found.</p>;
   }
   return (
     <ChildComponent

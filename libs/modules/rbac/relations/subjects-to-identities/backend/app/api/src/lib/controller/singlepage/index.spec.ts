@@ -23,6 +23,9 @@ function setup(rows: (string | null)[][] = []) {
   const query = jest.fn(async (_sql: string, _params: unknown[]) => ({ rows }));
   const repository = new Repository(new Configuration());
   repository.db = drizzle(query) as unknown as Repository["db"];
+  const storeLock = jest
+    .spyOn(repository, "withProviderStoreLock")
+    .mockImplementation(async (_storeId, run) => run());
   const controller = new Controller(new Service(repository));
   const app = new Hono();
 
@@ -31,7 +34,7 @@ function setup(rows: (string | null)[][] = []) {
     app.on(method, path, handler);
   }
 
-  return { app, query, controller, repository };
+  return { app, query, controller, repository, storeLock };
 }
 
 it.each([
@@ -137,7 +140,7 @@ it.each([
   expect(query).not.toHaveBeenCalled();
 });
 
-it("keeps provider rows out of ordinary reads and adds only a GET route", async () => {
+it("keeps provider rows out of ordinary reads", async () => {
   const { app, controller, query } = setup();
   const response = await app.request("/");
 
@@ -151,6 +154,138 @@ it("keeps provider rows out of ordinary reads and adds only a GET route", async 
       .filter(({ path }) => path === "/admin-records")
       .map(({ method }) => method),
   ).toEqual(["GET"]);
+});
+
+it.each(providerVariants)(
+  "physically deletes only the selected %s relation and returns its projection",
+  async (variant) => {
+    const { app, query, storeLock } = setup();
+    const rows = [[id, variant, subjectId, identityId, storeId, ownerId]];
+    query.mockResolvedValueOnce({ rows });
+    if (variant === "provider-connection") {
+      query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
+    }
+    query.mockResolvedValueOnce({ rows });
+
+    const response = await app.request(`/admin-records/${id}`, {
+      method: "DELETE",
+    });
+
+    expect(storeLock).toHaveBeenCalledWith(storeId, expect.any(Function));
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      data: { id, variant, subjectId, identityId, storeId, ownerId },
+    });
+    const deletes = query.mock.calls
+      .filter(([statement]) => statement.startsWith("delete"))
+      .map(([statement, values]) => [statement, values]);
+    expect(deletes).toEqual([
+      [
+        expect.stringMatching(
+          /^delete from "sps_rc_ss_to_is_h58" where \(.*"id" = \$1 and .*"variant" in \(\$2, \$3, \$4\)\) returning "id", "variant", "st_id", "iy_id", "store_id", "owner_id"$/,
+        ),
+        [id, ...providerVariants],
+      ],
+    ]);
+  },
+);
+
+it.each([
+  {
+    aliases: [[id]],
+    executions: [],
+    message: "Delete this connection's provider assignments and defaults first",
+  },
+  {
+    aliases: [],
+    executions: [[id]],
+    message: "Resolve this connection's pending funded executions first",
+  },
+])(
+  "blocks deletion for actual dependencies: $message",
+  async ({ aliases, executions, message }) => {
+    const { app, query, storeLock } = setup();
+    query
+      .mockResolvedValueOnce({
+        rows: [
+          [id, "provider-connection", subjectId, identityId, storeId, ownerId],
+        ],
+      })
+      .mockResolvedValueOnce({ rows: aliases })
+      .mockResolvedValueOnce({ rows: executions });
+
+    const response = await app.request(`/admin-records/${id}`, {
+      method: "DELETE",
+    });
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain(message);
+    expect(storeLock).toHaveBeenCalledWith(storeId, expect.any(Function));
+    expect(query.mock.calls[1][1]).toEqual([
+      storeId,
+      identityId,
+      "provider-default",
+      "provider-assignment",
+      1,
+    ]);
+    if (executions.length) {
+      expect(query.mock.calls[2][1]).toEqual([
+        id,
+        "identity",
+        "0",
+        "reserved",
+        "dispatching",
+        "unknown",
+        "received",
+        1,
+      ]);
+    }
+    expect(query.mock.calls.map(([statement]) => statement)).not.toContainEqual(
+      expect.stringMatching(/^delete/),
+    );
+  },
+);
+
+it("does not find login rows at the provider delete route", async () => {
+  const { app, query, storeLock } = setup();
+  const response = await app.request(`/admin-records/${id}`, {
+    method: "DELETE",
+  });
+
+  expect(response.status).toBe(404);
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query.mock.calls[0][1]).toEqual([id, ...providerVariants]);
+  expect(storeLock).not.toHaveBeenCalled();
+});
+
+it("keeps provider rows out of the generic delete route", async () => {
+  const { app, query } = setup();
+  await app.request(`/${id}`, { method: "DELETE" });
+
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query.mock.calls[0][0]).toContain('"variant" not in ($1, $2, $3)');
+  expect(query.mock.calls[0][1]).toEqual([...providerVariants, id]);
+});
+
+it("maps a foreign key violation to a conflict without leaking driver data", async () => {
+  const { app, query } = setup();
+  query
+    .mockResolvedValueOnce({
+      rows: [[id, "provider-assignment", subjectId, identityId, storeId, null]],
+    })
+    .mockRejectedValueOnce(
+      Object.assign(new Error("Hidden database details"), { code: "23503" }),
+    );
+
+  const response = await app.request(`/admin-records/${id}`, {
+    method: "DELETE",
+  });
+
+  expect(response.status).toBe(409);
+  expect(await response.text()).toBe(
+    "Conflict error. The operation conflicts with a related record",
+  );
 });
 
 it.each([{ rows: [[id]] }, { rows: [] }])(

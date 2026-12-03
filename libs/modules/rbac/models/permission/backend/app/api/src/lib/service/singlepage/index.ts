@@ -13,12 +13,20 @@ import {
 } from "@sps/shared-utils";
 import { match } from "path-to-regexp";
 import { type IModel as IPermissionsToBillingModuleCurrencies } from "@sps/rbac/relations/permissions-to-billing-module-currencies/sdk/model";
-import { relationAdminListRoute, sensitiveRoutes } from "./sensitive-routes";
+import {
+  providerIdentityAdminDeletePermissionPath,
+  providerIdentityAdminDeleteRoute,
+  relationAdminListRoute,
+  sensitiveRoutes,
+} from "./sensitive-routes";
 
 const cache = createMemoryCache({ ttlMs: 30_000, maxSize: 10_000 });
 const matcherCache = new Map<string, ReturnType<typeof match>>();
 const sensitiveRoutesMatcher = new RouteMatcher(sensitiveRoutes);
 const relationAdminListMatcher = new RouteMatcher([relationAdminListRoute]);
+const providerIdentityAdminDeleteMatcher = new RouteMatcher([
+  providerIdentityAdminDeleteRoute,
+]);
 
 export type IResolveByRouteProps = {
   permission: {
@@ -256,6 +264,19 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         method,
         type,
       });
+    } else if (providerIdentityAdminDeleteMatcher.matches(path, method)) {
+      matchedPermission = await this.findExactPermission({
+        path,
+        method,
+        type,
+      });
+      if (!matchedPermission) {
+        matchedPermission = await this.findExactPermission({
+          path: providerIdentityAdminDeletePermissionPath,
+          method,
+          type,
+        });
+      }
     } else {
       matchedPermission = await this.findRoutePermission(props.permission);
       if (!matchedPermission) {

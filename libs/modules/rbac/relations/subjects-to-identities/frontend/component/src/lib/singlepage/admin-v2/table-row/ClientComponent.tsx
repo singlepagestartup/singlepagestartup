@@ -21,13 +21,10 @@ const providerVariants: ReadonlySet<string> = new Set(
 function Row<M extends IAdminRecord>(props: ISubjectsToIdentitiesRowProps<M>) {
   const { data, onDelete, provider } = props;
   const isProvider = providerVariants.has(data.variant);
-  const readOnly = props.readOnly || (isProvider && !provider);
   const canEdit =
-    !readOnly && (!provider?.assignment || provider.connection.active);
-  const canDelete =
-    !readOnly &&
+    !props.readOnly &&
     (!isProvider ||
-      Boolean(provider?.assignment || provider?.connection.active));
+      (provider && (!provider.assignment || provider.connection.active)));
   const renderEditForm = useCallback(
     () =>
       provider ? (
@@ -84,15 +81,15 @@ function Row<M extends IAdminRecord>(props: ISubjectsToIdentitiesRowProps<M>) {
       variant={props.variant}
       className={props.className}
       data={data}
-      readOnly={readOnly}
-      selectionDisabled={!canDelete}
+      readOnly={props.readOnly}
+      selectionDisabled={props.selectionDisabled || !onDelete}
       adminForm={canEdit ? renderEditForm : undefined}
       leftModelAdminForm={props.leftModelAdminForm ?? renderSubject}
       rightModelAdminForm={props.rightModelAdminForm ?? renderIdentity}
       leftModelAdminFormLabel={props.leftModelAdminFormLabel ?? "Subject"}
       rightModelAdminFormLabel={props.rightModelAdminFormLabel ?? "Identity"}
-      deleteLabel={isProvider && !provider?.assignment ? "Revoke" : "Delete"}
-      onDelete={canDelete && onDelete ? deleteRow : undefined}
+      onDelete={onDelete ? deleteRow : undefined}
+      getDeleteErrorMessage={props.getDeleteErrorMessage}
     >
       <RowFields
         fields={[

@@ -393,7 +393,7 @@ export class Service extends CRUDService<IModel> {
           execution.terms.settlementCurrency === "usd" && {
             providerSettlement: "external" as const,
           }),
-        executorId: providerExecutorId,
+        executorId: providerExecutorId ?? previous?.executorId,
         connectionId: execution.providerConnectionId ?? undefined,
         provider: execution.provider,
         externalAccount: execution.externalAccount,

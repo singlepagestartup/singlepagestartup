@@ -8,6 +8,7 @@
 
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { Service } from ".";
+import { providerIdentityAdminDeletePermissionPath } from "./sensitive-routes";
 
 function createService() {
   const service = new Service({} as any);
@@ -239,5 +240,80 @@ describe.each([
       permission: undefined,
       rootPermission: root,
     });
+  });
+});
+
+it("keeps provider relation deletion behind an explicit DELETE grant or root", async () => {
+  const service = createService();
+  const collection = "/api/rbac/subjects-to-identities";
+  const route =
+    collection + "/admin-records/00000000-0000-4000-8000-000000000448";
+  const root = { id: "root", method: "*", path: "*", type: "HTTP" };
+  const regularDelete = {
+    ...root,
+    id: "login-delete",
+    method: "DELETE",
+    path: collection + "/[rbac.subjects-to-identities.id]",
+  };
+  const wildcardDelete = { ...regularDelete, id: "wildcard", path: "*" };
+  const broadMask = {
+    ...regularDelete,
+    id: "mask",
+    path: collection + "/[action]/[id]",
+  };
+  const adminDelete = {
+    ...regularDelete,
+    id: "provider-delete",
+    path: providerIdentityAdminDeletePermissionPath,
+  };
+  const adminRead = {
+    ...root,
+    id: "admin-read",
+    method: "GET",
+    path: collection + "/admin-records",
+  };
+  const permissions = [
+    root,
+    regularDelete,
+    wildcardDelete,
+    broadMask,
+    adminRead,
+  ];
+  service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
+    const filters = params?.filters?.and ?? [];
+    return permissions.filter((item) =>
+      filters.every(({ column, method, value }) =>
+        method === "like"
+          ? Reflect.get(item, column).includes(String(value))
+          : Reflect.get(item, column) === value,
+      ),
+    ) as Awaited<ReturnType<Service["find"]>>;
+  });
+  const resolve = (path: string) =>
+    service.resolveByRoute({
+      permission: { route: path, method: "DELETE", type: "HTTP" },
+    });
+
+  await expect(resolve(route)).resolves.toMatchObject({
+    permission: undefined,
+    rootPermission: root,
+  });
+  await expect(
+    resolve(collection + "/" + route.split("/").at(-1)),
+  ).resolves.toMatchObject({
+    permission: regularDelete,
+  });
+  await expect(service.isSensitiveRoute(route, "DELETE")).resolves.toBe(true);
+
+  permissions.push(adminDelete);
+  await expect(resolve(route)).resolves.toMatchObject({
+    permission: adminDelete,
+    rootPermission: root,
+  });
+
+  const specificRowDelete = { ...adminDelete, id: "one-row", path: route };
+  permissions.push(specificRowDelete);
+  await expect(resolve(route)).resolves.toMatchObject({
+    permission: specificRowDelete,
   });
 });

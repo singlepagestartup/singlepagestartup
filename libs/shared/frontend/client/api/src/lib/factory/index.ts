@@ -54,6 +54,7 @@ export interface IFactoryProps<T> {
   queryClient: QueryClient;
   staleTime?: number;
   silentFindErrorStatuses?: readonly number[];
+  showDeleteErrorToast?: boolean;
   params?:
     | IFindByIdQueryProps<T>["params"]
     | IFindQueryProps<T>["params"]
@@ -643,6 +644,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
         mutationFn: (mutationFunctionProps: IDeleteMutationFunctionProps) => {
           return deleteMutation<T>({
             ...factoryProps,
+            showErrorToast: factoryProps.showDeleteErrorToast,
             cb: (data) => {
               addToGlobalStore({
                 name: factoryProps.route,

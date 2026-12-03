@@ -5,7 +5,12 @@ import {
   type IProps as IParentProps,
   type IResult as IParentResult,
 } from "../singlepage";
-export { Provider, queryClient, useAdminRecords } from "../singlepage";
+export {
+  Provider,
+  queryClient,
+  useAdminRecords,
+  useDeleteAdminRecord,
+} from "../singlepage";
 
 export type IProps = IParentProps & {};
 

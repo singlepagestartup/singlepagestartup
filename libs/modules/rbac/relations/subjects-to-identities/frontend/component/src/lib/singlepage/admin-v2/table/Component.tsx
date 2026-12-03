@@ -7,6 +7,7 @@ import { Component as Subject } from "@sps/rbac/models/subject/frontend/componen
 import {
   api,
   queryClient,
+  useDeleteAdminRecord,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import {
   adminRecordsRoute,
@@ -21,6 +22,24 @@ import type { IComponentPropsExtended } from "./interface";
 const providerVariants: ReadonlySet<string> = new Set(
   providerIdentityRelationVariants,
 );
+
+function getDeleteErrorMessage(error: unknown): string | undefined {
+  if (
+    !(error instanceof Error) ||
+    !("status" in error) ||
+    error.status !== 409
+  ) {
+    return undefined;
+  }
+  switch (error.message) {
+    case "Conflict error. Delete this connection's provider assignments and defaults first":
+      return "Delete this connection’s provider assignments and defaults first.";
+    case "Conflict error. Resolve this connection's pending funded executions first":
+      return "Resolve this connection’s pending funded executions first.";
+    default:
+      return undefined;
+  }
+}
 
 interface IRowsProps extends IComponentPropsExtended {
   storeIds: readonly string[];
@@ -71,57 +90,43 @@ function Rows({
       onSuccess: () => invalidateRouteQueries(queryClient, adminRecordsRoute),
     },
   });
+  const { mutateAsync: deleteAdminRecord } = useDeleteAdminRecord();
+  const variantsById = useMemo(
+    () => new Map(props.data.map(({ id, variant }) => [id, variant])),
+    [props.data],
+  );
   const selectableRowIds = useMemo(
-    () =>
-      props.data
-        .filter((row) => {
-          if (props.readOnly) return false;
-          const provider = providerRows.get(row.id);
-          return (
-            !providerVariants.has(row.variant) ||
-            provider?.assignment ||
-            provider?.connection.active
-          );
-        })
-        .map(({ id }) => id),
-    [props.data, props.readOnly, providerRows],
+    () => (props.readOnly ? [] : Array.from(variantsById.keys())),
+    [props.readOnly, variantsById],
   );
 
   const deleteRow = useCallback(
     async (id: string) => {
-      const row = props.data.find((item) => item.id === id);
-      if (!row) {
+      const variant = variantsById.get(id);
+      if (props.readOnly || variant === undefined) {
         return;
       }
-      if (!providerVariants.has(row.variant)) {
-        return mutateAsync({ id });
-      }
-      const provider = providerRows.get(id);
-      if (!provider) {
-        throw new Error(
-          "Permission error. Provider association access is required",
-        );
-      }
-      const { actorSubjectId, storeId, connection, assignment } = provider;
-      return subjectApi.changeProviderConnection({
-        id: actorSubjectId,
-        storeId,
-        data: assignment
-          ? {
-              operation: "remove-assignment",
-              storeId,
-              connectionId: connection.id,
-              assignmentId: assignment.id,
-            }
-          : {
-              operation: "revoke",
-              storeId,
-              connectionId: connection.id,
-              expectedVersion: connection.version,
-            },
-      });
+      return providerVariants.has(variant)
+        ? deleteAdminRecord({ id })
+        : mutateAsync({ id });
     },
-    [props.data, providerRows, mutateAsync],
+    [props.readOnly, variantsById, deleteAdminRecord, mutateAsync],
+  );
+  const getDeleteBatches = useCallback(
+    (ids: readonly string[]) => {
+      // Remove selected assignments and defaults before their connections.
+      const connections: string[] = [];
+      const otherRelations: string[] = [];
+      for (const id of ids) {
+        if (variantsById.get(id) === "provider-connection") {
+          connections.push(id);
+        } else {
+          otherRelations.push(id);
+        }
+      }
+      return [otherRelations, connections];
+    },
+    [variantsById],
   );
 
   return (
@@ -135,11 +140,8 @@ function Rows({
         <TableRowSelection
           rowIds={selectableRowIds}
           onDelete={deleteRow}
-          confirmationDescription={
-            providerRows.size
-              ? "Sign-in associations and grants will be removed. Provider connections will be revoked and their history will stay available."
-              : undefined
-          }
+          getDeleteBatches={getDeleteBatches}
+          getDeleteErrorMessage={getDeleteErrorMessage}
         />
       )}
       {props.data.map((row) => (
@@ -151,8 +153,10 @@ function Rows({
           data={row}
           provider={providerRows.get(row.id)}
           readOnly={props.readOnly}
+          selectionDisabled={!showSelection}
           className={props.className}
           onDelete={deleteRow}
+          getDeleteErrorMessage={getDeleteErrorMessage}
           leftModelAdminForm={props.leftModelAdminForm}
           rightModelAdminForm={props.rightModelAdminForm}
           leftModelAdminFormLabel={props.leftModelAdminFormLabel}

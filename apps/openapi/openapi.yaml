@@ -303,6 +303,8 @@ paths:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities"
   /rbac/subjects-to-identities/count:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1count"
+  /rbac/subjects-to-identities/admin-records/{id}:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1admin-records~1{id}"
   /rbac/subjects-to-identities/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1{id}"
 

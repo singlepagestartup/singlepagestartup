@@ -1,4 +1,4 @@
-import { Service } from "./index";
+import { Service, type IExecution } from "./index";
 import type { ICustomerWorkRunAttachment } from "@sps/rbac/models/subject/sdk/model";
 import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
 import { ProviderConnections } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/provider-connections";
@@ -6,6 +6,41 @@ import { sendWork } from "@sps/shared-third-parties";
 import { CoverWork, type IConfirmedCover } from "./image";
 import type { IWorkStep } from "./operations";
 import { McpWork, type IMcpAdvice } from "./mcp";
+
+it("keeps the settled receipt's executor when delivery follows connection deletion", async () => {
+  const service = new Service({} as never);
+  const changeProviderWorkByReservationId = jest.fn();
+  jest.spyOn(service, "modules", "get").mockReturnValue({
+    rbac: {
+      subject: {
+        module: {
+          subjectsToIdentities: { providerConnections: async () => [] },
+        },
+        workLedger: { changeProviderWorkByReservationId },
+      },
+    },
+  } as never);
+  jest
+    .spyOn(service, "transactionIds")
+    .mockResolvedValue(new Map([["reservation", "reservation-id"]]));
+  await service["projectExpense"]({
+    id: "execution",
+    maximum: "1",
+    providerMode: "identity",
+    providerConnectionId: "deleted-connection",
+    storeId: "store",
+    state: "delivered",
+    terms: { settlementCurrency: "usd" },
+  } as IExecution);
+
+  const project = changeProviderWorkByReservationId.mock.calls[0][2];
+  expect(
+    project({ state: "settled", executorId: "technical-subject" }),
+  ).toMatchObject({
+    state: "delivered",
+    executorId: "technical-subject",
+  });
+});
 
 it.each(["generate", "wait"] as const)(
   "uses the paid cover JEV decision %s before image dispatch",

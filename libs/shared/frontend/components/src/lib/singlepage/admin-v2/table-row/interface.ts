@@ -37,6 +37,8 @@ export interface IComponentProps<
   readOnly?: boolean;
   /** Confirmation label for the row removal action. */
   deleteLabel?: string;
+  /** Map a known deletion error to a message safe to display. */
+  getDeleteErrorMessage?: (error: unknown) => string | undefined;
   /** Keep edit actions available when the row cannot be selected. */
   selectionDisabled?: boolean;
   /** Edit form callback for the current entity. */

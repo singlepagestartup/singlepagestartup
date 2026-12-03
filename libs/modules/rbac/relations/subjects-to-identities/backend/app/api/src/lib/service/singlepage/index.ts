@@ -16,6 +16,46 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.adminRecords(...args);
   }
 
+  async deleteAdminRecord(id: string) {
+    const record = await this.repository.findProviderAdminRecord(id);
+    if (!record?.storeId) {
+      throw new Error("Not found. Provider identity relation");
+    }
+
+    const { storeId, variant, identityId } = record;
+    return this.withProviderStoreLock(storeId, async () => {
+      if (variant === "provider-connection") {
+        const hasAssignments = await this.repository.hasProviderAssignments(
+          storeId,
+          identityId,
+        );
+        if (hasAssignments) {
+          throw new Error(
+            "Conflict error. Delete this connection's provider assignments and defaults first",
+          );
+        }
+
+        const hasPendingExecutions =
+          await this.repository.hasPendingProviderExecutions(id);
+        if (hasPendingExecutions) {
+          throw new Error(
+            "Conflict error. Resolve this connection's pending funded executions first",
+          );
+        }
+      }
+
+      const deleted = await this.repository.deleteAdminRecord(id);
+      if (!deleted) {
+        throw new Error("Not found. Provider identity relation");
+      }
+      return deleted;
+    });
+  }
+
+  withProviderStoreLock<T>(storeId: string, operation: () => Promise<T>) {
+    return this.repository.withProviderStoreLock(storeId, operation);
+  }
+
   setProviderAssignment(
     ...args: Parameters<Repository["setProviderAssignment"]>
   ) {

@@ -21,7 +21,7 @@ For outbound credentials, `provider-connection` records the technical subject, i
 
 Admin v2 shows sign-in and outbound provider associations together in **Identities** on a Subject and **Subjects** on an Identity. The Subject list includes records where the Subject is the linked subject or the owner. The list shows the stored variant and the linked IDs. Admins can add, edit and delete sign-in relations with the existing CRUD permissions. From either linked record, Add fills in that record and lets the admin choose the other endpoint.
 
-A Store owner can rotate or revoke their connections and edit or remove their provider assignments and defaults. Revoking a connection disables future use and preserves its history. The Subject and Identity drawers are available for each association. The outbound Identity drawer shows the linked record ID and relations.
+A Store owner can rotate or revoke their connections and edit or remove their provider assignments and defaults. Revoking a connection disables future use and keeps the relation. In Admin V2, an administrator with permission to delete the provider relation can select its row from either endpoint and delete it by ID, including after revocation. Deleting the relation preserves the linked Subject and Identity. If a connection still has provider assignments or defaults, remove those links first. A pending funded execution that needs the connection must settle or release its reservation before deletion. The Subject and Identity drawers are available for each association. The outbound Identity drawer shows the linked record ID and relations.
 
 ## Variants
 

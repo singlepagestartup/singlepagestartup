@@ -613,8 +613,8 @@ export class ProviderConnections {
 
   async change(actorId: string, input: IReservationConnectionCommand) {
     const command = reservationConnectionCommand.parse(input);
-    return this.subject.repository.withWalletLocks(
-      [`provider-store:${command.storeId}`],
+    return this.subject.module.subjectsToIdentities.withProviderStoreLock(
+      command.storeId,
       async () => {
         const result = await this.apply(actorId, command);
         if (!result) throw new Error("Not found. Provider connection");
@@ -825,20 +825,17 @@ export class ProviderConnections {
   }
 
   async suspend(storeId: string, connectionId: string, version: string) {
-    await this.subject.repository.withWalletLocks(
-      [`provider-store:${storeId}`],
-      async () => {
-        const service = this.subject.module.subjectsToIdentities;
-        const [current] = await service.providerConnections(storeId, {
-          id: connectionId,
+    const service = this.subject.module.subjectsToIdentities;
+    await service.withProviderStoreLock(storeId, async () => {
+      const [current] = await service.providerConnections(storeId, {
+        id: connectionId,
+      });
+      if (current?.storeId === storeId && current.version === version) {
+        await service.updateProviderConnection(storeId, connectionId, {
+          active: false,
         });
-        if (current?.storeId === storeId && current.version === version) {
-          await service.updateProviderConnection(storeId, connectionId, {
-            active: false,
-          });
-        }
-      },
-    );
+      }
+    });
   }
 
   private async assertStoreAgent(storeId: string, subjectId: string) {
@@ -1323,7 +1320,10 @@ export class ProviderConnections {
     if (binding.mode === "server") {
       return serverCredential();
     }
-    return this.credential(storeId, subjectId, capability, binding, selection);
+    return this.subject.module.subjectsToIdentities.withProviderStoreLock(
+      storeId,
+      () => this.credential(storeId, subjectId, capability, binding, selection),
+    );
   }
 
   async credential(
