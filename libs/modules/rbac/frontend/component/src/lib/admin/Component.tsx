@@ -6,23 +6,14 @@ import { Component as Role } from "./role/Component";
 import { Component as Action } from "./action/Component";
 import { Component as Subject } from "./subject/Component";
 import { Component as Widget } from "./widget/Component";
-import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
-
-function ExecutionRecords({ language }: { language: string }) {
-  return (
-    <Execution
-      language={language}
-      isServer={false}
-      variant="admin-v2-records"
-    />
-  );
-}
+import { Component as Execution } from "./execution/Component";
 
 export function Component(props: IComponentProps) {
   const models = [
     {
       name: "execution",
-      Comp: ExecutionRecords,
+      Comp: Execution,
+      componentProps: { executionHref: props.executionHref },
     },
     {
       name: "identity",

@@ -841,11 +841,13 @@ export class Service {
     const hasPaidInvoice =
       props.extendedOrder.ordersToBillingModulePaymentIntents.some(
         ({ billingModulePaymentIntent: intent }) =>
-          intent.paymentIntentsToInvoices.some(({ invoice }) =>
-            this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
-              intent,
-              invoice,
-            ),
+          intent.paymentIntentsToInvoices.some(
+            ({ invoice }) =>
+              invoice?.provider !== "wallet" &&
+              this.modules.ecommerce.order.paymentIntent.isConfirmedInvoice(
+                intent,
+                invoice,
+              ),
           ),
       );
     const walletPurchase =

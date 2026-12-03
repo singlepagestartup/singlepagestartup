@@ -8,11 +8,12 @@ import type { IComponentPropsExtended } from "./interface";
 const props: IComponentPropsExtended = {
   transactionId: "transaction-id",
   language: "ru",
+  transactionListHref: "/finance/records/transactions",
   variant: "admin-v2-details",
   isServer: false,
   status: "success",
-  currencyCode: "USD",
-  transaction: {
+  currency: { slug: "usd" },
+  data: {
     id: "transaction-id",
     createdAt: new Date("2026-01-01"),
     updatedAt: new Date("2026-01-01"),
@@ -28,33 +29,31 @@ const props: IComponentPropsExtended = {
     fundingPrecision: null,
     settlement: null,
   },
-  walletsStatus: "success",
-  transactionsToWallets: {
-    id: "wallet-links",
-    createdAt: new Date("2026-01-01"),
-    updatedAt: new Date("2026-01-01"),
-    transactionId: "transaction-id",
-    currencyId: "usd",
-    senderWalletId: "sender-wallet",
-    recipientWalletId: "recipient-wallet",
-    providerWalletId: null,
-    advanceRecipientWalletId: null,
-  },
 };
 
-it("shows links to transaction wallets and scopes relations to the loaded transaction", () => {
+it("uses the supplied list link and lets Host render the loaded transaction’s relation tabs", () => {
   const resolve = jest.fn() as jest.MockedFunction<
     ContextType<typeof AdminRelationsContext>
   >;
-  resolve.mockImplementation((_scope, sections) => sections);
+
+  resolve.mockReturnValue([
+    {
+      id: "billing/transactions-to-wallets",
+      title: "Wallets",
+      content: <p>Wallet relation table</p>,
+    },
+  ]);
   const { rerender } = render(
     <AdminRelationsContext.Provider value={resolve}>
       <Component {...props} />
     </AdminRelationsContext.Provider>,
   );
   expect(
-    screen.getByRole("link", { name: "sender-wallet" }).getAttribute("href"),
-  ).toBe("/ru/admin/billing/wallet/sender-wallet");
+    screen
+      .getByRole("link", { name: "Back to transactions" })
+      .getAttribute("href"),
+  ).toBe("/finance/records/transactions");
+  expect(screen.getByText("Wallet relation table")).toBeTruthy();
   expect(resolve).toHaveBeenCalledWith(
     {
       module: "billing",
@@ -62,11 +61,11 @@ it("shows links to transaction wallets and scopes relations to the loaded transa
       id: "transaction-id",
       language: "ru",
     },
-    [expect.objectContaining({ id: "transactions-to-wallets" })],
+    [],
   );
 
   rerender(<Component {...props} status="error" />);
   expect(screen.getByRole("alert")).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "sender-wallet" })).toBeNull();
+  expect(screen.queryByText("Wallet relation table")).toBeNull();
   expect(screen.queryByRole("region", { name: "Relations" })).toBeNull();
 });

@@ -208,7 +208,7 @@ export class AccountOrders {
         });
         return {
           ...this.previewRow(q),
-          quoteId: q.id,
+          paymentIntentId: q.id,
           orderId: q.orderId,
           currencyId: q.currencyId,
           amount: q.amount,
@@ -230,7 +230,7 @@ export class AccountOrders {
                 orderId: c.orderId,
                 currencyId: c.currencyId,
                 operationKey: c.operationKey,
-                quoteId: c.quoteId,
+                paymentIntentId: c.paymentIntentId,
               },
               {
                 authorize: async () => {
@@ -253,7 +253,11 @@ export class AccountOrders {
           },
         );
         if (effect) await this.proceed.dispatchPaidEffects(effect);
-        return { receiptId: receipt.id, orderId: c.orderId };
+        return {
+          receiptId: receipt.id,
+          orderId: c.orderId,
+          paymentIntentId: c.paymentIntentId,
+        };
       }
       case "orderPayments": {
         let soleSeller = false;

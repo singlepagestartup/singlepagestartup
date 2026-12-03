@@ -5,6 +5,29 @@ export function orderCheckoutAnchor(orderId: string) {
   return `checkout-order-${encodeURIComponent(orderId)}`;
 }
 
+export function walletCheckoutVersion(order: {
+  updatedAt: Date | string;
+  cartDetails?: ICartDetails | null;
+}) {
+  const details = order.cartDetails;
+  return JSON.stringify([
+    details?.fixedResultPrice ? order.updatedAt : null,
+    details?.billingModuleCurrencyId,
+    details?.lines?.map((line) => [
+      line.id,
+      line.offerId,
+      line.quantity,
+      line.selectionUpdatedAt,
+      line.quoteVersion,
+    ]),
+    details?.offerQuotes?.map((quote) => [quote.version, quote.amount]),
+    details?.totals?.map(({ billingModuleCurrency, total }) => [
+      billingModuleCurrency.id,
+      total,
+    ]),
+  ]);
+}
+
 export function hasSingleUnitLimit(
   details: ICartDetails,
   line: ICartDetails["lines"][number],

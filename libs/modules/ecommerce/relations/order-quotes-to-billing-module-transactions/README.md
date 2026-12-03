@@ -1,3 +1,5 @@
 # Order quotes to Billing transactions
 
-Each accepted bank or wallet checkout quote refers to its posted Billing receipt. A repeated bank request can resolve to the same receipt as an earlier quote. The relation records confirmation once per quote. Purchase and fee allocations belong to the Order being paid.
+When a customer confirms a bank transfer or exchange, Ecommerce records the bank quote's Order ID and the posted Billing transaction ID here. A repeat confirmation can resolve to the same receipt. The bank quote is an Order with type `quote` before execution. A purchase from a merchant instead links its original Order to a PaymentIntent. The paid wallet Invoice identifies the receipt for that purchase.
+
+[Wallet checkout](../../models/order/README.md#wallet-checkout)

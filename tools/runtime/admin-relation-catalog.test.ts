@@ -5,11 +5,7 @@ import {
   isEditableOrderFileLink,
 } from "../../libs/modules/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
 import { relationCatalog } from "../../apps/host/src/components/admin-v2/relations/catalog";
-import { relationReaders } from "../../apps/host/src/components/admin-v2/relations/readers";
-import {
-  adminRelationForms,
-  auditRelationKeys,
-} from "../../apps/host/src/components/admin-v2/relations/relation-forms";
+import ts from "typescript";
 import { generateAdminRelationFiles } from "./admin-relation-catalog";
 
 test("the catalog and SDK readers match the mounted repository schemas", async () => {
@@ -21,32 +17,41 @@ test("the catalog and SDK readers match the mounted repository schemas", async (
   }
 });
 
-test("each association source has exactly one reader", () => {
-  const sources = relationCatalog.map(
-    ({ module, name }) => `${module}/${name}`,
+test("each mounted association has one table in its owning module", async () => {
+  const generated = await generateAdminRelationFiles();
+  const sources = new Set(
+    relationCatalog.map(({ module, name }) => `${module}/${name}`),
   );
-  expect(Object.keys(relationReaders).sort()).toEqual(sources.sort());
-});
-
-test("regular relation forms are registered without exposing audit record mutations", () => {
-  const keys = Object.keys(adminRelationForms);
-  expect(keys).toContain("social/chats-to-threads");
-  expect(keys).toContain("host/pages-to-layouts");
-  expect(keys).toContain("ecommerce/stores-to-products");
-  expect(keys).toContain("ecommerce/stores-to-orders");
-  expect(keys).toContain("ecommerce/orders-to-products");
-  expect(keys).not.toContain("rbac/subjects-to-identities");
-  expect(keys).not.toContain("rbac/subjects-to-social-module-chats");
-  expect(keys).not.toContain("rbac/subjects-to-ecommerce-module-stores");
-  expect(keys).not.toContain("billing/transactions-to-transactions");
-  expect(keys).not.toContain(
-    "ecommerce/orders-to-billing-module-payment-intents",
-  );
-  expect(keys).not.toContain("crm/tasks-to-stages");
-  for (const audit of auditRelationKeys) {
-    expect(keys).not.toContain(audit);
+  for (const [file, content] of Object.entries(generated)) {
+    const module = file.match(
+      /^libs\/modules\/([^/]+)\/.*\/relations\/singlepage\.tsx$/,
+    )?.[1];
+    if (!module) continue;
+    const sourceFile = ts.createSourceFile(
+      file,
+      content,
+      ts.ScriptTarget.Latest,
+    );
+    for (const statement of sourceFile.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        if (declaration.name.getText(sourceFile) !== "relationBindings")
+          continue;
+        const table = declaration.initializer;
+        expect(table && ts.isObjectLiteralExpression(table)).toBe(true);
+        if (!table || !ts.isObjectLiteralExpression(table)) continue;
+        for (const property of table.properties) {
+          const name = property.name;
+          if (!name || (!ts.isStringLiteral(name) && !ts.isIdentifier(name))) {
+            throw new Error(`Invalid binding name in ${file}`);
+          }
+          expect(sources.delete(`${module}/${name.text}`)).toBe(true);
+        }
+      }
+    }
+    expect(content).not.toContain("import(");
   }
-  expect(keys).not.toContain("ecommerce/orders-to-file-storage-module-files");
+  expect(sources.size).toBe(0);
 });
 
 test("the order file editor permits ordinary attachments and preserves workflow records", () => {

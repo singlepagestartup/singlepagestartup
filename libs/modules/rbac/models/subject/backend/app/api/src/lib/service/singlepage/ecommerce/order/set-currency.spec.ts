@@ -9,7 +9,6 @@ jest.mock("@sps/shared-backend-api", () => ({
   withConsistencyDatabase: (_tx: unknown, operation: () => Promise<void>) =>
     operation(),
 }));
-jest.mock("@sps/shared-utils", () => ({}));
 function fixture() {
   const currencies = {
     find: jest

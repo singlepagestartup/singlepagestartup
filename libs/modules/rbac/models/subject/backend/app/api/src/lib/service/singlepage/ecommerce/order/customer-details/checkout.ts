@@ -111,6 +111,9 @@ export class Service {
         b.id.localeCompare(a.id),
     );
     for (const intent of intents) {
+      if (intent.checkoutProvider === "wallet") {
+        continue;
+      }
       const related = allLinks.filter(
         (link) => link.billingModulePaymentIntentId === intent.id,
       );

@@ -37,6 +37,8 @@ Invoice remains recorded and its Intent cannot issue goods or credits.
 Late payment of a canceled new purchase is recorded for review. Replayed
 callbacks cannot release it from reconciliation or issue the purchase.
 
+For wallet purchases, the relation with variant `wallet-checkout` links the original Order to its PaymentIntent and stores the accepted terms in `walletPurchaseTerms`. The Invoice records the ID of the posted Billing transaction when the buyer confirms payment. A standalone currency exchange uses the bank offer and its own quote.
+
 In wallet checkout, `stock_quantity` is the number of sellable units of an offer. The service subtracts units held for other customers and consumes the purchased quantity when the payment posts.
 
 The service validates stock attributes and updates them through Attribute's

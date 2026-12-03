@@ -5,6 +5,7 @@ export const variant = "find" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   isServer: false;
+  billingModuleTransactionHref?: (id: string) => string;
   apiProps: {
     params: {
       filters: {

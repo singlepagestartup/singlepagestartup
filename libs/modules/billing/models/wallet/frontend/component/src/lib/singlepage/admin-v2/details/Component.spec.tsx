@@ -15,6 +15,9 @@ jest.mock(
 const props: IComponentPropsExtended = {
   walletId: "own-wallet",
   language: "ru",
+  walletListHref: "/finance/wallets",
+  transactionHref: (id) => `/finance/record/${id}/transaction`,
+  walletHref: (id) => `/finance/wallets/record/${id}`,
   variant: "admin-v2-details",
   isServer: false,
   busy: false,
@@ -65,10 +68,10 @@ it("links to the transaction and its counterparty, and suppresses cached movemen
   const { rerender } = render(<Component {...props} />);
   expect(
     screen.getByRole("link", { name: "posted-transfer" }).getAttribute("href"),
-  ).toBe("/ru/admin/billing/transaction/posted-transfer");
+  ).toBe("/finance/record/posted-transfer/transaction");
   expect(
     screen.getByRole("link", { name: "store-wallet" }).getAttribute("href"),
-  ).toBe("/ru/admin/billing/wallet/store-wallet");
+  ).toBe("/finance/wallets/record/store-wallet");
   const balances = within(
     screen.getByRole("region", { name: "Currency balances" }),
   );

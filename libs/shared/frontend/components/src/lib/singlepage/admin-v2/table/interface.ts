@@ -1,6 +1,7 @@
 import { ISpsComponentBase } from "@sps/ui-adapter";
 import { IFindProps } from "@sps/shared-frontend-api";
 import { ReactNode } from "react";
+import type { IRelationScope } from "../form/relations";
 
 /**
  * Contract for admin-v2 table components.
@@ -51,6 +52,8 @@ export interface IComponentProps<
   debouncedSearch?: string;
   /** Optional external offset control (reserved). */
   offset?: number;
+  /** Context supplied by an enclosing admin relation tab. */
+  relationTable?: IScopedRelationTable;
   /** Row renderer content. */
   children?: ReactNode;
 }
@@ -95,8 +98,9 @@ export type IReadOnlyTableNavigation<M extends { id: string }> = Pick<
   | "rightModelAdminFormLabel"
 >;
 
-interface IReadOnlyTableBaseProps<M extends { id: string }>
-  extends IReadOnlyTableNavigation<M> {
+interface IReadOnlyTableBaseProps<
+  M extends { id: string },
+> extends IReadOnlyTableNavigation<M> {
   module: string;
   name: string;
   type: "model" | "relation";
@@ -105,20 +109,23 @@ interface IReadOnlyTableBaseProps<M extends { id: string }>
   columns: ReadonlyArray<IReadOnlyTableColumn<M>>;
 }
 
-export interface IReadOnlyTableRowProps<M extends { id: string }>
-  extends IReadOnlyTableBaseProps<M> {
+export interface IReadOnlyTableRowProps<
+  M extends { id: string },
+> extends IReadOnlyTableBaseProps<M> {
   data: M;
 }
 
-export interface IReadOnlyTableViewProps<M extends { id: string }>
-  extends IReadOnlyTableBaseProps<M> {
+export interface IReadOnlyTableViewProps<
+  M extends { id: string },
+> extends IReadOnlyTableBaseProps<M> {
   title?: string;
   emptyMessage?: string;
   rows: readonly M[];
 }
 
-export interface IReadOnlyTableProps<M extends { id: string }>
-  extends IReadOnlyTableBaseProps<M> {
+export interface IReadOnlyTableProps<
+  M extends { id: string },
+> extends IReadOnlyTableBaseProps<M> {
   title?: string;
   emptyMessage?: string;
   /** Optional owning-domain creation form. Existing rows remain read-only. */
@@ -141,4 +148,63 @@ export interface IPaginatedTableProps<M extends { id: string }> extends Omit<
   readOnly?: boolean;
   className?: string;
   renderRows: (rows: readonly M[]) => ReactNode;
+}
+
+export interface IAdminRelationRecord {
+  id: string;
+}
+
+export interface IRelationEndpoint {
+  label: string;
+  render: () => ReactNode;
+}
+
+export interface IRelationEditorProps {
+  scope: IRelationScope;
+  data?: IAdminRelationRecord;
+  initialValues?: Record<string, string>;
+}
+
+export interface IRelationEditOptions {
+  canEdit: (row: IAdminRelationRecord) => boolean;
+  form: (props: IRelationEditorProps) => ReactNode;
+}
+
+export interface IRelationDelete {
+  mutateAsync: (props: { id: string }) => Promise<unknown>;
+}
+
+export interface IRelationTableNavigation {
+  left?: IRelationEndpoint;
+  right?: IRelationEndpoint;
+}
+
+export interface IScopedRelationTable {
+  scope: IRelationScope;
+  module: string;
+  name: string;
+  type: "model" | "relation";
+  title: string;
+  language: string;
+  apiProps: NonNullable<IPaginatedTableProps<IAdminRelationRecord>["apiProps"]>;
+  searchableFields: readonly IReadOnlyTableSearchField[];
+  columns: readonly IReadOnlyTableColumn<IAdminRelationRecord>[];
+  getEndpoints: (row: IAdminRelationRecord) => IRelationTableNavigation;
+  initialValues?: Record<string, string>;
+  edit?: IRelationEditOptions;
+}
+
+export type IRelationRecords =
+  IReadOnlyTableProps<IAdminRelationRecord>["useRecords"];
+
+export interface IScopedRelationTableProps extends IScopedRelationTable {
+  useRecords: IRelationRecords;
+  useDelete?: () => IRelationDelete;
+}
+
+export interface IAdminRelationEndpointProps {
+  id: string;
+  language: string;
+  providerIdentity?: boolean;
+  readOnly?: boolean;
 }

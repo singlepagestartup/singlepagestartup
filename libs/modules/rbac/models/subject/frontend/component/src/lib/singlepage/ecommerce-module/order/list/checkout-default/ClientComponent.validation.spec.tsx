@@ -35,9 +35,14 @@ jest.mock("@tanstack/react-query", () => ({
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   route: "/api/rbac/subjects",
 }));
+const mockWalletRefetch = async () => ({ data: null });
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    walletRead: () => ({ data: null, isPending: false }),
+    walletRead: () => ({
+      data: null,
+      isPending: false,
+      refetch: mockWalletRefetch,
+    }),
     walletAccounts: () => ({ data: undefined, isPending: false }),
     changeCustomerWork: () => ({ mutateAsync: openWork, isPending: false }),
     identityFind: () => ({ data: identityRows }),

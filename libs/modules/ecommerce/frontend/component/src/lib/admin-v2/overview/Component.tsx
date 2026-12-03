@@ -97,6 +97,8 @@ export function Component(props: IComponentProps) {
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
+          billingModuleWalletHref={props.billingModuleWalletHref}
+          storeWalletAssignmentsHref={props.storeWalletAssignmentsHref}
         />
         <Widget
           language={props.language}

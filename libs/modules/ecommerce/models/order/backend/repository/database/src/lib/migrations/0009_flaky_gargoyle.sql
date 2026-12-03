@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_order" DROP COLUMN "wallet_checkout";

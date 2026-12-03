@@ -31,6 +31,9 @@ export function Component(props: IComponentProps) {
       language={props.language}
       isServer={false}
       walletId={props.walletId}
+      walletListHref={props.walletListHref}
+      walletHref={props.walletHref}
+      transactionHref={props.transactionHref}
       record={record}
       busy={query.isFetching}
       error={query.isError}

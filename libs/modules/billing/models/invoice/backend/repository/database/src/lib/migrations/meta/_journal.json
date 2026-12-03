@@ -15,6 +15,13 @@
       "when": 1794872398354,
       "tag": "0001_happy_timeslip",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796331111408,
+      "tag": "0002_bent_meltdown",
+      "breakpoints": true
     }
   ]
 }

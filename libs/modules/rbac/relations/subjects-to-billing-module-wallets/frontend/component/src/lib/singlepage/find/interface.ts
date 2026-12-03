@@ -8,14 +8,15 @@ import type { ISpsComponentBase } from "@sps/ui-adapter";
 export const variant = "find" as const;
 
 interface IWalletTableActions
-  extends IReadOnlyTableNavigation<IModel>,
+  extends
+    IReadOnlyTableNavigation<IModel>,
     Pick<IReadOnlyTableProps<IModel>, "adminForm"> {}
 
 export interface IComponentProps
-  extends ISpsComponentBase,
-    IWalletTableActions {
+  extends ISpsComponentBase, IWalletTableActions {
   variant: typeof variant;
   isServer: false;
+  billingModuleWalletHref?: (id: string) => string;
   show?: "wallet" | "subject";
   apiProps: {
     params: {
@@ -34,5 +35,6 @@ export interface IComponentProps
 
 export interface ISubjectWalletsProps extends IWalletTableActions {
   subjectId: string;
+  billingModuleWalletHref?: (id: string) => string;
   language: string;
 }

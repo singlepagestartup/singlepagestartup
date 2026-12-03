@@ -434,32 +434,48 @@ it("settles a merchandise sale once and preserves the accepted line price after 
     const service = commerce.order.walletSettlement;
     const preview = await service.preview(input);
     expect(
-      await commerce.order.repository.walletCheckout(
-        preview.id,
-        input.orderId,
-        input.payerWalletId,
-      ),
-    ).toBeUndefined();
+      await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
+        orderIds: [order.id],
+      }),
+    ).toEqual([]);
     const quote = await service.prepare(input);
-    const [saved] = await commerce.order.repository.db
-      .select()
-      .from(Order)
-      .where(eq(Order.id, quote.id));
-    expect(
-      await commerce.order.repository.walletCheckout(
-        quote.id,
-        order.id,
-        input.payerWalletId,
-      ),
-    ).toEqual({ terms: quote, receiptId: null });
-    expect(saved.walletCheckout).toMatchObject({
-      payerWalletId: input.payerWalletId,
+    expect(quote.id).not.toBe(preview.id);
+    expect(await service.prepare(input)).toEqual(quote);
+    expect(await commerce.order.findById({ id: quote.id })).toBeFalsy();
+    const [saved] =
+      await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
+        orderIds: [order.id],
+      });
+    expect(saved.terms).toEqual(quote);
+    expect(saved).toMatchObject({
+      status: "requires_confirmation",
+      receiptId: null,
     });
-    await expectReadOnlyQuote(quote.id, "wallet-checkout", "quote");
-    expect(saved).not.toHaveProperty("walletReceiptId");
-    const cmd = { ...input, quoteId: quote.id, operationKey: randomUUID() };
+    expect(
+      await billing.invoice.findById({ id: saved.invoiceId }),
+    ).toMatchObject({
+      provider: "wallet",
+      status: "draft",
+      amount: 100,
+    });
+    const cmd = {
+      ...input,
+      paymentIntentId: quote.id,
+      operationKey: randomUUID(),
+    };
     const posted = await service.pay(cmd);
-    await expectReadOnlyQuote(quote.id, "wallet-checkout", "quote");
+    expect(
+      await billing.invoice.findById({ id: saved.invoiceId }),
+    ).toMatchObject({
+      provider: "wallet",
+      status: "paid",
+      providerId: posted.id,
+    });
+    expect(
+      await billing.paymentIntent.findById({ id: quote.id }),
+    ).toMatchObject({
+      status: "succeeded",
+    });
     expect((await service.pay(cmd)).id).toBe(posted.id);
     expect(await service.paidCheckouts([order.id])).toEqual([{ terms: quote }]);
     await expect(
@@ -490,6 +506,51 @@ it("settles a merchandise sale once and preserves the accepted line price after 
       (await billing.transaction.availableBalance(f.recipient.id, f.base.id))
         .available,
     ).toBe("100");
+  }));
+
+it("stores the exact wallet amount in the Payment Intent, Invoice and ledger", () =>
+  isolated(async () => {
+    const f = await sale();
+    const amount = "10.000000000000000001";
+    await billing.currency.update({
+      id: f.base.id,
+      data: { minorUnitDigits: 18 },
+    });
+    await commerce.attribute.update({
+      id: f.attr.id,
+      data: { number: amount },
+    });
+    const input = {
+      customerId: f.customerId,
+      payerWalletId: f.client.id,
+      orderId: f.order.id,
+      currencyId: f.base.id,
+    };
+    const settlement = commerce.order.walletSettlement;
+    const quote = await settlement.prepare(input);
+    const [attempt] =
+      await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
+        orderIds: [input.orderId],
+      });
+    expect(quote.amount).toBe(amount);
+    expect(await billing.paymentIntent.repository.walletAmount(quote.id)).toBe(
+      amount,
+    );
+    expect(await billing.invoice.walletAmount(attempt.invoiceId)).toBe(amount);
+    const receipt = await settlement.pay({
+      ...input,
+      paymentIntentId: quote.id,
+      operationKey: randomUUID(),
+    });
+    expect(receipt.amount).toBe(amount);
+    expect(
+      (
+        await settlement.history({
+          orderId: input.orderId,
+          includeExpenses: false,
+        })
+      ).items,
+    ).toEqual([expect.objectContaining({ source: "wallet", amount })]);
   }));
 
 it.each([
@@ -534,10 +595,10 @@ it.each([
         currencyId: f.base.id,
         offerId: f.published.offerId,
       };
-      const quote = await commerce.order.walletSettlement.preview(input);
-      // Billing providers may identify a charge with their own label.
-      quote.charges[0].id = "issuer-fee";
-      await commerce.order.repository.insertWalletCheckout(quote);
+      const quote = await commerce.order.walletSettlement.prepare(input);
+      expect(await commerce.order.walletSettlement.prepare(input)).toEqual(
+        quote,
+      );
       expect(quote.expiresAt).toBe(validUntil);
       const clock = jest
         .spyOn(Date, "now")
@@ -546,7 +607,7 @@ it.each([
         await expect(
           commerce.order.walletSettlement.pay({
             ...input,
-            quoteId: quote.id,
+            paymentIntentId: quote.id,
             operationKey: randomUUID(),
           }),
         ).rejects.toThrow("Checkout expired");
@@ -568,7 +629,7 @@ it.each([
       expect(quote.credit).toBe(payer === "recipient" ? "98" : "100");
       const receipt = await commerce.order.walletSettlement.pay({
         ...input,
-        quoteId: quote.id,
+        paymentIntentId: quote.id,
         operationKey: randomUUID(),
       });
       expect(
@@ -598,7 +659,7 @@ it.each([
       expect(
         history.items.find((row) => row.purpose === "service-fee"),
       ).toMatchObject({
-        chargeId: "issuer-fee",
+        chargeId: quote.charges[0].id,
         feePayer: payer,
         feeRecipientStoreId: f.store.id,
       });
@@ -652,7 +713,11 @@ it("rejects direct checkout when servicing changes and leaves the order unpaid",
       role: "servicing",
     });
     await expect(
-      settlement.pay({ ...input, quoteId: q.id, operationKey: randomUUID() }),
+      settlement.pay({
+        ...input,
+        paymentIntentId: q.id,
+        operationKey: randomUUID(),
+      }),
     ).rejects.toThrow("bank assignment changed");
     await expect(settlement.prepare(input)).rejects.toThrow("same bank");
     expect(
@@ -674,7 +739,7 @@ it("rolls back a debit and order allocation when delivery fails, then accepts th
       currencyId: f.base.id,
     };
     const q = await service.prepare(input);
-    const cmd = { ...input, quoteId: q.id, operationKey: randomUUID() };
+    const cmd = { ...input, paymentIntentId: q.id, operationKey: randomUUID() };
     await expect(
       withConsistencyTransaction(commerce.order.repository.db, () =>
         service.pay(cmd, {
@@ -791,7 +856,11 @@ it("reads a confirmed external invoice once and refuses a second/internal collec
       data: { orderId: f.order.id, billingModulePaymentIntentId: intent.id },
     });
     await expect(
-      service.pay({ ...input, quoteId: q.id, operationKey: randomUUID() }),
+      service.pay({
+        ...input,
+        paymentIntentId: q.id,
+        operationKey: randomUUID(),
+      }),
     ).rejects.toThrow("payment attempt");
     const history = await service.history({
       orderId: f.order.id,

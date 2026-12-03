@@ -1,3 +1,4 @@
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
@@ -80,7 +81,11 @@ export class Service {
               },
             },
           );
-        if (paymentLinks.length) {
+        if (
+          paymentLinks.some(
+            (payment) => payment.variant !== walletCheckoutVariant,
+          )
+        ) {
           throw new Error(
             "Conflict error. Cart has a payment attempt and cannot be changed",
           );

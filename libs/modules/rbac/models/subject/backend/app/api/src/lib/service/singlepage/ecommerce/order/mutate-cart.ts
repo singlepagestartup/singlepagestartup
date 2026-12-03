@@ -1,3 +1,4 @@
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import type { Repository } from "../../../../repository";
@@ -157,7 +158,11 @@ export class Service {
               },
             },
           );
-        if (paymentLinks.length) {
+        if (
+          paymentLinks.some(
+            (payment) => payment.variant !== walletCheckoutVariant,
+          )
+        ) {
           throw new Error(
             "Conflict error. Cart has a payment attempt and cannot be changed",
           );
@@ -167,6 +172,11 @@ export class Service {
             customerId: props.subjectId,
             orderId: props.orderId,
           });
+          if (paymentLinks.length) {
+            await service.modules.ecommerce.order.walletSettlement.cancelPrepared(
+              props.orderId,
+            );
+          }
           await service.modules.ecommerce.order.delete({ id: props.orderId });
           return;
         }

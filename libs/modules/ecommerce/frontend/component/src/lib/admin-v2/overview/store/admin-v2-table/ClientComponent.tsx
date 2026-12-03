@@ -27,6 +27,8 @@ export function Component(props: IComponentProps) {
               isServer={false}
               data={formProps.data}
               variant="admin-v2-form"
+              billingModuleWalletHref={props.billingModuleWalletHref}
+              storeWalletAssignmentsHref={props.storeWalletAssignmentsHref}
             />
           );
         }}

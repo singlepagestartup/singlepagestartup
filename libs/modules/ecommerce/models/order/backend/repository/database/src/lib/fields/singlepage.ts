@@ -1,14 +1,10 @@
 import * as pgCore from "drizzle-orm/pg-core";
 
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank";
-import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model/src/lib/wallet-settlement";
 import type { IOrderWork } from "@sps/ecommerce/models/order/sdk/model/src/lib/work";
 
 export const fields = {
   bankQuote: pgCore.jsonb("bank_quote").$type<Omit<IBankQuote, "id">>(),
-  walletCheckout: pgCore
-    .jsonb("wallet_checkout")
-    .$type<Omit<IWalletPurchaseQuote, "id" | "orderId">>(),
   fulfillmentWork: pgCore.jsonb("fulfillment_work").$type<IOrderWork>(),
   id: pgCore.uuid("id").primaryKey().defaultRandom(),
   createdAt: pgCore.timestamp("created_at").notNull().defaultNow(),

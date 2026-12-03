@@ -6,36 +6,21 @@ import { Component as Widget } from "./widget/Component";
 import { Component as PaymentIntent } from "./payment-intent/Component";
 import { Component as Invoice } from "./invoice/Component";
 import { Component as Currency } from "./currency/Component";
-import { AdminV2Transaction } from "@sps/billing/models/transaction/frontend/component";
-import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
-
-function Wallets({ language }: Pick<IComponentProps, "language">) {
-  return (
-    <AdminV2Wallet
-      language={language}
-      isServer={false}
-      variant="admin-v2-table"
-      url={`/${language}${ADMIN_BASE_PATH}/billing/wallet`}
-    />
-  );
-}
-
-function Transactions({ language }: Pick<IComponentProps, "language">) {
-  return (
-    <AdminV2Transaction
-      language={language}
-      isServer={false}
-      variant="admin-v2-table"
-      url={`/${language}${ADMIN_BASE_PATH}/billing/transaction`}
-    />
-  );
-}
+import { Component as Wallet } from "./wallet/Component";
+import { Component as Transaction } from "./transaction/Component";
 
 export function Component(props: IComponentProps) {
   const models = [
-    { name: "wallet", Comp: Wallets },
-    { name: "transaction", Comp: Transactions },
+    {
+      name: "wallet",
+      Comp: Wallet,
+      componentProps: { walletHref: props.walletHref },
+    },
+    {
+      name: "transaction",
+      Comp: Transaction,
+      componentProps: { transactionHref: props.transactionHref },
+    },
     {
       name: "widget",
       Comp: Widget,

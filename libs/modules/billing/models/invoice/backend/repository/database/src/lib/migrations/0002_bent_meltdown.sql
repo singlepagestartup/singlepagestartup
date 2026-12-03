@@ -1,0 +1,2 @@
+ALTER TABLE "sps_bg_invoice" ALTER COLUMN "amount" SET DATA TYPE numeric(44, 18);--> statement-breakpoint
+CREATE UNIQUE INDEX "sps_bg_wallet_invoice_receipt" ON "sps_bg_invoice" USING btree ("provider_id") WHERE "sps_bg_invoice"."provider" = 'wallet';

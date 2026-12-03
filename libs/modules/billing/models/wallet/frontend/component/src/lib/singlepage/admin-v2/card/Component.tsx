@@ -1,6 +1,5 @@
 import { adminRecordsRoute } from "@sps/billing/models/wallet/sdk/model";
 import { Component as AdminCard } from "@sps/shared-frontend-components/singlepage/admin-v2/card/Component";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
@@ -13,7 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       module="billing"
       name="wallet"
       apiRoute={adminRecordsRoute}
-      href={`/${props.language}${ADMIN_BASE_PATH}/billing/wallet`}
+      href={props.href}
       showCount={false}
     />
   );

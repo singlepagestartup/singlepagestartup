@@ -1,23 +1,15 @@
-import type { IComponentProps } from "./interface";
-import { variants } from "./singlepage/variants";
+import { IComponentProps } from "./interface";
+import { variants } from "./variants";
 
-export function AdminV2Transaction(props: IComponentProps) {
-  switch (props.variant) {
-    case "admin-v2-card": {
-      const Card = variants[props.variant];
-      return <Card {...props} />;
-    }
-    case "admin-v2-sidebar-item": {
-      const SidebarItem = variants[props.variant];
-      return <SidebarItem {...props} />;
-    }
-    case "admin-v2-table": {
-      const Table = variants[props.variant];
-      return <Table {...props} />;
-    }
-    case "admin-v2-details": {
-      const Details = variants[props.variant];
-      return <Details {...props} />;
-    }
+export function Component(props: IComponentProps) {
+  const Comp = variants[props.variant];
+
+  if (!Comp) {
+    return <></>;
   }
+
+  // type guards works on component rendering
+  // as any here is required for dynamic import
+  // or you can use switch case, but it's not recommended
+  return <Comp {...(props as any)} />;
 }

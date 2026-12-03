@@ -55,9 +55,14 @@ jest.mock("next/link", () => ({
   ),
 }));
 
+const mockWalletRefetch = async () => ({ data: null });
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    walletRead: () => ({ data: null, isPending: false }),
+    walletRead: () => ({
+      data: null,
+      isPending: false,
+      refetch: mockWalletRefetch,
+    }),
     walletAccounts: () => ({ data: undefined, isPending: false }),
     customerWork: () => ({ data: undefined }),
     customerWorkAvailability: () => ({

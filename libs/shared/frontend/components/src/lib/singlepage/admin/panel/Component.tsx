@@ -15,6 +15,7 @@ export interface IComponentProps {
   models: {
     name: string;
     Comp: IRenderComponent;
+    componentProps?: Record<string, unknown>;
   }[];
 }
 
@@ -24,17 +25,10 @@ export function Component(props: IComponentProps) {
     model: (typeof props.models)[0];
   }>();
 
-  const RenderWidget: IRenderComponent | undefined = useMemo(() => {
-    if (page) {
-      const model = props.models.find((m) => m.name === page.model.name);
-
-      if (model && "Comp" in model && model["Comp"]) {
-        return model.Comp;
-      }
-    }
-
-    return;
+  const selectedModel = useMemo(() => {
+    return props.models.find((model) => model.name === page?.model.name);
   }, [page, props.models]);
+  const RenderWidget = selectedModel?.Comp;
 
   return (
     <div
@@ -93,6 +87,7 @@ export function Component(props: IComponentProps) {
       <div className="w-full lg:w-9/12 flex flex-col gap-6 p-4 pt-6">
         {RenderWidget && typeof RenderWidget === "function" ? (
           <RenderWidget
+            {...selectedModel?.componentProps}
             language={props.language}
             isServer={false}
             variant="admin-table"

@@ -12,8 +12,13 @@ import { Hono } from "hono";
 import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Handler as ProviderWebhook } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider-webhook";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
-import { Table as CheckoutQuotes } from "@sps/ecommerce/relations/orders-to-orders/backend/repository/database";
-import { Table as QuoteReceipts } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database";
+import {
+  Table as PaymentLinks,
+  walletCheckoutVariant,
+} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import { Table as Intents } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as Invoices } from "@sps/billing/models/invoice/backend/repository/database";
+import { Table as InvoiceLinks } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
 import { Table as BillingWallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as WalletOwners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 import { Table as Allocation } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
@@ -65,7 +70,7 @@ import { Service as Grants } from "@sps/rbac/relations/subjects-to-roles/backend
 import { Handler as PaymentCheck } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 import { Handler as OrderUpdate } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/singlepage/update";
 import { db } from "@sps/providers-db";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Table as AttributeKeyTable } from "@sps/ecommerce/models/attribute-key/backend/repository/database";
 import { createService as createOfferService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/bootstrap";
 import { Repository as OfferAttributeRepository } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/app/api/src/lib/repository";
@@ -983,16 +988,27 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
   const buyerWallet = await wallet();
   const storeWallet = await wallet();
   cleanup.push(async () => {
-    const quotes = await db
-      .select({ id: CheckoutQuotes.quoteId })
-      .from(CheckoutQuotes)
-      .where(eq(CheckoutQuotes.orderId, order.id));
-    const quoteIds = quotes.map(({ id }) => id);
+    const paymentIntents = db
+      .select({ id: PaymentLinks.billingModulePaymentIntentId })
+      .from(PaymentLinks)
+      .where(
+        and(
+          eq(PaymentLinks.orderId, order.id),
+          eq(PaymentLinks.variant, walletCheckoutVariant),
+        ),
+      );
     await db
-      .delete(QuoteReceipts)
-      .where(inArray(QuoteReceipts.quoteId, quoteIds));
-    await db.delete(CheckoutQuotes).where(eq(CheckoutQuotes.orderId, order.id));
-    await db.delete(Order).where(inArray(Order.id, quoteIds));
+      .delete(Invoices)
+      .where(
+        inArray(
+          Invoices.id,
+          db
+            .select({ id: InvoiceLinks.invoiceId })
+            .from(InvoiceLinks)
+            .where(inArray(InvoiceLinks.paymentIntentId, paymentIntents)),
+        ),
+      );
+    await db.delete(Intents).where(inArray(Intents.id, paymentIntents));
     await db.delete(Allocation).where(eq(Allocation.orderId, order.id));
     await db
       .delete(WalletReceipt)
@@ -1047,15 +1063,43 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
     orderId: order.id,
   };
   const settlement = ecommerce.order.walletSettlement;
+  const initial = await settlement.prepare(input);
+  const [line] = (await f.graph(order.id)).products;
+  await f.subject.ecommerceModuleOrderMutateCart({
+    subjectId: f.buyer.id,
+    orderId: order.id,
+    lines: [{ id: line.id, quantity: 2 }],
+  });
+  await expect(
+    settlement.pay({
+      ...input,
+      paymentIntentId: initial.id,
+      operationKey: randomUUID(),
+    }),
+  ).rejects.toThrow("Cart or accepted work changed");
   const quotes = [
     await settlement.prepare(input),
     await settlement.prepare(input),
   ];
+  expect(quotes[0]).toMatchObject({ amount: "200" });
+  expect(quotes[0].id).not.toBe(initial.id);
+  expect(quotes[1].id).toBe(quotes[0].id);
+  const attempts =
+    await ecommerce.order.ordersToBillingModulePaymentIntents.walletCheckouts({
+      orderIds: [order.id],
+    });
+  const canceled = attempts.find(({ terms }) => terms.id === initial.id);
+  expect(canceled?.status).toBe("canceled");
+  expect(
+    await billing.invoice.findById({ id: canceled!.invoiceId }),
+  ).toMatchObject({
+    status: "canceled",
+  });
   const results = await Promise.allSettled(
     quotes.map((q) =>
       settlement.pay({
         ...input,
-        quoteId: q.id,
+        paymentIntentId: q.id,
         operationKey: randomUUID(),
       }),
     ),
@@ -1071,10 +1115,10 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
   });
   expect(
     await billing.walletsToCurrencies.total(buyerWallet.id, f.money.id),
-  ).toBe("150");
+  ).toBe("50");
   expect(
     await billing.walletsToCurrencies.total(storeWallet.id, f.money.id),
-  ).toBe("100");
+  ).toBe("200");
   const { items: receipts } = await billing.transaction.listWalletOperations([
     buyerWallet.id,
   ]);
@@ -1087,7 +1131,7 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
     expect.objectContaining({
       purpose: "purchase",
       transactionId: receipts[0].id,
-      amount: "100",
+      amount: "200",
     }),
   ]);
 });

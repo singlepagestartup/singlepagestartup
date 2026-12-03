@@ -15,7 +15,10 @@ export class Service {
       throw new Error("Not Found error. Not found");
     }
 
-    if (["succeeded", "failed", "canceled"].includes(entity.status)) {
+    if (
+      entity.checkoutProvider === "wallet" ||
+      ["succeeded", "failed", "canceled"].includes(entity.status)
+    ) {
       return entity;
     }
 

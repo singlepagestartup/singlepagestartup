@@ -111,7 +111,7 @@ export class OrderReceipts {
           id: entity.id,
           billingModuleCurrencyId: selectedLinks[0].billingModuleCurrencyId,
         });
-    const { fulfillmentWork, bankQuote, walletCheckout, ...order } = entity;
+    const { fulfillmentWork, bankQuote, ...order } = entity;
     return {
       ...order,
       checkoutAttributesByCurrency,

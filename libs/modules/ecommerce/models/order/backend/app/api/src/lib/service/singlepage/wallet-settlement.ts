@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
@@ -8,6 +9,7 @@ import type {
 } from "@sps/ecommerce/models/order/sdk/model";
 import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { Service as Order } from "./index";
 
 const Money = Decimal.clone({ precision: 100 });
@@ -26,7 +28,7 @@ interface IPrepare {
   offerId?: string;
 }
 interface IPay extends IPrepare {
-  quoteId: string;
+  paymentIntentId: string;
   operationKey: string;
 }
 interface IMovement {
@@ -59,29 +61,35 @@ export class WalletSettlement {
   private get allocations() {
     return this.order.module.ordersToBillingModuleTransactions;
   }
+  private get attempts() {
+    return this.order.ordersToBillingModulePaymentIntents;
+  }
+
   async paidCheckouts(orderIds: string[]) {
-    const rows = await this.order.repository.paidWalletCheckouts({ orderIds });
-    return rows.map(({ terms }) => ({ terms }));
+    const rows = await this.attempts.walletCheckouts({ orderIds });
+    return rows.flatMap(({ receiptId, terms }) =>
+      receiptId ? [{ terms }] : [],
+    );
   }
 
   async acceptedForReceipts(receiptIds: string[]) {
-    const rows = await this.order.repository.paidWalletCheckouts({
+    const rows = await this.attempts.walletCheckouts({
       receiptIds,
     });
-    return new Map(rows.map(({ receiptId, terms }) => [receiptId, terms]));
+    return new Map(
+      rows.flatMap(({ receiptId, terms }) =>
+        receiptId ? [[receiptId, terms] as const] : [],
+      ),
+    );
   }
 
   async hasPostedPurchase(
     orderId: string,
     ownsWallet: (walletId: string) => Promise<boolean>,
   ) {
-    const [payment] = await this.order.repository.paidWalletCheckouts({
-      orderIds: [orderId],
-    });
-    if (!payment || !(await ownsWallet(payment.terms.payerWalletId)))
-      return false;
-    const receipt = await this.ledger.findById({ id: payment.receiptId });
-    return receipt?.state === "posted" && receipt.operationType === "checkout";
+    const rows = await this.attempts.walletCheckouts({ orderIds: [orderId] });
+    const payment = rows.find((row) => row.receiptId);
+    return Boolean(payment && (await ownsWallet(payment.terms.payerWalletId)));
   }
   async savedPayment(orderId: string) {
     const rows = await this.allocations.find({
@@ -423,10 +431,73 @@ export class WalletSettlement {
   async prepare(input: IPrepare) {
     return this.order.repository.withLifecycleLock(input.orderId, async () => {
       const quote = await this.preview(input);
-      await this.order.repository.insertWalletCheckout(quote);
+      const attempts = await this.attempts.walletCheckouts({
+        orderIds: [input.orderId],
+      });
+      const termsForComparison = (terms: IWalletPurchaseQuote) => {
+        const { id, expiresAt, bank, charges, ...purchase } = terms;
+        return JSON.parse(
+          JSON.stringify({
+            ...purchase,
+            bankVersion: bank?.versionId,
+            charges: charges.map(({ id, ...charge }) => charge),
+          }),
+        );
+      };
+      for (const attempt of attempts) {
+        const { terms } = attempt;
+        if (
+          attempt.status !== "requires_confirmation" ||
+          terms.payerWalletId !== input.payerWalletId ||
+          terms.currencyId !== input.currencyId ||
+          terms.bank?.offerId !== input.offerId
+        ) {
+          continue;
+        }
+        if (
+          Date.parse(terms.expiresAt) > Date.now() &&
+          isDeepStrictEqual(
+            termsForComparison(terms),
+            termsForComparison(quote),
+          )
+        ) {
+          return terms;
+        }
+        await this.order.paymentIntent.finishWalletPayment({
+          paymentIntentId: terms.id,
+          invoiceId: attempt.invoiceId,
+          receiptId: null,
+          amount: terms.amount,
+        });
+      }
+      const payment = await this.order.paymentIntent.prepareWalletPayment({
+        amount: quote.amount,
+        currencyId: quote.currencyId,
+      });
+      quote.id = payment.id;
+      await this.attempts.bindWalletCheckout(quote);
       return quote;
     });
   }
+  async cancelPrepared(orderId: string) {
+    return this.order.repository.withLifecycleLock(orderId, async () => {
+      const attempts = await this.attempts.walletCheckouts({
+        orderIds: [orderId],
+      });
+      for (const attempt of attempts) {
+        if (attempt.status !== "requires_confirmation") {
+          continue;
+        }
+        await this.order.paymentIntent.finishWalletPayment({
+          paymentIntentId: attempt.terms.id,
+          invoiceId: attempt.invoiceId,
+          receiptId: null,
+          amount: attempt.terms.amount,
+        });
+      }
+    });
+  }
+
   private async payable(orderId: string) {
     const [order, attempts, allocations] = await Promise.all([
       this.order.findById({ id: orderId }),
@@ -444,7 +515,7 @@ export class WalletSettlement {
     const newCart = order?.type === "cart" && order.status === "new";
     return (
       (newCart || accepted) &&
-      !attempts.length &&
+      !attempts.some((attempt) => attempt.variant !== walletCheckoutVariant) &&
       !allocations.some((a) => a.purpose === "purchase")
     );
   }
@@ -501,10 +572,11 @@ export class WalletSettlement {
     } = {},
   ) {
     return this.order.repository.withLifecycleLock(input.orderId, async () => {
-      const saved = await this.order.repository.walletCheckout(
-        input.quoteId,
-        input.orderId,
-        input.payerWalletId,
+      const attempts = await this.attempts.walletCheckouts({
+        orderIds: [input.orderId],
+      });
+      const saved = attempts.find(
+        ({ terms }) => terms.id === input.paymentIntentId,
       );
       if (
         !saved ||
@@ -530,7 +602,28 @@ export class WalletSettlement {
         }
         return previous;
       }
+      if (saved.status !== "requires_confirmation") {
+        throw new Error(
+          "Conflict error. Wallet payment attempt is already closed",
+        );
+      }
       await this.assertUnpaid(q.orderId);
+      if (!q.work) {
+        const currencies =
+          await this.order.module.ordersToBillingModuleCurrencies.find(
+            orderFilter(q.orderId),
+          );
+        if (
+          currencies.length &&
+          !currencies.some(
+            (row) => row.billingModuleCurrencyId === q.currencyId,
+          )
+        ) {
+          throw new Error(
+            "Conflict error. Cart currency changed after checkout preview",
+          );
+        }
+      }
       const scopes = [
         this.assignments.scope({
           role: "revenue",
@@ -612,7 +705,12 @@ export class WalletSettlement {
             ...posting,
             operationType: "checkout",
           });
-          await this.order.repository.acceptWalletCheckout(q.id, receipt.id);
+          await this.order.paymentIntent.finishWalletPayment({
+            paymentIntentId: q.id,
+            invoiceId: saved.invoiceId,
+            receiptId: receipt.id,
+            amount: q.amount,
+          });
           for (const line of this.purchaseAllocations(q, posting.amount)) {
             await this.allocations.allocate({
               orderId: q.orderId,
@@ -825,7 +923,10 @@ export class WalletSettlement {
       links.map((l) => l.billingModulePaymentIntentId),
     )) {
       const intent = await this.order.paymentIntent.findById({ id });
-      if (intent?.status !== "succeeded") {
+      if (
+        intent?.status !== "succeeded" ||
+        intent.checkoutProvider === "wallet"
+      ) {
         continue;
       }
       const invoices =

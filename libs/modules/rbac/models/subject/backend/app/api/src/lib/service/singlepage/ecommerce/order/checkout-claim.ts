@@ -1,3 +1,4 @@
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
@@ -174,7 +175,18 @@ export class Service {
         };
         const paymentLinks: IOrderIntent[] =
           await ecommerce.order.ordersToBillingModulePaymentIntents.find({
-            params: { filters },
+            params: {
+              filters: {
+                and: [
+                  ...filters.and,
+                  {
+                    column: "variant",
+                    method: "ne",
+                    value: walletCheckoutVariant,
+                  },
+                ],
+              },
+            },
           });
         const settledIds = await this.dependencies.settledOrderIds({
           orderIds,

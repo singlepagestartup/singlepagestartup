@@ -6,9 +6,7 @@ import {
   consistencyContext,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
-import { Table as Checkout } from "@sps/ecommerce/relations/orders-to-orders/backend/repository/database";
 import { Table as Confirmation } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -76,7 +74,7 @@ function storedWork(record: IOrderWork): IOrderWork {
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   protected override get writeScope() {
-    return and(isNull(Table.bankQuote), isNull(Table.walletCheckout));
+    return isNull(Table.bankQuote);
   }
 
   override async updateFirstByField(
@@ -152,75 +150,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
   ) {
     this.checkPublicQuery(props);
     return super.count(props);
-  }
-
-  async insertWalletCheckout(quote: IWalletPurchaseQuote) {
-    const { id, orderId, ...terms } = quote;
-    await this.db.insert(Table).values({
-      id,
-      type: "quote",
-      variant: "wallet-checkout",
-      walletCheckout: terms,
-    });
-    await this.db.insert(Checkout).values({ quoteId: id, orderId });
-  }
-
-  async walletCheckout(id: string, orderId: string, payerWalletId: string) {
-    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
-    await trackRepositoryRead(Checkout, this.db);
-    await trackRepositoryRead(Confirmation, this.db);
-    const [row] = await this.db
-      .select({
-        terms: Table.walletCheckout,
-        receiptId: Confirmation.transactionId,
-      })
-      .from(Table)
-      .innerJoin(Checkout, eq(Checkout.quoteId, Table.id))
-      .leftJoin(Confirmation, eq(Confirmation.quoteId, Table.id))
-      .where(and(eq(Table.id, id), eq(Checkout.orderId, orderId)));
-    if (row?.terms?.payerWalletId !== payerWalletId) return undefined;
-    return { terms: { ...row.terms, id, orderId }, receiptId: row.receiptId };
-  }
-
-  async paidWalletCheckouts(
-    filter: { receiptIds: string[] } | { orderIds: string[] },
-  ) {
-    const byReceipt = "receiptIds" in filter;
-    const ids = byReceipt ? filter.receiptIds : filter.orderIds;
-    if (!ids.length) return [];
-    await this.trackRead();
-    await trackRepositoryRead(Checkout, this.db);
-    await trackRepositoryRead(Confirmation, this.db);
-    const rows = await this.db
-      .select({
-        id: Table.id,
-        orderId: Checkout.orderId,
-        terms: Table.walletCheckout,
-        receiptId: Confirmation.transactionId,
-      })
-      .from(Table)
-      .innerJoin(Checkout, eq(Checkout.quoteId, Table.id))
-      .innerJoin(Confirmation, eq(Confirmation.quoteId, Table.id))
-      .where(
-        and(
-          eq(Table.variant, "wallet-checkout"),
-          inArray(
-            byReceipt ? Confirmation.transactionId : Checkout.orderId,
-            ids,
-          ),
-        ),
-      );
-    return rows.flatMap(({ id, orderId, terms, receiptId }) =>
-      orderId && terms && receiptId
-        ? [{ receiptId, terms: { ...terms, id, orderId } }]
-        : [],
-    );
-  }
-
-  async acceptWalletCheckout(id: string, receiptId: string) {
-    await this.db
-      .insert(Confirmation)
-      .values({ quoteId: id, transactionId: receiptId });
   }
 
   async insertBankQuote(quote: IBankQuote) {

@@ -1,6 +1,4 @@
-import { isAdminRoute } from "@sps/shared-frontend-client-utils";
 import { Component as AdminSidebarItem } from "@sps/shared-frontend-components/singlepage/admin-v2/sidebar-item/Component";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
@@ -12,8 +10,8 @@ export function Component(props: IComponentPropsExtended) {
       type="model"
       module="billing"
       name="wallet"
-      isActive={isAdminRoute(props.url, "billing", "wallet")}
-      href={`/${props.language}${ADMIN_BASE_PATH}/billing/wallet`}
+      isActive={props.isActive}
+      href={props.href}
     />
   );
 }

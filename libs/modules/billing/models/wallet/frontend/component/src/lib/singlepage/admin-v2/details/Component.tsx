@@ -10,7 +10,6 @@ import {
   type IReadOnlyTableColumn,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
 import { TablePagination } from "@sps/shared-frontend-components/singlepage/admin-v2/table-controller/Pagination";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import Link from "next/link";
 import { memo } from "react";
 import type { IComponentPropsExtended } from "./interface";
@@ -45,11 +44,14 @@ function currencyCode(
 const WalletTables = memo(function WalletTables({
   record,
   language,
-}: {
+  walletHref,
+  transactionHref,
+}: Pick<
+  IComponentPropsExtended,
+  "language" | "walletHref" | "transactionHref"
+> & {
   record: IWalletAdminRecord;
-  language: string;
 }) {
-  const billingPath = `/${language}${ADMIN_BASE_PATH}/billing`;
   const balances = record.balances.map((balance) => ({
     id: balance.currencyId,
     ...balance,
@@ -75,14 +77,17 @@ const WalletTables = memo(function WalletTables({
   const operationColumns: IReadOnlyTableColumn<IWalletAdminOperation>[] = [
     {
       label: "Transaction ID",
-      cell: ({ id }) => (
-        <Link
-          className="break-all font-mono hover:underline"
-          href={`${billingPath}/transaction/${id}`}
-        >
-          {id}
-        </Link>
-      ),
+      cell: ({ id }) =>
+        transactionHref ? (
+          <Link
+            className="break-all font-mono hover:underline"
+            href={transactionHref(id)}
+          >
+            {id}
+          </Link>
+        ) : (
+          id
+        ),
     },
     {
       label: "Date",
@@ -106,14 +111,19 @@ const WalletTables = memo(function WalletTables({
                   {formatCurrencyAmount(movement.amount, language)}{" "}
                   {currencyCode(record.currencies, movement.currencyId)}
                 </div>
-                {movement.counterpartyWalletId && (
-                  <Link
-                    href={`${billingPath}/wallet/${movement.counterpartyWalletId}`}
-                    className="break-all font-mono hover:underline"
-                  >
-                    {movement.counterpartyWalletId}
-                  </Link>
-                )}
+                {movement.counterpartyWalletId &&
+                  (walletHref ? (
+                    <Link
+                      href={walletHref(movement.counterpartyWalletId)}
+                      className="break-all font-mono hover:underline"
+                    >
+                      {movement.counterpartyWalletId}
+                    </Link>
+                  ) : (
+                    <span className="break-all font-mono">
+                      {movement.counterpartyWalletId}
+                    </span>
+                  ))}
               </li>
             ))}
           </ul>
@@ -161,7 +171,6 @@ const WalletTables = memo(function WalletTables({
 export function Component(props: IComponentPropsExtended) {
   const { language, pagination } = props;
   const record = props.error ? undefined : props.record;
-  const currentPath = `/${language}${ADMIN_BASE_PATH}/billing/wallet`;
   const wallet = record?.wallet;
   return (
     <section
@@ -170,12 +179,14 @@ export function Component(props: IComponentPropsExtended) {
       aria-busy={props.busy}
     >
       <header className="grid gap-2">
-        <Link
-          href={currentPath}
-          className="w-fit text-sm text-muted-foreground hover:underline"
-        >
-          Back to wallets
-        </Link>
+        {props.walletListHref && (
+          <Link
+            href={props.walletListHref}
+            className="w-fit text-sm text-muted-foreground hover:underline"
+          >
+            Back to wallets
+          </Link>
+        )}
         <h1 className="text-3xl font-bold tracking-tight">Wallet</h1>
         <p className="break-all font-mono text-sm text-muted-foreground">
           {props.walletId}
@@ -203,7 +214,14 @@ export function Component(props: IComponentPropsExtended) {
           Loading wallet data…
         </p>
       )}
-      {record && <WalletTables language={language} record={record} />}
+      {record && (
+        <WalletTables
+          language={language}
+          record={record}
+          walletHref={props.walletHref}
+          transactionHref={props.transactionHref}
+        />
+      )}
       {pagination && (pagination.page > 1 || pagination.hasNext) && (
         <TablePagination
           canGoPrevious={!props.busy && pagination.page > 1}

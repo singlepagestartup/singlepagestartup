@@ -12,6 +12,8 @@ export function Component(props: IComponentProps) {
       language={props.language}
       isServer={false}
       url={props.url}
+      billingModuleWalletHref={props.billingModuleWalletHref}
+      storeWalletAssignmentsHref={props.storeWalletAssignmentsHref}
     />
   );
 }

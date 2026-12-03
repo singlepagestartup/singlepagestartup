@@ -45,12 +45,12 @@ jest.mock(
   }),
 );
 jest.mock("@sps/billing/models/transaction/frontend/component", () => ({
-  AdminV2Transaction: ({ transactionId }: { transactionId: string }) => (
+  Component: ({ transactionId }: { transactionId: string }) => (
     <p>Transaction details for {transactionId}</p>
   ),
 }));
 jest.mock("@sps/billing/models/wallet/frontend/component", () => ({
-  AdminV2Wallet: ({ walletId }: { walletId: string }) => (
+  Component: ({ walletId }: { walletId: string }) => (
     <p>Wallet details for {walletId}</p>
   ),
 }));
@@ -92,7 +92,7 @@ jest.mock(
   }),
 );
 
-const mockWalletOwners = jest.fn(() => ({
+const mockWalletOwners = jest.fn((_props?: unknown) => ({
   status: "success",
   data: [
     {
@@ -103,7 +103,7 @@ const mockWalletOwners = jest.fn(() => ({
     },
   ],
 }));
-const mockFileOwners = jest.fn(() => ({
+const mockFileOwners = jest.fn((_props?: unknown) => ({
   status: "success",
   data: [
     {
@@ -117,13 +117,13 @@ const mockFileOwners = jest.fn(() => ({
 jest.mock(
   "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
   () => ({
-    useAdminRecords: mockWalletOwners,
+    useAdminRecords: (props: unknown) => mockWalletOwners(props),
   }),
 );
 jest.mock(
   "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client",
   () => ({
-    api: { find: mockFileOwners },
+    api: { find: (props: unknown) => mockFileOwners(props) },
   }),
 );
 jest.mock(
@@ -140,6 +140,19 @@ const mockPeerTransactions = jest.fn(() => ({
       id: "receipt-link",
       settlementTransactionId: "settled",
       reservationTransactionId: "reserved",
+    },
+  ],
+}));
+const mockTransactionWallets = jest.fn(() => ({
+  status: "success",
+  data: [
+    {
+      id: "wallet-allocation",
+      transactionId: "transaction",
+      senderWalletId: "sender",
+      recipientWalletId: "recipient",
+      providerWalletId: "provider",
+      advanceRecipientWalletId: "advance-recipient",
     },
   ],
 }));
@@ -184,38 +197,104 @@ const mockReceiptRead = jest.fn(() => ({
     },
   ],
 }));
-jest.mock("./readers", () => {
+jest.mock(
+  "@sps/rbac/frontend/component/src/lib/admin-v2/overview/identity/admin-v2-form",
+  () => ({ Component: () => null }),
+);
+jest.mock("@sps/rbac/models/execution/frontend/component", () => ({
+  Component: () => null,
+}));
+jest.mock("@sps/crm/frontend/component/src/lib/admin/workflow/client", () => ({
+  WorkflowDetail: () => null,
+}));
+jest.mock("./bindings", () => {
   const { relationCatalog } = jest.requireActual("./catalog");
-  return {
-    relationReaders: Object.fromEntries(
-      relationCatalog.map((source: { module: string; name: string }) => [
-        source.module + "/" + source.name,
-        async () =>
-          source.name === "subjects-to-ecommerce-module-stores"
-            ? mockStoreRead
-            : source.name === "subjects-to-billing-module-transactions"
-              ? () => ({
-                  status: "success",
-                  data: [
-                    {
-                      id: "same-link",
-                      transactionId: "same-transaction",
-                      actorId: "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
-                      settlementProviderSubjectId:
-                        "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
-                    },
-                  ],
-                })
-              : source.name === "transactions-to-transactions"
-                ? mockPeerTransactions
-                : source.name === "orders-to-billing-module-transactions"
+  const { modelForm, relationForm, ScopedRelationTable } = jest.requireActual(
+    "@sps/shared-frontend-components/singlepage/admin-v2/table/relations",
+  );
+  const { relationOptions: billing } = jest.requireActual(
+    "@sps/billing/frontend/component/src/lib/admin-v2/relations/options",
+  );
+  const { relationOptions: ecommerce } = jest.requireActual(
+    "@sps/ecommerce/frontend/component/src/lib/admin-v2/relations/options",
+  );
+  const { relationOptions: rbac } = jest.requireActual(
+    "@sps/rbac/frontend/component/src/lib/admin-v2/relations/options",
+  );
+  const { Component: Subject } = jest.requireMock(
+    "@sps/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form",
+  );
+  const { Component: OrderFiles } = jest.requireMock(
+    "@sps/ecommerce/relations/orders-to-file-storage-module-files/frontend/component",
+  );
+  const { api: orderFilesApi } = jest.requireMock(
+    "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/client",
+  );
+  const { api: storeApi } = jest.requireMock(
+    "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/client",
+  );
+  const adminModules = {};
+  for (const { module, name } of relationCatalog) {
+    const owner = (adminModules[module] ??= {
+      modelForms: {},
+      relationBindings: {},
+    });
+    const options =
+      module === "ecommerce"
+        ? ecommerce[name]
+        : module === "rbac"
+          ? rbac[name]
+          : module === "billing"
+            ? billing[name]
+            : undefined;
+    const isFiles = name === "orders-to-file-storage-module-files";
+    const isStore = name === "subjects-to-ecommerce-module-stores";
+    const useDelete = isFiles
+      ? orderFilesApi.delete
+      : isStore
+        ? storeApi.delete
+        : undefined;
+    owner.relationBindings[name] = {
+      ...options,
+      ...(isFiles && { renderForm: relationForm(OrderFiles) }),
+      Table: function MockRelationTable(props) {
+        const useRecords = isStore
+          ? mockStoreRead
+          : name === "subjects-to-billing-module-transactions"
+            ? () => ({
+                status: "success",
+                data: [
+                  {
+                    id: "same-link",
+                    transactionId: "same-transaction",
+                    actorId: "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
+                    settlementProviderSubjectId:
+                      "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
+                  },
+                ],
+              })
+            : name === "transactions-to-transactions"
+              ? mockPeerTransactions
+              : name === "transactions-to-wallets"
+                ? mockTransactionWallets
+                : name === "orders-to-billing-module-transactions"
                   ? mockAllocationRead
-                  : source.name === "orders-to-file-storage-module-files"
+                  : isFiles
                     ? mockReceiptRead
-                    : () => ({ status: "success", data: [] }),
-      ]),
-    ),
-  };
+                    : () => ({ status: "success", data: [] });
+        return (
+          <ScopedRelationTable
+            {...props}
+            useRecords={useRecords}
+            useDelete={useDelete}
+          />
+        );
+      },
+    };
+  }
+  adminModules.rbac.modelForms.subject = modelForm(Subject);
+  adminModules.ecommerce.modelForms.store = () => null;
+  return { adminModules };
 });
 
 it("shows one tab for each related model, and loads all roles only when selected", async () => {
@@ -498,6 +577,12 @@ it("offers the owning Store Grant actions and protects assistant bindings", asyn
         variant: "default",
       },
       {
+        id: "second-ordinary",
+        subjectId: subject,
+        ecommerceModuleStoreId: "shop",
+        variant: "employee",
+      },
+      {
         id: "protected",
         subjectId: subject,
         ecommerceModuleStoreId: "shop",
@@ -547,6 +632,28 @@ it("offers the owning Store Grant actions and protects assistant bindings", asyn
   await waitFor(() =>
     expect(mockDeleteStore).toHaveBeenCalledWith({ id: "ordinary" }),
   );
+
+  mockDeleteStore.mockClear();
+  fireEvent.click(
+    within(ordinary).getByRole("checkbox", { name: "Select row ordinary" }),
+  );
+  expect(screen.getByText("1 selected")).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Select visible rows" }),
+  );
+  expect(screen.getByText("2 selected")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Delete selected" }));
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Delete selected",
+    }),
+  );
+  await waitFor(() => {
+    expect(mockDeleteStore.mock.calls).toEqual([
+      [{ id: "ordinary" }],
+      [{ id: "second-ordinary" }],
+    ]);
+  });
 
   const search = screen.getByPlaceholderText("Search entities...");
   fireEvent.keyDown(screen.getAllByRole("combobox")[0], { key: "ArrowDown" });
@@ -692,4 +799,43 @@ it("distinguishes identically named models from different modules", () => {
       (view) => view.source.name === "widgets-to-external-widgets",
     )?.title,
   ).toBe("External widgets");
+});
+
+it("opens the matched Wallet when its ID appears in a secondary transaction role", async () => {
+  render(
+    <AdminRelationsProvider>
+      <FormRelations module="billing" name="wallet" id="provider" language="en">
+        Wallet details
+      </FormRelations>
+    </AdminRelationsProvider>,
+  );
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
+    button: 0,
+  });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Transactions" }), {
+    button: 0,
+  });
+
+  expect(await screen.findByText("wallet-allocation")).toBeTruthy();
+  expect(mockTransactionWallets).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      params: expect.objectContaining({
+        filters: {
+          or: [
+            { column: "senderWalletId", method: "eq", value: "provider" },
+            { column: "recipientWalletId", method: "eq", value: "provider" },
+            { column: "providerWalletId", method: "eq", value: "provider" },
+            {
+              column: "advanceRecipientWalletId",
+              method: "eq",
+              value: "provider",
+            },
+          ],
+        },
+      }),
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Wallet", exact: true }));
+  expect(await screen.findByText("Wallet details for provider")).toBeTruthy();
+  expect(screen.queryByText("Wallet details for sender")).toBeNull();
 });

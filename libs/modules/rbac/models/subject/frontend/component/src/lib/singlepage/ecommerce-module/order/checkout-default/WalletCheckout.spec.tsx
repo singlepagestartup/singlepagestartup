@@ -1,12 +1,19 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type {
   IAccountPaymentPreview,
   IWalletCommandResults,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
 import { WalletCheckout } from "./WalletCheckout";
+import { walletCheckoutVersion } from "../list/checkout-default/utils";
 
 const mockIds = {
   buyer: "00000000-0000-4000-8000-000000000001",
@@ -32,6 +39,10 @@ afterAll(() => {
 });
 const mockRead = jest.fn();
 const mockCommand = jest.fn();
+beforeEach(() => {
+  mockRead.mockReset();
+  mockCommand.mockReset();
+});
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     walletRead: (input: unknown) => mockRead(input),
@@ -126,6 +137,7 @@ const props = {
   subjectId: mockIds.buyer,
   orderId: mockIds.order,
   currencyId: mockIds.currency,
+  checkoutVersion: "cart-v1",
   language: "en",
 };
 
@@ -138,7 +150,7 @@ it("prepares the selected service, then retries a lost payment response with the
       ...order,
       ...priced,
       orderId: mockIds.order,
-      quoteId: mockIds.quote,
+      paymentIntentId: mockIds.quote,
       expiresAt: "2100-01-01T00:00:00Z",
     } satisfies IWalletCommandResults["preparePayment"])
     .mockRejectedValueOnce(new Error("Connection lost"))
@@ -171,7 +183,7 @@ it("prepares the selected service, then retries a lost payment response with the
   expect(pay.data).toMatchObject({
     operation: "pay",
     walletId: mockIds.wallet,
-    quoteId: mockIds.quote,
+    paymentIntentId: mockIds.quote,
     orderId: mockIds.order,
     currencyId: mockIds.currency,
     operationKey: expect.any(String),
@@ -190,3 +202,126 @@ it("hides the internal option when the store has no settlement wallet", () => {
   const { container } = render(<WalletCheckout {...props} />);
   expect(container).toBeEmptyDOMElement();
 });
+
+it("hides prepared terms during a cart change and requires review of the refreshed amount", async () => {
+  let options = { ...order, wallets: [direct] };
+  let refresh!: () => void;
+  const refetch = jest.fn(
+    () =>
+      new Promise((complete) => {
+        refresh = () => complete({ data: options, isError: false });
+      }),
+  );
+  mockRead.mockImplementation(() => ({ data: options, refetch }));
+  mockCommand
+    .mockResolvedValueOnce({
+      ...order,
+      ...direct,
+      orderId: mockIds.order,
+      paymentIntentId: mockIds.quote,
+      expiresAt: "2100-01-01T00:00:00Z",
+    } satisfies IWalletCommandResults["preparePayment"])
+    .mockResolvedValueOnce({
+      ...order,
+      ...direct,
+      amount: "200",
+      totalDebit: "200",
+      netCredit: "200",
+      orderId: mockIds.order,
+      paymentIntentId: "new-intent",
+      expiresAt: "2100-01-01T00:00:00Z",
+    } satisfies IWalletCommandResults["preparePayment"]);
+  const { rerender } = render(<WalletCheckout {...props} />);
+  fireEvent.click(screen.getByText("Review payment terms"));
+  await screen.findByRole("button", { name: "Confirm payment" });
+
+  rerender(<WalletCheckout {...props} disabled />);
+  expect(screen.queryByRole("button", { name: "Confirm payment" })).toBeNull();
+  expect(screen.queryByText(/Total debit/)).toBeNull();
+  expect(refetch).not.toHaveBeenCalled();
+
+  rerender(<WalletCheckout {...props} checkoutVersion="cart-v2" />);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Updating payment terms",
+  );
+  expect(screen.queryByRole("button", { name: "Confirm payment" })).toBeNull();
+  expect(screen.queryByText(/Total debit/)).toBeNull();
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    options = {
+      ...order,
+      amount: "200",
+      wallets: [{ ...direct, totalDebit: "200", netCredit: "200" }],
+    };
+    refresh();
+  });
+  expect(screen.getByText(/Total debit/)).toHaveTextContent("200 USD");
+  expect(screen.queryByRole("button", { name: "Confirm payment" })).toBeNull();
+  expect(mockCommand).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Review payment terms" }));
+  await screen.findByRole("button", { name: "Confirm payment" });
+  expect(screen.getByText(/Total debit/)).toHaveTextContent("200 USD");
+  expect(mockCommand).toHaveBeenCalledTimes(2);
+});
+
+it("refreshes accepted work terms even when the new result keeps the same price", () => {
+  const cartDetails = {
+    fixedResultPrice: true,
+    billingModuleCurrencyId: mockIds.currency,
+    maxLineQuantity: 1,
+    lines: [],
+    totals: [],
+  };
+  const accepted = walletCheckoutVersion({
+    updatedAt: "2026-12-03T19:00:00Z",
+    cartDetails,
+  });
+  const newResult = walletCheckoutVersion({
+    updatedAt: "2026-12-03T19:01:00Z",
+    cartDetails,
+  });
+  expect(newResult).not.toBe(accepted);
+});
+
+it.each(["error state", "rejection"])(
+  "keeps previous estimates hidden after a refresh %s and allows a retry",
+  async (failure) => {
+    let options = { ...order, wallets: [direct] };
+    const refetch = jest.fn();
+    if (failure === "rejection") {
+      refetch.mockRejectedValueOnce(new Error("Connection lost"));
+    } else {
+      refetch.mockResolvedValueOnce({ data: options, isError: true });
+    }
+    refetch.mockImplementationOnce(async () => {
+      options = {
+        ...order,
+        amount: "200",
+        wallets: [{ ...direct, totalDebit: "200", netCredit: "200" }],
+      };
+      return { data: options, isError: false };
+    });
+    mockRead.mockImplementation(() => ({ data: options, refetch }));
+    const { rerender } = render(<WalletCheckout {...props} />);
+    expect(screen.getByText(/Total debit/)).toHaveTextContent("100 USD");
+
+    rerender(<WalletCheckout {...props} checkoutVersion="cart-v2" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not update payment terms",
+    );
+    expect(screen.queryByText(/Total debit/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Confirm payment" }),
+    ).toBeNull();
+    expect(refetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh terms" }));
+    await waitFor(() => {
+      expect(screen.getByText(/Total debit/)).toHaveTextContent("200 USD");
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(refetch).toHaveBeenCalledTimes(2);
+  },
+);

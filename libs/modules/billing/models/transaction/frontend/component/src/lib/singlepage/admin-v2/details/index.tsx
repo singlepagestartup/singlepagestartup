@@ -13,6 +13,7 @@ export function Component(props: IComponentProps) {
         variant={props.variant}
         isServer={props.isServer}
         transactionId={props.transactionId}
+        transactionListHref={props.transactionListHref}
         status="error"
         invalidId
       />
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
   return (
     <Reader
+      key={props.transactionId}
       Provider={Provider}
       Component={ClientReader}
       componentProps={{
@@ -28,6 +30,7 @@ export function Component(props: IComponentProps) {
         language: props.language,
         isServer: false,
         transactionId: props.transactionId,
+        transactionListHref: props.transactionListHref,
       }}
     />
   );

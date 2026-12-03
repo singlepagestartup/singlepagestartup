@@ -24,7 +24,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ReceiptEmail } from "./ReceiptEmail";
 import { CheckoutForm } from "./CheckoutForm";
 import { OrderComment } from "./OrderComment";
-import { orderCheckoutAnchor } from "../list/checkout-default/utils";
+import {
+  orderCheckoutAnchor,
+  walletCheckoutVersion,
+} from "../list/checkout-default/utils";
 import { cn } from "@sps/shared-frontend-client-utils";
 
 import { orderCheckoutProviders as providers } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
@@ -59,6 +62,7 @@ export function Component(props: IComponentPropsExtended) {
     <OrderCheckout
       key={props.data.id + ":" + order.id}
       currencyId={order.cartDetails?.billingModuleCurrencyId}
+      checkoutVersion={walletCheckoutVersion(order)}
       depositWallets={order.cartDetails?.depositWallets}
       allowedProviders={order.cartDetails?.depositPaymentProviders}
       subject={props.data}
@@ -75,6 +79,7 @@ interface IOrderCheckoutProps {
   subject: { id: string; authenticated?: boolean };
   orderId: string;
   currencyId?: string;
+  checkoutVersion: string;
   depositWallets?: IDepositWallet[];
   allowedProviders?: string[];
   language: string;
@@ -255,10 +260,10 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
         {fields}
         {!props.depositWallets && props.currencyId && (
           <WalletCheckout
-            key={[props.subject.id, props.orderId, props.currencyId].join("/")}
             subjectId={props.subject.id}
             orderId={props.orderId}
             currencyId={props.currencyId}
+            checkoutVersion={props.checkoutVersion}
             disabled={props.disabled}
             language={props.language}
           />

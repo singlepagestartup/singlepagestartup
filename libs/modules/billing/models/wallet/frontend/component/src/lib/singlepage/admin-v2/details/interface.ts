@@ -5,7 +5,11 @@ export const variant = "admin-v2-details";
 
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
+  isServer: false;
   walletId: string;
+  walletListHref?: string;
+  walletHref?: (id: string) => string;
+  transactionHref?: (id: string) => string;
 }
 
 export interface IComponentPropsExtended extends IComponentProps {

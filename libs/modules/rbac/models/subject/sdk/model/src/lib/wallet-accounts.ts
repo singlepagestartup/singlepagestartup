@@ -132,7 +132,7 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     orderId: id,
     currencyId: id,
     operationKey: key,
-    quoteId: id,
+    paymentIntentId: id,
   }),
   z.strictObject({
     operation: z.literal("orderPayments"),
@@ -275,7 +275,7 @@ export interface IAccountPaymentPreview {
 }
 export interface IWalletCommandResults {
   preparePayment: IAccountPaymentPreview & {
-    quoteId: string;
+    paymentIntentId: string;
     expiresAt: string;
     orderId: string;
     currencyId: string;
@@ -305,7 +305,7 @@ export interface IWalletCommandResults {
   publish: { id: string };
   quote: IAccountQuote;
   confirm: IAccountPayment;
-  pay: IAccountPayment;
+  pay: IAccountPayment & { paymentIntentId: string };
   orderPayments: IAccountOrderMovement[];
   priceHistory: IAccountOffer[];
 }

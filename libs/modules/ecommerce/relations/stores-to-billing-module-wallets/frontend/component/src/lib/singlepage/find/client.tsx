@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import { useAdminRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
 import type { IModel } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
 import {
@@ -27,18 +26,21 @@ interface IAssignment extends IModel {
   currencyTitle?: string;
 }
 
-function columnsFor(language: string): IReadOnlyTableColumn<IAssignment>[] {
+function columnsFor(
+  language: string,
+  billingModuleWalletHref?: IComponentProps["billingModuleWalletHref"],
+): IReadOnlyTableColumn<IAssignment>[] {
   return [
     {
       label: "Wallet",
-      cell: (row) => (
-        <Link
-          className="underline"
-          href={`/${language}${ADMIN_BASE_PATH}/billing/wallet/${row.walletId}`}
-        >
-          {row.walletId}
-        </Link>
-      ),
+      cell: ({ walletId }) =>
+        billingModuleWalletHref ? (
+          <Link className="underline" href={billingModuleWalletHref(walletId)}>
+            {walletId}
+          </Link>
+        ) : (
+          walletId
+        ),
     },
     { label: "Purpose", cell: (row) => roles[row.role] },
     {
@@ -92,8 +94,19 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
   return { data, status: query.status };
 }
 
-export function Component({ apiProps, language }: IComponentProps) {
-  const columns = useMemo(() => columnsFor(language), [language]);
+export function Component({
+  apiProps,
+  language,
+  billingModuleWalletHref,
+  leftModelAdminForm,
+  leftModelAdminFormLabel,
+  rightModelAdminForm,
+  rightModelAdminFormLabel,
+}: IComponentProps) {
+  const columns = useMemo(
+    () => columnsFor(language, billingModuleWalletHref),
+    [language, billingModuleWalletHref],
+  );
   return (
     <ReadOnlyTable
       module="ecommerce"
@@ -102,6 +115,10 @@ export function Component({ apiProps, language }: IComponentProps) {
       language={language}
       isServer={false}
       useRecords={useStoreWallets}
+      leftModelAdminForm={leftModelAdminForm}
+      leftModelAdminFormLabel={leftModelAdminFormLabel}
+      rightModelAdminForm={rightModelAdminForm}
+      rightModelAdminFormLabel={rightModelAdminFormLabel}
       apiProps={{
         params: {
           ...apiProps.params,

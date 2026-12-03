@@ -13,6 +13,8 @@ import {
 import {
   AdminV2Overview as BillingAdminV2Overview,
   AdminV2SidebarModuleItem as BillingAdminV2SidebarModuleItem,
+  type IBillingAdminModel,
+  type IBillingAdminModelHrefs,
 } from "@sps/billing/frontend/component";
 import {
   AdminV2Overview as BlogAdminV2Overview,
@@ -61,8 +63,47 @@ import { Button } from "@sps/shared-ui-shadcn";
 import { Component as PanelComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/panel/Component";
 import { CircleHelp, UserRound } from "lucide-react";
 import Link from "next/link";
+import { useCallback } from "react";
+import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 
 export function Component(props: IComponentProps) {
+  const adminPath = getAdminRoutePath(props.url);
+  const [, adminModule, adminModel, resourceId, extraSegment] =
+    adminPath.split("/");
+  const billingHref = `/${props.language}${ADMIN_BASE_PATH}/billing`;
+  const billingModelHrefs: IBillingAdminModelHrefs = {
+    "payment-intent": `${billingHref}/payment-intent`,
+    invoice: `${billingHref}/invoice`,
+    currency: `${billingHref}/currency`,
+    wallet: `${billingHref}/wallet`,
+    transaction: `${billingHref}/transaction`,
+    widget: `${billingHref}/widget`,
+  };
+  const billingModel =
+    adminModel && Object.hasOwn(billingModelHrefs, adminModel)
+      ? (adminModel as IBillingAdminModel)
+      : undefined;
+  const walletHref = useCallback(
+    (id: string) => `${billingHref}/wallet/${encodeURIComponent(id)}`,
+    [billingHref],
+  );
+  const transactionHref = useCallback(
+    (id: string) => `${billingHref}/transaction/${encodeURIComponent(id)}`,
+    [billingHref],
+  );
+  const executionListHref = `/${props.language}${ADMIN_BASE_PATH}/rbac/execution`;
+  const executionHref = useCallback(
+    (id: string) => `${executionListHref}/${encodeURIComponent(id)}`,
+    [executionListHref],
+  );
+  const storeWalletAssignmentsHref = useCallback(
+    (slug: string) =>
+      `/${props.language}/ecommerce/stores/${encodeURIComponent(slug)}/settings`,
+    [props.language],
+  );
+  const isBilling = adminModule === "billing";
+  const isExecution = adminModule === "rbac" && adminModel === "execution";
+
   return (
     <section
       data-variant="admin-v2"
@@ -87,7 +128,10 @@ export function Component(props: IComponentProps) {
           <BillingAdminV2SidebarModuleItem
             language={props.language}
             isServer={props.isServer}
-            url={props.url}
+            href={billingHref}
+            isActive={isBilling}
+            model={isBilling ? billingModel : undefined}
+            modelHrefs={billingModelHrefs}
           />
           <BlogAdminV2SidebarModuleItem
             language={props.language}
@@ -133,6 +177,8 @@ export function Component(props: IComponentProps) {
             language={props.language}
             isServer={props.isServer}
             url={props.url}
+            executionListHref={executionListHref}
+            isExecutionActive={isExecution}
           />
           <SocialAdminV2SidebarModuleItem
             language={props.language}
@@ -153,7 +199,7 @@ export function Component(props: IComponentProps) {
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <header className="flex h-16 items-center border-b border-border bg-card px-6">
             <div className="flex min-w-0 flex-1 items-center gap-4">
-              {getAdminRoutePath(props.url) === "/crm" && (
+              {adminPath === "/crm" && (
                 <Button asChild variant="outline">
                   <Link href={`/${props.language}/crm/workspace`}>
                     {props.language === "ru"
@@ -195,6 +241,8 @@ export function Component(props: IComponentProps) {
                 language={props.language}
                 url={props.url}
                 isServer={props.isServer}
+                billingModuleWalletHref={walletHref}
+                storeWalletAssignmentsHref={storeWalletAssignmentsHref}
               />
               <AgentAdminV2Overview
                 language={props.language}
@@ -206,11 +254,20 @@ export function Component(props: IComponentProps) {
                 url={props.url}
                 isServer={props.isServer}
               />
-              <BillingAdminV2Overview
-                language={props.language}
-                url={props.url}
-                isServer={props.isServer}
-              />
+              {isBilling && (!adminModel || billingModel) && !extraSegment && (
+                <BillingAdminV2Overview
+                  language={props.language}
+                  isServer={props.isServer}
+                  model={billingModel}
+                  modelHrefs={billingModelHrefs}
+                  walletId={billingModel === "wallet" ? resourceId : undefined}
+                  transactionId={
+                    billingModel === "transaction" ? resourceId : undefined
+                  }
+                  walletHref={walletHref}
+                  transactionHref={transactionHref}
+                />
+              )}
               <BlogAdminV2Overview
                 language={props.language}
                 url={props.url}
@@ -250,6 +307,11 @@ export function Component(props: IComponentProps) {
                 language={props.language}
                 url={props.url}
                 isServer={props.isServer}
+                executionListHref={executionListHref}
+                executionHref={executionHref}
+                billingModuleTransactionHref={transactionHref}
+                showExecutions={isExecution && !extraSegment}
+                executionId={isExecution ? resourceId : undefined}
               />
               <SocialAdminV2Overview
                 language={props.language}

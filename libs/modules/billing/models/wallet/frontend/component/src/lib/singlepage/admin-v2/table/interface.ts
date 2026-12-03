@@ -1,3 +1,4 @@
+import type { IScopedRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 import type { ISpsComponentBase } from "@sps/ui-adapter";
 import type { ReactNode } from "react";
 
@@ -5,7 +6,9 @@ export const variant = "admin-v2-table";
 
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  url: string;
+  isServer: false;
+  relationTable?: IScopedRelationTable;
+  walletHref?: (id: string) => string;
 }
 
 export interface IComponentPropsExtended extends IComponentProps {

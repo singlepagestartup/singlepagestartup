@@ -5,7 +5,6 @@ import { Table } from "./schema";
 const privateFields = {
   fulfillmentWork: true,
   bankQuote: true,
-  walletCheckout: true,
 } as const;
 export const insertSchema = createInsertSchema(Table).omit(privateFields);
 export const selectSchema = createSelectSchema(Table).omit(privateFields);

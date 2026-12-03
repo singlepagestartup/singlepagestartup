@@ -7,7 +7,7 @@ jest.mock(
   "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
   () => ({ useAdminRecords: jest.fn() }),
 );
-jest.mock("@sps/shared-utils", () => ({ ADMIN_BASE_PATH: "/admin" }));
+const billingModuleWalletHref = (id: string) => `/finance/accounts/${id}`;
 
 it("reads each Subject's wallets from the first page and links the selected payout account", () => {
   const find = useAdminRecords as jest.Mock;
@@ -26,11 +26,15 @@ it("reads each Subject's wallets from the first page and links the selected payo
     };
   });
   const { rerender, container } = render(
-    <SubjectWallets language="en" subjectId="alice" />,
+    <SubjectWallets
+      language="en"
+      subjectId="alice"
+      billingModuleWalletHref={billingModuleWalletHref}
+    />,
   );
   expect(
     screen.getByRole("link", { name: "alice-0" }).getAttribute("href"),
-  ).toBe("/en/admin/billing/wallet/alice-0");
+  ).toBe("/finance/accounts/alice-0");
   expect(screen.getByText("Selected")).toBeTruthy();
   for (const variant of ["admin-v2-table", "admin-v2-table-row"]) {
     expect(
@@ -43,7 +47,13 @@ it("reads each Subject's wallets from the first page and links the selected payo
   const pageSize = find.mock.lastCall[0].params.limit - 1;
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
   expect(screen.getByRole("link", { name: `alice-${pageSize}` })).toBeTruthy();
-  rerender(<SubjectWallets language="en" subjectId="bob" />);
+  rerender(
+    <SubjectWallets
+      language="en"
+      subjectId="bob"
+      billingModuleWalletHref={billingModuleWalletHref}
+    />,
+  );
   expect(find).toHaveBeenLastCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
@@ -63,7 +73,11 @@ it("keeps the current Subject filter when searching and hides cached rows when a
   ];
   find.mockReturnValue({ status: "success", data });
   const { rerender } = render(
-    <SubjectWallets language="en" subjectId="alice" />,
+    <SubjectWallets
+      language="en"
+      subjectId="alice"
+      billingModuleWalletHref={billingModuleWalletHref}
+    />,
   );
   const id = "3ea9a468-9c2d-4fef-9060-88cc42dcd5e5";
   fireEvent.change(screen.getByPlaceholderText("Search entities..."), {
@@ -85,7 +99,13 @@ it("keeps the current Subject filter when searching and hides cached rows when a
   );
   expect(screen.getByRole("link", { name: "wallet" })).toBeTruthy();
   find.mockReturnValue({ status: "error", data });
-  rerender(<SubjectWallets language="en" subjectId="alice" />);
+  rerender(
+    <SubjectWallets
+      language="en"
+      subjectId="alice"
+      billingModuleWalletHref={billingModuleWalletHref}
+    />,
+  );
   expect(screen.queryByRole("link", { name: "wallet" })).toBeNull();
   expect(screen.getByRole("alert")).toBeTruthy();
 });

@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { z } from "zod";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import { Badge } from "@sps/shared-ui-shadcn";
 import {
   ReadOnlyTable,
@@ -30,18 +29,24 @@ const listApiProps = {
   },
 } satisfies NonNullable<Parameters<typeof useAdminRecords>[0]>;
 
-function executionColumns(language: string): IReadOnlyTableColumn<IModel>[] {
+function executionColumns(
+  language: string,
+  executionHref?: IComponentProps["executionHref"],
+): IReadOnlyTableColumn<IModel>[] {
   return [
     {
       label: "Execution ID",
-      cell: (row) => (
-        <Link
-          className="font-mono text-xs text-primary underline underline-offset-2"
-          href={`/${language}${ADMIN_BASE_PATH}/rbac/execution/${row.id}`}
-        >
-          {row.id}
-        </Link>
-      ),
+      cell: ({ id }) =>
+        executionHref ? (
+          <Link
+            className="font-mono text-xs text-primary underline underline-offset-2"
+            href={executionHref(id)}
+          >
+            {id}
+          </Link>
+        ) : (
+          id
+        ),
     },
     { label: "Step", cell: (row) => row.stepKey },
     {
@@ -61,8 +66,14 @@ function executionColumns(language: string): IReadOnlyTableColumn<IModel>[] {
   ];
 }
 
-function ExecutionList({ language }: { language: string }) {
-  const columns = useMemo(() => executionColumns(language), [language]);
+function ExecutionList({
+  language,
+  executionHref,
+}: Pick<IComponentProps, "language" | "executionHref">) {
+  const columns = useMemo(
+    () => executionColumns(language, executionHref),
+    [language, executionHref],
+  );
   return (
     <ReadOnlyTable
       language={language}
@@ -84,7 +95,10 @@ function ExecutionList({ language }: { language: string }) {
   );
 }
 
-interface IExecutionDetailProps extends Pick<IComponentProps, "subjectAdminForm"> {
+interface IExecutionDetailProps extends Pick<
+  IComponentProps,
+  "subjectAdminForm" | "billingModuleTransactionHref"
+> {
   language: string;
   executionId: string;
 }
@@ -93,6 +107,7 @@ function ExecutionDetail({
   executionId,
   language,
   subjectAdminForm,
+  billingModuleTransactionHref,
 }: IExecutionDetailProps) {
   const query = useAdminRecords({
     params: {
@@ -149,6 +164,7 @@ function ExecutionDetail({
                 language={language}
                 executionId={data.executionId}
                 subjectAdminForm={subjectAdminForm}
+                billingModuleTransactionHref={billingModuleTransactionHref}
               />
             )
           }
@@ -166,6 +182,7 @@ function ExecutionDetail({
       billingModuleTransactions={
         <ExecutionsToBillingModuleTransactions
           language={language}
+          billingModuleTransactionHref={billingModuleTransactionHref}
           variant="find"
           isServer={false}
           apiProps={relationApiProps}
@@ -179,13 +196,16 @@ export function Component({
   executionId,
   language,
   subjectAdminForm,
+  executionListHref,
+  executionHref,
+  billingModuleTransactionHref,
 }: IComponentProps) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {executionId && (
+      {executionId && executionListHref && (
         <Link
           className="w-fit text-sm text-primary underline underline-offset-2"
-          href={`/${language}${ADMIN_BASE_PATH}/rbac/execution`}
+          href={executionListHref}
         >
           All executions
         </Link>
@@ -194,13 +214,14 @@ export function Component({
         {executionId ? "Execution" : "Executions"}
       </h1>
       {!executionId ? (
-        <ExecutionList language={language} />
+        <ExecutionList language={language} executionHref={executionHref} />
       ) : idSchema.safeParse(executionId).success ? (
         <ExecutionDetail
           key={executionId}
           language={language}
           executionId={executionId}
           subjectAdminForm={subjectAdminForm}
+          billingModuleTransactionHref={billingModuleTransactionHref}
         />
       ) : (
         <p>Execution not found.</p>

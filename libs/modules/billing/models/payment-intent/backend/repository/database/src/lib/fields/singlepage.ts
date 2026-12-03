@@ -6,7 +6,7 @@ export const fields = {
   updatedAt: pgCore.timestamp("updated_at").notNull().defaultNow(),
   variant: pgCore.text("variant").notNull().default("default"),
   amount: pgCore
-    .numeric("amount", { precision: 24, scale: 8, mode: "number" })
+    .numeric("amount", { precision: 44, scale: 18, mode: "number" })
     .notNull()
     .default(0),
   status: pgCore.text("status").notNull().default("requires_payment_method"),

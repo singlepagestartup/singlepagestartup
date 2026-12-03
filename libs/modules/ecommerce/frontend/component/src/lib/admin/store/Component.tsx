@@ -1,12 +1,21 @@
 "use client";
 
+import { Component as BillingModuleWallet } from "@sps/billing/models/wallet/frontend/component";
+import type { IComponentProps } from "../interface";
 import { StoreWallets } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/frontend/component";
 import { Component as ParentComponent } from "@sps/ecommerce/models/store/frontend/component";
 import { Component as StoresToAttributes } from "@sps/ecommerce/relations/stores-to-attributes/frontend/component";
 import { Component as StoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import { Component as StoresToOrders } from "@sps/ecommerce/relations/stores-to-orders/frontend/component";
 
-export function Component({ language }: { language: string }) {
+export function Component({
+  language,
+  billingModuleWalletHref,
+  storeWalletAssignmentsHref,
+}: Pick<
+  IComponentProps,
+  "language" | "billingModuleWalletHref" | "storeWalletAssignmentsHref"
+>) {
   return (
     <ParentComponent
       language={language}
@@ -23,7 +32,21 @@ export function Component({ language }: { language: string }) {
               <StoreWallets
                 language={language}
                 storeId={data.id}
-                storeSlug={data.slug}
+                manageWalletAssignmentsHref={storeWalletAssignmentsHref?.(
+                  data.slug,
+                )}
+                billingModuleWalletHref={billingModuleWalletHref}
+                rightModelAdminFormLabel="Wallet"
+                rightModelAdminForm={({ data }) =>
+                  data && (
+                    <BillingModuleWallet
+                      language={language}
+                      isServer={false}
+                      variant="admin-v2-details"
+                      walletId={data.walletId}
+                    />
+                  )
+                }
               />
             )}
             storesToAttributes={({ data, isServer }) => {

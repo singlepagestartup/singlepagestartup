@@ -1,20 +1,14 @@
 "use client";
 
 import {
-  lazy,
-  memo,
   Suspense,
   useCallback,
   useMemo,
   useState,
-  type ComponentType,
-  type LazyExoticComponent,
   type ReactNode,
 } from "react";
 import Link from "next/link";
 import { workflowResources } from "@sps/crm/frontend/component/src/lib/admin/workflow/resources";
-import { isEditableOrderFileLink } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
-import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import {
   AdminRelationsContext,
@@ -22,15 +16,14 @@ import {
   type IRelationScope,
   type IRelationSection,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
-import { Component as Table } from "@sps/shared-frontend-components/singlepage/admin-v2/table/Component";
-import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";
-import { TableRowSelection } from "@sps/shared-frontend-components/singlepage/admin-v2/table/TableRowSelection";
 import type {
+  IAdminRelationEndpointProps,
+  IAdminRelationRecord,
   IReadOnlyTableColumn,
   IReadOnlyTableSearchField,
+  IRelationEndpoint,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
-import { Component as TableRow } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component";
-import { RowFields } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Fields";
+import type { IAdminRelationBinding } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import {
   Sheet,
   SheetContent,
@@ -39,14 +32,7 @@ import {
   SheetTrigger,
 } from "@sps/shared-ui-shadcn";
 import { relationCatalog } from "./catalog";
-import {
-  endpointForms,
-  orderFilesRelation,
-  relationControls,
-  reverseRelationPanels,
-} from "./forms";
-import { relationReaders } from "./readers";
-import { auditRelationKeys } from "./relation-forms";
+import { endpointForm, relationBinding, reverseRelationPanels } from "./forms";
 import {
   entityKey,
   relationFilters,
@@ -55,20 +41,16 @@ import {
   resolvedField,
 } from "./views";
 import type {
-  IEndpointProps,
-  IRelationControls,
   IRelationEntity,
   IRelationField,
   IRelationView,
-  IRowEndpoint,
-  UseRelationRecords,
 } from "./interface";
 
 interface IPanelProps {
   scope: IRelationScope;
   view: IRelationView;
+  binding: IAdminRelationBinding;
 }
-type LoadReader = () => Promise<UseRelationRecords>;
 
 const detailRoutes = new Set([
   "billing/transaction",
@@ -76,10 +58,6 @@ const detailRoutes = new Set([
   ...workflowResources.map((name) => "crm/" + name),
   "rbac/execution",
 ]);
-const providerVariants: ReadonlySet<string> = new Set(
-  providerIdentityRelationVariants,
-);
-
 const referencedRelations = new Set(
   relationCatalog.flatMap((source) =>
     source.fields.filter((field) => field.kind === "relation").map(entityKey),
@@ -121,7 +99,10 @@ function identifier(
   value: unknown,
   language: string,
   showEndpoint = false,
-  endpointOptions?: Pick<IEndpointProps, "providerIdentity" | "readOnly">,
+  endpointOptions?: Pick<
+    IAdminRelationEndpointProps,
+    "providerIdentity" | "readOnly"
+  >,
 ) {
   if (typeof value !== "string" || !value) return "—";
   const route = entityKey(entity);
@@ -141,7 +122,9 @@ function identifier(
         {value}
       </Link>
     );
-  const Endpoint = showEndpoint ? endpointForms.get(route) : undefined;
+  const Endpoint = showEndpoint
+    ? endpointForm(entity.module, entity.name)
+    : undefined;
   if (Endpoint) {
     const label = "label" in entity ? String(entity.label) : entity.name;
     return (
@@ -170,7 +153,11 @@ function identifier(
   return <span className="break-all font-mono">{value}</span>;
 }
 
-function relationColumns(scope: IRelationScope, view: IRelationView) {
+function relationColumns(
+  scope: IRelationScope,
+  view: IRelationView,
+  binding: IAdminRelationBinding,
+) {
   const { source, fields, outgoing } = view;
   const visibleFields = outgoing
     ? fields
@@ -206,12 +193,13 @@ function relationColumns(scope: IRelationScope, view: IRelationView) {
             "—"
           );
         }
-        return identifier(target, value, scope.language, showEndpoint, {
-          providerIdentity: target.column === "providerIdentityId",
-          readOnly:
-            entityKey(source) === orderFilesRelation &&
-            !isEditableOrderFileLink(row),
-        });
+        return identifier(
+          target,
+          value,
+          scope.language,
+          showEndpoint,
+          binding.getFieldEndpointProps?.(target.column, row),
+        );
       },
     });
   }
@@ -265,15 +253,14 @@ function relationColumns(scope: IRelationScope, view: IRelationView) {
 
 function rowEndpoint(
   field: IRelationField | undefined,
-  row: { id: string },
+  row: IAdminRelationRecord,
   language: string,
   showRole: boolean,
-  readOnly = false,
-): IRowEndpoint | undefined {
+  options?: Pick<IAdminRelationEndpointProps, "providerIdentity" | "readOnly">,
+): IRelationEndpoint | undefined {
   if (!field) return;
   const id: unknown = Reflect.get(row, field.column);
-  const key = entityKey(field);
-  const Endpoint = endpointForms.get(key);
+  const Endpoint = endpointForm(field.module, field.name);
   if (!Endpoint || typeof id !== "string" || !id) return;
 
   const name = field.name.replaceAll("-", " ");
@@ -283,105 +270,18 @@ function rowEndpoint(
       : name.charAt(0).toUpperCase() + name.slice(1),
     render: () => (
       <Suspense fallback={<p role="status">Loading record…</p>}>
-        <Endpoint
-          id={id}
-          language={language}
-          readOnly={readOnly}
-          providerIdentity={
-            key === "rbac/identity" &&
-            providerVariants.has(Reflect.get(row, "variant"))
-          }
-        />
+        <Endpoint id={id} language={language} {...options} />
       </Suspense>
     ),
   };
 }
 
-interface IRelationRowProps extends IPanelProps {
-  data: { id: string };
-  columns: readonly IReadOnlyTableColumn<{ id: string }>[];
-  controls?: IRelationControls;
-  onDelete?: (id: string) => Promise<unknown>;
-}
-
-const RelationRow = memo(function RelationRow({
-  view,
-  scope,
-  data,
-  columns,
-  controls,
-  onDelete,
-}: IRelationRowProps) {
+function RelationPanel({ scope, view, binding }: IPanelProps) {
   const { source } = view;
-  const leftField = resolvedField(source.fields, data, source.left);
-  const isOrderFile = entityKey(source) === orderFilesRelation;
-  const receiptFileId: unknown = isOrderFile
-    ? Reflect.get(data, "privateReceiptFileId")
-    : undefined;
-  const rightColumn =
-    typeof receiptFileId === "string" &&
-    receiptFileId &&
-    (entityKey(scope) !== "file-storage/file" || scope.id === receiptFileId)
-      ? "privateReceiptFileId"
-      : source.right;
-  const rightField = resolvedField(source.fields, data, rightColumn);
-  const showRole = leftField?.name === rightField?.name;
-  const left = rowEndpoint(leftField, data, scope.language, showRole);
-  const right = rowEndpoint(
-    rightField,
-    data,
-    scope.language,
-    showRole,
-    isOrderFile && !isEditableOrderFileLink(data),
+  const columns = useMemo(
+    () => relationColumns(scope, view, binding),
+    [scope, view, binding],
   );
-  const editable = controls?.canEdit(data) ?? false;
-  const Editor = controls?.Editor;
-  const deleteRow = useCallback(() => onDelete?.(data.id), [data.id, onDelete]);
-
-  return (
-    <TableRow
-      module={source.module}
-      name={source.name}
-      type={source.kind}
-      language={scope.language}
-      isServer={false}
-      variant="admin-v2-table-row"
-      data={data}
-      readOnly={!editable}
-      adminForm={
-        editable && Editor
-          ? () => <Editor data={data} scope={scope} />
-          : undefined
-      }
-      leftModelAdminForm={left?.render}
-      leftModelAdminFormLabel={left?.label}
-      rightModelAdminForm={right?.render}
-      rightModelAdminFormLabel={right?.label}
-      onDelete={editable ? deleteRow : undefined}
-    >
-      <RowFields
-        fields={columns.map(({ label, cell }) => ({
-          label,
-          value: cell(data),
-        }))}
-      />
-    </TableRow>
-  );
-});
-
-interface IRecordsProps extends IPanelProps {
-  useRecords: UseRelationRecords;
-}
-
-function Records({
-  scope,
-  view,
-  useRecords,
-  controls,
-  onDelete,
-}: IRecordsProps & Pick<IRelationRowProps, "controls" | "onDelete">) {
-  const { source } = view;
-  const columns = useMemo(() => relationColumns(scope, view), [scope, view]);
   const searchableFields = useMemo(() => {
     const fields: IReadOnlyTableSearchField[] = [
       { column: "id", match: "uuid" },
@@ -391,111 +291,65 @@ function Records({
     )) {
       fields.push({ column, match: "uuid" });
     }
-    if (source.roleColumn)
+    if (source.roleColumn) {
       fields.push({ column: source.roleColumn, match: "text" });
+    }
     return fields;
   }, [source]);
-  const Editor = controls?.Editor;
+  const getEndpoints = useCallback(
+    (data: IAdminRelationRecord) => {
+      const options = binding.getEndpointOptions?.(scope, data);
+      const leftField = resolvedField(source.fields, data, source.left);
+      const rightField = resolvedField(
+        source.fields,
+        data,
+        options?.rightColumn ?? source.right,
+      );
+      const showRole = leftField?.name === rightField?.name;
+      return {
+        left: rowEndpoint(leftField, data, scope.language, showRole),
+        right: rowEndpoint(
+          rightField,
+          data,
+          scope.language,
+          showRole,
+          options?.rightProps,
+        ),
+      };
+    },
+    [scope, source, binding],
+  );
+  const { Table, renderForm, canEdit, editable } = binding;
   return (
-    <PaginatedTable
+    <Table
+      scope={scope}
       module={source.module}
       name={source.name}
       type={source.kind}
       language={scope.language}
-      isServer={false}
       title={view.title}
-      useRecords={useRecords}
+      columns={columns}
+      getEndpoints={getEndpoints}
       searchableFields={searchableFields}
-      readOnly={!controls}
-      adminForm={
-        Editor
-          ? () => (
-              <Editor
-                initialValues={relationFormDefaults(view, scope.id)}
-                scope={scope}
-              />
-            )
+      edit={
+        editable !== false && renderForm
+          ? { form: renderForm, canEdit: canEdit ?? alwaysEditable }
           : undefined
       }
+      initialValues={relationFormDefaults(view, scope.id)}
       apiProps={{
         params: {
           filters: relationFilters(view, scope.id),
           orderBy: { and: [{ column: "id", method: "asc" }] },
         },
       }}
-      renderRows={(rows) => (
-        <Table
-          language={scope.language}
-          isServer={false}
-          variant="admin-v2-table"
-          data={rows}
-        >
-          {controls && onDelete && (
-            <TableRowSelection
-              rowIds={rows.filter(controls.canEdit).map(({ id }) => id)}
-              onDelete={onDelete}
-            />
-          )}
-          {rows.map((data) => (
-            <RelationRow
-              key={data.id}
-              data={data}
-              scope={scope}
-              view={view}
-              columns={columns}
-              controls={controls}
-              onDelete={onDelete}
-            />
-          ))}
-          {rows.length === 0 && (
-            <p className="text-sm text-muted-foreground">No records</p>
-          )}
-        </Table>
-      )}
     />
   );
 }
 
-function EditableRecords({
-  controls,
-  ...props
-}: IRecordsProps & { controls: IRelationControls }) {
-  const { mutateAsync } = controls.useDelete();
-  const onDelete = useCallback(
-    (id: string) => mutateAsync({ id }),
-    [mutateAsync],
-  );
-  return <Records {...props} controls={controls} onDelete={onDelete} />;
+function alwaysEditable() {
+  return true;
 }
-
-function readerPanel(key: string, loader: LoadReader) {
-  return lazy(async () => {
-    const [useRecords, controls] = await Promise.all([
-      loader(),
-      relationControls.get(key)?.(),
-    ]);
-    return {
-      default: function RelationRecords(props: IPanelProps) {
-        return controls ? (
-          <EditableRecords
-            {...props}
-            useRecords={useRecords}
-            controls={controls}
-          />
-        ) : (
-          <Records {...props} useRecords={useRecords} />
-        );
-      },
-    };
-  });
-}
-
-const panels = new Map<string, LazyExoticComponent<ComponentType<IPanelProps>>>(
-  Object.entries(relationReaders).map(([key, loader]) => [
-    key,
-    readerPanel(key, loader),
-  ]),
-);
 
 const viewsByEntity = new Map<string, IRelationView[]>();
 
@@ -531,14 +385,11 @@ function resolveRelations(
         view.id === section.id ||
         (!view.outgoing && view.source.name === section.id),
     );
-    if (match) {
-      const sourceKey = entityKey(match.source);
-      if (
-        auditRelationKeys.has(sourceKey) ||
-        sourceKey === orderFilesRelation
-      ) {
-        continue;
-      }
+    if (
+      match &&
+      relationBinding(match.source.module, match.source.name)?.replaceConfigured
+    ) {
+      continue;
     }
     if (match) remaining.delete(match);
     const tableTitle = match?.source.title ?? section.title;
@@ -561,9 +412,9 @@ function resolveRelations(
     const ReversePanel = reverseRelationPanels.get(
       key + ":" + entityKey(view.source),
     );
-    const Panel = panels.get(entityKey(view.source));
-    if (!Panel && !ReversePanel)
-      throw new Error("Missing admin reader for " + entityKey(view.source));
+    const binding = relationBinding(view.source.module, view.source.name);
+    if (!binding && !ReversePanel)
+      throw new Error("Missing admin table for " + entityKey(view.source));
     add(view.peerKey, {
       id: view.id,
       title: view.title,
@@ -578,10 +429,11 @@ function resolveRelations(
               <ReversePanel id={scope.id} language={scope.language} />
             </section>
           ) : (
-            Panel && (
-              <Panel
+            binding && (
+              <RelationPanel
                 scope={scope}
                 view={grouped ? { ...view, title: view.source.title } : view}
+                binding={binding}
               />
             )
           )}

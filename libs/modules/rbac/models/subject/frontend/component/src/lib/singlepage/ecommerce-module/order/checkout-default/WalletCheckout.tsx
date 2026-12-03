@@ -15,12 +15,14 @@ export function WalletCheckout({
   subjectId,
   orderId,
   currencyId,
+  checkoutVersion,
   language,
   disabled,
 }: {
   subjectId: string;
   orderId: string;
   currencyId: string;
+  checkoutVersion: string;
   language: string;
   disabled?: boolean;
 }) {
@@ -54,20 +56,73 @@ export function WalletCheckout({
   });
   const [pending, setPending] = useState(false),
     [error, setError] = useState("");
-  const [accepted, setAccepted] = useState<
+  const [prepared, setPrepared] = useState<
     | (IWalletCommandResults["preparePayment"] & {
+        version: string;
         service?: { offerId: string; sku: string };
       })
     | null
   >(null);
+  const accepted = prepared?.version === checkoutVersion ? prepared : null;
+  const [readyVersion, setReadyVersion] = useState(checkoutVersion);
+  const [failedVersion, setFailedVersion] = useState<string | null>(null);
+  const latestVersion = useRef(checkoutVersion);
+  latestVersion.current = checkoutVersion;
+  const refreshing = disabled || readyVersion !== checkoutVersion;
+  const refreshFailed = !disabled && failedVersion === checkoutVersion;
+  const { refetch: refetchOptions } = reading;
+  const { refetch: refetchPriced } = priced;
+  const pricedOfferId = service?.offerId;
   const [payment, setPayment] = useState<IAccountPayment | null>(null);
   const retry = useRef<{
-    quoteId: string;
+    paymentIntentId: string;
     walletId: string;
     operationKey: string;
   } | null>(null);
   const submitting = useRef(false);
   const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (disabled || refreshFailed || readyVersion === checkoutVersion) {
+      return;
+    }
+    let active = true;
+    retry.current = null;
+    setPrepared(null);
+    setError("");
+    const refresh = async () => {
+      try {
+        const reads = [refetchOptions({ throwOnError: true })];
+        if (pricedOfferId) {
+          reads.push(refetchPriced({ throwOnError: true }));
+        }
+        const results = await Promise.all(reads);
+        if (!active) {
+          return;
+        }
+        if (results.some((result) => result.isError)) {
+          setFailedVersion(checkoutVersion);
+          return;
+        }
+        setReadyVersion(checkoutVersion);
+      } catch {
+        if (active) {
+          setFailedVersion(checkoutVersion);
+        }
+      }
+    };
+    void refresh();
+    return () => {
+      active = false;
+    };
+  }, [
+    checkoutVersion,
+    disabled,
+    pricedOfferId,
+    readyVersion,
+    refreshFailed,
+    refetchOptions,
+    refetchPriced,
+  ]);
   useEffect(() => {
     setExpired(false);
     if (!accepted) return;
@@ -94,6 +149,40 @@ export function WalletCheckout({
         </Link>
       </p>
     );
+  if (refreshing) {
+    if (!options?.wallets.length && !prepared && !refreshFailed) {
+      return null;
+    }
+    return (
+      <details className="rounded-md border p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">
+          {ru ? "С кошелька" : "Pay from wallet"} ·{" "}
+          {options?.storeTitle ?? prepared?.storeTitle}
+        </summary>
+        {refreshFailed ? (
+          <div className="mt-4 grid gap-2">
+            <p role="alert" className="text-destructive">
+              {ru
+                ? "Не удалось обновить условия оплаты."
+                : "Could not update payment terms."}
+            </p>
+            <Button
+              variant="ghost"
+              type="button"
+              className="w-fit rounded-md border px-3 py-2"
+              onClick={() => setFailedVersion(null)}
+            >
+              {ru ? "Обновить условия" : "Refresh terms"}
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="mt-4">
+            {ru ? "Обновляем условия оплаты…" : "Updating payment terms…"}
+          </p>
+        )}
+      </details>
+    );
+  }
   if (
     (!accepted && !options?.wallets.length) ||
     !overview.data ||
@@ -122,7 +211,7 @@ export function WalletCheckout({
     available !== undefined &&
     new Decimal(available).lt(chosen.totalDebit);
   async function pay() {
-    if (submitting.current || disabled) return;
+    if (submitting.current || refreshing) return;
     if (!chosen || (insufficient && !retry.current)) return;
     submitting.current = true;
     setPending(true);
@@ -139,12 +228,14 @@ export function WalletCheckout({
             currencyId,
           },
         });
-        setAccepted({ ...quote, service });
+        if (latestVersion.current === checkoutVersion) {
+          setPrepared({ ...quote, service, version: checkoutVersion });
+        }
         return;
       }
       retry.current ??= {
         walletId: accepted.walletId,
-        quoteId: accepted.quoteId,
+        paymentIntentId: accepted.paymentIntentId,
         operationKey: crypto.randomUUID(),
       };
       const result = await api.walletCommand({
@@ -153,6 +244,9 @@ export function WalletCheckout({
       });
       setPayment(result);
     } catch (e) {
+      if (latestVersion.current !== checkoutVersion) {
+        return;
+      }
       setError(
         e instanceof Error
           ? e.message
@@ -343,7 +437,7 @@ export function WalletCheckout({
             disabled={pending}
             onClick={() => {
               retry.current = null;
-              setAccepted(null);
+              setPrepared(null);
               setError("");
               void reading.refetch();
             }}

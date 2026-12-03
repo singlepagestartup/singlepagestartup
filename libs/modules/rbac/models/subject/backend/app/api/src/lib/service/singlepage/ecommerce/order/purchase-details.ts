@@ -438,10 +438,13 @@ export class Service {
     );
     for (const orderId of orderIds) {
       const orderLinks = links.filter((link) => link.orderId === orderId);
-      const candidates = intents.filter((intent) =>
-        orderLinks.some(
-          (link) => link.billingModulePaymentIntentId === intent.id,
-        ),
+      const candidates = intents.filter(
+        (intent) =>
+          (intent.checkoutProvider !== "wallet" ||
+            intent.status === "succeeded") &&
+          orderLinks.some(
+            (link) => link.billingModulePaymentIntentId === intent.id,
+          ),
       );
       candidates.sort((left, right) => {
         const paid =

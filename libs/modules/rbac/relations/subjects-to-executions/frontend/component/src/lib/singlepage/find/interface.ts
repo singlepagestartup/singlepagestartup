@@ -5,10 +5,10 @@ import type { ISpsComponentBase } from "@sps/ui-adapter";
 export const variant = "find" as const;
 
 export interface IComponentProps
-  extends ISpsComponentBase,
-    IReadOnlyTableNavigation<IModel> {
+  extends ISpsComponentBase, IReadOnlyTableNavigation<IModel> {
   variant: typeof variant;
   isServer: false;
+  executionHref?: (id: string) => string;
   show: "execution" | "subject";
   apiProps: {
     params: {
@@ -21,8 +21,8 @@ export interface IComponentProps
   };
 }
 
-export interface ISubjectExecutionsProps
-  extends IReadOnlyTableNavigation<IModel> {
+export interface ISubjectExecutionsProps extends IReadOnlyTableNavigation<IModel> {
   subjectId: string;
+  executionHref?: (id: string) => string;
   language: string;
 }

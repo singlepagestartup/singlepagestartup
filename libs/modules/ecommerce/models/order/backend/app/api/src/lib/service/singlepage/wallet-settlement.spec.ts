@@ -31,7 +31,10 @@ it("matches a purchased fee to its order line and charges the buyer once", async
   }));
   const order = {
     findById: async () => ({ type: "cart", status: "new" }),
-    ordersToBillingModulePaymentIntents: { find: async () => [] },
+    ordersToBillingModulePaymentIntents: {
+      find: async () => [],
+      walletCheckouts: async () => [],
+    },
     repository: { fulfillmentForOrder: async () => undefined },
     work: {
       acceptedCheckout: async () => null,
@@ -119,7 +122,6 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
     originalAllocationId: null,
   }));
   const order = {
-    repository: { paidWalletCheckouts: async () => [] },
     modules: { billing: { transaction: { find: async () => receipts } } },
     module: {
       storesToProducts: {
@@ -136,7 +138,10 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
         receiptCurrencyId: () => "rub",
       },
     },
-    ordersToBillingModulePaymentIntents: { find: async () => [] },
+    ordersToBillingModulePaymentIntents: {
+      find: async () => [],
+      walletCheckouts: async () => [],
+    },
   };
   const settlement = new WalletSettlement(order as unknown as Order);
   const input = {

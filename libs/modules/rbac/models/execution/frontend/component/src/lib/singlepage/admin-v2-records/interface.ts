@@ -10,6 +10,9 @@ export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   isServer: false;
   executionId?: string;
+  executionListHref?: string;
+  executionHref?: (id: string) => string;
+  billingModuleTransactionHref?: (id: string) => string;
   subjectAdminForm?: IReadOnlyTableNavigation<ISubjectParticipation>["leftModelAdminForm"];
 }
 

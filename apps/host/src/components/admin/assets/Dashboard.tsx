@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import { IComponentPropsExtended } from "../interface";
 import { AdminComponent as Agent } from "@sps/agent/frontend/component";
 import { AdminComponent as Host } from "@sps/host/frontend/component";
@@ -21,6 +22,27 @@ import { Button as ShadcnButton } from "@sps/shared-ui-shadcn";
 export function Component(props: IComponentPropsExtended) {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [widget, setWidget] = useState<string>("host");
+
+  const adminHref = `/${props.language}${ADMIN_BASE_PATH}`;
+  const walletHref = useCallback(
+    (id: string) => `${adminHref}/billing/wallet/${encodeURIComponent(id)}`,
+    [adminHref],
+  );
+  const transactionHref = useCallback(
+    (id: string) =>
+      `${adminHref}/billing/transaction/${encodeURIComponent(id)}`,
+    [adminHref],
+  );
+  const executionHref = useCallback(
+    (id: string) => `${adminHref}/rbac/execution/${encodeURIComponent(id)}`,
+    [adminHref],
+  );
+
+  const storeWalletAssignmentsHref = useCallback(
+    (slug: string) =>
+      `/${props.language}/ecommerce/stores/${encodeURIComponent(slug)}/settings`,
+    [props.language],
+  );
 
   return (
     <>
@@ -161,13 +183,24 @@ export function Component(props: IComponentPropsExtended) {
                   <Blog {...props} isServer={false} variant="default" />
                 ) : null}
                 {widget === "rbac" ? (
-                  <Rbac {...props} isServer={false} variant="default" />
+                  <Rbac
+                    {...props}
+                    isServer={false}
+                    variant="default"
+                    executionHref={executionHref}
+                  />
                 ) : null}
                 {widget === "notification" ? (
                   <Notification {...props} isServer={false} variant="default" />
                 ) : null}
                 {widget === "billing" ? (
-                  <Billing {...props} isServer={false} variant="default" />
+                  <Billing
+                    {...props}
+                    isServer={false}
+                    variant="default"
+                    walletHref={walletHref}
+                    transactionHref={transactionHref}
+                  />
                 ) : null}
                 {widget === "crm" ? (
                   <Crm {...props} isServer={false} variant="default" />

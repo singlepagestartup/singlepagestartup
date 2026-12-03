@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import {
   ReadOnlyTable,
   type IReadOnlyTableColumn,
@@ -11,26 +10,33 @@ import { useAdminRecords } from "@sps/rbac/relations/executions-to-billing-modul
 import type { IModel } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/model";
 import type { IComponentProps } from "./interface";
 
-export function Component({ apiProps, language }: IComponentProps) {
+export function Component({
+  apiProps,
+  language,
+  billingModuleTransactionHref,
+}: IComponentProps) {
   const columns = useMemo<IReadOnlyTableColumn<IModel>[]>(
     () => [
       {
         label: "Transaction ID",
-        cell: (row) => (
-          <Link
-            className="font-mono text-xs text-primary underline underline-offset-2"
-            href={`/${language}${ADMIN_BASE_PATH}/billing/transaction/${row.billingModuleTransactionId}`}
-          >
-            {row.billingModuleTransactionId}
-          </Link>
-        ),
+        cell: ({ billingModuleTransactionId }) =>
+          billingModuleTransactionHref ? (
+            <Link
+              className="font-mono text-xs text-primary underline underline-offset-2"
+              href={billingModuleTransactionHref(billingModuleTransactionId)}
+            >
+              {billingModuleTransactionId}
+            </Link>
+          ) : (
+            billingModuleTransactionId
+          ),
       },
       {
         label: "Purpose",
         cell: (row) => <span className="capitalize">{row.variant}</span>,
       },
     ],
-    [language],
+    [billingModuleTransactionHref],
   );
 
   return (

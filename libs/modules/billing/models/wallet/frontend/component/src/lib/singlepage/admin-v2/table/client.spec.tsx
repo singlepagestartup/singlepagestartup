@@ -3,7 +3,7 @@
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
 import { useAdminRecords } from "@sps/billing/models/wallet/sdk/client";
 import { render, screen } from "@testing-library/react";
-import { Component } from "./client";
+import { Component } from "@sps/billing/models/wallet/frontend/component";
 
 jest.mock("@sps/billing/models/currency/sdk/client", () => ({
   api: { find: jest.fn() },
@@ -11,6 +11,7 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
 
 jest.mock("@sps/billing/models/wallet/sdk/client", () => ({
   useAdminRecords: jest.fn(),
+  Provider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
 it("reads allowed currency labels on the current page and hides cached wallet records after an error", () => {
@@ -40,7 +41,7 @@ it("reads allowed currency labels on the current page and hides cached wallet re
       variant="admin-v2-table"
       language="ru"
       isServer={false}
-      url="/ru/admin/billing/wallet"
+      walletHref={(id) => `/finance/record/${id}/wallet`}
     />
   );
   const { rerender } = render(table());
@@ -56,7 +57,7 @@ it("reads allowed currency labels on the current page and hides cached wallet re
   expect(screen.getByText("RUB, USD")).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "wallet-a" }).getAttribute("href"),
-  ).toBe("/ru/admin/billing/wallet/wallet-a");
+  ).toBe("/finance/record/wallet-a/wallet");
 
   jest.mocked(currencyApi.find).mockReturnValue({
     isSuccess: false,

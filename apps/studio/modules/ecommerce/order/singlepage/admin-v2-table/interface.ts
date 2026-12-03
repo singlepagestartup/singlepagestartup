@@ -3,7 +3,6 @@ export type JsonValue =
 
 export interface IRecord {
   bankQuote: JsonValue | null;
-  walletCheckout: JsonValue | null;
   fulfillmentWork: JsonValue | null;
   id: string;
   createdAt: string;

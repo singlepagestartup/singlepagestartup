@@ -3,11 +3,15 @@ import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
-import { Table } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import {
+  Table,
+  walletCheckoutVariant,
+} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import type { Service as AttributeService } from "@sps/ecommerce/models/attribute/backend/app/api/src/lib/service";
 import { Repository } from "../../repository";
 import { OrdersToBillingModulePaymentIntentsDI } from "../../di";
 import { Service as Reservation } from "../startup/reservation";
+import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IReservationLine } from "./reservation";
 
@@ -35,7 +39,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       : Promise.resolve(new Map<string, string>());
   }
 
+  bindWalletCheckout(quote: IWalletPurchaseQuote) {
+    return this.repository.bindWalletCheckout(quote);
+  }
+
+  walletCheckouts(filter: { receiptIds: string[] } | { orderIds: string[] }) {
+    return this.repository.walletCheckouts(filter);
+  }
+
   protected override insert(data: Record<string, unknown>) {
+    if (data.variant === walletCheckoutVariant) {
+      throw new Error(
+        "Permission error. Only wallet checkout can prepare its payment",
+      );
+    }
     if (data.depositCreditedAt != null) {
       throw new Error(
         "Permission error. Only order checkout can prepare a wallet deposit",
@@ -48,6 +65,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     id: string;
     data: Partial<typeof Table.$inferSelect>;
   }) {
+    if (
+      props.data.variant === walletCheckoutVariant ||
+      (await this.repository.isWalletCheckoutLink(props.id))
+    ) {
+      throw new Error(
+        "Permission error. Wallet checkout payment links are server managed",
+      );
+    }
     if (props.data.depositCreditedAt !== undefined) {
       throw new Error(
         "Permission error. The accepted wallet deposit cannot be edited",
@@ -72,6 +97,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   override async delete(props: { id: string }) {
+    if (await this.repository.isWalletCheckoutLink(props.id)) {
+      throw new Error(
+        "Permission error. Wallet checkout payment links are server managed",
+      );
+    }
     if ((await this.walletsByAllocation([props.id])).has(props.id)) {
       throw new Error(
         "Permission error. The accepted wallet deposit cannot be deleted",

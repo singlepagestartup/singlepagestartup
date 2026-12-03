@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
+import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as BillingModulePaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as OrderLine } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
@@ -42,6 +43,10 @@ export interface IPurchaseSnapshot {
   };
 }
 
+export const walletCheckoutVariant = "wallet-checkout";
+
+export type IWalletPurchaseTerms = Omit<IWalletPurchaseQuote, "id" | "orderId">;
+
 export const moduleName = "sps_ee";
 export const table = "os_to_bg_me_pt_is_cvb";
 
@@ -81,11 +86,18 @@ export const Table = pgTable(
     depositCreditedAt: pgCore.timestamp("deposit_credited_at", {
       withTimezone: true,
     }),
+    walletPurchaseTerms: pgCore
+      .jsonb("wallet_purchase_terms")
+      .$type<IWalletPurchaseTerms>(),
     purchaseSnapshot: pgCore
       .jsonb("purchase_snapshot")
       .$type<IPurchaseSnapshot>(),
   },
   (table) => [
+    pgCore
+      .uniqueIndex("sps_ee_wallet_checkout_intent")
+      .on(table.billingModulePaymentIntentId)
+      .where(sql`${table.walletPurchaseTerms} IS NOT NULL`),
     pgCore
       .uniqueIndex("sps_ee_payment_attempt_order_line_unique")
       .on(table.billingModulePaymentIntentId, table.orderLineId),

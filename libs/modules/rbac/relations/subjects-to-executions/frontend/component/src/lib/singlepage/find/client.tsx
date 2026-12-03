@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import {
   ReadOnlyTable,
   type IReadOnlyTableColumn,
@@ -29,6 +28,7 @@ export function Component({
   isServer,
   variant: _variant,
   show,
+  executionHref,
   ...navigation
 }: IComponentProps) {
   const columns = useMemo<IReadOnlyTableColumn<IModel>[]>(
@@ -38,18 +38,21 @@ export function Component({
         : [
             {
               label: "Execution ID",
-              cell: (row) => (
-                <Link
-                  className="font-mono text-xs text-primary underline underline-offset-2"
-                  href={`/${language}${ADMIN_BASE_PATH}/rbac/execution/${row.executionId}`}
-                >
-                  {row.executionId}
-                </Link>
-              ),
+              cell: ({ executionId }) =>
+                executionHref ? (
+                  <Link
+                    className="font-mono text-xs text-primary underline underline-offset-2"
+                    href={executionHref(executionId)}
+                  >
+                    {executionId}
+                  </Link>
+                ) : (
+                  executionId
+                ),
             },
             ...roleColumns,
           ],
-    [language, show],
+    [executionHref, show],
   );
 
   return (

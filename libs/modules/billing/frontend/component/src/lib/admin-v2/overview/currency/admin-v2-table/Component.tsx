@@ -5,7 +5,6 @@ export function Component(props: IComponentProps) {
   return (
     <ClientComponent
       isServer={props.isServer}
-      url={props.url}
       language={props.language}
       variant={props.variant}
     />

@@ -26,6 +26,6 @@ The client and server SDKs read the list through `GET /api/billing/transactions/
 
 ## Installation
 
-Run the standard repository migrations with `npx nx run api:db:migrate`. The Subject–Currency API reads and writes the default wallet balance through its relation’s database view. It shares the same balance rows as the wallet API.
+Run the standard repository migrations with `npx nx run api:db:migrate`. Billing stores each balance on the wallet’s currency relation. The Subject wallet API checks ownership before it returns balances or posts a payment.
 
 Select each account’s currencies and servicing Store in the Subject SDK. Configure the participating Store’s revenue and funding wallets and publish its service offer. An owner can end a servicing assignment using `endAssignment`. Posted receipts remain available in the Subject history.

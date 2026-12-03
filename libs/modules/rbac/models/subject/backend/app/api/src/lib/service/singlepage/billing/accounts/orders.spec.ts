@@ -126,7 +126,7 @@ it("recomputes checkout options without saving quotes and prepares only the sele
     walletId: "second",
   });
   expect(prepared).toMatchObject({
-    quoteId: "saved-second",
+    paymentIntentId: "saved-second",
     walletId: "second",
   });
   expect(writes).toEqual(["second"]);

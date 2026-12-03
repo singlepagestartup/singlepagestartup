@@ -268,9 +268,11 @@ in `archived_sps_ee_order_work`.
 
 ## Wallet checkout
 
-A merchant assigns a revenue wallet for the purchase currency. The buyer's Subject calls `checkoutOptions` with `orderId` and `currencyId` to see accounts serviced by the same bank as the merchant's wallet. The response includes the order price and the bank's optional transfer offers. Call `preparePayment` with the selected `walletId` and optional `offerId` to receive the expiring quote. It records the gross debit, net credit and fee rows. The `pay` command accepts its `quoteId` and an operation key. Retrying the same confirmation returns its receipt. A change to the cart, bank assignments, selected revenue account or accepted result file requires a new quote.
+A merchant assigns a revenue wallet for the purchase currency. The buyer's Subject calls `checkoutOptions` with the original Order ID and currency to see eligible accounts and the bank's optional transfer offers.
 
-A successful checkout records the posted transaction, its purchase and fee allocations, inventory changes and the paid Order within one database transaction. An existing provider attempt prevents another collection from a wallet. Provider-only stores can still check out through their configured payment provider.
+`preparePayment` creates a Billing PaymentIntent and a draft Invoice. The existing Order–PaymentIntent relation stores the accepted seller, wallets, gross debit, net credit, fees and expiry. Repeating preparation for the same valid terms returns the same PaymentIntent. The buyer confirms with `pay`, passing the original Order ID, `paymentIntentId` and an operation key.
+
+Confirmation posts the wallet movements, pays the Invoice, succeeds the PaymentIntent, consumes inventory and advances the same Order in one transaction. Repeating a successful confirmation returns the existing receipt. Card checkout retains its provider flow. Wallet and card checkout serialize on the same Order to prevent duplicate collection.
 
 The `orderPayments` command returns payment amounts, any refunds recorded previously and the original receipt IDs. Each project handles new product returns under its own policy. Separately authorized sellers can read work expenses for the Order.
 

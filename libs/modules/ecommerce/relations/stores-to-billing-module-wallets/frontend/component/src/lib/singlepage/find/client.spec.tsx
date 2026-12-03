@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { StoreWallets } from "./StoreWallets";
 import { useAdminRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
 import { api as currencies } from "@sps/billing/models/currency/sdk/client";
@@ -11,14 +12,15 @@ jest.mock(
 jest.mock("@sps/billing/models/currency/sdk/client", () => ({
   api: { find: jest.fn() },
 }));
-jest.mock("@sps/shared-utils", () => ({ ADMIN_BASE_PATH: "/admin" }));
 
-it("shows active and historical wallet purposes with the assigned currency", () => {
+it("shows active and historical wallet purposes with their currencies and endpoints", async () => {
+  const user = userEvent.setup();
   (useAdminRecords as jest.Mock).mockReturnValue({
     status: "success",
     data: [
       {
         id: "first",
+        storeId: "shop",
         walletId: "work",
         role: "work-funding",
         currencyId: "usd",
@@ -27,6 +29,7 @@ it("shows active and historical wallet purposes with the assigned currency", () 
       },
       {
         id: "prior",
+        storeId: "shop",
         walletId: "old",
         role: "servicing",
         currencyId: null,
@@ -40,7 +43,18 @@ it("shows active and historical wallet purposes with the assigned currency", () 
     data: [{ id: "usd", title: "USD" }],
   });
   const { container } = render(
-    <StoreWallets language="en" storeId="shop" storeSlug="my shop" />,
+    <StoreWallets
+      language="en"
+      storeId="shop"
+      manageWalletAssignmentsHref="/shops/configure/my%20shop/wallets"
+      billingModuleWalletHref={(id) => `/finance/accounts/${id}`}
+      leftModelAdminFormLabel="Store"
+      leftModelAdminForm={({ data }) => <p>Store endpoint {data?.storeId}</p>}
+      rightModelAdminFormLabel="Wallet"
+      rightModelAdminForm={({ data }) => (
+        <p>Wallet endpoint {data?.walletId}</p>
+      )}
+    />,
   );
   expect(useAdminRecords).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -50,13 +64,13 @@ it("shows active and historical wallet purposes with the assigned currency", () 
     }),
   );
   expect(screen.getByRole("link", { name: "work" }).getAttribute("href")).toBe(
-    "/en/admin/billing/wallet/work",
+    "/finance/accounts/work",
   );
   expect(
     screen
       .getByRole("link", { name: "Manage wallet assignments" })
       .getAttribute("href"),
-  ).toBe("/en/ecommerce/stores/my%20shop/settings");
+  ).toBe("/shops/configure/my%20shop/wallets");
   expect(screen.getByText("Work funding")).toBeTruthy();
   for (const variant of ["admin-v2-table", "admin-v2-table-row"]) {
     expect(
@@ -70,4 +84,9 @@ it("shows active and historical wallet purposes with the assigned currency", () 
   expect(screen.getByText("USD")).toBeTruthy();
   expect(screen.getAllByText("Active")).toHaveLength(1);
   expect(screen.getByText("All accepted currencies")).toBeTruthy();
+  await user.click(screen.getAllByRole("button", { name: "Store" })[0]);
+  expect(screen.getByText("Store endpoint shop")).toBeTruthy();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getAllByRole("button", { name: "Wallet" })[1]);
+  expect(screen.getByText("Wallet endpoint old")).toBeTruthy();
 });

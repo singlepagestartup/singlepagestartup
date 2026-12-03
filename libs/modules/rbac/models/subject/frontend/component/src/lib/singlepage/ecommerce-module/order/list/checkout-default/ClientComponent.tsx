@@ -21,7 +21,7 @@ import type { ICartDetails } from "@sps/ecommerce/models/order/sdk/model";
 import { ReceiptEmail } from "../../checkout-default/ReceiptEmail";
 import { CheckoutForm } from "../../checkout-default/CheckoutForm";
 import { Component as Row } from "./Row";
-import { hasInvalidSingleUnitQuantity } from "./utils";
+import { hasInvalidSingleUnitQuantity, walletCheckoutVersion } from "./utils";
 import { DiscussionAction } from "./DiscussionAction";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -715,13 +715,10 @@ function Checkout(props: IComponentPropsExtended) {
                             !order.cartDetails?.depositWallets &&
                             order.cartDetails?.billingModuleCurrencyId && (
                               <WalletCheckout
-                                key={
-                                  props.data.id +
-                                  order.id +
-                                  order.cartDetails.billingModuleCurrencyId
-                                }
+                                key={order.id}
                                 subjectId={props.data.id}
                                 orderId={order.id}
+                                checkoutVersion={walletCheckoutVersion(order)}
                                 currencyId={
                                   order.cartDetails.billingModuleCurrencyId
                                 }

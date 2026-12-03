@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { createModule } from "../module";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import { z } from "zod";
@@ -12,7 +13,6 @@ import { inject, injectable } from "inversify";
 import { CRUDService, DI, consistencyContext } from "@sps/shared-backend-api";
 import {
   Table,
-  privateCheckoutFields,
 } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Repository } from "../../repository";
 import { Service as CheckoutDispatch } from "../startup/checkout-dispatch";
@@ -199,21 +199,112 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     id: string;
     data: Partial<typeof Table.$inferSelect>;
   }) {
-    if (
-      props.data.amount === undefined &&
-      !privateCheckoutFields.some((field) => field in props.data)
-    ) {
-      return super.update(props);
-    }
-    // Serialize amount changes with checkout preparation on this same intent.
     return this.repository.withPaymentIntentLock(props.id, async () => {
       const intent = await this.findById({ id: props.id });
+      if (intent?.checkoutProvider === "wallet") {
+        throw new Error(
+          "Permission error. Wallet Payment Intents are server managed",
+        );
+      }
       const data = this.checkoutDispatch.writableData(props.data, intent);
-      return super.update({
-        id: props.id,
-        data,
-      });
+      return super.update({ id: props.id, data });
     });
+  }
+
+  override delete(props: { id: string }) {
+    return this.repository.withPaymentIntentLock(props.id, async () => {
+      const intent = await this.findById({ id: props.id });
+      if (intent?.checkoutProvider === "wallet") {
+        throw new Error(
+          "Permission error. Wallet Payment Intents are server managed",
+        );
+      }
+      return super.delete(props);
+    });
+  }
+
+  async prepareWalletPayment(props: { amount: string; currencyId: string }) {
+    if (!consistencyContext.getStore()?.database) {
+      throw new Error(
+        "Conflict error. Preparing wallet payment requires an owner transaction",
+      );
+    }
+    const intent = await this.repository.insertWalletPayment(props);
+    await this.module.paymentIntentsToCurrencies.create({
+      data: { paymentIntentId: intent.id, currencyId: props.currencyId },
+    });
+    const invoice = await this.module.invoice.createWalletInvoice(props.amount);
+    await this.module.paymentIntentsToInvoices.create({
+      data: { paymentIntentId: intent.id, invoiceId: invoice.id },
+    });
+    return intent;
+  }
+
+  async finishWalletPayment(props: {
+    paymentIntentId: string;
+    invoiceId: string;
+    amount: string;
+    receiptId: string | null;
+  }) {
+    if (!consistencyContext.getStore()?.database) {
+      throw new Error(
+        "Conflict error. Completing wallet payment requires an owner transaction",
+      );
+    }
+    return this.settlement.withInvoice(
+      {
+        invoiceId: props.invoiceId,
+        paymentIntentId: props.paymentIntentId,
+        provider: "wallet",
+      },
+      async (invoice, [intent]) => {
+        const [invoiceAmount, intentAmount] = await Promise.all([
+          this.module.invoice.walletAmount(invoice.id),
+          this.repository.walletAmount(intent.id),
+        ]);
+        if (
+          invoice.status !== "draft" ||
+          intent.checkoutProvider !== "wallet" ||
+          intent.status !== "requires_confirmation" ||
+          !invoiceAmount ||
+          !intentAmount ||
+          !new Decimal(invoiceAmount).eq(props.amount) ||
+          !new Decimal(intentAmount).eq(props.amount)
+        ) {
+          throw new Error("Conflict error. Wallet payment terms changed");
+        }
+        const updated = await this.module.invoice.updateWalletInvoice(
+          invoice.id,
+          props.receiptId,
+        );
+        if (!updated) {
+          throw new Error(
+            "Conflict error. Wallet invoice is no longer available",
+          );
+        }
+        const payment = await this.repository.consumeFirstByField(
+          "id",
+          intent.id,
+          { status: props.receiptId ? "succeeded" : "canceled" },
+          {
+            and: [
+              { column: "checkoutProvider", method: "eq", value: "wallet" },
+              {
+                column: "status",
+                method: "eq",
+                value: "requires_confirmation",
+              },
+            ],
+          },
+        );
+        if (!payment) {
+          throw new Error(
+            "Conflict error. Wallet Payment Intent is no longer available",
+          );
+        }
+        return updated;
+      },
+    );
   }
 
   prepareCheckoutDispatch(props: IPrepareCheckoutDispatch) {

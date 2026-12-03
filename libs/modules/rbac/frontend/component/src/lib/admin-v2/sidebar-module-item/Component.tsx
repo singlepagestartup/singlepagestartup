@@ -65,16 +65,18 @@ export function Component(props: IComponentProps) {
             isServer={props.isServer}
             url={props.url}
           />
-          <AdminSidebarItem
-            variant="admin-v2-sidebar-item"
-            language={props.language}
-            isServer={props.isServer}
-            type="model"
-            module="rbac"
-            name="execution"
-            href={`/${props.language}${ADMIN_BASE_PATH}/rbac/execution`}
-            isActive={isAdminRoute(props.url, "rbac", "execution")}
-          />
+          {props.executionListHref && (
+            <AdminSidebarItem
+              variant="admin-v2-sidebar-item"
+              language={props.language}
+              isServer={props.isServer}
+              type="model"
+              module="rbac"
+              name="execution"
+              href={props.executionListHref}
+              isActive={props.isExecutionActive}
+            />
+          )}
           <Permission
             language={props.language}
             isServer={props.isServer}

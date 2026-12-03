@@ -6,7 +6,10 @@ import {
 
 export const variant = "admin-v2-form" as const;
 
-export type IComponentProps = IParentComponentProps<IModel, typeof variant>;
+export type IComponentProps = IParentComponentProps<IModel, typeof variant> & {
+  billingModuleWalletHref?: (id: string) => string;
+  storeWalletAssignmentsHref?: (storeSlug: string) => string;
+};
 
 export type IComponentPropsExtended = IParentComponentPropsExtended<
   IModel,

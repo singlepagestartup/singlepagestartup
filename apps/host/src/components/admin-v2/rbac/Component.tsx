@@ -11,6 +11,11 @@ export function Component(props: IComponentProps) {
       language={props.language}
       isServer={false}
       url={props.url}
+      showExecutions={props.showExecutions}
+      executionId={props.executionId}
+      executionListHref={props.executionListHref}
+      executionHref={props.executionHref}
+      billingModuleTransactionHref={props.billingModuleTransactionHref}
     />
   );
 }

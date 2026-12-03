@@ -1,3 +1,4 @@
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
 import { Service as CheckoutClaim } from "../../../startup/ecommerce/order/checkout-claim";
@@ -213,6 +214,11 @@ export class Service {
           params: {
             filters: {
               and: [
+                {
+                  column: "variant",
+                  method: "ne",
+                  value: walletCheckoutVariant,
+                },
                 {
                   column: "orderId",
                   method: "inArray",

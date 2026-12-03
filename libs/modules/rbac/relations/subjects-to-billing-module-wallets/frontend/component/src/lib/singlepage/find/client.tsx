@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import { useAdminRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import type { IModel } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
 import {
@@ -13,7 +12,7 @@ import {
 import type { IComponentProps } from "./interface";
 
 function columnsFor(
-  language: string,
+  billingModuleWalletHref: IComponentProps["billingModuleWalletHref"],
   show: NonNullable<IComponentProps["show"]>,
 ): IReadOnlyTableColumn<IModel>[] {
   const peer: IReadOnlyTableColumn<IModel> =
@@ -21,14 +20,17 @@ function columnsFor(
       ? { label: "Subject ID", cell: (row) => <code>{row.subjectId}</code> }
       : {
           label: "Wallet",
-          cell: (row) => (
-            <Link
-              className="underline"
-              href={`/${language}${ADMIN_BASE_PATH}/billing/wallet/${row.billingModuleWalletId}`}
-            >
-              {row.billingModuleWalletId}
-            </Link>
-          ),
+          cell: ({ billingModuleWalletId }) =>
+            billingModuleWalletHref ? (
+              <Link
+                className="font-mono text-xs text-primary underline underline-offset-2"
+                href={billingModuleWalletHref(billingModuleWalletId)}
+              >
+                {billingModuleWalletId}
+              </Link>
+            ) : (
+              billingModuleWalletId
+            ),
         };
   return [
     peer,
@@ -47,9 +49,13 @@ export function Component({
   isServer,
   variant: _variant,
   show = "wallet",
+  billingModuleWalletHref,
   ...navigation
 }: IComponentProps) {
-  const columns = useMemo(() => columnsFor(language, show), [language, show]);
+  const columns = useMemo(
+    () => columnsFor(billingModuleWalletHref, show),
+    [billingModuleWalletHref, show],
+  );
   return (
     <ReadOnlyTable
       key={apiProps.params.filters.and[0].value + ":" + show}

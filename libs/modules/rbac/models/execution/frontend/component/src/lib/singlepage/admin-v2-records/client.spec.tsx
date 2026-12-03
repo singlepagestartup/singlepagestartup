@@ -73,12 +73,17 @@ it("opens executions from a paginated administrative list", () => {
     >);
 
   render(
-    <Execution language="ru" variant="admin-v2-records" isServer={false} />,
+    <Execution
+      language="ru"
+      variant="admin-v2-records"
+      isServer={false}
+      executionHref={(id) => `/custom/record/${id}/execution`}
+    />,
   );
 
   expect(
     screen.getByRole("link", { name: execution.id }).getAttribute("href"),
-  ).toBe(`/ru/admin/rbac/execution/${execution.id}`);
+  ).toBe(`/custom/record/${execution.id}/execution`);
   const request = jest.mocked(useExecutions).mock.lastCall?.[0];
   const limit = Number(request?.params?.limit);
   expect(screen.getAllByRole("article")).toHaveLength(limit - 1);
@@ -129,6 +134,7 @@ it("opens each relationship tab with records scoped to the execution", async () 
       variant="admin-v2-records"
       isServer={false}
       executionId={execution.id}
+      billingModuleTransactionHref={(id) => `/custom/record/${id}/transaction`}
       subjectAdminForm={({ data }) => <p>Participant {data?.subjectId}</p>}
     />,
   );
@@ -157,7 +163,7 @@ it("opens each relationship tab with records scoped to the execution", async () 
   await user.click(screen.getByRole("tab", { name: "Transactions" }));
   expect(
     screen.getByRole("link", { name: "payout-id" }).getAttribute("href"),
-  ).toBe("/ru/admin/billing/transaction/payout-id");
+  ).toBe("/custom/record/payout-id/transaction");
 
   for (const useRelation of [useSubjects, useCrmTaskStages, useTransactions]) {
     expect(useRelation).toHaveBeenCalledWith(
@@ -180,7 +186,13 @@ it("reads participation from a Subject by that subject ID", () => {
     ],
   } as ReturnType<typeof useSubjects>);
 
-  render(<SubjectExecutions subjectId="employee" language="ru" />);
+  render(
+    <SubjectExecutions
+      subjectId="employee"
+      language="ru"
+      executionHref={(id) => `/custom/record/${id}/execution`}
+    />,
+  );
 
   expect(useSubjects).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -194,7 +206,7 @@ it("reads participation from a Subject by that subject ID", () => {
   expect(screen.getByText("executor")).toBeTruthy();
   expect(
     screen.getByRole("link", { name: execution.id }).getAttribute("href"),
-  ).toBe(`/ru/admin/rbac/execution/${execution.id}`);
+  ).toBe(`/custom/record/${execution.id}/execution`);
 });
 
 it("avoids reading an execution or its relationships for a malformed ID", () => {

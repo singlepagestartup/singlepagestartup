@@ -14,16 +14,12 @@ import { Component as SubjectTransactions } from "../../admin/subjects-to-billin
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 import { adminRecordsRoute as executionAdminRecordsRoute } from "@sps/rbac/models/execution/sdk/model";
 import { Component as AdminCard } from "@sps/shared-frontend-components/singlepage/admin-v2/card/Component";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 
 export function Component(props: IComponentProps) {
   const isCurrentModule = isAdminRoute(props.url, "rbac");
-  const adminRoutePath = getAdminRoutePath(props.url);
-  const isOverviewRoute = adminRoutePath === "/rbac";
-  const isExecutionRoute = isAdminRoute(props.url, "rbac", "execution");
-  const executionId = adminRoutePath.split("/")[3];
+  const isOverviewRoute = getAdminRoutePath(props.url) === "/rbac";
 
-  if (!isCurrentModule) {
+  if (!isCurrentModule && !props.showExecutions) {
     return null;
   }
 
@@ -42,17 +38,19 @@ export function Component(props: IComponentProps) {
               variant="admin-v2-card"
               isServer={props.isServer}
             />
-            <AdminCard
-              variant="admin-v2-card"
-              language={props.language}
-              isServer={props.isServer}
-              type="model"
-              module="rbac"
-              name="execution"
-              apiRoute={executionAdminRecordsRoute}
-              href={`/${props.language}${ADMIN_BASE_PATH}/rbac/execution`}
-              showCount={false}
-            />
+            {props.executionListHref && (
+              <AdminCard
+                variant="admin-v2-card"
+                language={props.language}
+                isServer={props.isServer}
+                type="model"
+                module="rbac"
+                name="execution"
+                apiRoute={executionAdminRecordsRoute}
+                href={props.executionListHref}
+                showCount={false}
+              />
+            )}
             <Permission
               language={props.language}
               variant="admin-v2-card"
@@ -76,12 +74,15 @@ export function Component(props: IComponentProps) {
           </div>
         ) : null}
 
-        {isExecutionRoute && (
+        {props.showExecutions && (
           <Execution
             language={props.language}
             isServer={false}
             variant="admin-v2-records"
-            executionId={executionId}
+            executionId={props.executionId}
+            executionListHref={props.executionListHref}
+            executionHref={props.executionHref}
+            billingModuleTransactionHref={props.billingModuleTransactionHref}
             subjectAdminForm={renderLinkedSubject}
           />
         )}

@@ -4,15 +4,16 @@ import type { IStoreWalletsProps } from "./interface";
 
 export function StoreWallets({
   storeId,
-  storeSlug,
+  manageWalletAssignmentsHref,
   language,
+  ...navigation
 }: IStoreWalletsProps) {
   return (
     <div className="grid min-w-0 gap-3">
-      {storeSlug && (
+      {manageWalletAssignmentsHref && (
         <Link
           className="w-fit text-primary underline"
-          href={`/${language}/ecommerce/stores/${encodeURIComponent(storeSlug)}/settings`}
+          href={manageWalletAssignmentsHref}
         >
           {language === "ru"
             ? "Настроить счета магазина"
@@ -24,6 +25,7 @@ export function StoreWallets({
         language={language}
         isServer={false}
         variant="find"
+        {...navigation}
         apiProps={{
           params: {
             filters: {

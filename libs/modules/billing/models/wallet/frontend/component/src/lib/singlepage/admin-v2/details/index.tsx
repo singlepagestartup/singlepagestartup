@@ -13,6 +13,9 @@ export function Component(props: IComponentProps) {
         variant={props.variant}
         isServer={props.isServer}
         walletId={props.walletId}
+        walletListHref={props.walletListHref}
+        walletHref={props.walletHref}
+        transactionHref={props.transactionHref}
         busy={false}
         error={false}
         invalidId
@@ -22,6 +25,7 @@ export function Component(props: IComponentProps) {
 
   return (
     <Reader
+      key={props.walletId}
       Provider={Provider}
       Component={ClientReader}
       componentProps={{
@@ -29,6 +33,9 @@ export function Component(props: IComponentProps) {
         language: props.language,
         isServer: false,
         walletId: props.walletId,
+        walletListHref: props.walletListHref,
+        walletHref: props.walletHref,
+        transactionHref: props.transactionHref,
       }}
     />
   );
