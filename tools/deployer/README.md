@@ -498,7 +498,7 @@ running the two `exec` commands.
 
 `api.sh` schedules a POST every minute to `/api/agent/agents/cron` for Agent
 jobs and to `/api/rbac/executions/cron` for paid work.
-These scheduler calls use empty requests. Apply the Agent and RBAC repository
+The execution scheduler authenticates with the API operator key. The deployer stores its header in a root-only file and curl reads it at request time. A project scheduler can use a Subject with a role granting `POST /api/rbac/executions/cron`. Apply the Agent and RBAC repository
 migrations before starting the updated API. PostgreSQL tracks each Agent job’s
 next eligible run and the state of each RBAC execution.
 The API uses its own RBAC credential to dispatch individual handlers.

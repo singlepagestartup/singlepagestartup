@@ -92,7 +92,7 @@ ledger. Empty source lists skip the model call.
 
 ## Worker and records
 
-The deployer calls `POST /api/rbac/executions/cron` every minute. The
+The deployer calls `POST /api/rbac/executions/cron` every minute with the operator credential. A project scheduler using a Subject must grant its role the HTTP POST permission for this route. The
 worker consumes payments, queues timers, processes pending work and indexing,
 and reconciles provider outcomes. A new task message can also wake the worker
 as soon as its event commits.

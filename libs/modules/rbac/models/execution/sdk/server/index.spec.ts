@@ -57,11 +57,15 @@ it("uses POST for owner maintenance and accepts the cron's empty response", asyn
       cache: "no-store",
     }),
   );
-  await expect(executions.runCron({ host })).resolves.toBeUndefined();
+  await expect(executions.runCron({ host, options })).resolves.toBeUndefined();
   expect(fetch).toHaveBeenNthCalledWith(
     2,
     host + "/api/rbac/executions/cron",
-    expect.objectContaining({ method: "POST", cache: "no-store" }),
+    expect.objectContaining({
+      method: "POST",
+      cache: "no-store",
+      headers: options.headers,
+    }),
   );
 });
 

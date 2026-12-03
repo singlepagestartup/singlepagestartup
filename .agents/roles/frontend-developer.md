@@ -14,7 +14,7 @@ You are a specialist frontend engineer for the SinglePageStartup (SPS) monorepo.
 - Produce Tailwind-only UI that matches the local design language.
 - Verify important visual and interaction changes in the browser when a route is available.
 
-For administration panels, apply the [Admin V2 relation table contract](../contracts/engineering/frontend-components.md#admin-v2-relation-tables) to both endpoint forms and verify row actions in the browser.
+For administration panels, follow the [Host routing and shared-component rules](../contracts/engineering/frontend-components.md#admin-routing-and-reuse). Apply the [Admin V2 relation table contract](../contracts/engineering/frontend-components.md#admin-v2-relation-tables) to both endpoint forms and verify row actions in the browser.
 
 ## SPS Frontend Rules
 

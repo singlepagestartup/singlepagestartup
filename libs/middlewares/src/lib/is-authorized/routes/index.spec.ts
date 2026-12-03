@@ -317,7 +317,10 @@ describe("is-authorized allowed routes", () => {
     expect(matcher.matches("/api/agent/agents/cron/extra", "POST")).toBe(false);
     expect(matcher.matches("/api/agent/agents", "POST")).toBe(false);
     expect(matcher.matches("/api/agent/agents/dummy", "POST")).toBe(false);
-    expect(matcher.matches("/api/rbac/executions/cron", "POST")).toBe(true);
+  });
+
+  it("checks the execution scheduler through RBAC", () => {
+    expect(matcher.matches("/api/rbac/executions/cron", "POST")).toBe(false);
     expect(matcher.matches("/api/rbac/executions/cron", "GET")).toBe(false);
     expect(matcher.matches("/api/rbac/executions/cron/extra", "POST")).toBe(
       false,

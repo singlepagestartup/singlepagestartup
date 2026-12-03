@@ -26,6 +26,13 @@ type imports, frontend composition, SDK calls, and backend execution before
 calling an edge a runtime cycle or a forbidden dependency. An existing pattern
 is evidence of current practice, not automatic permission to repeat it.
 
+For Admin V2 changes, trace the record ID from the parent composition and open
+the component from a second context. Flag domain components that parse project
+URLs, registries that bypass Startup overrides, and local copies of shared
+table, form or reader behavior. A specialized reader or component needs a
+specific data or interaction requirement that the existing shared component
+cannot represent. Cite the applicable shared component in the finding.
+
 ## Dependency boundaries
 
 For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.

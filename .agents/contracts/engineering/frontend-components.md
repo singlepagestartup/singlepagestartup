@@ -41,6 +41,25 @@ row and a page, then check the bulk action's scope. Verify search and page
 changes retain the parent filter. Exercise a write on disposable data when
 testing a mutation, and verify both endpoints after the change.
 
+## Admin routing and reuse
+
+The Host composition owns the project’s URLs. Pass the selected model, record
+ID, parent filter, language and navigation actions or destinations as explicit
+props where they are needed. A table, row or nested form must show the same
+record when mounted on a different route or inside another model’s drawer.
+Read persisted values through the owning SDK. Use static imports of effective
+module components at the top of the composition file so Startup overrides
+reach rows, forms and both ends of a relation.
+
+Start with an existing model or relation that has the same interaction and
+follow it to the shared component. Extend the shared component for behavior
+common to its callers. Keep a domain-specific variant local when its inputs or
+behavior genuinely differ. When a second owner needs the same behavior,
+extract it into the existing shared component and switch both callers. Shared
+readers load typed SDK results. Keep presentation and formatting in the view,
+and calculate business values in the owning domain. Review custom readers,
+variant switches and wrappers against the existing template before adding them.
+
 ## Reuse the component template
 
 Inspect a neighboring variant of the same kind and the applicable generator

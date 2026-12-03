@@ -13,11 +13,21 @@
           curl --fail --silent --show-error --request POST
           'https://{{ api_service_url }}/api/agent/agents/cron'
           >> /home/code/api_agent_agents_cron.log 2>&1
+    - name: Install the execution scheduler request header
+      ansible.builtin.copy:
+        dest: /root/.sps-execution-cron-header
+        content: "X-RBAC-SECRET-KEY: {{ RBAC_SECRET_KEY | mandatory }}\n"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      diff: false
     - name: rbac execution cron
       cron:
         name: "rbac execution cron"
         minute: "*"
         job: >-
           curl --fail --silent --show-error --request POST
+          --header @/root/.sps-execution-cron-header
           'https://{{ api_service_url }}/api/rbac/executions/cron'
           >> /home/code/api_rbac_executions_cron.log 2>&1

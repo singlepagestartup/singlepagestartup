@@ -94,7 +94,11 @@ paths:
       description: >-
         Processes pending work, payments, timers, knowledge indexing, and
         provider reconciliation. Repeated ticks in the same minute are coalesced.
-      security: []
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
       responses:
         "204":
           description: Tick processed or coalesced. The response has no body.
+        "403":
+          description: The caller lacks the execution scheduler permission.
