@@ -83,7 +83,7 @@ export function Component({ apiProps, language }: IComponentProps) {
         { column: "fileStorageModuleFileId", match: "uuid" },
         { column: "variant", match: "text" },
       ]}
-      title="Owned files"
+      title="Files"
       columns={columns}
     />
   );

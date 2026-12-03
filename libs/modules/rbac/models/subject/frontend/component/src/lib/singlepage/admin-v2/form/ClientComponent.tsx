@@ -109,7 +109,7 @@ export function Component(props: IComponentPropsExtended) {
       },
       {
         id: "subjects-to-file-storage-module-files",
-        title: "Owned files",
+        title: "Files",
         render: props.subjectsToFileStorageModuleFiles
           ? () => props.subjectsToFileStorageModuleFiles
           : undefined,
