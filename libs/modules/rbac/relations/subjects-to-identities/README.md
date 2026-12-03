@@ -17,7 +17,9 @@ Links subjects to sign-in identities and to credentials used for outbound provid
 
 Each authentication identity resolves to at most one subject. A subject can own identities for several providers.
 
-For outbound credentials, `provider-connection` records the technical subject, identity, store, owner and credential version. A `provider-assignment` grants a capability and rate card to a store assistant. A `provider-default` supplies the store fallback. Ordinary identity reads and mutations exclude all three variants. Store owners use the provider settings to manage them.
+For outbound credentials, `provider-connection` records the technical subject, identity, store, owner and credential version. A `provider-assignment` grants a capability and rate card to a store assistant. A `provider-default` supplies the store fallback. Ordinary identity reads and mutations exclude all three variants.
+
+The administrative association list exposes only the relation ID, variant and linked record IDs. Store owners manage provider credentials through their provider settings.
 
 ## Variants
 

@@ -23,7 +23,10 @@ description: |
   &filters[and][1][value]=default
   ```
 
-  Supported methods: eq, ne, not, gt, gte, lt, lte, like, ilike, notLike, notIlike, inArray, notInArray, isNull, isNotNull
+  Use `arrayContains` with a nonempty list of members. A row matches when its
+  PostgreSQL array contains every member. Null arrays do not match.
+
+  Supported methods: eq, ne, not, gt, gte, lt, lte, like, ilike, notLike, notIlike, inArray, notInArray, arrayContains, isNull, isNotNull
   Value types: string, number, boolean, undefined, comma-separated values
 schema:
   type: object
@@ -57,12 +60,20 @@ schema:
                 notIlike,
                 inArray,
                 notInArray,
+                arrayContains,
                 isNull,
                 isNotNull,
               ]
             description: Filter method
             default: eq
           value:
-            type: string
+            oneOf:
+              - type: string
+              - type: array
+                items:
+                  oneOf:
+                    - type: string
+                    - type: number
+                    - type: boolean
             description: Filter value (not required for isNull/isNotNull)
             default: 3fa85f64-5717-4562-b3fc-2c963f66afa6

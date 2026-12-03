@@ -1,0 +1,140 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { relationCatalog } from "../../apps/host/src/components/admin-v2/relations/catalog";
+import { relationReaders } from "../../apps/host/src/components/admin-v2/relations/readers";
+import { generateAdminRelationFiles } from "./admin-relation-catalog";
+
+test("the catalog and SDK readers match the mounted repository schemas", async () => {
+  const generated = await generateAdminRelationFiles();
+  for (const [path, content] of Object.entries(generated)) {
+    expect(await Bun.file(join(import.meta.dir, "../..", path)).text()).toBe(
+      content,
+    );
+  }
+});
+
+test("each association source has exactly one reader", () => {
+  const sources = relationCatalog.map(
+    ({ module, name }) => `${module}/${name}`,
+  );
+  expect(Object.keys(relationReaders).sort()).toEqual(sources.sort());
+});
+
+test("separate Subject roles and a direct model association remain distinct", () => {
+  const storeLinks = relationCatalog.find(
+    ({ module, name }) =>
+      module === "rbac" && name === "subjects-to-ecommerce-module-stores",
+  );
+  expect(storeLinks?.fields).toMatchObject([
+    { column: "subjectId", name: "subject", label: "Subject" },
+    { column: "customerSubjectId", name: "subject", label: "Customer Subject" },
+    { column: "ecommerceModuleStoreId", name: "store", label: "Store" },
+  ]);
+
+  const funnel = relationCatalog.find(
+    ({ module, name }) => module === "crm" && name === "funnel",
+  );
+  expect(funnel).toMatchObject({
+    kind: "model",
+    fields: [{ column: "storeId", module: "ecommerce", name: "store" }],
+  });
+});
+
+test("Wallet currency policy is separate from wallet currency balances", () => {
+  const wallet = relationCatalog.find(
+    ({ module, name }) => module === "billing" && name === "wallet",
+  );
+  expect(wallet).toMatchObject({
+    kind: "model",
+    fields: [
+      {
+        column: "allowedCurrencyIds",
+        module: "billing",
+        name: "currency",
+        label: "Allowed currencies",
+        many: true,
+      },
+    ],
+  });
+  const balance = relationCatalog.find(
+    ({ module, name }) =>
+      module === "billing" && name === "wallets-to-currencies",
+  );
+  expect(
+    balance?.fields.find(({ column }) => column === "currencyId"),
+  ).not.toHaveProperty("many");
+});
+
+test("association roles use the explicit role before the variant", () => {
+  const subjectStore = relationCatalog.find(
+    ({ module, name }) =>
+      module === "rbac" && name === "subjects-to-ecommerce-module-stores",
+  );
+  const storeWallet = relationCatalog.find(
+    ({ module, name }) =>
+      module === "ecommerce" && name === "stores-to-billing-module-wallets",
+  );
+  const order = relationCatalog.find(
+    ({ module, name }) => module === "ecommerce" && name === "order",
+  );
+  expect(subjectStore).toHaveProperty("roleColumn", "variant");
+  expect(storeWallet).toHaveProperty("roleColumn", "role");
+  expect(order).not.toHaveProperty("roleColumn");
+});
+
+test("external widgets have a module discriminator and exactly one Host role", () => {
+  const link = relationCatalog.find(
+    ({ module, name }) =>
+      module === "host" && name === "widgets-to-external-widgets",
+  );
+  const fields = link?.fields ?? [];
+  expect(fields.filter(({ column }) => column === "widgetId")).toMatchObject([
+    { module: "host", name: "widget", kind: "model" },
+  ]);
+  const external = fields.filter(({ column }) => column === "externalWidgetId");
+  expect(external.length).toBeGreaterThan(1);
+  for (const field of external) {
+    expect(field).toMatchObject({
+      name: "widget",
+      discriminator: { column: "externalModule", value: field.module },
+    });
+  }
+});
+
+test("roles with the same entity name identify their modules", () => {
+  const link = relationCatalog.find(
+    ({ module, name }) =>
+      module === "rbac" && name === "widgets-to-website-builder-module-widgets",
+  );
+  expect(link?.fields.map(({ label }) => label)).toEqual([
+    "RBAC Widget",
+    "Website Builder Widget",
+  ]);
+
+  for (const source of relationCatalog) {
+    const labels = source.fields.map(({ label }) => label);
+    expect(new Set(labels).size).toBe(labels.length);
+  }
+});
+
+test("a foreign key can point at another relation", () => {
+  const links = relationCatalog.find(
+    ({ module, name }) =>
+      module === "rbac" && name === "executions-to-crm-module-tasks-to-stages",
+  );
+  expect(links?.fields).toMatchObject([
+    { column: "executionId", module: "rbac", name: "execution" },
+    {
+      column: "crmModuleTaskStageEventId",
+      kind: "relation",
+      module: "crm",
+      name: "tasks-to-stages",
+    },
+    {
+      column: "crmModuleTaskStageId",
+      kind: "relation",
+      module: "crm",
+      name: "tasks-to-stages",
+    },
+  ]);
+});

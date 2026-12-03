@@ -4,6 +4,7 @@ import type {
   IWalletAdminRecord,
 } from "@sps/billing/models/wallet/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { AdditionalRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
 import {
   ReadOnlyTableView,
   type IReadOnlyTableColumn,
@@ -214,6 +215,14 @@ export function Component(props: IComponentPropsExtended) {
             Page {pagination.page}
           </span>
         </TablePagination>
+      )}
+      {wallet && (
+        <AdditionalRelations
+          module="billing"
+          name="wallet"
+          id={wallet.id}
+          language={language}
+        />
       )}
     </section>
   );

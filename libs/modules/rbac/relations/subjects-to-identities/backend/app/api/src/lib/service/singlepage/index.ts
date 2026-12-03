@@ -5,11 +5,16 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
+
+  adminRecords(...args: Parameters<Repository["adminRecords"]>) {
+    return this.repository.adminRecords(...args);
+  }
 
   setProviderAssignment(
     ...args: Parameters<Repository["setProviderAssignment"]>
@@ -38,14 +43,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   private assertLoginVariant(variant: unknown) {
-    if (
-      typeof variant === "string" &&
-      [
-        "provider-connection",
-        "provider-default",
-        "provider-assignment",
-      ].includes(variant)
-    ) {
+    if (providerIdentityRelationVariants.some((value) => value === variant)) {
       throw new Error(
         "Permission error. Provider identities are managed by their store owner",
       );

@@ -13,11 +13,12 @@ import {
 } from "@sps/shared-utils";
 import { match } from "path-to-regexp";
 import { type IModel as IPermissionsToBillingModuleCurrencies } from "@sps/rbac/relations/permissions-to-billing-module-currencies/sdk/model";
-import { sensitiveRoutes } from "./sensitive-routes";
+import { relationAdminListRoute, sensitiveRoutes } from "./sensitive-routes";
 
 const cache = createMemoryCache({ ttlMs: 30_000, maxSize: 10_000 });
 const matcherCache = new Map<string, ReturnType<typeof match>>();
 const sensitiveRoutesMatcher = new RouteMatcher(sensitiveRoutes);
+const relationAdminListMatcher = new RouteMatcher([relationAdminListRoute]);
 
 export type IResolveByRouteProps = {
   permission: {
@@ -245,14 +246,25 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   async resolveByRoute(
     props: IResolveByRouteProps,
   ): Promise<IResolveByRouteResult> {
-    const { method, type } = props.permission;
-    let matchedPermission = await this.findRoutePermission(props.permission);
-    if (!matchedPermission) {
+    const { route, method, type } = props.permission;
+    const path = normalizeRoutePath(route).replace(/\/$/, "");
+    let matchedPermission: IResolveByRouteResult["permission"];
+    if (relationAdminListMatcher.matches(path, method)) {
+      // A record permission mask can also match the static admin list path.
       matchedPermission = await this.findExactPermission({
-        path: "*",
+        path,
         method,
         type,
       });
+    } else {
+      matchedPermission = await this.findRoutePermission(props.permission);
+      if (!matchedPermission) {
+        matchedPermission = await this.findExactPermission({
+          path: "*",
+          method,
+          type,
+        });
+      }
     }
     const rootPermission = await this.findExactPermission({
       path: "*",

@@ -1,7 +1,10 @@
 "use client";
 
 import { Component as ParentComponent } from "@sps/rbac/models/identity/frontend/component";
-import { Component as SubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
+import {
+  Component as SubjectsToIdentities,
+  ProviderIdentityRelations,
+} from "@sps/rbac/relations/subjects-to-identities/frontend/component";
 import { IComponentProps } from "./interface";
 import { Component as Identity } from "../";
 import { Component as Subject } from "../../subject";
@@ -13,6 +16,15 @@ export function Component(props: IComponentProps) {
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
+      providerIdentityRelations={
+        props.data?.id ? (
+          <ProviderIdentityRelations
+            language={props.language}
+            endpoint="identityId"
+            id={props.data.id}
+          />
+        ) : undefined
+      }
       subjectsToIdentities={({ data }) => {
         if (!data) {
           return;

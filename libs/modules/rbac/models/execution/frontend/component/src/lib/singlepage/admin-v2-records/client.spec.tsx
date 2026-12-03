@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 import { useAdminRecords as useExecutions } from "@sps/rbac/models/execution/sdk/client";
 import type { IModel } from "@sps/rbac/models/execution/sdk/model";
@@ -91,7 +92,8 @@ it("opens executions from a paginated administrative list", () => {
   );
 });
 
-it("scopes each relationship to the opened execution", () => {
+it("opens each relationship tab with records scoped to the execution", async () => {
+  const user = userEvent.setup();
   jest.mocked(useExecutions).mockReturnValue({
     status: "success",
     data: [execution],
@@ -136,6 +138,19 @@ it("scopes each relationship to the opened execution", () => {
       limit: 1,
     },
   });
+  expect(screen.getByText("requester")).toBeTruthy();
+  expect(useCrmTaskStages).not.toHaveBeenCalled();
+  expect(useTransactions).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("tab", { name: "Task stages" }));
+  expect(screen.getByText("stable-stage")).toBeTruthy();
+  expect(screen.getByText("triggering-event")).toBeTruthy();
+
+  await user.click(screen.getByRole("tab", { name: "Transactions" }));
+  expect(
+    screen.getByRole("link", { name: "payout-id" }).getAttribute("href"),
+  ).toBe("/ru/admin/billing/transaction/payout-id");
+
   for (const useRelation of [useSubjects, useCrmTaskStages, useTransactions]) {
     expect(useRelation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -147,12 +162,6 @@ it("scopes each relationship to the opened execution", () => {
       }),
     );
   }
-  expect(screen.getByText("requester")).toBeTruthy();
-  expect(screen.getByText("stable-stage")).toBeTruthy();
-  expect(screen.getByText("triggering-event")).toBeTruthy();
-  expect(
-    screen.getByRole("link", { name: "payout-id" }).getAttribute("href"),
-  ).toBe("/ru/admin/billing/transaction/payout-id");
 });
 
 it("reads participation from a Subject by that subject ID", () => {
@@ -195,6 +204,7 @@ it("avoids reading an execution or its relationships for a malformed ID", () => 
   expect(useSubjects).not.toHaveBeenCalled();
   expect(useCrmTaskStages).not.toHaveBeenCalled();
   expect(useTransactions).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region", { name: "Relations" })).toBeNull();
 });
 
 it("hides cached admin records when a refresh is denied", () => {

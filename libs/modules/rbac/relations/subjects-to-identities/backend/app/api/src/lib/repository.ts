@@ -1,22 +1,54 @@
 import "reflect-metadata";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, getOperators, notInArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
+  type FindServiceProps,
+  queryBuilder,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import {
+  Table,
+  adminRecordColumns,
+} from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   protected override get readScope() {
-    return notInArray(Table.variant, [
-      "provider-connection",
-      "provider-default",
-      "provider-assignment",
-    ]);
+    return notInArray(Table.variant, [...providerIdentityRelationVariants]);
+  }
+
+  async adminRecords(params?: FindServiceProps["params"]) {
+    const filters = queryBuilder.filters<typeof Table>({
+      table: adminRecordColumns,
+      queryFunctions: getOperators(),
+      filters: params?.filters,
+    });
+    const orderBy = params?.orderBy;
+    if (Array.isArray(orderBy?.and)) {
+      for (const item of orderBy.and) {
+        if (item?.column && !Object.hasOwn(adminRecordColumns, item.column)) {
+          throw new Error(`Validation error. Unknown column '${item.column}'`);
+        }
+      }
+    }
+
+    const order = this.prepareOrderBy(
+      orderBy?.and ? orderBy : { and: [{ column: "id", method: "asc" }] },
+    );
+    await this.trackRead(params?.filters);
+
+    return this.db
+      .select(adminRecordColumns)
+      .from(Table)
+      .where(and(...(filters ?? [])))
+      .limit(Number(params?.limit))
+      .offset(Number(params?.offset))
+      .orderBy(...order)
+      .execute();
   }
 
   async providerConnections(

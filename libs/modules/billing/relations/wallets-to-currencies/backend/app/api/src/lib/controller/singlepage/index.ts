@@ -3,11 +3,13 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/relations/wallets-to-currencies/sdk/model";
 import { Service } from "../../service";
 
-// Only subject-scoped operations may read or mutate these records.
+// Subject operations own balance changes.
 @injectable()
 export class Controller extends RESTController<IModel> {
   constructor(@inject(DI.IService) service: Service) {
     super(service);
-    this.bindHttpRoutes([]);
+    this.bindHttpRoutes([
+      { method: "GET", path: "/admin-records", handler: this.find },
+    ]);
   }
 }

@@ -16,7 +16,6 @@ import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { randomWordsGenerator } from "@sps/shared-utils";
 import { useMemo } from "react";
-import { ModelFormTabs } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/form-tabs";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -117,78 +116,74 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="category"
+      relationSections={relationSections}
       status={status}
     >
-      <ModelFormTabs
-        relationSections={relationSections}
-        details={
-          <div className="flex flex-col gap-6">
-            <FormField
-              ui="shadcn"
-              type="text"
-              label="Admin title"
-              name="adminTitle"
-              form={form}
-              placeholder="Type admin title"
-            />
-            <AgregatedInput title="Title">
-              {internationalization.languages.map((language) => {
-                return (
-                  <FormField
-                    key={language.code}
-                    ui="shadcn"
-                    type="text"
-                    name={`title.${language.code}`}
-                    label={language.title}
-                    form={form}
-                    placeholder="Type title"
-                  />
-                );
-              })}
-            </AgregatedInput>
-            <AgregatedInput title="Description">
-              {internationalization.languages.map((language) => {
-                return (
-                  <FormField
-                    key={language.code}
-                    ui="shadcn"
-                    type="tiptap"
-                    name={`description.${language.code}`}
-                    label={language.title}
-                    form={form}
-                    placeholder="Type description"
-                  />
-                );
-              })}
-            </AgregatedInput>
-            <FormField
-              ui="shadcn"
-              type="text"
-              label="Slug"
-              name="slug"
-              form={form}
-              placeholder="Type slug"
-            />
-            <FormField
-              ui="shadcn"
-              type="text"
-              label="Class Name"
-              name="className"
-              form={form}
-              placeholder="Type class name"
-            />
-            <FormField
-              ui="shadcn"
-              type="select"
-              label="Variant"
-              name="variant"
-              form={form}
-              placeholder="Select variant"
-              options={variants.map((variant) => [variant, variant])}
-            />
-          </div>
-        }
-      />
+      <div className="flex flex-col gap-6">
+        <FormField
+          ui="shadcn"
+          type="text"
+          label="Admin title"
+          name="adminTitle"
+          form={form}
+          placeholder="Type admin title"
+        />
+        <AgregatedInput title="Title">
+          {internationalization.languages.map((language) => {
+            return (
+              <FormField
+                key={language.code}
+                ui="shadcn"
+                type="text"
+                name={`title.${language.code}`}
+                label={language.title}
+                form={form}
+                placeholder="Type title"
+              />
+            );
+          })}
+        </AgregatedInput>
+        <AgregatedInput title="Description">
+          {internationalization.languages.map((language) => {
+            return (
+              <FormField
+                key={language.code}
+                ui="shadcn"
+                type="tiptap"
+                name={`description.${language.code}`}
+                label={language.title}
+                form={form}
+                placeholder="Type description"
+              />
+            );
+          })}
+        </AgregatedInput>
+        <FormField
+          ui="shadcn"
+          type="text"
+          label="Slug"
+          name="slug"
+          form={form}
+          placeholder="Type slug"
+        />
+        <FormField
+          ui="shadcn"
+          type="text"
+          label="Class Name"
+          name="className"
+          form={form}
+          placeholder="Type class name"
+        />
+        <FormField
+          ui="shadcn"
+          type="select"
+          label="Variant"
+          name="variant"
+          form={form}
+          placeholder="Select variant"
+          options={variants.map((variant) => [variant, variant])}
+        />
+      </div>
     </ParentAdminForm>
   );
 }

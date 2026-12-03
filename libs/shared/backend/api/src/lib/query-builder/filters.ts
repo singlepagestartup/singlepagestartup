@@ -1,13 +1,22 @@
-import { Column, SQL, getOperators, is, sql } from "drizzle-orm";
-import { PgTableWithColumns } from "drizzle-orm/pg-core";
+import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import { Column, SQL, arrayContains, getOperators, is, sql } from "drizzle-orm";
+import { PgArray, PgTableWithColumns, PgUUID } from "drizzle-orm/pg-core";
 
 interface QueryBuilderFilterMethods extends ReturnType<typeof getOperators> {}
 
-export interface IFilter {
+interface IDrizzleFilter {
   column: string;
   method: keyof QueryBuilderFilterMethods;
   value: any;
 }
+
+export interface IArrayContainsFilter {
+  column: string;
+  method: "arrayContains";
+  value: (string | number | boolean)[];
+}
+
+export type IFilter = IDrizzleFilter | IArrayContainsFilter;
 
 export interface QueryBuilderProps<T extends PgTableWithColumns<any>> {
   table: Partial<T>;
@@ -36,6 +45,7 @@ export const ALLOWED_FILTER_METHODS = Object.freeze([
   "notIlike",
   "inArray",
   "notInArray",
+  "arrayContains",
   "isNull",
   "isNotNull",
 ] as const);
@@ -163,6 +173,44 @@ export const queryBuilder = <T extends PgTableWithColumns<any>>(
     // prototype members, which a truthiness check would take for columns.
     if (!is(tableColumn, Column)) {
       throw new Error(`Validation error. Unknown column '${name}'`);
+    }
+
+    if (method === "arrayContains") {
+      if (
+        jsonKey ||
+        !is(tableColumn, PgArray) ||
+        is(tableColumn.baseColumn, PgArray)
+      ) {
+        throw new Error(
+          "Validation error. arrayContains requires a PostgreSQL array column with scalar elements",
+        );
+      }
+
+      const values: unknown = filter.value;
+      if (!Array.isArray(values) || !values.length) {
+        throw new Error(
+          "Validation error. arrayContains requires a nonempty array of values",
+        );
+      }
+
+      const isUuidArray = is(tableColumn.baseColumn, PgUUID);
+      for (const value of values) {
+        const valid = isUuidArray
+          ? typeof value === "string" && UUID_VALUE_REGEX.test(value)
+          : typeof value === "string" ||
+            typeof value === "boolean" ||
+            (typeof value === "number" && Number.isFinite(value));
+        if (!valid) {
+          throw new Error(
+            isUuidArray
+              ? "Validation error. arrayContains requires UUID values for a UUID array"
+              : "Validation error. arrayContains requires string, number, or boolean values",
+          );
+        }
+      }
+
+      resultQueries.push(arrayContains(tableColumn, values));
+      continue;
     }
 
     let filterValue: any;

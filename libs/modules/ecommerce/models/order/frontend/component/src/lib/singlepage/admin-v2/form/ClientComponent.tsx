@@ -15,7 +15,6 @@ import {
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { useMemo } from "react";
-import { ModelFormTabs } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/form-tabs";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -113,53 +112,49 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="order"
+      relationSections={relationSections}
       status={status}
     >
-      <ModelFormTabs
-        relationSections={relationSections}
-        details={
-          <div className="flex flex-col gap-6">
-            <FormField
-              ui="shadcn"
-              type="select"
-              label="Status"
-              name="status"
-              form={form}
-              placeholder="Select status"
-              options={statuses.map((status) => [status, status])}
-            />
+      <div className="flex flex-col gap-6">
+        <FormField
+          ui="shadcn"
+          type="select"
+          label="Status"
+          name="status"
+          form={form}
+          placeholder="Select status"
+          options={statuses.map((status) => [status, status])}
+        />
 
-            <FormField
-              ui="shadcn"
-              type="text"
-              label="Comment"
-              name="comment"
-              form={form}
-              placeholder="Type comment"
-            />
+        <FormField
+          ui="shadcn"
+          type="text"
+          label="Comment"
+          name="comment"
+          form={form}
+          placeholder="Type comment"
+        />
 
-            <FormField
-              ui="shadcn"
-              type="select"
-              label="Type"
-              name="type"
-              form={form}
-              placeholder="Select type"
-              options={types.map((type) => [type, type])}
-            />
+        <FormField
+          ui="shadcn"
+          type="select"
+          label="Type"
+          name="type"
+          form={form}
+          placeholder="Select type"
+          options={types.map((type) => [type, type])}
+        />
 
-            <FormField
-              ui="shadcn"
-              type="select"
-              label="Variant"
-              name="variant"
-              form={form}
-              placeholder="Select variant"
-              options={variants.map((variant) => [variant, variant])}
-            />
-          </div>
-        }
-      />
+        <FormField
+          ui="shadcn"
+          type="select"
+          label="Variant"
+          name="variant"
+          form={form}
+          placeholder="Select variant"
+          options={variants.map((variant) => [variant, variant])}
+        />
+      </div>
     </ParentAdminForm>
   );
 }

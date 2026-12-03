@@ -15,7 +15,9 @@ import { Component as Request } from "./request/Component";
 
 const workflowPanels = workflowResources.map((name) => ({
   name,
-  Comp: () => <WorkflowTable resource={name} />,
+  Comp: ({ language }: { language: string }) => (
+    <WorkflowTable language={language} resource={name} />
+  ),
 }));
 
 export function Component(props: IComponentProps) {

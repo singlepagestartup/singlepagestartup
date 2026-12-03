@@ -21,9 +21,12 @@ const Table = pgCore.pgTable("sl_profile", {
   slug: pgCore.text("slug"),
   orderIndex: pgCore.integer("order_index"),
   title: pgCore.jsonb("title"),
+  currencyIds: pgCore.uuid("currency_ids").array(),
+  tags: pgCore.text("tags").array(),
 });
 
 const dialect = new pgCore.PgDialect();
+const currencyId = "00000000-0000-4000-8000-000000000448";
 
 function compile(filters: any) {
   return queryBuilder({
@@ -45,7 +48,8 @@ function compileOne(filter: any) {
  * `not` is the one operator drizzle exposes with a single argument, so the
  * filter value never reaches the statement and the parameter list stays empty.
  */
-const plainColumnCases: {
+const columnCases: {
+  column?: string;
   method: IAllowedFilterMethod;
   value?: any;
   sql: string;
@@ -105,6 +109,13 @@ const plainColumnCases: {
     params: ["a", "b"],
   },
   {
+    column: "currencyIds",
+    method: "arrayContains",
+    value: [currencyId],
+    sql: '"sl_profile"."currency_ids" @> $1',
+    params: ['{"' + currencyId + '"}'],
+  },
+  {
     method: "isNull",
     sql: '"sl_profile"."slug" is null',
     params: [],
@@ -124,10 +135,10 @@ describe("Query Builder | Filters", () => {
    * When: the builder compiles the filter.
    * Then: it renders the expected statement and carries the value as a parameter.
    */
-  it.each(plainColumnCases)(
+  it.each(columnCases)(
     "compiles the $method method and binds its value",
-    ({ method, value, sql, params }) => {
-      const query = compileOne({ column: "slug", method, value });
+    ({ column = "slug", method, value, sql, params }) => {
+      const query = compileOne({ column, method, value });
 
       expect(query.sql).toBe(sql);
       expect(query.params).toEqual(params);
@@ -142,9 +153,9 @@ describe("Query Builder | Filters", () => {
    * Then: every allowed method has a compiled case, so none is left untested.
    */
   it("covers every allow-listed method with a compiled case", () => {
-    expect(
-      plainColumnCases.map((filterCase) => filterCase.method).sort(),
-    ).toEqual([...ALLOWED_FILTER_METHODS].sort());
+    expect(columnCases.map((filterCase) => filterCase.method).sort()).toEqual(
+      [...ALLOWED_FILTER_METHODS].sort(),
+    );
   });
 
   /**
@@ -174,6 +185,47 @@ describe("Query Builder | Filters", () => {
     expect(ilike.params).toEqual(["%secret%"]);
     expect(inArray.params).toEqual(["secret"]);
   });
+
+  it("binds a text array as one parameter with its original values", () => {
+    const query = compileOne({
+      column: "tags",
+      method: "arrayContains",
+      value: ["name, another name", 'quoted "name"'],
+    });
+
+    expect(query.sql).toBe('"sl_profile"."tags" @> $1');
+    expect(query.params).toEqual([
+      String.raw`{"name, another name","quoted \"name\""}`,
+    ]);
+  });
+
+  it.each(["slug", "title", "currencyIds->>value"])(
+    "rejects arrayContains on %s instead of dropping the predicate",
+    (column) => {
+      expect(() => {
+        compile({
+          and: [{ column, method: "arrayContains", value: [currencyId] }],
+        });
+      }).toThrow(/^Validation error\./);
+    },
+  );
+
+  it.each([
+    { value: null },
+    { value: [] },
+    { value: currencyId },
+    { value: [null] },
+    { value: ["invalid UUID"] },
+  ])(
+    "rejects an invalid arrayContains filter for a UUID array ($value)",
+    ({ value }) => {
+      expect(() => {
+        compile({
+          and: [{ column: "currencyIds", method: "arrayContains", value }],
+        });
+      }).toThrow(/^Validation error\./);
+    },
+  );
 
   /**
    * BDD Scenario: json key binding.

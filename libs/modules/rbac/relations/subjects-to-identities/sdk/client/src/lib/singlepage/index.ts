@@ -1,7 +1,9 @@
 "use client";
 
 import {
-  IModel,
+  type IAdminRecord,
+  type IModel,
+  adminRecordsRoute,
   route,
   clientHost,
   options,
@@ -18,4 +20,10 @@ export const api = factory<IModel>({
   route,
   host: clientHost,
   options,
+});
+
+export const { find: useAdminRecords } = factory<IAdminRecord>({
+  host: clientHost,
+  route: adminRecordsRoute,
+  queryClient,
 });

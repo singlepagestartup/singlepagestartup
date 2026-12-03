@@ -3,6 +3,7 @@
 import {
   IModel,
   route,
+  adminRecordsRoute,
   clientHost,
   options,
 } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/sdk/model";
@@ -18,4 +19,10 @@ export const api = factory<IModel>({
   route,
   host: clientHost,
   options,
+});
+
+export const { find: useAdminRecords } = factory<IModel>({
+  host: clientHost,
+  route: adminRecordsRoute,
+  queryClient,
 });

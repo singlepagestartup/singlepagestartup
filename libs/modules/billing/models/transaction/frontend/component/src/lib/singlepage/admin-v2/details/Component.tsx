@@ -1,5 +1,6 @@
 import type { IModel as Transaction } from "@sps/billing/models/transaction/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { AdditionalRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
 import {
   ReadOnlyTableView,
   type IReadOnlyTableColumn,
@@ -98,27 +99,40 @@ export function Component(props: IComponentPropsExtended) {
             columns={transactionColumns}
             rows={[transaction]}
           />
-          <section className="grid gap-3" aria-label="Linked wallets">
-            <h2 className="text-xl font-semibold">Wallets</h2>
-            {props.walletsStatus === "pending" && (
-              <p role="status">Loading wallets…</p>
-            )}
-            {props.walletsStatus === "error" && (
-              <p role="alert">Could not load linked wallets.</p>
-            )}
-            {props.walletsStatus === "success" && (
-              <ReadOnlyTableView
-                module="billing"
-                name="transactions-to-wallets"
-                type="relation"
-                language={props.language}
-                isServer={false}
-                columns={walletColumns}
-                rows={roles}
-                emptyMessage="No linked wallets."
-              />
-            )}
-          </section>
+          <AdditionalRelations
+            module="billing"
+            name="transaction"
+            id={transaction.id}
+            language={props.language}
+            sections={[
+              {
+                id: "transactions-to-wallets",
+                title: "Wallets",
+                content: (
+                  <>
+                    {props.walletsStatus === "pending" && (
+                      <p role="status">Loading wallets…</p>
+                    )}
+                    {props.walletsStatus === "error" && (
+                      <p role="alert">Could not load linked wallets.</p>
+                    )}
+                    {props.walletsStatus === "success" && (
+                      <ReadOnlyTableView
+                        module="billing"
+                        name="transactions-to-wallets"
+                        type="relation"
+                        language={props.language}
+                        isServer={false}
+                        columns={walletColumns}
+                        rows={roles}
+                        emptyMessage="No linked wallets."
+                      />
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
         </>
       )}
     </section>

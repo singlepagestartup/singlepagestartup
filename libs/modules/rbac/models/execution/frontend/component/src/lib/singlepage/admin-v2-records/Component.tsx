@@ -1,3 +1,4 @@
+import { AdditionalRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
 import { Badge } from "@sps/shared-ui-shadcn";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -45,9 +46,29 @@ export function Component({
           ))}
         </dl>
       </div>
-      {subjects}
-      {crmModuleTaskStages}
-      {billingModuleTransactions}
+      <AdditionalRelations
+        module="rbac"
+        name="execution"
+        id={execution.id}
+        language={language}
+        sections={[
+          {
+            id: "subjects-to-executions",
+            title: "Subjects",
+            content: subjects,
+          },
+          {
+            id: "executions-to-crm-module-tasks-to-stages",
+            title: "Task stages",
+            content: crmModuleTaskStages,
+          },
+          {
+            id: "executions-to-billing-module-transactions",
+            title: "Transactions",
+            content: billingModuleTransactions,
+          },
+        ]}
+      />
     </div>
   );
 }

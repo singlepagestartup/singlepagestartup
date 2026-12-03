@@ -6,5 +6,11 @@ import { Table } from "@sps/rbac/relations/subjects-to-social-module-chats/backe
 @injectable()
 @injectFromBase()
 export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = [];
+  override httpRoutes = [
+    {
+      method: "GET" as const,
+      path: "/admin-records",
+      handler: this.find.bind(this),
+    },
+  ];
 }

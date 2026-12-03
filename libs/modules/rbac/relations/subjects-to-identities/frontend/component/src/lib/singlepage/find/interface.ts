@@ -17,3 +17,9 @@ export interface IComponentProps extends ISpsComponentBase {
 }
 
 export interface IComponentPropsExtended extends IComponentProps {}
+
+export interface IProviderIdentityRelationsProps {
+  language: string;
+  endpoint: "subjectId" | "identityId";
+  id: string;
+}

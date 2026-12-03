@@ -23,7 +23,12 @@ jest.mock("hono/jwt", () => ({
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Hono } from "hono";
 import { JwtTokenExpired } from "hono/utils/jwt/types";
+import {
+  ParseQueryMiddleware,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import { verify } from "hono/jwt";
 import { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import { dataDirectory as roleDataDirectory } from "@sps/rbac/models/role/backend/repository/database";
@@ -41,6 +46,11 @@ import { Controller as DepositWalletController } from "@sps/ecommerce/relations/
 import { Controller as OrderLinksController } from "@sps/ecommerce/relations/orders-to-orders/backend/app/api/src/lib/controller";
 import { Controller as QuoteTransactionsController } from "@sps/ecommerce/relations/order-quotes-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as TaskTransactionsController } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/controller";
+import { Controller as WalletBalancesController } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/controller";
+import { Controller as OrderTransactionAllocationsController } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/controller";
+import { Controller as SubjectTaskParticipantsController } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/controller";
+import { Controller as SubjectChatOwnersController } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/controller";
+import { Controller as ChatTasksController } from "@sps/social/relations/chats-to-crm-module-tasks/backend/app/api/src/lib/controller";
 
 /**
  * A real permission service, so the sensitive-route policy under test is the
@@ -698,6 +708,142 @@ describe("roleless Chat access", () => {
   );
 });
 
+it("keeps an ordinary Subject–Identity record grant out of provider association reads", async () => {
+  const collection = "/api/rbac/subjects-to-identities";
+  const itemGrant = {
+    id: "identity-link-record-grant",
+    type: "HTTP",
+    method: "GET",
+    path: collection + "/[identity-link-id]",
+  };
+  const wildcardGrant = {
+    ...itemGrant,
+    id: "general-get-grant",
+    path: "*",
+  };
+  const permission = new PermissionService({} as never);
+  permission.invalidateRouteResolutionCache();
+  permission.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
+    const filters = params?.filters?.and ?? [];
+    return [itemGrant, wildcardGrant].filter((row) =>
+      filters.every(({ column, method, value }) => {
+        const field = Reflect.get(row, column);
+        if (method === "like") {
+          return typeof field === "string" && field.includes(String(value));
+        }
+        return field === value;
+      }),
+    ) as Awaited<ReturnType<PermissionService["find"]>>;
+  });
+
+  const actor = "sign-in-member-with-identity-record-grant";
+  (verify as jest.Mock).mockResolvedValue({ subject: { id: actor } });
+  const service = new Service(
+    createSubjectRepository({ tokensValidAfter: null }) as never,
+    {
+      permission,
+      rolesToPermissions: {
+        find: jest
+          .fn()
+          .mockResolvedValue([{ roleId: "member-with-record-grant" }]),
+      },
+      subjectsToRoles: {
+        find: jest
+          .fn()
+          .mockResolvedValue([{ roleId: "member-with-record-grant" }]),
+      },
+    },
+  );
+
+  const canRead = (suffix: string) =>
+    service.execute({
+      permission: { route: collection + suffix, method: "GET", type: "HTTP" },
+      authorization: { value: "identity-relation-member-token" },
+    });
+
+  await expect(
+    canRead("/00000000-0000-4000-8000-000000000448"),
+  ).resolves.toEqual({ ok: true });
+  await expect(canRead("/admin-records?limit=1")).rejects.toThrow(
+    "Permission error.",
+  );
+  permission.invalidateRouteResolutionCache();
+});
+
+const relationAdministrativeControllers = [
+  [
+    "/api/billing/wallets-to-currencies",
+    WalletBalancesController,
+    ["walletId", "currencyId"],
+  ],
+  [
+    "/api/ecommerce/orders-to-billing-module-transactions",
+    OrderTransactionAllocationsController,
+    ["orderId", "orderLineId", "transactionId", "originalAllocationId"],
+  ],
+  [
+    "/api/rbac/subjects-to-crm-module-tasks",
+    SubjectTaskParticipantsController,
+    ["subjectId", "crmModuleTaskId"],
+  ],
+  [
+    "/api/rbac/subjects-to-social-module-chats",
+    SubjectChatOwnersController,
+    ["subjectId", "socialModuleChatId"],
+  ],
+  [
+    "/api/social/chats-to-crm-module-tasks",
+    ChatTasksController,
+    ["chatId", "crmModuleTaskId", "consultationTaskId", "memoryProjectId"],
+  ],
+] as const;
+
+describe.each(relationAdministrativeControllers)(
+  "relation list at %s",
+  (_collection, Controller, endpointColumns) => {
+    it("registers only the administrative read and forwards endpoint filters and pagination", async () => {
+      const id = "00000000-0000-4000-8000-000000000448";
+      const rows = [{ id }];
+      const find = jest.fn().mockResolvedValue(rows);
+      const controller = new Controller({ find } as never);
+
+      expect(
+        controller.httpRoutes.map(({ method, path }) => [method, path]),
+      ).toEqual([["GET", "/admin-records"]]);
+
+      const app = new Hono();
+      app.use(new ParseQueryMiddleware().init());
+      for (const { method, path, handler } of controller.httpRoutes) {
+        app.on(method, path, handler);
+      }
+
+      for (const column of endpointColumns) {
+        const filters = [{ column, method: "eq", value: id }];
+        const orderBy = [{ column: "id", method: "asc" }];
+        const query = new URLSearchParams({
+          "filters[and]": JSON.stringify(filters),
+          "orderBy[and]": JSON.stringify(orderBy),
+          limit: "10",
+          offset: "20",
+        });
+        const response = await app.request("/admin-records?" + query);
+
+        expect(response.status).toBe(200);
+        await expect(response.json()).resolves.toEqual({ data: rows });
+        expect(find).toHaveBeenLastCalledWith({
+          params: {
+            filters: { and: filters },
+            orderBy: { and: orderBy },
+            limit: "10",
+            offset: "20",
+            populate: undefined,
+          },
+        });
+      }
+    });
+  },
+);
+
 const administrativeControllers = [
   ["/api/billing/transactions", BillingTransactionsController],
   ["/api/billing/transactions-to-wallets", TransactionWalletsController],
@@ -736,6 +882,8 @@ describe.each(administrativeControllers)(
 );
 describe.each([
   ...administrativeControllers.map(([route]) => route),
+  ...relationAdministrativeControllers.map(([route]) => route),
+  "/api/rbac/subjects-to-identities",
   "/api/billing/wallets",
   "/api/rbac/executions-to-billing-module-transactions",
 ])("administrative reads of %s", (collection) => {

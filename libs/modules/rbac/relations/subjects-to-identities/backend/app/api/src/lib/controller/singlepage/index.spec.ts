@@ -1,0 +1,114 @@
+import { Hono } from "hono";
+import { getTableName } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pg-proxy";
+import { ParseQueryMiddleware } from "@sps/shared-backend-api";
+import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { Controller } from "../";
+import { Configuration } from "../../configuration";
+import { Repository } from "../../repository";
+import { Service } from "../../service";
+
+const id = "00000000-0000-4000-8000-000000000448";
+const subjectId = "00000000-0000-4000-8000-000000000449";
+const identityId = "00000000-0000-4000-8000-000000000450";
+const storeId = "00000000-0000-4000-8000-000000000451";
+const ownerId = "00000000-0000-4000-8000-000000000452";
+const providerVariants = [
+  "provider-connection",
+  "provider-default",
+  "provider-assignment",
+];
+
+function setup(rows: (string | null)[][] = []) {
+  const query = jest.fn(async (_sql: string, _params: unknown[]) => ({ rows }));
+  const repository = new Repository(new Configuration());
+  repository.db = drizzle(query) as unknown as Repository["db"];
+  const controller = new Controller(new Service(repository));
+  const app = new Hono();
+
+  app.use(new ParseQueryMiddleware().init());
+  for (const { method, path, handler } of controller.httpRoutes) {
+    app.on(method, path, handler);
+  }
+
+  return { app, query, controller };
+}
+
+it.each([
+  { column: "subjectId", value: subjectId },
+  { column: "identityId", value: identityId },
+  { column: "storeId", value: storeId },
+  { column: "ownerId", value: ownerId },
+])(
+  "returns the association projection filtered by $column",
+  async ({ column, value }) => {
+    const { app, query } = setup([
+      [id, "provider-connection", subjectId, identityId, storeId, ownerId],
+    ]);
+    const params = new URLSearchParams({
+      "filters[and]": JSON.stringify([
+        { column, method: "eq", value },
+        { column: "variant", method: "inArray", value: providerVariants },
+      ]),
+      "orderBy[and]": JSON.stringify([{ column: "id", method: "desc" }]),
+      offset: "5",
+      limit: "10",
+    });
+
+    const response = await app.request("/admin-records?" + params);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      data: [
+        {
+          id,
+          variant: "provider-connection",
+          subjectId,
+          identityId,
+          storeId,
+          ownerId,
+        },
+      ],
+    });
+
+    const [sql, values] = query.mock.calls[0];
+    expect(sql.split(" from ")[0]).toBe(
+      'select "id", "variant", "st_id", "iy_id", "store_id", "owner_id"',
+    );
+    expect(sql).toContain('"variant" in ($2, $3, $4)');
+    expect(sql).toContain(
+      `order by "${getTableName(Table)}"."id" desc limit $5 offset $6`,
+    );
+    expect(values).toEqual([value, ...providerVariants, 10, 5]);
+  },
+);
+
+it.each([
+  [
+    "filters[and]",
+    { column: "externalAccount", method: "eq", value: "hidden" },
+  ],
+  ["orderBy[and]", { column: "terms", method: "asc" }],
+])("rejects access to an excluded column through %s", async (key, input) => {
+  const { app, query } = setup();
+  const params = new URLSearchParams({ [key]: JSON.stringify([input]) });
+  const response = await app.request("/admin-records?" + params);
+
+  expect(response.status).toBe(400);
+  expect(query).not.toHaveBeenCalled();
+});
+
+it("keeps provider rows out of ordinary reads and adds only a GET route", async () => {
+  const { app, controller, query } = setup();
+  const response = await app.request("/");
+
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toEqual({ data: [] });
+  const [sql, values] = query.mock.calls[0];
+  expect(sql).toContain('"variant" not in ($1, $2, $3)');
+  expect(values).toEqual(providerVariants);
+  expect(
+    controller.httpRoutes
+      .filter(({ path }) => path === "/admin-records")
+      .map(({ method }) => method),
+  ).toEqual(["GET"]);
+});

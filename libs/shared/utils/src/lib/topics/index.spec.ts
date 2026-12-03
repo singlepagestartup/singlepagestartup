@@ -119,6 +119,12 @@ describe("deriveTopicsFromPath", () => {
     ]);
   });
 
+  it("uses the collection topic for a read-only administrative list", () => {
+    expect(
+      deriveTopicsFromPath("/api/billing/wallets-to-currencies/admin-records"),
+    ).toEqual(deriveTopicsFromPath("/api/billing/wallets-to-currencies"));
+  });
+
   /**
    * BDD Scenario: Numeric ids are recognized.
    */

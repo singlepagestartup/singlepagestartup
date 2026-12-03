@@ -25,6 +25,11 @@ it("preserves nested SDK filters, sorting, population and pagination", async () 
       and: [
         { column: "title", method: "eq", value: "Москва + café & x=y [draft]" },
         { column: "id", method: "inArray", value: ["first", "second"] },
+        {
+          column: "allowedCurrencyIds",
+          method: "arrayContains",
+          value: ["00000000-0000-4000-8000-000000000448"],
+        },
       ],
     },
     orderBy: { and: [{ column: "createdAt", method: "desc" }] },

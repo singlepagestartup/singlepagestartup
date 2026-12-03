@@ -9,6 +9,8 @@
     "host:dev": "node tools/runtime/host.mjs dev",
     "host:production": "NODE_ENV=production npm run host:build && npm run host:start",
     "host:start": "node tools/runtime/host.mjs start",
+    "admin-v2:relations:generate": "bun --no-env-file tools/runtime/admin-relation-catalog.ts",
+    "admin-v2:relations:check": "bun --no-env-file test tools/runtime/admin-relation-catalog.test.ts",
     "mcp:dev": "nx run mcp:dev",
     "mcp:http": "nx run mcp:http",
     "mcp:http:dev": "nx run mcp:http-dev",

@@ -182,3 +182,62 @@ describe("UUID read permissions", () => {
     ).toBeUndefined();
   });
 });
+
+describe.each([
+  "/api/billing/wallets-to-currencies",
+  "/api/ecommerce/orders-to-billing-module-transactions",
+  "/api/rbac/subjects-to-crm-module-tasks",
+  "/api/rbac/subjects-to-identities",
+  "/api/rbac/subjects-to-social-module-chats",
+  "/api/social/chats-to-crm-module-tasks",
+])("administrative relation permission for %s", (collection) => {
+  it("uses the exact admin route or the root grant and preserves ordinary item grants", async () => {
+    const service = createService();
+    const item = {
+      id: "item",
+      type: "HTTP",
+      method: "GET",
+      path: collection + "/[id]",
+    };
+    const wildcardGet = { ...item, id: "wildcard-get", path: "*" };
+    const root = { ...wildcardGet, id: "root", method: "*" };
+    const admin = { ...item, id: "admin", path: collection + "/admin-records" };
+    const permissions = [item, wildcardGet, root];
+    service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
+      const filters = params?.filters?.and ?? [];
+      return permissions.filter((permission) =>
+        filters.every(({ column, method, value }) => {
+          const field = Reflect.get(permission, column);
+          if (method === "like") {
+            return typeof field === "string" && field.includes(String(value));
+          }
+          return field === value;
+        }),
+      ) as Awaited<ReturnType<Service["find"]>>;
+    });
+    const resolve = (route: string, method = "GET") =>
+      service.resolveByRoute({ permission: { route, method, type: "HTTP" } });
+
+    await expect(
+      resolve(collection + "/00000000-0000-4000-8000-000000000448"),
+    ).resolves.toMatchObject({
+      permission: item,
+      rootPermission: root,
+    });
+    await expect(resolve(admin.path)).resolves.toEqual({
+      permission: undefined,
+      rootPermission: root,
+      permissionsToBillingModuleCurrencies: [],
+    });
+
+    permissions.push(admin);
+    await expect(resolve(admin.path)).resolves.toMatchObject({
+      permission: admin,
+      rootPermission: root,
+    });
+    await expect(resolve(admin.path, "HEAD")).resolves.toMatchObject({
+      permission: undefined,
+      rootPermission: root,
+    });
+  });
+});
