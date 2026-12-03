@@ -17,7 +17,7 @@ properties:
   updatedAt: { type: string, format: date-time }
   currencyId: { type: string, format: uuid }
   purpose: { type: string }
-  kind: { type: string, enum: [reserve, transfer] }
+  kind: { type: string, enum: [reserve, transfer, allocation] }
   state: { type: string, enum: [held, released, settled, posted] }
   amount:
     {

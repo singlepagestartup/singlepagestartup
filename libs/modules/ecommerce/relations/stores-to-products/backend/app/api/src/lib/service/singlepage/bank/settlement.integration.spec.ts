@@ -1,10 +1,13 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { Table as WalletParties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import { Table as OrderPayment } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Table as OrderTransaction } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Assignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
+import { Table as AssignmentCurrency } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Attribute } from "@sps/ecommerce/models/attribute/backend/repository/database";
@@ -190,7 +193,9 @@ it("binds a no-fee transfer to the common bank and returns its receipt after rea
     const relations = commerce.ordersToBillingModuleTransactions;
     const forQuote = {
       params: {
-        filters: { and: [{ column: "orderId", method: "eq" as const, value: quote.id }] },
+        filters: {
+          and: [{ column: "orderId", method: "eq" as const, value: quote.id }],
+        },
       },
     };
     const links = await relations.find(forQuote);
@@ -198,7 +203,6 @@ it("binds a no-fee transfer to the common bank and returns its receipt after rea
       expect.objectContaining({
         variant: "bank-quote-confirmation",
         transactionId: posted.receipt.id,
-        amount: null,
       }),
     ]);
 
@@ -210,7 +214,10 @@ it("binds a no-fee transfer to the common bank and returns its receipt after rea
     const first = await relations.create({ data: projectRelation });
     const second = await relations.create({ data: projectRelation });
     expect(second.id).not.toBe(first.id);
-    expect(await relations.findAllocations(forQuote)).toEqual([]);
+    await relations.create({
+      data: { ...projectRelation, variant: "work-funding" },
+    });
+    expect(await relations.findAllocations({ orderId: quote.id })).toEqual([]);
     expect((await service.confirm(input)).receipt.id).toBe(posted.receipt.id);
 
     await expect(service.quote(f.request)).rejects.toThrow("same bank");
@@ -350,20 +357,24 @@ it("retains a published FX price, atomically links the exchange order, and honor
       credit: "902.5",
     });
     expect((await offers.confirm(input)).receipt.id).toBe(accepted.receipt.id);
-    const exchangeLinks = await commerce.ordersToBillingModuleTransactions.find({
-      params: {
-        filters: {
-          and: [{ column: "transactionId", method: "eq", value: accepted.receipt.id }],
+    const exchangeLinks = await commerce.ordersToBillingModuleTransactions.find(
+      {
+        params: {
+          filters: {
+            and: [
+              {
+                column: "transactionId",
+                method: "eq",
+                value: accepted.receipt.id,
+              },
+            ],
+          },
         },
       },
-    });
+    );
     expect(
       exchangeLinks.map((link) => [link.orderId, link.variant]).sort(),
-    ).toEqual([
-      [quote.id, "bank-quote-confirmation"],
-      [quote.id, "exchange-credit"],
-      [quote.id, "exchange-debit"],
-    ]);
+    ).toEqual([[quote.id, "bank-quote-confirmation"]]);
     const history = await commerce.order.walletSettlement.history({
       orderId: accepted.orderId!,
       includeExpenses: false,
@@ -393,6 +404,58 @@ it("retains a published FX price, atomically links the exchange order, and honor
       (await billing.transaction.availableBalance(f.client.id, f.target.id))
         .available,
     ).toBe("902.5");
+    const storedCurrency = await commerce.ordersToBillingModuleCurrencies.find({
+      params: {
+        filters: {
+          and: [{ column: "orderId", method: "eq", value: quote.id }],
+        },
+      },
+    });
+    expect(storedCurrency).toEqual([
+      expect.objectContaining({
+        billingModuleCurrencyId: f.base.id,
+        amount: null,
+      }),
+    ]);
+    expect(
+      await commerce.order.walletSettlement.savedPayment(quote.id),
+    ).toEqual({ amount: "10", currencyId: f.base.id });
+    const shown = await commerce.order.findByIdExtended({ id: quote.id });
+    expect(shown.checkoutAttributesByCurrency).toMatchObject({
+      exactAmount: "10",
+    });
+    expect(shown.ordersToBillingModuleCurrencies[0]).toMatchObject({
+      billingModuleCurrencyId: f.base.id,
+      amount: "10",
+    });
+    const allocations = commerce.ordersToBillingModuleTransactions;
+    const expectedAmounts = [
+      {
+        orderId: quote.id,
+        transactionId: accepted.receipt.id,
+        variant: "exchange-debit",
+        currencyId: f.base.id,
+        amount: "10",
+      },
+      {
+        orderId: quote.id,
+        transactionId: accepted.receipt.id,
+        variant: "exchange-credit",
+        currencyId: f.target.id,
+        amount: "902.5",
+      },
+    ].map((amount) => expect.objectContaining(amount));
+    expect(await allocations.findAllocations({ orderId: quote.id })).toEqual(
+      expectedAmounts,
+    );
+    await consistencyContext
+      .getStore()!
+      .database!.update(Order)
+      .set({ type: "quote", variant: "bank-quote" })
+      .where(eq(Order.id, quote.id));
+    expect(
+      await allocations.findAllocations({ receiptIds: [accepted.receipt.id] }),
+    ).toEqual(expectedAmounts);
     const otherStore = await commerce.store.create({
       data: { slug: randomUUID() },
     });
@@ -461,6 +524,33 @@ async function sale() {
   });
   return { ...f, order, attr, merchant, customerId: randomUUID() };
 }
+it("releases the selected cart line when a wallet payment is canceled", () =>
+  isolated(async () => {
+    const f = await sale();
+    const settlement = commerce.order.walletSettlement;
+    const quote = await settlement.prepare({
+      customerId: f.customerId,
+      payerWalletId: f.client.id,
+      orderId: f.order.id,
+      currencyId: f.base.id,
+    });
+    await settlement.cancelPrepared(f.order.id);
+    await settlement.cancelPrepared(f.order.id);
+    expect(
+      await billing.paymentIntent.findById({ id: quote.id }),
+    ).toMatchObject({ status: "canceled" });
+    const lineId = quote.lines[0].lineId!;
+    await commerce.ordersToProducts.delete({ id: lineId });
+    expect(
+      await commerce.ordersToProducts.findById({ id: lineId }),
+    ).toBeFalsy();
+    expect(
+      await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
+        orderIds: [f.order.id],
+      }),
+    ).toEqual([]);
+  }));
+
 it("settles a merchandise sale once and preserves the accepted line price after a catalog change", () =>
   isolated(async () => {
     const f = await sale();
@@ -611,13 +701,9 @@ it.each([
           amount: "30",
         },
       });
-      await billing.transactionsToWallets.create({
-        data: {
-          transactionId: hold.id,
-          senderWalletId: f.client.id,
-          recipientWalletId: f.recipient.id,
-          currencyId: f.base.id,
-        },
+      await billing.transactionsToWallets.attachParticipants(hold.id, {
+        senderWalletId: f.client.id,
+        recipientWalletId: f.recipient.id,
       });
       const validUntil = new Date(Date.now() + 30_000).toISOString();
       await commerce.storesToProducts.bank.publish({
@@ -636,6 +722,16 @@ it.each([
         offerId: f.published.offerId,
       };
       const quote = await commerce.order.walletSettlement.prepare(input);
+      const tx = consistencyContext.getStore()!.database!;
+      const [record] = await tx
+        .select({ terms: OrderPayment.walletPurchaseTerms })
+        .from(OrderPayment)
+        .where(eq(OrderPayment.billingModulePaymentIntentId, quote.id));
+      expect(record.terms?.bank?.fees).toHaveLength(1);
+      expect(JSON.stringify(record.terms)).not.toMatch(
+        /"(?:id|[a-zA-Z]+Id)"\s*:/,
+      );
+
       expect(await commerce.order.walletSettlement.prepare(input)).toEqual(
         quote,
       );
@@ -768,6 +864,70 @@ it("rejects direct checkout when servicing changes and leaves the order unpaid",
       "new",
     );
   }));
+it("reads the refund and its original payment from Billing without repeating the refund amount on the order link", () =>
+  isolated(async () => {
+    const f = await sale();
+    const settlement = commerce.order.walletSettlement;
+    const input = {
+      customerId: f.customerId,
+      payerWalletId: f.client.id,
+      orderId: f.order.id,
+      currencyId: f.base.id,
+    };
+    const checkout = await settlement.prepare(input);
+    const purchase = await settlement.pay({
+      ...input,
+      paymentIntentId: checkout.id,
+      operationKey: randomUUID(),
+    });
+    const refund = await billing.transaction.postWalletOperation({
+      operationType: "refund",
+      operationKey: randomUUID(),
+      purpose: "product return",
+      senderWalletId: f.recipient.id,
+      recipientWalletId: f.client.id,
+      currencyId: f.base.id,
+      amount: "40",
+      charges: [],
+      movements: [
+        {
+          fromWalletId: f.recipient.id,
+          toWalletId: f.client.id,
+          currencyId: f.base.id,
+          amount: "40",
+        },
+      ],
+    });
+    await billing.transactionsToTransactions.create({
+      data: {
+        variant: "refund",
+        reservationTransactionId: purchase.id,
+        settlementTransactionId: refund.id,
+      },
+    });
+    await commerce.ordersToBillingModuleTransactions.create({
+      data: {
+        variant: "refund",
+        orderId: f.order.id,
+        transactionId: refund.id,
+      },
+    });
+    const history = await settlement.history({
+      orderId: f.order.id,
+      includeExpenses: false,
+    });
+    expect(history.items.find((row) => row.purpose === "refund")).toMatchObject(
+      { amount: "40", originalReceiptId: purchase.id },
+    );
+    expect(
+      history.items.find((row) => row.purpose === "purchase"),
+    ).toMatchObject({ refundedAmount: "40" });
+    expect(history.totals[f.base.id]).toMatchObject({
+      paid: "100",
+      refunded: "40",
+      net: "60",
+    });
+  }));
 it("rolls back a debit and order allocation when delivery fails, then accepts the same confirmation", () =>
   isolated(async () => {
     const f = await sale();
@@ -840,8 +1000,46 @@ it("caps payout allocations across orders and validates every allocated currency
       amount: "6",
       purpose: "payout" as const,
     };
-    const row = await allocation.allocate(first);
-    expect((await allocation.allocate(first)).id).toBe(row.id);
+    const line = await commerce.ordersToProducts.create({
+      data: { orderId: a.id, productId: f.product.id },
+    });
+    const row = await allocation.allocate({ ...first, orderLineId: line.id });
+    const replay = await allocation.allocate({
+      ...first,
+      orderLineId: line.id,
+    });
+    expect(replay.id).toBe(row.id);
+    expect(await allocation.findAllocations({ orderId: a.id })).toEqual([
+      expect.objectContaining({
+        orderLineId: line.id,
+        transactionId: receipt.id,
+        amount: expect.stringMatching(/^6(\.0+)?$/),
+      }),
+    ]);
+    const otherLine = await commerce.ordersToProducts.create({
+      data: { orderId: b.id, productId: f.product.id },
+    });
+    await commerce.ordersToProductsToBillingModuleTransactions.create({
+      data: {
+        variant: "allocation",
+        ordersToProductsId: otherLine.id,
+        billingModuleTransactionId: row.transactionId,
+      },
+    });
+    expect(
+      (await allocation.findAllocations({ receiptIds: [receipt.id] })).map(
+        (entry) => entry.orderLineId,
+      ),
+    ).toEqual([line.id]);
+    const stored = await allocation.findById({ id: row.id });
+    expect(stored?.transactionId).not.toBe(receipt.id);
+    expect(stored).not.toHaveProperty("amount");
+    expect(
+      (await billing.transaction.findById({ id: stored!.transactionId }))?.kind,
+    ).toBe("allocation");
+    await expect(
+      allocation.allocate({ ...first, orderId: b.id, orderLineId: line.id }),
+    ).rejects.toThrow("line");
     await allocation.allocate({
       ...first,
       orderId: b.id,
@@ -918,6 +1116,70 @@ it("reads a confirmed external invoice once and refuses a second/internal collec
         .available,
     ).toBe("150");
   }));
+it("serializes simultaneous allocation requests in separate database transactions", async () => {
+  const db = getDrizzle({});
+  const { currency, order, receipt } = await withConsistencyTransaction(
+    db,
+    async () => {
+      const currency = await billing.currency.create({
+        data: {
+          slug: randomUUID(),
+          symbol: "U",
+          title: "Allocation test currency",
+          minorUnitDigits: 2,
+        },
+      });
+      const order = await commerce.order.create({ data: {} });
+      const receipt = await billing.transaction.create({
+        data: {
+          kind: "transfer",
+          state: "posted",
+          purpose: "agent-work",
+          amount: "4",
+          currencyId: currency.id,
+        },
+      });
+      return { currency, order, receipt };
+    },
+  );
+  const service = commerce.ordersToBillingModuleTransactions;
+  try {
+    const input = {
+      purpose: "work-expense" as const,
+      orderId: order.id,
+      transactionId: receipt.id,
+      currencyId: currency.id,
+      amount: "3",
+    };
+    const [a, b] = await Promise.all([
+      service.allocate(input),
+      service.allocate(input),
+    ]);
+    expect(a.id).toBe(b.id);
+    expect(
+      await service.findAllocations({ receiptIds: [receipt.id] }),
+    ).toHaveLength(1);
+  } finally {
+    await db.transaction(async (tx) => {
+      const assigned = await tx
+        .select({ id: OrderTransaction.transactionId })
+        .from(OrderTransaction)
+        .where(eq(OrderTransaction.orderId, order.id));
+      await tx
+        .delete(OrderTransaction)
+        .where(eq(OrderTransaction.orderId, order.id));
+      await tx.delete(Transaction).where(
+        inArray(
+          Transaction.id,
+          assigned.map((a) => a.id),
+        ),
+      );
+      await tx.delete(Transaction).where(eq(Transaction.id, receipt.id));
+      await tx.delete(Order).where(eq(Order.id, order.id));
+      await tx.delete(Currency).where(eq(Currency.id, currency.id));
+    });
+  }
+});
 it("serializes parallel confirmations, publications and servicing periods while preserving the original bank and fee recipient", async () => {
   const db = getDrizzle({});
   const f = await withConsistencyTransaction(db, async () => {
@@ -1090,11 +1352,20 @@ it("serializes parallel confirmations, publications and servicing periods while 
       await tx
         .delete(Order)
         .where(sql`${Order.bankQuote}->>'senderWalletId' = ${f.client.id}`);
-      await tx
-        .delete(Transaction)
-        .where(
-          sql`${Transaction.walletPosting}->>'senderWalletId' = ${f.client.id}`,
-        );
+      await tx.delete(Transaction).where(
+        inArray(
+          Transaction.id,
+          db
+            .select({ id: WalletParties.transactionId })
+            .from(WalletParties)
+            .where(
+              and(
+                eq(WalletParties.variant, "sender"),
+                eq(WalletParties.walletId, f.client.id),
+              ),
+            ),
+        ),
+      );
       const attributes = await tx
         .select({ id: OfferAttribute.attributeId })
         .from(OfferAttribute)
@@ -1112,6 +1383,15 @@ it("serializes parallel confirmations, publications and servicing periods while 
         .delete(PriceCurrency)
         .where(inArray(PriceCurrency.attributeId, priceIds));
       await tx.delete(Attribute).where(inArray(Attribute.id, priceIds));
+      await tx.delete(AssignmentCurrency).where(
+        inArray(
+          AssignmentCurrency.storesToBillingModuleWalletsId,
+          tx
+            .select({ id: Assignment.id })
+            .from(Assignment)
+            .where(inArray(Assignment.storeId, [f.store.id, f.nextBank.id])),
+        ),
+      );
       await tx
         .delete(Assignment)
         .where(inArray(Assignment.storeId, [f.store.id, f.nextBank.id]));

@@ -13,8 +13,7 @@ export const adminRecordSchema = selectSchema
     updatedAt: true,
     transactionId: true,
     variant: true,
-    actorId: true,
-    settlementProviderSubjectId: true,
+    subjectId: true,
   })
   .extend({
     storeId: z.uuid().nullable(),

@@ -20,6 +20,8 @@ interface IOrder {
 }
 
 interface IOrderToProduct {
+  parentLineId?: string | null;
+  offerId?: string | null;
   orderId: string;
   productId: string;
 }
@@ -65,22 +67,33 @@ function createTestContext(props?: {
 
 describe("Given: a subject and a product the add-to-cart flow is about to write", () => {
   it("matches the selected offer on a line without a parent", async () => {
-    const { service, dependencies } = createTestContext();
-    await service.execute({
-      subjectId: SUBJECT_ID,
-      productId: PRODUCT_ID,
-      offerId: "service-offer",
-    });
-    expect(dependencies.ordersToProducts.find).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: expect.arrayContaining([
-            { column: "parentLineId", method: "isNull", value: null },
-            { column: "offerId", method: "eq", value: "service-offer" },
-          ]),
+    const { service } = createTestContext({
+      ordersToProducts: [
+        {
+          orderId: "other-offer",
+          productId: PRODUCT_ID,
+          offerId: "unselected",
         },
-      },
+        {
+          orderId: "extra-line",
+          productId: PRODUCT_ID,
+          offerId: "service-offer",
+          parentLineId: "parent",
+        },
+        {
+          orderId: OPEN_CART_ORDER_ID,
+          productId: PRODUCT_ID,
+          offerId: "service-offer",
+        },
+      ],
     });
+    await expect(
+      service.execute({
+        subjectId: SUBJECT_ID,
+        productId: PRODUCT_ID,
+        offerId: "service-offer",
+      }),
+    ).resolves.toBe(OPEN_CART_ORDER_ID);
   });
 
   /**
@@ -223,7 +236,6 @@ describe("Given: a subject and a product the add-to-cart flow is about to write"
               value: [OPEN_CART_ORDER_ID, "order-second"],
             },
             { column: "productId", method: "eq", value: PRODUCT_ID },
-            { column: "parentLineId", method: "isNull", value: null },
           ],
         },
       },

@@ -983,6 +983,7 @@ export class Service {
           product?.title?.ru ??
           product?.adminTitle ??
           charge.productId;
+        const { lineId, ...acceptedCharge } = charge;
         return {
           orderId,
           orderLineId: line.id,
@@ -1004,7 +1005,7 @@ export class Service {
               : quote.version,
             quoteExpiresAt,
             charge: {
-              ...charge,
+              ...acceptedCharge,
               title,
               storeTitle: storeTitle(charge.storeId),
               providerStoreTitle: storeTitle(charge.providerStoreId),
@@ -1406,6 +1407,14 @@ export class Service {
           await createPaymentLinks(order.id, billingModulePaymentIntent.id);
         }
 
+        for (const attempt of billingModulePaymentIntents) {
+          await this.modules.billing.paymentIntentsToCurrencies.create({
+            data: {
+              paymentIntentId: attempt.billingModulePaymentIntent.id,
+              currencyId: attempt.billingModuleCurrencyId,
+            },
+          });
+        }
         for (const [paymentIntentId, lines] of pendingReservations) {
           await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.reserveCharges(
             { paymentIntentId, lines },
@@ -1473,12 +1482,6 @@ export class Service {
         }
         if (internal?.deferProviderCheckout) {
           for (const attempt of billingModulePaymentIntents) {
-            await this.modules.billing.paymentIntentsToCurrencies.create({
-              data: {
-                paymentIntentId: attempt.billingModulePaymentIntent.id,
-                currencyId: attempt.billingModuleCurrencyId,
-              },
-            });
             const invoice = await this.modules.billing.invoice.create({
               data: {
                 provider: props.provider,

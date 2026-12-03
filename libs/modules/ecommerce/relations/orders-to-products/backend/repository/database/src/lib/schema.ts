@@ -1,7 +1,6 @@
 import * as pgCore from "drizzle-orm/pg-core";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
-import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 
 export interface IOrderLineDestination {
   address?: string;
@@ -21,12 +20,6 @@ export const Table = pgTable(table, {
   variant: pgCore.text("variant").notNull().default("default"),
   orderIndex: pgCore.integer("order_index").notNull().default(0),
   quantity: pgCore.integer("quantity").notNull().default(1),
-  offerId: pgCore
-    .uuid("offer_id")
-    .references(() => Offer.id, { onDelete: "restrict" }),
-  parentLineId: pgCore
-    .uuid("parent_line_id")
-    .references((): pgCore.AnyPgColumn => Table.id, { onDelete: "cascade" }),
   destination: pgCore
     .jsonb("destination")
     .$type<IOrderLineDestination>()

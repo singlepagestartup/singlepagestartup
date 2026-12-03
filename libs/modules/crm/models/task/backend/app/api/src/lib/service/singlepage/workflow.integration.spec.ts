@@ -10,6 +10,7 @@ import {
 import { createService as createStore } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
 import { createServices } from "@sps/crm/backend/app/api/src/lib/services";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
+import type { ITaskEventReferenceValues } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { type ISaveFunnel } from "@sps/crm/models/funnel/sdk/model";
 
 const stores: string[] = [];
@@ -73,6 +74,58 @@ async function fixture(
     string,
     { customerId: string; assigneeId: string | null }
   >();
+  const participantEvents = new Map<string, ITaskEventReferenceValues>();
+  workflow.tasksToStages.configureReferences("participants", {
+    prepare(input) {
+      const { customerId, previousCustomerId, assigneeId, ...detail } =
+        input.detail;
+      return {
+        data: { ...input, actorId: null, detail },
+        attach: async (id) => {
+          participantEvents.set(id, {
+            actorId: input.actorId,
+            detail: { customerId, previousCustomerId, assigneeId },
+          });
+        },
+      };
+    },
+    async read(ids) {
+      return new Map(
+        ids.flatMap((id) =>
+          participantEvents.has(id)
+            ? [[id, participantEvents.get(id)!] as const]
+            : [],
+        ),
+      );
+    },
+  });
+  const messages = new Map<string, string>();
+  workflow.tasksToStages.configureReferences("social-messages", {
+    prepare(input) {
+      const { messageId, ...detail } = input.detail;
+      if (!messageId) return { data: input };
+      return {
+        data: { ...input, detail },
+        attach: async (id) => {
+          messages.set(id, messageId);
+        },
+      };
+    },
+    async read(ids) {
+      return new Map(
+        ids.flatMap((id) =>
+          messages.has(id)
+            ? [[id, { detail: { messageId: messages.get(id)! } }] as const]
+            : [],
+        ),
+      );
+    },
+    async eventsForMessages(ids) {
+      return [...messages]
+        .filter(([, messageId]) => ids.includes(messageId))
+        .map(([id]) => id);
+    },
+  });
   workflow.task.configureParticipants({
     async getForTasks(ids) {
       return new Map(
@@ -1122,7 +1175,9 @@ it("links multiple orders and offers and finds each task through either associat
   try {
     for (const order of orders) {
       await sql`insert into sps_ee_ss_to_os_v03(se_id,or_id) values(${scope.storeId},${order.id})`;
-      await sql`insert into sps_ee_os_to_ps_d4c(or_id,pt_id,offer_id) values(${order.id},${product.id},${offers[1].id})`;
+      const [line] =
+        await sql`insert into sps_ee_os_to_ps_d4c(or_id,pt_id) values(${order.id},${product.id}) returning id`;
+      await sql`insert into sps_ee_order_line_offer(order_line_id,offer_id) values(${line.id},${offers[1].id})`;
     }
     let current = task;
     for (const offer of offers) {

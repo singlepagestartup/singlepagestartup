@@ -6,11 +6,21 @@ import {
   eq,
   getTableColumns,
   inArray,
+  isNull,
   sql,
   type SQL,
 } from "drizzle-orm";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
-import { Table as Wallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { Table as WalletLinks } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { walletParties as Wallets } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/repository";
+import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
+import { Table as ExecutionLinks } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/repository/database";
+import { Table as IndependentConnections } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/repository/database";
+import { Table as ProviderConnections } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
+import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+import { Table as FundingOrders } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import { Table as FundingAssignments } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/repository/database";
 import { Table as Tasks } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/repository/database";
 import "reflect-metadata";
 import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
@@ -27,6 +37,11 @@ import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactio
 import { Table as Owners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 const Sender = alias(Owners, "work_sender");
 const Recipient = alias(Owners, "work_recipient");
+const BudgetStage = alias(Events, "work_budget_stage");
+const Reconciler = alias(Table, "work_resolving_subject");
+const FundingProvider = alias(Owners, "work_funding_provider");
+const SettlementProvider = alias(Table, "work_settlement_provider");
+const RequestHolds = alias(Reservations, "work_request_hold");
 const AdvanceRecipient = alias(Owners, "work_advance_recipient");
 
 @injectable()
@@ -39,7 +54,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
     for (const table of [
       Transaction,
-      Wallets,
+      WalletLinks,
       Owners,
       Tasks,
       FunnelTasks,
@@ -93,9 +108,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
     for (const table of [
       Transaction,
       Tasks,
-      Wallets,
+      WalletLinks,
       Reservations,
       Events,
+      FundingOrders,
+      FundingAssignments,
+      Stage,
+      TaskStage,
+      ExecutionLinks,
+      IndependentConnections,
+      Execution,
+      ProviderConnections,
       FunnelTasks,
       Funnels,
       Owners,
@@ -109,18 +132,26 @@ export class Repository extends DatabaseRepository<typeof Table> {
           subjectTransactionId: Table.id,
           subjectTransactionUpdatedAt: Table.updatedAt,
           storeId: Funnels.storeId,
-          actorId: Table.actorId,
+          actorId: Table.subjectId,
           senderId: Sender.subjectId,
           recipientId: Recipient.subjectId,
           operationKey: Table.operationKey,
+          postingOperationKey: Transaction.operationKey,
           advanceRecipientId: AdvanceRecipient.subjectId,
           workFunding: Table.workFunding,
           providerWork: Table.providerWork,
-          settlementProviderSubjectId: Table.settlementProviderSubjectId,
+          connectionId: ProviderConnections.id,
+          providerExecutorId: ProviderConnections.subjectId,
+          resolutionActorId: Reconciler.subjectId,
+          settlementProviderSubjectId: SettlementProvider.subjectId,
+          providerSubjectId: FundingProvider.subjectId,
+          requestHoldId: RequestHolds.reservationTransactionId,
+          orderId: FundingOrders.orderId,
+          assignmentId: FundingAssignments.storesToBillingModuleWalletsId,
           reservationId: Reservations.reservationTransactionId,
           providerWalletId: Wallets.providerWalletId,
           taskId: Tasks.taskId,
-          stageId: Tasks.stageId,
+          stageId: Stage.key,
           eventId: Events.taskToStageId,
           budget: Tasks.budget,
           runBudget: Tasks.runBudget,
@@ -144,6 +175,83 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ),
         )
         .innerJoin(Wallets, eq(Wallets.transactionId, Transaction.id))
+        .leftJoin(
+          FundingOrders,
+          and(
+            eq(FundingOrders.transactionId, Transaction.id),
+            eq(FundingOrders.variant, "work-funding"),
+          ),
+        )
+        .leftJoin(
+          FundingAssignments,
+          and(
+            eq(FundingAssignments.billingModuleTransactionId, Transaction.id),
+            eq(FundingAssignments.variant, "work-funding"),
+          ),
+        )
+        .leftJoin(
+          BudgetStage,
+          and(
+            eq(BudgetStage.transactionId, Transaction.id),
+            eq(BudgetStage.variant, "budget-stage"),
+          ),
+        )
+        .leftJoin(TaskStage, eq(TaskStage.id, BudgetStage.taskToStageId))
+        .leftJoin(Stage, eq(Stage.id, TaskStage.stageId))
+        .leftJoin(
+          ExecutionLinks,
+          and(
+            eq(ExecutionLinks.billingModuleTransactionId, Transaction.id),
+            eq(ExecutionLinks.variant, "reservation"),
+          ),
+        )
+        .leftJoin(Execution, eq(Execution.id, ExecutionLinks.executionId))
+        .leftJoin(
+          IndependentConnections,
+          and(
+            isNull(Execution.id),
+            eq(
+              IndependentConnections.billingModuleTransactionId,
+              Transaction.id,
+            ),
+            eq(IndependentConnections.variant, "provider-connection"),
+          ),
+        )
+        .leftJoin(
+          ProviderConnections,
+          and(
+            eq(
+              ProviderConnections.id,
+              sql`coalesce(${Execution.providerConnectionId}, ${IndependentConnections.subjectsToIdentitiesId})`,
+            ),
+            eq(ProviderConnections.variant, "provider-connection"),
+          ),
+        )
+        .leftJoin(
+          Reconciler,
+          and(
+            eq(Reconciler.transactionId, Transaction.id),
+            eq(Reconciler.variant, "reconciler"),
+          ),
+        )
+        .leftJoin(
+          FundingProvider,
+          eq(FundingProvider.billingModuleWalletId, Wallets.providerWalletId),
+        )
+        .leftJoin(
+          SettlementProvider,
+          and(
+            eq(SettlementProvider.transactionId, Transaction.id),
+            eq(SettlementProvider.variant, "settlement-provider"),
+          ),
+        )
+        .leftJoin(
+          RequestHolds,
+          and(
+            eq(RequestHolds.settlementTransactionId, Transaction.id),
+            eq(RequestHolds.variant, "request-hold"),
+          ),
+        )
         .innerJoin(
           Sender,
           eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
@@ -185,15 +293,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async principals(transactionId: string) {
-    await trackRepositoryRead(Wallets, this.db);
+    await trackRepositoryRead(WalletLinks, this.db);
     await trackRepositoryRead(Owners, this.db);
     const [row] = await this.db
       .select({
         senderId: Sender.subjectId,
         recipientId: Recipient.subjectId,
         storeId: Funnels.storeId,
+        providerSubjectId: FundingProvider.subjectId,
       })
       .from(Wallets)
+      .leftJoin(
+        FundingProvider,
+        eq(FundingProvider.billingModuleWalletId, Wallets.providerWalletId),
+      )
       .innerJoin(
         Sender,
         eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
@@ -218,7 +331,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .innerJoin(Funnels, eq(Funnels.id, FunnelTasks.funnelId))
       .where(eq(Wallets.transactionId, transactionId))
-      .for("key share");
+      .for("key share", { of: [Sender, Recipient] });
     return row;
   }
 
@@ -318,7 +431,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         eq(Funnels.storeId, storeId),
         eq(Tasks.taskId, taskId),
         eq(Transaction.kind, "reserve"),
-        eq(sql`${Table.workFunding}->>'requestHoldId'`, holdId),
+        eq(RequestHolds.reservationTransactionId, holdId),
       ),
     );
   }

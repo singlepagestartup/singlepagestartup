@@ -597,7 +597,7 @@ export class BankOffers {
           },
         },
       });
-    const assignments = await read();
+    const assignments = await this.assignments.withCurrencies(await read());
     const scopes = assignments.map((assignment) =>
       this.assignments.scope({ ...assignment, role: assignment.variant }),
     );
@@ -668,8 +668,10 @@ export class BankOffers {
   async acceptedForReceipts(
     receiptIds: string[],
   ): Promise<Map<string, IBankQuote>> {
-    const orders = await this.offers.module.orderService();
-    const accepted = await orders.repository.acceptedBankQuotes(receiptIds);
+    const accepted =
+      await this.offers.module.ordersToBillingModuleTransactions.repository.acceptedBankQuotes(
+        receiptIds,
+      );
     return new Map(accepted.map((row) => [row.receiptId, row.terms]));
   }
 
@@ -700,9 +702,10 @@ export class BankOffers {
             "Conflict error. The quote was confirmed under a different key",
           );
         }
-        const [original] = await orders.repository.acceptedBankQuotes([
-          receipt.id,
-        ]);
+        const [original] =
+          await this.offers.module.ordersToBillingModuleTransactions.repository.acceptedBankQuotes(
+            [receipt.id],
+          );
         return { receipt, orderId: original?.orderId ?? null, quote: q };
       }
 
@@ -719,9 +722,10 @@ export class BankOffers {
         input.operationKey,
       );
       if (prior) {
-        const [confirmed] = await orders.repository.acceptedBankQuotes([
-          prior.id,
-        ]);
+        const [confirmed] =
+          await this.offers.module.ordersToBillingModuleTransactions.repository.acceptedBankQuotes(
+            [prior.id],
+          );
         const original = confirmed?.terms;
         const fields = [
           "storeId",
@@ -783,7 +787,8 @@ export class BankOffers {
             data: {
               orderId,
               billingModuleCurrencyId: q.currencyId,
-              amount: q.debit,
+              variant: "exchange-currency",
+              amount: null,
             },
           });
           await callbacks.onExchangeOrder?.(orderId);
@@ -791,24 +796,6 @@ export class BankOffers {
         const receipt =
           await this.billing.transaction.postWalletOperation(posting);
         await orders.repository.acceptBankQuote(q.id, receipt.id);
-        if (orderId) {
-          const allocations =
-            this.offers.module.ordersToBillingModuleTransactions;
-          await allocations.allocate({
-            orderId,
-            transactionId: receipt.id,
-            amount: q.debit,
-            currencyId: q.currencyId,
-            purpose: "exchange-debit",
-          });
-          await allocations.allocate({
-            orderId,
-            transactionId: receipt.id,
-            amount: q.credit,
-            currencyId: q.targetCurrencyId,
-            purpose: "exchange-credit",
-          });
-        }
         return { receipt, orderId: orderId ?? null, quote: q };
       });
     });

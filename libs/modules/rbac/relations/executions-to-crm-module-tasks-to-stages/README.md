@@ -1,7 +1,7 @@
 # Execution task stages
 
-An Execution can link to several stable CRM task stages. The work service uses
-the `stage` variant and reuses an existing link when the same command is
-repeated. Its originating link also records the CRM history event that started
-the work. The event identifies the step on retry, even after other stages are
-linked. The originating task’s funnel identifies the Store.
+Each link points to one CRM task-stage record. The work service records the
+stable stage where work began with the `origin-stage` variant and its
+triggering history record with `event` in the same transaction. An execution
+can link to additional stages with `stage`. Retrying the work reuses its
+origin and event. The originating task’s funnel identifies the Store.

@@ -139,7 +139,7 @@ export class Handler {
                     {
                       column: "variant",
                       method: "eq",
-                      value: "receipt-default",
+                      value: "receipt-template",
                     },
                     {
                       column: "fileStorageModuleFileId",
@@ -167,8 +167,14 @@ export class Handler {
               data: {
                 orderId: uuid,
                 fileStorageModuleFileId: templateId,
-                privateReceiptFileId: receipt.id,
-                variant: "receipt-default",
+                variant: "receipt-template",
+              },
+            });
+            await receipts.create({
+              data: {
+                orderId: uuid,
+                fileStorageModuleFileId: receipt.id,
+                variant: "receipt-private",
               },
             });
           });

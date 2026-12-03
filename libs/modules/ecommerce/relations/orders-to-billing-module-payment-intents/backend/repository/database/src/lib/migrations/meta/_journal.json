@@ -36,6 +36,13 @@
       "when": 1796335649244,
       "tag": "0004_naive_karnak",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796338384826,
+      "tag": "0005_nervous_luckman",
+      "breakpoints": true
     }
   ]
 }

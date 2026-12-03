@@ -11,8 +11,9 @@ export const adminRecordColumns = {
   variant: Table.variant,
   subjectId: Table.subjectId,
   identityId: Table.identityId,
-  storeId: Table.storeId,
-  ownerId: Table.ownerId,
 };
-export type IAdminRecord = Pick<ISelectSchema, keyof typeof adminRecordColumns>;
+export type IAdminRecord = Pick<
+  ISelectSchema,
+  keyof typeof adminRecordColumns
+> & { storeId?: string | null; ownerId?: string | null };
 export const dataDirectory = `${__dirname}/data`;

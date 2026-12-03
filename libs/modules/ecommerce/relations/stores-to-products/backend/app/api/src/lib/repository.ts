@@ -8,6 +8,8 @@ import {
 import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { Table as Attribute } from "@sps/ecommerce/models/attribute/backend/repository/database";
 import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/repository/database";
+import { Table as AcceptedOffer } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/backend/repository/database";
+import { Table as OrderPayment } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Table as CurrencyLink } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/backend/repository/database";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -51,6 +53,33 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return rows.map(({ id }) => id);
   }
 
+  async hasAcceptedPayment(offerId: string) {
+    const [payment] = await this.db
+      .select({ id: AcceptedOffer.id })
+      .from(AcceptedOffer)
+      .innerJoin(
+        OrderPayment,
+        eq(OrderPayment.id, AcceptedOffer.orderPaymentAllocationId),
+      )
+      .where(
+        and(
+          eq(AcceptedOffer.offerId, offerId),
+          inArray(AcceptedOffer.variant, [
+            "accepted",
+            "accepted-provider",
+            "wallet-offer",
+            "wallet-provider",
+          ]),
+          or(
+            isNotNull(OrderPayment.purchaseSnapshot),
+            isNotNull(OrderPayment.walletPurchaseTerms),
+          ),
+        ),
+      )
+      .limit(1);
+    return Boolean(payment);
+  }
+
   async lockOffer(id: string) {
     const [offer] = await this.db
       .select()
@@ -80,14 +109,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       attributeId: attribute.id,
       variant: "bank-price",
     });
-    await this.db
-      .insert(CurrencyLink)
-      .values(
-        input.currencies.map((currency) => ({
-          ...currency,
-          attributeId: attribute.id,
-        })),
-      );
+    await this.db.insert(CurrencyLink).values(
+      input.currencies.map((currency) => ({
+        ...currency,
+        attributeId: attribute.id,
+      })),
+    );
     return attribute.id;
   }
 

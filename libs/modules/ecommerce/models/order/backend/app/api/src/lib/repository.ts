@@ -192,55 +192,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
-    await this.db
-      .insert(OrderTransaction)
-      .values({
-        orderId: id,
-        transactionId: receiptId,
-        variant: bankQuoteConfirmationVariant,
-      });
+    await this.db.insert(OrderTransaction).values({
+      orderId: id,
+      transactionId: receiptId,
+      variant: bankQuoteConfirmationVariant,
+    });
     await this.db
       .update(Table)
       .set({
         status: duplicate ? "duplicate" : "paid",
       })
       .where(and(eq(Table.id, id), isNotNull(Table.bankQuote)));
-  }
-
-  async acceptedBankQuotes(receiptIds: string[]) {
-    if (!receiptIds.length) {
-      return [];
-    }
-    await this.trackRead();
-    await trackRepositoryRead(OrderTransaction, this.db);
-    const rows = await this.db
-      .select({
-        id: Table.id,
-        receiptId: OrderTransaction.transactionId,
-        terms: Table.bankQuote,
-        type: Table.type,
-      })
-      .from(Table)
-      .innerJoin(OrderTransaction, eq(OrderTransaction.orderId, Table.id))
-      .where(
-        and(
-          eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
-          inArray(OrderTransaction.transactionId, receiptIds),
-          sql`${Table.status} <> 'duplicate'`,
-          isNotNull(Table.bankQuote),
-        ),
-      );
-    return rows.flatMap((row) =>
-      row.receiptId && row.terms
-        ? [
-            {
-              receiptId: row.receiptId,
-              orderId: row.type === "history" ? row.id : null,
-              terms: { ...row.terms, id: row.id },
-            },
-          ]
-        : [],
-    );
   }
 
   async fulfillmentForOrder(orderId: string) {

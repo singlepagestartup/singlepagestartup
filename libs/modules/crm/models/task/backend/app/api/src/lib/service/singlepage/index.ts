@@ -92,6 +92,8 @@ interface ICommand extends ITaskScope {
   actorId: string;
   operationKey: string;
   causeId?: string;
+  causeType?: "task-event" | "request";
+  evidenceReference?: string;
 }
 
 interface IAudit {
@@ -100,6 +102,8 @@ interface IAudit {
   actorId?: string;
   actorKind?: TActorKind;
   causeId?: string;
+  causeType?: "task-event" | "request";
+  evidenceReference?: string;
 }
 
 interface IAction {
@@ -157,9 +161,10 @@ export class Service extends CRUDService<TTask> {
     ]);
     const scopesById = new Map(scopes.map((scope) => [scope.taskId, scope]));
     const primaryById = new Map<string, ITaskEventDetail>();
-    for (const entry of commerce.selectionHistory) {
+    for (const entry of await this.module.tasksToStages.projectReferences(
+      commerce.selectionHistory,
+    )) {
       const primary = primaryById.get(entry.taskId) ?? {};
-      primary.publicationId ??= entry.detail.publicationId;
       primary.offerId ??= entry.detail.offerId;
       primary.productId ??= entry.detail.productId;
       primary.orderId ??= entry.detail.orderId;
@@ -181,7 +186,7 @@ export class Service extends CRUDService<TTask> {
         ...participant,
         storeId: scope.storeId,
         funnelId: scope.funnelId,
-        publicationId: opening?.publicationId ?? scope.funnelId,
+        publicationId: scope.funnelId,
         offerId: opening?.offerId ?? offers[0]?.offerId ?? null,
         productId: opening?.productId ?? offers[0]?.productId ?? null,
         orderId: opening?.orderId ?? orders[0]?.orderId ?? null,
@@ -550,52 +555,36 @@ export class Service extends CRUDService<TTask> {
       throw new Error("Not Found error. Order does not exist in this store");
     }
 
-    if (selection.offerIds?.length) {
-      const [line] = await ecommerce.ordersToProducts.find({
-        params: {
-          limit: 1,
-          filters: {
-            and: [
-              { column: "orderId", method: "eq", value: orderId },
-              {
-                column: "offerId",
-                method: "inArray",
-                value: selection.offerIds,
-              },
-            ],
-          },
-        },
-      });
-      if (!line) {
-        throw new Error("Conflict error. Order does not contain a task offer");
-      }
+    if (
+      !selection.productId &&
+      !selection.offerId &&
+      !selection.offerIds?.length
+    ) {
+      return;
     }
-    if (selection.productId || selection.offerId) {
-      const filters = [
-        { column: "orderId", method: "eq" as const, value: orderId },
-      ];
-      if (selection.productId) {
-        filters.push({
-          column: "productId",
-          method: "eq",
-          value: selection.productId,
-        });
-      }
-      if (selection.offerId) {
-        filters.push({
-          column: "offerId",
-          method: "eq",
-          value: selection.offerId,
-        });
-      }
-      const [line] = await ecommerce.ordersToProducts.find({
-        params: { limit: 1, filters: { and: filters } },
-      });
-      if (!line) {
-        throw new Error(
-          "Conflict error. Order does not contain the task's product and offer",
-        );
-      }
+    const lines = await ecommerce.ordersToProducts.find({
+      params: {
+        filters: { and: [{ column: "orderId", method: "eq", value: orderId }] },
+      },
+    });
+    if (
+      selection.offerIds?.length &&
+      !lines.some(
+        (line) => line.offerId && selection.offerIds!.includes(line.offerId),
+      )
+    ) {
+      throw new Error("Conflict error. Order does not contain a task offer");
+    }
+    if (
+      !lines.some(
+        (line) =>
+          (!selection.offerId || line.offerId === selection.offerId) &&
+          (!selection.productId || line.productId === selection.productId),
+      )
+    ) {
+      throw new Error(
+        "Conflict error. Order does not contain the task product or offer",
+      );
     }
   }
 
@@ -677,10 +666,7 @@ export class Service extends CRUDService<TTask> {
         },
       });
       if (previous) {
-        if (
-          previous.openingDigest !== digest &&
-          !(await this.matchesLegacyOpening(previous, opening))
-        ) {
+        if (previous.openingDigest !== digest) {
           throw new Error(
             "Conflict error. Opening key already belongs to another request",
           );
@@ -776,6 +762,8 @@ export class Service extends CRUDService<TTask> {
         {
           actorId: data.actorId,
           causeId: data.causeId,
+          causeType: data.causeType,
+          evidenceReference: data.evidenceReference,
           operationKey: data.operationKey,
           operationDigest: digest,
         },
@@ -790,37 +778,6 @@ export class Service extends CRUDService<TTask> {
       );
       return task;
     });
-  }
-
-  private async matchesLegacyOpening(
-    task: TTask,
-    opening: Omit<IOpenTask, "expectedFunnelRevision">,
-  ) {
-    if (task.publicationId === task.funnelId) {
-      return false;
-    }
-
-    const original = await this.module.tasksToStages.byOperation(
-      task.id,
-      task.openingKey,
-    );
-    const expectedPublicationId = original?.detail.publicationId;
-    if (!expectedPublicationId) {
-      return false;
-    }
-    // Match the property order used by the former opening schema.
-    const { customerId, productId, offerId, orderId, formId, ...scope } =
-      opening;
-    const legacy = {
-      ...scope,
-      expectedPublicationId,
-      customerId,
-      productId,
-      offerId,
-      orderId,
-      formId,
-    };
-    return operationDigest("opened", legacy) === task.openingDigest;
   }
 
   private async change(
@@ -866,6 +823,8 @@ export class Service extends CRUDService<TTask> {
           actorId: data.actorId,
           actorKind,
           causeId: data.causeId,
+          causeType: data.causeType,
+          evidenceReference: data.evidenceReference,
           operationKey: data.operationKey,
           operationDigest: digest,
         },
@@ -1159,7 +1118,7 @@ export class Service extends CRUDService<TTask> {
   async resumeCustomerWork(input: IResumeCustomerWork) {
     const data = resumeCustomerWorkSchema.parse(input);
     const task = await this.change(
-      data,
+      { ...data, causeType: "task-event" },
       "customer-work-resumed",
       async (current, now) => {
         assertAssignment(
@@ -1301,6 +1260,7 @@ export class Service extends CRUDService<TTask> {
         storeId: task.storeId,
         actorId: task.customerId,
         operationKey,
+        evidenceReference: "order-payment",
         causeId: input.eventId,
         expectedRevision: task.revision,
       },
@@ -1373,6 +1333,7 @@ export class Service extends CRUDService<TTask> {
             actorId: current.assigneeId,
             operationKey,
             causeId: state.id,
+            causeType: "task-event",
           },
           "stage-entry",
           async () => ({

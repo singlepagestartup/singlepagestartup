@@ -1,3 +1,12 @@
+import { serviceBootstrap as ordersToBillingModulePaymentIntentsToStoresToProductsToAttributesApp } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as ordersToBillingModulePaymentIntentsToStoresToBillingModuleWalletsApp } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as storesToBillingModuleWalletsToBillingModuleTransactionsApp } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as ordersToBillingModulePaymentIntentsToStoresToProductsApp } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as ordersToBillingModulePaymentIntentsToOrdersToProductsApp } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as ordersToProductsToOrdersToProductsApp } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as ordersToProductsToStoresToProductsApp } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as ordersToProductsToBillingModuleTransactionsApp } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as storesToBillingModuleWalletsToBillingModuleCurrenciesApp } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as ordersToBillingModulePaymentIntentsToBillingModuleWalletsApp } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as OrdersToBillingModuleTransactionsApp } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as StoresToBillingModuleWalletsApp } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
@@ -45,8 +54,86 @@ export class Apps {
   bindApps() {
     this.apps.push({
       type: "relation",
-      route: "/orders-to-billing-module-payment-intents-to-billing-module-wallets",
-      app: createModuleChildApp(ordersToBillingModulePaymentIntentsToBillingModuleWalletsApp, this.assembly),
+      route:
+        "/orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes",
+      app: createModuleChildApp(
+        ordersToBillingModulePaymentIntentsToStoresToProductsToAttributesApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route:
+        "/orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets",
+      app: createModuleChildApp(
+        ordersToBillingModulePaymentIntentsToStoresToBillingModuleWalletsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/stores-to-billing-module-wallets-to-billing-module-transactions",
+      app: createModuleChildApp(
+        storesToBillingModuleWalletsToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/orders-to-billing-module-payment-intents-to-stores-to-products",
+      app: createModuleChildApp(
+        ordersToBillingModulePaymentIntentsToStoresToProductsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/orders-to-billing-module-payment-intents-to-orders-to-products",
+      app: createModuleChildApp(
+        ordersToBillingModulePaymentIntentsToOrdersToProductsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/orders-to-products-to-orders-to-products",
+      app: createModuleChildApp(
+        ordersToProductsToOrdersToProductsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/orders-to-products-to-stores-to-products",
+      app: createModuleChildApp(
+        ordersToProductsToStoresToProductsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/orders-to-products-to-billing-module-transactions",
+      app: createModuleChildApp(
+        ordersToProductsToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/stores-to-billing-module-wallets-to-billing-module-currencies",
+      app: createModuleChildApp(
+        storesToBillingModuleWalletsToBillingModuleCurrenciesApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route:
+        "/orders-to-billing-module-payment-intents-to-billing-module-wallets",
+      app: createModuleChildApp(
+        ordersToBillingModulePaymentIntentsToBillingModuleWalletsApp,
+        this.assembly,
+      ),
     });
     this.apps.push({
       type: "relation",

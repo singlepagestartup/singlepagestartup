@@ -352,21 +352,25 @@ export class WalletPosting {
           kind: "transfer",
           state: "posted",
           walletPosting: {
-            ...input,
+            movements,
+            charges,
             currencyPrecisions: Object.fromEntries(precision),
             totals,
           },
         },
       });
-      await this.parties.create({
-        data: {
-          transactionId: receipt.id,
-          senderWalletId,
-          recipientWalletId,
-          currencyId: input.currencyId,
-        },
+      await this.parties.attachParticipants(receipt.id, {
+        senderWalletId,
+        recipientWalletId,
       });
-      return receipt;
+      return {
+        ...receipt,
+        walletPosting: {
+          ...input,
+          currencyPrecisions: Object.fromEntries(precision),
+          totals,
+        },
+      };
     });
   }
 }

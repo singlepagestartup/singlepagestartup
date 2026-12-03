@@ -1,8 +1,5 @@
-# Transaction wallets
+# Transactions to Wallets
 
-Each transaction has one record identifying the sending wallet, receiving wallet and currency. A reservation can also identify the wallet receiving an advance and the provider wallet that must retain the accepted currency until settlement. Billing commits the transaction and these wallet roles together.
+Each row links a Billing transaction and one wallet. The posting service writes a `sender` and a `recipient` row, including when both identify the wallet credited by a deposit. Work reservations can also identify the `provider` and `advance-recipient` wallets. The transaction holds its currency.
 
-Admin V2 shows the saved relation from both the transaction and its wallets.
-The Billing relation SDK reads the rows through
-`GET /api/billing/transactions-to-wallets/admin-records`. Access requires
-operator credentials or a role with permission for this route.
+The administrative API lists the saved rows. Wallet history and work receipts resolve the participants through their variants.

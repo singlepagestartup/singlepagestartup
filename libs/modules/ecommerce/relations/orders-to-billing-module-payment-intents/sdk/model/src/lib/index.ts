@@ -1,5 +1,9 @@
+import type {
+  ISelectSchema,
+  IPaymentAllocationSelection,
+} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+export type IModel = ISelectSchema & IPaymentAllocationSelection;
 export {
-  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
   selectSchema,

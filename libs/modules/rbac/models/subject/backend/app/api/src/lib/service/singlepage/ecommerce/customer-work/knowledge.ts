@@ -145,15 +145,17 @@ export class Service {
               profileId: scope.profileId,
               variant: "customer-memory",
             }).params.filters.and,
-            scope.storeId
-              ? { column: "storeId", method: "eq", value: scope.storeId }
-              : { column: "storeId", method: "isNull", value: null },
           ],
         },
       },
     });
     return links
-      .filter(({ projectId, offerId }) => !offerId && !projectId)
+      .filter(
+        ({ projectId, offerId, storeId }) =>
+          !offerId &&
+          !projectId &&
+          (storeId ?? null) === (scope.storeId ?? null),
+      )
       .map(({ knowledgeModuleSourceId }) => knowledgeModuleSourceId);
   }
 

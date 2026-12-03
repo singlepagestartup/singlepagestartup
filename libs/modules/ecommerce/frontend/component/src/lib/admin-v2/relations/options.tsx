@@ -22,19 +22,9 @@ export const relationOptions: Readonly<
   "orders-to-file-storage-module-files": {
     replaceConfigured: true,
     canEdit: isEditableOrderFileLink,
-    getEndpointOptions: (scope, row) => {
-      const fileId: unknown = Reflect.get(row, "privateReceiptFileId");
-      const usePrivateFile =
-        typeof fileId === "string" &&
-        !!fileId &&
-        (scope.module !== "file-storage" ||
-          scope.name !== "file" ||
-          scope.id === fileId);
-      return {
-        rightColumn: usePrivateFile ? "privateReceiptFileId" : undefined,
-        rightProps: { readOnly: !isEditableOrderFileLink(row) },
-      };
-    },
+    getEndpointOptions: (_scope, row) => ({
+      rightProps: { readOnly: !isEditableOrderFileLink(row) },
+    }),
     getFieldEndpointProps: (_column, row) => ({
       readOnly: !isEditableOrderFileLink(row),
     }),

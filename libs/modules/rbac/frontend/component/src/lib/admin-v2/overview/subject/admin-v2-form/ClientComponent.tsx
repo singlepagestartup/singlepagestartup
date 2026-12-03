@@ -28,7 +28,9 @@ import { Component as Role } from "../../role";
 import { Component as Subject } from "../";
 import { Wallets } from "./Wallets";
 
-const providerVariants: ReadonlySet<string> = new Set(providerIdentityRelationVariants);
+const providerVariants: ReadonlySet<string> = new Set(
+  providerIdentityRelationVariants,
+);
 
 export function renderLinkedSubject({
   language,
@@ -83,9 +85,7 @@ function renderLinkedFile({
   if (!data) {
     return null;
   }
-  return (
-    <LinkedFile language={language} id={data.fileStorageModuleFileId} />
-  );
+  return <LinkedFile language={language} id={data.fileStorageModuleFileId} />;
 }
 
 export function Component(props: IComponentProps) {
@@ -175,18 +175,7 @@ export function Component(props: IComponentProps) {
             apiProps={{
               params: {
                 filters: {
-                  or: [
-                    {
-                      column: "subjectId",
-                      method: "eq",
-                      value: data.id,
-                    },
-                    {
-                      column: "ownerId",
-                      method: "eq",
-                      value: data.id,
-                    },
-                  ],
+                  and: [{ column: "subjectId", method: "eq", value: data.id }],
                 },
               },
             }}

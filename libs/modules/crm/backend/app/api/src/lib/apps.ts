@@ -1,3 +1,14 @@
+import { serviceBootstrap as formsToTasksToStagesApp } from "@sps/crm/relations/forms-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToTasksToStagesApp } from "@sps/crm/relations/tasks-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToStagesToEcommerceModuleOrdersToFileStorageModuleFilesApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToStagesToBillingModuleCurrenciesApp } from "@sps/crm/relations/tasks-to-stages-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToStagesToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToStagesToEcommerceModuleOrdersApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as requestsToTasksToStagesApp } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToStagesToEcommerceModuleStoresToBillingModuleWalletsApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToStagesToBillingModuleWalletsApp } from "@sps/crm/relations/tasks-to-stages-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToStagesToTasksToStagesApp } from "@sps/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToTasksApp } from "@sps/crm/relations/tasks-to-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as tasksToStagesToBillingModuleTransactionsApp } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as TasksToBillingModuleTransactionsApp } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
@@ -39,13 +50,94 @@ export class Apps {
   bindApps() {
     this.apps.push({
       type: "relation",
+      route: "/forms-to-tasks-to-stages",
+      app: createModuleChildApp(formsToTasksToStagesApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-tasks-to-stages",
+      app: createModuleChildApp(tasksToTasksToStagesApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route:
+        "/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files",
+      app: createModuleChildApp(
+        tasksToStagesToEcommerceModuleOrdersToFileStorageModuleFilesApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-stages-to-billing-module-currencies",
+      app: createModuleChildApp(
+        tasksToStagesToBillingModuleCurrenciesApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-stages-to-ecommerce-module-stores-to-products",
+      app: createModuleChildApp(
+        tasksToStagesToEcommerceModuleStoresToProductsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-stages-to-ecommerce-module-orders",
+      app: createModuleChildApp(
+        tasksToStagesToEcommerceModuleOrdersApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/requests-to-tasks-to-stages",
+      app: createModuleChildApp(requestsToTasksToStagesApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route:
+        "/tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets",
+      app: createModuleChildApp(
+        tasksToStagesToEcommerceModuleStoresToBillingModuleWalletsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-stages-to-billing-module-wallets",
+      app: createModuleChildApp(
+        tasksToStagesToBillingModuleWalletsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-stages-to-tasks-to-stages",
+      app: createModuleChildApp(tasksToStagesToTasksToStagesApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-tasks",
+      app: createModuleChildApp(tasksToTasksApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
       route: "/tasks-to-stages-to-billing-module-transactions",
-      app: createModuleChildApp(tasksToStagesToBillingModuleTransactionsApp, this.assembly),
+      app: createModuleChildApp(
+        tasksToStagesToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
     });
     this.apps.push({
       type: "relation",
       route: "/tasks-to-billing-module-transactions",
-      app: createModuleChildApp(TasksToBillingModuleTransactionsApp, this.assembly),
+      app: createModuleChildApp(
+        TasksToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
     });
     this.apps.push({
       type: "relation",

@@ -2,26 +2,9 @@ import type { IAdminRelationOptions } from "@sps/shared-frontend-components/sing
 
 const checkoutHistory = { editable: false, replaceConfigured: true } as const;
 
-const walletColumns = [
-  "senderWalletId",
-  "recipientWalletId",
-  "providerWalletId",
-  "advanceRecipientWalletId",
-] as const;
-
 export const relationOptions: Readonly<
   Record<string, IAdminRelationOptions | undefined>
 > = {
   "payment-intents-to-currencies": checkoutHistory,
   "payment-intents-to-invoices": checkoutHistory,
-  "transactions-to-wallets": {
-    getEndpointOptions: (scope, row) => {
-      if (scope.module !== "billing" || scope.name !== "wallet") return {};
-      return {
-        rightColumn: walletColumns.find(
-          (column) => Reflect.get(row, column) === scope.id,
-        ),
-      };
-    },
-  },
 };

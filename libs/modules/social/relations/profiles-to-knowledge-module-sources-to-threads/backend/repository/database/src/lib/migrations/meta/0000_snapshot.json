@@ -1,0 +1,99 @@
+{
+  "id": "403eb7e6-c766-41b9-9d7a-8ba15be757ac",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_sl_source_scope_thread": {
+      "name": "sps_sl_source_scope_thread",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'scope'"
+        },
+        "profiles_to_knowledge_module_sources_id": {
+          "name": "profiles_to_knowledge_module_sources_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_sl_source_scope_thread_profiles_to_knowledge_module_sources_id_sl_ps_to_ke_me_ss_gch_id_fk": {
+          "name": "sps_sl_source_scope_thread_profiles_to_knowledge_module_sources_id_sl_ps_to_ke_me_ss_gch_id_fk",
+          "tableFrom": "sps_sl_source_scope_thread",
+          "tableTo": "sl_ps_to_ke_me_ss_gch",
+          "columnsFrom": [
+            "profiles_to_knowledge_module_sources_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_sl_source_scope_thread_thread_id_sl_thread_id_fk": {
+          "name": "sps_sl_source_scope_thread_thread_id_sl_thread_id_fk",
+          "tableFrom": "sps_sl_source_scope_thread",
+          "tableTo": "sl_thread",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

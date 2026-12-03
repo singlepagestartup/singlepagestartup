@@ -44,6 +44,7 @@ import {
 import { Table as EcommerceOrder } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as EcommerceOffer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { Table as EcommerceOrderLine } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
+import { Table as OrderLineOffer } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/repository/database";
 import { Table as EcommerceStoreOrder } from "@sps/ecommerce/relations/stores-to-orders/backend/repository/database";
 import { Table as CrmTaskOffer } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/backend/repository/database";
 import { Table as CrmTaskOrder } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/backend/repository/database";
@@ -947,6 +948,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     };
     await trackRepositoryRead(EcommerceStoreOrder, this.db);
     await trackRepositoryRead(EcommerceOrderLine, this.db, byProduct);
+    await trackRepositoryRead(OrderLineOffer, this.db);
     await trackRepositoryRead(EcommerceOffer, this.db, byStore);
     await trackRepositoryRead(EcommerceOrder, this.db);
     await trackRepositoryRead(CrmTaskOrder, this.db);
@@ -961,6 +963,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(EcommerceStoreOrder.orderId, EcommerceOrder.id),
         ),
       );
+    const selectedOffers = this.db
+      .selectDistinct({
+        lineId: OrderLineOffer.orderLineId,
+        offerId: OrderLineOffer.offerId,
+      })
+      .from(OrderLineOffer)
+      .where(eq(OrderLineOffer.variant, "selected"))
+      .as("selected_offers");
     const orders = await this.db
       .select({
         id: EcommerceOrder.id,
@@ -975,16 +985,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
         eq(EcommerceOrderLine.orderId, EcommerceOrder.id),
       )
       .leftJoin(
-        EcommerceOffer,
-        eq(EcommerceOffer.id, EcommerceOrderLine.offerId),
+        selectedOffers,
+        eq(selectedOffers.lineId, EcommerceOrderLine.id),
       )
+      .leftJoin(EcommerceOffer, eq(EcommerceOffer.id, selectedOffers.offerId))
       .where(
         and(
           this.placedOrderInStore(storeId, productId),
           eq(EcommerceOrderLine.productId, productId),
           or(
             eq(EcommerceOffer.storeId, storeId),
-            and(isNull(EcommerceOrderLine.offerId), notExists(otherStoreOrder)),
+            and(isNull(selectedOffers.offerId), notExists(otherStoreOrder)),
           ),
         ),
       )

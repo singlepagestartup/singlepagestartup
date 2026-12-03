@@ -113,7 +113,12 @@ it("opens each relationship tab with records scoped to the execution", async () 
       {
         id: "stage",
         crmModuleTaskStageId: "stable-stage",
-        crmModuleTaskStageEventId: "triggering-event",
+        variant: "origin-stage",
+      },
+      {
+        id: "event",
+        crmModuleTaskStageId: "triggering-event",
+        variant: "event",
       },
     ],
   } as ReturnType<typeof useCrmTaskStages>);

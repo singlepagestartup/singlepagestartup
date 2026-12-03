@@ -777,7 +777,7 @@ const relationAdministrativeControllers = [
   [
     "/api/ecommerce/orders-to-billing-module-transactions",
     OrderTransactionAllocationsController,
-    ["orderId", "orderLineId", "transactionId", "originalAllocationId"],
+    ["orderId", "transactionId"],
   ],
   [
     "/api/rbac/subjects-to-crm-module-tasks",
@@ -792,7 +792,7 @@ const relationAdministrativeControllers = [
   [
     "/api/social/chats-to-crm-module-tasks",
     ChatTasksController,
-    ["chatId", "crmModuleTaskId", "consultationTaskId", "memoryProjectId"],
+    ["chatId", "crmModuleTaskId"],
   ],
 ] as const;
 

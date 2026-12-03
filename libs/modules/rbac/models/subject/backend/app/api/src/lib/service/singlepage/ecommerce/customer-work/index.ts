@@ -553,7 +553,10 @@ export class Service {
         }
       }
       if (rates.length) {
-        return { ...workTariff(rates, currency), reserveUsd: catalogTariff.reserveUsd };
+        return {
+          ...workTariff(rates, currency),
+          reserveUsd: catalogTariff.reserveUsd,
+        };
       }
       return undefined;
     } catch (error) {
@@ -997,6 +1000,7 @@ export class Service {
           operationKey: key,
           expectedFunnelRevision: funnel.revision,
           causeId: input.requestId,
+          causeType: "request",
         });
         await this.createConversation(input.customerId, task, {
           title: input.title,
@@ -1180,12 +1184,9 @@ export class Service {
         continue;
       }
       const [guestAssistant] =
-        await this.subject.module.subjectsToEcommerceModuleStores.find(
-          criteria({
-            customerSubjectId: input.guestId,
-            ecommerceModuleStoreId: task.storeId,
-            variant: "assistant",
-          }),
+        await this.subject.module.subjectsToEcommerceModuleStores.forCustomer(
+          input.guestId,
+          task.storeId,
         );
       let assigneeId = task.assigneeId;
       if (guestAssistant?.subjectId === task.assigneeId) {
@@ -1804,6 +1805,9 @@ export class Service {
         orderStep = "review";
       }
     }
+    const [consultation] = await this.crm.tasksToTasks.find(
+      criteria({ taskId: task.id, variant: "consultation" }),
+    );
     return {
       storeId: task.storeId,
       taskId: task.id,
@@ -1813,7 +1817,7 @@ export class Service {
       offerId: task.offerId ?? undefined,
       productSlug: product?.slug,
       productTitle: product?.title,
-      consultationTaskId: channel.consultationTaskId ?? undefined,
+      consultationTaskId: consultation?.relatedTaskId,
       ...(storefrontNavigation && { storefrontNavigation }),
       ...(stageSkills && { stageSkills }),
       workflow: stage
@@ -2179,8 +2183,16 @@ export class Service {
           funnelId: funnel.id,
           expectedFunnelRevision: funnel.revision,
           orderId,
-          causeId: consultationTaskId,
         });
+        if (consultationTaskId) {
+          await this.crm.tasksToTasks.create({
+            data: {
+              taskId: task.id,
+              relatedTaskId: consultationTaskId,
+              variant: "consultation",
+            },
+          });
+        }
         if (orderId && funnel.kind !== "consultation") {
           await ecommerce.order.work.register({
             orderId,
@@ -2196,10 +2208,7 @@ export class Service {
         }
         const title =
           product.title?.ru ?? product.title?.en ?? product.adminTitle;
-        await this.createConversation(actorId, task, {
-          title,
-          consultationTaskId,
-        });
+        await this.createConversation(actorId, task, { title });
         const assigned = await this.assignDefault(task);
         if (assigned) {
           await this.queueStageEntry(assigned);
@@ -2573,6 +2582,7 @@ export class Service {
           operationKey,
           kind: "customer-cart-approved",
           causeId: proposal.eventId,
+          causeType: "task-event",
           orderId,
           cartSelection: {
             proposalId,
@@ -2916,13 +2926,7 @@ export class Service {
 
   private async ensureAssistant(customerId: string, storeId: string) {
     const links = this.subject.module.subjectsToEcommerceModuleStores;
-    const [current] = await links.find(
-      criteria({
-        customerSubjectId: customerId,
-        ecommerceModuleStoreId: storeId,
-        variant: "assistant",
-      }),
-    );
+    const [current] = await links.forCustomer(customerId, storeId);
     if (current) {
       const profileId = await this.ensureProfile(
         current.subjectId,
@@ -3078,15 +3082,18 @@ export class Service {
       throw new Error("Conflict error. The work request is no longer pending");
     }
     const eventId = event.detail.workRequestEventId ?? event.id;
-    const origin = eventId === event.id
-      ? event
-      : await this.crm.tasksToStages.findById({ id: eventId });
+    const origin =
+      eventId === event.id
+        ? event
+        : await this.crm.tasksToStages.findById({ id: eventId });
     if (
       !origin ||
       origin.taskId !== task.id ||
       (eventId !== event.id && origin.revision >= event.revision)
     ) {
-      throw new Error("Conflict error. The original work request is unavailable");
+      throw new Error(
+        "Conflict error. The original work request is unavailable",
+      );
     }
     if (
       origin.actorId !== task.customerId ||
@@ -3238,7 +3245,7 @@ export class Service {
   private async createConversation(
     actorId: string,
     task: CrmTask,
-    options: { title: string; consultationTaskId?: string },
+    options: { title: string },
   ) {
     const buyer = await this.ensureProfile(task.customerId, "customer");
     const chat = await this.subject.chatOwnership.create(actorId, {
@@ -3259,7 +3266,6 @@ export class Service {
       data: {
         chatId,
         crmModuleTaskId: task.id,
-        consultationTaskId: options.consultationTaskId,
       },
     });
     await new AssignmentCandidates(this.subject).attachStoreOwner(
@@ -7346,6 +7352,8 @@ export class Service {
         actionId: "advance",
         operationKey: `stage-complete:${event.id}`,
         causeId: event.id,
+        causeType: "task-event",
+        evidenceReference: "execution",
         evidence: { kind: "model-result", resultId },
       });
       if (transitioned.status === "closed") {

@@ -34,14 +34,23 @@ import { Component as WidgetsToCategories } from "@sps/ecommerce/relations/widge
 import { Component as WidgetsToProducts } from "@sps/ecommerce/relations/widgets-to-products/frontend/component";
 import { Component as WidgetsToStores } from "@sps/ecommerce/relations/widgets-to-stores/frontend/component";
 import { useAdminRecords as useOrdersToBillingModulePaymentIntentsToBillingModuleWalletsRecords } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/sdk/client";
+import { useAdminRecords as useOrdersToBillingModulePaymentIntentsToOrdersToProductsRecords } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/sdk/client";
+import { useAdminRecords as useOrdersToBillingModulePaymentIntentsToStoresToBillingModuleWalletsRecords } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets/sdk/client";
+import { useAdminRecords as useOrdersToBillingModulePaymentIntentsToStoresToProductsRecords } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/sdk/client";
+import { useAdminRecords as useOrdersToBillingModulePaymentIntentsToStoresToProductsToAttributesRecords } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes/sdk/client";
 import {
   useAdminRecords as useOrdersToBillingModuleTransactionsRecords,
   Provider as OrdersToBillingModuleTransactionsProvider,
 } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/sdk/client";
+import { useAdminRecords as useOrdersToProductsToBillingModuleTransactionsRecords } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/sdk/client";
+import { useAdminRecords as useOrdersToProductsToOrdersToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/sdk/client";
+import { useAdminRecords as useOrdersToProductsToStoresToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/sdk/client";
 import {
   useAdminRecords as useStoresToBillingModuleWalletsRecords,
   Provider as StoresToBillingModuleWalletsProvider,
 } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
+import { useAdminRecords as useStoresToBillingModuleWalletsToBillingModuleCurrenciesRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
+import { useAdminRecords as useStoresToBillingModuleWalletsToBillingModuleTransactionsRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/sdk/client";
 import { relationOptions } from "./options";
 
 export const modelForms = {
@@ -107,6 +116,34 @@ export const relationBindings = {
         "orders-to-billing-module-payment-intents-to-billing-module-wallets"
       ],
     ),
+  "orders-to-billing-module-payment-intents-to-orders-to-products":
+    readOnlyRelationTable(
+      useOrdersToBillingModulePaymentIntentsToOrdersToProductsRecords,
+      relationOptions[
+        "orders-to-billing-module-payment-intents-to-orders-to-products"
+      ],
+    ),
+  "orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets":
+    readOnlyRelationTable(
+      useOrdersToBillingModulePaymentIntentsToStoresToBillingModuleWalletsRecords,
+      relationOptions[
+        "orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets"
+      ],
+    ),
+  "orders-to-billing-module-payment-intents-to-stores-to-products":
+    readOnlyRelationTable(
+      useOrdersToBillingModulePaymentIntentsToStoresToProductsRecords,
+      relationOptions[
+        "orders-to-billing-module-payment-intents-to-stores-to-products"
+      ],
+    ),
+  "orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes":
+    readOnlyRelationTable(
+      useOrdersToBillingModulePaymentIntentsToStoresToProductsToAttributesRecords,
+      relationOptions[
+        "orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes"
+      ],
+    ),
   "orders-to-billing-module-transactions": readOnlyRelationTable(
     useOrdersToBillingModuleTransactionsRecords,
     relationOptions["orders-to-billing-module-transactions"],
@@ -123,6 +160,18 @@ export const relationBindings = {
     renderForm: relationForm(OrdersToProducts),
     ...relationOptions["orders-to-products"],
   }),
+  "orders-to-products-to-billing-module-transactions": readOnlyRelationTable(
+    useOrdersToProductsToBillingModuleTransactionsRecords,
+    relationOptions["orders-to-products-to-billing-module-transactions"],
+  ),
+  "orders-to-products-to-orders-to-products": readOnlyRelationTable(
+    useOrdersToProductsToOrdersToProductsRecords,
+    relationOptions["orders-to-products-to-orders-to-products"],
+  ),
+  "orders-to-products-to-stores-to-products": readOnlyRelationTable(
+    useOrdersToProductsToStoresToProductsRecords,
+    relationOptions["orders-to-products-to-stores-to-products"],
+  ),
   "products-to-attributes": relationTable(ProductsToAttributes, {
     renderForm: relationForm(ProductsToAttributes),
     ...relationOptions["products-to-attributes"],
@@ -150,6 +199,20 @@ export const relationBindings = {
     relationOptions["stores-to-billing-module-wallets"],
     StoresToBillingModuleWalletsProvider,
   ),
+  "stores-to-billing-module-wallets-to-billing-module-currencies":
+    readOnlyRelationTable(
+      useStoresToBillingModuleWalletsToBillingModuleCurrenciesRecords,
+      relationOptions[
+        "stores-to-billing-module-wallets-to-billing-module-currencies"
+      ],
+    ),
+  "stores-to-billing-module-wallets-to-billing-module-transactions":
+    readOnlyRelationTable(
+      useStoresToBillingModuleWalletsToBillingModuleTransactionsRecords,
+      relationOptions[
+        "stores-to-billing-module-wallets-to-billing-module-transactions"
+      ],
+    ),
   "stores-to-orders": relationTable(StoresToOrders, {
     renderForm: relationForm(StoresToOrders),
     ...relationOptions["stores-to-orders"],

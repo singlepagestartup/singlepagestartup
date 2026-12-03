@@ -162,6 +162,14 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
 
 ### Blocking domain architecture findings
 
+For every changed relation, name its two endpoints and match them to the
+persisted columns, including references carried in text, arrays or JSON.
+Block a third participant on the row. When the association itself is an
+endpoint, follow its primary key to the original two participants. For each
+amount, balance or total, trace the write and the authoritative model read.
+Block a second stored copy of a value derivable from those endpoints. Verify
+the resulting read and replay against the affected business operation.
+
 Block a second table for the same pair of business entities. Resolve both ends,
 including relation endpoints and reverse order, and check how the existing
 `variant` can represent the change. Flag endpoint, pair or role uniqueness

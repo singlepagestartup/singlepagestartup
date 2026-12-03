@@ -9,11 +9,11 @@ const pageSize = 25;
 const columns = [
   ["transactionId", "Transaction"],
   ["storeId", "Store"],
-  ["actorId", "Acting subject"],
+  ["subjectId", "Subject"],
+  ["variant", "Variant"],
   ["senderId", "Sender"],
   ["recipientId", "Recipient"],
   ["advanceRecipientId", "Advance recipient"],
-  ["settlementProviderSubjectId", "Settlement provider"],
 ] as const satisfies ReadonlyArray<readonly [keyof IModel, string]>;
 
 const Row = memo(function Row({ row }: { row: IModel }) {

@@ -362,6 +362,7 @@ function createTestContext(props?: {
       },
     } as any,
     billing: {
+      paymentIntentsToCurrencies: { create: jest.fn(async () => ({})) },
       currency: {
         find: jest
           .fn()

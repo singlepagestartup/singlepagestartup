@@ -22,6 +22,8 @@ const auditSchema = z.object({
     .max(180)
     .refine((key) => !key.startsWith("timer:")),
   causeId: z.string().trim().min(1).max(180).optional(),
+  causeType: z.enum(["task-event", "request"]).optional(),
+  evidenceReference: z.string().min(1).max(64).optional(),
 });
 const changeSchema = taskScopeSchema.extend({
   ...auditSchema.shape,
@@ -139,13 +141,15 @@ export const customerTaskActivitySchema = z.discriminatedUnion("kind", [
   }),
   changeSchema.extend({
     kind: z.literal("customer-budget-approved"),
-    budgetWallets: z.strictObject({
-      payerWalletId: z.uuid(),
-      recipientWalletId: z.uuid(),
-      recipientSubjectId: z.uuid(),
-      revenueAssignmentId: z.uuid(),
-      bankStoreId: z.uuid(),
-    }).optional(),
+    budgetWallets: z
+      .strictObject({
+        payerWalletId: z.uuid(),
+        recipientWalletId: z.uuid(),
+        recipientSubjectId: z.uuid(),
+        revenueAssignmentId: z.uuid(),
+        bankStoreId: z.uuid(),
+      })
+      .optional(),
     approvedMaximum: z
       .string()
       .regex(/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/)

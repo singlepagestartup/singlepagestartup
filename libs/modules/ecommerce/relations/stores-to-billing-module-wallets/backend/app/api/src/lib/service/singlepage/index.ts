@@ -7,6 +7,7 @@ import {
   type TWalletRole,
 } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Repository } from "../../repository";
+import { createService as createCurrencyLinks } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { z } from "zod";
 
 interface IAssignmentFilter {
@@ -37,8 +38,48 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   constructor(@inject(DI.IRepository) readonly repository: Repository) {
     super(repository);
   }
+  private get currencyLinks() {
+    return createCurrencyLinks(this.appAssembly);
+  }
+
+  async withCurrencies(assignments: (typeof Table.$inferSelect)[]) {
+    const links = assignments.length
+      ? await this.currencyLinks.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "storesToBillingModuleWalletsId",
+                  method: "inArray",
+                  value: assignments.map(({ id }) => id),
+                },
+                { column: "variant", method: "eq", value: "settlement" },
+              ],
+            },
+          },
+        })
+      : [];
+    const currencies = new Map<string, string>();
+    for (const link of links) {
+      const current = currencies.get(link.storesToBillingModuleWalletsId);
+      if (current && current !== link.billingModuleCurrencyId) {
+        throw new Error(
+          "Conflict error. Wallet assignment has multiple settlement currencies",
+        );
+      }
+      currencies.set(
+        link.storesToBillingModuleWalletsId,
+        link.billingModuleCurrencyId,
+      );
+    }
+    return assignments.map((assignment) => ({
+      ...assignment,
+      currencyId: currencies.get(assignment.id) ?? null,
+    }));
+  }
+
   async current(filter: IAssignmentFilter) {
-    const { walletIds, role, ...fields } = filter;
+    const { walletIds, role, currencyId, ...fields } = filter;
     const matches = Object.entries(fields).flatMap(([column, value]) =>
       value === undefined ? [] : [{ column, method: "eq" as const, value }],
     );
@@ -66,7 +107,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         },
       },
     });
-    return rows.map((row) => ({ ...row, role: walletRole.parse(row.variant) }));
+    const assignments = await this.withCurrencies(rows);
+    return assignments
+      .filter((row) => !currencyId || row.currencyId === currencyId)
+      .map((row) => ({ ...row, role: walletRole.parse(row.variant) }));
   }
   scope(assignment: {
     role: string;
@@ -125,11 +169,20 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (old) {
         await this.update({ id: old.id, data: { endsAt: now } });
       }
-      const { role, ...fields } = assignment;
+      const { role, currencyId, ...fields } = assignment;
       const row = await this.create({
         data: { ...fields, variant: role, startsAt: now },
       });
-      return { ...row, role };
+      if (currencyId) {
+        await this.currencyLinks.create({
+          data: {
+            storesToBillingModuleWalletsId: row.id,
+            billingModuleCurrencyId: currencyId,
+            variant: "settlement",
+          },
+        });
+      }
+      return { ...row, role, currencyId: currencyId ?? null };
     });
   }
   async endAssignment({ id }: { id: string }) {
@@ -137,8 +190,9 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (!row) {
       throw new Error("Not Found error. Store wallet assignment not found");
     }
+    const [assignment] = await this.withCurrencies([row]);
     return this.withAssignmentLocks(
-      [this.scope({ ...row, role: row.variant })],
+      [this.scope({ ...assignment, role: row.variant })],
       async () => {
         const current = await this.findById({ id });
         if (!current || current.endsAt) {

@@ -448,6 +448,14 @@ export class Service {
             new Date(currentPrimary.selectionUpdatedAt).getTime() + 1,
           ),
         );
+        if (
+          currentEditable.hasWalletCheckout &&
+          current.some((line) => line.parentLineId === currentPrimary.id)
+        ) {
+          await service.modules.ecommerce.order.walletSettlement.cancelPrepared(
+            props.orderId,
+          );
+        }
         await this.persistSelection({
           orderId: props.orderId,
           timestamp,
@@ -480,7 +488,11 @@ export class Service {
   private async readEditable(props: {
     subjectId: string;
     orderId: string;
-  }): Promise<{ lines: ILine[]; fulfilledLineIds: string[] }> {
+  }): Promise<{
+    lines: ILine[];
+    fulfilledLineIds: string[];
+    hasWalletCheckout: boolean;
+  }> {
     const { service } = this.dependencies;
     await service.ecommerceModuleOrderAssertAccess(props);
     const owners = await service.module.subjectsToEcommerceModuleOrders.find({
@@ -542,7 +554,7 @@ export class Service {
         });
       fulfilledLineIds = fulfillment.fulfilledLineIds;
     }
-    return { lines, fulfilledLineIds };
+    return { lines, fulfilledLineIds, hasWalletCheckout: payments.length > 0 };
   }
 
   private async otherCartQuantities(

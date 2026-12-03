@@ -20,13 +20,9 @@ export const catalog = [
     { column: "settlementTransactionId", module: "billing", name: "transaction", kind: "model", label: "Settlement Transaction" },
     { column: "reservationTransactionId", module: "billing", name: "transaction", kind: "model", label: "Reservation Transaction" },
   ] },
-  { module: "billing", name: "transactions-to-wallets", kind: "relation", left: "transactionId", right: "senderWalletId", title: "Transactions to Wallets", fields: [
+  { module: "billing", name: "transactions-to-wallets", kind: "relation", left: "transactionId", right: "walletId", title: "Transactions to Wallets", roleColumn: "variant", fields: [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
-    { column: "senderWalletId", module: "billing", name: "wallet", kind: "model", label: "Sender Wallet" },
-    { column: "recipientWalletId", module: "billing", name: "wallet", kind: "model", label: "Recipient Wallet" },
-    { column: "providerWalletId", module: "billing", name: "wallet", kind: "model", label: "Provider Wallet" },
-    { column: "advanceRecipientWalletId", module: "billing", name: "wallet", kind: "model", label: "Advance Recipient Wallet" },
-    { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
+    { column: "walletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
   ] },
   { module: "billing", name: "wallet", kind: "model", title: "Wallet", fields: [
     { column: "allowedCurrencyIds", module: "billing", name: "currency", kind: "model", label: "Allowed currencies", many: true },

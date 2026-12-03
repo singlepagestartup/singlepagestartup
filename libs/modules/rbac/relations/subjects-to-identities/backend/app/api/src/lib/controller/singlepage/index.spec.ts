@@ -15,9 +15,12 @@ const storeId = "00000000-0000-4000-8000-000000000451";
 const ownerId = "00000000-0000-4000-8000-000000000452";
 const providerVariants = [
   "provider-connection",
+  "provider-owner",
   "provider-default",
   "provider-assignment",
 ];
+
+const scopeVariants = ["scope", "provider-owner", "provider-connection"];
 
 function setup(rows: (string | null)[][] = []) {
   const query = jest.fn(async (_sql: string, _params: unknown[]) => ({ rows }));
@@ -74,14 +77,19 @@ it.each([
     });
 
     const [sql, values] = query.mock.calls[0];
-    expect(sql.split(" from ")[0]).toBe(
-      'select "id", "variant", "st_id", "iy_id", "store_id", "owner_id"',
+    expect(sql.split(" from ")[0]).not.toMatch(
+      /terms|external_account|version/,
     );
-    expect(sql).toContain('"variant" in ($2, $3, $4)');
-    expect(sql).toContain(
-      `order by "${getTableName(Table)}"."id" desc limit $5 offset $6`,
-    );
-    expect(values).toEqual([value, ...providerVariants, 10, 5]);
+    expect(sql).toContain('"sps_rc_identity_assignment_store"');
+    expect(sql).toContain('"variant" in (');
+    expect(sql).toContain(`order by "${getTableName(Table)}"."id" desc limit`);
+    expect(values).toEqual([
+      ...scopeVariants,
+      value,
+      ...providerVariants,
+      10,
+      5,
+    ]);
   },
 );
 
@@ -118,10 +126,16 @@ it("uses the same page for Subject and Owner matches within the variant filter",
   ]);
   const [sql, values] = query.mock.calls[0];
   expect(sql).toMatch(
-    /where \(CAST\([^)]*\) ilike \$1 and \(.*"st_id" = \$2 or .*"owner_id" = \$3\)\)/,
+    /where \(CAST.*ilike \$\d+ and \(.*"st_id" = \$\d+ or .*"st_id" = \$\d+\)\)/,
   );
-  expect(sql).toContain("limit $4 offset $5");
-  expect(values).toEqual(["%provider%", ownerId, ownerId, 11, 5]);
+  expect(values).toEqual([
+    ...scopeVariants,
+    "%provider%",
+    ownerId,
+    ownerId,
+    11,
+    5,
+  ]);
 });
 
 it.each([
@@ -147,7 +161,7 @@ it("keeps provider rows out of ordinary reads", async () => {
   expect(response.status).toBe(200);
   await expect(response.json()).resolves.toEqual({ data: [] });
   const [sql, values] = query.mock.calls[0];
-  expect(sql).toContain('"variant" not in ($1, $2, $3)');
+  expect(sql).toContain('"variant" not in ($1, $2, $3, $4)');
   expect(values).toEqual(providerVariants);
   expect(
     controller.httpRoutes
@@ -181,14 +195,22 @@ it.each(providerVariants)(
     const deletes = query.mock.calls
       .filter(([statement]) => statement.startsWith("delete"))
       .map(([statement, values]) => [statement, values]);
-    expect(deletes).toEqual([
-      [
-        expect.stringMatching(
-          /^delete from "sps_rc_ss_to_is_h58" where \(.*"id" = \$1 and .*"variant" in \(\$2, \$3, \$4\)\) returning "id", "variant", "st_id", "iy_id", "store_id", "owner_id"$/,
-        ),
-        [id, ...providerVariants],
-      ],
+    expect(deletes[0]).toEqual([
+      expect.stringMatching(
+        /^delete from .* where .*"id" = \$1 and .*"variant" in /,
+      ),
+      [id, ...providerVariants],
     ]);
+    if (variant === "provider-connection") {
+      expect(deletes.slice(1)).toEqual([
+        [
+          expect.stringContaining('"iy_id" = $1'),
+          [identityId, "provider-owner"],
+        ],
+      ]);
+    } else {
+      expect(deletes).toHaveLength(1);
+    }
   },
 );
 
@@ -223,6 +245,7 @@ it.each([
     expect(await response.text()).toContain(message);
     expect(storeLock).toHaveBeenCalledWith(storeId, expect.any(Function));
     expect(query.mock.calls[1][1]).toEqual([
+      ...scopeVariants,
       storeId,
       identityId,
       "provider-default",
@@ -255,7 +278,11 @@ it("does not find login rows at the provider delete route", async () => {
 
   expect(response.status).toBe(404);
   expect(query).toHaveBeenCalledTimes(1);
-  expect(query.mock.calls[0][1]).toEqual([id, ...providerVariants]);
+  expect(query.mock.calls[0][1]).toEqual([
+    ...scopeVariants,
+    id,
+    ...providerVariants,
+  ]);
   expect(storeLock).not.toHaveBeenCalled();
 });
 
@@ -264,7 +291,7 @@ it("keeps provider rows out of the generic delete route", async () => {
   await app.request(`/${id}`, { method: "DELETE" });
 
   expect(query).toHaveBeenCalledTimes(1);
-  expect(query.mock.calls[0][0]).toContain('"variant" not in ($1, $2, $3)');
+  expect(query.mock.calls[0][0]).toContain('"variant" not in ($1, $2, $3, $4)');
   expect(query.mock.calls[0][1]).toEqual([...providerVariants, id]);
 });
 
@@ -309,11 +336,11 @@ it.each([{ rows: [[id]] }, { rows: [] }])(
     expect(result).toEqual(rows.length ? { ...assignment, id } : undefined);
     expect(query).toHaveBeenCalledTimes(1);
     const [sql, params] = query.mock.calls[0];
-    expect(sql).toMatch(
-      /^update .* where .*"id" = \$\d+ and .*"store_id" = \$\d+ and .*"variant" = \$\d+ and .*"iy_id" = \$\d+ and .*"st_id" = \$\d+ and .*"capability" = \$\d+\) returning "id"$/,
-    );
-    expect(params.slice(-6)).toEqual([
+    expect(sql).toContain('"sps_rc_identity_assignment_store"');
+    expect(sql).toContain('"iy_id" in (select');
+    expect(params.slice(-(6 + scopeVariants.length))).toEqual([
       id,
+      ...scopeVariants,
       storeId,
       "provider-default",
       identityId,

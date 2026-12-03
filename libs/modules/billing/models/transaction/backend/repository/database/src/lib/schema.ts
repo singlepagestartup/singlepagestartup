@@ -46,6 +46,11 @@ export interface IWalletPostingReceipt extends IWalletPosting {
     net: string;
   }>;
 }
+export type IWalletPostingDetails = Pick<
+  IWalletPostingReceipt,
+  "movements" | "charges" | "currencyPrecisions" | "totals"
+>;
+
 export const Table = pg.pgTable(
   "sps_bg_transaction",
   {
@@ -61,11 +66,13 @@ export const Table = pg.pgTable(
     operationType: pg.text("operation_type", {
       enum: ["transfer", "exchange", "checkout", "refund", "payout", "deposit"],
     }),
-    walletPosting: pg.jsonb("wallet_posting").$type<IWalletPostingReceipt>(),
+    walletPosting: pg.jsonb("wallet_posting").$type<IWalletPostingDetails>(),
     currencyId: pg.uuid("currency_id").notNull(),
     operationKey: pg.text("operation_key"),
     purpose: pg.text("purpose").notNull(),
-    kind: pg.text("kind", { enum: ["reserve", "transfer"] }).notNull(),
+    kind: pg
+      .text("kind", { enum: ["reserve", "transfer", "allocation"] })
+      .notNull(),
     state: pg
       .text("state", { enum: ["held", "released", "settled", "posted"] })
       .notNull(),
@@ -84,11 +91,7 @@ export const Table = pg.pgTable(
       .where(sql`${t.operationType} = 'deposit'`),
     pg
       .index("sps_bg_wallet_posting_key")
-      .on(
-        sql`(${t.walletPosting}->>'senderWalletId')`,
-        t.operationType,
-        t.operationKey,
-      )
+      .on(t.operationType, t.operationKey)
       .where(sql`${t.operationType} IS NOT NULL`),
     pg.check(
       "sps_bg_wallet_posting_terms",
@@ -103,7 +106,7 @@ export const Table = pg.pgTable(
     pg.check("sps_bg_transaction_amount_positive", sql`${t.amount} > 0`),
     pg.check(
       "sps_bg_transaction_valid_kind",
-      sql`(${t.kind} = 'reserve' AND ${t.state} IN ('held','released','settled')) OR (${t.kind} = 'transfer' AND ${t.state} = 'posted')`,
+      sql`(${t.kind} = 'reserve' AND ${t.state} IN ('held','released','settled')) OR (${t.kind} IN ('transfer', 'allocation') AND ${t.state} = 'posted')`,
     ),
   ],
 );

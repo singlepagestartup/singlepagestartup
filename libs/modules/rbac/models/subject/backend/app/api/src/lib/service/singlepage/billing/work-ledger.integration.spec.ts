@@ -2,10 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AccountOverview } from "./accounts/overview";
 import { WorkRate } from "./work-rate";
 import { inArray, eq } from "drizzle-orm";
-import type {
-  ITaskEventDetail,
-  TTaskEventKind,
-} from "@sps/crm/relations/tasks-to-stages/sdk/model";
+import type { TTaskEventKind } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { signJwt } from "@sps/backend-utils";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -27,6 +24,7 @@ import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets
 import { Table as Settlements } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Operation } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
+import { Table as StoreWallet } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
@@ -34,6 +32,7 @@ import { Table as Funnel } from "@sps/crm/models/funnel/backend/repository/datab
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
 import { Table as FunnelTasks } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
+import { Table as TaskEventLinks } from "@sps/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/repository/database";
 import { Table as TaskStages } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import { Table as WalletOwners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 import { Table as TaskTransactions } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/repository/database";
@@ -98,7 +97,6 @@ async function createEvent(
     : "customer-message",
 ) {
   const db = consistencyContext.getStore()?.database ?? getDrizzle({});
-  const detail: ITaskEventDetail = { stageId: "work", workRequestEventId };
   const [event] = await db
     .insert(TaskStages)
     .values({
@@ -111,9 +109,16 @@ async function createEvent(
       assignmentRevision: 0,
       operationKey: randomUUID(),
       operationDigest: randomUUID(),
-      detail,
+      detail: {},
     })
     .returning();
+  if (workRequestEventId) {
+    await db.insert(TaskEventLinks).values({
+      sourceTaskToStageId: event.id,
+      targetTaskToStageId: workRequestEventId,
+      variant: "work-request",
+    });
+  }
   return event.id;
 }
 
@@ -183,6 +188,77 @@ beforeAll(async () => {
   await openTestWallet(recipientId);
   await openTestWallet(providerSubjectId);
 });
+it("restores the approved work accounts from event participants and wallet assignments", async () => {
+  const rollback = new Error("Roll back the approved accounts fixture");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const db = consistencyContext.getStore()!.database!;
+      const wallets = service.module.subjectsToBillingModuleWallets;
+      const payerWalletId = await wallets.ensureDefaultWallet(senderId);
+      const recipientWalletId = await wallets.ensureDefaultWallet(recipientId);
+      const [revenue] = await db
+        .insert(StoreWallet)
+        .values([
+          { storeId, walletId: recipientWalletId, variant: "revenue" },
+          { storeId, walletId: recipientWalletId, variant: "servicing" },
+        ])
+        .returning();
+      const budgetWallets = {
+        payerWalletId,
+        recipientWalletId,
+        recipientSubjectId: recipientId,
+        revenueAssignmentId: revenue.id,
+        bankStoreId: storeId,
+      };
+      const events = service.modules.crm.tasksToStages;
+      const event = await events.append({
+        taskId,
+        stageId,
+        variant: "history",
+        kind: "customer-budget-approved",
+        revision: 111,
+        assignmentRevision: 0,
+        status: "active",
+        actorId: senderId,
+        operationKey: randomUUID(),
+        operationDigest: randomUUID(),
+        detail: {
+          customerId: senderId,
+          budgetWallets,
+          budgetCurrencyId: currencyId,
+        },
+      });
+      const [raw] = await db
+        .select()
+        .from(TaskStages)
+        .where(eq(TaskStages.id, event.id));
+      expect(raw.detail).toEqual({});
+      expect(await events.findById({ id: event.id })).toMatchObject({
+        actorId: senderId,
+        detail: {
+          customerId: senderId,
+          budgetWallets,
+          budgetCurrencyId: currencyId,
+        },
+      });
+      const actorQuery = {
+        params: {
+          filters: {
+            and: [
+              { column: "actorId", method: "eq" as const, value: senderId },
+              { column: "id", method: "eq" as const, value: event.id },
+            ],
+          },
+        },
+      };
+      const matches = await events.find(actorQuery);
+      expect(matches.map(({ id }) => id)).toEqual([event.id]);
+      expect(await events.count(actorQuery)).toBe(1);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
 it("pages through every receipt even when wallet operations share a timestamp", async () => {
   const historyStore = randomUUID();
   const db = getDrizzle({});
@@ -220,13 +296,13 @@ it("pages through every receipt even when wallet operations share a timestamp", 
       receipts.map(({ id }, i) => ({
         id,
         transactionId: id,
-        actorId: senderId,
+        subjectId: senderId,
         operationKey: String(i),
       })),
     );
     await db.insert(SubjectTransactions).values({
       transactionId: receipts[0].id,
-      actorId: senderId,
+      subjectId: senderId,
       variant: "reference",
       operationKey: "other-role",
     });
@@ -234,12 +310,18 @@ it("pages through every receipt even when wallet operations share a timestamp", 
     const senderWalletId = await owners.ensureDefaultWallet(senderId);
     const recipientWalletId = await owners.ensureDefaultWallet(recipientId);
     await db.insert(Parties).values(
-      receipts.map((receipt) => ({
-        transactionId: receipt.id,
-        senderWalletId,
-        recipientWalletId,
-        currencyId,
-      })),
+      receipts.flatMap((receipt) => [
+        {
+          transactionId: receipt.id,
+          walletId: senderWalletId,
+          variant: "sender",
+        },
+        {
+          transactionId: receipt.id,
+          walletId: recipientWalletId,
+          variant: "recipient",
+        },
+      ]),
     );
     const ledger = service.module.subjectsToBillingModuleTransactions;
     const first = await ledger.history(historyStore);
@@ -393,12 +475,13 @@ it("serializes last-balance reservations, posts each transfer once and releases 
       },
     },
   });
-  expect(links).toHaveLength(1);
-  expect(links[0]).toMatchObject({
-    senderWalletId: source,
-    recipientWalletId: destination,
-    currencyId,
-  });
+  expect(links).toHaveLength(2);
+  expect(links).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ walletId: source, variant: "sender" }),
+      expect.objectContaining({ walletId: destination, variant: "recipient" }),
+    ]),
+  );
   const balances = service.modules.billing.walletsToCurrencies;
   const totals = await Promise.all(
     [source, destination, providerWallet].map((id) =>
@@ -915,12 +998,8 @@ it("pays each executor before billing one metered request and preserves fixed-pr
       ).toBe("3");
       const allocated = async (orderId: string) =>
         (
-          await ecommerce.ordersToBillingModuleTransactions.find({
-            params: {
-              filters: {
-                and: [{ column: "orderId", method: "eq", value: orderId }],
-              },
-            },
+          await ecommerce.ordersToBillingModuleTransactions.findAllocations({
+            orderId,
           })
         ).map((row) => ({
           receipt: row.transactionId,
@@ -1467,13 +1546,9 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
       expect(posted?.state).toBe("settled");
       expect(posted?.settlement?.workAmount).toBe("8");
       const assignmentsForOrder =
-        await service.modules.ecommerce.ordersToBillingModuleTransactions.find({
-          params: {
-            filters: {
-              and: [{ column: "orderId", method: "eq", value: orderId }],
-            },
-          },
-        });
+        await service.modules.ecommerce.ordersToBillingModuleTransactions.findAllocations(
+          { orderId },
+        );
       expect(assignmentsForOrder).toHaveLength(1);
       expect(assignmentsForOrder[0]).toMatchObject({
         transactionId: held.id,

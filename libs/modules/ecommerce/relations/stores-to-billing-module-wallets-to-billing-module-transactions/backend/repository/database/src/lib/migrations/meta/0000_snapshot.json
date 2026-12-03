@@ -1,0 +1,99 @@
+{
+  "id": "554cf6af-ab1d-46e2-a3ba-7515f6e39818",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_ee_store_wallet_transaction": {
+      "name": "sps_ee_store_wallet_transaction",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'work-funding'"
+        },
+        "stores_to_billing_module_wallets_id": {
+          "name": "stores_to_billing_module_wallets_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "billing_module_transaction_id": {
+          "name": "billing_module_transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_ee_store_wallet_transaction_stores_to_billing_module_wallets_id_sps_ee_store_wallet_id_fk": {
+          "name": "sps_ee_store_wallet_transaction_stores_to_billing_module_wallets_id_sps_ee_store_wallet_id_fk",
+          "tableFrom": "sps_ee_store_wallet_transaction",
+          "tableTo": "sps_ee_store_wallet",
+          "columnsFrom": [
+            "stores_to_billing_module_wallets_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_ee_store_wallet_transaction_billing_module_transaction_id_sps_bg_transaction_id_fk": {
+          "name": "sps_ee_store_wallet_transaction_billing_module_transaction_id_sps_bg_transaction_id_fk",
+          "tableFrom": "sps_ee_store_wallet_transaction",
+          "tableTo": "sps_bg_transaction",
+          "columnsFrom": [
+            "billing_module_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

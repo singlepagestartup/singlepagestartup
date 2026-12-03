@@ -11,10 +11,6 @@ export const associations = {
   "subjects-to-billing-module-payment-intents": {
     billingModulePaymentIntentId: "billing/payment-intent",
   },
-  "subjects-to-billing-module-transactions": {
-    actorId: "rbac/subject",
-    settlementProviderSubjectId: "rbac/subject",
-  },
   "subjects-to-notification-module-topics": {
     notificationModuleTopicId: "notification/topic",
   },

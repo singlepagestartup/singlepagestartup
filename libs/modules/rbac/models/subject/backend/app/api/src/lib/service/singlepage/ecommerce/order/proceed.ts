@@ -1403,7 +1403,7 @@ export class Service {
           props.extendedEcommerceModuleOrder.ordersToFileStorageModuleFiles.forEach(
             (orderToFileStorageModuleFile) => {
               if (
-                orderToFileStorageModuleFile.variant === "receipt-default" ||
+                orderToFileStorageModuleFile.variant.startsWith("receipt-") ||
                 !orderToFileStorageModuleFile.fileStorageModuleFile
               ) {
                 return;
@@ -1587,7 +1587,7 @@ export class Service {
           props.extendedEcommerceModuleOrder.ordersToFileStorageModuleFiles.forEach(
             (orderToFileStorageModuleFile) => {
               if (
-                orderToFileStorageModuleFile.variant === "receipt-default" ||
+                orderToFileStorageModuleFile.variant.startsWith("receipt-") ||
                 !orderToFileStorageModuleFile.fileStorageModuleFile
               ) {
                 return;

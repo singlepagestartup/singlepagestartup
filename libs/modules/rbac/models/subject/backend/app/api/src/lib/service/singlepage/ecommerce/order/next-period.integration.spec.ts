@@ -1,3 +1,8 @@
+import { Table as IntentCurrency } from "@sps/billing/relations/payment-intents-to-currencies/backend/repository/database";
+import { Table as LineOffer } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/repository/database";
+import { Table as ChildLine } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/backend/repository/database";
+import { Table as AcceptedOffer } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/backend/repository/database";
+import { Table as AcceptedLine } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/backend/repository/database";
 /** Separately paid periods preserve their saved service schedule and create one cart per accepted invoice. */
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
@@ -63,6 +68,9 @@ async function fixture() {
   });
   cleanups.push(() => db.delete(Intent).where(eq(Intent.id, intentId)));
   await db
+    .insert(IntentCurrency)
+    .values({ paymentIntentId: intentId, currencyId });
+  await db
     .insert(Invoice)
     .values({ id: invoiceId, amount: 1650, status: "paid", provider: "dummy" });
   cleanups.push(() => db.delete(Invoice).where(eq(Invoice.id, invoiceId)));
@@ -122,11 +130,15 @@ async function fixture() {
       id: lineId,
       orderId: sourceId,
       productId,
-      offerId,
-      parentLineId: index === 0 ? null : mainLineId,
       quantity: 1,
       recurrence: index === 2 ? "first" : "each",
     });
+    await db.insert(LineOffer).values({ orderLineId: lineId, offerId });
+    if (index > 0) {
+      await db
+        .insert(ChildLine)
+        .values({ childLineId: lineId, parentLineId: mainLineId });
+    }
     cleanups.push(async () => {
       const next = await db
         .select({ id: Order.id })
@@ -164,15 +176,31 @@ async function fixture() {
       },
     };
     snapshots.push(snapshot);
-    await db.insert(PaymentRelation).values({
-      orderId: sourceId,
-      orderLineId: lineId,
-      offerId,
-      billingModulePaymentIntentId: intentId,
-      purchaseSnapshot: snapshot,
-      reservationStatus: "consumed",
-      reservationQuantity: 1,
-    });
+    const [payment] = await db
+      .insert(PaymentRelation)
+      .values({
+        orderId: sourceId,
+        billingModulePaymentIntentId: intentId,
+        purchaseSnapshot: snapshot,
+        reservationStatus: "consumed",
+        reservationQuantity: 1,
+      })
+      .returning();
+    await db
+      .insert(AcceptedLine)
+      .values({ orderPaymentAllocationId: payment.id, orderLineId: lineId });
+    await db
+      .insert(AcceptedOffer)
+      .values({ orderPaymentAllocationId: payment.id, offerId });
+    if (index > 0) {
+      await db
+        .insert(AcceptedLine)
+        .values({
+          orderPaymentAllocationId: payment.id,
+          orderLineId: mainLineId,
+          variant: "accepted-parent",
+        });
+    }
   }
   cleanups.push(() =>
     db.delete(PaymentRelation).where(eq(PaymentRelation.orderId, sourceId)),
@@ -219,7 +247,12 @@ async function fixture() {
         ordersToBillingModuleCurrencies:
           order.module.ordersToBillingModuleCurrencies,
         storesToOrders: storesToOrdersApp.controller.service,
-        storesToProducts: { quote },
+        storesToProducts: {
+          quote,
+          find: order.module.storesToProducts.find.bind(
+            order.module.storesToProducts,
+          ),
+        },
       },
       billing: order.modules.billing,
     },
@@ -255,7 +288,17 @@ it("creates one owned next-period cart for simultaneous requests and keeps first
     .where(eq(Line.orderId, next[0].id));
   expect(lines).toHaveLength(2);
   expect(lines.every((line) => line.recurrence === "each")).toBe(true);
-  expect(lines.filter((line) => line.parentLineId === null)).toHaveLength(1);
+  const children = await db
+    .select()
+    .from(ChildLine)
+    .where(
+      inArray(
+        ChildLine.childLineId,
+        lines.map((line) => line.id),
+      ),
+    );
+  expect(children).toHaveLength(1);
+  expect(lines.map((line) => line.id)).toContain(children[0].parentLineId);
   expect(
     await db.select().from(Order).where(eq(Order.id, f.existingCartId)),
   ).toHaveLength(1);

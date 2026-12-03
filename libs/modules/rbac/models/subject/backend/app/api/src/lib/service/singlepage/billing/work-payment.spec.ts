@@ -173,6 +173,7 @@ it("requires the customer to choose between eligible USD wallets and retains the
       ecommerce: {
         storesToBillingModuleWallets: {
           settlement: async () => revenue,
+          withCurrencies: async (rows: (typeof revenue)[]) => rows,
           current: servicing,
           findById: async () => revenue,
         },

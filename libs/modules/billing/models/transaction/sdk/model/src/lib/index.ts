@@ -1,10 +1,16 @@
+import type {
+  ISelectSchema,
+  IWalletPostingReceipt,
+} from "@sps/billing/models/transaction/backend/repository/database";
+export type IModel = Omit<ISelectSchema, "walletPosting"> & {
+  walletPosting: IWalletPostingReceipt | null;
+};
 export {
   type IWalletOperationType,
   type IWalletPosting,
   type IWalletPostingReceipt,
   type IWalletCharge,
   type IWalletMovement,
-  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
   selectSchema,

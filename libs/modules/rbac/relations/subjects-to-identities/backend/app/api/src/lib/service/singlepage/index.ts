@@ -48,7 +48,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       if (!deleted) {
         throw new Error("Not found. Provider identity relation");
       }
-      return deleted;
+      if (variant === "provider-connection")
+        await this.repository.removeConnectionOwner(identityId);
+      return { ...deleted, storeId, ownerId: record.ownerId };
     });
   }
 

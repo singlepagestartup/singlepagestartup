@@ -1062,7 +1062,9 @@ export class Service {
             );
           }
         }
-        const lines = await this.entity("orders-to-products").find({
+        const lines = await this.entity(
+          "orders-to-products-to-stores-to-products",
+        ).find({
           params: {
             filters: {
               and: [{ column: "offerId", method: "inArray", value: offerIds }],
@@ -1070,7 +1072,7 @@ export class Service {
           },
         });
         const references = await this.entity(
-          "orders-to-billing-module-payment-intents",
+          "orders-to-billing-module-payment-intents-to-stores-to-products",
         ).find({
           params: {
             filters: {

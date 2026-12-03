@@ -15,9 +15,7 @@ export const relationOptions: Readonly<
     replaceConfigured: true,
   },
   "subjects-to-ecommerce-module-stores": {
-    canEdit: (row) =>
-      Reflect.get(row, "variant") !== "assistant" &&
-      !Reflect.get(row, "customerSubjectId"),
+    canEdit: (row) => Reflect.get(row, "variant") !== "assistant",
     renderForm: ({ scope, data }) => (
       <SubjectsToEcommerceModuleStores
         variant="admin-v2-form"

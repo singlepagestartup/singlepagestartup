@@ -79,7 +79,7 @@ afterEach(async () => {
         db
           .select({ id: Parties.transactionId })
           .from(Parties)
-          .where(inArray(Parties.senderWalletId, createdWallets)),
+          .where(inArray(Parties.walletId, createdWallets)),
       ),
     );
   await db.delete(Balance).where(inArray(Balance.walletId, createdWallets));
@@ -207,12 +207,10 @@ it("counts held work and serializes concurrent debits of an explicitly selected 
       amount: "40",
     })
     .returning();
-  await db.insert(Parties).values({
-    transactionId: hold.id,
-    senderWalletId: a,
-    recipientWalletId: b,
-    currencyId: rub,
-  });
+  await db.insert(Parties).values([
+    { transactionId: hold.id, walletId: a, variant: "sender" },
+    { transactionId: hold.id, walletId: b, variant: "recipient" },
+  ]);
   await expect(
     billing.wallet.updateCurrencyPolicy(b, "single", [usd]),
   ).rejects.toThrow("open obligation");

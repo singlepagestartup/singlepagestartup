@@ -22,7 +22,11 @@ import { queryBuilder } from "../../query-builder";
 import { type IFilter } from "../../query-builder/filters";
 import { FindServiceProps } from "../../services/interfaces";
 import { type IRepository, type IResourceDescription } from "../interface";
-import { consistencyContext, trackRepositoryRead } from "./context";
+import {
+  consistencyContext,
+  trackRepositoryRead,
+  withConsistencyTransaction,
+} from "./context";
 
 /**
  * Sort directions `find` accepts in `orderBy.and[].method`. The method names
@@ -126,6 +130,13 @@ export class Database<
           : [];
       }),
     };
+  }
+
+  inTransaction<R>(operation: () => Promise<R>): Promise<R> {
+    if (consistencyContext.getStore()?.database) {
+      return operation();
+    }
+    return withConsistencyTransaction(this.db, operation);
   }
 
   protected async trackRead(

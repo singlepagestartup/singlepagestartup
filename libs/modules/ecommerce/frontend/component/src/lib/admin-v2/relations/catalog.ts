@@ -38,29 +38,50 @@ export const catalog = [
   { module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", left: "orderId", right: "billingModulePaymentIntentId", title: "Orders to Payment Intents", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "billingModulePaymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
-    { column: "orderLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Order Line" },
-    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
   ] },
   { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-billing-module-wallets", kind: "relation", left: "orderPaymentAllocationId", right: "billingModuleWalletId", title: "Orders to Payment Intents to Wallets", roleColumn: "variant", fields: [
     { column: "orderPaymentAllocationId", module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", label: "Order Payment Allocation" },
     { column: "billingModuleWalletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
   ] },
+  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-orders-to-products", kind: "relation", left: "orderPaymentAllocationId", right: "orderLineId", title: "Orders to Payment Intents to Orders to Products", roleColumn: "variant", fields: [
+    { column: "orderPaymentAllocationId", module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", label: "Order Payment Allocation" },
+    { column: "orderLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Order Line" },
+  ] },
+  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets", kind: "relation", left: "orderPaymentAllocationId", right: "storesToBillingModuleWalletsId", title: "Orders to Payment Intents to Stores to Wallets", roleColumn: "variant", fields: [
+    { column: "orderPaymentAllocationId", module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", label: "Order Payment Allocation" },
+    { column: "storesToBillingModuleWalletsId", module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", label: "Wallets" },
+  ] },
+  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-stores-to-products", kind: "relation", left: "orderPaymentAllocationId", right: "offerId", title: "Orders to Payment Intents to Stores to Products", roleColumn: "variant", fields: [
+    { column: "orderPaymentAllocationId", module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", label: "Order Payment Allocation" },
+    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
+  ] },
+  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes", kind: "relation", left: "orderPaymentAllocationId", right: "storesToProductsToAttributesId", title: "Orders to Payment Intents to Stores to Products to Attributes", roleColumn: "variant", fields: [
+    { column: "orderPaymentAllocationId", module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", label: "Order Payment Allocation" },
+    { column: "storesToProductsToAttributesId", module: "ecommerce", name: "stores-to-products-to-attributes", kind: "relation", label: "Stores To Products To Attributes" },
+  ] },
   { module: "ecommerce", name: "orders-to-billing-module-transactions", kind: "relation", left: "orderId", right: "transactionId", title: "Orders to Transactions", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
-    { column: "orderLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Order Line" },
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
-    { column: "originalAllocationId", module: "ecommerce", name: "orders-to-billing-module-transactions", kind: "relation", label: "Original Allocation" },
   ] },
   { module: "ecommerce", name: "orders-to-file-storage-module-files", kind: "relation", left: "orderId", right: "fileStorageModuleFileId", title: "Orders to Files", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
-    { column: "privateReceiptFileId", module: "file-storage", name: "file", kind: "model", label: "Private Receipt File" },
   ] },
   { module: "ecommerce", name: "orders-to-products", kind: "relation", left: "orderId", right: "productId", title: "Orders to Products", roleColumn: "variant", fields: [
-    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
-    { column: "parentLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Parent Line" },
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
+  ] },
+  { module: "ecommerce", name: "orders-to-products-to-billing-module-transactions", kind: "relation", left: "ordersToProductsId", right: "billingModuleTransactionId", title: "Orders to Products to Transactions", roleColumn: "variant", fields: [
+    { column: "ordersToProductsId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Orders To Products" },
+    { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
+  ] },
+  { module: "ecommerce", name: "orders-to-products-to-orders-to-products", kind: "relation", left: "parentLineId", right: "childLineId", title: "Orders to Products to Orders to Products", roleColumn: "variant", fields: [
+    { column: "parentLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Parent Line" },
+    { column: "childLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Child Line" },
+  ] },
+  { module: "ecommerce", name: "orders-to-products-to-stores-to-products", kind: "relation", left: "orderLineId", right: "offerId", title: "Orders to Products to Stores to Products", roleColumn: "variant", fields: [
+    { column: "orderLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Order Line" },
+    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
   ] },
   { module: "ecommerce", name: "products-to-attributes", kind: "relation", left: "productId", right: "attributeId", title: "Products to Attributes", roleColumn: "variant", fields: [
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
@@ -81,7 +102,14 @@ export const catalog = [
   { module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", left: "storeId", right: "walletId", title: "Stores to Wallets", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "walletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
-    { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
+  ] },
+  { module: "ecommerce", name: "stores-to-billing-module-wallets-to-billing-module-currencies", kind: "relation", left: "storesToBillingModuleWalletsId", right: "billingModuleCurrencyId", title: "Stores to Wallets to Currencies", roleColumn: "variant", fields: [
+    { column: "storesToBillingModuleWalletsId", module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", label: "Wallets" },
+    { column: "billingModuleCurrencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
+  ] },
+  { module: "ecommerce", name: "stores-to-billing-module-wallets-to-billing-module-transactions", kind: "relation", left: "storesToBillingModuleWalletsId", right: "billingModuleTransactionId", title: "Stores to Wallets to Transactions", roleColumn: "variant", fields: [
+    { column: "storesToBillingModuleWalletsId", module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", label: "Wallets" },
+    { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
   { module: "ecommerce", name: "stores-to-orders", kind: "relation", left: "storeId", right: "orderId", title: "Stores to Orders", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },

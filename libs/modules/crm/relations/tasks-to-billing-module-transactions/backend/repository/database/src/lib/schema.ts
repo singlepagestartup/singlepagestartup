@@ -26,12 +26,11 @@ export const Table = pg.pgTable(
       .uuid("task_id")
       .notNull()
       .references(() => Task.id, { onDelete: "restrict" }),
-    stageId: pg.text("stage_id"),
     budget: pg.numeric("budget", { precision: 44, scale: 18 }),
     runBudget: pg.numeric("run_budget", { precision: 44, scale: 18 }),
   },
   (t) => [
-    pg.index("cm_transaction_task_budget").on(t.taskId, t.stageId),
+    pg.index("cm_transaction_task_budget").on(t.taskId),
     pg.index("cm_task_transaction").on(t.transactionId),
   ],
 );

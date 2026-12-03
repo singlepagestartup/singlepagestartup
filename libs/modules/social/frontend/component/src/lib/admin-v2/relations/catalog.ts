@@ -2,6 +2,10 @@
 
 // prettier-ignore
 export const catalog = [
+  { module: "social", name: "actions-to-crm-module-tasks-to-stages", kind: "relation", left: "actionId", right: "crmModuleTaskStageId", title: "Actions to Tasks to Stages", roleColumn: "variant", fields: [
+    { column: "actionId", module: "social", name: "action", kind: "model", label: "Action" },
+    { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
+  ] },
   { module: "social", name: "attribute-keys-to-attributes", kind: "relation", left: "attributeKeyId", right: "attributeId", title: "Attribute Keys to Attributes", roleColumn: "variant", fields: [
     { column: "attributeKeyId", module: "social", name: "attribute-key", kind: "model", label: "Attribute Key" },
     { column: "attributeId", module: "social", name: "attribute", kind: "model", label: "Attribute" },
@@ -13,8 +17,6 @@ export const catalog = [
   { module: "social", name: "chats-to-crm-module-tasks", kind: "relation", left: "chatId", right: "crmModuleTaskId", title: "Chats to Tasks", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
-    { column: "consultationTaskId", module: "crm", name: "task", kind: "model", label: "Consultation Task" },
-    { column: "memoryProjectId", module: "social", name: "thread", kind: "model", label: "Memory Project" },
   ] },
   { module: "social", name: "chats-to-file-storage-module-files", kind: "relation", left: "chatId", right: "fileStorageModuleFileId", title: "Chats to Files", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
@@ -27,6 +29,10 @@ export const catalog = [
   { module: "social", name: "chats-to-threads", kind: "relation", left: "chatId", right: "threadId", title: "Chats to Threads", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
+  ] },
+  { module: "social", name: "messages-to-crm-module-tasks-to-stages", kind: "relation", left: "messageId", right: "crmModuleTaskStageId", title: "Messages to Tasks to Stages", roleColumn: "variant", fields: [
+    { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
+    { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
   ] },
   { module: "social", name: "messages-to-file-storage-module-files", kind: "relation", left: "messageId", right: "fileStorageModuleFileId", title: "Messages to Files", roleColumn: "variant", fields: [
     { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
@@ -61,11 +67,20 @@ export const catalog = [
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
   { module: "social", name: "profiles-to-knowledge-module-sources", kind: "relation", left: "profileId", right: "knowledgeModuleSourceId", title: "Profiles to Sources", roleColumn: "variant", fields: [
-    { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
-    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
-    { column: "projectId", module: "social", name: "thread", kind: "model", label: "Project" },
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "knowledgeModuleSourceId", module: "knowledge", name: "source", kind: "model", label: "Source" },
+  ] },
+  { module: "social", name: "profiles-to-knowledge-module-sources-to-ecommerce-module-stores", kind: "relation", left: "profilesToKnowledgeModuleSourcesId", right: "ecommerceModuleStoreId", title: "Profiles to Sources to Stores", roleColumn: "variant", fields: [
+    { column: "profilesToKnowledgeModuleSourcesId", module: "social", name: "profiles-to-knowledge-module-sources", kind: "relation", label: "Sources" },
+    { column: "ecommerceModuleStoreId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
+  ] },
+  { module: "social", name: "profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products", kind: "relation", left: "profilesToKnowledgeModuleSourcesId", right: "storesToProductsId", title: "Profiles to Sources to Stores to Products", roleColumn: "variant", fields: [
+    { column: "profilesToKnowledgeModuleSourcesId", module: "social", name: "profiles-to-knowledge-module-sources", kind: "relation", label: "Sources" },
+    { column: "storesToProductsId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Stores To Products" },
+  ] },
+  { module: "social", name: "profiles-to-knowledge-module-sources-to-threads", kind: "relation", left: "profilesToKnowledgeModuleSourcesId", right: "threadId", title: "Profiles to Sources to Threads", roleColumn: "variant", fields: [
+    { column: "profilesToKnowledgeModuleSourcesId", module: "social", name: "profiles-to-knowledge-module-sources", kind: "relation", label: "Sources" },
+    { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
   ] },
   { module: "social", name: "profiles-to-messages", kind: "relation", left: "profileId", right: "messageId", title: "Profiles to Messages", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },

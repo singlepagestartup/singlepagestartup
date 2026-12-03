@@ -1,19 +1,82 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/social/relations/profiles-to-knowledge-module-sources/backend/repository/database";
+
+import type { Repository } from "../../repository";
+import { createService as createStores } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
+import { createService as createThreads } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-threads/backend/app/api/src/lib/bootstrap";
 
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  declare repository: Repository;
+
+  private async withScopes(rows: (typeof Table.$inferSelect)[]) {
+    const scopes = new Map(
+      (await this.repository.scopes(rows.map(({ id }) => id))).map(
+        (scope) => [scope.id, scope] as const,
+      ),
+    );
+    return rows.flatMap((row) => {
+      const scope = scopes.get(row.id);
+      return scope ? [{ ...row, ...scope }] : [];
+    });
+  }
+
+  override async find(props?: Parameters<Repository["find"]>[0]) {
+    return this.withScopes(await super.find(props));
+  }
+
+  override async findById(props: { id: string }) {
+    const row = await super.findById(props);
+    return row ? ((await this.withScopes([row]))[0] ?? null) : null;
+  }
+
   protected override async insert(data: Record<string, unknown>) {
     this.assertProfileScope(data);
-    return super.insert(data);
+    const { storeId, projectId, offerId, ...fields } = data;
+    if (
+      (storeId != null && typeof storeId !== "string") ||
+      (projectId != null && typeof projectId !== "string")
+    ) {
+      throw new Error("Validation error. Knowledge scope requires valid IDs");
+    }
+    if (!storeId && !projectId) return super.insert(fields);
+    return withConsistencyTransaction(this.repository.db, async () => {
+      const row = await super.insert(fields);
+      if (typeof storeId === "string") {
+        await createStores(this.appAssembly).create({
+          data: {
+            profilesToKnowledgeModuleSourcesId: row.id,
+            ecommerceModuleStoreId: storeId,
+            variant: "scope",
+          },
+        });
+      }
+      if (typeof projectId === "string") {
+        await createThreads(this.appAssembly).create({
+          data: {
+            profilesToKnowledgeModuleSourcesId: row.id,
+            threadId: projectId,
+            variant: "scope",
+          },
+        });
+      }
+      return row;
+    });
   }
 
   override async update(props: {
     id: string;
-    data: Partial<typeof Table.$inferSelect>;
+    data: Partial<typeof Table.$inferSelect> & {
+      storeId?: string | null;
+      offerId?: string | null;
+      projectId?: string | null;
+    };
   }) {
     const fields = [
       "profileId",
@@ -24,7 +87,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       "projectId",
     ] as const;
     if (fields.some((field) => props.data[field] !== undefined)) {
-      const current = await this.findById({ id: props.id });
+      const [current] = await this.find({
+        params: {
+          filters: { and: [{ column: "id", method: "eq", value: props.id }] },
+        },
+      });
       if (current) {
         const changesScope = fields.some(
           (field) =>
@@ -42,11 +109,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               "Validation error. The access scope of an existing knowledge link must be preserved",
             );
           }
+          if (
+            props.data.storeId ||
+            props.data.offerId ||
+            props.data.projectId
+          ) {
+            throw new Error(
+              "Validation error. Create the knowledge link in its intended access scope",
+            );
+          }
           this.assertProfileScope({ ...current, ...props.data });
         }
       }
     }
-    return super.update(props);
+    const { storeId, offerId, projectId, ...data } = props.data;
+    return super.update({ id: props.id, data });
   }
 
   private assertProfileScope(data: Record<string, unknown>) {

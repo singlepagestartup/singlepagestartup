@@ -231,20 +231,17 @@ export class Service {
     ) {
       return false;
     }
-    const [offer, lines] = await Promise.all([
+    const [offer, orderLines] = await Promise.all([
       ecommerce.storesToProducts.findById({ id: task.offerId }),
       ecommerce.ordersToProducts.find({
         params: {
-          limit: 2,
           filters: {
-            and: [
-              { column: "orderId", method: "eq", value: work.orderId },
-              { column: "parentLineId", method: "isNull", value: null },
-            ],
+            and: [{ column: "orderId", method: "eq", value: work.orderId }],
           },
         },
       }),
     ]);
+    const lines = orderLines.filter((line) => !line.parentLineId);
     const [line] = lines;
     return (
       offer?.storeId === work.storeId &&
@@ -504,7 +501,11 @@ export class Service {
               );
             }
             const reservations =
-              await this.subject.module.subjectsToBillingModuleTransactions.forTasks(storeId,[taskId],{settledOnly:true});
+              await this.subject.module.subjectsToBillingModuleTransactions.forTasks(
+                storeId,
+                [taskId],
+                { settledOnly: true },
+              );
             const precision = currencyPrecision(currency);
             const result = calculateConfirmedResultPrice({
               reservations,
@@ -538,7 +539,8 @@ export class Service {
             priceBasis,
             purchaseQuote,
           });
-          const ownership = this.subject.module.subjectsToFileStorageModuleFiles;
+          const ownership =
+            this.subject.module.subjectsToFileStorageModuleFiles;
           for (const fileStorageModuleFileId of [
             result.originalFileId,
             result.previewFileId,
@@ -993,6 +995,7 @@ export class Service {
       causeId: payment.id,
       operationKey: `order-file-delivery:${payment.id}`,
       actionId: action.id,
+      evidenceReference: "order-file",
       evidence,
     });
   }
@@ -1003,12 +1006,7 @@ export class Service {
       return [];
     }
     const links = await this.receiptLinks(orderId);
-    const ids = links.flatMap((link) =>
-      link.privateReceiptFileId &&
-      (!link.legacyReceiptLocation || link.legacyReceiptRevokedAt)
-        ? [link.privateReceiptFileId]
-        : [],
-    );
+    const ids = links.map((link) => link.fileStorageModuleFileId);
     if (ids.length) {
       await this.subject.modules.ecommerce.order.repository.withLifecycleLock(
         orderId,
@@ -1054,7 +1052,7 @@ export class Service {
         filters: {
           and: [
             { column: "orderId", method: "eq", value: orderId },
-            { column: "variant", method: "eq", value: "receipt-default" },
+            { column: "variant", method: "eq", value: "receipt-private" },
           ],
         },
       },
@@ -1103,6 +1101,7 @@ export class Service {
       causeId: payment.id,
       operationKey: key,
       actionId: action.id,
+      evidenceReference: "order-payment",
       evidence: {
         kind: "payment",
         orderId: work.orderId,
@@ -1164,9 +1163,7 @@ export class Service {
         !isDelivered &&
         (await this.receiptOwner(orderId)) === customerId &&
         (await this.receiptLinks(orderId)).some(
-          (link) =>
-            link.privateReceiptFileId === fileId &&
-            (!link.legacyReceiptLocation || link.legacyReceiptRevokedAt),
+          (link) => link.fileStorageModuleFileId === fileId,
         );
       if (
         (!isDelivered && !isReceipt) ||

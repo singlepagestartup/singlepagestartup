@@ -171,7 +171,11 @@ export class Service extends CRUDService<IModel> {
       params: {
         filters: {
           and: [
-            { column: "variant", method: "eq", value: "stage" },
+            {
+              column: "variant",
+              method: "inArray",
+              value: ["origin-stage", "stage"],
+            },
             {
               column: "crmModuleTaskStageId",
               method: "inArray",
@@ -204,22 +208,23 @@ export class Service extends CRUDService<IModel> {
   }
 
   private async withContext(execution: IModel): Promise<IExecution> {
-    const [stageLink] = await this.stageLinks.find({
+    const links = await this.stageLinks.find({
       params: {
         filters: {
           and: [
-            { column: "variant", method: "eq", value: "stage" },
-            { column: "executionId", method: "eq", value: execution.id },
             {
-              column: "crmModuleTaskStageEventId",
-              method: "isNotNull",
-              value: null,
+              column: "variant",
+              method: "inArray",
+              value: ["origin-stage", "event"],
             },
+            { column: "executionId", method: "eq", value: execution.id },
           ],
         },
       },
     });
-    if (!stageLink?.crmModuleTaskStageEventId) {
+    const stageLink = links.find(({ variant }) => variant === "origin-stage");
+    const eventLink = links.find(({ variant }) => variant === "event");
+    if (!stageLink || !eventLink) {
       throw new Error("Consistency error. Execution has no task stage");
     }
     const { crm, rbac } = this.modules;
@@ -260,7 +265,7 @@ export class Service extends CRUDService<IModel> {
       storeId: scope.storeId,
       taskId: stage.taskId,
       stageId: stage.detail.stageId,
-      eventId: stageLink.crmModuleTaskStageEventId,
+      eventId: eventLink.crmModuleTaskStageId,
       requesterId: requester.subjectId,
       executorId: executor.subjectId,
     };
@@ -443,9 +448,9 @@ export class Service extends CRUDService<IModel> {
       params: {
         filters: {
           and: [
-            { column: "variant", method: "eq", value: "stage" },
+            { column: "variant", method: "eq", value: "event" },
             {
-              column: "crmModuleTaskStageEventId",
+              column: "crmModuleTaskStageId",
               method: "eq",
               value: input.eventId,
             },
@@ -1762,6 +1767,8 @@ export class Service extends CRUDService<IModel> {
                 actionId: action.id,
                 operationKey: `work-transition:${id}`,
                 causeId: eventId,
+                causeType: "task-event",
+                evidenceReference: resultId === id ? "execution" : "file",
                 evidence: { kind: "model-result", resultId },
               });
               if (nextStage && transitioned.status !== "closed") {

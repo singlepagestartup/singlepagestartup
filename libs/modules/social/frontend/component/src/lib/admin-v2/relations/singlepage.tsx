@@ -39,7 +39,12 @@ import {
   api as ChatsToFileStorageModuleFilesApi,
   Provider as ChatsToFileStorageModuleFilesProvider,
 } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/client";
+import { useAdminRecords as useActionsToCrmModuleTasksToStagesRecords } from "@sps/social/relations/actions-to-crm-module-tasks-to-stages/sdk/client";
 import { useAdminRecords as useChatsToCrmModuleTasksRecords } from "@sps/social/relations/chats-to-crm-module-tasks/sdk/client";
+import { useAdminRecords as useMessagesToCrmModuleTasksToStagesRecords } from "@sps/social/relations/messages-to-crm-module-tasks-to-stages/sdk/client";
+import { useAdminRecords as useProfilesToKnowledgeModuleSourcesToEcommerceModuleStoresRecords } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/sdk/client";
+import { useAdminRecords as useProfilesToKnowledgeModuleSourcesToEcommerceModuleStoresToProductsRecords } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products/sdk/client";
+import { useAdminRecords as useProfilesToKnowledgeModuleSourcesToThreadsRecords } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-threads/sdk/client";
 
 export const modelForms = {
   action: modelForm(ActionForm),
@@ -54,6 +59,9 @@ export const modelForms = {
 };
 
 export const relationBindings = {
+  "actions-to-crm-module-tasks-to-stages": readOnlyRelationTable(
+    useActionsToCrmModuleTasksToStagesRecords,
+  ),
   "attribute-keys-to-attributes": relationTable(AttributeKeysToAttributes, {
     renderForm: relationForm(AttributeKeysToAttributes),
   }),
@@ -74,6 +82,9 @@ export const relationBindings = {
   "chats-to-threads": relationTable(ChatsToThreads, {
     renderForm: relationForm(ChatsToThreads),
   }),
+  "messages-to-crm-module-tasks-to-stages": readOnlyRelationTable(
+    useMessagesToCrmModuleTasksToStagesRecords,
+  ),
   "messages-to-file-storage-module-files": relationTable(
     MessagesToFileStorageModuleFiles,
     { renderForm: relationForm(MessagesToFileStorageModuleFiles) },
@@ -106,6 +117,17 @@ export const relationBindings = {
   "profiles-to-knowledge-module-sources": relationTable(
     ProfilesToKnowledgeModuleSources,
     { renderForm: relationForm(ProfilesToKnowledgeModuleSources) },
+  ),
+  "profiles-to-knowledge-module-sources-to-ecommerce-module-stores":
+    readOnlyRelationTable(
+      useProfilesToKnowledgeModuleSourcesToEcommerceModuleStoresRecords,
+    ),
+  "profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products":
+    readOnlyRelationTable(
+      useProfilesToKnowledgeModuleSourcesToEcommerceModuleStoresToProductsRecords,
+    ),
+  "profiles-to-knowledge-module-sources-to-threads": readOnlyRelationTable(
+    useProfilesToKnowledgeModuleSourcesToThreadsRecords,
   ),
   "profiles-to-messages": relationTable(ProfilesToMessages, {
     renderForm: relationForm(ProfilesToMessages),

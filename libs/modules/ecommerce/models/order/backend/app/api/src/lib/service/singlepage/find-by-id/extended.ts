@@ -469,6 +469,7 @@ export class Service {
         .map((item) => {
           return {
             ...item,
+            amount: walletPayment?.amount ?? item.amount,
             billingModuleCurrency: billingModuleCurrenciesById.get(
               item.billingModuleCurrencyId,
             ),
@@ -648,7 +649,7 @@ export class Service {
     // An unbilled legacy cart can still be inspected after its currency retires.
     // This is its saved amount, not a quote accepted by the checkout command.
     const amount = Number(currency.amount);
-    if (!currency.amount.trim() || !Number.isFinite(amount) || amount < 0)
+    if (!currency.amount?.trim() || !Number.isFinite(amount) || amount < 0)
       throw new Error("Validation error. Stored Order amount is invalid");
     const configured = await this.findByIdCheckoutAttributes.execute({
       id: order.id,

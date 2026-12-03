@@ -149,26 +149,24 @@ const mockTransactionWallets = jest.fn(() => ({
     {
       id: "wallet-allocation",
       transactionId: "transaction",
-      senderWalletId: "sender",
-      recipientWalletId: "recipient",
-      providerWalletId: "provider",
-      advanceRecipientWalletId: "advance-recipient",
+      walletId: "provider",
+      variant: "provider",
     },
   ],
 }));
 const mockAllocationRead = jest.fn(() => ({
   status: "success",
-  data: [{ id: "allocation", transactionId: "transaction" }],
+  data: [{ id: "order-line", orderId: "order", productId: "product" }],
 }));
+const mockLineChargeRead = jest.fn(() => ({ status: "success", data: [] }));
 const mockReceiptRead = jest.fn(() => ({
   status: "success",
   data: [
     {
       id: "receipt",
       orderId: "order",
-      fileStorageModuleFileId: "legacy-file",
-      privateReceiptFileId: "private-file",
-      variant: "receipt-default",
+      fileStorageModuleFileId: "private-file",
+      variant: "receipt-private",
     },
     {
       id: "legacy receipt",
@@ -189,11 +187,10 @@ const mockReceiptRead = jest.fn(() => ({
       variant: "result-original",
     },
     {
-      id: "private attachment",
+      id: "receipt template",
       orderId: "order",
-      fileStorageModuleFileId: "attachment-file",
-      privateReceiptFileId: "private-attachment-file",
-      variant: "default",
+      fileStorageModuleFileId: "template-file",
+      variant: "receipt-template",
     },
   ],
 }));
@@ -267,9 +264,8 @@ jest.mock("./bindings", () => {
                   {
                     id: "same-link",
                     transactionId: "same-transaction",
-                    actorId: "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
-                    settlementProviderSubjectId:
-                      "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
+                    subjectId: "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
+                    variant: "settlement-provider",
                   },
                 ],
               })
@@ -277,11 +273,13 @@ jest.mock("./bindings", () => {
               ? mockPeerTransactions
               : name === "transactions-to-wallets"
                 ? mockTransactionWallets
-                : name === "orders-to-billing-module-transactions"
+                : name === "orders-to-products"
                   ? mockAllocationRead
-                  : isFiles
-                    ? mockReceiptRead
-                    : () => ({ status: "success", data: [] });
+                  : name === "orders-to-products-to-billing-module-transactions"
+                    ? mockLineChargeRead
+                    : isFiles
+                      ? mockReceiptRead
+                      : () => ({ status: "success", data: [] });
         return (
           <ScopedRelationTable
             {...props}
@@ -325,7 +323,7 @@ it("shows one tab for each related model, and loads all roles only when selected
   expect(screen.getByText("Edit identities")).toBeTruthy();
   for (const name of ["Identities", "Stores", "Transactions"]) {
     expect(
-      screen.getAllByRole("tab", { name: new RegExp(name, "i") }),
+      screen.getAllByRole("tab", { name: new RegExp("^" + name + "$", "i") }),
     ).toHaveLength(1);
     expect(screen.getByRole("tab", { name })).toBeTruthy();
   }
@@ -344,10 +342,7 @@ it("shows one tab for each related model, and loads all roles only when selected
     expect.objectContaining({
       params: expect.objectContaining({
         filters: {
-          or: [
-            { column: "subjectId", method: "eq", value: subject },
-            { column: "customerSubjectId", method: "eq", value: subject },
-          ],
+          and: [{ column: "subjectId", method: "eq", value: subject }],
         },
       }),
     }),
@@ -355,7 +350,7 @@ it("shows one tab for each related model, and loads all roles only when selected
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Transactions" }), {
     button: 0,
   });
-  expect(await screen.findByText("Actor, Settlement Provider")).toBeTruthy();
+  expect(await screen.findByText("settlement-provider")).toBeTruthy();
   expect(screen.getAllByText("Variant")).toHaveLength(1);
   expect(screen.getAllByText("same-transaction")).toHaveLength(1);
 });
@@ -398,7 +393,7 @@ it("qualifies external Widget IDs by their module and distinguishes wallet polic
   ]);
 });
 
-it("opens incoming references to an allocation using the selected relation record", async () => {
+it("opens incoming references to an order line using the selected relation record", async () => {
   render(
     <AdminRelationsProvider>
       <FormRelations module="ecommerce" name="order" language="en" id="order">
@@ -412,13 +407,11 @@ it("opens incoming references to an allocation using the selected relation recor
   const allocations = relationViews(relationCatalog, {
     module: "ecommerce",
     name: "order",
-  }).find(
-    (view) => view.source.name === "orders-to-billing-module-transactions",
-  )!;
+  }).find((view) => view.source.name === "orders-to-products")!;
   fireEvent.mouseDown(screen.getByRole("tab", { name: allocations.title }), {
     button: 0,
   });
-  const summary = await screen.findByLabelText("Relations for allocation");
+  const summary = await screen.findByLabelText("Relations for order-line");
   const details = summary.closest("details")!;
   expect(details.open).toBe(false);
   fireEvent.click(summary);
@@ -429,7 +422,8 @@ it("opens incoming references to an allocation using the selected relation recor
   });
   expect(references.length).toBeGreaterThan(0);
   const allocationView = references.find(
-    (view) => view.source.name === allocations.source.name,
+    (view) =>
+      view.source.name === "orders-to-products-to-billing-module-transactions",
   )!;
   await within(details).findByRole("tab", { name: allocationView.title });
   fireEvent.mouseDown(
@@ -439,10 +433,10 @@ it("opens incoming references to an allocation using the selected relation recor
     },
   );
   await waitFor(() =>
-    expect(mockAllocationRead).toHaveBeenCalledWith(
+    expect(mockLineChargeRead).toHaveBeenCalledWith(
       expect.objectContaining({
         params: expect.objectContaining({
-          filters: relationFilters(allocationView, "allocation"),
+          filters: relationFilters(allocationView, "order-line"),
         }),
       }),
     ),
@@ -481,7 +475,7 @@ it("preserves ordinary attachment actions and protects files recorded by order w
     "receipt",
     "legacy receipt",
     "result",
-    "private attachment",
+    "receipt template",
   ]) {
     const row = screen.getByText(id).closest("article")!;
     expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
@@ -548,9 +542,10 @@ it("uses the registered peer name and keeps all endpoint roles in each relation"
     "Products",
     "Profiles",
     "Roles",
-    "Stages",
     "Stores",
+    "Subjects to ecommerce module stores",
     "Tasks",
+    "Tasks to stages",
     "Topics",
     "Transactions",
     "Wallets",
@@ -666,11 +661,8 @@ it("offers the owning Store Grant actions and protects assistant bindings", asyn
       expect.objectContaining({
         params: expect.objectContaining({
           filters: {
-            or: [
-              { column: "subjectId", method: "eq", value: subject },
-              { column: "customerSubjectId", method: "eq", value: subject },
-            ],
             and: [
+              { column: "subjectId", method: "eq", value: subject },
               {
                 column: "ecommerceModuleStoreId",
                 method: "ilike",
@@ -801,7 +793,7 @@ it("distinguishes identically named models from different modules", () => {
   ).toBe("External widgets");
 });
 
-it("opens the matched Wallet when its ID appears in a secondary transaction role", async () => {
+it("opens the wallet belonging to the provider role on a transaction", async () => {
   render(
     <AdminRelationsProvider>
       <FormRelations module="billing" name="wallet" id="provider" language="en">
@@ -821,16 +813,7 @@ it("opens the matched Wallet when its ID appears in a secondary transaction role
     expect.objectContaining({
       params: expect.objectContaining({
         filters: {
-          or: [
-            { column: "senderWalletId", method: "eq", value: "provider" },
-            { column: "recipientWalletId", method: "eq", value: "provider" },
-            { column: "providerWalletId", method: "eq", value: "provider" },
-            {
-              column: "advanceRecipientWalletId",
-              method: "eq",
-              value: "provider",
-            },
-          ],
+          and: [{ column: "walletId", method: "eq", value: "provider" }],
         },
       }),
     }),

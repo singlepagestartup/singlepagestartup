@@ -3,10 +3,15 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StoreWallets } from "./StoreWallets";
 import { useAdminRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
+import { useAdminRecords as useAssignmentCurrencies } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
 import { api as currencies } from "@sps/billing/models/currency/sdk/client";
 
 jest.mock(
   "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client",
+  () => ({ useAdminRecords: jest.fn() }),
+);
+jest.mock(
+  "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client",
   () => ({ useAdminRecords: jest.fn() }),
 );
 jest.mock("@sps/billing/models/currency/sdk/client", () => ({
@@ -23,7 +28,6 @@ it("shows active and historical wallet purposes with their currencies and endpoi
         storeId: "shop",
         walletId: "work",
         variant: "work-funding",
-        currencyId: "usd",
         startsAt: "2026-01-01",
         endsAt: null,
       },
@@ -32,9 +36,17 @@ it("shows active and historical wallet purposes with their currencies and endpoi
         storeId: "shop",
         walletId: "old",
         variant: "servicing",
-        currencyId: null,
         startsAt: "2025-01-01",
         endsAt: "2025-12-31",
+      },
+    ],
+  });
+  (useAssignmentCurrencies as jest.Mock).mockReturnValue({
+    status: "success",
+    data: [
+      {
+        storesToBillingModuleWalletsId: "first",
+        billingModuleCurrencyId: "usd",
       },
     ],
   });

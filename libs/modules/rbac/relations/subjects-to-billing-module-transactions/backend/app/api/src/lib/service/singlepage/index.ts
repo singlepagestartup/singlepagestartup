@@ -1,10 +1,12 @@
 import "reflect-metadata";
+import { createService as createProviderConnections } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import Decimal from "decimal.js";
 import { sql } from "drizzle-orm";
 import { v5 as uuidFromKey } from "uuid";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
+import { walletPostingReceipt } from "@sps/billing/models/transaction/backend/app/api/src/lib/repository";
 import type { IWorkReceipt } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { Repository } from "../../repository";
 
@@ -42,15 +44,21 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     data,
   }: {
     storeId: string;
-    data: typeof Table.$inferInsert & { senderId: string; recipientId: string };
+    data: typeof Table.$inferInsert & {
+      operationKey: string;
+      senderId: string;
+      recipientId: string;
+      providerSubjectId?: string;
+    };
   }) {
-    const { senderId, recipientId, ...record } = data;
+    const { senderId, recipientId, providerSubjectId, ...record } = data;
     const parties = await this.repository.principals(record.transactionId);
     if (
       !parties ||
       parties.storeId !== storeId ||
       senderId !== parties.senderId ||
-      recipientId !== parties.recipientId
+      recipientId !== parties.recipientId ||
+      (providerSubjectId ?? null) !== parties.providerSubjectId
     )
       throw new Error(
         "Conflict error. The task Store and posted wallets must match the authorized parties",
@@ -70,22 +78,42 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   ): IWorkReceipt & { subjectTransactionId: string } {
     const {
       workFunding,
+      providerWork,
+      resolutionActorId,
+      providerExecutorId,
+      connectionId,
       settlementProviderSubjectId,
+      providerSubjectId,
+      orderId,
+      assignmentId,
+      requestHoldId,
+      operationKey,
+      postingOperationKey,
       subjectTransactionUpdatedAt,
       ...fields
     } = row;
+    if (!operationKey)
+      throw new Error(
+        "Data integrity error. Work receipt has no operation key",
+      );
     let funding: IWorkReceipt["workFunding"] = null;
     if (workFunding) {
-      const { providerSubjectId, ...source } = workFunding;
       if (
         row.fundingPrecision === null ||
-        (providerSubjectId && !row.providerWalletId)
+        (row.providerWalletId && !providerSubjectId)
       )
         throw new Error(
           "Data integrity error. Accepted work funding is incomplete",
         );
       funding = {
-        ...source,
+        payer: workFunding.payer,
+        ...(workFunding.actualCost && { actualCost: true }),
+        ...(workFunding.requestMarkupPercent !== undefined && {
+          requestMarkupPercent: workFunding.requestMarkupPercent,
+        }),
+        ...(requestHoldId && { requestHoldId }),
+        ...(orderId && { orderId }),
+        ...(assignmentId && { assignmentId }),
         payerWalletId: row.senderWalletId,
         recipientWalletId: row.recipientWalletId,
         precision: row.fundingPrecision,
@@ -98,8 +126,26 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           }),
       };
     }
+    if (providerWork?.resolution && !resolutionActorId) {
+      throw new Error("Data integrity error. Work resolution has no author");
+    }
+    const resolution = providerWork?.resolution;
     return {
       ...fields,
+      walletPosting: walletPostingReceipt(
+        { ...fields, operationKey: postingOperationKey },
+        fields,
+      ),
+      providerWork: providerWork && {
+        ...providerWork,
+        executorId: providerExecutorId ?? undefined,
+        connectionId: connectionId ?? undefined,
+        resolution:
+          resolution && resolutionActorId
+            ? { ...resolution, actorId: resolutionActorId }
+            : undefined,
+      },
+      operationKey,
       workFunding: funding,
       settlement: row.settlement && {
         ...row.settlement,
@@ -108,6 +154,61 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         }),
       },
     };
+  }
+  async updateProviderWork(
+    receipt: IWorkReceipt & { subjectTransactionId: string },
+    providerWork: NonNullable<IWorkReceipt["providerWork"]>,
+  ) {
+    const { executorId, connectionId, resolution, ...details } = providerWork;
+    if (connectionId)
+      await createProviderConnections(this.appAssembly).bind(
+        receipt.id,
+        receipt.storeId,
+        connectionId,
+        executorId,
+      );
+    if (executorId && !connectionId)
+      throw new Error(
+        "Validation error. A provider executor requires its connection",
+      );
+    const storedResolution =
+      resolution && (({ actorId, ...statement }) => statement)(resolution);
+    if (
+      resolution &&
+      resolution.actorId !== receipt.providerWork?.resolution?.actorId
+    ) {
+      const [link] = await super.find({
+        params: {
+          filters: {
+            and: [
+              { column: "transactionId", method: "eq", value: receipt.id },
+              { column: "variant", method: "eq", value: "reconciler" },
+            ],
+          },
+        },
+      });
+      if (link) {
+        await this.update({
+          id: link.id,
+          data: { subjectId: resolution.actorId },
+        });
+      } else {
+        await this.create({
+          data: {
+            transactionId: receipt.id,
+            variant: "reconciler",
+            subjectId: resolution.actorId,
+          },
+        });
+      }
+    }
+    await this.update({
+      id: receipt.subjectTransactionId,
+      data: {
+        providerWork: { ...details, resolution: storedResolution },
+        updatedAt: new Date(),
+      },
+    });
   }
   async byKey(storeId: string, key: string) {
     const row = await this.repository.byKey(storeId, key);

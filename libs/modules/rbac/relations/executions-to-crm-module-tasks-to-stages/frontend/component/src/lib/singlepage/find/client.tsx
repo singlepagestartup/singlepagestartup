@@ -14,8 +14,8 @@ const columns: IReadOnlyTableColumn<IModel>[] = [
     cell: (row) => <code>{row.crmModuleTaskStageId}</code>,
   },
   {
-    label: "Triggering event ID",
-    cell: (row) => <code>{row.crmModuleTaskStageEventId ?? "—"}</code>,
+    label: "Variant",
+    cell: (row) => row.variant,
   },
 ];
 
@@ -38,7 +38,6 @@ export function Component({ apiProps, language }: IComponentProps) {
       searchableFields={[
         { column: "id", match: "uuid" },
         { column: "crmModuleTaskStageId", match: "uuid" },
-        { column: "crmModuleTaskStageEventId", match: "uuid" },
       ]}
       title="CRM task stages"
       columns={columns}

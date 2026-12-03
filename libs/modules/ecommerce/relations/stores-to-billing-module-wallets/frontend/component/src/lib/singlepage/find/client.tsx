@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
 import { useAdminRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
+import { useAdminRecords as useAssignmentCurrencies } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
 import type { IModel } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
 import {
   ReadOnlyTable,
@@ -23,6 +24,7 @@ const roles: Record<string, string> = {
 };
 
 interface IAssignment extends IModel {
+  currencyId?: string;
   currencyTitle?: string;
 }
 
@@ -48,7 +50,9 @@ function columnsFor(
       cell: (row) =>
         row.currencyId
           ? (row.currencyTitle ?? row.currencyId)
-          : "All accepted currencies",
+          : row.variant === "servicing"
+            ? "All accepted currencies"
+            : "—",
     },
     {
       label: "Starts",
@@ -66,10 +70,26 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
   const query = useAdminRecords(props);
   const assignments = query.status === "success" ? query.data : undefined;
   const visible = assignments?.slice(0, Number(props.params?.limit) - 1) ?? [];
+  const ids = visible.map(({ id }) => id);
+  const links = useAssignmentCurrencies({
+    params: {
+      filters: {
+        and: [
+          {
+            column: "storesToBillingModuleWalletsId",
+            method: "inArray",
+            value: ids,
+          },
+          { column: "variant", method: "eq", value: "settlement" },
+        ],
+      },
+    },
+    reactQueryOptions: {
+      enabled: props.reactQueryOptions?.enabled !== false && ids.length > 0,
+    },
+  });
   const currencyIds = [
-    ...new Set(
-      visible.flatMap((row) => (row.currencyId ? [row.currencyId] : [])),
-    ),
+    ...new Set(links.data?.map((row) => row.billingModuleCurrencyId)),
   ];
   const currencies = currencyApi.find({
     params: {
@@ -86,11 +106,21 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
   const visibleCurrencies = currencies.isSuccess ? currencies.data : undefined;
   const data = useMemo(() => {
     const byId = new Map(visibleCurrencies?.map((row) => [row.id, row.title]));
-    return assignments?.map((row) => ({
-      ...row,
-      currencyTitle: row.currencyId ? byId.get(row.currencyId) : undefined,
-    }));
-  }, [assignments, visibleCurrencies]);
+    const assignmentCurrencies = new Map(
+      links.data?.map((row) => [
+        row.storesToBillingModuleWalletsId,
+        row.billingModuleCurrencyId,
+      ]),
+    );
+    return assignments?.map((row) => {
+      const currencyId = assignmentCurrencies.get(row.id);
+      return {
+        ...row,
+        currencyId,
+        currencyTitle: currencyId ? byId.get(currencyId) : undefined,
+      };
+    });
+  }, [assignments, links.data, visibleCurrencies]);
   return { data, status: query.status };
 }
 
@@ -133,7 +163,6 @@ export function Component({
       searchableFields={[
         { column: "id", match: "uuid" },
         { column: "walletId", match: "uuid" },
-        { column: "currencyId", match: "uuid" },
         { column: "variant", match: "text" },
       ]}
       title="Wallet assignments"

@@ -154,7 +154,10 @@ import type { IEnsureSocialProfileKnowledgeAccessProps } from "./social-module/p
 import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-module/profile/avatar";
 import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./social-module/profile/avatar";
 
-import { ProviderConnections, type IProviderConnectionOperations } from "./provider-connections";
+import {
+  ProviderConnections,
+  type IProviderConnectionOperations,
+} from "./provider-connections";
 import { WalletAccounts } from "./billing/accounts";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
 import { Service as Storefront } from "./ecommerce/customer-work/storefront";
@@ -211,7 +214,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   get walletAccounts() {
-    return new WalletAccounts(this,this.ecommerceOrderProceedService);
+    return new WalletAccounts(this, this.ecommerceOrderProceedService);
   }
 
   get storefront() {
@@ -230,7 +233,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return createWorkParticipants(this.appAssembly);
   }
 
-  get workPayment() { return new WorkPayment(this); }
+  get workPayment() {
+    return new WorkPayment(this);
+  }
 
   get workLedger() {
     return new WorkLedger(
@@ -241,6 +246,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.modules.billing.transactionsToWallets,
       this.modules.billing.transactionsToTransactions,
       this.modules.crm.tasksToStagesToBillingModuleTransactions,
+      this.modules.ecommerce.ordersToBillingModuleTransactions,
+      this.modules.ecommerce
+        .storesToBillingModuleWalletsToBillingModuleTransactions,
       this.module.subjectsToBillingModuleWallets,
       (keys, run) => this.repository.withWalletLocks(keys, run),
       (receipt, orderId) => this.workPayment.allocate(receipt, orderId),
@@ -764,7 +772,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       module: this.module,
       modules: this.modules,
     }).execute(props, internal);
-    if (result.billingModule.invoices.some((invoice) => invoice.status === "paid")) {
+    if (
+      result.billingModule.invoices.some((invoice) => invoice.status === "paid")
+    ) {
       await this.ecommerceOrderProceedService.fulfillConfirmedCheckout(
         props.id,
         props.ecommerceModule.orders.map((order) => order.id),

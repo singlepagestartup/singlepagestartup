@@ -103,17 +103,19 @@ export class Service {
       }
     }
 
-    await paymentIntentsToCurrenciesApi.create({
-      data: {
-        paymentIntentId: entity.id,
-        currencyId: currency.id,
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+    if (!durableDispatch) {
+      await paymentIntentsToCurrenciesApi.create({
+        data: {
+          paymentIntentId: entity.id,
+          currencyId: currency.id,
         },
-      },
-    });
+        options: {
+          headers: {
+            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+          },
+        },
+      });
+    }
 
     logger.debug("currency", currency);
 

@@ -15,6 +15,13 @@
       "when": 1796335655747,
       "tag": "0001_wooden_micromacro",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796338024748,
+      "tag": "0002_giant_steve_rogers",
+      "breakpoints": true
     }
   ]
 }

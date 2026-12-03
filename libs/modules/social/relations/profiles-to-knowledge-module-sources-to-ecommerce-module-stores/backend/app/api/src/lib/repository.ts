@@ -1,0 +1,8 @@
+import "reflect-metadata";
+import { injectFromBase, injectable } from "inversify";
+import { DatabaseRepository } from "@sps/shared-backend-api";
+import { Table } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/backend/repository/database";
+
+@injectable()
+@injectFromBase()
+export class Repository extends DatabaseRepository<typeof Table> {}

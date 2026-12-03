@@ -406,7 +406,7 @@ export interface ICrmWorkspaceFunnelPage extends IPage<ICrmWorkspaceFunnel> {
 export interface ICrmWorkspaceEvent extends TJsonDates<
   Omit<ITaskEvent, "detail">
 > {
-  detail: Omit<ITaskEvent["detail"], "publicationId" | "previousPublicationId">;
+  detail: Omit<ITaskEvent["detail"], "publicationId">;
   assigneeName?: string;
   previousAssigneeName?: string;
 }

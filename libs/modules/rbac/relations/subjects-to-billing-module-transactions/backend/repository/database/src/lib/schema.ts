@@ -1,5 +1,22 @@
 import * as pg from "drizzle-orm/pg-core";
+import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database/src/lib/schema";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
+
+type ProviderResolution = (
+  | { kind: "no-charge"; reference: string }
+  | {
+      kind: "charged";
+      reference: string;
+      usd: string;
+      inputTokens: number;
+      outputTokens: number;
+    }
+) & { recordedAt: string };
+
+type StoredProviderWork = Omit<
+  IProviderWork,
+  "connectionId" | "executorId" | "resolution"
+> & { resolution?: ProviderResolution };
 
 export interface IProviderWork {
   providerMode?: "identity" | "server";
@@ -27,16 +44,7 @@ export interface IProviderWork {
   checkedAt?: string;
   uncoveredCostSps?: string;
   uncoveredCostUsd?: string;
-  resolution?: (
-    | { kind: "no-charge"; reference: string }
-    | {
-        kind: "charged";
-        reference: string;
-        usd: string;
-        inputTokens: number;
-        outputTokens: number;
-      }
-  ) & { actorId: string; recordedAt: string };
+  resolution?: ProviderResolution & { actorId: string };
 }
 export interface IWorkFundingSnapshot {
   payer: "customer" | "store-owner";
@@ -53,11 +61,7 @@ export interface IWorkFundingSnapshot {
 export interface IWorkFundingSource {
   payer: IWorkFundingSnapshot["payer"];
   actualCost?: true;
-  providerSubjectId?: string;
-  assignmentId?: string;
-  orderId?: string;
   requestMarkupPercent?: string;
-  requestHoldId?: string;
 }
 
 export const moduleName = "sps_rc";
@@ -79,10 +83,12 @@ export const Table = pg.pgTable(
       .timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    actorId: pg.uuid("actor_id").notNull(),
-    settlementProviderSubjectId: pg.uuid("settlement_provider_subject_id"),
-    operationKey: pg.text("operation_key").notNull(),
-    providerWork: pg.jsonb("provider_work").$type<IProviderWork>(),
+    subjectId: pg
+      .uuid("subject_id")
+      .notNull()
+      .references(() => Subject.id, { onDelete: "restrict" }),
+    operationKey: pg.text("operation_key"),
+    providerWork: pg.jsonb("provider_work").$type<StoredProviderWork>(),
     workFunding: pg.jsonb("work_funding").$type<IWorkFundingSource>(),
   },
   (t) => [

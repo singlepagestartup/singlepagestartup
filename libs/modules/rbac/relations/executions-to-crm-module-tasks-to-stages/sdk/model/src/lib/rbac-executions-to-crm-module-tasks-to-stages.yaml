@@ -7,7 +7,6 @@ required:
     executionId,
     variant,
     crmModuleTaskStageId,
-    crmModuleTaskStageEventId,
   ]
 properties:
   id: { type: string, format: uuid }
@@ -18,9 +17,4 @@ properties:
   crmModuleTaskStageId:
     type: string
     format: uuid
-    description: ID of a stable CRM task-stage record.
-  crmModuleTaskStageEventId:
-    type: string
-    format: uuid
-    nullable: true
-    description: Originating CRM history event, present on the origin link.
+    description: CRM task-stage record. For the event variant, this points to the history record that triggered work.

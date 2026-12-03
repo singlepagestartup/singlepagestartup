@@ -1269,11 +1269,7 @@ export class Service {
       history: {
         ...history,
         items: history.items.map(({ detail, ...event }) => {
-          const {
-            publicationId: _publicationId,
-            previousPublicationId: _previousPublicationId,
-            ...shown
-          } = detail;
+          const { publicationId: _publicationId, ...shown } = detail;
           if (event.kind === "migrated") {
             return { ...event, detail: { ...shown, reason: undefined } };
           }

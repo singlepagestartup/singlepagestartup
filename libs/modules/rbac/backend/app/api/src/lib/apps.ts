@@ -1,3 +1,7 @@
+import { serviceBootstrap as subjectsToCrmModuleTasksToStagesApp } from "@sps/rbac/relations/subjects-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToIdentitiesToBillingModuleTransactionsApp } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToEcommerceModuleStoresToSubjectsApp } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToIdentitiesToEcommerceModuleStoresApp } from "@sps/rbac/relations/subjects-to-identities-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as executionsToBillingModuleTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as executionsToCrmModuleTasksToStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToExecutions } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
@@ -52,13 +56,51 @@ export class Apps {
   bindApps() {
     this.apps.push({
       type: "relation",
+      route: "/subjects-to-crm-module-tasks-to-stages",
+      app: createModuleChildApp(
+        subjectsToCrmModuleTasksToStagesApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-identities-to-billing-module-transactions",
+      app: createModuleChildApp(
+        subjectsToIdentitiesToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-ecommerce-module-stores-to-subjects",
+      app: createModuleChildApp(
+        subjectsToEcommerceModuleStoresToSubjectsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-identities-to-ecommerce-module-stores",
+      app: createModuleChildApp(
+        subjectsToIdentitiesToEcommerceModuleStoresApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
       route: "/executions-to-billing-module-transactions",
-      app: createModuleChildApp(executionsToBillingModuleTransactions, this.assembly),
+      app: createModuleChildApp(
+        executionsToBillingModuleTransactions,
+        this.assembly,
+      ),
     });
     this.apps.push({
       type: "relation",
       route: "/executions-to-crm-module-tasks-to-stages",
-      app: createModuleChildApp(executionsToCrmModuleTasksToStages, this.assembly),
+      app: createModuleChildApp(
+        executionsToCrmModuleTasksToStages,
+        this.assembly,
+      ),
     });
     this.apps.push({
       type: "relation",
@@ -73,7 +115,10 @@ export class Apps {
     this.apps.push({
       type: "relation",
       route: "/subjects-to-billing-module-transactions",
-      app: createModuleChildApp(SubjectsToBillingModuleTransactionsApp, this.assembly),
+      app: createModuleChildApp(
+        SubjectsToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
     });
     this.apps.push({
       type: "relation",
@@ -187,7 +232,10 @@ export class Apps {
     this.apps.push({
       type: "relation",
       route: "/subjects-to-file-storage-module-files",
-      app: createModuleChildApp(subjectsToFileStorageModuleFiles, this.assembly),
+      app: createModuleChildApp(
+        subjectsToFileStorageModuleFiles,
+        this.assembly,
+      ),
     });
     this.apps.push({
       type: "relation",

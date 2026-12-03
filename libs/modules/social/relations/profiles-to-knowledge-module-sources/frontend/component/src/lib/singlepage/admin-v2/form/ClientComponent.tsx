@@ -35,9 +35,6 @@ export function Component(props: IComponentPropsExtended) {
       orderIndex: props.data?.orderIndex || 0,
       profileId: props.data?.profileId || "",
       knowledgeModuleSourceId: props.data?.knowledgeModuleSourceId || "",
-      storeId: props.data?.storeId ?? null,
-      offerId: props.data?.offerId ?? null,
-      projectId: props.data?.projectId ?? null,
     },
   });
 

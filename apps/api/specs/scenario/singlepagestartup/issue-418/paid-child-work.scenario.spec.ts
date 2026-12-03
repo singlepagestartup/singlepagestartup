@@ -346,8 +346,18 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             ),
           ).toHaveLength(2);
           expect(
-            stageLinks.filter(({ executionId }) => executionId === result.id),
-          ).toHaveLength(2);
+            stageLinks
+              .filter(({ executionId }) => executionId === result.id)
+              .map(({ variant, crmModuleTaskStageId }) => [
+                variant,
+                crmModuleTaskStageId,
+              ])
+              .sort(),
+          ).toEqual([
+            ["event", run.eventId],
+            ["origin-stage", originStage.id],
+            ["stage", relatedStage.id],
+          ]);
           await subject.workParticipants.create({
             data: {
               executionId: result.id,
@@ -897,13 +907,14 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           const budgetTaskId = budgetTask.id;
           async function nextBudgetEvent() {
             const operationKey = randomUUID();
+            const message = await social.message.create({ data: {} });
             const result = await crm.task.activity({
               storeId: store.id,
               taskId: budgetTaskId,
               actorId: customer.id,
               expectedRevision: budgetTask.revision,
               kind: "customer-message",
-              messageId: randomUUID(),
+              messageId: message.id,
               operationKey,
             });
             budgetTask = result.task;
@@ -927,19 +938,19 @@ it("reserves separate private steps through the server OpenAI key and publishes 
               taskBudget: "1",
               runBudget: "0.8",
             });
-          const reserved = await reserve("intake", budgetEventId, "0.6");
-          await expect(reserve("intake", budgetEventId, "0.3")).rejects.toThrow(
+          const reserved = await reserve("reply", budgetEventId, "0.6");
+          await expect(reserve("reply", budgetEventId, "0.3")).rejects.toThrow(
             "Run spending limit reached",
           );
           await expect(
-            reserve("intake", await nextBudgetEvent(), "0.5"),
+            reserve("reply", await nextBudgetEvent(), "0.5"),
           ).rejects.toThrow("Stage spending limit reached");
           await expect(
-            reserve("design", await nextBudgetEvent(), "0.6"),
+            reserve("review", await nextBudgetEvent(), "0.6"),
           ).rejects.toThrow("Task spending limit reached");
           await ledger.release(store.id, reserved.operationKey);
           await expect(
-            reserve("intake", await nextBudgetEvent(), "0.6"),
+            reserve("reply", await nextBudgetEvent(), "0.6"),
           ).resolves.toMatchObject({ state: "held" });
 
           const uncertainMessage = await subject.customerWork.messageFromThread(

@@ -71,7 +71,11 @@ function Rows({
       }
       const assignment = store.assignments.find(({ id }) => id === row.id);
       const connection = store.connections.find(({ id, identityId }) =>
-        assignment ? identityId === assignment.identityId : id === row.id,
+        assignment
+          ? identityId === assignment.identityId
+          : row.variant === "provider-owner"
+            ? identityId === row.identityId
+            : id === row.id,
       );
       if (connection) {
         providers.set(row.id, {

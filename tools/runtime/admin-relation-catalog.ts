@@ -440,6 +440,29 @@ async function buildCatalog(
       selectors.add(selector);
     }
 
+    const endpoints = relationEndpoints(
+      source,
+      fields,
+      entities,
+      endpointColumns[id],
+    );
+    if (source.kind === "relation") {
+      const namedColumns = new Set([endpoints.left, endpoints.right]);
+      const additionalReferences = new Set(
+        [
+          ...fields.map(({ column }) => column),
+          ...Object.keys(schemaColumns).filter((column) =>
+            /Ids?$/.test(column),
+          ),
+        ].filter((column) => !namedColumns.has(column)),
+      );
+      if (additionalReferences.size) {
+        throw new Error(
+          `Relation ${id} has references outside its two endpoints: ${Array.from(additionalReferences).join(", ")}`,
+        );
+      }
+    }
+
     const roleColumn =
       source.kind === "relation"
         ? (["variant", "role"] as const).find(
@@ -450,7 +473,7 @@ async function buildCatalog(
         : undefined;
     catalog.push({
       ...entityIdentity(source),
-      ...relationEndpoints(source, fields, entities, endpointColumns[id]),
+      ...endpoints,
       title: label(
         source.name.replace(
           /-(?:file-storage|website-builder|[^-]+)-module-/g,

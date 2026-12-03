@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_payment_order_offer" ADD COLUMN "order_index" integer DEFAULT 0 NOT NULL;

@@ -1,4 +1,6 @@
 import type { Service as SettlementLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
+import type { Service as FundingOrders } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/service";
+import type { Service as FundingAssignments } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/app/api/src/lib/service";
 import type { Service as TaskEvents } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/service";
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
@@ -80,6 +82,8 @@ export class WorkLedger {
     private readonly transactionWallets: Parties,
     private readonly settlements: SettlementLinks,
     private readonly taskEvents: TaskEvents,
+    private readonly fundingOrders: FundingOrders,
+    private readonly fundingAssignments: FundingAssignments,
     private readonly owners: IWalletOwnership,
     private readonly withLocks: <T>(
       keys: string[],
@@ -112,16 +116,7 @@ export class WorkLedger {
   }
 
   private async savedWallets(reservation: IReceipt) {
-    const [parties] = await this.transactionWallets.find({
-      params: {
-        filters: {
-          and: [
-            { column: "transactionId", method: "eq", value: reservation.id },
-          ],
-        },
-        limit: 1,
-      },
-    });
+    const parties = await this.transactionWallets.participants(reservation.id);
     if (!parties) {
       throw new Error("Data integrity error. Reservation wallets are missing");
     }
@@ -363,12 +358,9 @@ export class WorkLedger {
         fundingPrecision,
       },
     });
-    await this.transactionWallets.create({
-      data: {
-        transactionId: receipt.id,
-        ...parties,
-        providerWalletId: terms.workFunding?.provider?.walletId,
-      },
+    await this.transactionWallets.attachParticipants(receipt.id, {
+      ...parties,
+      providerWalletId: terms.workFunding?.provider?.walletId,
     });
     if (terms.reservationId) {
       await this.settlements.create({
@@ -379,15 +371,48 @@ export class WorkLedger {
         },
       });
     }
+    if (terms.workFunding?.orderId) {
+      await this.fundingOrders.create({
+        data: {
+          transactionId: receipt.id,
+          orderId: terms.workFunding.orderId,
+          variant: "work-funding",
+        },
+      });
+    }
+    if (terms.workFunding?.assignmentId) {
+      await this.fundingAssignments.create({
+        data: {
+          billingModuleTransactionId: receipt.id,
+          storesToBillingModuleWalletsId: terms.workFunding.assignmentId,
+          variant: "work-funding",
+        },
+      });
+    }
+    if (terms.workFunding?.requestHoldId) {
+      await this.settlements.create({
+        data: {
+          variant: "request-hold",
+          settlementTransactionId: receipt.id,
+          reservationTransactionId: terms.workFunding.requestHoldId,
+        },
+      });
+    }
     if (terms.eventId) {
       await this.taskEvents.record(input.taskId, terms.eventId, receipt.id);
+    }
+    if (terms.stageId) {
+      await this.taskEvents.recordBudgetStage(
+        input.taskId,
+        terms.stageId,
+        receipt.id,
+      );
     }
     await this.tasks.create({
       data: {
         variant: "work",
         transactionId: receipt.id,
         taskId: input.taskId,
-        stageId: terms.stageId,
         budget: terms.budget,
         runBudget: terms.runBudget,
       },
@@ -397,18 +422,15 @@ export class WorkLedger {
       data: {
         transactionId: receipt.id,
         operationKey: input.operationKey,
-        actorId: input.actorId,
+        subjectId: input.actorId,
+        providerSubjectId: terms.workFunding?.provider?.subjectId,
         senderId: input.senderId,
         recipientId: input.recipientId,
         workFunding: terms.workFunding
           ? {
               payer: terms.workFunding.payer,
               actualCost: terms.workFunding.actualCost,
-              providerSubjectId: terms.workFunding.provider?.subjectId,
-              assignmentId: terms.workFunding.assignmentId,
-              orderId: terms.workFunding.orderId,
               requestMarkupPercent: terms.workFunding.requestMarkupPercent,
-              requestHoldId: terms.workFunding.requestHoldId,
             }
           : undefined,
       },
@@ -704,13 +726,10 @@ export class WorkLedger {
       [`key:${storeId}:${reservation.operationKey}`],
       async () => {
         const current = await this.reservationById(storeId, reservationId);
-        await this.subjects.update({
-          id: current.subjectTransactionId,
-          data: {
-            providerWork: update(current.providerWork),
-            updatedAt: new Date(),
-          },
-        });
+        await this.subjects.updateProviderWork(
+          current,
+          update(current.providerWork),
+        );
         return this.reservationById(storeId, reservationId);
       },
     );
@@ -762,24 +781,16 @@ export class WorkLedger {
           );
         }
         const receipt = await this.post(input, row, "advance");
-        const [link] = await this.transactionWallets.find({
-          params: {
-            filters: {
-              and: [{ column: "transactionId", method: "eq", value: row.id }],
+        if (!row.advanceRecipientId) {
+          const advanceWallets = await this.savedWallets(receipt);
+          await this.transactionWallets.create({
+            data: {
+              transactionId: row.id,
+              walletId: advanceWallets.recipientWalletId,
+              variant: "advance-recipient",
             },
-          },
-        });
-        if (!link) {
-          throw new Error(
-            "Data integrity error. Reservation wallets are missing",
-          );
+          });
         }
-        const advanceWallets = await this.savedWallets(receipt);
-        const advanceRecipientWalletId = advanceWallets.recipientWalletId;
-        await this.transactionWallets.update({
-          id: link.id,
-          data: { advanceRecipientWalletId },
-        });
         await this.transactions.update({
           id: row.id,
           data: {
@@ -1107,10 +1118,15 @@ export class WorkLedger {
           receipts.push(await this.post(payment, current, movement));
         }
       }
-      await this.subjects.update({
-        id: row.subjectTransactionId,
-        data: { settlementProviderSubjectId: input.providerSubjectId },
-      });
+      if (input.providerSubjectId) {
+        await this.subjects.create({
+          data: {
+            variant: "settlement-provider",
+            transactionId: row.id,
+            subjectId: input.providerSubjectId,
+          },
+        });
+      }
       await this.transactions.update({
         id: row.id,
         data: {

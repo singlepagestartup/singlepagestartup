@@ -230,29 +230,6 @@ export class AccountOverview {
         ...receiptIds,
         ...refunds.values(),
       ]);
-    const allocation = this.ecommerce.ordersToBillingModuleTransactions;
-    const returnedFees = refunds.size
-      ? await allocation.find(
-          inIds("transactionId", refunds.keys(), { variant: "fee-refund" }),
-        )
-      : [];
-    const originalIds = returnedFees.flatMap((row) =>
-      row.originalAllocationId ? [row.originalAllocationId] : [],
-    );
-    const originals = originalIds.length
-      ? await allocation.find(inIds("id", originalIds))
-      : [];
-    const byAllocation = new Map(
-      originals.map((row) => [row.id, row.chargeId]),
-    );
-    const originalChargeId = new Map(
-      returnedFees.map((row) => [
-        row.transactionId + ":" + row.chargeId,
-        row.originalAllocationId
-          ? byAllocation.get(row.originalAllocationId)
-          : null,
-      ]),
-    );
     const workByTransaction = new Map(work.map((row) => [row.id, row]));
     const supplierIds = new Set(work.map((row) => row.storeId));
     const supplierStores = supplierIds.size
@@ -357,10 +334,7 @@ export class AccountOverview {
           !(charge.recipientWalletId && ownedIds.has(charge.recipientWalletId))
         )
           return [];
-        const chargeId = refunds.has(row.id)
-          ? originalChargeId.get(row.id + ":" + charge.id)
-          : charge.id;
-        const fee = acceptedFees.find((f) => f.id === chargeId);
+        const fee = acceptedFees.find((f) => f.id === charge.id);
         return [
           {
             id: charge.id,

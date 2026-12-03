@@ -1,3 +1,4 @@
+import { Table as AssignmentCurrency } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database";
 import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { api as invoiceLinkApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
@@ -529,6 +530,24 @@ async function fixture(type = "one_off", walletDeposit = false) {
   };
 }
 
+it("keeps the original product and merchant of an accepted payment", async () => {
+  const f = await fixture();
+  const order = await f.createCart();
+  const { intent } = await f.attachPayment(order.id);
+  const [offer] = await f.offers.find(where("productId", f.item.id));
+  const alternative = await f.createAlternativeProduct();
+  await expect(
+    f.offers.update({ id: offer.id, data: { productId: alternative.id } }),
+  ).rejects.toThrow("accepted payment");
+  const [accepted] = await f.order.ordersToBillingModulePaymentIntents.find(
+    where("billingModulePaymentIntentId", intent.id),
+  );
+  expect(accepted.purchaseSnapshot.charge).toMatchObject({
+    productId: f.item.id,
+    storeId: f.store.id,
+  });
+});
+
 async function freshCheckout() {
   const subjectRepository = new SubjectRepository(new SubjectConfiguration());
   const subjects = new CRUDService(subjectRepository);
@@ -697,6 +716,17 @@ it.each([
       depositWalletId = walletIds[1];
       otherWalletId = walletIds[0];
       cleanup.push(async () => {
+        await db
+          .delete(AssignmentCurrency)
+          .where(
+            inArray(
+              AssignmentCurrency.storesToBillingModuleWalletsId,
+              db
+                .select({ id: WalletAssignment.id })
+                .from(WalletAssignment)
+                .where(eq(WalletAssignment.storeId, f.store.id)),
+            ),
+          );
         await db
           .delete(WalletAssignment)
           .where(eq(WalletAssignment.storeId, f.store.id));
@@ -1010,15 +1040,29 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
       );
     await db.delete(Intents).where(inArray(Intents.id, paymentIntents));
     await db.delete(Allocation).where(eq(Allocation.orderId, order.id));
+    await db.delete(WalletReceipt).where(
+      inArray(
+        WalletReceipt.id,
+        db
+          .select({ id: ReceiptWallets.transactionId })
+          .from(ReceiptWallets)
+          .where(
+            and(
+              eq(ReceiptWallets.walletId, buyerWallet.id),
+              eq(ReceiptWallets.variant, "sender"),
+            ),
+          ),
+      ),
+    );
     await db
-      .delete(WalletReceipt)
+      .delete(AssignmentCurrency)
       .where(
         inArray(
-          WalletReceipt.id,
+          AssignmentCurrency.storesToBillingModuleWalletsId,
           db
-            .select({ id: ReceiptWallets.transactionId })
-            .from(ReceiptWallets)
-            .where(eq(ReceiptWallets.senderWalletId, buyerWallet.id)),
+            .select({ id: WalletAssignment.id })
+            .from(WalletAssignment)
+            .where(eq(WalletAssignment.storeId, f.store.id)),
         ),
       );
     await db
@@ -1281,10 +1325,13 @@ it("requires the buyer to select the store in an older cart before checkout can 
   const f = await fixture();
   const cart = await f.createCart();
   const [line] = (await f.graph(cart.id)).products;
-  await f.lines.repository.updateFirstByField("id", line.id, {
-    offerId: null,
-    quoteVersion: null,
-    quoteExpiresAt: null,
+  await f.lines.update({
+    id: line.id,
+    data: {
+      offerId: null,
+      quoteVersion: null,
+      quoteExpiresAt: null,
+    },
   });
   const input = {
     id: f.buyer.id,
@@ -1362,10 +1409,13 @@ it.each(["ambiguous", "multiple-products", "sold-out", "delivery-required"])(
     const f = await fixture();
     const cart = await f.createCart();
     const [line] = (await f.graph(cart.id)).products;
-    await f.lines.repository.updateFirstByField("id", line.id, {
-      offerId: null,
-      quoteVersion: null,
-      quoteExpiresAt: null,
+    await f.lines.update({
+      id: line.id,
+      data: {
+        offerId: null,
+        quoteVersion: null,
+        quoteExpiresAt: null,
+      },
     });
     if (state === "ambiguous") {
       await f.offers.create({
@@ -1433,7 +1483,7 @@ it("reopens a durable historical invoice without guessing a legacy line offer or
     data: { ...payment.invoice, paymentUrl: "https://fixture.test/existing" },
   });
   const [line] = (await f.graph(cart.id)).products;
-  await f.lines.repository.updateFirstByField("id", line.id, { offerId: null });
+  await f.lines.update({ id: line.id, data: { offerId: null } });
   const offer = await f.offers.findById({ id: line.offerId });
   await f.offers.update({
     id: offer.id,
@@ -2824,8 +2874,11 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
     if (kind === "legacy-digital") {
       const legacyLines = await f.lines.find(where("orderId", cart.id));
       for (const line of legacyLines) {
-        await f.lines.repository.updateFirstByField("id", line.id, {
-          offerId: null,
+        await f.lines.update({
+          id: line.id,
+          data: {
+            offerId: null,
+          },
         });
       }
       const legacyPayments =
@@ -2833,11 +2886,10 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
           where("orderId", cart.id),
         );
       for (const link of legacyPayments) {
-        await f.order.ordersToBillingModulePaymentIntents.repository.updateFirstByField(
-          "id",
-          link.id,
-          { purchaseSnapshot: null, offerId: null, orderLineId: null },
-        );
+        await f.order.ordersToBillingModulePaymentIntents.update({
+          id: link.id,
+          data: { purchaseSnapshot: null, offerId: null, orderLineId: null },
+        });
       }
       const accepted = await f.order.findById({ id: cart.id });
       await f.order.repository.updateFirstByField("id", cart.id, {

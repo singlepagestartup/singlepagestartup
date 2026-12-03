@@ -79,9 +79,10 @@ export class AccountOrders {
         criteria({ orderId }),
       ),
       this.ecommerce.order.work.findByOrder(orderId),
-      this.ecommerce.ordersToBillingModuleTransactions.find(
-        criteria({ orderId, variant: "work-expense" }),
-      ),
+      this.ecommerce.ordersToBillingModuleTransactions.findAllocations({
+        orderId,
+        variants: ["work-expense"],
+      }),
     ]);
     const taskIds = new Set(tasks.map((task) => task.taskId));
     if (work?.storeId === storeId) taskIds.add(work.taskId);

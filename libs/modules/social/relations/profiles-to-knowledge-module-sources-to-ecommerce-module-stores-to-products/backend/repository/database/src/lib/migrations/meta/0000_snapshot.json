@@ -1,0 +1,99 @@
+{
+  "id": "92dd677b-fe79-42c4-a427-886721678ee9",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_sl_source_scope_offer": {
+      "name": "sps_sl_source_scope_offer",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'scope'"
+        },
+        "profiles_to_knowledge_module_sources_id": {
+          "name": "profiles_to_knowledge_module_sources_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stores_to_products_id": {
+          "name": "stores_to_products_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_sl_source_scope_offer_profiles_to_knowledge_module_sources_id_sl_ps_to_ke_me_ss_gch_id_fk": {
+          "name": "sps_sl_source_scope_offer_profiles_to_knowledge_module_sources_id_sl_ps_to_ke_me_ss_gch_id_fk",
+          "tableFrom": "sps_sl_source_scope_offer",
+          "tableTo": "sl_ps_to_ke_me_ss_gch",
+          "columnsFrom": [
+            "profiles_to_knowledge_module_sources_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_sl_source_scope_offer_stores_to_products_id_sps_ee_ss_to_ps_vn7_id_fk": {
+          "name": "sps_sl_source_scope_offer_stores_to_products_id_sps_ee_ss_to_ps_vn7_id_fk",
+          "tableFrom": "sps_sl_source_scope_offer",
+          "tableTo": "sps_ee_ss_to_ps_vn7",
+          "columnsFrom": [
+            "stores_to_products_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

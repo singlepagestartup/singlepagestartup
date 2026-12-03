@@ -1,22 +1,129 @@
-import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
+import { createService as createCustomers } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/backend/app/api/src/lib/bootstrap";
+import type { Repository } from "../../repository";
 import { Table } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
 
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
-  get modules() {
-    return this.appAssembly.getOrCreate(createModules);
+  declare repository: Repository;
+  private get customers() {
+    return createCustomers(this.appAssembly);
   }
 
-  bindAssistant(input: {
+  async forCustomer(customerId: string, storeId: string) {
+    const links = await this.customers.find({
+      params: {
+        filters: {
+          and: [
+            { column: "variant", method: "eq", value: "customer" },
+            { column: "subjectId", method: "eq", value: customerId },
+          ],
+        },
+      },
+    });
+    if (!links.length) return [];
+    return super.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: links.map((x) => x.subjectsToEcommerceModuleStoresId),
+            },
+            { column: "ecommerceModuleStoreId", method: "eq", value: storeId },
+            { column: "variant", method: "eq", value: "assistant" },
+          ],
+        },
+      },
+    });
+  }
+
+  private async withCustomers(records: (typeof Table.$inferSelect)[]) {
+    const assistants = records.filter((row) => row.variant === "assistant");
+    const links = assistants.length
+      ? await this.customers.find({
+          params: {
+            filters: {
+              and: [
+                { column: "variant", method: "eq", value: "customer" },
+                {
+                  column: "subjectsToEcommerceModuleStoresId",
+                  method: "inArray",
+                  value: assistants.map(({ id }) => id),
+                },
+              ],
+            },
+          },
+        })
+      : [];
+    const customers = new Map<string, string>();
+    for (const link of links) {
+      const current = customers.get(link.subjectsToEcommerceModuleStoresId);
+      if (current && current !== link.subjectId)
+        throw new Error(
+          "Conflict error. Store assistant has multiple customers",
+        );
+      customers.set(link.subjectsToEcommerceModuleStoresId, link.subjectId);
+    }
+    return records.map((row) => ({
+      ...row,
+      customerSubjectId: customers.get(row.id) ?? null,
+    }));
+  }
+
+  override async find(props?: Parameters<Repository["find"]>[0]) {
+    return this.withCustomers(await super.find(props));
+  }
+
+  override async findById(props: { id: string }) {
+    const row = await super.findById(props);
+    return row ? (await this.withCustomers([row]))[0] : null;
+  }
+
+  async bindAssistant(input: {
     subjectId: string;
     customerSubjectId: string;
     ecommerceModuleStoreId: string;
   }) {
-    return this.insert({ ...input, variant: "assistant" });
+    const { subjectId, customerSubjectId, ecommerceModuleStoreId } = input;
+    if (subjectId === customerSubjectId)
+      throw new Error(
+        "Validation error. Customer cannot be their own assistant",
+      );
+    return this.repository.withAssistantLock(
+      ecommerceModuleStoreId,
+      customerSubjectId,
+      async () => {
+        const [existing] = await this.forCustomer(
+          customerSubjectId,
+          ecommerceModuleStoreId,
+        );
+        if (existing) {
+          if (existing.subjectId !== subjectId)
+            throw new Error(
+              "Conflict error. Customer already has a store assistant",
+            );
+          return existing;
+        }
+        const row = await this.insert({
+          subjectId,
+          ecommerceModuleStoreId,
+          variant: "assistant",
+        });
+        await this.customers.create({
+          data: {
+            subjectsToEcommerceModuleStoresId: row.id,
+            subjectId: customerSubjectId,
+            variant: "customer",
+          },
+        });
+        return row;
+      },
+    );
   }
 
   override async create(props: { data: Partial<typeof Table.$inferInsert> }) {
@@ -52,7 +159,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   private assertOrdinaryRole(data: Partial<typeof Table.$inferSelect>) {
-    if (data.variant === "assistant" || data.customerSubjectId) {
+    if (
+      data.variant === "assistant" ||
+      Reflect.get(data, "customerSubjectId") != null
+    ) {
       throw new Error(
         "Forbidden error. Store assistants are managed by customer work",
       );

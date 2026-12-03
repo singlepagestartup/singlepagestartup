@@ -637,8 +637,9 @@ it("delivers a private answer while the owner edits its budget and stops work wh
             params: {
               filters: {
                 and: [
+                  { column: "variant", method: "eq", value: "event" },
                   {
-                    column: "crmModuleTaskStageEventId",
+                    column: "crmModuleTaskStageId",
                     method: "eq",
                     value: stockRun.eventId,
                   },

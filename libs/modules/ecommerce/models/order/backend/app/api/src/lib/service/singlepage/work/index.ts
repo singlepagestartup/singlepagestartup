@@ -318,18 +318,16 @@ export class Service {
               method: "inArray",
               value: ids,
             },
-            { column: "variant", method: "eq", value: "receipt-default" },
+            {
+              column: "variant",
+              method: "inArray",
+              value: ["receipt-default", "receipt-private"],
+            },
           ],
         },
       },
     });
-    return new Set(
-      links.flatMap((link) =>
-        !link.privateReceiptFileId || link.legacyReceiptLocation
-          ? [link.fileStorageModuleFileId]
-          : [],
-      ),
-    );
+    return new Set(links.map((link) => link.fileStorageModuleFileId));
   }
 
   private async requiresAcceptance(orderId: string) {
@@ -411,17 +409,14 @@ export class Service {
         "Conflict error. The cart changed. A new result is required",
       );
     }
-    const primary = await this.order.module.ordersToProducts.find({
+    const lines = await this.order.module.ordersToProducts.find({
       params: {
         filters: {
-          and: [
-            { column: "orderId", method: "eq", value: orderId },
-            { column: "parentLineId", method: "isNull", value: null },
-          ],
+          and: [{ column: "orderId", method: "eq", value: orderId }],
         },
       },
     });
-    for (const line of primary) {
+    for (const line of lines.filter((entry) => !entry.parentLineId)) {
       const product = await this.order.module.product.findById({
         id: line.productId,
       });

@@ -7,7 +7,6 @@ required:
     variant,
     storeId,
     walletId,
-    currencyId,
     startsAt,
     endsAt,
     orderIndex,
@@ -20,7 +19,6 @@ properties:
   variant: { type: string }
   storeId: { type: string, format: uuid }
   walletId: { type: string, format: uuid }
-  currencyId: { type: string, format: uuid, nullable: true }
   startsAt: { type: string, format: date-time }
   endsAt: { type: string, format: date-time, nullable: true }
   orderIndex: { type: integer }

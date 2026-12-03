@@ -1,14 +1,45 @@
+import Decimal from "decimal.js";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { and, desc, eq, getTableColumns, or, inArray, sql } from "drizzle-orm";
 import { Table as Settlements } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
-import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { Table as WalletLinks } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { walletParties as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/repository";
 import {
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/billing/models/transaction/backend/repository/database";
+
+export function walletPostingReceipt(
+  row: Pick<
+    typeof Table.$inferSelect,
+    | "walletPosting"
+    | "operationType"
+    | "operationKey"
+    | "purpose"
+    | "currencyId"
+    | "amount"
+  >,
+  wallets?: { senderWalletId: string; recipientWalletId: string },
+) {
+  if (!row.walletPosting) return null;
+  if (!wallets || !row.operationType || !row.operationKey)
+    throw new Error(
+      "Configuration error. Wallet receipt has no recorded payment parties",
+    );
+  return {
+    ...row.walletPosting,
+    senderWalletId: wallets.senderWalletId,
+    recipientWalletId: wallets.recipientWalletId,
+    purpose: row.purpose,
+    currencyId: row.currencyId,
+    operationType: row.operationType,
+    operationKey: row.operationKey,
+    amount: new Decimal(row.amount).toFixed(),
+  };
+}
 
 @injectable()
 @injectFromBase()
@@ -33,18 +64,48 @@ export class Repository extends DatabaseRepository<typeof Table> {
     operationKey: string,
   ) {
     await this.trackRead();
+    await trackRepositoryRead(WalletLinks, this.db);
     const [record] = await this.db
-      .select()
+      .select(getTableColumns(Table))
       .from(Table)
+      .innerJoin(
+        WalletLinks,
+        and(
+          eq(WalletLinks.transactionId, Table.id),
+          eq(WalletLinks.variant, "sender"),
+          eq(WalletLinks.walletId, senderWalletId),
+        ),
+      )
       .where(
         and(
-          sql`${Table.walletPosting}->>'senderWalletId' = ${senderWalletId}`,
           eq(Table.operationType, operationType),
           eq(Table.operationKey, operationKey),
         ),
       )
       .limit(1);
-    return record;
+    return record && (await this.withWalletReceipts([record]))[0];
+  }
+
+  async withWalletReceipts<Row extends typeof Table.$inferSelect>(rows: Row[]) {
+    const ids = rows.filter((row) => row.walletPosting).map((row) => row.id);
+    let parties = new Map<
+      string,
+      { senderWalletId: string; recipientWalletId: string }
+    >();
+    if (ids.length) {
+      await trackRepositoryRead(WalletLinks, this.db, {
+        and: [{ column: "transactionId", method: "inArray", value: ids }],
+      });
+      const links = await this.db
+        .select()
+        .from(Parties)
+        .where(inArray(Parties.transactionId, ids));
+      parties = new Map(links.map((link) => [link.transactionId, link]));
+    }
+    return rows.map((row) => ({
+      ...row,
+      walletPosting: walletPostingReceipt(row, parties.get(row.id)),
+    }));
   }
 
   async walletOperationRows(
@@ -53,7 +114,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     before?: string,
   ) {
     await this.trackRead();
-    await trackRepositoryRead(Parties, this.db);
+    await trackRepositoryRead(WalletLinks, this.db);
     await trackRepositoryRead(Settlements, this.db);
     const matches = or(
       inArray(Parties.senderWalletId, walletIds),
@@ -90,7 +151,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     currencyId?: string;
   }) {
     await this.trackRead();
-    await trackRepositoryRead(Parties, this.db);
+    await trackRepositoryRead(WalletLinks, this.db);
     const { walletId, currencyId } = params;
     return this.db
       .select({
@@ -119,7 +180,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async heldAmounts(walletId: string, currencyId: string) {
     await this.trackRead();
-    await trackRepositoryRead(Parties, this.db);
+    await trackRepositoryRead(WalletLinks, this.db);
     const [totals] = await this.db
       .select({
         reserved: sql<string>`coalesce(sum(${Table.amount}) filter(where ${Parties.senderWalletId}=${walletId}),0)::text`,
@@ -131,7 +192,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           eq(Table.state, "held"),
-          eq(Parties.currencyId, currencyId),
+          eq(Table.currencyId, currencyId),
           or(
             eq(Parties.senderWalletId, walletId),
             eq(Parties.advanceRecipientWalletId, walletId),

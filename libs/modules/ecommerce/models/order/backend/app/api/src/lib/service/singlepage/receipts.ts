@@ -93,6 +93,10 @@ export class OrderReceipts {
       }
       return { ...line, product };
     });
+    const exchange =
+      entity.variant === "currency-exchange"
+        ? await this.order.walletSettlement.savedPayment(entity.id)
+        : undefined;
     const ordersToBillingModuleCurrencies = selectedLinks.map((link) => {
       const billingModuleCurrency = currenciesById.get(
         link.billingModuleCurrencyId,
@@ -100,17 +104,26 @@ export class OrderReceipts {
       if (!billingModuleCurrency) {
         throw new Error("Not Found error. Order receipt currency not found");
       }
-      return { ...link, billingModuleCurrency };
+      return {
+        ...link,
+        amount: exchange?.amount ?? link.amount,
+        billingModuleCurrency,
+      };
     });
     const checkoutAttributesByCurrency = paid
       ? {
           amount: parseExactMonetaryAmount(paid.price),
           type: ordersToProducts[0].product.type,
         }
-      : await this.order.findByIdCheckoutAttributesByCurrency({
-          id: entity.id,
-          billingModuleCurrencyId: selectedLinks[0].billingModuleCurrencyId,
-        });
+      : exchange
+        ? {
+            amount: parseExactMonetaryAmount(exchange.amount),
+            type: ordersToProducts[0].product.type,
+          }
+        : await this.order.findByIdCheckoutAttributesByCurrency({
+            id: entity.id,
+            billingModuleCurrencyId: selectedLinks[0].billingModuleCurrencyId,
+          });
     const { fulfillmentWork, bankQuote, ...order } = entity;
     return {
       ...order,

@@ -18,7 +18,6 @@ export const Table = pg.pgTable(
       .defaultNow(),
     variant: pg.text("variant").notNull().default("stage"),
     executionId: pg.uuid("execution_id").notNull(),
-    crmModuleTaskStageEventId: pg.uuid("crm_task_stage_event_id"),
     crmModuleTaskStageId: pg.uuid("crm_task_stage_id").notNull(),
   },
   (t) => [
@@ -31,13 +30,6 @@ export const Table = pg.pgTable(
       .onDelete("cascade"),
     pg
       .foreignKey({
-        name: "rc_execution_task_stage_event_fk",
-        columns: [t.crmModuleTaskStageEventId],
-        foreignColumns: [TaskStage.id],
-      })
-      .onDelete("restrict"),
-    pg
-      .foreignKey({
         name: "rc_execution_task_stage_stage_fk",
         columns: [t.crmModuleTaskStageId],
         foreignColumns: [TaskStage.id],
@@ -45,6 +37,5 @@ export const Table = pg.pgTable(
       .onDelete("restrict"),
     pg.index("rc_execution_stages").on(t.executionId),
     pg.index("rc_task_stage_executions").on(t.crmModuleTaskStageId),
-    pg.index("rc_task_stage_event_executions").on(t.crmModuleTaskStageEventId),
   ],
 );

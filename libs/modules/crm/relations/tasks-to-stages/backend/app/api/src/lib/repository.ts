@@ -9,6 +9,7 @@ import {
   and,
   asc,
   notExists,
+  or,
   notInArray,
   ne,
   isNull,
@@ -28,13 +29,42 @@ import type {
 } from "@sps/crm/models/funnel/sdk/model";
 
 import { alias } from "drizzle-orm/pg-core";
+import { Table as TaskEventLink } from "@sps/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
+import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
 import { Table as FunnelStage } from "@sps/crm/relations/funnels-to-stages/backend/repository/database";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  transaction<T>(operation: () => Promise<T>) {
+    return withConsistencyTransaction(this.db, operation);
+  }
+
+  async stageContexts(eventIds: string[]) {
+    await trackRepositoryRead(Stage, this.db);
+    await trackRepositoryRead(Table, this.db);
+    await trackRepositoryRead(FunnelTask, this.db);
+    return this.db
+      .select({
+        id: Table.id,
+        key: Stage.key,
+        kind: Table.kind,
+        publication: FunnelTask.funnelId,
+      })
+      .from(Table)
+      .innerJoin(Stage, eq(Stage.id, Table.stageId))
+      .leftJoin(
+        FunnelTask,
+        and(
+          eq(FunnelTask.taskId, Table.taskId),
+          eq(FunnelTask.variant, "primary"),
+        ),
+      )
+      .where(inArray(Table.id, eventIds));
+  }
+
   async funnelStages(funnelId: string, keys: string[]) {
     await trackRepositoryRead(Stage, this.db);
     await trackRepositoryRead(FunnelStage, this.db, {
@@ -86,7 +116,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           eq(Table.taskId, taskId),
           ne(Table.variant, "history"),
-          eq(sql`${Table.detail}->>'stageId'`, key),
+          eq(Stage.key, key),
         ),
       );
     if (!row) {
@@ -99,14 +129,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "taskId", method: "eq", value: taskId }],
     });
+    await trackRepositoryRead(Stage, this.db);
     const [row] = await this.db
-      .select()
+      .select(getTableColumns(Table))
       .from(Table)
+      .innerJoin(Stage, eq(Stage.id, Table.stageId))
       .where(
         and(
           eq(Table.taskId, taskId),
           ne(Table.variant, "history"),
-          eq(sql`${Table.detail}->>'stageId'`, key),
+          eq(Stage.key, key),
         ),
       );
     return row;
@@ -116,12 +148,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "taskId", method: "eq", value: taskId }],
     });
+    await trackRepositoryRead(Stage, this.db);
     return this.db
       .select({
-        key: sql<string>`${Table.detail}->>'stageId'`,
+        key: Stage.key,
         variant: Table.variant,
       })
       .from(Table)
+      .innerJoin(Stage, eq(Stage.id, Table.stageId))
       .where(and(eq(Table.taskId, taskId), ne(Table.variant, "history")));
   }
 
@@ -150,7 +184,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           eq(Table.taskId, taskId),
-          eq(sql`${Table.detail}->>'stageId'`, key),
+          inArray(
+            Table.stageId,
+            this.db
+              .select({ id: Stage.id })
+              .from(Stage)
+              .where(eq(Stage.key, key)),
+          ),
           ne(Table.variant, "history"),
         ),
       )
@@ -169,26 +209,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
   }
 
-  async linkReplyAction(id: string, actionId: string) {
-    const [linked] = await this.db
-      .update(Table)
-      .set({
-        detail: sql`jsonb_set(${Table.detail}, '{replyActionId}', to_jsonb(${actionId}::text))`,
-      })
-      .where(
-        and(
-          eq(Table.id, id),
-          eq(Table.pending, true),
-          sql`${Table.detail}->>'replyActionId' is null`,
-        ),
-      )
-      .returning({ id: Table.id });
-    return Boolean(linked);
+  async withPendingEvent(id: string, operation: () => Promise<boolean>) {
+    return withConsistencyTransaction(this.db, async () => {
+      const [event] = await this.db
+        .select({ id: Table.id })
+        .from(Table)
+        .where(and(eq(Table.id, id), eq(Table.pending, true)))
+        .for("update");
+      return event ? operation() : false;
+    });
   }
 
   async finishPending(
     id: string,
-    onFinish: (actionId?: string) => Promise<void>,
+    onFinish: () => Promise<void>,
     beforeFinish?: (event: typeof Table.$inferSelect) => Promise<boolean>,
   ) {
     return withConsistencyTransaction(this.db, async () => {
@@ -218,12 +252,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .update(Table)
         .set({ pending: false })
         .where(and(eq(Table.id, id), eq(Table.pending, true)))
-        .returning({ detail: Table.detail });
+        .returning({ id: Table.id });
       if (event) {
-        await onFinish(event.detail.replyActionId);
+        await onFinish();
       }
       return true;
     });
+  }
+
+  private workRequestLinks(requestId: string) {
+    return this.db
+      .select({ id: TaskEventLink.sourceTaskToStageId })
+      .from(TaskEventLink)
+      .where(
+        and(
+          eq(TaskEventLink.targetTaskToStageId, requestId),
+          eq(TaskEventLink.variant, "work-request"),
+        ),
+      );
   }
 
   async hasOtherPendingWork(
@@ -239,7 +285,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(Table.taskId, taskId),
           eq(Table.pending, true),
           ne(Table.id, eventId),
-          sql`(${Table.id} = ${requestId}::uuid OR ${Table.detail}->>'workRequestEventId' = ${requestId})`,
+          or(
+            eq(Table.id, requestId),
+            inArray(Table.id, this.workRequestLinks(requestId)),
+          ),
         ),
       )
       .limit(1);
@@ -262,7 +311,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           eq(Table.taskId, taskId),
-          sql`(${Table.id} = ${requestId}::uuid OR ${Table.detail}->>'workRequestEventId' = ${requestId})`,
+          or(
+            eq(Table.id, requestId),
+            inArray(Table.id, this.workRequestLinks(requestId)),
+          ),
           sql`${Table.detail}->>'workReplyCompleted' = 'true'`,
         ),
       )
@@ -284,7 +336,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(Table.pending, true),
           eq(Table.kind, "stage-check"),
           ne(Table.id, eventId),
-          sql`${Table.detail}->>'workRequestEventId' = ${requestId}`,
+          inArray(Table.id, this.workRequestLinks(requestId)),
         ),
       );
   }
@@ -352,8 +404,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .limit(limit);
   }
 
-  async forMessages(taskId: string | undefined, messageIds: string[]) {
-    if (!messageIds.length) {
+  async forMessageEvents(taskId: string | undefined, eventIds: string[]) {
+    if (!eventIds.length) {
       return [];
     }
     await trackRepositoryRead(Table, this.db);
@@ -363,7 +415,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           taskId ? eq(Table.taskId, taskId) : undefined,
-          inArray(sql`${Table.detail}->>'messageId'`, messageIds),
+          inArray(Table.id, eventIds),
           inArray(Table.kind, [
             "customer-message",
             "staff-message",
@@ -436,14 +488,29 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "taskId", method: "eq", value: taskId }],
     });
+    await trackRepositoryRead(Stage, this.db);
+    await trackRepositoryRead(TaskEventLink, this.db);
+    const previousState = alias(Table, "previous_task_stage_state");
+    const previousStage = alias(Stage, "previous_task_stage");
     const visits = await this.db
       .selectDistinct({
-        previousStageId: sql<
-          string | null
-        >`${Table.detail} ->> 'previousStageId'`,
-        stageId: sql<string | null>`${Table.detail} ->> 'stageId'`,
+        stageId: Stage.key,
+        previousStageId: previousStage.key,
       })
       .from(Table)
+      .innerJoin(Stage, eq(Stage.id, Table.stageId))
+      .leftJoin(
+        TaskEventLink,
+        and(
+          eq(TaskEventLink.sourceTaskToStageId, Table.id),
+          eq(TaskEventLink.variant, "previous-stage"),
+        ),
+      )
+      .leftJoin(
+        previousState,
+        eq(previousState.id, TaskEventLink.targetTaskToStageId),
+      )
+      .leftJoin(previousStage, eq(previousStage.id, previousState.stageId))
       .where(
         and(
           eq(Table.taskId, taskId),
@@ -451,15 +518,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
           inArray(Table.kind, ["opened", "transitioned", "migrated"]),
         ),
       );
-    const ids = new Set<string>();
-    for (const { previousStageId, stageId } of visits) {
-      if (previousStageId) {
-        ids.add(previousStageId);
-      }
-      if (stageId) {
-        ids.add(stageId);
-      }
-    }
-    return [...ids];
+    return [
+      ...new Set(
+        visits.flatMap(({ stageId, previousStageId }) =>
+          previousStageId ? [previousStageId, stageId] : [stageId],
+        ),
+      ),
+    ];
   }
 }

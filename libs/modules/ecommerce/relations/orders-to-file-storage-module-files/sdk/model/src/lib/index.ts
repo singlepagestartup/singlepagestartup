@@ -20,6 +20,8 @@ export const variants = [
   "result-preview",
   "result-original",
   "receipt-default",
+  "receipt-private",
+  "receipt-template",
   "hidden",
 ] as const;
 export const editableOrderFileVariants = [
@@ -31,16 +33,8 @@ export const editableOrderFileVariants = [
 export function isEditableOrderFileLink(data: {
   id?: string;
   variant?: unknown;
-  privateReceiptFileId?: unknown;
-  legacyReceiptLocation?: unknown;
-  legacyReceiptRevokedAt?: unknown;
 }) {
-  return (
-    editableOrderFileVariants.some((variant) => variant === data.variant) &&
-    !data.privateReceiptFileId &&
-    !data.legacyReceiptLocation &&
-    !data.legacyReceiptRevokedAt
-  );
+  return editableOrderFileVariants.some((variant) => variant === data.variant);
 }
 
 export const query = {};

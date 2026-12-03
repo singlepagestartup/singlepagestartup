@@ -1379,6 +1379,7 @@ it.each([true, false])(
     const findCart = jest
       .fn()
       .mockResolvedValue(hasDraft ? next.orderId : null);
+    const createConsultationLink = jest.fn();
     const createOrder = jest.fn().mockResolvedValue({ orderId: next.orderId });
     const openTask = jest.fn().mockResolvedValue(next);
     const startServiceDiscussion = jest.fn();
@@ -1392,6 +1393,7 @@ it.each([true, false])(
           order: { work: { register: jest.fn(), startServiceDiscussion } },
         },
         crm: {
+          tasksToTasks: { create: createConsultationLink },
           funnel: {
             resolve: jest.fn().mockResolvedValue({
               id: randomUUID(),
@@ -1451,10 +1453,16 @@ it.each([true, false])(
       expect.objectContaining({
         ...scope,
         orderId: next.orderId,
-        causeId: consultant.id,
       }),
     );
     expect(view).toMatchObject({ orderId: next.orderId, taskId: next.id });
+    expect(createConsultationLink).toHaveBeenCalledWith({
+      data: {
+        taskId: next.id,
+        relatedTaskId: consultant.id,
+        variant: "consultation",
+      },
+    });
     expect(convert).toHaveBeenCalledWith(consultant, next.id, next.orderId);
     expect(startServiceDiscussion).toHaveBeenCalledWith({
       customerId,

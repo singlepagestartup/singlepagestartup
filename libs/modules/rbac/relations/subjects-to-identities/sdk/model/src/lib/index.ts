@@ -18,6 +18,7 @@ export const route = "/api/rbac/subjects-to-identities";
 export const adminRecordsRoute = `${route}/admin-records`;
 export const providerIdentityRelationVariants = [
   "provider-connection",
+  "provider-owner",
   "provider-default",
   "provider-assignment",
 ] as const;

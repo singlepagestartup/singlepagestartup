@@ -23,12 +23,11 @@ function setup(...pages: unknown[][][]) {
   return { app, query };
 }
 
-it("filters by actor or settlement provider on the source page of receipts", async () => {
+it("filters the source page by related subject for every variant", async () => {
   const { app, query } = setup();
   const params = new URLSearchParams({
-    "filters[or]": JSON.stringify([
-      { column: "actorId", method: "eq", value: subjectId },
-      { column: "settlementProviderSubjectId", method: "eq", value: subjectId },
+    "filters[and]": JSON.stringify([
+      { column: "subjectId", method: "eq", value: subjectId },
     ]),
     offset: "5",
     limit: "11",
@@ -39,11 +38,9 @@ it("filters by actor or settlement provider on the source page of receipts", asy
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ data: [] });
   const [sql, values] = query.mock.calls[0];
-  expect(sql).toMatch(
-    /where \(.*"actor_id" = \$1 or .*"settlement_provider_subject_id" = \$2\)/,
-  );
-  expect(sql).toContain("limit $3 offset $4");
-  expect(values).toEqual([subjectId, subjectId, 11, 5]);
+  expect(sql).toMatch(/where .*"subject_id" = \$1/);
+  expect(sql).toContain("limit $2 offset $3");
+  expect(values).toEqual([subjectId, 11, 5]);
 });
 
 it("keeps a transaction without a CRM task on the same admin page as work", async () => {
@@ -63,7 +60,6 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
         date,
         date,
         subjectId,
-        null,
         "work-key",
         null,
         null,
@@ -75,7 +71,6 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
         date,
         date,
         subjectId,
-        null,
         "posting-key",
         null,
         null,
@@ -87,9 +82,8 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
     ],
   );
   const params = new URLSearchParams({
-    "filters[or]": JSON.stringify([
-      { column: "actorId", method: "eq", value: subjectId },
-      { column: "settlementProviderSubjectId", method: "eq", value: subjectId },
+    "filters[and]": JSON.stringify([
+      { column: "subjectId", method: "eq", value: subjectId },
     ]),
     limit: "11",
   });
@@ -108,8 +102,7 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
         id: first,
         variant: "work",
         transactionId: workTransaction,
-        actorId: subjectId,
-        settlementProviderSubjectId: null,
+        subjectId,
         storeId,
         senderId: subjectId,
         recipientId,
@@ -120,8 +113,7 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
         id: second,
         variant: "account",
         transactionId: accountTransaction,
-        actorId: subjectId,
-        settlementProviderSubjectId: null,
+        subjectId,
         storeId: null,
         senderId: null,
         recipientId,
@@ -132,7 +124,7 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
 
   const [sql, values] = query.mock.calls[1];
   expect(sql).toContain('left join "sps_cm_task_transaction"');
-  expect(sql).toContain('left join "sps_bg_transaction_wallet"');
+  expect(sql).toContain('from "sps_bg_transaction_wallet"');
   expect(values).toEqual([
     "work",
     "primary",

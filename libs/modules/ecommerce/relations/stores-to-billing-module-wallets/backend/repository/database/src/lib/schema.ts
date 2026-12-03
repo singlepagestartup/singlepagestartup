@@ -1,7 +1,6 @@
 import * as pg from "drizzle-orm/pg-core";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
-import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
 export const roles = [
   "servicing",
@@ -31,10 +30,6 @@ export const Table = pg.pgTable(
       .uuid("wallet_id")
       .notNull()
       .references(() => Wallet.id, { onDelete: "restrict" }),
-    // A Store chooses its settlement account independently for each role and currency.
-    currencyId: pg
-      .uuid("currency_id")
-      .references(() => Currency.id, { onDelete: "restrict" }),
     startsAt: pg
       .timestamp("starts_at", { withTimezone: true })
       .defaultNow()
@@ -43,8 +38,6 @@ export const Table = pg.pgTable(
   },
   (t) => [
     pg.index("sps_ee_store_wallet_servicing").on(t.walletId, t.variant),
-    pg
-      .index("sps_ee_store_wallet_assignment")
-      .on(t.storeId, t.variant, t.currencyId),
+    pg.index("sps_ee_store_wallet_assignment").on(t.storeId, t.variant),
   ],
 );

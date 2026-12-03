@@ -308,7 +308,7 @@ export class WorkPayment {
     const ownership = this.subject.module.subjectsToBillingModuleWallets;
     const assignments = ecommerce.storesToBillingModuleWallets;
     const ids = [accepted.payerWalletId, accepted.recipientWalletId];
-    const [payer, recipient, revenue, currency, wallets, servicing] =
+    const [payer, recipient, revenueRecord, currency, wallets, servicing] =
       await Promise.all([
         ownership.forWallet(accepted.payerWalletId),
         ownership.forWallet(accepted.recipientWalletId),
@@ -321,6 +321,9 @@ export class WorkPayment {
           storeId: accepted.bankStoreId,
         }),
       ]);
+    const [revenue] = await assignments.withCurrencies(
+      revenueRecord ? [revenueRecord] : [],
+    );
     if (
       payer?.subjectId !== input.payerId ||
       recipient?.subjectId !== accepted.recipientSubjectId ||
@@ -568,11 +571,11 @@ export class WorkPayment {
         principalByMovement.set(row.id, row.reservationId);
       }
     }
-    const allocations = await ecommerce.ordersToBillingModuleTransactions.findAllocations(
-      inIds("transactionId", principalByMovement.keys(), {
-        variant: "work-expense",
-      }),
-    );
+    const allocations =
+      await ecommerce.ordersToBillingModuleTransactions.findAllocations({
+        receiptIds: [...principalByMovement.keys()],
+        variants: ["work-expense"],
+      });
     const allocated = new Map<string, Decimal>();
     for (const row of allocations) {
       const group = principalByMovement.get(row.transactionId)!;

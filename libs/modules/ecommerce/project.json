@@ -159,6 +159,33 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-billing-module-wallets:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-orders-to-products:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-products-to-orders-to-products:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-products-to-stores-to-products:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-products-to-billing-module-transactions:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-billing-module-wallets-to-billing-module-currencies:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-billing-module-wallets-to-billing-module-transactions:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes:repository-migrate"
           }
         ]
       }
@@ -267,6 +294,33 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-billing-module-wallets:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-orders-to-products:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-products-to-orders-to-products:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-products-to-stores-to-products:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-products-to-billing-module-transactions:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-billing-module-wallets-to-billing-module-currencies:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-billing-module-wallets-to-billing-module-transactions:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes:repository-generate"
           }
         ]
       }
@@ -1179,6 +1233,276 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-billing-module-wallets-to-billing-module-currencies:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-billing-module-wallets-to-billing-module-currencies:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-products-to-billing-module-transactions:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-products-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-products-to-billing-module-transactions:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-products-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-products-to-stores-to-products:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-products-to-stores-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-products-to-stores-to-products:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-products-to-stores-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-products-to-orders-to-products:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-products-to-orders-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-products-to-orders-to-products:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-products-to-orders-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-orders-to-products:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-orders-to-products:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-stores-to-products:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-stores-to-products:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-billing-module-wallets-to-billing-module-transactions:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-billing-module-wallets-to-billing-module-transactions:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-billing-module-wallets/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

@@ -9,7 +9,11 @@ import type {
 import { currencyPrecision } from "@sps/shared-utils";
 import { WalletPosting } from "./wallet-posting";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  DI,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/models/transaction/sdk/model";
 import { Repository } from "../../repository";
 
@@ -21,6 +25,14 @@ export class Service extends CRUDService<IModel> {
 
   constructor(@inject(DI.IRepository) repository: Repository) {
     super(repository);
+  }
+
+  override async find(props?: FindServiceProps) {
+    return this.repository.withWalletReceipts(await super.find(props));
+  }
+  override async findById(props: { id: string }) {
+    const row = await super.findById(props);
+    return row && (await this.repository.withWalletReceipts([row]))[0];
   }
 
   protected get walletPostingService() {
@@ -81,7 +93,9 @@ export class Service extends CRUDService<IModel> {
       limit + 1,
       params?.before,
     );
-    const items = rows.slice(0, limit);
+    const items = await this.repository.withWalletReceipts(
+      rows.slice(0, limit),
+    );
     return {
       items,
       nextCursor: rows.length > limit ? items[limit - 1].id : null,

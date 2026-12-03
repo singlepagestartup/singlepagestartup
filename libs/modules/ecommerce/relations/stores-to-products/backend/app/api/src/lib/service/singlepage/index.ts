@@ -65,12 +65,17 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       if (
         offer &&
         ((props.data.storeId && props.data.storeId !== offer.storeId) ||
-          (props.data.productId && props.data.productId !== offer.productId)) &&
-        (await this.repository.bankOfferIds([offer.id])).length
+          (props.data.productId && props.data.productId !== offer.productId))
       ) {
-        throw new Error(
-          "Conflict error. A published bank offer must keep its issuing Store and service",
-        );
+        if (await this.repository.hasAcceptedPayment(offer.id)) {
+          throw new Error(
+            "Conflict error. An offer used in an accepted payment must keep its store and product",
+          );
+        }
+        if ((await this.repository.bankOfferIds([offer.id])).length)
+          throw new Error(
+            "Conflict error. A published bank offer must keep its issuing Store and service",
+          );
       }
       return super.update(props);
     });

@@ -93,29 +93,13 @@ test("the order file editor permits ordinary attachments and preserves workflow 
   }
   for (const variant of [
     "receipt-default",
+    "receipt-private",
+    "receipt-template",
     "result-preview",
     "result-original",
   ]) {
     expect(isEditableOrderFileLink({ variant })).toBe(false);
   }
-  expect(
-    isEditableOrderFileLink({
-      variant: "default",
-      privateReceiptFileId: "private",
-    }),
-  ).toBe(false);
-  expect(
-    isEditableOrderFileLink({
-      variant: "default",
-      legacyReceiptLocation: "legacy",
-    }),
-  ).toBe(false);
-  expect(
-    isEditableOrderFileLink({
-      variant: "default",
-      legacyReceiptRevokedAt: new Date(),
-    }),
-  ).toBe(false);
 });
 
 test("separate Subject roles and a direct model association remain distinct", () => {
@@ -125,10 +109,18 @@ test("separate Subject roles and a direct model association remain distinct", ()
   );
   expect(storeLinks?.fields).toMatchObject([
     { column: "subjectId", name: "subject", label: "Subject" },
-    { column: "customerSubjectId", name: "subject", label: "Customer Subject" },
     { column: "ecommerceModuleStoreId", name: "store", label: "Store" },
   ]);
 
+  const customer = relationCatalog.find(
+    ({ module, name }) =>
+      module === "rbac" &&
+      name === "subjects-to-ecommerce-module-stores-to-subjects",
+  );
+  expect(customer?.fields.map(({ name }) => name).sort()).toEqual([
+    "subject",
+    "subjects-to-ecommerce-module-stores",
+  ]);
   const funnel = relationCatalog.find(
     ({ module, name }) => module === "crm" && name === "funnel",
   );
@@ -144,7 +136,10 @@ test("the Subject endpoint opens the linked participant even for a provider owne
       module === "rbac" && name === "subjects-to-identities",
   );
   expect(identities).toMatchObject({ left: "subjectId", right: "identityId" });
-  expect(identities?.fields.map(({ column }) => column)).toContain("ownerId");
+  expect(identities?.fields.map(({ column }) => column)).toEqual([
+    "subjectId",
+    "identityId",
+  ]);
 });
 
 test("Wallet currency policy is separate from wallet currency balances", () => {
@@ -235,12 +230,6 @@ test("a foreign key can point at another relation", () => {
   });
   expect(links?.fields).toMatchObject([
     { column: "executionId", module: "rbac", name: "execution" },
-    {
-      column: "crmModuleTaskStageEventId",
-      kind: "relation",
-      module: "crm",
-      name: "tasks-to-stages",
-    },
     {
       column: "crmModuleTaskStageId",
       kind: "relation",

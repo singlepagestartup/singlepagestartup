@@ -1,3 +1,6 @@
+import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
+import { Table as IntentCurrency } from "@sps/billing/relations/payment-intents-to-currencies/backend/repository/database";
+import { Table as LineOffer } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/repository/database";
 /**
  * Given two independent payment attempts for the last available offer unit,
  * only one can hold it. Payment, expiry and retries preserve stock and holds.
@@ -41,6 +44,17 @@ afterAll(async () => {
 });
 
 async function fixture(stock = 1) {
+  const currencyId = randomUUID();
+  await db
+    .insert(Currency)
+    .values({
+      id: currencyId,
+      slug: currencyId,
+      symbol: "T",
+      adminTitle: "test",
+      title: "test",
+    });
+  cleanups.push(() => db.delete(Currency).where(eq(Currency.id, currencyId)));
   const productId = randomUUID();
   const storeId = randomUUID();
   const offerId = randomUUID();
@@ -98,10 +112,14 @@ async function fixture(stock = 1) {
     cleanups.push(() => db.delete(Order).where(eq(Order.id, orderId)));
     await db
       .insert(Line)
-      .values({ id: lineId, orderId, productId, offerId, quantity: 1 });
+      .values({ id: lineId, orderId, productId, quantity: 1 });
+    await db.insert(LineOffer).values({ orderLineId: lineId, offerId });
     cleanups.push(() => db.delete(Line).where(eq(Line.id, lineId)));
     await db.insert(Intent).values({ id: intentId, amount: 12.34 });
     cleanups.push(() => db.delete(Intent).where(eq(Intent.id, intentId)));
+    await db
+      .insert(IntentCurrency)
+      .values({ paymentIntentId: intentId, currencyId });
     await db.insert(Invoice).values({
       id: invoiceId,
       amount: 12.34,
@@ -122,7 +140,7 @@ async function fixture(stock = 1) {
     );
     const snapshot: IPurchaseSnapshot = {
       version: 1,
-      currencyId: randomUUID(),
+      currencyId,
       amount: "12.34",
       orderAmount: "12.34",
       purchaseType: "one_off",

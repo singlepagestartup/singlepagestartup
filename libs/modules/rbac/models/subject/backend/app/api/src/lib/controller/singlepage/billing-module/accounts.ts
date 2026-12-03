@@ -36,6 +36,7 @@ export class Handler {
       if (error instanceof HTTPException) throw error;
       const failure = getHttpErrorType(error);
       throw new HTTPException(failure.status, {
+        cause: failure.details,
         message:
           failure.status >= 500
             ? "Wallet operation unavailable"

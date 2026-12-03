@@ -1,4 +1,3 @@
-import { Table as Thread } from "@sps/social/models/thread/backend/repository/database";
 import * as pgCore from "drizzle-orm/pg-core";
 import { Table as Chat } from "@sps/social/models/chat/backend/repository/database";
 import { Table as CrmModuleTask } from "@sps/crm/models/task/backend/repository/database";
@@ -24,12 +23,6 @@ export const Table = pgTable(
       .uuid("crm_task_id")
       .notNull()
       .references(() => CrmModuleTask.id, { onDelete: "cascade" }),
-    consultationTaskId: pgCore
-      .uuid("consultation_task_id")
-      .references(() => CrmModuleTask.id, { onDelete: "set null" }),
-    memoryProjectId: pgCore
-      .uuid("memory_project_id")
-      .references(() => Thread.id, { onDelete: "set null" }),
   },
   (row) => [
     pgCore.uniqueIndex("sl_chat_task_pair").on(row.chatId, row.crmModuleTaskId),

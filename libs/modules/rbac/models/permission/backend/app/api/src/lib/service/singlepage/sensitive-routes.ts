@@ -209,8 +209,7 @@ export const crmAdminListRoute: IRouteRule = {
 };
 
 export const relationAdminListRoute: IRouteRule = {
-  regexPath:
-    /^\/api\/(?:billing\/wallets-to-currencies|ecommerce\/orders-to-billing-module-transactions|rbac\/subjects-to-(?:crm-module-tasks|identities|social-module-chats)|social\/chats-to-crm-module-tasks)\/admin-records\/?$/i,
+  regexPath: /^\/api\/[^/]+\/[^/]+-to-[^/]+\/admin-records\/?$/i,
   methods: ["GET", "HEAD"],
 };
 

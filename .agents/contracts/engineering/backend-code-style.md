@@ -43,8 +43,15 @@
   can be a model or another relation. Resolve the real endpoints through the
   registered schema before adding a table, including renamed fields, foreign
   keys and the reverse direction. Use the existing relation's `variant` for
-  roles such as confirmation, debit and credit. Apply the same rule to a
+  roles such as purchase, refund and work expense. Apply the same rule to a
   model whose behavior depends on its variant.
+- Store exactly two endpoint identifiers on each relation row, one for each
+  side named by the relation. Its own primary key identifies the association.
+  If a third entity participates, link it to that row by its primary key in a
+  separate binary relation. For example, `stores-to-products-to-attributes`
+  stores the Store–Product row ID and the Attribute ID. It obtains the Store
+  and Product through the first row. Apply this rule to UUIDs, text keys,
+  arrays and nested JSON, including references to another row of the same table.
 - Relation rows have their own primary key. Repeated endpoint IDs, pairs and
   variants are valid. Enforce a rule such as one settlement per request in the
   owning service, using its transaction and lock when simultaneous requests
@@ -62,7 +69,10 @@
   and lifecycle, including those declared inside another entity's schema.
 - Keep one writable owner for each fact. Read values through existing relations
   when their IDs determine the answer. A relation stores facts specific to that
-  association, such as the portion of a payment allocated to an order line.
+  association. Before storing a quantity or amount, show which independently
+  chosen fact it represents. A quantity selected on an order line belongs to
+  the line. An exchange debit already posted by Billing is read from Billing
+  through the transaction endpoint. A DTO may expose that value on a read.
   For an immutable snapshot, specify the event and the historical question it
   answers. Test that changing the source preserves the accepted result.
 - Keep selectable rules and calculations in the owning, overridable service.

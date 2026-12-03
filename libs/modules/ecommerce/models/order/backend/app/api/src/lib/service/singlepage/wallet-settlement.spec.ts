@@ -119,7 +119,7 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
     amount: "10",
     variant: id === "expense" ? "work-expense" : "payout",
     chargeId: null,
-    originalAllocationId: null,
+    currencyId: "rub",
   }));
   const order = {
     modules: { billing: { transaction: { find: async () => receipts } } },
@@ -135,7 +135,7 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
       },
       ordersToBillingModuleTransactions: {
         findAllocations: async () => rows,
-        receiptCurrencyId: () => "rub",
+        refundOrigins: async () => new Map(),
       },
     },
     ordersToBillingModulePaymentIntents: {

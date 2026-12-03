@@ -14,7 +14,6 @@ export const catalog = [
   ] },
   { module: "rbac", name: "executions-to-crm-module-tasks-to-stages", kind: "relation", left: "executionId", right: "crmModuleTaskStageId", title: "Executions to Tasks to Stages", roleColumn: "variant", fields: [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
-    { column: "crmModuleTaskStageEventId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage Event" },
     { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
   ] },
   { module: "rbac", name: "permissions-to-billing-module-currencies", kind: "relation", left: "permissionId", right: "billingModuleCurrencyId", title: "Permissions to Currencies", roleColumn: "variant", fields: [
@@ -37,10 +36,9 @@ export const catalog = [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "billingModulePaymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
   ] },
-  { module: "rbac", name: "subjects-to-billing-module-transactions", kind: "relation", left: "actorId", right: "transactionId", title: "Subjects to Transactions", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-billing-module-transactions", kind: "relation", left: "subjectId", right: "transactionId", title: "Subjects to Transactions", roleColumn: "variant", fields: [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
-    { column: "actorId", module: "rbac", name: "subject", kind: "model", label: "Actor" },
-    { column: "settlementProviderSubjectId", module: "rbac", name: "subject", kind: "model", label: "Settlement Provider Subject" },
+    { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
   ] },
   { module: "rbac", name: "subjects-to-billing-module-wallets", kind: "relation", left: "subjectId", right: "billingModuleWalletId", title: "Subjects to Wallets", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
@@ -54,6 +52,10 @@ export const catalog = [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
   ] },
+  { module: "rbac", name: "subjects-to-crm-module-tasks-to-stages", kind: "relation", left: "subjectId", right: "crmModuleTaskToStageId", title: "Subjects to Tasks to Stages", roleColumn: "variant", fields: [
+    { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
+    { column: "crmModuleTaskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
+  ] },
   { module: "rbac", name: "subjects-to-ecommerce-module-orders", kind: "relation", left: "subjectId", right: "ecommerceModuleOrderId", title: "Subjects to Orders", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
@@ -64,8 +66,11 @@ export const catalog = [
   ] },
   { module: "rbac", name: "subjects-to-ecommerce-module-stores", kind: "relation", left: "subjectId", right: "ecommerceModuleStoreId", title: "Subjects to Stores", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
-    { column: "customerSubjectId", module: "rbac", name: "subject", kind: "model", label: "Customer Subject" },
     { column: "ecommerceModuleStoreId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
+  ] },
+  { module: "rbac", name: "subjects-to-ecommerce-module-stores-to-subjects", kind: "relation", left: "subjectsToEcommerceModuleStoresId", right: "subjectId", title: "Subjects to Stores to Subjects", roleColumn: "variant", fields: [
+    { column: "subjectsToEcommerceModuleStoresId", module: "rbac", name: "subjects-to-ecommerce-module-stores", kind: "relation", label: "Stores" },
+    { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
   ] },
   { module: "rbac", name: "subjects-to-executions", kind: "relation", left: "subjectId", right: "executionId", title: "Subjects to Executions", roleColumn: "variant", fields: [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
@@ -76,10 +81,16 @@ export const catalog = [
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
   { module: "rbac", name: "subjects-to-identities", kind: "relation", left: "subjectId", right: "identityId", title: "Subjects to Identities", roleColumn: "variant", fields: [
-    { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
-    { column: "ownerId", module: "rbac", name: "subject", kind: "model", label: "Owner" },
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "identityId", module: "rbac", name: "identity", kind: "model", label: "Identity" },
+  ] },
+  { module: "rbac", name: "subjects-to-identities-to-billing-module-transactions", kind: "relation", left: "subjectsToIdentitiesId", right: "billingModuleTransactionId", title: "Subjects to Identities to Transactions", roleColumn: "variant", fields: [
+    { column: "subjectsToIdentitiesId", module: "rbac", name: "subjects-to-identities", kind: "relation", label: "Subjects To Identities" },
+    { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
+  ] },
+  { module: "rbac", name: "subjects-to-identities-to-ecommerce-module-stores", kind: "relation", left: "subjectsToIdentitiesId", right: "ecommerceModuleStoreId", title: "Subjects to Identities to Stores", roleColumn: "variant", fields: [
+    { column: "subjectsToIdentitiesId", module: "rbac", name: "subjects-to-identities", kind: "relation", label: "Subjects To Identities" },
+    { column: "ecommerceModuleStoreId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
   ] },
   { module: "rbac", name: "subjects-to-notification-module-topics", kind: "relation", left: "subjectId", right: "notificationModuleTopicId", title: "Subjects to Topics", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },

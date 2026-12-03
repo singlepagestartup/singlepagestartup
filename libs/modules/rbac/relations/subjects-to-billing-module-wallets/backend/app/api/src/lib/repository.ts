@@ -3,7 +3,6 @@ import {
   withConsistencyTransaction,
   consistencyContext,
 } from "@sps/shared-backend-api";
-import { or } from "drizzle-orm";
 import "reflect-metadata";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
@@ -56,14 +55,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .select({ id: WorkWallets.id })
       .from(WorkWallets)
-      .where(
-        or(
-          eq(WorkWallets.senderWalletId, walletId),
-          eq(WorkWallets.recipientWalletId, walletId),
-          eq(WorkWallets.advanceRecipientWalletId, walletId),
-          eq(WorkWallets.providerWalletId, walletId),
-        ),
-      )
+      .where(eq(WorkWallets.walletId, walletId))
       .limit(1);
     return Boolean(row);
   }

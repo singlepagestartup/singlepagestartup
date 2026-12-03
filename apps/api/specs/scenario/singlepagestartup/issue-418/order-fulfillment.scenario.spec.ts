@@ -102,8 +102,7 @@ async function storeWorkAccounts(
     await getPostgresClient().begin(async (sql) => {
       const transactions = await sql<{ transaction_id: string }[]>`
         select transaction_id from sps_bg_transaction_wallet
-        where sender_wallet_id = any(${wallets}::uuid[])
-           or recipient_wallet_id = any(${wallets}::uuid[])
+        where wallet_id = any(${wallets}::uuid[])
       `;
       const ids = transactions.map(({ transaction_id }) => transaction_id);
       await sql`delete from sps_rc_execution where id in (
@@ -189,7 +188,7 @@ async function fixture(
         select execution.execution_id
         from sps_rc_execution_task_stage execution
         join sps_cm_tasks_to_stages stage
-          on stage.id in (execution.crm_task_stage_id, execution.crm_task_stage_event_id)
+          on stage.id = execution.crm_task_stage_id
         where stage.task_id = any(${taskIds}::uuid[])
       )`;
       await sql`delete from sps_cm_tasks_to_stages where task_id=any(${taskIds}::uuid[])`;
@@ -260,7 +259,9 @@ async function fixture(
     );
     fileIds.push(
       ...receipts.flatMap((link) =>
-        link.privateReceiptFileId ? [link.privateReceiptFileId] : [],
+        link.variant === "receipt-private"
+          ? [link.fileStorageModuleFileId]
+          : [],
       ),
     );
     const relation = ecommerce.order.ordersToBillingModulePaymentIntents;
@@ -276,6 +277,13 @@ async function fixture(
         invoiceIds.add(link.invoiceId);
       }
     }
+    // Remove the fixture's evidence and payment selections before their file and line.
+    await getPostgresClient().begin(async (sql) => {
+      await sql`delete from sps_cm_task_event_order_file where order_file_id in
+        (select id from sps_ee_os_to_fe_se_me_fs_b06 where or_id = ${orderId})`;
+      await sql`delete from sps_ee_payment_order_line where order_line_id in
+        (select id from sps_ee_os_to_ps_d4c where or_id = ${orderId})`;
+    });
     await ecommerce.order.delete({ id: orderId });
     for (const id of new Set(
       intents.map((link) => link.billingModulePaymentIntentId),
@@ -1917,7 +1925,7 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
       size: bytes.length,
     },
   });
-  const relation = await f.ecommerce.ordersToFileStorageModuleFiles.create({
+  await f.ecommerce.ordersToFileStorageModuleFiles.create({
     data: {
       orderId: order.id,
       fileStorageModuleFileId: source.id,
@@ -1925,13 +1933,11 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
     },
   });
   cleanup.push(async () => {
-    const saved = await f.ecommerce.ordersToFileStorageModuleFiles.findById({
-      id: relation.id,
-    });
+    const copy = await file.privateContent.findByLegacyOrigin(source.id);
     await f.ecommerce.order.delete({ id: order.id });
     await f.db.delete(PublicFile).where(eq(PublicFile.id, source.id));
-    if (saved?.privateReceiptFileId) {
-      await file.privateContent.delete({ id: saved.privateReceiptFileId });
+    if (copy) {
+      await file.privateContent.delete({ id: copy.id });
     }
     await unlink(pathname).catch(() => undefined);
   });
