@@ -608,22 +608,15 @@ export class Service {
         id: order.id,
       });
       if (configured.type === "subscription") {
-        if (intent.interval && isSupportedOrderInterval(intent.interval))
-          return {
-            amount: invoice.amount,
-            type: configured.type,
-            interval: intent.interval,
-          };
-        // A historical zero-amount one_off payment keeps the subscription
-        // interval configured on its Product.
-        if (
-          invoice.amount !== 0 ||
-          intent.type !== "one_off" ||
-          intent.interval
-        )
+        if (!intent.interval || !isSupportedOrderInterval(intent.interval))
           throw new Error(
             "Validation error. Stored subscription interval is unsupported",
           );
+        return {
+          amount: invoice.amount,
+          type: configured.type,
+          interval: intent.interval,
+        };
       }
       return { ...configured, amount: invoice.amount };
     }

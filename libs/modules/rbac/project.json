@@ -66,9 +66,6 @@
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-social-module-chats:repository-migrate"
-          },
-          {
-            "command": "bun --env-file=apps/api/.env libs/modules/rbac/backend/repository/database/src/lib/retire-subject-currency-balances.ts"
           }
         ]
       }

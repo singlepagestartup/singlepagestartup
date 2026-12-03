@@ -64,10 +64,11 @@
   Name the entity, module and role where needed to distinguish different IDs.
   Prefer wallet movement to an unexplained term such as `leg`. Use established
   abbreviations only when their meaning is clear in the owning domain.
-- Add a data backfill only for an identified supported installation or released
-  data shape that needs it. Keep a repair for a local development database
-  scoped to that database. Generate schema migrations through the owning
-  repository target.
+- Before the first release, target a clean installation with the current schema
+  and seed data. Recreate disposable development data when a pilot changes.
+  After release, add a backfill only for an identified supported installation
+  or released data shape that needs it. Generate schema migrations through
+  the owning repository target.
 
 ## Control flow
 

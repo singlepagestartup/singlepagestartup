@@ -126,8 +126,6 @@ An unbilled new cart uses current Product prices. If its previously selected
 currency is no longer offered, its extended read can show the saved
 Order-to-Currency amount. This keeps an old cart inspectable; the checkout
 attributes command still requires a current Product price in that currency.
-For a historical zero-amount one-off payment, the order read uses the
-subscription delivery interval configured on the Product.
 
 At expiry the fulfillment service sets `status=expired` and removes access
 unless another paid Order still grants it. The expired Order keeps its paid
