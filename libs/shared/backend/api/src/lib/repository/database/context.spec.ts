@@ -17,6 +17,7 @@ import {
 const table = pgTable("context_messages", {
   id: uuid("id"),
   threadId: uuid("td_id"),
+  subjectId: uuid("subject_id"),
   title: text("title"),
   count: integer("count"),
 });
@@ -52,6 +53,38 @@ describe("automatic repository dependencies", () => {
         ],
       }),
     ).toHaveLength(2);
+  });
+  it("tracks every UUID branch that can add or remove a row", () => {
+    expect(
+      readDependencyKeys(table, {
+        or: [
+          { column: "threadId", method: "eq", value: thread },
+          { column: "subjectId", method: "eq", value: thread },
+        ],
+      }),
+    ).toEqual([
+      "public.context_messages|reset",
+      scopeDependencyKey(
+        "public.context_messages",
+        "td_id",
+        thread.toLowerCase(),
+      ),
+      scopeDependencyKey(
+        "public.context_messages",
+        "subject_id",
+        thread.toLowerCase(),
+      ),
+    ]);
+  });
+  it("tracks the collection when any OR branch lacks a UUID dependency", () => {
+    expect(
+      readDependencyKeys(table, {
+        or: [
+          { column: "threadId", method: "eq", value: thread },
+          { column: "title", method: "eq", value: thread },
+        ],
+      }),
+    ).toHaveLength(17);
   });
   it("conservatively tracks collection candidates for range/count/top-K", () => {
     expect(

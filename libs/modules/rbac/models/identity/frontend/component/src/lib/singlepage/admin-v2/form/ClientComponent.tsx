@@ -108,16 +108,9 @@ export function Component(props: IComponentPropsExtended) {
   const relationSections = useMemo(() => {
     return [
       {
-        id: "rbac/subjects-to-identities/identityId",
+        id: "subjects-to-identities",
         title: "Subjects",
         render: props.subjectsToIdentities,
-      },
-      {
-        id: "rbac/subjects-to-identities/provider-associations",
-        title: "Provider associations",
-        render: props.providerIdentityRelations
-          ? () => props.providerIdentityRelations
-          : undefined,
       },
     ].filter(
       (
@@ -128,7 +121,7 @@ export function Component(props: IComponentPropsExtended) {
         render: NonNullable<typeof section.render>;
       } => Boolean(section.render),
     );
-  }, [props.subjectsToIdentities, props.providerIdentityRelations]);
+  }, [props.subjectsToIdentities]);
 
   return (
     <ParentAdminForm<IModel, typeof variant>

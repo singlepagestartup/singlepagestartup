@@ -1,6 +1,21 @@
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
-import { Column, SQL, arrayContains, getOperators, is, sql } from "drizzle-orm";
-import { PgArray, PgTableWithColumns, PgUUID } from "drizzle-orm/pg-core";
+import {
+  Column,
+  SQL,
+  arrayContains,
+  eq,
+  getOperators,
+  is,
+  or,
+  sql,
+} from "drizzle-orm";
+import {
+  PgArray,
+  PgTableWithColumns,
+  PgText,
+  PgUUID,
+  PgVarchar,
+} from "drizzle-orm/pg-core";
 
 interface QueryBuilderFilterMethods extends ReturnType<typeof getOperators> {}
 
@@ -18,12 +33,22 @@ export interface IArrayContainsFilter {
 
 export type IFilter = IDrizzleFilter | IArrayContainsFilter;
 
+export interface IUuidEqualityFilter {
+  column: string;
+  method: "eq";
+  value: string;
+}
+
+export interface IFilterGroups<AndFilter = IFilter> {
+  and?: AndFilter[];
+  or?: IUuidEqualityFilter[];
+}
+
 export interface QueryBuilderProps<T extends PgTableWithColumns<any>> {
   table: Partial<T>;
   queryFunctions: QueryBuilderFilterMethods;
-  filters?: {
-    ["and"]: IFilter[];
-  };
+  filters?: IFilterGroups;
+  orColumns?: Record<string, unknown>;
 }
 
 /**
@@ -120,51 +145,84 @@ function parseFilterColumn(column: unknown): {
   return { name, jsonKey };
 }
 
-/**
- * {
- *  ...,
- *  "filters": {
- *      "and": [
- *          {
- *              "column": "title",
- *              "method": "eq"
- *              "value": "Hello" | 1 | undefined | true | 2,30
- *          }
- *      ]
- *  }
- * }
- */
-export const queryBuilder = <T extends PgTableWithColumns<any>>(
-  params: QueryBuilderProps<T>,
-) => {
-  const { table, queryFunctions, filters } = params;
-
-  if (!filters) {
-    return;
+export function parseFilterGroups<AndFilter>(
+  filters?: IFilterGroups<AndFilter>,
+) {
+  if (filters === undefined) {
+    return { and: [], or: [] };
   }
 
-  const filterTypes = Object.keys(filters);
-  if (filterTypes.find((filterType) => filterType !== "and")) {
+  if (
+    !filters ||
+    typeof filters !== "object" ||
+    Array.isArray(filters) ||
+    Object.keys(filters).some((key) => key !== "and" && key !== "or")
+  ) {
     throw new Error(
-      `Validation error. You are using wrong filter type, allowed types: [${["'and'"].join(", ")}]`,
+      "Validation error. Allowed filter groups are 'and' and 'or'",
     );
   }
 
-  const filterArrays = filters["and"];
-
-  if (!Array.isArray(filterArrays)) {
+  if (
+    (filters.and !== undefined || filters.or === undefined) &&
+    !Array.isArray(filters.and)
+  ) {
     throw new Error("Validation error. 'filters.and' must be an array");
   }
 
-  if (filterArrays.length > MAX_FILTERS) {
+  if (
+    filters.or !== undefined &&
+    (!Array.isArray(filters.or) || !filters.or.length)
+  ) {
+    throw new Error("Validation error. 'filters.or' must be a nonempty array");
+  }
+
+  const and = filters.and ?? [];
+  const or = filters.or ?? [];
+  if (and.length + or.length > MAX_FILTERS) {
     throw new Error(
       `Validation error. Too many filters, maximum is ${MAX_FILTERS}`,
     );
   }
 
+  let uuid: string | undefined;
+  const equality = or.map((filter) => {
+    const { name, jsonKey } = parseFilterColumn(filter?.column);
+    if (
+      jsonKey ||
+      filter.method !== "eq" ||
+      typeof filter.value !== "string" ||
+      !UUID_VALUE_REGEX.test(filter.value)
+    ) {
+      throw new Error(
+        "Validation error. 'filters.or' requires scalar UUID equality",
+      );
+    }
+
+    const value = filter.value.toLowerCase();
+    if (uuid !== undefined && uuid !== value) {
+      throw new Error("Validation error. 'filters.or' requires the same UUID");
+    }
+    uuid = value;
+    return { ...filter, column: name };
+  });
+
+  return { and, or: equality };
+}
+
+export const queryBuilder = <T extends PgTableWithColumns<any>>(
+  params: QueryBuilderProps<T>,
+) => {
+  const { table, queryFunctions, filters, orColumns = table } = params;
+
+  if (filters === undefined) {
+    return;
+  }
+
+  const groups = parseFilterGroups(filters);
   const resultQueries: (SQL<any> | undefined)[] = [];
 
-  for (const filter of filterArrays) {
+  for (const filter of groups.and) {
     const method = parseFilterMethod(filter?.method);
     const { name, jsonKey } = parseFilterColumn(filter?.column);
     const tableColumn = table[name];
@@ -302,6 +360,26 @@ export const queryBuilder = <T extends PgTableWithColumns<any>>(
     if (method === "isNull" || method === "isNotNull") {
       resultQueries.push(queryFunctions[method](comparedColumn) as SQL<any>);
     }
+  }
+
+  if (groups.or.length) {
+    const alternatives = groups.or.map(({ column, value }) => {
+      const tableColumn = table[column];
+      if (!Object.hasOwn(orColumns, column) || !is(tableColumn, Column)) {
+        throw new Error(`Validation error. Unknown column '${column}'`);
+      }
+      if (
+        !is(tableColumn, PgUUID) &&
+        !is(tableColumn, PgText) &&
+        !is(tableColumn, PgVarchar)
+      ) {
+        throw new Error(
+          "Validation error. 'filters.or' requires a scalar string column",
+        );
+      }
+      return eq(tableColumn, value);
+    });
+    resultQueries.push(or(...alternatives));
   }
 
   return resultQueries;

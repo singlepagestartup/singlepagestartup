@@ -1,0 +1,130 @@
+"use client";
+
+import { useEffect } from "react";
+import { Component as TableController } from "../table-controller/client";
+import { useTableContext } from "../table-controller/Context";
+import { Component as Skeleton } from "./Skeleton";
+import type {
+  IPaginatedTableProps,
+  IReadOnlyTableSearchField,
+  IReadOnlyTableQueryProps,
+} from "./interface";
+
+const defaultSearchableFields = [
+  { column: "id", match: "uuid" },
+] satisfies IReadOnlyTableSearchField[];
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface IRecordsProps<M extends { id: string }> extends Pick<
+  IPaginatedTableProps<M>,
+  "apiProps" | "useRecords" | "searchableFields" | "renderRows"
+> {}
+
+function Records<M extends { id: string }>({
+  apiProps,
+  useRecords,
+  searchableFields,
+  renderRows,
+}: IRecordsProps<M>) {
+  const {
+    debouncedSearch = "",
+    offset = 0,
+    limit = 100,
+    selectedField = "id",
+    setState,
+  } = useTableContext() ?? {};
+
+  const params: IReadOnlyTableQueryProps["params"] = {
+    ...apiProps?.params,
+    offset,
+    limit: limit + 1,
+  };
+  const field = searchableFields?.find(
+    ({ column }) => column === selectedField,
+  );
+  const value = debouncedSearch.trim();
+
+  if (field && value) {
+    const exact =
+      field.match === "exact" ||
+      (field.match === "uuid" && uuidPattern.test(value));
+    params.filters = {
+      ...params.filters,
+      and: [
+        ...(params.filters?.and ?? []),
+        { column: field.column, method: exact ? "eq" : "ilike", value },
+      ],
+    };
+  }
+
+  const query = useRecords({ params, options: apiProps?.options });
+  const rows = query.status === "success" ? (query.data ?? []) : [];
+  const hasNextPage = rows.length > limit;
+  const emptyPage = query.status === "success" && rows.length === 0;
+
+  useEffect(() => {
+    setState?.((prev) => {
+      if (emptyPage && offset > 0 && prev.offset === offset) {
+        return {
+          ...prev,
+          offset: Math.max(0, offset - limit),
+          hasNextPage: false,
+          selectedRowIds: [],
+          visibleRowIds: [],
+        };
+      }
+
+      return prev.hasNextPage === hasNextPage ? prev : { ...prev, hasNextPage };
+    });
+  }, [
+    hasNextPage,
+    emptyPage,
+    offset,
+    limit,
+    debouncedSearch,
+    selectedField,
+    setState,
+  ]);
+
+  if (query.status === "pending") {
+    return <Skeleton />;
+  }
+  if (query.status === "error") {
+    return <p role="alert">Couldn’t load records.</p>;
+  }
+
+  return renderRows(rows.slice(0, limit));
+}
+
+export function PaginatedTable<M extends { id: string }>({
+  searchableFields = defaultSearchableFields,
+  ...props
+}: IPaginatedTableProps<M>) {
+  return (
+    <section className="grid min-w-0 gap-3" aria-label={props.title}>
+      {props.title && <h2 className="text-lg font-semibold">{props.title}</h2>}
+      <TableController
+        module={props.module}
+        name={props.name}
+        type={props.type}
+        language={props.language}
+        isServer={false}
+        variant="admin-v2-table"
+        lookaheadPagination
+        readOnly={props.readOnly}
+        className={props.className}
+        adminForm={props.adminForm}
+        searchField={searchableFields[0]?.column}
+        baseSearchableFields={searchableFields.map(({ column }) => column)}
+      >
+        <Records
+          apiProps={props.apiProps}
+          useRecords={props.useRecords}
+          searchableFields={searchableFields}
+          renderRows={props.renderRows}
+        />
+      </TableController>
+    </section>
+  );
+}

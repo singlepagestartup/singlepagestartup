@@ -2,10 +2,14 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import {
+  adminRecordsRoute,
   variants,
   insertSchema,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
-import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import {
+  api,
+  queryClient,
+} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -13,6 +17,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { Component as SubjectSelectInput } from "@sps/rbac/models/subject/frontend/component";
 import { Component as IdentitySelectInput } from "@sps/rbac/models/identity/frontend/component";
+import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 const formSchema = insertSchema.pick({
@@ -24,8 +29,14 @@ const formSchema = insertSchema.pick({
 });
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const reactQueryOptions = {
+    onSuccess: () => invalidateRouteQueries(queryClient, adminRecordsRoute),
+  };
+  const updateEntity = api.update({
+    id: props.data?.id ?? "",
+    reactQueryOptions,
+  });
+  const createEntity = api.create({ reactQueryOptions });
 
   const { status } = useGetAdminFormState({
     updateEntity,

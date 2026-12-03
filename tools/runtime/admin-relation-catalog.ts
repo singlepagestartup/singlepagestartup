@@ -27,6 +27,8 @@ interface IRelationField extends IEntity {
 }
 
 interface IRelationEntry extends IEntity {
+  left?: string;
+  right?: string;
   title: string;
   fields: IRelationField[];
   roleColumn?: "role" | "variant";
@@ -287,6 +289,57 @@ function requiredEntity(
   return entity;
 }
 
+// These relation names use domain aliases instead of the SDK collection names.
+const namedEndpoints: Record<string, readonly [string, string]> = {
+  "billing/transactions-to-transactions": [
+    "settlementTransactionId",
+    "reservationTransactionId",
+  ],
+  "ecommerce/offers-to-offers": ["sourceOfferId", "targetOfferId"],
+  "ecommerce/order-quotes-to-billing-module-transactions": [
+    "quoteId",
+    "transactionId",
+  ],
+  "host/widgets-to-external-widgets": ["widgetId", "externalWidgetId"],
+};
+
+function relationEndpoints(
+  source: IRepositoryEntity,
+  fields: IRelationField[],
+  entities: ReadonlyMap<string, IRepositoryEntity>,
+) {
+  if (source.kind === "model") return {};
+  const names = namedEndpoints[key(source)];
+  if (names) {
+    const [left, right] = names.map((name) =>
+      fields.find((field) => field.column === name),
+    );
+    if (left && right) return { left: left.column, right: right.column };
+  } else {
+    // Match whole registered collections. A collection can itself be a
+    // relation (for example executions-to-crm-module-tasks-to-stages).
+    const collection = (field: IRelationField) =>
+      requiredEntity(entities, key(field)).route.split("/").at(-1);
+    for (const right of fields) {
+      const prefix =
+        source.module === right.module ? "" : right.module + "-module-";
+      const suffix = "-to-" + prefix + collection(right);
+      if (!source.name.endsWith(suffix)) continue;
+      const leftName = source.name.slice(0, -suffix.length);
+      const left = fields.find(
+        (field) =>
+          field.column !== right.column &&
+          field.module === source.module &&
+          collection(field) === leftName,
+      );
+      if (left) return { left: left.column, right: right.column };
+    }
+  }
+  throw new Error(
+    "Cannot identify the two registered endpoints of " + key(source),
+  );
+}
+
 async function buildCatalog(repositories: IRepositoryEntity[]) {
   const entities = new Map(repositories.map((entity) => [key(entity), entity]));
   const tables = new Map(
@@ -382,6 +435,7 @@ async function buildCatalog(repositories: IRepositoryEntity[]) {
         : undefined;
     catalog.push({
       ...entityIdentity(source),
+      ...relationEndpoints(source, fields, entities),
       title: label(
         source.name.replace(
           /-(?:file-storage|website-builder|[^-]+)-module-/g,

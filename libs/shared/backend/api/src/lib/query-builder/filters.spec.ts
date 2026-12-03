@@ -6,7 +6,7 @@
  * Then: every request-supplied segment is allow-listed or bound as a parameter.
  */
 
-import { SQL, getOperators } from "drizzle-orm";
+import { SQL, and, eq, getOperators } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import {
   ALLOWED_FILTER_METHODS,
@@ -18,6 +18,7 @@ import {
 
 const Table = pgCore.pgTable("sl_profile", {
   id: pgCore.uuid("id").primaryKey().defaultRandom(),
+  ownerId: pgCore.uuid("owner_id"),
   slug: pgCore.text("slug"),
   orderIndex: pgCore.integer("order_index"),
   title: pgCore.jsonb("title"),
@@ -128,6 +129,64 @@ const columnCases: {
 ];
 
 describe("Query Builder | Filters", () => {
+  it("applies a single OR group inside the authorization and search conditions", () => {
+    const predicates = compile({
+      and: [{ column: "slug", method: "ilike", value: "draft" }],
+      or: [
+        { column: "id", method: "eq", value: currencyId },
+        { column: "ownerId", method: "eq", value: currencyId },
+      ],
+    });
+    const scope = eq(Table.slug, "default");
+    const query = dialect.sqlToQuery(and(scope, ...(predicates ?? [])) as SQL);
+
+    expect(query.sql).toBe(
+      '("sl_profile"."slug" = $1 and CAST("sl_profile"."slug" AS TEXT) ilike $2 and ("sl_profile"."id" = $3 or "sl_profile"."owner_id" = $4))',
+    );
+    expect(query.params).toEqual([
+      "default",
+      "%draft%",
+      currencyId,
+      currencyId,
+    ]);
+  });
+
+  it("honors the supplied list of projected OR columns", () => {
+    expect(() =>
+      queryBuilder({
+        table: Table,
+        queryFunctions: getOperators(),
+        orColumns: { id: Table.id },
+        filters: {
+          or: [{ column: "ownerId", method: "eq", value: currencyId }],
+        },
+      }),
+    ).toThrow("Validation error. Unknown column 'ownerId'");
+  });
+
+  it.each(
+    [
+      [],
+      {},
+      null,
+      [{ column: "id", method: "ilike", value: currencyId }],
+      [{ column: "id", method: "eq", value: [currencyId] }],
+      [{ column: "id", method: "eq", value: "invalid" }],
+      [{ column: "title->>en", method: "eq", value: currencyId }],
+      [{ column: "currencyIds", method: "eq", value: currencyId }],
+      [
+        { column: "id", method: "eq", value: currencyId },
+        {
+          column: "ownerId",
+          method: "eq",
+          value: "00000000-0000-4000-8000-000000000449",
+        },
+      ],
+    ].map((or) => ({ or })),
+  )("rejects malformed or unsupported OR input $or", ({ or }) => {
+    expect(() => compile({ and: [], or })).toThrow("Validation error.");
+  });
+
   /**
    * BDD Scenario: allow-listed comparison methods.
    *

@@ -170,6 +170,7 @@ export function Component<M extends { id: string }, V>(
                     variant="outline"
                     size="sm"
                     className={cn("gap-2", isRelation ? "px-2" : undefined)}
+                    aria-label="Edit"
                     onClick={() => setIsEditOpen(true)}
                   >
                     <Pencil className="h-3 w-3" />
@@ -299,6 +300,7 @@ export function Component<M extends { id: string }, V>(
                     type="button"
                     variant="outline"
                     size="sm"
+                    aria-label="Delete"
                     className={cn("gap-2", isRelation ? "px-2" : undefined)}
                   >
                     <Trash2 className="h-3 w-3" />

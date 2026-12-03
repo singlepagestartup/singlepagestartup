@@ -79,6 +79,44 @@ describe("shared frontend api actions", () => {
     });
   });
 
+  it("find sends every grouped relation column along with search and pagination", async () => {
+    const recordId = "00000000-0000-4000-8000-000000000448";
+    await findAction({
+      host: "http://localhost:3000",
+      route: "/api/rbac/subjects-to-billing-module-transactions/admin-records",
+      params: {
+        filters: {
+          and: [{ column: "transactionId", method: "ilike", value: "0000" }],
+          or: [
+            { column: "actorId", method: "eq", value: recordId },
+            {
+              column: "settlementProviderSubjectId",
+              method: "eq",
+              value: recordId,
+            },
+          ],
+        },
+        offset: 10,
+        limit: 11,
+      },
+    });
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+      "filters[and][0][column]": "transactionId",
+      "filters[and][0][method]": "ilike",
+      "filters[and][0][value]": "0000",
+      "filters[or][0][column]": "actorId",
+      "filters[or][0][method]": "eq",
+      "filters[or][0][value]": recordId,
+      "filters[or][1][column]": "settlementProviderSubjectId",
+      "filters[or][1][method]": "eq",
+      "filters[or][1][value]": recordId,
+      offset: "10",
+      limit: "11",
+    });
+  });
+
   it("count builds count request with query params and distinct route tags", async () => {
     responsePipeMock.mockResolvedValueOnce({ data: 12 });
     transformResponseItemMock.mockReturnValueOnce(12);

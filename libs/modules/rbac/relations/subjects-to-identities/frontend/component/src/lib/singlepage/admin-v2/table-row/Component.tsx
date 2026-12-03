@@ -1,49 +1,36 @@
 "use client";
 
-import { IComponentPropsExtended } from "./interface";
-import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
-import { Component as AdminForm } from "../form";
-import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component";
+import { useCallback } from "react";
+import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
+import {
+  api,
+  queryClient,
+} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import { adminRecordsRoute } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import { SubjectsToIdentitiesRow } from "./ClientComponent";
+import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
-  const deleteEntity = api.delete();
+  const { mutate } = api.delete({
+    reactQueryOptions: {
+      onSuccess: () => invalidateRouteQueries(queryClient, adminRecordsRoute),
+    },
+  });
+  const deleteRow = useCallback((id: string) => mutate({ id }), [mutate]);
 
   return (
-    <ParentComponent
-      {...props}
-      module="rbac"
-      name="subjects-to-identities"
-      type="relation"
-      adminForm={() => {
-        return (
-          <AdminForm
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-form"
-            data={props.data}
-          />
-        );
-      }}
+    <SubjectsToIdentitiesRow
+      language={props.language}
+      isServer={false}
+      variant={props.variant}
+      className={props.className}
+      data={props.data}
+      readOnly={props.readOnly}
+      onDelete={deleteRow}
       leftModelAdminForm={props.leftModelAdminForm}
       rightModelAdminForm={props.rightModelAdminForm}
       leftModelAdminFormLabel={props.leftModelAdminFormLabel}
       rightModelAdminFormLabel={props.rightModelAdminFormLabel}
-      onDelete={() => {
-        if (props.data?.id) {
-          deleteEntity.mutate({ id: props.data.id });
-        }
-      }}
-    >
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">ID</p>
-          <p className="truncate font-mono text-xs">{props.data.id}</p>
-        </div>
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">Variant</p>
-          <p className="truncate">{props.data.variant}</p>
-        </div>
-      </div>
-    </ParentComponent>
+    />
   );
 }

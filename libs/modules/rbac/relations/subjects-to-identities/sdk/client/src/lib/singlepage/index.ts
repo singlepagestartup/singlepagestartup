@@ -25,5 +25,6 @@ export const api = factory<IModel>({
 export const { find: useAdminRecords } = factory<IAdminRecord>({
   host: clientHost,
   route: adminRecordsRoute,
+  silentFindErrorStatuses: [403],
   queryClient,
 });

@@ -9,6 +9,12 @@ import { Hono } from "hono";
 import QueryString from "qs";
 import { Middleware, type IMiddlewareGeneric } from "./index";
 
+const subjectId = "00000000-0000-4000-8000-000000000448";
+const subjectAlternatives = [
+  { column: "actorId", method: "eq", value: subjectId },
+  { column: "recipientId", method: "eq", value: subjectId },
+];
+
 async function parseQuery(params: Record<string, unknown>) {
   const app = new Hono<IMiddlewareGeneric>();
   app.use("*", new Middleware().init());
@@ -31,6 +37,7 @@ it("preserves nested SDK filters, sorting, population and pagination", async () 
           value: ["00000000-0000-4000-8000-000000000448"],
         },
       ],
+      or: subjectAlternatives,
     },
     orderBy: { and: [{ column: "createdAt", method: "desc" }] },
     populate: { category: true },
@@ -54,13 +61,16 @@ it("preserves JSON-encoded filter and sort lists", async () => {
   const orderBy = [{ column: "title", method: "asc" }];
 
   const response = await parseQuery({
-    filters: { and: JSON.stringify(filters) },
+    filters: {
+      and: JSON.stringify(filters),
+      or: JSON.stringify(subjectAlternatives),
+    },
     orderBy: { and: JSON.stringify(orderBy) },
   });
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({
-    filters: { and: filters },
+    filters: { and: filters, or: subjectAlternatives },
     orderBy: { and: orderBy },
   });
 });

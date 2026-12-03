@@ -43,16 +43,9 @@ export function Component(props: IComponentPropsExtended) {
   const relationSections = useMemo(() => {
     return [
       {
-        id: "rbac/subjects-to-identities/subjectId",
+        id: "subjects-to-identities",
         title: "Identities",
         render: props.subjectsToIdentities,
-      },
-      {
-        id: "rbac/subjects-to-identities/provider-associations",
-        title: "Provider associations",
-        render: props.providerIdentityRelations
-          ? () => props.providerIdentityRelations
-          : undefined,
       },
       {
         id: "subjects-to-roles",
@@ -129,7 +122,6 @@ export function Component(props: IComponentPropsExtended) {
     props.subjectsToExecutions,
     props.subjectsToFileStorageModuleFiles,
     props.subjectsToIdentities,
-    props.providerIdentityRelations,
     props.subjectsToRoles,
     props.subjectsToEcommerceModuleProducts,
     props.subjectsToEcommerceModuleOrders,

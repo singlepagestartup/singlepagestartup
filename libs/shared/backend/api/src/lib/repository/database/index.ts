@@ -144,14 +144,17 @@ export class Database<
 
   async find(props?: FindServiceProps): Promise<T["$inferSelect"][]> {
     try {
-      await this.trackRead(props?.params?.filters);
       const filters = queryBuilder.filters({
         table: this.Table as T,
         queryFunctions: methods,
         filters: props?.params?.filters,
+        orColumns: (
+          this.configuration.repository.outputSchema ?? this.selectSchema
+        ).shape,
       });
 
       const order = this.prepareOrderBy(props?.params?.orderBy);
+      await this.trackRead(props?.params?.filters);
 
       const records = await this.db
         .select()
@@ -181,12 +184,15 @@ export class Database<
 
   async count(props?: FindServiceProps): Promise<number> {
     try {
-      await this.trackRead(props?.params?.filters);
       const filters = queryBuilder.filters({
         table: this.Table as T,
         queryFunctions: methods,
         filters: props?.params?.filters,
+        orColumns: (
+          this.configuration.repository.outputSchema ?? this.selectSchema
+        ).shape,
       });
+      await this.trackRead(props?.params?.filters);
 
       const [record] = await this.db
         .select({ count: methods.count() })

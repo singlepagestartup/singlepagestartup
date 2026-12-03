@@ -14,6 +14,8 @@ export interface IRelationField extends IRelationEntity {
 }
 
 export interface IRelationSource extends IRelationEntity {
+  left?: string;
+  right?: string;
   roleColumn?: "role" | "variant";
   fields: readonly IRelationField[];
   title: string;
@@ -21,9 +23,11 @@ export interface IRelationSource extends IRelationEntity {
 
 export interface IRelationView {
   id: string;
+  peerKey: string;
+  peerModule: string;
   title: string;
   source: IRelationSource;
-  field: IRelationField;
+  fields: readonly IRelationField[];
   outgoing: boolean;
 }
 

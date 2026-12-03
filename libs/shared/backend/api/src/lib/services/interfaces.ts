@@ -1,5 +1,8 @@
 import { type QueryBuilderFilterMethods } from "../configuration";
-import { type IArrayContainsFilter } from "../query-builder/filters";
+import type {
+  IArrayContainsFilter,
+  IUuidEqualityFilter,
+} from "../query-builder/filters";
 
 export type QueryBuilderFilterValue =
   | string
@@ -27,6 +30,7 @@ export interface FindServiceProps {
       and: (
         IQueryBuilderFilter | IQueryBuilderNullFilter | IArrayContainsFilter
       )[];
+      or?: IUuidEqualityFilter[];
     };
     orderBy?: {
       and: {

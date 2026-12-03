@@ -5,22 +5,22 @@ export const relationCatalog = [
   { module: "billing", name: "payment-intent", kind: "model", title: "Payment Intent", fields: [
     { column: "checkoutCurrencyId", module: "billing", name: "currency", kind: "model", label: "Checkout Currency" },
   ] },
-  { module: "billing", name: "payment-intents-to-currencies", kind: "relation", title: "Payment Intents to Currencies", roleColumn: "variant", fields: [
+  { module: "billing", name: "payment-intents-to-currencies", kind: "relation", left: "paymentIntentId", right: "currencyId", title: "Payment Intents to Currencies", roleColumn: "variant", fields: [
     { column: "paymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "billing", name: "payment-intents-to-invoices", kind: "relation", title: "Payment Intents to Invoices", roleColumn: "variant", fields: [
+  { module: "billing", name: "payment-intents-to-invoices", kind: "relation", left: "paymentIntentId", right: "invoiceId", title: "Payment Intents to Invoices", roleColumn: "variant", fields: [
     { column: "paymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
     { column: "invoiceId", module: "billing", name: "invoice", kind: "model", label: "Invoice" },
   ] },
   { module: "billing", name: "transaction", kind: "model", title: "Transaction", fields: [
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "billing", name: "transactions-to-transactions", kind: "relation", title: "Transactions to Transactions", fields: [
+  { module: "billing", name: "transactions-to-transactions", kind: "relation", left: "settlementTransactionId", right: "reservationTransactionId", title: "Transactions to Transactions", fields: [
     { column: "settlementTransactionId", module: "billing", name: "transaction", kind: "model", label: "Settlement Transaction" },
     { column: "reservationTransactionId", module: "billing", name: "transaction", kind: "model", label: "Reservation Transaction" },
   ] },
-  { module: "billing", name: "transactions-to-wallets", kind: "relation", title: "Transactions to Wallets", fields: [
+  { module: "billing", name: "transactions-to-wallets", kind: "relation", left: "transactionId", right: "senderWalletId", title: "Transactions to Wallets", fields: [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
     { column: "senderWalletId", module: "billing", name: "wallet", kind: "model", label: "Sender Wallet" },
     { column: "recipientWalletId", module: "billing", name: "wallet", kind: "model", label: "Recipient Wallet" },
@@ -31,131 +31,131 @@ export const relationCatalog = [
   { module: "billing", name: "wallet", kind: "model", title: "Wallet", fields: [
     { column: "allowedCurrencyIds", module: "billing", name: "currency", kind: "model", label: "Allowed currencies", many: true },
   ] },
-  { module: "billing", name: "wallets-to-currencies", kind: "relation", title: "Wallets to Currencies", roleColumn: "variant", fields: [
+  { module: "billing", name: "wallets-to-currencies", kind: "relation", left: "walletId", right: "currencyId", title: "Wallets to Currencies", roleColumn: "variant", fields: [
     { column: "walletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "blog", name: "articles-to-ecommerce-module-products", kind: "relation", title: "Articles to Products", roleColumn: "variant", fields: [
+  { module: "blog", name: "articles-to-ecommerce-module-products", kind: "relation", left: "articleId", right: "ecommerceModuleProductId", title: "Articles to Products", roleColumn: "variant", fields: [
     { column: "articleId", module: "blog", name: "article", kind: "model", label: "Article" },
     { column: "ecommerceModuleProductId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "blog", name: "articles-to-file-storage-module-files", kind: "relation", title: "Articles to Files", roleColumn: "variant", fields: [
+  { module: "blog", name: "articles-to-file-storage-module-files", kind: "relation", left: "articleId", right: "fileStorageModuleFileId", title: "Articles to Files", roleColumn: "variant", fields: [
     { column: "articleId", module: "blog", name: "article", kind: "model", label: "Article" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "blog", name: "articles-to-website-builder-module-widgets", kind: "relation", title: "Articles to Widgets", roleColumn: "variant", fields: [
+  { module: "blog", name: "articles-to-website-builder-module-widgets", kind: "relation", left: "articleId", right: "websiteBuilderModuleWidgetId", title: "Articles to Widgets", roleColumn: "variant", fields: [
     { column: "articleId", module: "blog", name: "article", kind: "model", label: "Article" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "blog", name: "categories-to-articles", kind: "relation", title: "Categories to Articles", roleColumn: "variant", fields: [
+  { module: "blog", name: "categories-to-articles", kind: "relation", left: "categoryId", right: "articleId", title: "Categories to Articles", roleColumn: "variant", fields: [
     { column: "categoryId", module: "blog", name: "category", kind: "model", label: "Category" },
     { column: "articleId", module: "blog", name: "article", kind: "model", label: "Article" },
   ] },
-  { module: "blog", name: "categories-to-website-builder-module-widgets", kind: "relation", title: "Categories to Widgets", roleColumn: "variant", fields: [
+  { module: "blog", name: "categories-to-website-builder-module-widgets", kind: "relation", left: "categoryId", right: "websiteBuilderModuleWidgetId", title: "Categories to Widgets", roleColumn: "variant", fields: [
     { column: "categoryId", module: "blog", name: "category", kind: "model", label: "Category" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "blog", name: "widgets-to-articles", kind: "relation", title: "Widgets to Articles", roleColumn: "variant", fields: [
+  { module: "blog", name: "widgets-to-articles", kind: "relation", left: "widgetId", right: "articleId", title: "Widgets to Articles", roleColumn: "variant", fields: [
     { column: "widgetId", module: "blog", name: "widget", kind: "model", label: "Widget" },
     { column: "articleId", module: "blog", name: "article", kind: "model", label: "Article" },
   ] },
-  { module: "blog", name: "widgets-to-categories", kind: "relation", title: "Widgets to Categories", roleColumn: "variant", fields: [
+  { module: "blog", name: "widgets-to-categories", kind: "relation", left: "widgetId", right: "categoryId", title: "Widgets to Categories", roleColumn: "variant", fields: [
     { column: "widgetId", module: "blog", name: "widget", kind: "model", label: "Widget" },
     { column: "categoryId", module: "blog", name: "category", kind: "model", label: "Category" },
   ] },
-  { module: "blog", name: "widgets-to-website-builder-module-widgets", kind: "relation", title: "Widgets to Widgets", roleColumn: "variant", fields: [
+  { module: "blog", name: "widgets-to-website-builder-module-widgets", kind: "relation", left: "widgetId", right: "websiteBuilderModuleWidgetId", title: "Widgets to Widgets", roleColumn: "variant", fields: [
     { column: "widgetId", module: "blog", name: "widget", kind: "model", label: "Blog Widget" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Website Builder Widget" },
   ] },
-  { module: "broadcast", name: "channels-to-messages", kind: "relation", title: "Channels to Messages", roleColumn: "variant", fields: [
+  { module: "broadcast", name: "channels-to-messages", kind: "relation", left: "channelId", right: "messageId", title: "Channels to Messages", roleColumn: "variant", fields: [
     { column: "channelId", module: "broadcast", name: "channel", kind: "model", label: "Channel" },
     { column: "messageId", module: "broadcast", name: "message", kind: "model", label: "Message" },
   ] },
-  { module: "crm", name: "forms-to-requests", kind: "relation", title: "Forms to Requests", roleColumn: "variant", fields: [
+  { module: "crm", name: "forms-to-requests", kind: "relation", left: "formId", right: "requestId", title: "Forms to Requests", roleColumn: "variant", fields: [
     { column: "formId", module: "crm", name: "form", kind: "model", label: "Form" },
     { column: "requestId", module: "crm", name: "request", kind: "model", label: "Request" },
   ] },
-  { module: "crm", name: "forms-to-steps", kind: "relation", title: "Forms to Steps", roleColumn: "variant", fields: [
+  { module: "crm", name: "forms-to-steps", kind: "relation", left: "formId", right: "stepId", title: "Forms to Steps", roleColumn: "variant", fields: [
     { column: "formId", module: "crm", name: "form", kind: "model", label: "Form" },
     { column: "stepId", module: "crm", name: "step", kind: "model", label: "Step" },
   ] },
   { module: "crm", name: "funnel", kind: "model", title: "Funnel", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
   ] },
-  { module: "crm", name: "funnels-to-ecommerce-module-stores-to-products", kind: "relation", title: "Funnels to Stores to Products", fields: [
+  { module: "crm", name: "funnels-to-ecommerce-module-stores-to-products", kind: "relation", left: "funnelId", right: "offerId", title: "Funnels to Stores to Products", fields: [
     { column: "funnelId", module: "crm", name: "funnel", kind: "model", label: "Funnel" },
     { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
   ] },
-  { module: "crm", name: "funnels-to-stages", kind: "relation", title: "Funnels to Stages", fields: [
+  { module: "crm", name: "funnels-to-stages", kind: "relation", left: "funnelId", right: "stageId", title: "Funnels to Stages", fields: [
     { column: "funnelId", module: "crm", name: "funnel", kind: "model", label: "Funnel" },
     { column: "stageId", module: "crm", name: "stage", kind: "model", label: "Stage" },
   ] },
-  { module: "crm", name: "funnels-to-tasks", kind: "relation", title: "Funnels to Tasks", roleColumn: "variant", fields: [
+  { module: "crm", name: "funnels-to-tasks", kind: "relation", left: "funnelId", right: "taskId", title: "Funnels to Tasks", roleColumn: "variant", fields: [
     { column: "funnelId", module: "crm", name: "funnel", kind: "model", label: "Funnel" },
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
   ] },
-  { module: "crm", name: "inputs-to-options", kind: "relation", title: "Inputs to Options", roleColumn: "variant", fields: [
+  { module: "crm", name: "inputs-to-options", kind: "relation", left: "inputId", right: "optionId", title: "Inputs to Options", roleColumn: "variant", fields: [
     { column: "inputId", module: "crm", name: "input", kind: "model", label: "Input" },
     { column: "optionId", module: "crm", name: "option", kind: "model", label: "Option" },
   ] },
-  { module: "crm", name: "options-to-file-storage-module-files", kind: "relation", title: "Options to Files", roleColumn: "variant", fields: [
+  { module: "crm", name: "options-to-file-storage-module-files", kind: "relation", left: "optionId", right: "fileStorageModuleFileId", title: "Options to Files", roleColumn: "variant", fields: [
     { column: "optionId", module: "crm", name: "option", kind: "model", label: "Option" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "crm", name: "steps-to-inputs", kind: "relation", title: "Steps to Inputs", roleColumn: "variant", fields: [
+  { module: "crm", name: "steps-to-inputs", kind: "relation", left: "stepId", right: "inputId", title: "Steps to Inputs", roleColumn: "variant", fields: [
     { column: "stepId", module: "crm", name: "step", kind: "model", label: "Step" },
     { column: "inputId", module: "crm", name: "input", kind: "model", label: "Input" },
   ] },
-  { module: "crm", name: "tasks-to-billing-module-transactions", kind: "relation", title: "Tasks to Transactions", fields: [
+  { module: "crm", name: "tasks-to-billing-module-transactions", kind: "relation", left: "taskId", right: "transactionId", title: "Tasks to Transactions", fields: [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
   ] },
-  { module: "crm", name: "tasks-to-ecommerce-module-orders", kind: "relation", title: "Tasks to Orders", fields: [
+  { module: "crm", name: "tasks-to-ecommerce-module-orders", kind: "relation", left: "taskId", right: "orderId", title: "Tasks to Orders", fields: [
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
   ] },
-  { module: "crm", name: "tasks-to-ecommerce-module-stores-to-products", kind: "relation", title: "Tasks to Stores to Products", fields: [
+  { module: "crm", name: "tasks-to-ecommerce-module-stores-to-products", kind: "relation", left: "taskId", right: "offerId", title: "Tasks to Stores to Products", fields: [
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
   ] },
-  { module: "crm", name: "tasks-to-stages", kind: "relation", title: "Tasks to Stages", roleColumn: "variant", fields: [
+  { module: "crm", name: "tasks-to-stages", kind: "relation", left: "taskId", right: "stageId", title: "Tasks to Stages", roleColumn: "variant", fields: [
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "stageId", module: "crm", name: "stage", kind: "model", label: "Stage" },
     { column: "actorId", module: "rbac", name: "subject", kind: "model", label: "Actor" },
   ] },
-  { module: "crm", name: "tasks-to-stages-to-billing-module-transactions", kind: "relation", title: "Tasks to Stages to Transactions", fields: [
+  { module: "crm", name: "tasks-to-stages-to-billing-module-transactions", kind: "relation", left: "taskToStageId", right: "transactionId", title: "Tasks to Stages to Transactions", fields: [
     { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
-  { module: "crm", name: "widgets-to-forms", kind: "relation", title: "Widgets to Forms", roleColumn: "variant", fields: [
+  { module: "crm", name: "widgets-to-forms", kind: "relation", left: "widgetId", right: "formId", title: "Widgets to Forms", roleColumn: "variant", fields: [
     { column: "widgetId", module: "crm", name: "widget", kind: "model", label: "Widget" },
     { column: "formId", module: "crm", name: "form", kind: "model", label: "Form" },
   ] },
-  { module: "crm", name: "widgets-to-website-builder-module-widgets", kind: "relation", title: "Widgets to Widgets", roleColumn: "variant", fields: [
+  { module: "crm", name: "widgets-to-website-builder-module-widgets", kind: "relation", left: "widgetId", right: "websiteBuilderModuleWidgetId", title: "Widgets to Widgets", roleColumn: "variant", fields: [
     { column: "widgetId", module: "crm", name: "widget", kind: "model", label: "CRM Widget" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Website Builder Widget" },
   ] },
-  { module: "ecommerce", name: "attribute-keys-to-attributes", kind: "relation", title: "Attribute Keys to Attributes", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "attribute-keys-to-attributes", kind: "relation", left: "attributeKeyId", right: "attributeId", title: "Attribute Keys to Attributes", roleColumn: "variant", fields: [
     { column: "attributeKeyId", module: "ecommerce", name: "attribute-key", kind: "model", label: "Attribute Key" },
     { column: "attributeId", module: "ecommerce", name: "attribute", kind: "model", label: "Attribute" },
   ] },
-  { module: "ecommerce", name: "attributes-to-billing-module-currencies", kind: "relation", title: "Attributes to Currencies", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "attributes-to-billing-module-currencies", kind: "relation", left: "attributeId", right: "billingModuleCurrencyId", title: "Attributes to Currencies", roleColumn: "variant", fields: [
     { column: "attributeId", module: "ecommerce", name: "attribute", kind: "model", label: "Attribute" },
     { column: "billingModuleCurrencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "ecommerce", name: "categories-to-file-storage-module-files", kind: "relation", title: "Categories to Files", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "categories-to-file-storage-module-files", kind: "relation", left: "categoryId", right: "fileStorageModuleFileId", title: "Categories to Files", roleColumn: "variant", fields: [
     { column: "categoryId", module: "ecommerce", name: "category", kind: "model", label: "Category" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "ecommerce", name: "categories-to-products", kind: "relation", title: "Categories to Products", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "categories-to-products", kind: "relation", left: "categoryId", right: "productId", title: "Categories to Products", roleColumn: "variant", fields: [
     { column: "categoryId", module: "ecommerce", name: "category", kind: "model", label: "Category" },
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "ecommerce", name: "categories-to-website-builder-module-widgets", kind: "relation", title: "Categories to Widgets", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "categories-to-website-builder-module-widgets", kind: "relation", left: "categoryId", right: "websiteBuilderModuleWidgetId", title: "Categories to Widgets", roleColumn: "variant", fields: [
     { column: "categoryId", module: "ecommerce", name: "category", kind: "model", label: "Category" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "ecommerce", name: "offers-to-offers", kind: "relation", title: "Offers to Offers", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "offers-to-offers", kind: "relation", left: "sourceOfferId", right: "targetOfferId", title: "Offers to Offers", roleColumn: "variant", fields: [
     { column: "sourceOfferId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Source Offer" },
     { column: "targetOfferId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Target Offer" },
   ] },
@@ -164,115 +164,115 @@ export const relationCatalog = [
     { column: "subscriptionSourceOrderId", module: "ecommerce", name: "order", kind: "model", label: "Subscription Source Order" },
     { column: "subscriptionSourceInvoiceId", module: "billing", name: "invoice", kind: "model", label: "Subscription Source Invoice" },
   ] },
-  { module: "ecommerce", name: "order-quotes-to-billing-module-transactions", kind: "relation", title: "Order Quotes to Transactions", fields: [
+  { module: "ecommerce", name: "order-quotes-to-billing-module-transactions", kind: "relation", left: "quoteId", right: "transactionId", title: "Order Quotes to Transactions", fields: [
     { column: "quoteId", module: "ecommerce", name: "order", kind: "model", label: "Quote" },
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
-  { module: "ecommerce", name: "orders-to-billing-module-currencies", kind: "relation", title: "Orders to Currencies", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "orders-to-billing-module-currencies", kind: "relation", left: "orderId", right: "billingModuleCurrencyId", title: "Orders to Currencies", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "billingModuleCurrencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", title: "Orders to Payment Intents", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", left: "orderId", right: "billingModulePaymentIntentId", title: "Orders to Payment Intents", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "billingModulePaymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
     { column: "orderLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Order Line" },
     { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
   ] },
-  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-billing-module-wallets", kind: "relation", title: "Orders to Payment Intents to Wallets", fields: [
+  { module: "ecommerce", name: "orders-to-billing-module-payment-intents-to-billing-module-wallets", kind: "relation", left: "orderPaymentAllocationId", right: "billingModuleWalletId", title: "Orders to Payment Intents to Wallets", fields: [
     { column: "orderPaymentAllocationId", module: "ecommerce", name: "orders-to-billing-module-payment-intents", kind: "relation", label: "Order Payment Allocation" },
     { column: "billingModuleWalletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
   ] },
-  { module: "ecommerce", name: "orders-to-billing-module-transactions", kind: "relation", title: "Orders to Transactions", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "orders-to-billing-module-transactions", kind: "relation", left: "orderId", right: "transactionId", title: "Orders to Transactions", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "orderLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Order Line" },
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
     { column: "originalAllocationId", module: "ecommerce", name: "orders-to-billing-module-transactions", kind: "relation", label: "Original Allocation" },
   ] },
-  { module: "ecommerce", name: "orders-to-file-storage-module-files", kind: "relation", title: "Orders to Files", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "orders-to-file-storage-module-files", kind: "relation", left: "orderId", right: "fileStorageModuleFileId", title: "Orders to Files", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
     { column: "privateReceiptFileId", module: "file-storage", name: "file", kind: "model", label: "Private Receipt File" },
   ] },
-  { module: "ecommerce", name: "orders-to-orders", kind: "relation", title: "Orders to Orders", fields: [
+  { module: "ecommerce", name: "orders-to-orders", kind: "relation", left: "orderId", right: "quoteId", title: "Orders to Orders", fields: [
     { column: "quoteId", module: "ecommerce", name: "order", kind: "model", label: "Quote" },
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
   ] },
-  { module: "ecommerce", name: "orders-to-products", kind: "relation", title: "Orders to Products", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "orders-to-products", kind: "relation", left: "orderId", right: "productId", title: "Orders to Products", roleColumn: "variant", fields: [
     { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
     { column: "parentLineId", module: "ecommerce", name: "orders-to-products", kind: "relation", label: "Parent Line" },
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "ecommerce", name: "products-to-attributes", kind: "relation", title: "Products to Attributes", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "products-to-attributes", kind: "relation", left: "productId", right: "attributeId", title: "Products to Attributes", roleColumn: "variant", fields: [
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
     { column: "attributeId", module: "ecommerce", name: "attribute", kind: "model", label: "Attribute" },
   ] },
-  { module: "ecommerce", name: "products-to-file-storage-module-files", kind: "relation", title: "Products to Files", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "products-to-file-storage-module-files", kind: "relation", left: "productId", right: "fileStorageModuleFileId", title: "Products to Files", roleColumn: "variant", fields: [
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "ecommerce", name: "products-to-website-builder-module-widgets", kind: "relation", title: "Products to Widgets", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "products-to-website-builder-module-widgets", kind: "relation", left: "productId", right: "websiteBuilderModuleWidgetId", title: "Products to Widgets", roleColumn: "variant", fields: [
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "ecommerce", name: "stores-to-attributes", kind: "relation", title: "Stores to Attributes", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "stores-to-attributes", kind: "relation", left: "storeId", right: "attributeId", title: "Stores to Attributes", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "attributeId", module: "ecommerce", name: "attribute", kind: "model", label: "Attribute" },
   ] },
-  { module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", title: "Stores to Wallets", roleColumn: "role", fields: [
+  { module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", left: "storeId", right: "walletId", title: "Stores to Wallets", roleColumn: "role", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "walletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "ecommerce", name: "stores-to-orders", kind: "relation", title: "Stores to Orders", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "stores-to-orders", kind: "relation", left: "storeId", right: "orderId", title: "Stores to Orders", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
   ] },
-  { module: "ecommerce", name: "stores-to-products", kind: "relation", title: "Stores to Products", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "stores-to-products", kind: "relation", left: "storeId", right: "productId", title: "Stores to Products", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "ecommerce", name: "stores-to-products-to-attributes", kind: "relation", title: "Stores to Products to Attributes", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "stores-to-products-to-attributes", kind: "relation", left: "storesToProductsId", right: "attributeId", title: "Stores to Products to Attributes", roleColumn: "variant", fields: [
     { column: "storesToProductsId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Stores To Products" },
     { column: "attributeId", module: "ecommerce", name: "attribute", kind: "model", label: "Attribute" },
   ] },
-  { module: "ecommerce", name: "widgets-to-categories", kind: "relation", title: "Widgets to Categories", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "widgets-to-categories", kind: "relation", left: "widgetId", right: "categoryId", title: "Widgets to Categories", roleColumn: "variant", fields: [
     { column: "widgetId", module: "ecommerce", name: "widget", kind: "model", label: "Widget" },
     { column: "categoryId", module: "ecommerce", name: "category", kind: "model", label: "Category" },
   ] },
-  { module: "ecommerce", name: "widgets-to-products", kind: "relation", title: "Widgets to Products", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "widgets-to-products", kind: "relation", left: "widgetId", right: "productId", title: "Widgets to Products", roleColumn: "variant", fields: [
     { column: "widgetId", module: "ecommerce", name: "widget", kind: "model", label: "Widget" },
     { column: "productId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "ecommerce", name: "widgets-to-stores", kind: "relation", title: "Widgets to Stores", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "widgets-to-stores", kind: "relation", left: "widgetId", right: "storeId", title: "Widgets to Stores", roleColumn: "variant", fields: [
     { column: "widgetId", module: "ecommerce", name: "widget", kind: "model", label: "Widget" },
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
   ] },
-  { module: "file-storage", name: "widgets-to-files", kind: "relation", title: "Widgets to Files", roleColumn: "variant", fields: [
+  { module: "file-storage", name: "widgets-to-files", kind: "relation", left: "widgetId", right: "fileId", title: "Widgets to Files", roleColumn: "variant", fields: [
     { column: "widgetId", module: "file-storage", name: "widget", kind: "model", label: "Widget" },
     { column: "fileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "host", name: "layouts-to-widgets", kind: "relation", title: "Layouts to Widgets", roleColumn: "variant", fields: [
+  { module: "host", name: "layouts-to-widgets", kind: "relation", left: "layoutId", right: "widgetId", title: "Layouts to Widgets", roleColumn: "variant", fields: [
     { column: "layoutId", module: "host", name: "layout", kind: "model", label: "Layout" },
     { column: "widgetId", module: "host", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "host", name: "metadata-to-file-storage-module-files", kind: "relation", title: "Metadata to Files", roleColumn: "variant", fields: [
+  { module: "host", name: "metadata-to-file-storage-module-files", kind: "relation", left: "metadataId", right: "fileStorageModuleFileId", title: "Metadata to Files", roleColumn: "variant", fields: [
     { column: "metadataId", module: "host", name: "metadata", kind: "model", label: "Metadata" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "host", name: "pages-to-layouts", kind: "relation", title: "Pages to Layouts", roleColumn: "variant", fields: [
+  { module: "host", name: "pages-to-layouts", kind: "relation", left: "pageId", right: "layoutId", title: "Pages to Layouts", roleColumn: "variant", fields: [
     { column: "pageId", module: "host", name: "page", kind: "model", label: "Page" },
     { column: "layoutId", module: "host", name: "layout", kind: "model", label: "Layout" },
   ] },
-  { module: "host", name: "pages-to-metadata", kind: "relation", title: "Pages to Metadata", roleColumn: "variant", fields: [
+  { module: "host", name: "pages-to-metadata", kind: "relation", left: "pageId", right: "metadataId", title: "Pages to Metadata", roleColumn: "variant", fields: [
     { column: "pageId", module: "host", name: "page", kind: "model", label: "Page" },
     { column: "metadataId", module: "host", name: "metadata", kind: "model", label: "Metadata" },
   ] },
-  { module: "host", name: "pages-to-widgets", kind: "relation", title: "Pages to Widgets", roleColumn: "variant", fields: [
+  { module: "host", name: "pages-to-widgets", kind: "relation", left: "pageId", right: "widgetId", title: "Pages to Widgets", roleColumn: "variant", fields: [
     { column: "pageId", module: "host", name: "page", kind: "model", label: "Page" },
     { column: "widgetId", module: "host", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "host", name: "widgets-to-external-widgets", kind: "relation", title: "Widgets to External Widgets", roleColumn: "variant", fields: [
+  { module: "host", name: "widgets-to-external-widgets", kind: "relation", left: "widgetId", right: "externalWidgetId", title: "Widgets to External Widgets", roleColumn: "variant", fields: [
     { column: "widgetId", module: "host", name: "widget", kind: "model", label: "Widget" },
     { column: "externalWidgetId", module: "agent", name: "widget", kind: "model", label: "Agent Widget", discriminator: { column: "externalModule", value: "agent" } },
     { column: "externalWidgetId", module: "analytic", name: "widget", kind: "model", label: "Analytic Widget", discriminator: { column: "externalModule", value: "analytic" } },
@@ -287,19 +287,19 @@ export const relationCatalog = [
     { column: "externalWidgetId", module: "startup", name: "widget", kind: "model", label: "Startup Widget", discriminator: { column: "externalModule", value: "startup" } },
     { column: "externalWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Website Builder Widget", discriminator: { column: "externalModule", value: "website-builder" } },
   ] },
-  { module: "knowledge", name: "sources-to-chunks", kind: "relation", title: "Sources to Chunks", roleColumn: "variant", fields: [
+  { module: "knowledge", name: "sources-to-chunks", kind: "relation", left: "sourceId", right: "chunkId", title: "Sources to Chunks", roleColumn: "variant", fields: [
     { column: "sourceId", module: "knowledge", name: "source", kind: "model", label: "Source" },
     { column: "chunkId", module: "knowledge", name: "chunk", kind: "model", label: "Chunk" },
   ] },
-  { module: "knowledge", name: "sources-to-file-storage-module-files", kind: "relation", title: "Sources to Files", roleColumn: "variant", fields: [
+  { module: "knowledge", name: "sources-to-file-storage-module-files", kind: "relation", left: "sourceId", right: "fileStorageModuleFileId", title: "Sources to Files", roleColumn: "variant", fields: [
     { column: "sourceId", module: "knowledge", name: "source", kind: "model", label: "Source" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "notification", name: "notifications-to-templates", kind: "relation", title: "Notifications to Templates", roleColumn: "variant", fields: [
+  { module: "notification", name: "notifications-to-templates", kind: "relation", left: "notificationId", right: "templateId", title: "Notifications to Templates", roleColumn: "variant", fields: [
     { column: "notificationId", module: "notification", name: "notification", kind: "model", label: "Notification" },
     { column: "templateId", module: "notification", name: "template", kind: "model", label: "Template" },
   ] },
-  { module: "notification", name: "topics-to-notifications", kind: "relation", title: "Topics to Notifications", roleColumn: "variant", fields: [
+  { module: "notification", name: "topics-to-notifications", kind: "relation", left: "topicId", right: "notificationId", title: "Topics to Notifications", roleColumn: "variant", fields: [
     { column: "topicId", module: "notification", name: "topic", kind: "model", label: "Topic" },
     { column: "notificationId", module: "notification", name: "notification", kind: "model", label: "Notification" },
   ] },
@@ -309,253 +309,253 @@ export const relationCatalog = [
     { column: "providerConnectionId", module: "rbac", name: "subjects-to-identities", kind: "relation", label: "Provider Connection" },
     { column: "providerIdentityId", module: "rbac", name: "identity", kind: "model", label: "Provider Identity" },
   ] },
-  { module: "rbac", name: "executions-to-billing-module-transactions", kind: "relation", title: "Executions to Transactions", roleColumn: "variant", fields: [
+  { module: "rbac", name: "executions-to-billing-module-transactions", kind: "relation", left: "executionId", right: "billingModuleTransactionId", title: "Executions to Transactions", roleColumn: "variant", fields: [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
-  { module: "rbac", name: "executions-to-crm-module-tasks-to-stages", kind: "relation", title: "Executions to Tasks to Stages", fields: [
+  { module: "rbac", name: "executions-to-crm-module-tasks-to-stages", kind: "relation", left: "executionId", right: "crmModuleTaskStageEventId", title: "Executions to Tasks to Stages", fields: [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "crmModuleTaskStageEventId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage Event" },
     { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
   ] },
-  { module: "rbac", name: "permissions-to-billing-module-currencies", kind: "relation", title: "Permissions to Currencies", roleColumn: "variant", fields: [
+  { module: "rbac", name: "permissions-to-billing-module-currencies", kind: "relation", left: "permissionId", right: "billingModuleCurrencyId", title: "Permissions to Currencies", roleColumn: "variant", fields: [
     { column: "permissionId", module: "rbac", name: "permission", kind: "model", label: "Permission" },
     { column: "billingModuleCurrencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "rbac", name: "roles-to-ecommerce-module-products", kind: "relation", title: "Roles to Products", roleColumn: "variant", fields: [
+  { module: "rbac", name: "roles-to-ecommerce-module-products", kind: "relation", left: "roleId", right: "ecommerceModuleProductId", title: "Roles to Products", roleColumn: "variant", fields: [
     { column: "roleId", module: "rbac", name: "role", kind: "model", label: "Role" },
     { column: "ecommerceModuleProductId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "rbac", name: "roles-to-permissions", kind: "relation", title: "Roles to Permissions", roleColumn: "variant", fields: [
+  { module: "rbac", name: "roles-to-permissions", kind: "relation", left: "roleId", right: "permissionId", title: "Roles to Permissions", roleColumn: "variant", fields: [
     { column: "roleId", module: "rbac", name: "role", kind: "model", label: "Role" },
     { column: "permissionId", module: "rbac", name: "permission", kind: "model", label: "Permission" },
   ] },
-  { module: "rbac", name: "subjects-to-actions", kind: "relation", title: "Subjects to Actions", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-actions", kind: "relation", left: "subjectId", right: "actionId", title: "Subjects to Actions", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "actionId", module: "rbac", name: "action", kind: "model", label: "Action" },
   ] },
-  { module: "rbac", name: "subjects-to-billing-module-payment-intents", kind: "relation", title: "Subjects to Payment Intents", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-billing-module-payment-intents", kind: "relation", left: "subjectId", right: "billingModulePaymentIntentId", title: "Subjects to Payment Intents", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "billingModulePaymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
   ] },
-  { module: "rbac", name: "subjects-to-billing-module-transactions", kind: "relation", title: "Subjects to Transactions", fields: [
+  { module: "rbac", name: "subjects-to-billing-module-transactions", kind: "relation", left: "actorId", right: "transactionId", title: "Subjects to Transactions", fields: [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
     { column: "actorId", module: "rbac", name: "subject", kind: "model", label: "Actor" },
     { column: "settlementProviderSubjectId", module: "rbac", name: "subject", kind: "model", label: "Settlement Provider Subject" },
   ] },
-  { module: "rbac", name: "subjects-to-billing-module-wallets", kind: "relation", title: "Subjects to Wallets", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-billing-module-wallets", kind: "relation", left: "subjectId", right: "billingModuleWalletId", title: "Subjects to Wallets", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "billingModuleWalletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
   ] },
-  { module: "rbac", name: "subjects-to-blog-module-articles", kind: "relation", title: "Subjects to Articles", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-blog-module-articles", kind: "relation", left: "subjectId", right: "blogModuleArticleId", title: "Subjects to Articles", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "blogModuleArticleId", module: "blog", name: "article", kind: "model", label: "Article" },
   ] },
-  { module: "rbac", name: "subjects-to-crm-module-tasks", kind: "relation", title: "Subjects to Tasks", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-crm-module-tasks", kind: "relation", left: "subjectId", right: "crmModuleTaskId", title: "Subjects to Tasks", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
   ] },
-  { module: "rbac", name: "subjects-to-ecommerce-module-orders", kind: "relation", title: "Subjects to Orders", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-ecommerce-module-orders", kind: "relation", left: "subjectId", right: "ecommerceModuleOrderId", title: "Subjects to Orders", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
   ] },
-  { module: "rbac", name: "subjects-to-ecommerce-module-products", kind: "relation", title: "Subjects to Products", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-ecommerce-module-products", kind: "relation", left: "subjectId", right: "ecommerceModuleProductId", title: "Subjects to Products", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "ecommerceModuleProductId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "rbac", name: "subjects-to-ecommerce-module-stores", kind: "relation", title: "Subjects to Stores", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-ecommerce-module-stores", kind: "relation", left: "subjectId", right: "ecommerceModuleStoreId", title: "Subjects to Stores", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "customerSubjectId", module: "rbac", name: "subject", kind: "model", label: "Customer Subject" },
     { column: "ecommerceModuleStoreId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
   ] },
-  { module: "rbac", name: "subjects-to-executions", kind: "relation", title: "Subjects to Executions", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-executions", kind: "relation", left: "subjectId", right: "executionId", title: "Subjects to Executions", roleColumn: "variant", fields: [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
   ] },
-  { module: "rbac", name: "subjects-to-file-storage-module-files", kind: "relation", title: "Subjects to Files", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-file-storage-module-files", kind: "relation", left: "subjectId", right: "fileStorageModuleFileId", title: "Subjects to Files", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "rbac", name: "subjects-to-identities", kind: "relation", title: "Subjects to Identities", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-identities", kind: "relation", left: "ownerId", right: "identityId", title: "Subjects to Identities", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "ownerId", module: "rbac", name: "subject", kind: "model", label: "Owner" },
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "identityId", module: "rbac", name: "identity", kind: "model", label: "Identity" },
   ] },
-  { module: "rbac", name: "subjects-to-notification-module-topics", kind: "relation", title: "Subjects to Topics", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-notification-module-topics", kind: "relation", left: "subjectId", right: "notificationModuleTopicId", title: "Subjects to Topics", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "notificationModuleTopicId", module: "notification", name: "topic", kind: "model", label: "Topic" },
   ] },
-  { module: "rbac", name: "subjects-to-roles", kind: "relation", title: "Subjects to Roles", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-roles", kind: "relation", left: "subjectId", right: "roleId", title: "Subjects to Roles", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "roleId", module: "rbac", name: "role", kind: "model", label: "Role" },
   ] },
-  { module: "rbac", name: "subjects-to-social-module-chats", kind: "relation", title: "Subjects to Chats", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-social-module-chats", kind: "relation", left: "subjectId", right: "socialModuleChatId", title: "Subjects to Chats", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "socialModuleChatId", module: "social", name: "chat", kind: "model", label: "Chat" },
   ] },
-  { module: "rbac", name: "subjects-to-social-module-profiles", kind: "relation", title: "Subjects to Profiles", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-social-module-profiles", kind: "relation", left: "subjectId", right: "socialModuleProfileId", title: "Subjects to Profiles", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "socialModuleProfileId", module: "social", name: "profile", kind: "model", label: "Profile" },
   ] },
-  { module: "rbac", name: "widgets-to-crm-module-widgets", kind: "relation", title: "Widgets to Widgets", roleColumn: "variant", fields: [
+  { module: "rbac", name: "widgets-to-crm-module-widgets", kind: "relation", left: "widgetId", right: "crmModuleWidgetId", title: "Widgets to Widgets", roleColumn: "variant", fields: [
     { column: "widgetId", module: "rbac", name: "widget", kind: "model", label: "RBAC Widget" },
     { column: "crmModuleWidgetId", module: "crm", name: "widget", kind: "model", label: "CRM Widget" },
   ] },
-  { module: "rbac", name: "widgets-to-ecommerce-module-widgets", kind: "relation", title: "Widgets to Widgets", roleColumn: "variant", fields: [
+  { module: "rbac", name: "widgets-to-ecommerce-module-widgets", kind: "relation", left: "widgetId", right: "ecommerceModuleWidgetId", title: "Widgets to Widgets", roleColumn: "variant", fields: [
     { column: "widgetId", module: "rbac", name: "widget", kind: "model", label: "RBAC Widget" },
     { column: "ecommerceModuleWidgetId", module: "ecommerce", name: "widget", kind: "model", label: "Ecommerce Widget" },
   ] },
-  { module: "rbac", name: "widgets-to-website-builder-module-widgets", kind: "relation", title: "Widgets to Widgets", roleColumn: "variant", fields: [
+  { module: "rbac", name: "widgets-to-website-builder-module-widgets", kind: "relation", left: "widgetId", right: "websiteBuilderModuleWidgetId", title: "Widgets to Widgets", roleColumn: "variant", fields: [
     { column: "widgetId", module: "rbac", name: "widget", kind: "model", label: "RBAC Widget" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Website Builder Widget" },
   ] },
-  { module: "social", name: "attribute-keys-to-attributes", kind: "relation", title: "Attribute Keys to Attributes", roleColumn: "variant", fields: [
+  { module: "social", name: "attribute-keys-to-attributes", kind: "relation", left: "attributeKeyId", right: "attributeId", title: "Attribute Keys to Attributes", roleColumn: "variant", fields: [
     { column: "attributeKeyId", module: "social", name: "attribute-key", kind: "model", label: "Attribute Key" },
     { column: "attributeId", module: "social", name: "attribute", kind: "model", label: "Attribute" },
   ] },
-  { module: "social", name: "chats-to-actions", kind: "relation", title: "Chats to Actions", roleColumn: "variant", fields: [
+  { module: "social", name: "chats-to-actions", kind: "relation", left: "chatId", right: "actionId", title: "Chats to Actions", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "actionId", module: "social", name: "action", kind: "model", label: "Action" },
   ] },
-  { module: "social", name: "chats-to-crm-module-tasks", kind: "relation", title: "Chats to Tasks", roleColumn: "variant", fields: [
+  { module: "social", name: "chats-to-crm-module-tasks", kind: "relation", left: "chatId", right: "crmModuleTaskId", title: "Chats to Tasks", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "consultationTaskId", module: "crm", name: "task", kind: "model", label: "Consultation Task" },
     { column: "memoryProjectId", module: "social", name: "thread", kind: "model", label: "Memory Project" },
   ] },
-  { module: "social", name: "chats-to-file-storage-module-files", kind: "relation", title: "Chats to Files", roleColumn: "variant", fields: [
+  { module: "social", name: "chats-to-file-storage-module-files", kind: "relation", left: "chatId", right: "fileStorageModuleFileId", title: "Chats to Files", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "social", name: "chats-to-messages", kind: "relation", title: "Chats to Messages", roleColumn: "variant", fields: [
+  { module: "social", name: "chats-to-messages", kind: "relation", left: "chatId", right: "messageId", title: "Chats to Messages", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
   ] },
-  { module: "social", name: "chats-to-threads", kind: "relation", title: "Chats to Threads", roleColumn: "variant", fields: [
+  { module: "social", name: "chats-to-threads", kind: "relation", left: "chatId", right: "threadId", title: "Chats to Threads", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
   ] },
-  { module: "social", name: "messages-to-file-storage-module-files", kind: "relation", title: "Messages to Files", roleColumn: "variant", fields: [
+  { module: "social", name: "messages-to-file-storage-module-files", kind: "relation", left: "messageId", right: "fileStorageModuleFileId", title: "Messages to Files", roleColumn: "variant", fields: [
     { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "social", name: "messages-to-knowledge-module-sources", kind: "relation", title: "Messages to Sources", roleColumn: "variant", fields: [
+  { module: "social", name: "messages-to-knowledge-module-sources", kind: "relation", left: "messageId", right: "knowledgeModuleSourceId", title: "Messages to Sources", roleColumn: "variant", fields: [
     { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
     { column: "knowledgeModuleSourceId", module: "knowledge", name: "source", kind: "model", label: "Source" },
   ] },
-  { module: "social", name: "profiles-to-actions", kind: "relation", title: "Profiles to Actions", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-actions", kind: "relation", left: "profileId", right: "actionId", title: "Profiles to Actions", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "actionId", module: "social", name: "action", kind: "model", label: "Action" },
   ] },
-  { module: "social", name: "profiles-to-attributes", kind: "relation", title: "Profiles to Attributes", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-attributes", kind: "relation", left: "profileId", right: "attributeId", title: "Profiles to Attributes", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "attributeId", module: "social", name: "attribute", kind: "model", label: "Attribute" },
   ] },
-  { module: "social", name: "profiles-to-blog-module-articles", kind: "relation", title: "Profiles to Articles", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-blog-module-articles", kind: "relation", left: "profileId", right: "blogModuleArticleId", title: "Profiles to Articles", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "blogModuleArticleId", module: "blog", name: "article", kind: "model", label: "Article" },
   ] },
-  { module: "social", name: "profiles-to-chats", kind: "relation", title: "Profiles to Chats", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-chats", kind: "relation", left: "profileId", right: "chatId", title: "Profiles to Chats", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
   ] },
-  { module: "social", name: "profiles-to-ecommerce-module-products", kind: "relation", title: "Profiles to Products", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-ecommerce-module-products", kind: "relation", left: "profileId", right: "ecommerceModuleProductId", title: "Profiles to Products", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "ecommerceModuleProductId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "social", name: "profiles-to-file-storage-module-files", kind: "relation", title: "Profiles to Files", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-file-storage-module-files", kind: "relation", left: "profileId", right: "fileStorageModuleFileId", title: "Profiles to Files", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "social", name: "profiles-to-knowledge-module-sources", kind: "relation", title: "Profiles to Sources", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-knowledge-module-sources", kind: "relation", left: "profileId", right: "knowledgeModuleSourceId", title: "Profiles to Sources", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
     { column: "projectId", module: "social", name: "thread", kind: "model", label: "Project" },
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "knowledgeModuleSourceId", module: "knowledge", name: "source", kind: "model", label: "Source" },
   ] },
-  { module: "social", name: "profiles-to-messages", kind: "relation", title: "Profiles to Messages", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-messages", kind: "relation", left: "profileId", right: "messageId", title: "Profiles to Messages", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
   ] },
-  { module: "social", name: "profiles-to-skills", kind: "relation", title: "Profiles to Skills", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-skills", kind: "relation", left: "profileId", right: "skillId", title: "Profiles to Skills", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "skillId", module: "social", name: "skill", kind: "model", label: "Skill" },
   ] },
-  { module: "social", name: "profiles-to-website-builder-module-widgets", kind: "relation", title: "Profiles to Widgets", roleColumn: "variant", fields: [
+  { module: "social", name: "profiles-to-website-builder-module-widgets", kind: "relation", left: "profileId", right: "websiteBuilderModuleWidgetId", title: "Profiles to Widgets", roleColumn: "variant", fields: [
     { column: "profileId", module: "social", name: "profile", kind: "model", label: "Profile" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "social", name: "skills-to-knowledge-module-sources", kind: "relation", title: "Skills to Sources", roleColumn: "variant", fields: [
+  { module: "social", name: "skills-to-knowledge-module-sources", kind: "relation", left: "skillId", right: "knowledgeModuleSourceId", title: "Skills to Sources", roleColumn: "variant", fields: [
     { column: "skillId", module: "social", name: "skill", kind: "model", label: "Skill" },
     { column: "knowledgeModuleSourceId", module: "knowledge", name: "source", kind: "model", label: "Source" },
   ] },
-  { module: "social", name: "threads-to-actions", kind: "relation", title: "Threads to Actions", roleColumn: "variant", fields: [
+  { module: "social", name: "threads-to-actions", kind: "relation", left: "threadId", right: "actionId", title: "Threads to Actions", roleColumn: "variant", fields: [
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
     { column: "actionId", module: "social", name: "action", kind: "model", label: "Action" },
   ] },
-  { module: "social", name: "threads-to-ecommerce-module-products", kind: "relation", title: "Threads to Products", roleColumn: "variant", fields: [
+  { module: "social", name: "threads-to-ecommerce-module-products", kind: "relation", left: "threadId", right: "ecommerceModuleProductId", title: "Threads to Products", roleColumn: "variant", fields: [
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
     { column: "ecommerceModuleProductId", module: "ecommerce", name: "product", kind: "model", label: "Product" },
   ] },
-  { module: "social", name: "threads-to-messages", kind: "relation", title: "Threads to Messages", roleColumn: "variant", fields: [
+  { module: "social", name: "threads-to-messages", kind: "relation", left: "threadId", right: "messageId", title: "Threads to Messages", roleColumn: "variant", fields: [
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
     { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
   ] },
-  { module: "social", name: "widgets-to-website-builder-module-widgets", kind: "relation", title: "Widgets to Widgets", roleColumn: "variant", fields: [
+  { module: "social", name: "widgets-to-website-builder-module-widgets", kind: "relation", left: "widgetId", right: "websiteBuilderModuleWidgetId", title: "Widgets to Widgets", roleColumn: "variant", fields: [
     { column: "widgetId", module: "social", name: "widget", kind: "model", label: "Social Widget" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Website Builder Widget" },
   ] },
-  { module: "website-builder", name: "buttons-arrays-to-buttons", kind: "relation", title: "Buttons Arrays to Buttons", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "buttons-arrays-to-buttons", kind: "relation", left: "buttonsArrayId", right: "buttonId", title: "Buttons Arrays to Buttons", roleColumn: "variant", fields: [
     { column: "buttonsArrayId", module: "website-builder", name: "buttons-array", kind: "model", label: "Buttons Array" },
     { column: "buttonId", module: "website-builder", name: "button", kind: "model", label: "Button" },
   ] },
-  { module: "website-builder", name: "buttons-to-file-storage-module-files", kind: "relation", title: "Buttons to Files", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "buttons-to-file-storage-module-files", kind: "relation", left: "buttonId", right: "fileStorageModuleFileId", title: "Buttons to Files", roleColumn: "variant", fields: [
     { column: "buttonId", module: "website-builder", name: "button", kind: "model", label: "Button" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "website-builder", name: "features-to-buttons-arrays", kind: "relation", title: "Features to Buttons Arrays", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "features-to-buttons-arrays", kind: "relation", left: "featureId", right: "buttonsArrayId", title: "Features to Buttons Arrays", roleColumn: "variant", fields: [
     { column: "featureId", module: "website-builder", name: "feature", kind: "model", label: "Feature" },
     { column: "buttonsArrayId", module: "website-builder", name: "buttons-array", kind: "model", label: "Buttons Array" },
   ] },
-  { module: "website-builder", name: "features-to-file-storage-module-files", kind: "relation", title: "Features to Files", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "features-to-file-storage-module-files", kind: "relation", left: "featureId", right: "fileStorageModuleFileId", title: "Features to Files", roleColumn: "variant", fields: [
     { column: "featureId", module: "website-builder", name: "feature", kind: "model", label: "Feature" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "website-builder", name: "logotypes-to-file-storage-module-files", kind: "relation", title: "Logotypes to Files", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "logotypes-to-file-storage-module-files", kind: "relation", left: "logotypeId", right: "fileStorageModuleFileId", title: "Logotypes to Files", roleColumn: "variant", fields: [
     { column: "logotypeId", module: "website-builder", name: "logotype", kind: "model", label: "Logotype" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "website-builder", name: "sliders-to-slides", kind: "relation", title: "Sliders to Slides", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "sliders-to-slides", kind: "relation", left: "sliderId", right: "slideId", title: "Sliders to Slides", roleColumn: "variant", fields: [
     { column: "sliderId", module: "website-builder", name: "slider", kind: "model", label: "Slider" },
     { column: "slideId", module: "website-builder", name: "slide", kind: "model", label: "Slide" },
   ] },
-  { module: "website-builder", name: "slides-to-buttons-arrays", kind: "relation", title: "Slides to Buttons Arrays", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "slides-to-buttons-arrays", kind: "relation", left: "slideId", right: "buttonsArrayId", title: "Slides to Buttons Arrays", roleColumn: "variant", fields: [
     { column: "slideId", module: "website-builder", name: "slide", kind: "model", label: "Slide" },
     { column: "buttonsArrayId", module: "website-builder", name: "buttons-array", kind: "model", label: "Buttons Array" },
   ] },
-  { module: "website-builder", name: "slides-to-file-storage-module-files", kind: "relation", title: "Slides to Files", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "slides-to-file-storage-module-files", kind: "relation", left: "slideId", right: "fileStorageModuleFileId", title: "Slides to Files", roleColumn: "variant", fields: [
     { column: "slideId", module: "website-builder", name: "slide", kind: "model", label: "Slide" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "website-builder", name: "widgets-to-buttons-arrays", kind: "relation", title: "Widgets to Buttons Arrays", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "widgets-to-buttons-arrays", kind: "relation", left: "widgetId", right: "buttonsArrayId", title: "Widgets to Buttons Arrays", roleColumn: "variant", fields: [
     { column: "widgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
     { column: "buttonsArrayId", module: "website-builder", name: "buttons-array", kind: "model", label: "Buttons Array" },
   ] },
-  { module: "website-builder", name: "widgets-to-features", kind: "relation", title: "Widgets to Features", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "widgets-to-features", kind: "relation", left: "widgetId", right: "featureId", title: "Widgets to Features", roleColumn: "variant", fields: [
     { column: "widgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
     { column: "featureId", module: "website-builder", name: "feature", kind: "model", label: "Feature" },
   ] },
-  { module: "website-builder", name: "widgets-to-file-storage-module-files", kind: "relation", title: "Widgets to Files", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "widgets-to-file-storage-module-files", kind: "relation", left: "widgetId", right: "fileStorageModuleFileId", title: "Widgets to Files", roleColumn: "variant", fields: [
     { column: "widgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "website-builder", name: "widgets-to-logotypes", kind: "relation", title: "Widgets to Logotypes", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "widgets-to-logotypes", kind: "relation", left: "widgetId", right: "logotypeId", title: "Widgets to Logotypes", roleColumn: "variant", fields: [
     { column: "widgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
     { column: "logotypeId", module: "website-builder", name: "logotype", kind: "model", label: "Logotype" },
   ] },
-  { module: "website-builder", name: "widgets-to-sliders", kind: "relation", title: "Widgets to Sliders", roleColumn: "variant", fields: [
+  { module: "website-builder", name: "widgets-to-sliders", kind: "relation", left: "widgetId", right: "sliderId", title: "Widgets to Sliders", roleColumn: "variant", fields: [
     { column: "widgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
     { column: "sliderId", module: "website-builder", name: "slider", kind: "model", label: "Slider" },
   ] },

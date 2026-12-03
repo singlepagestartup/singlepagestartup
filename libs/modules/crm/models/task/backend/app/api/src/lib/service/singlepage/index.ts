@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, parseFilterGroups } from "@sps/shared-backend-api";
 import { createModules } from "@sps/crm/backend/app/api/src/lib/modules";
 import { Table } from "@sps/crm/models/task/backend/repository/database";
 import {
@@ -76,6 +76,16 @@ import {
 type TTask = { [K in keyof IModel]: IModel[K] };
 type TRawTask = typeof Table.$inferSelect;
 type TTaskPatch = Partial<TTask>;
+
+const linkedTaskFilterColumns = new Set([
+  "storeId",
+  "funnelId",
+  "customerId",
+  "assigneeId",
+  "offerId",
+  "productId",
+  "orderId",
+]);
 
 interface ICommand extends ITaskScope {
   expectedRevision: number;
@@ -207,20 +217,10 @@ export class Service extends CRUDService<TTask> {
   }
 
   private async query(props?: Parameters<CRUDService<TTask>["find"]>[0]) {
-    const filters = props?.params?.filters?.and ?? [];
-    const and: typeof filters = [];
-    for (const filter of filters) {
-      if (
-        ![
-          "storeId",
-          "funnelId",
-          "customerId",
-          "assigneeId",
-          "offerId",
-          "productId",
-          "orderId",
-        ].includes(filter.column)
-      ) {
+    const groups = parseFilterGroups(props?.params?.filters);
+    const and: typeof groups.and = [];
+    for (const filter of groups.and) {
+      if (!linkedTaskFilterColumns.has(filter?.column)) {
         and.push(filter);
         continue;
       }
@@ -241,7 +241,40 @@ export class Service extends CRUDService<TTask> {
       }
       and.push({ column: "id", method: "inArray", value: [...ids] });
     }
-    return { ...props, params: { ...props?.params, filters: { and } } };
+
+    const linked = groups.or.filter(({ column }) =>
+      linkedTaskFilterColumns.has(column),
+    );
+    if (!linked.length) {
+      const filters = { and, ...(groups.or.length ? { or: groups.or } : {}) };
+      return { ...props, params: { ...props?.params, filters } };
+    }
+
+    const physical = groups.or.filter(
+      ({ column }) => !linkedTaskFilterColumns.has(column),
+    );
+    const ids = new Set<string>();
+    for (const { column, value } of linked) {
+      const matches = await this.linkedTaskIds(column, value);
+      for (const id of matches ?? []) {
+        ids.add(id);
+      }
+    }
+    if (physical.length) {
+      const matches = await super.find({
+        params: { filters: { and, or: physical } },
+      });
+      for (const { id } of matches) {
+        ids.add(id);
+      }
+    }
+    const filter = {
+      column: "id",
+      method: "inArray" as const,
+      value: [...ids],
+    };
+    const filters = { and: [...and, filter] };
+    return { ...props, params: { ...props?.params, filters } };
   }
 
   override async find(props?: Parameters<CRUDService<TTask>["find"]>[0]) {

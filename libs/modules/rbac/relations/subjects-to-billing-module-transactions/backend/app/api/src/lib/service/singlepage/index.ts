@@ -22,23 +22,18 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     props?: Parameters<CRUDService<typeof Table.$inferSelect>["find"]>[0],
   ) {
     const records = await super.find(props);
-    const joined = await this.repository.byTransactionIds(
-      undefined,
+    const associations = await this.repository.adminAssociations(
       records.map((row) => row.transactionId),
     );
-    const rows = new Map(joined.map((row) => [row.id, row]));
+    const rows = new Map(associations.map((row) => [row.transactionId, row]));
     return records.map((record) => {
       const row = rows.get(record.transactionId);
-      if (!row)
-        throw new Error(
-          "Data integrity error. Work receipt associations are missing",
-        );
       return {
         ...record,
-        storeId: row.storeId,
-        senderId: row.senderId,
-        recipientId: row.recipientId,
-        advanceRecipientId: row.advanceRecipientId,
+        storeId: row?.storeId ?? null,
+        senderId: row?.senderId ?? null,
+        recipientId: row?.recipientId ?? null,
+        advanceRecipientId: row?.advanceRecipientId ?? null,
       };
     });
   }

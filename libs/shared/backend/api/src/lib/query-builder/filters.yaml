@@ -26,11 +26,31 @@ description: |
   Use `arrayContains` with a nonempty list of members. A row matches when its
   PostgreSQL array contains every member. Null arrays do not match.
 
+  Use `filters.or` to match one record UUID against any of several eligible
+  columns. Each entry must use `eq` and the same UUID. The row must also match
+  all entries in `filters.and`.
+
   Supported methods: eq, ne, not, gt, gte, lt, lte, like, ilike, notLike, notIlike, inArray, notInArray, arrayContains, isNull, isNotNull
   Value types: string, number, boolean, undefined, comma-separated values
 schema:
   type: object
   properties:
+    or:
+      type: array
+      minItems: 1
+      maxItems: 32
+      items:
+        type: object
+        required: [column, method, value]
+        properties:
+          column:
+            type: string
+          method:
+            type: string
+            enum: [eq]
+          value:
+            type: string
+            format: uuid
     and:
       type: array
       items:

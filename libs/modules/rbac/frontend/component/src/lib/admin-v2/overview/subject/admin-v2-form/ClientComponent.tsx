@@ -9,10 +9,7 @@ import { Component as SubjectsToBillingModulePaymentIntents } from "@sps/rbac/re
 import { Component as SubjectsToBlogModuleArticles } from "@sps/rbac/relations/subjects-to-blog-module-articles/frontend/component";
 import { Component as SubjectsToEcommerceModuleOrders } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/frontend/component";
 import { Component as SubjectsToEcommerceModuleProducts } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/frontend/component";
-import {
-  Component as SubjectsToIdentities,
-  ProviderIdentityRelations,
-} from "@sps/rbac/relations/subjects-to-identities/frontend/component";
+import { Component as SubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
 import { Component as SubjectsToNotificationModuleTopics } from "@sps/rbac/relations/subjects-to-notification-module-topics/frontend/component";
 import { Component as SubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/frontend/component";
 import { Component as SubjectsToSocialModuleProfiles } from "@sps/rbac/relations/subjects-to-social-module-profiles/frontend/component";
@@ -52,15 +49,6 @@ export function Component(props: IComponentProps) {
       subjectsToFileStorageModuleFiles={
         props.data?.id ? (
           <SubjectFiles language={props.language} subjectId={props.data.id} />
-        ) : undefined
-      }
-      providerIdentityRelations={
-        props.data?.id ? (
-          <ProviderIdentityRelations
-            language={props.language}
-            endpoint="subjectId"
-            id={props.data.id}
-          />
         ) : undefined
       }
       subjectsToIdentities={({ data }) => {
@@ -106,9 +94,14 @@ export function Component(props: IComponentProps) {
             apiProps={{
               params: {
                 filters: {
-                  and: [
+                  or: [
                     {
                       column: "subjectId",
+                      method: "eq",
+                      value: data.id,
+                    },
+                    {
+                      column: "ownerId",
                       method: "eq",
                       value: data.id,
                     },

@@ -32,6 +32,59 @@ const AdvanceRecipient = alias(Owners, "work_advance_recipient");
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async adminAssociations(transactionIds: string[]) {
+    if (!transactionIds.length) {
+      return [];
+    }
+
+    for (const table of [
+      Transaction,
+      Wallets,
+      Owners,
+      Tasks,
+      FunnelTasks,
+      Funnels,
+    ]) {
+      await trackRepositoryRead(table, this.db);
+    }
+
+    return this.db
+      .select({
+        transactionId: Transaction.id,
+        storeId: Funnels.storeId,
+        senderId: Sender.subjectId,
+        recipientId: Recipient.subjectId,
+        advanceRecipientId: AdvanceRecipient.subjectId,
+      })
+      .from(Transaction)
+      .leftJoin(Wallets, eq(Wallets.transactionId, Transaction.id))
+      .leftJoin(
+        Sender,
+        eq(Sender.billingModuleWalletId, Wallets.senderWalletId),
+      )
+      .leftJoin(
+        Recipient,
+        eq(Recipient.billingModuleWalletId, Wallets.recipientWalletId),
+      )
+      .leftJoin(
+        AdvanceRecipient,
+        eq(
+          AdvanceRecipient.billingModuleWalletId,
+          Wallets.advanceRecipientWalletId,
+        ),
+      )
+      .leftJoin(Tasks, eq(Tasks.transactionId, Transaction.id))
+      .leftJoin(
+        FunnelTasks,
+        and(
+          eq(FunnelTasks.taskId, Tasks.taskId),
+          eq(FunnelTasks.variant, "primary"),
+        ),
+      )
+      .leftJoin(Funnels, eq(Funnels.id, FunnelTasks.funnelId))
+      .where(inArray(Transaction.id, transactionIds));
+  }
+
   private async receipts() {
     await this.trackRead();
     for (const table of [

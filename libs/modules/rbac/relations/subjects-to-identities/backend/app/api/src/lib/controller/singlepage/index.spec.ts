@@ -82,11 +82,51 @@ it.each([
   },
 );
 
+it("uses the same page for Subject and Owner matches within the variant filter", async () => {
+  const { app, query } = setup([
+    [id, "provider-connection", subjectId, identityId, storeId, ownerId],
+  ]);
+  const params = new URLSearchParams({
+    "filters[and][0][column]": "variant",
+    "filters[and][0][method]": "ilike",
+    "filters[and][0][value]": "provider",
+    "filters[or][0][column]": "subjectId",
+    "filters[or][0][method]": "eq",
+    "filters[or][0][value]": ownerId,
+    "filters[or][1][column]": "ownerId",
+    "filters[or][1][method]": "eq",
+    "filters[or][1][value]": ownerId,
+    offset: "5",
+    limit: "11",
+  });
+
+  const response = await app.request("/admin-records?" + params);
+
+  expect(response.status).toBe(200);
+  expect((await response.json()).data).toEqual([
+    {
+      id,
+      variant: "provider-connection",
+      subjectId,
+      identityId,
+      storeId,
+      ownerId,
+    },
+  ]);
+  const [sql, values] = query.mock.calls[0];
+  expect(sql).toMatch(
+    /where \(CAST\([^)]*\) ilike \$1 and \(.*"st_id" = \$2 or .*"owner_id" = \$3\)\)/,
+  );
+  expect(sql).toContain("limit $4 offset $5");
+  expect(values).toEqual(["%provider%", ownerId, ownerId, 11, 5]);
+});
+
 it.each([
   [
     "filters[and]",
     { column: "externalAccount", method: "eq", value: "hidden" },
   ],
+  ["filters[or]", { column: "version", method: "eq", value: id }],
   ["orderBy[and]", { column: "terms", method: "asc" }],
 ])("rejects access to an excluded column through %s", async (key, input) => {
   const { app, query } = setup();

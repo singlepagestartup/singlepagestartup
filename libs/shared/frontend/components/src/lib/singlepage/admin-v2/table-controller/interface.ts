@@ -15,8 +15,10 @@ interface ITableControllerProps<M extends { id?: string } = { id?: string }> {
   isServer: false;
   /** Child content that consumes TableContext. */
   children: ReactNode;
-  /** Use next-page availability from a read-only SDK with no count route. */
+  /** Hide the create button. */
   readOnly?: boolean;
+  /** Use a lookahead row to paginate an SDK without a count route. */
+  lookaheadPagination?: boolean;
   /** Default API search field. */
   searchField?: string;
   /** Extra searchable fields shown in the field selector. */

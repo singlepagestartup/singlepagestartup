@@ -53,6 +53,7 @@ export interface IFactoryProps<T> {
   host: string;
   queryClient: QueryClient;
   staleTime?: number;
+  silentFindErrorStatuses?: readonly number[];
   params?:
     | IFindByIdQueryProps<T>["params"]
     | IFindQueryProps<T>["params"]
@@ -423,6 +424,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
         },
         queryFn: findQuery({
           ...factoryProps,
+          silentErrorStatuses: factoryProps.silentFindErrorStatuses,
           cb: (data) => {
             addToGlobalStore({
               name: factoryProps.route,

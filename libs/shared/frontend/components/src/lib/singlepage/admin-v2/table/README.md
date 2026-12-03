@@ -22,6 +22,8 @@ Use `ReadOnlyTable` from `@sps/shared-frontend-components/singlepage/admin-v2/ta
 
 For balances or movements already loaded by an authorized detail query, `ReadOnlyTableView` renders those records with the same table rows.
 
+Use `PaginatedTable` when a list SDK has no count route and the rows need actions. It uses the same lookahead pagination. Pass the IDs of editable rows into `TableRowSelection` to limit bulk deletion to those rows.
+
 ## Key props
 
 - `apiProps` — list filters/query params.

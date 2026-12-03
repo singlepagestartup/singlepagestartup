@@ -119,3 +119,13 @@ export interface IReadOnlyTableProps<M> extends IReadOnlyTableBaseProps<M> {
   };
   searchableFields?: readonly IReadOnlyTableSearchField[];
 }
+
+export interface IPaginatedTableProps<M extends { id: string }> extends Omit<
+  IReadOnlyTableProps<M>,
+  "columns" | "emptyMessage"
+> {
+  readOnly?: boolean;
+  className?: string;
+  adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
+  renderRows: (rows: readonly M[]) => ReactNode;
+}

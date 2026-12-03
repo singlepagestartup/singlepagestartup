@@ -1,35 +1,30 @@
-import {
-  Provider,
-  api as clientApi,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
-import { api as serverApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
-import { insertSchema } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
-import { IComponentProps } from "./interface";
-import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table";
-import { Component as ChildComponent } from "./Component";
-import { Component as AdminForm } from "../form";
+import { ErrorBoundary } from "@sps/ui-adapter";
+import { Suspense } from "react";
+import { Provider } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import { Component as Error } from "@sps/shared-frontend-components/singlepage/admin-v2/table/Error";
+import { Component as Skeleton } from "@sps/shared-frontend-components/singlepage/admin-v2/table/Skeleton";
+import { Component as Client } from "./client";
+import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
   return (
-    <ParentComponent
-      module="rbac"
-      name="subjects-to-identities"
-      type="relation"
-      searchableFields={Object.keys(insertSchema.shape)}
-      Component={ChildComponent}
-      Provider={Provider}
-      clientApi={clientApi}
-      serverApi={serverApi}
-      adminForm={(props) => {
-        return (
-          <AdminForm
+    <ErrorBoundary fallback={<Error />}>
+      <Suspense fallback={<Skeleton />}>
+        <Provider>
+          <Client
             language={props.language}
             isServer={false}
-            variant="admin-v2-form"
+            variant={props.variant}
+            className={props.className}
+            apiProps={props.apiProps}
+            adminForm={props.adminForm}
+            leftModelAdminForm={props.leftModelAdminForm}
+            rightModelAdminForm={props.rightModelAdminForm}
+            leftModelAdminFormLabel={props.leftModelAdminFormLabel}
+            rightModelAdminFormLabel={props.rightModelAdminFormLabel}
           />
-        );
-      }}
-      {...props}
-    />
+        </Provider>
+      </Suspense>
+    </ErrorBoundary>
   );
 }

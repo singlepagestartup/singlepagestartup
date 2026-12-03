@@ -41,6 +41,7 @@ export function Component<M extends { id?: string }>(
   props: IComponentProps<M>,
 ) {
   const [open, setOpen] = useState(false);
+  const lookaheadPagination = props.lookaheadPagination ?? props.readOnly;
   const baseSearchableFields =
     props.baseSearchableFields ?? DEFAULT_SEARCHABLE_FIELDS;
   const baseCount = props.baseCount ?? DEFAULT_PAGE_SIZES;
@@ -49,7 +50,7 @@ export function Component<M extends { id?: string }>(
     debouncedSearch: "",
     offset: 0,
     limit: 100,
-    selectedField: props.readOnly ? (props.searchField ?? "id") : "id",
+    selectedField: lookaheadPagination ? (props.searchField ?? "id") : "id",
     searchField: props.searchField ?? "id",
     total: 0,
     selectedRowIds: [],
@@ -105,7 +106,7 @@ export function Component<M extends { id?: string }>(
   }, [baseSearchableFields, props.searchableFields]);
 
   useEffect(() => {
-    if (props.readOnly || !state.total) return;
+    if (lookaheadPagination || !state.total) return;
 
     const totalPages = Math.max(1, Math.ceil(state.total / state.limit));
     const maxOffset = Math.max(0, (totalPages - 1) * state.limit);
@@ -118,15 +119,15 @@ export function Component<M extends { id?: string }>(
         visibleRowIds: [],
       }));
     }
-  }, [props.readOnly, state.total, state.limit, state.offset]);
+  }, [lookaheadPagination, state.total, state.limit, state.offset]);
 
   const rawCurrentPage = Math.floor(state.offset / state.limit) + 1;
   const totalPages = Math.max(1, Math.ceil(state.total / state.limit));
-  const currentPage = props.readOnly
+  const currentPage = lookaheadPagination
     ? rawCurrentPage
     : Math.min(rawCurrentPage, totalPages);
   const canGoPrevious = state.offset > 0;
-  const canGoNext = props.readOnly
+  const canGoNext = lookaheadPagination
     ? state.hasNextPage === true
     : currentPage < totalPages;
   const goPrevious = useCallback(() => {
@@ -267,7 +268,7 @@ export function Component<M extends { id?: string }>(
               </SelectContent>
             </Select>
             <span className="text-sm text-muted-foreground">
-              {props.readOnly
+              {lookaheadPagination
                 ? `Page ${currentPage}`
                 : `Page ${currentPage} of ${totalPages} (${state.total} total)`}
             </span>

@@ -16,9 +16,9 @@ export const adminRecordSchema = selectSchema
     settlementProviderSubjectId: true,
   })
   .extend({
-    storeId: z.uuid(),
-    senderId: z.uuid(),
-    recipientId: z.uuid(),
+    storeId: z.uuid().nullable(),
+    senderId: z.uuid().nullable(),
+    recipientId: z.uuid().nullable(),
     advanceRecipientId: z.uuid().nullable(),
   });
 export type IInsertSchema = typeof Table.$inferInsert;

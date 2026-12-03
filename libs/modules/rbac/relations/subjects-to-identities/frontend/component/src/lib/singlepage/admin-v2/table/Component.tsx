@@ -1,28 +1,74 @@
-import { IComponentPropsExtended, IModel, variant } from "./interface";
-import { Component as AdminTableRow } from "../table-row";
+"use client";
+
+import { useCallback, useMemo } from "react";
+import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
+import {
+  api,
+  queryClient,
+} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import {
+  adminRecordsRoute,
+  providerIdentityRelationVariants,
+} from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import { TableRowSelection } from "@sps/shared-frontend-components/singlepage/admin-v2/table/TableRowSelection";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table/Component";
+import { SubjectsToIdentitiesRow } from "../table-row/ClientComponent";
+import type { IComponentPropsExtended } from "./interface";
+
+const providerVariants: ReadonlySet<string> = new Set(
+  providerIdentityRelationVariants,
+);
 
 export function Component(props: IComponentPropsExtended) {
+  const { mutate, mutateAsync } = api.delete({
+    reactQueryOptions: {
+      onSuccess: () => invalidateRouteQueries(queryClient, adminRecordsRoute),
+    },
+  });
+  const deleteRow = useCallback((id: string) => mutate({ id }), [mutate]);
+  const deleteSelectedRow = useCallback(
+    (id: string) => mutateAsync({ id }),
+    [mutateAsync],
+  );
+  const selectableRowIds = useMemo(
+    () =>
+      props.data.flatMap((row) =>
+        providerVariants.has(row.variant) ? [] : [row.id],
+      ),
+    [props.data],
+  );
+
   return (
-    <ParentComponent<IModel, typeof variant> {...props}>
-      {props.data.map((entity, index) => {
-        return (
-          <AdminTableRow
-            language={props.language}
-            key={entity.id || String(index)}
-            module="rbac"
-            name="subjects-to-identities"
-            isServer={props.isServer}
-            variant="admin-v2-table-row"
-            data={entity}
-            apiProps={props.apiProps}
-            leftModelAdminForm={props.leftModelAdminForm}
-            rightModelAdminForm={props.rightModelAdminForm}
-            leftModelAdminFormLabel={props.leftModelAdminFormLabel}
-            rightModelAdminFormLabel={props.rightModelAdminFormLabel}
-          />
-        );
-      })}
+    <ParentComponent
+      language={props.language}
+      isServer={false}
+      variant={props.variant}
+      data={props.data}
+    >
+      <TableRowSelection
+        rowIds={selectableRowIds}
+        onDelete={deleteSelectedRow}
+      />
+      {props.data.map((row) => (
+        <SubjectsToIdentitiesRow
+          key={row.id}
+          language={props.language}
+          isServer={false}
+          variant="admin-v2-table-row"
+          data={row}
+          readOnly={providerVariants.has(row.variant)}
+          onDelete={deleteRow}
+          leftModelAdminForm={props.leftModelAdminForm}
+          rightModelAdminForm={props.rightModelAdminForm}
+          leftModelAdminFormLabel={props.leftModelAdminFormLabel}
+          rightModelAdminFormLabel={props.rightModelAdminFormLabel}
+        />
+      ))}
+      {props.data.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          No identity associations
+        </p>
+      )}
     </ParentComponent>
   );
 }

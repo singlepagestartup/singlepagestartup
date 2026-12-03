@@ -23,12 +23,7 @@ import {
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
 import { relationCatalog } from "./catalog";
 import { relationReaders } from "./readers";
-import {
-  displayName,
-  entityKey,
-  relationFilters,
-  relationViews,
-} from "./views";
+import { entityKey, relationFilters, relationViews } from "./views";
 import type {
   IRelationEntity,
   IRelationView,
@@ -111,10 +106,13 @@ function Records({
   view,
   useRecords,
 }: IPanelProps & { useRecords: UseRelationRecords }) {
-  const { source, field, outgoing } = view;
+  const { source, fields, outgoing } = view;
   const visibleFields = outgoing
-    ? [field]
-    : source.fields.filter((item) => item.column !== field.column);
+    ? fields
+    : source.fields.filter(
+        (item) =>
+          !fields.includes(item) || (fields.length > 1 && !!source.roleColumn),
+      );
   const columns: IReadOnlyTableColumn<{ id: string }>[] = [];
   if (!outgoing)
     columns.push({
@@ -157,6 +155,38 @@ function Records({
       cell: (row) => {
         const value: unknown = Reflect.get(row, role);
         return typeof value === "string" ? value : "—";
+      },
+    });
+  }
+
+  if (!outgoing && fields.length > 1 && !source.roleColumn) {
+    columns.push({
+      label: "Variant",
+      cell: (row) => {
+        const roles = fields.filter(
+          (field) => Reflect.get(row, field.column) === scope.id,
+        );
+        const others = fields.filter((field) => {
+          const value = Reflect.get(row, field.column);
+          return typeof value === "string" && value && value !== scope.id;
+        });
+        return (
+          <>
+            {roles
+              .map((field) => field.label.replace(/ Subject$/, ""))
+              .join(", ") || "—"}
+            {others.map((field) => (
+              <div key={field.column} className="text-sm">
+                {field.label} ·{" "}
+                {identifier(
+                  field,
+                  Reflect.get(row, field.column),
+                  scope.language,
+                )}
+              </div>
+            ))}
+          </>
+        );
       },
     });
   }
@@ -212,39 +242,86 @@ function resolveRelations(
     viewsByEntity.set(key, views);
   }
 
-  const remaining = new Map(views.map((view) => [view.id, view]));
-  for (const section of configured) {
-    if (remaining.delete(section.id)) continue;
-    const matches = views.filter(
-      (view) => view.source.name === section.id && !view.outgoing,
-    );
-    const match = matches.length === 1 ? matches[0] : undefined;
-    if (match) remaining.delete(match.id);
+  // Keep the module-owned editors, including their create and update actions.
+  // When distinct relations lead to the same model, their tables share a tab.
+  const remaining = new Set(views);
+  interface ITableSection {
+    id: string;
+    title: string;
+    module: string;
+    render: (grouped: boolean) => ReactNode;
   }
-
-  const sections = [...configured];
-  const titles = new Set(sections.map((section) => section.title));
-  for (const view of remaining.values()) {
+  const groups = new Map<string, ITableSection[]>();
+  function add(peerKey: string, section: ITableSection) {
+    const group = groups.get(peerKey);
+    if (group) group.push(section);
+    else groups.set(peerKey, [section]);
+  }
+  for (const section of configured) {
+    const match = views.find(
+      (view) =>
+        view.id === section.id ||
+        (!view.outgoing && view.source.name === section.id),
+    );
+    if (match) remaining.delete(match);
+    const tableTitle = match?.source.title ?? section.title;
+    add(match?.peerKey ?? section.id, {
+      id: section.id,
+      title: match?.title ?? section.title,
+      module: match?.peerModule ?? scope.module,
+      render: (grouped) =>
+        grouped ? (
+          <section aria-label={tableTitle}>
+            <h3 className="mb-2 font-semibold">{tableTitle}</h3>
+            {section.content}
+          </section>
+        ) : (
+          section.content
+        ),
+    });
+  }
+  for (const view of remaining) {
     const Panel = panels.get(entityKey(view.source));
     if (!Panel)
       throw new Error("Missing admin reader for " + entityKey(view.source));
-    let title = view.title;
-    if (titles.has(title))
-      title = displayName(view.source.module) + " · " + title;
-    if (titles.has(title))
-      title += " (" + view.source.title + " · " + view.field.label + ")";
-    titles.add(title);
-    sections.push({
+    add(view.peerKey, {
       id: view.id,
-      title,
-      content: (
+      title: view.title,
+      module: view.peerModule,
+      render: (grouped) => (
         <Suspense fallback={<p role="status">Loading records…</p>}>
-          <Panel scope={scope} view={{ ...view, title }} />
+          <Panel
+            scope={scope}
+            view={grouped ? { ...view, title: view.source.title } : view}
+          />
         </Suspense>
       ),
     });
   }
-  return sections;
+  const labels = new Map<string, number>();
+  for (const [first] of groups.values())
+    labels.set(first.title, (labels.get(first.title) ?? 0) + 1);
+  return Array.from(groups.values(), (sections) => {
+    const first = sections[0];
+    const title =
+      labels.get(first.title) === 1
+        ? first.title
+        : first.title + " · " + first.module;
+    return {
+      id: first.id,
+      title,
+      content:
+        sections.length === 1 ? (
+          first.render(false)
+        ) : (
+          <div className="space-y-5">
+            {sections.map((section) => (
+              <div key={section.id}>{section.render(true)}</div>
+            ))}
+          </div>
+        ),
+    };
+  });
 }
 
 export function AdminRelationsProvider({ children }: { children: ReactNode }) {

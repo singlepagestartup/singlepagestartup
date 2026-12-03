@@ -10,91 +10,110 @@ export function entityKey(entity: { module: string; name: string }) {
   return entity.module + "/" + entity.name;
 }
 
-export function displayName(name: string) {
-  const words = name.replaceAll("-", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function plural(entity: IRelationEntity) {
-  const name = displayName(entity.name);
-  if (entity.kind === "relation") return name;
-  if (name.endsWith("y") && !/[aeiou]y$/.test(name))
-    return name.slice(0, -1) + "ies";
-  if (name.endsWith("ch") || name.endsWith("sh") || name.endsWith("s"))
-    return name + "es";
-  if (name === "Metadata") return name;
+function pluralName(entity: IRelationEntity) {
+  const name = entity.name;
+  if (entity.kind === "relation" || name === "metadata") return name;
+  if (/[^aeiou]y$/.test(name)) return name.slice(0, -1) + "ies";
+  if (/(ch|sh|s)$/.test(name)) return name + "es";
   return name + "s";
 }
 
-function incomingTitle(source: IRelationSource, field: IRelationField) {
-  const peers = source.fields.filter(
-    (item) => entityKey(item) !== entityKey(field),
-  );
-  const peerNames = new Set(peers.map(entityKey));
-  let title = source.title;
-  if (source.kind === "model") title = plural(source);
-  else if (peerNames.size === 1) title = plural(peers[0]);
-  else if (!peers.length) title = plural(field);
+function title(entity: IRelationEntity) {
+  const words = pluralName(entity).replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
-  if (source.name === "subjects-to-identities" && field.name === "subject")
-    title = "Identities";
-  const roles = source.fields.filter(
-    (item) => entityKey(item) === entityKey(field),
-  );
-  if (!field.many && (roles.length > 1 || source.kind === "model")) {
-    const role = field.label.replace(/ (Subject|Wallet)$/, "");
-    if (role !== displayName(field.name)) title += " (" + role + ")";
-  }
-  if (field.many) title += " (currency policy)";
-  return title;
+function peerModel(entity: IRelationEntity) {
+  return {
+    peerKey: entityKey(entity),
+    peerModule: entity.module,
+    title: title(entity),
+  };
+}
+
+function incomingPeer(source: IRelationSource, scopeKey: string) {
+  if (source.kind === "model") return peerModel(source);
+  const right = source.fields.filter((field) => field.column === source.right);
+  const peers = right.some((field) => entityKey(field) === scopeKey)
+    ? source.fields.filter((field) => field.column === source.left)
+    : right;
+  if (!peers.length)
+    throw new Error(
+      "Missing registered relation endpoint for " + entityKey(source),
+    );
+  if (peers.length === 1) return peerModel(peers[0]);
+
+  // A polymorphic endpoint has a single relation editor across its modules.
+  const collection = source.name
+    .slice(source.name.lastIndexOf("-to-") + 4)
+    .replaceAll("-", " ");
+  return {
+    peerKey: entityKey(source) + "/" + source.right,
+    peerModule: source.module,
+    title: collection.charAt(0).toUpperCase() + collection.slice(1),
+  };
 }
 
 export function relationViews(
   sources: readonly IRelationSource[],
   scope: Pick<IRelationScope, "name" | "module">,
 ) {
+  const scopeKey = entityKey(scope);
   const views: IRelationView[] = [];
   for (const source of sources) {
     const key = entityKey(source);
+    const incoming = source.fields.filter(
+      (field) => entityKey(field) === scopeKey,
+    );
+    if (incoming.length) {
+      views.push({
+        id: key,
+        ...incomingPeer(source, scopeKey),
+        source,
+        fields: incoming,
+        outgoing: false,
+      });
+    }
+    if (source.kind !== "model" || key !== scopeKey) continue;
+    const targets = new Map<string, IRelationField[]>();
     for (const field of source.fields) {
-      if (entityKey(field) === entityKey(scope)) {
-        views.push({
-          id: key + "/" + field.column,
-          title: incomingTitle(source, field),
-          source,
-          field,
-          outgoing: false,
-        });
-      }
-      if (source.kind === "model" && key === entityKey(scope)) {
-        views.push({
-          id: key + "/out/" + field.column,
-          title: field.label,
-          source,
-          field,
-          outgoing: true,
-        });
-      }
+      const target = entityKey(field);
+      const fields = targets.get(target);
+      if (fields) fields.push(field);
+      else targets.set(target, [field]);
+    }
+    for (const [target, fields] of targets) {
+      views.push({
+        id: key + "/out/" + target,
+        ...peerModel(fields[0]),
+        source,
+        fields,
+        outgoing: true,
+      });
     }
   }
   return views;
 }
 
 export function relationFilters(view: IRelationView, id: string) {
-  const membership = !view.outgoing && view.field.many;
-  const filters: {
-    column: string;
-    method: "arrayContains" | "eq";
-    value: string | string[];
-  }[] = [
-    {
-      column: view.outgoing ? "id" : view.field.column,
-      method: membership ? "arrayContains" : "eq",
-      value: membership ? [id] : id,
-    },
-  ];
-  if (view.field.discriminator) {
-    filters.push({ ...view.field.discriminator, method: "eq" });
+  if (view.outgoing) {
+    return { and: [{ column: "id", method: "eq" as const, value: id }] };
   }
-  return { and: filters };
+  if (view.fields.length > 1) {
+    return {
+      or: view.fields.map((field) => ({
+        column: field.column,
+        method: "eq" as const,
+        value: id,
+      })),
+    };
+  }
+  const [field] = view.fields;
+  const and = [
+    field.many
+      ? { column: field.column, method: "arrayContains" as const, value: [id] }
+      : { column: field.column, method: "eq" as const, value: id },
+  ];
+  if (field.discriminator) and.push({ ...field.discriminator, method: "eq" });
+  return { and };
 }

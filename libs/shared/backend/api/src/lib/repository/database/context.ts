@@ -12,6 +12,7 @@ import {
   invalidateMemoryCacheEntries,
 } from "@sps/shared-utils";
 import { ConsistencyStore } from "@sps/providers-db/consistency";
+import type { IFilterGroups } from "../../query-builder/filters";
 
 export interface IConsistencyReadContext {
   dependencies: Map<string, string>;
@@ -148,9 +149,15 @@ export const scopeDependencyKey = (
 ) =>
   `${resource}|${column}|${createHash("sha256").update(value).digest("hex")}`;
 
+interface IEqualityCandidate {
+  column: string;
+  method: string;
+  value: unknown;
+}
+
 export function readDependencyKeys(
   table: PgTable,
-  filters?: { and?: { column: string; method: string; value: unknown }[] },
+  filters?: IFilterGroups<IEqualityCandidate>,
 ) {
   const resource = resourceIdentity(table);
   if (
@@ -164,31 +171,49 @@ export function readDependencyKeys(
     return [];
   const columns = getTableColumns(table);
   const candidates: string[][] = [];
-  for (const filter of filters?.and || []) {
+  function dependencyKeys(filter: IEqualityCandidate) {
     const column = columns[filter.column];
     if (
       !column ||
       column.columnType !== "PgUUID" ||
       !["eq", "inArray"].includes(filter.method)
-    )
-      continue;
+    ) {
+      return;
+    }
     const raw =
       filter.method === "eq"
         ? [filter.value]
         : Array.isArray(filter.value)
           ? filter.value
           : Object.values(filter.value || {});
-    if (!raw.length || !raw.every((v) => typeof v === "string")) continue;
+    if (!raw.length || !raw.every((v) => typeof v === "string")) {
+      return;
+    }
     const values = raw.map((value) => {
       const hex = String(value).toLowerCase().replace(/[{}-]/g, "");
       return /^[a-f0-9]{32}$/.test(hex)
         ? `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
         : undefined;
     });
-    if (values.some((value) => value === undefined)) continue;
-    candidates.push(
-      values.map((value) => scopeDependencyKey(resource, column.name, value!)),
+    if (values.some((value) => value === undefined)) {
+      return;
+    }
+    return values.map((value) =>
+      scopeDependencyKey(resource, column.name, value!),
     );
+  }
+  for (const filter of filters?.and || []) {
+    const keys = dependencyKeys(filter);
+    if (keys) {
+      candidates.push(keys);
+    }
+  }
+  if (filters?.or?.length) {
+    const branches = filters.or.map(dependencyKeys);
+    // A row can come from any branch, so an OR scope must track every branch.
+    if (branches.every((branch) => branch !== undefined)) {
+      candidates.push([...new Set(branches.flat())]);
+    }
   }
   const scope = candidates.sort((a, b) => a.length - b.length)[0];
   return [

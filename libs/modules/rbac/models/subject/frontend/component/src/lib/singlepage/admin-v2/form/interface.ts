@@ -19,7 +19,6 @@ export type IComponentProps = IParentComponentProps<IModel, typeof variant> & {
   subjectsToSocialModuleProfiles?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
-  providerIdentityRelations?: ReactNode;
   subjectsToIdentities?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
