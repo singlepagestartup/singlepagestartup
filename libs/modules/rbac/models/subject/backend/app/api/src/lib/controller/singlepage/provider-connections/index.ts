@@ -45,7 +45,13 @@ export class Handler {
           message: "Invalid wallet history cursor",
         });
       }
-      return { method: "GET" as const, id, storeId, before: cursor.data };
+      return {
+        method: "GET" as const,
+        id,
+        storeId,
+        before: cursor.data,
+        associationsOnly: c.req.query("view") === "associations",
+      };
     }
     const body = await c.req.json().catch(() => null);
     const parsed = schema.safeParse(body?.data);
@@ -70,6 +76,13 @@ export class Handler {
         );
       }
       if (request.method === "GET") {
+        if (request.associationsOnly) {
+          const data = await operations.associations(
+            request.id,
+            request.storeId,
+          );
+          return c.json({ data });
+        }
         const data = await operations.list(
           request.id,
           request.storeId,

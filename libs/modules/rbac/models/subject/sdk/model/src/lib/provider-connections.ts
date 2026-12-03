@@ -54,6 +54,9 @@ export const externalResolution = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
+const expectedAssignment = z
+  .object({ id: z.uuid(), identityId: z.uuid() })
+  .strict();
 const accountCommands = [
   z
     .object({
@@ -91,6 +94,7 @@ const accountCommands = [
       capability: providerCapability,
       model: text,
       terms: providerTerms,
+      expectedAssignment: expectedAssignment.optional(),
     })
     .strict(),
   z
@@ -102,6 +106,15 @@ const accountCommands = [
       capability: providerCapability,
       model: text,
       terms: providerTerms,
+      expectedAssignment: expectedAssignment.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      operation: z.literal("remove-assignment"),
+      storeId: z.uuid(),
+      connectionId: z.uuid(),
+      assignmentId: z.uuid(),
     })
     .strict(),
 ] as const;
@@ -178,16 +191,19 @@ type IReportedProviderWork = NonNullable<IWorkReceipt["providerWork"]> & {
   eventId?: string;
   publicationId?: string;
 };
-export interface IProviderSettings {
-  nextCursor: string | null;
-  assistants: Array<{ id: string; label: string }>;
-  executorSubjects?: Array<{ id: string; label: string }>;
+export interface IProviderAssociationSettings {
   connections: Array<
     Omit<IProviderConnection, "ownerId" | "storeId"> & {
       provider: IProviderType;
     }
   >;
   assignments: IProviderAssignment[];
+}
+
+export interface IProviderSettings extends IProviderAssociationSettings {
+  nextCursor: string | null;
+  assistants: Array<{ id: string; label: string }>;
+  executorSubjects?: Array<{ id: string; label: string }>;
   operations: Array<
     Omit<
       IWorkReceipt,

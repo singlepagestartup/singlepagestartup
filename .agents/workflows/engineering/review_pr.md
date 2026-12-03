@@ -86,6 +86,8 @@ explanation; distinguish planned work from implemented and tested work.
 
 ### Studio and frontend contracts
 
+For Admin V2 relation changes, apply the [relation table contract](../../contracts/engineering/frontend-components.md#admin-v2-relation-tables). Follow each row action to its actual record or authorized command. Check mixed variants, endpoint direction, and selection scope before passing the review.
+
 - Workspace is independent of Modules in implementations, tests, fixtures,
   stories and generated stories. Resolve aliases, reexports, type imports,
   literal dynamic imports, assets/styles and expanded globs; trace dependencies

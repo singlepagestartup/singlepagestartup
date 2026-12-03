@@ -17,7 +17,11 @@ interface IOwnedFile extends IModel {
   mimeType?: string | null;
 }
 
-const columns: IReadOnlyTableColumn<IOwnedFile>[] = [
+const roleColumn: IReadOnlyTableColumn<IModel> = {
+  label: "Role",
+  cell: (row) => row.variant,
+};
+const fileColumns: IReadOnlyTableColumn<IOwnedFile>[] = [
   {
     label: "File",
     cell: (row) => (
@@ -28,7 +32,11 @@ const columns: IReadOnlyTableColumn<IOwnedFile>[] = [
     ),
   },
   { label: "Media type", cell: (row) => row.mimeType ?? "—" },
-  { label: "Role", cell: (row) => row.variant },
+  roleColumn,
+];
+const subjectColumns: IReadOnlyTableColumn<IModel>[] = [
+  { label: "Subject ID", cell: (row) => <code>{row.subjectId}</code> },
+  roleColumn,
 ];
 
 function useFileOwnership(props: IReadOnlyTableQueryProps) {
@@ -58,15 +66,26 @@ function useFileOwnership(props: IReadOnlyTableQueryProps) {
   return { data, status: query.status };
 }
 
-export function Component({ apiProps, language }: IComponentProps) {
+export function Component({
+  apiProps,
+  language,
+  isServer,
+  variant: _variant,
+  show = "file",
+  ...navigation
+}: IComponentProps) {
+  const componentKey = apiProps.params.filters.and[0].value;
+  const showSubject = show === "subject";
   return (
     <ReadOnlyTable
+      key={componentKey + ":" + show}
       module="rbac"
       name="subjects-to-file-storage-module-files"
       type="relation"
       language={language}
-      isServer={false}
-      useRecords={useFileOwnership}
+      isServer={isServer}
+      useRecords={showSubject ? api.find : useFileOwnership}
+      {...navigation}
       apiProps={{
         params: {
           ...apiProps.params,
@@ -80,11 +99,12 @@ export function Component({ apiProps, language }: IComponentProps) {
       }}
       searchableFields={[
         { column: "id", match: "uuid" },
+        { column: "subjectId", match: "uuid" },
         { column: "fileStorageModuleFileId", match: "uuid" },
         { column: "variant", match: "text" },
       ]}
-      title="Files"
-      columns={columns}
+      title={showSubject ? "Subjects" : "Files"}
+      columns={showSubject ? subjectColumns : fileColumns}
     />
   );
 }

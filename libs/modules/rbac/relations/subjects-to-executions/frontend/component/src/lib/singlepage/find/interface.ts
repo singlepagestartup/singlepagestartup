@@ -1,8 +1,12 @@
+import type { IModel } from "@sps/rbac/relations/subjects-to-executions/sdk/model";
+import type { IReadOnlyTableNavigation } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 import type { ISpsComponentBase } from "@sps/ui-adapter";
 
 export const variant = "find" as const;
 
-export interface IComponentProps extends ISpsComponentBase {
+export interface IComponentProps
+  extends ISpsComponentBase,
+    IReadOnlyTableNavigation<IModel> {
   variant: typeof variant;
   isServer: false;
   show: "execution" | "subject";
@@ -17,7 +21,8 @@ export interface IComponentProps extends ISpsComponentBase {
   };
 }
 
-export interface ISubjectExecutionsProps {
+export interface ISubjectExecutionsProps
+  extends IReadOnlyTableNavigation<IModel> {
   subjectId: string;
   language: string;
 }

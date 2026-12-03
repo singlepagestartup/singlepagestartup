@@ -8,6 +8,7 @@ import { Component as Identity } from "./identity";
 import { Component as Permission } from "./permission";
 import { Component as Role } from "./role";
 import { Component as Subject } from "./subject";
+import { renderLinkedSubject } from "./subject/admin-v2-form/ClientComponent";
 import { Component as Widget } from "./widget";
 import { Component as SubjectTransactions } from "../../admin/subjects-to-billing-module-transactions/Component";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
@@ -81,6 +82,7 @@ export function Component(props: IComponentProps) {
             isServer={false}
             variant="admin-v2-records"
             executionId={executionId}
+            subjectAdminForm={renderLinkedSubject}
           />
         )}
         {isAdminRoute(

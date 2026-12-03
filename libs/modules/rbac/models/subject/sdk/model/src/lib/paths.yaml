@@ -2536,6 +2536,10 @@ paths:
       tags: [rbac-subject]
       summary: Read a store owner's connections, assistants and wallet receipts
       parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [associations] }
+          description: Limit the response to the caller's connections and their assignments
         - {
             name: before,
             in: query,
@@ -2572,15 +2576,30 @@ paths:
                             revoke,
                             assign,
                             assign-default,
+                            remove-assignment,
                             fund,
                             reconcile,
                           ],
                       }
                     storeId: { type: string, format: uuid }
+                    connectionId: { type: string, format: uuid }
+                    expectedVersion: { type: string, format: uuid }
+                    assignmentId:
+                      type: string
+                      format: uuid
+                      description: Existing assistant assignment or store default to remove
+                    expectedAssignment:
+                      type: object
+                      additionalProperties: false
+                      required: [id, identityId]
+                      description: Require the current assignment and its connection identity to match when editing a grant
+                      properties:
+                        id: { type: string, format: uuid }
+                        identityId: { type: string, format: uuid }
                     secret: { type: string, writeOnly: true }
       responses:
         "200": { description: ID of the affected record }
-        "409": { description: Stale version or incompatible financial state }
+        "409": { description: Stale connection or assignment, or incompatible financial state }
   /rbac/subjects/{id}/stores/{storeId}/customer-work:
     parameters:
       - {

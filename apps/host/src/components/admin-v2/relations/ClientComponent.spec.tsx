@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { FormRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
 import { AdminRelationsProvider } from "./ClientComponent";
-import { relationFilters, relationViews } from "./views";
+import { relationFilters, relationFormDefaults, relationViews } from "./views";
 import { relationCatalog } from "./catalog";
 
 const mockStoreRead = jest.fn(() => ({
@@ -17,10 +17,122 @@ const mockStoreRead = jest.fn(() => ({
     {
       id: "store-assignment",
       ecommerceModuleStoreId: "shop",
+      subjectId: "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
       variant: "employee",
     },
   ],
 }));
+const mockDeleteStore = jest.fn().mockResolvedValue({});
+jest.mock(
+  "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/client",
+  () => ({
+    api: { delete: () => ({ mutateAsync: mockDeleteStore }) },
+  }),
+);
+jest.mock(
+  "@sps/rbac/relations/subjects-to-ecommerce-module-stores/frontend/component",
+  () => ({
+    Component: (props: {
+      subjectId?: string;
+      ecommerceModuleStoreId?: string;
+      data?: { id: string };
+    }) => (
+      <div>
+        {props.data?.id ? "Edit grant" : "Create grant"} for{" "}
+        {props.subjectId ?? props.ecommerceModuleStoreId}
+      </div>
+    ),
+  }),
+);
+jest.mock("@sps/billing/models/transaction/frontend/component", () => ({
+  AdminV2Transaction: ({ transactionId }: { transactionId: string }) => (
+    <p>Transaction details for {transactionId}</p>
+  ),
+}));
+jest.mock("@sps/billing/models/wallet/frontend/component", () => ({
+  AdminV2Wallet: ({ walletId }: { walletId: string }) => (
+    <p>Wallet details for {walletId}</p>
+  ),
+}));
+jest.mock(
+  "@sps/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form",
+  () => ({
+    Component: ({ data }: { data: { id: string } }) => (
+      <p>Subject form for {data.id}</p>
+    ),
+  }),
+);
+jest.mock(
+  "@sps/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form/LinkedFile",
+  () => ({
+    LinkedFile: ({ id, readOnly }: { id: string; readOnly?: boolean }) => (
+      <p>
+        {readOnly ? "Protected file" : "File details"} for {id}
+      </p>
+    ),
+  }),
+);
+const mockDeleteOrderFile = jest.fn().mockResolvedValue({});
+jest.mock(
+  "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/client",
+  () => ({
+    api: { delete: () => ({ mutateAsync: mockDeleteOrderFile }) },
+  }),
+);
+jest.mock(
+  "@sps/ecommerce/relations/orders-to-file-storage-module-files/frontend/component",
+  () => ({
+    Component: ({ data }: { data?: { id?: string; orderId?: string } }) => (
+      <p>
+        {data?.id
+          ? "Edit attachment"
+          : "Create attachment for " + data?.orderId}
+      </p>
+    ),
+  }),
+);
+
+const mockWalletOwners = jest.fn(() => ({
+  status: "success",
+  data: [
+    {
+      id: "wallet-link",
+      subjectId: "wallet-owner",
+      billingModuleWalletId: "wallet",
+      variant: "owner",
+    },
+  ],
+}));
+const mockFileOwners = jest.fn(() => ({
+  status: "success",
+  data: [
+    {
+      id: "file-link",
+      subjectId: "file-owner",
+      fileStorageModuleFileId: "file",
+      variant: "owner",
+    },
+  ],
+}));
+jest.mock(
+  "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
+  () => ({
+    useAdminRecords: mockWalletOwners,
+  }),
+);
+jest.mock(
+  "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client",
+  () => ({
+    api: { find: mockFileOwners },
+  }),
+);
+jest.mock(
+  "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component",
+  () =>
+    jest.requireActual(
+      "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component/src/lib/singlepage/find/client",
+    ),
+);
 const mockPeerTransactions = jest.fn(() => ({
   status: "success",
   data: [
@@ -34,6 +146,43 @@ const mockPeerTransactions = jest.fn(() => ({
 const mockAllocationRead = jest.fn(() => ({
   status: "success",
   data: [{ id: "allocation", transactionId: "transaction" }],
+}));
+const mockReceiptRead = jest.fn(() => ({
+  status: "success",
+  data: [
+    {
+      id: "receipt",
+      orderId: "order",
+      fileStorageModuleFileId: "legacy-file",
+      privateReceiptFileId: "private-file",
+      variant: "receipt-default",
+    },
+    {
+      id: "legacy receipt",
+      orderId: "order",
+      fileStorageModuleFileId: "older-file",
+      variant: "receipt-default",
+    },
+    {
+      id: "attachment",
+      orderId: "order",
+      fileStorageModuleFileId: "attachment-file",
+      variant: "attachment-default",
+    },
+    {
+      id: "result",
+      orderId: "order",
+      fileStorageModuleFileId: "result-file",
+      variant: "result-original",
+    },
+    {
+      id: "private attachment",
+      orderId: "order",
+      fileStorageModuleFileId: "attachment-file",
+      privateReceiptFileId: "private-attachment-file",
+      variant: "default",
+    },
+  ],
 }));
 jest.mock("./readers", () => {
   const { relationCatalog } = jest.requireActual("./catalog");
@@ -61,7 +210,9 @@ jest.mock("./readers", () => {
                 ? mockPeerTransactions
                 : source.name === "orders-to-billing-module-transactions"
                   ? mockAllocationRead
-                  : () => ({ status: "success", data: [] }),
+                  : source.name === "orders-to-file-storage-module-files"
+                    ? mockReceiptRead
+                    : () => ({ status: "success", data: [] }),
       ]),
     ),
   };
@@ -142,6 +293,10 @@ it("qualifies external Widget IDs by their module and distinguishes wallet polic
       { column: "externalModule", method: "eq", value: "social" },
     ],
   });
+  expect(relationFormDefaults(external, "widget")).toEqual({
+    externalWidgetId: "widget",
+    externalModule: "social",
+  });
   const currencyViews = relationViews(relationCatalog, {
     module: "billing",
     name: "currency",
@@ -215,6 +370,74 @@ it("opens incoming references to an allocation using the selected relation recor
   );
 });
 
+it("preserves ordinary attachment actions and protects files recorded by order workflows", async () => {
+  render(
+    <AdminRelationsProvider>
+      <FormRelations
+        module="ecommerce"
+        name="order"
+        id="order"
+        language="en"
+        sections={[
+          {
+            id: "orders-to-file-storage-module-files",
+            title: "Files",
+            content: <button>Delete receipt</button>,
+          },
+        ]}
+      >
+        Edit order
+      </FormRelations>
+    </AdminRelationsProvider>,
+  );
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
+    button: 0,
+  });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Files" }), {
+    button: 0,
+  });
+  const receipt = (await screen.findByText("receipt")).closest("article")!;
+  expect(screen.queryByRole("button", { name: "Delete receipt" })).toBeNull();
+  for (const id of [
+    "receipt",
+    "legacy receipt",
+    "result",
+    "private attachment",
+  ]) {
+    const row = screen.getByText(id).closest("article")!;
+    expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(within(row).queryByRole("checkbox")).toBeNull();
+  }
+
+  fireEvent.click(within(receipt).getByRole("button", { name: "File" }));
+  await screen.findByText("Protected file for private-file");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+  const legacyReceipt = screen.getByText("legacy receipt").closest("article")!;
+  fireEvent.click(within(legacyReceipt).getByRole("button", { name: "File" }));
+  await screen.findByText("Protected file for older-file");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Add new" }));
+  expect(screen.getByText("Create attachment for order")).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+  const attachment = screen.getByText("attachment").closest("article")!;
+  fireEvent.click(within(attachment).getByRole("button", { name: "Edit" }));
+  expect(screen.getByText("Edit attachment")).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(within(attachment).getByRole("button", { name: "Delete" }));
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Delete",
+    }),
+  );
+  await waitFor(() =>
+    expect(mockDeleteOrderFile).toHaveBeenCalledWith({ id: "attachment" }),
+  );
+});
+
 it("uses the registered peer name and keeps all endpoint roles in each relation", () => {
   for (const source of relationCatalog) {
     for (const endpoint of source.fields) {
@@ -258,6 +481,100 @@ it("uses the registered peer name and keeps all endpoint roles in each relation"
     name: "store",
   }).find((view) => view.source.name === "subjects-to-ecommerce-module-stores");
   expect(reverse?.title).toBe("Subjects");
+  expect(relationFormDefaults(reverse!, "shop")).toEqual({
+    ecommerceModuleStoreId: "shop",
+  });
+});
+
+it("offers the owning Store Grant actions and protects assistant bindings", async () => {
+  const subject = "c8e23fe0-e669-4d84-9a9c-a4582978bcc8";
+  mockStoreRead.mockReturnValue({
+    status: "success",
+    data: [
+      {
+        id: "ordinary",
+        subjectId: subject,
+        ecommerceModuleStoreId: "shop",
+        variant: "default",
+      },
+      {
+        id: "protected",
+        subjectId: subject,
+        ecommerceModuleStoreId: "shop",
+        variant: "assistant",
+      },
+    ],
+  });
+  render(
+    <AdminRelationsProvider>
+      <FormRelations module="rbac" name="subject" id={subject} language="en">
+        Edit subject
+      </FormRelations>
+    </AdminRelationsProvider>,
+  );
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
+    button: 0,
+  });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Stores" }), {
+    button: 0,
+  });
+
+  const ordinary = (await screen.findByText("ordinary")).closest("article")!;
+  const assistant = screen.getByText("protected").closest("article")!;
+  expect(within(assistant).queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(
+    within(assistant).queryByRole("button", { name: "Delete" }),
+  ).toBeNull();
+  expect(within(assistant).queryByRole("checkbox")).toBeNull();
+  expect(within(assistant).getByRole("button", { name: "Store" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Add new" }));
+  const add = screen.getByRole("dialog");
+  expect(within(add).getByText("Create grant for " + subject)).toBeTruthy();
+  fireEvent.keyDown(add, { key: "Escape" });
+
+  fireEvent.click(within(ordinary).getByRole("button", { name: "Edit" }));
+  const edit = screen.getByRole("dialog");
+  expect(within(edit).getByText("Edit grant for " + subject)).toBeTruthy();
+  fireEvent.keyDown(edit, { key: "Escape" });
+
+  fireEvent.click(within(ordinary).getByRole("button", { name: "Delete" }));
+  fireEvent.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Delete",
+    }),
+  );
+  await waitFor(() =>
+    expect(mockDeleteStore).toHaveBeenCalledWith({ id: "ordinary" }),
+  );
+
+  const search = screen.getByPlaceholderText("Search entities...");
+  fireEvent.keyDown(screen.getAllByRole("combobox")[0], { key: "ArrowDown" });
+  fireEvent.click(
+    screen.getByRole("option", { name: "Field: Ecommerce Module Store Id" }),
+  );
+  fireEvent.change(search, { target: { value: "shop" } });
+  await waitFor(() =>
+    expect(mockStoreRead).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          filters: {
+            or: [
+              { column: "subjectId", method: "eq", value: subject },
+              { column: "customerSubjectId", method: "eq", value: subject },
+            ],
+            and: [
+              {
+                column: "ecommerceModuleStoreId",
+                method: "ilike",
+                value: "shop",
+              },
+            ],
+          },
+        }),
+      }),
+    ),
+  );
 });
 
 it("keeps the other transaction reachable from a self-relation", async () => {
@@ -281,8 +598,73 @@ it("keeps the other transaction reachable from a self-relation", async () => {
   });
   const peer = await screen.findByRole("link", { name: "reserved" });
   expect(peer.getAttribute("href")).toMatch(/billing\/transaction\/reserved$/);
-  expect(screen.getByText("Settlement Transaction")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Settlement Transaction" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add new" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reservation Transaction" }),
+  );
+  expect(
+    await screen.findByText("Transaction details for reserved"),
+  ).toBeTruthy();
 });
+
+it.each([
+  {
+    module: "billing",
+    name: "wallet",
+    owner: "wallet-owner",
+    endpoint: "Wallet",
+    column: "billingModuleWalletId",
+    useRecords: mockWalletOwners,
+  },
+  {
+    module: "file-storage",
+    name: "file",
+    owner: "file-owner",
+    endpoint: "File",
+    column: "fileStorageModuleFileId",
+    useRecords: mockFileOwners,
+  },
+])(
+  "opens both records from a reverse $endpoint ownership row",
+  async ({ module, name, owner, endpoint, column, useRecords }) => {
+    render(
+      <AdminRelationsProvider>
+        <FormRelations module={module} name={name} id={name} language="en">
+          Edit record
+        </FormRelations>
+      </AdminRelationsProvider>,
+    );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
+      button: 0,
+    });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Subjects" }), {
+      button: 0,
+    });
+
+    const row = (await screen.findByText(owner, {}, { timeout: 5000 })).closest(
+      "article",
+    )!;
+    expect(useRecords).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          filters: { and: [{ column, method: "eq", value: name }] },
+        }),
+      }),
+    );
+    fireEvent.click(within(row).getByRole("button", { name: "Subject" }));
+    await screen.findByText("Subject form for " + owner);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    fireEvent.click(within(row).getByRole("button", { name: endpoint }));
+    await screen.findByText(endpoint + " details for " + name);
+  },
+);
 
 it("distinguishes identically named models from different modules", () => {
   render(

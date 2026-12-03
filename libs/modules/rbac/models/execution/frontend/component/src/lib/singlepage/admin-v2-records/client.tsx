@@ -84,12 +84,16 @@ function ExecutionList({ language }: { language: string }) {
   );
 }
 
-interface IExecutionDetailProps {
+interface IExecutionDetailProps extends Pick<IComponentProps, "subjectAdminForm"> {
   language: string;
   executionId: string;
 }
 
-function ExecutionDetail({ executionId, language }: IExecutionDetailProps) {
+function ExecutionDetail({
+  executionId,
+  language,
+  subjectAdminForm,
+}: IExecutionDetailProps) {
   const query = useAdminRecords({
     params: {
       filters: { and: [{ column: "id", method: "eq", value: executionId }] },
@@ -136,6 +140,18 @@ function ExecutionDetail({ executionId, language }: IExecutionDetailProps) {
           variant="find"
           isServer={false}
           show="subject"
+          leftModelAdminFormLabel="Subject"
+          leftModelAdminForm={subjectAdminForm}
+          rightModelAdminFormLabel="Execution"
+          rightModelAdminForm={({ data }) =>
+            data && (
+              <ExecutionDetail
+                language={language}
+                executionId={data.executionId}
+                subjectAdminForm={subjectAdminForm}
+              />
+            )
+          }
           apiProps={relationApiProps}
         />
       }
@@ -159,7 +175,11 @@ function ExecutionDetail({ executionId, language }: IExecutionDetailProps) {
   );
 }
 
-export function Component({ executionId, language }: IComponentProps) {
+export function Component({
+  executionId,
+  language,
+  subjectAdminForm,
+}: IComponentProps) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {executionId && (
@@ -180,6 +200,7 @@ export function Component({ executionId, language }: IComponentProps) {
           key={executionId}
           language={language}
           executionId={executionId}
+          subjectAdminForm={subjectAdminForm}
         />
       ) : (
         <p>Execution not found.</p>

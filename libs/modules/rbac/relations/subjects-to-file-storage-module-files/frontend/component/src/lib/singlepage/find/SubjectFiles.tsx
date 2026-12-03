@@ -1,13 +1,18 @@
 import { Component } from "../..";
 import type { ISubjectFilesProps } from "./interface";
 
-export function SubjectFiles({ subjectId, language }: ISubjectFilesProps) {
+export function SubjectFiles({
+  subjectId,
+  language,
+  ...navigation
+}: ISubjectFilesProps) {
   return (
     <Component
       key={subjectId}
       language={language}
       isServer={false}
       variant="find"
+      {...navigation}
       apiProps={{
         params: {
           filters: {

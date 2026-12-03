@@ -182,16 +182,39 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }));
   }
 
-  async setProviderAssignment(data: {
-    storeId: string;
-    subjectId: string | null;
-    executorId: string;
-    identityId: string;
-    capability: string;
-    model: string;
-    terms: unknown;
-  }) {
-    const [existing] = await this.providerAssignments(data.storeId, data);
+  async removeProviderAssignment(
+    storeId: string,
+    id: string,
+    identityId: string,
+  ) {
+    const [row] = await this.db
+      .delete(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          eq(Table.storeId, storeId),
+          eq(Table.identityId, identityId),
+          sql`${Table.variant} IN ('provider-default','provider-assignment')`,
+        ),
+      )
+      .returning({ id: Table.id });
+    return row;
+  }
+
+  async setProviderAssignment(
+    data: {
+      storeId: string;
+      subjectId: string | null;
+      executorId: string;
+      identityId: string;
+      capability: string;
+      model: string;
+      terms: unknown;
+    },
+    expected?: { id: string; identityId: string },
+  ) {
+    const existing =
+      expected ?? (await this.providerAssignments(data.storeId, data))[0];
     const values = {
       storeId: data.storeId,
       subjectId: data.subjectId ?? data.executorId,
@@ -203,7 +226,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       updatedAt: new Date(),
     };
     if (existing) {
-      await this.db
+      const [row] = await this.db
         .update(Table)
         .set(values)
         .where(
@@ -211,9 +234,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(Table.id, existing.id),
             eq(Table.storeId, data.storeId),
             eq(Table.variant, values.variant),
+            expected ? eq(Table.identityId, expected.identityId) : undefined,
+            expected ? eq(Table.subjectId, values.subjectId) : undefined,
+            expected ? eq(Table.capability, values.capability) : undefined,
           ),
-        );
-      return { ...data, id: existing.id };
+        )
+        .returning({ id: Table.id });
+      return row ? { ...data, id: row.id } : undefined;
     }
     const [row] = await this.db
       .insert(Table)

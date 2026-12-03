@@ -33,8 +33,12 @@ export interface IComponentProps<
   };
   /** Extra class names for the row wrapper. */
   className?: string;
-  /** Disable selection and all row actions when the row only supports reading. */
+  /** Disable selection and edits while keeping the endpoint drawers. */
   readOnly?: boolean;
+  /** Confirmation label for the row removal action. */
+  deleteLabel?: string;
+  /** Keep edit actions available when the row cannot be selected. */
+  selectionDisabled?: boolean;
   /** Edit form callback for the current entity. */
   adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   /**

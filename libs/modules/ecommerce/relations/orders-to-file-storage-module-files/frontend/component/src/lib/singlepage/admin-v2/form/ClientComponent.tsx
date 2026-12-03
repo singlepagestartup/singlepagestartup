@@ -2,8 +2,9 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import {
-  variants,
+  editableOrderFileVariants,
   insertSchema,
+  isEditableOrderFileLink,
 } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
 import { api } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
@@ -15,6 +16,16 @@ import { Component as FileStorageModuleFile } from "@sps/file-storage/models/fil
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
+const formSchema = insertSchema
+  .pick({
+    orderId: true,
+    fileStorageModuleFileId: true,
+    className: true,
+    orderIndex: true,
+    variant: true,
+  })
+  .extend({ variant: z.enum(editableOrderFileVariants) });
+
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
   const createEntity = api.create();
@@ -24,10 +35,13 @@ export function Component(props: IComponentPropsExtended) {
     createEntity,
   });
 
-  const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(insertSchema),
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
     defaultValues: {
-      variant: props.data?.variant || "default",
+      variant:
+        editableOrderFileVariants.find(
+          (variant) => variant === props.data?.variant,
+        ) ?? "default",
       orderId: props.data?.orderId || "",
       orderIndex: props.data?.orderIndex || 0,
       className: props.data?.className || "",
@@ -35,7 +49,7 @@ export function Component(props: IComponentPropsExtended) {
     },
   });
 
-  async function onSubmit(data: z.infer<typeof insertSchema>) {
+  function onSubmit(data: z.infer<typeof formSchema>) {
     if (props.data?.id) {
       updateEntity.mutate({ id: props.data?.id, data });
       return;
@@ -44,6 +58,10 @@ export function Component(props: IComponentPropsExtended) {
     createEntity.mutate({
       data,
     });
+  }
+
+  if (props.data?.id && !isEditableOrderFileLink(props.data)) {
+    return <p className="p-6">This order file link is read-only.</p>;
   }
 
   return (
@@ -85,7 +103,10 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variant) => [variant, variant])}
+          options={editableOrderFileVariants.map((variant) => [
+            variant,
+            variant,
+          ])}
         />
 
         <Order

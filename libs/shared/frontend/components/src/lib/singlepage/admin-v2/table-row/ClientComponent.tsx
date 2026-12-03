@@ -26,7 +26,6 @@ import {
   ArrowRightFromLine,
   Monitor,
   Pencil,
-  SquareArrowOutUpRight,
   Trash2,
 } from "lucide-react";
 import { ReactNode, useState } from "react";
@@ -36,19 +35,40 @@ import { RowFields } from "./Fields";
 
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>> & {
-    onDelete?: (e: any) => void;
+    onDelete?: (e: any) => unknown;
     children?: ReactNode;
   },
 ) {
   const [isEditOpen, setIsEditOpen] = useState(false);
-  const [isRelatedOpen, setIsRelatedOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [isLeftModelAdminFormOpen, setIsLeftModelAdminFormOpen] =
     useState(false);
   const [isRightModelAdminFormOpen, setIsRightModelAdminFormOpen] =
     useState(false);
   const isRelation = props.type === "relation";
   const ctx = useTableContext();
+  const canDelete = !props.readOnly && Boolean(props.onDelete);
+  const deleteLabel = props.deleteLabel ?? "Delete";
+  const hasActions =
+    !props.readOnly ||
+    Boolean(props.leftModelAdminForm || props.rightModelAdminForm);
+
+  async function deleteRow(event: React.MouseEvent<HTMLButtonElement>) {
+    if (!props.onDelete || isDeleting || ctx?.bulkDeletePending) {
+      return;
+    }
+    setIsDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await props.onDelete(event);
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setIsDeleting(false);
+    }
+  }
 
   const payload = props.data as {
     id?: string;
@@ -96,11 +116,11 @@ export function Component<M extends { id: string }, V>(
     >
       <article className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm transition hover:border-slate-400">
         <div className="flex items-start gap-3">
-          {ctx && !props.readOnly ? (
+          {ctx && !props.readOnly && !props.selectionDisabled ? (
             <div className="flex h-9 shrink-0 items-start pt-1">
               <Checkbox
                 checked={isSelected}
-                disabled={!rowId || ctx.bulkDeletePending}
+                disabled={!rowId || isDeleting || ctx.bulkDeletePending}
                 aria-label={`Select row ${rowId ?? ""}`}
                 onCheckedChange={toggleSelected}
               />
@@ -120,14 +140,14 @@ export function Component<M extends { id: string }, V>(
             )}
           </div>
 
-          {!props.readOnly && (
+          {hasActions && (
             <div
               className={cn(
                 "shrink-0",
                 isRelation ? "flex flex-col gap-2" : "flex items-center gap-2",
               )}
             >
-              {!isRelation ? (
+              {!props.readOnly && !isRelation ? (
                 <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
                   <Button
                     type="button"
@@ -163,7 +183,7 @@ export function Component<M extends { id: string }, V>(
                 </Dialog>
               ) : null}
 
-              {props.adminForm ? (
+              {!props.readOnly && props.adminForm ? (
                 <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
                   <Button
                     type="button"
@@ -205,6 +225,9 @@ export function Component<M extends { id: string }, V>(
                     variant="outline"
                     size="sm"
                     className={cn("gap-2", isRelation ? "px-2" : undefined)}
+                    aria-label={
+                      props.leftModelAdminFormLabel ?? "Open left model"
+                    }
                     onClick={() => setIsLeftModelAdminFormOpen(true)}
                   >
                     <ArrowLeftFromLine className="h-3 w-3" />
@@ -218,9 +241,11 @@ export function Component<M extends { id: string }, V>(
                     side="right"
                     className="h-screen w-full max-w-3xl overflow-y-auto p-0 sm:max-w-3xl"
                   >
-                    <SheetTitle className="sr-only">Edit</SheetTitle>
+                    <SheetTitle className="sr-only">
+                      {props.leftModelAdminFormLabel ?? "Left model"}
+                    </SheetTitle>
                     <SheetDescription className="sr-only">
-                      Edit left model form
+                      Open the left model
                     </SheetDescription>
                     {props.leftModelAdminForm({
                       language: props.language,
@@ -241,6 +266,9 @@ export function Component<M extends { id: string }, V>(
                     variant="outline"
                     size="sm"
                     className={cn("gap-2", isRelation ? "px-2" : undefined)}
+                    aria-label={
+                      props.rightModelAdminFormLabel ?? "Open right model"
+                    }
                     onClick={() => setIsRightModelAdminFormOpen(true)}
                   >
                     <ArrowRightFromLine className="h-3 w-3" />
@@ -254,9 +282,11 @@ export function Component<M extends { id: string }, V>(
                     side="right"
                     className="h-screen w-full max-w-3xl overflow-y-auto p-0 sm:max-w-3xl"
                   >
-                    <SheetTitle className="sr-only">Edit</SheetTitle>
+                    <SheetTitle className="sr-only">
+                      {props.rightModelAdminFormLabel ?? "Right model"}
+                    </SheetTitle>
                     <SheetDescription className="sr-only">
-                      Edit right model form
+                      Open the right model
                     </SheetDescription>
                     {props.rightModelAdminForm({
                       language: props.language,
@@ -267,64 +297,45 @@ export function Component<M extends { id: string }, V>(
                 </Sheet>
               ) : null}
 
-              {/* {isRelation && props.relatedAdminForm ? (
-              <Sheet open={isRelatedOpen} onOpenChange={setIsRelatedOpen}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="px-2"
-                  onClick={() => setIsRelatedOpen(true)}
-                >
-                  <SquareArrowOutUpRight className="h-3 w-3" />
-                </Button>
-                <SheetContent
-                  side="right"
-                  className="h-screen w-full max-w-3xl overflow-y-auto p-0 sm:max-w-3xl"
-                >
-                  <SheetTitle className="sr-only">Open related</SheetTitle>
-                  <SheetDescription className="sr-only">
-                    Open related entity form
-                  </SheetDescription>
-                  {props.relatedAdminForm({
-                    data: props.data,
-                    isServer: false,
-                  })}
-                </SheetContent>
-              </Sheet>
-            ) : null} */}
-
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label="Delete"
-                    className={cn("gap-2", isRelation ? "px-2" : undefined)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    {!isRelation ? (
-                      <span className="hidden lg:inline">Delete</span>
-                    ) : null}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete?</AlertDialogTitle>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={(e) => {
-                        props.onDelete?.(e);
-                      }}
+              {canDelete && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={deleteLabel}
+                      disabled={isDeleting || ctx?.bulkDeletePending}
+                      className={cn("gap-2", isRelation ? "px-2" : undefined)}
                     >
-                      Delete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+                      <Trash2 className="h-3 w-3" />
+                      {!isRelation ? (
+                        <span className="hidden lg:inline">{deleteLabel}</span>
+                      ) : null}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{deleteLabel}?</AlertDialogTitle>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={(event) => {
+                          void deleteRow(event);
+                        }}
+                      >
+                        {deleteLabel}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+              {canDelete && deleteFailed && (
+                <p role="alert" className="max-w-40 text-xs text-destructive">
+                  Couldn’t complete the action.
+                </p>
+              )}
             </div>
           )}
         </div>

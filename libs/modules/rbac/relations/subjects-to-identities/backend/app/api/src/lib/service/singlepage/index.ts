@@ -22,6 +22,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.setProviderAssignment(...args);
   }
 
+  removeProviderAssignment(
+    ...args: Parameters<Repository["removeProviderAssignment"]>
+  ) {
+    return this.repository.removeProviderAssignment(...args);
+  }
+
   updateProviderConnection(
     ...args: Parameters<Repository["updateProviderConnection"]>
   ) {

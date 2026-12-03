@@ -10,6 +10,20 @@ export function entityKey(entity: { module: string; name: string }) {
   return entity.module + "/" + entity.name;
 }
 
+export function resolvedField(
+  fields: readonly IRelationField[],
+  row: { id: string },
+  column: string | undefined,
+) {
+  return fields.find(
+    (field) =>
+      field.column === column &&
+      (!field.discriminator ||
+        Reflect.get(row, field.discriminator.column) ===
+          field.discriminator.value),
+  );
+}
+
 function pluralName(entity: IRelationEntity) {
   const name = entity.name;
   if (entity.kind === "relation" || name === "metadata") return name;
@@ -116,4 +130,18 @@ export function relationFilters(view: IRelationView, id: string) {
   ];
   if (field.discriminator) and.push({ ...field.discriminator, method: "eq" });
   return { and };
+}
+
+export function relationFormDefaults(view: IRelationView, id: string) {
+  const field =
+    view.fields.find((item) => item.column === view.source.left) ??
+    view.fields.find((item) => item.column === view.source.right) ??
+    view.fields[0];
+  if (!field || field.many) return;
+
+  const defaults: Record<string, string> = { [field.column]: id };
+  if (field.discriminator) {
+    defaults[field.discriminator.column] = field.discriminator.value;
+  }
+  return defaults;
 }

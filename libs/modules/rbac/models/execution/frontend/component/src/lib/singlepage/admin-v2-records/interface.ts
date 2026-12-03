@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import type { IModel } from "@sps/rbac/models/execution/sdk/model";
+import type { IModel as ISubjectParticipation } from "@sps/rbac/relations/subjects-to-executions/sdk/model";
+import type { IReadOnlyTableNavigation } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 import type { ISpsComponentBase } from "@sps/ui-adapter";
 
 export const variant = "admin-v2-records" as const;
@@ -8,6 +10,7 @@ export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   isServer: false;
   executionId?: string;
+  subjectAdminForm?: IReadOnlyTableNavigation<ISubjectParticipation>["leftModelAdminForm"];
 }
 
 export interface IComponentPropsExtended {

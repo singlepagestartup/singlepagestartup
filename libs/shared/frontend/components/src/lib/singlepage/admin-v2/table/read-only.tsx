@@ -13,6 +13,7 @@ import type {
 
 export type {
   IReadOnlyTableColumn,
+  IReadOnlyTableNavigation,
   IReadOnlyTableProps,
   IReadOnlyTableQueryProps,
   IReadOnlyTableRowProps,
@@ -25,8 +26,10 @@ function RecordRow<M extends { id: string }>({
   name,
   type,
   language,
+  isServer,
   columns,
   data,
+  ...navigation
 }: IReadOnlyTableRowProps<M>) {
   return (
     <Row
@@ -34,10 +37,11 @@ function RecordRow<M extends { id: string }>({
       name={name}
       type={type}
       language={language}
-      isServer={false}
+      isServer={isServer}
       variant="admin-v2-table-row"
       readOnly
       data={data}
+      {...navigation}
     >
       <RowFields
         fields={columns.map(({ label, cell }) => ({
@@ -56,17 +60,19 @@ export function ReadOnlyTableView<M extends { id: string }>({
   name,
   type,
   language,
+  isServer,
   columns,
   rows,
   title,
   emptyMessage = "No records",
+  ...navigation
 }: IReadOnlyTableViewProps<M>) {
   return (
     <div className="space-y-3">
       {title && <h2 className="text-lg font-semibold">{title}</h2>}
       <Table
         language={language}
-        isServer={false}
+        isServer={isServer}
         variant="admin-v2-table"
         data={rows}
       >
@@ -77,9 +83,10 @@ export function ReadOnlyTableView<M extends { id: string }>({
             name={name}
             type={type}
             language={language}
-            isServer={false}
+            isServer={isServer}
             columns={columns}
             data={row}
+            {...navigation}
           />
         ))}
         {rows.length === 0 && (
@@ -90,9 +97,13 @@ export function ReadOnlyTableView<M extends { id: string }>({
   );
 }
 
-export function ReadOnlyTable<M extends { id: string }>(
-  props: IReadOnlyTableProps<M>,
-) {
+export function ReadOnlyTable<M extends { id: string }>({
+  leftModelAdminForm,
+  leftModelAdminFormLabel,
+  rightModelAdminForm,
+  rightModelAdminFormLabel,
+  ...props
+}: IReadOnlyTableProps<M>) {
   return (
     <PaginatedTable
       {...props}
@@ -107,6 +118,10 @@ export function ReadOnlyTable<M extends { id: string }>(
           columns={props.columns}
           rows={rows}
           emptyMessage={props.emptyMessage}
+          leftModelAdminForm={leftModelAdminForm}
+          leftModelAdminFormLabel={leftModelAdminFormLabel}
+          rightModelAdminForm={rightModelAdminForm}
+          rightModelAdminFormLabel={rightModelAdminFormLabel}
         />
       )}
     />

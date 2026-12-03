@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Component } from "../..";
 import { SubjectFiles } from "./SubjectFiles";
 import { api as files } from "@sps/file-storage/models/file/sdk/client";
 import { api as ownership } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client";
@@ -61,4 +62,48 @@ it("reads metadata only for the displayed Subject's owned files", () => {
   expect(screen.getByText("owned")).toBeTruthy();
   expect(screen.queryByText("Artwork")).toBeNull();
   expect(screen.queryByText("image/png")).toBeNull();
+});
+
+it("opens the owner from a File without fetching file metadata or offering ownership changes", () => {
+  (files.find as jest.Mock).mockClear();
+  (ownership.find as jest.Mock).mockReturnValue({
+    status: "success",
+    data: [
+      {
+        id: "link",
+        subjectId: "owner-id",
+        fileStorageModuleFileId: "file",
+        variant: "owner",
+      },
+    ],
+  });
+  render(
+    <Component
+      language="en"
+      isServer={false}
+      variant="find"
+      show="subject"
+      apiProps={{
+        params: {
+          filters: {
+            and: [
+              {
+                column: "fileStorageModuleFileId",
+                method: "eq",
+                value: "file",
+              },
+            ],
+          },
+        },
+      }}
+      leftModelAdminFormLabel="Subject"
+      leftModelAdminForm={({ data }) => <p>Owner {data?.subjectId}</p>}
+    />,
+  );
+  expect(files.find).not.toHaveBeenCalled();
+  expect(screen.getByText("owner-id")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add new" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Subject" }));
+  expect(screen.getByText("Owner owner-id")).toBeTruthy();
 });

@@ -1,22 +1,21 @@
 export { type IModel } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
-import {
-  IAdminRecord,
-  IModel,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import type { IAdminRecord } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import {
   IComponentProps as IParentComponentProps,
   IComponentPropsExtended as IParentComponentPropsExtended,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/interface";
 
+import type { IProviderAssociation } from "../form/interface";
+
 export const variant = "admin-v2-table-row" as const;
 
 export interface IComponentProps extends IParentComponentProps<
-  IModel,
+  IAdminRecord,
   typeof variant
 > {}
 
 export interface IComponentPropsExtended extends IParentComponentPropsExtended<
-  IModel,
+  IAdminRecord,
   typeof variant,
   IComponentProps
 > {}
@@ -27,5 +26,6 @@ export interface ISubjectsToIdentitiesRowProps<
   IParentComponentPropsExtended<M, typeof variant>,
   "module" | "name"
 > {
-  onDelete?: (id: string) => void;
+  onDelete?: (id: string) => unknown;
+  provider?: IProviderAssociation;
 }

@@ -43,7 +43,12 @@ interface ISdkModel {
 
 interface ISdkClient {
   useAdminRecords?: unknown;
-  api?: { find?: unknown };
+  api?: {
+    find?: unknown;
+    create?: unknown;
+    update?: unknown;
+    delete?: unknown;
+  };
 }
 
 const repositoryRoot = join(import.meta.dir, "../..");
@@ -301,6 +306,11 @@ const namedEndpoints: Record<string, readonly [string, string]> = {
     "transactionId",
   ],
   "host/widgets-to-external-widgets": ["widgetId", "externalWidgetId"],
+  "rbac/subjects-to-identities": ["subjectId", "identityId"],
+  "rbac/executions-to-crm-module-tasks-to-stages": [
+    "executionId",
+    "crmModuleTaskStageId",
+  ],
 };
 
 function relationEndpoints(
@@ -499,6 +509,181 @@ ${rows.join("\n")}
 `;
 }
 
+function renderModelForms(repositories: IRepositoryEntity[]) {
+  const forms: string[] = [];
+  for (const entity of repositories) {
+    if (entity.kind !== "model") continue;
+    const overview = `${entity.module}/frontend/component/src/lib/admin-v2/overview/${entity.name}/admin-v2-form`;
+    const model = `${entity.module}/models/${entity.name}/frontend/component`;
+    const formPath = existsSync(
+      join(repositoryRoot, "libs/modules", overview, "index.tsx"),
+    )
+      ? overview
+      : model;
+    if (
+      formPath === model &&
+      !existsSync(
+        join(
+          repositoryRoot,
+          "libs/modules",
+          model,
+          "src/lib/singlepage/admin-v2/form/index.tsx",
+        ),
+      )
+    )
+      continue;
+    forms.push(
+      `  ${JSON.stringify(key(entity))}: modelForm(() => import("@sps/${formPath}")),`,
+    );
+  }
+
+  return `${generatedHeader}
+import { modelForm } from "./model-form";
+
+// prettier-ignore
+export const adminModelForms = {
+${forms.sort().join("\n")}
+};
+`;
+}
+
+// These links record checkout or provenance and remain readable in Admin V2.
+const auditRelations = [
+  "billing/payment-intents-to-currencies",
+  "billing/payment-intents-to-invoices",
+  "ecommerce/orders-to-billing-module-currencies",
+  "ecommerce/orders-to-billing-module-payment-intents",
+  "rbac/subjects-to-billing-module-payment-intents",
+];
+const managedRelations = new Set([
+  ...auditRelations,
+  "ecommerce/orders-to-file-storage-module-files",
+  "rbac/subjects-to-ecommerce-module-stores",
+  "rbac/subjects-to-identities",
+]);
+
+const protectedVariants: Record<string, readonly string[]> = {
+  "ecommerce/attributes-to-billing-module-currencies": [
+    "bank-base-currency",
+    "bank-quote-currency",
+  ],
+  "ecommerce/stores-to-products-to-attributes": ["bank-price"],
+};
+
+function declaresCrudRoutes(entity: IRepositoryEntity) {
+  const directory = `${entity.directory}/backend/app/api/src/lib`;
+  const files = [
+    "controller.ts",
+    "controller/singlepage/index.ts",
+    "controller/startup/index.ts",
+  ].filter((path) => existsSync(join(repositoryRoot, directory, path)));
+  let crud = false;
+  for (const file of files) {
+    function inspect(node: ts.Node) {
+      if (ts.isClassDeclaration(node) && node.name?.text === "Controller") {
+        const base = node.heritageClauses?.[0]?.types[0]?.expression.getText();
+        if (base === "RESTController") crud = true;
+      }
+
+      const routes =
+        ts.isPropertyDeclaration(node) && node.name.getText() === "httpRoutes"
+          ? node.initializer
+          : ts.isCallExpression(node) &&
+              node.expression.getText() === "this.bindHttpRoutes"
+            ? node.arguments[0]
+            : undefined;
+      if (routes) {
+        if (!ts.isArrayLiteralExpression(routes)) {
+          crud = false;
+          return;
+        }
+        const inherited = routes.elements.some(
+          (route) =>
+            ts.isSpreadElement(route) &&
+            route.expression.getText() === "this.httpRoutes",
+        );
+        if (!inherited) {
+          const names = routes.elements.flatMap((route) => {
+            if (!ts.isObjectLiteralExpression(route)) return [];
+            const values = route.properties.filter(ts.isPropertyAssignment);
+            const method = values.find(
+              (property) => property.name.getText() === "method",
+            )?.initializer;
+            const path = values.find(
+              (property) => property.name.getText() === "path",
+            )?.initializer;
+            const verb =
+              method && ts.isAsExpression(method) ? method.expression : method;
+            return verb &&
+              path &&
+              ts.isStringLiteral(verb) &&
+              ts.isStringLiteral(path)
+              ? [`${verb.text} ${path.text}`]
+              : [];
+          });
+          crud = [
+            "GET /:uuid",
+            "POST /",
+            "PATCH /:uuid",
+            "DELETE /:uuid",
+          ].every((route) => names.includes(route));
+        }
+      }
+      ts.forEachChild(node, inspect);
+    }
+    inspect(sourceFile(`${directory}/${file}`));
+  }
+  return crud;
+}
+
+async function relationForm(entity: IRepositoryEntity) {
+  const id = key(entity);
+  const frontend = `${entity.directory}/frontend/component/src/lib/singlepage`;
+  if (
+    entity.kind !== "relation" ||
+    managedRelations.has(id) ||
+    !existsSync(join(repositoryRoot, frontend, "admin-v2/form/index.tsx")) ||
+    !readFileSync(
+      join(repositoryRoot, frontend, "variants.ts"),
+      "utf8",
+    ).includes('"admin-v2-form"') ||
+    !declaresCrudRoutes(entity)
+  )
+    return;
+
+  const sdkPath = `${entity.module}/relations/${entity.name}/sdk/client`;
+  const sdk: ISdkClient = await import(
+    join(repositoryRoot, "libs/modules", sdkPath, "index.ts")
+  );
+  if (
+    !sdk.api ||
+    ![sdk.api.create, sdk.api.update, sdk.api.delete].every(
+      (method) => typeof method === "function",
+    )
+  ) {
+    throw new Error(`Missing writable client SDK for ${id}`);
+  }
+  const protectedRows = protectedVariants[id];
+  const flags = protectedRows ? `, ${JSON.stringify(protectedRows)}` : "";
+  return `  ${JSON.stringify(id)}: () => relationForm(() => import("@sps/${entity.module}/relations/${entity.name}/frontend/component"), () => import("@sps/${sdkPath}").then(({ api }) => api.delete)${flags}),`;
+}
+
+async function renderRelationForms(repositories: IRepositoryEntity[]) {
+  const forms = await Promise.all(repositories.map(relationForm));
+  return `${generatedHeader}
+import { relationForm } from "./relation-form";
+
+export const auditRelationKeys: ReadonlySet<string> = new Set([
+${auditRelations.map((id) => `  ${JSON.stringify(id)},`).join("\n")}
+]);
+
+// prettier-ignore
+export const adminRelationForms = {
+${forms.filter(Boolean).sort().join("\n")}
+};
+`;
+}
+
 export async function generateAdminRelationFiles() {
   const repositories = await readRepositories();
   const catalog = await buildCatalog(repositories);
@@ -506,6 +691,9 @@ export async function generateAdminRelationFiles() {
 
   return {
     [`${outputDirectory}/catalog.ts`]: renderCatalog(catalog),
+    [`${outputDirectory}/model-forms.tsx`]: renderModelForms(repositories),
+    [`${outputDirectory}/relation-forms.ts`]:
+      await renderRelationForms(repositories),
     [`${outputDirectory}/readers.ts`]: `${generatedHeader}
 import type { IReadOnlyTableProps } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 

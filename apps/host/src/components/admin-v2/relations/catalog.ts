@@ -313,7 +313,7 @@ export const relationCatalog = [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
-  { module: "rbac", name: "executions-to-crm-module-tasks-to-stages", kind: "relation", left: "executionId", right: "crmModuleTaskStageEventId", title: "Executions to Tasks to Stages", fields: [
+  { module: "rbac", name: "executions-to-crm-module-tasks-to-stages", kind: "relation", left: "executionId", right: "crmModuleTaskStageId", title: "Executions to Tasks to Stages", fields: [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "crmModuleTaskStageEventId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage Event" },
     { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
@@ -376,7 +376,7 @@ export const relationCatalog = [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
-  { module: "rbac", name: "subjects-to-identities", kind: "relation", left: "ownerId", right: "identityId", title: "Subjects to Identities", roleColumn: "variant", fields: [
+  { module: "rbac", name: "subjects-to-identities", kind: "relation", left: "subjectId", right: "identityId", title: "Subjects to Identities", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "ownerId", module: "rbac", name: "subject", kind: "model", label: "Owner" },
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },

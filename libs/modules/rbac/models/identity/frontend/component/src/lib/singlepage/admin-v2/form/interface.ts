@@ -9,14 +9,20 @@ import { ISpsComponentBase } from "@sps/ui-adapter";
 
 export const variant = "admin-v2-form" as const;
 
-export type IComponentProps = IParentComponentProps<IModel, typeof variant> & {
+interface IRelationProps {
   subjectsToIdentities?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
-};
+}
+
+export type IComponentProps = IParentComponentProps<
+  Pick<IModel, "id"> & Partial<IModel>,
+  typeof variant
+> &
+  IRelationProps;
 
 export type IComponentPropsExtended = IParentComponentPropsExtended<
   IModel,
-  typeof variant,
-  IComponentProps
->;
+  typeof variant
+> &
+  IRelationProps;

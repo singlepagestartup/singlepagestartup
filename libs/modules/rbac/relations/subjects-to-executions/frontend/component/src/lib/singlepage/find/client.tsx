@@ -23,7 +23,14 @@ const subjectColumns: IReadOnlyTableColumn<IModel>[] = [
   ...roleColumns,
 ];
 
-export function Component({ apiProps, language, show }: IComponentProps) {
+export function Component({
+  apiProps,
+  language,
+  isServer,
+  variant: _variant,
+  show,
+  ...navigation
+}: IComponentProps) {
   const columns = useMemo<IReadOnlyTableColumn<IModel>[]>(
     () =>
       show === "subject"
@@ -47,13 +54,14 @@ export function Component({ apiProps, language, show }: IComponentProps) {
 
   return (
     <ReadOnlyTable
-      key={apiProps.params.filters.and[0].value}
+      key={apiProps.params.filters.and[0].value + ":" + show}
       module="rbac"
       name="subjects-to-executions"
       type="relation"
       language={language}
-      isServer={false}
+      isServer={isServer}
       useRecords={useAdminRecords}
+      {...navigation}
       apiProps={{
         params: {
           ...apiProps.params,

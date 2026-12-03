@@ -32,8 +32,11 @@ export function Component(props: IComponentPropsExtended) {
       variant: props.data?.variant || "default",
       className: props.data?.className || "",
       orderIndex: props.data?.orderIndex || 0,
-      subjectId: props.data?.subjectId || "",
-      ecommerceModuleStoreId: props.data?.ecommerceModuleStoreId || "",
+      subjectId: props.subjectId ?? props.data?.subjectId ?? "",
+      ecommerceModuleStoreId:
+        props.ecommerceModuleStoreId ??
+        props.data?.ecommerceModuleStoreId ??
+        "",
     },
   });
 
@@ -86,20 +89,36 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Select variant"
           options={variants.map((variant) => [variant, variant])}
         />
-        <Subject
-          language={props.language}
-          isServer={props.isServer}
-          variant="admin-v2-select-input"
-          formFieldName="subjectId"
-          form={form}
-        />
-        <EcommerceModuleStore
-          language={props.language}
-          isServer={props.isServer}
-          variant="admin-v2-select-input"
-          formFieldName="ecommerceModuleStoreId"
-          form={form}
-        />
+        {props.subjectId ? (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Subject</p>
+            <p className="break-all font-mono text-sm">{props.subjectId}</p>
+          </div>
+        ) : (
+          <Subject
+            language={props.language}
+            isServer={false}
+            variant="admin-v2-select-input"
+            formFieldName="subjectId"
+            form={form}
+          />
+        )}
+        {props.ecommerceModuleStoreId ? (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Store</p>
+            <p className="break-all font-mono text-sm">
+              {props.ecommerceModuleStoreId}
+            </p>
+          </div>
+        ) : (
+          <EcommerceModuleStore
+            language={props.language}
+            isServer={false}
+            variant="admin-v2-select-input"
+            formFieldName="ecommerceModuleStoreId"
+            form={form}
+          />
+        )}
       </div>
     </ParentAdminForm>
   );

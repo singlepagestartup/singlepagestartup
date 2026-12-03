@@ -26,8 +26,11 @@ type ResolveRelations = (
   configured: readonly IRelationSection[],
 ) => readonly IRelationSection[];
 
-export const AdminRelationsContext = createContext<ResolveRelations>(
-  (_scope, configured) => configured,
+const standaloneRelations: ResolveRelations = (_scope, configured) =>
+  configured;
+export const AdminRelationsContext = createContext(standaloneRelations);
+export const AdminRelationTabTitle = createContext<string | undefined>(
+  undefined,
 );
 
 function RelationTabs({ sections }: { sections: readonly IRelationSection[] }) {
@@ -56,7 +59,9 @@ function RelationTabs({ sections }: { sections: readonly IRelationSection[] }) {
         value={active.id}
         className="mt-0 rounded-xl border border-slate-300 bg-slate-100 p-5"
       >
-        {active.content}
+        <AdminRelationTabTitle.Provider value={active.title}>
+          {active.content}
+        </AdminRelationTabTitle.Provider>
       </TabsContent>
     </Tabs>
   );
@@ -64,12 +69,19 @@ function RelationTabs({ sections }: { sections: readonly IRelationSection[] }) {
 
 export function AdditionalRelations({
   sections = [],
+  standaloneSections = [],
   ...scope
 }: IRelationScope & {
   sections?: readonly IRelationSection[];
+  /** A standalone model supplies these tables when Host has no relation registry. */
+  standaloneSections?: readonly IRelationSection[];
 }) {
   const resolve = useContext(AdminRelationsContext);
-  const available = scope.id ? resolve(scope, sections) : [];
+  const configured =
+    resolve === standaloneRelations
+      ? [...sections, ...standaloneSections]
+      : sections;
+  const available = scope.id ? resolve(scope, configured) : [];
   if (!available.length) return null;
 
   return (

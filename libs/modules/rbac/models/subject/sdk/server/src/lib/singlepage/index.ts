@@ -24,6 +24,7 @@ import { crmWorkspace } from "./crm-module/workspace";
 import { walletAccounts, walletCommand } from "./wallet-accounts";
 import {
   providerConnections,
+  providerAssociationSettings,
   changeProviderConnection,
   type IProps as IProviderConnectionsProps,
   type IChangeProps as IChangeProviderConnectionProps,
@@ -790,6 +791,7 @@ export const api = {
   socialModuleProfileChatCoverContent,
   crmWorkspace,
   providerConnections,
+  providerAssociationSettings,
   changeProviderConnection,
   walletAccounts,
   walletCommand,

@@ -3,8 +3,10 @@ import type {
   IConnectionCommand,
   IReservationConnectionCommand,
   IProviderSettings,
+  IProviderAssociationSettings,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import {
+  consistencyRequestOptions,
   responsePipe,
   transformResponseItem,
   type NextRequestOptions,
@@ -28,6 +30,7 @@ export interface IChangeResult {
 async function request<T>(
   props: IProps,
   data?: IConnectionCommand | IReservationConnectionCommand,
+  view?: "associations",
 ): Promise<T> {
   const headers = new Headers(props.options?.headers);
   headers.set("Content-Type", "application/json");
@@ -38,19 +41,36 @@ async function request<T>(
   if (!data && props.before) {
     url.searchParams.set("before", props.before);
   }
-  const res = await fetch(url.toString(), {
+  if (view) {
+    url.searchParams.set("view", view);
+  }
+  const options: NextRequestOptions = {
     ...props.options,
     method: data ? "POST" : "GET",
     credentials: "include",
+    next: props.options?.next ?? {},
     headers,
     cache: "no-store",
     body: data ? JSON.stringify({ data }) : undefined,
-  });
+  };
+  const requestUrl = url.toString();
+  const res = await fetch(
+    requestUrl,
+    data ? options : await consistencyRequestOptions(requestUrl, options),
+  );
   return transformResponseItem<T>(await responsePipe<{ data: T }>({ res }));
 }
 export function providerConnections(props: IProps) {
   return request<IResult>(props);
 }
+export function providerAssociationSettings(props: IProps) {
+  return request<IProviderAssociationSettings>(
+    props,
+    undefined,
+    "associations",
+  );
+}
+
 export function changeProviderConnection(props: IChangeProps) {
   return request<IChangeResult>(props, props.data);
 }

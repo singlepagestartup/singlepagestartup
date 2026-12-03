@@ -4,6 +4,7 @@ import type { ISubjectExecutionsProps } from "./interface";
 export function SubjectExecutions({
   subjectId,
   language,
+  ...navigation
 }: ISubjectExecutionsProps) {
   return (
     <SubjectsToExecutions
@@ -12,6 +13,7 @@ export function SubjectExecutions({
       isServer={false}
       variant="find"
       show="execution"
+      {...navigation}
       apiProps={{
         params: {
           filters: {

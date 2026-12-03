@@ -57,6 +57,8 @@ export function Component({
             title: "Subjects",
             content: subjects,
           },
+        ]}
+        standaloneSections={[
           {
             id: "executions-to-crm-module-tasks-to-stages",
             title: "Task stages",

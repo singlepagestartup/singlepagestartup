@@ -12,19 +12,26 @@ import {
 
 import type { IComponentProps } from "./interface";
 
-function columnsFor(language: string): IReadOnlyTableColumn<IModel>[] {
+function columnsFor(
+  language: string,
+  show: NonNullable<IComponentProps["show"]>,
+): IReadOnlyTableColumn<IModel>[] {
+  const peer: IReadOnlyTableColumn<IModel> =
+    show === "subject"
+      ? { label: "Subject ID", cell: (row) => <code>{row.subjectId}</code> }
+      : {
+          label: "Wallet",
+          cell: (row) => (
+            <Link
+              className="underline"
+              href={`/${language}${ADMIN_BASE_PATH}/billing/wallet/${row.billingModuleWalletId}`}
+            >
+              {row.billingModuleWalletId}
+            </Link>
+          ),
+        };
   return [
-    {
-      label: "Wallet",
-      cell: (row) => (
-        <Link
-          className="underline"
-          href={`/${language}${ADMIN_BASE_PATH}/billing/wallet/${row.billingModuleWalletId}`}
-        >
-          {row.billingModuleWalletId}
-        </Link>
-      ),
-    },
+    peer,
     { label: "Title", cell: (row) => row.title ?? "—" },
     { label: "Variant", cell: (row) => row.variant },
     {
@@ -34,16 +41,25 @@ function columnsFor(language: string): IReadOnlyTableColumn<IModel>[] {
   ];
 }
 
-export function Component({ apiProps, language }: IComponentProps) {
-  const columns = useMemo(() => columnsFor(language), [language]);
+export function Component({
+  apiProps,
+  language,
+  isServer,
+  variant: _variant,
+  show = "wallet",
+  ...navigation
+}: IComponentProps) {
+  const columns = useMemo(() => columnsFor(language, show), [language, show]);
   return (
     <ReadOnlyTable
+      key={apiProps.params.filters.and[0].value + ":" + show}
       module="rbac"
       name="subjects-to-billing-module-wallets"
       type="relation"
       language={language}
-      isServer={false}
+      isServer={isServer}
       useRecords={useAdminRecords}
+      {...navigation}
       apiProps={{
         params: {
           ...apiProps.params,
@@ -57,11 +73,12 @@ export function Component({ apiProps, language }: IComponentProps) {
       }}
       searchableFields={[
         { column: "id", match: "uuid" },
+        { column: "subjectId", match: "uuid" },
         { column: "billingModuleWalletId", match: "uuid" },
         { column: "title", match: "text" },
         { column: "variant", match: "text" },
       ]}
-      title="Wallets"
+      title={show === "subject" ? "Subjects" : "Wallets"}
       columns={columns}
     />
   );

@@ -22,6 +22,27 @@ export const variants = [
   "receipt-default",
   "hidden",
 ] as const;
+export const editableOrderFileVariants = [
+  "default",
+  "attachment-default",
+  "hidden",
+] as const;
+
+export function isEditableOrderFileLink(data: {
+  id?: string;
+  variant?: unknown;
+  privateReceiptFileId?: unknown;
+  legacyReceiptLocation?: unknown;
+  legacyReceiptRevokedAt?: unknown;
+}) {
+  return (
+    editableOrderFileVariants.some((variant) => variant === data.variant) &&
+    !data.privateReceiptFileId &&
+    !data.legacyReceiptLocation &&
+    !data.legacyReceiptRevokedAt
+  );
+}
+
 export const query = {};
 export const options = {
   next: {

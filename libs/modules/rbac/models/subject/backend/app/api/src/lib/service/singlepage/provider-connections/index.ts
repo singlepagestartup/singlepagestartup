@@ -35,6 +35,7 @@ import {
   type IReservationConnectionCommand,
   type IConnectionCommand,
   type IProviderSettings,
+  type IProviderAssociationSettings,
   type IProviderCapability,
   type IProviderChatModelOption,
   type IProviderChatModelsResult,
@@ -150,6 +151,10 @@ function serverCredential() {
 }
 
 export interface IProviderConnectionOperations {
+  associations(
+    actorId: string,
+    storeId: string,
+  ): Promise<IProviderAssociationSettings>;
   list(
     actorId: string,
     storeId: string,
@@ -461,11 +466,22 @@ export class ProviderConnections {
     };
   }
 
-  async list(actorId: string, storeId: string, before?: string) {
+  async associations(actorId: string, storeId: string) {
     await this.assertOwner(actorId, storeId);
+    const { visible: connections, assignments } = await this.readAssociations(
+      storeId,
+      actorId,
+    );
+    return { connections, assignments };
+  }
+
+  private async readAssociations(storeId: string, ownerId?: string) {
     const linksService = this.subject.module.subjectsToIdentities;
     const [connections, assignments] = await Promise.all([
-      linksService.providerConnections(storeId),
+      linksService.providerConnections(
+        storeId,
+        ownerId ? { ownerId } : undefined,
+      ),
       linksService.providerAssignments(storeId),
     ]);
     const visible = await Promise.all(
@@ -494,6 +510,20 @@ export class ProviderConnections {
         },
       ),
     );
+    const identityIds = new Set(connections.map(({ identityId }) => identityId));
+    return {
+      connections,
+      visible,
+      assignments: ownerId
+        ? assignments.filter(({ identityId }) => identityIds.has(identityId))
+        : assignments,
+    };
+  }
+
+  async list(actorId: string, storeId: string, before?: string) {
+    await this.assertOwner(actorId, storeId);
+    const { connections, visible, assignments } =
+      await this.readAssociations(storeId);
     const { items: operations, nextCursor } =
       await this.subject.module.subjectsToBillingModuleTransactions.history(
         storeId,
@@ -654,6 +684,13 @@ export class ProviderConnections {
       command.storeId,
       command.connectionId,
     );
+    if (command.operation === "remove-assignment") {
+      return service.removeProviderAssignment(
+        conn.storeId,
+        command.assignmentId,
+        conn.identityId,
+      );
+    }
     if (command.operation === "reconcile") {
       return this.subject.workLedger.changeProviderWorkByReservationId(
         conn.storeId,
@@ -758,7 +795,15 @@ export class ProviderConnections {
         model: command.model,
         terms: command.terms,
       };
-      return service.setProviderAssignment(data);
+      const expectedAssignment = command.expectedAssignment;
+      if (expectedAssignment && expectedAssignment.identityId !== conn.identityId) {
+        throw new Error("Conflict error. Provider assignment changed");
+      }
+      const updated = await service.setProviderAssignment(data, expectedAssignment);
+      if (expectedAssignment && !updated) {
+        throw new Error("Conflict error. Provider assignment changed");
+      }
+      return updated;
     }
     if (conn.version !== command.expectedVersion) {
       throw new Error("Conflict error. Provider connection changed");

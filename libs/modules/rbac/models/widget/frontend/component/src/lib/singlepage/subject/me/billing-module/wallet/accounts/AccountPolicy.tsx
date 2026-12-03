@@ -18,6 +18,7 @@ export function AccountPolicy({
   servicingBanks,
   language,
   onSuccess,
+  allowAdditionalAccount = true,
 }: {
   wallet?: IAccountWallet;
   subjectId: string;
@@ -25,6 +26,7 @@ export function AccountPolicy({
   servicingBanks: { id: string; title: string }[];
   language: string;
   onSuccess: (createdWalletId?: string) => void;
+  allowAdditionalAccount?: boolean;
 }) {
   const ru = language === "ru";
   const currencyGroupId = useId();
@@ -137,7 +139,7 @@ export function AccountPolicy({
           </div>
         </dl>
       )}
-      {wallet && (
+      {wallet && allowAdditionalAccount && (
         <Button
           variant="ghost"
           type="button"

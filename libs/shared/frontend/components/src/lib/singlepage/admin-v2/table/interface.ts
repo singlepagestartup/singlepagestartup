@@ -87,7 +87,16 @@ export interface IReadOnlyTableSearchField {
   match: "uuid" | "text" | "exact";
 }
 
-interface IReadOnlyTableBaseProps<M> {
+export type IReadOnlyTableNavigation<M extends { id: string }> = Pick<
+  IComponentProps<M>,
+  | "leftModelAdminForm"
+  | "leftModelAdminFormLabel"
+  | "rightModelAdminForm"
+  | "rightModelAdminFormLabel"
+>;
+
+interface IReadOnlyTableBaseProps<M extends { id: string }>
+  extends IReadOnlyTableNavigation<M> {
   module: string;
   name: string;
   type: "model" | "relation";
@@ -96,19 +105,24 @@ interface IReadOnlyTableBaseProps<M> {
   columns: ReadonlyArray<IReadOnlyTableColumn<M>>;
 }
 
-export interface IReadOnlyTableRowProps<M> extends IReadOnlyTableBaseProps<M> {
+export interface IReadOnlyTableRowProps<M extends { id: string }>
+  extends IReadOnlyTableBaseProps<M> {
   data: M;
 }
 
-export interface IReadOnlyTableViewProps<M> extends IReadOnlyTableBaseProps<M> {
+export interface IReadOnlyTableViewProps<M extends { id: string }>
+  extends IReadOnlyTableBaseProps<M> {
   title?: string;
   emptyMessage?: string;
   rows: readonly M[];
 }
 
-export interface IReadOnlyTableProps<M> extends IReadOnlyTableBaseProps<M> {
+export interface IReadOnlyTableProps<M extends { id: string }>
+  extends IReadOnlyTableBaseProps<M> {
   title?: string;
   emptyMessage?: string;
+  /** Optional owning-domain creation form. Existing rows remain read-only. */
+  adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   useRecords: (props: IReadOnlyTableQueryProps) => {
     status: "pending" | "error" | "success";
     data?: M[];
@@ -122,10 +136,9 @@ export interface IReadOnlyTableProps<M> extends IReadOnlyTableBaseProps<M> {
 
 export interface IPaginatedTableProps<M extends { id: string }> extends Omit<
   IReadOnlyTableProps<M>,
-  "columns" | "emptyMessage"
+  "columns" | "emptyMessage" | keyof IReadOnlyTableNavigation<M>
 > {
   readOnly?: boolean;
   className?: string;
-  adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   renderRows: (rows: readonly M[]) => ReactNode;
 }

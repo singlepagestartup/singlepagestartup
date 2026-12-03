@@ -1,12 +1,15 @@
 "use client";
 
 import "client-only";
+import { useCallback } from "react";
 import {
   api,
   useAdminRecords,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";
+import type { IAdminRecord } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import type {
+  IPaginatedTableProps,
   IReadOnlyTableQueryProps,
   IReadOnlyTableSearchField,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
@@ -23,7 +26,9 @@ const searchableFields = [
   { column: "storeId", match: "uuid" },
 ] satisfies IReadOnlyTableSearchField[];
 
-function useRecords(props: IReadOnlyTableQueryProps) {
+export function useRecords(
+  props: IReadOnlyTableQueryProps,
+): ReturnType<IPaginatedTableProps<IAdminRecord>["useRecords"]> {
   const options = {
     ...props.options,
     headers: {
@@ -48,13 +53,21 @@ function useRecords(props: IReadOnlyTableQueryProps) {
   return accessDenied ? login : admin;
 }
 
-const renderCreateForm: NonNullable<IComponentProps["adminForm"]> = ({
-  language,
-}) => (
-  <AdminForm language={language} isServer={false} variant="admin-v2-form" />
-);
-
 export function Component(props: IComponentProps) {
+  const renderCreateForm = useCallback<
+    NonNullable<IComponentProps["adminForm"]>
+  >(
+    ({ language }) => (
+      <AdminForm
+        language={language}
+        isServer={false}
+        variant="admin-v2-form"
+        subjectId={props.subjectId}
+        identityId={props.identityId}
+      />
+    ),
+    [props.subjectId, props.identityId],
+  );
   return (
     <PaginatedTable
       module="rbac"
@@ -66,7 +79,11 @@ export function Component(props: IComponentProps) {
       apiProps={props.apiProps}
       searchableFields={searchableFields}
       useRecords={useRecords}
-      adminForm={props.adminForm ?? renderCreateForm}
+      adminForm={
+        props.allowCreate === false
+          ? undefined
+          : (props.adminForm ?? renderCreateForm)
+      }
       renderRows={(rows) => (
         <ChildComponent
           language={props.language}

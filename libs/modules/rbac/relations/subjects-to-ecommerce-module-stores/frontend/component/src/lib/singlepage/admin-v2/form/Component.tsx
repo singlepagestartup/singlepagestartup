@@ -8,6 +8,8 @@ export function Component(props: IComponentPropsExtended) {
       isServer={props.isServer}
       variant={props.variant}
       data={props.data}
+      subjectId={props.subjectId}
+      ecommerceModuleStoreId={props.ecommerceModuleStoreId}
       apiProps={props.apiProps}
       className={props.className}
     />

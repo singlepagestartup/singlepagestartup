@@ -20,6 +20,10 @@ export class ProviderConnections {
     return this.executions.modules.rbac.subject.providerConnections;
   }
 
+  associations(actorId: string, storeId: string) {
+    return this.connections.associations(actorId, storeId);
+  }
+
   async list(
     actorId: string,
     storeId: string,

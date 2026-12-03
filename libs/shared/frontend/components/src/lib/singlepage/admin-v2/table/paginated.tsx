@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
+import { AdminRelationTabTitle } from "../form/relations";
 import { Component as TableController } from "../table-controller/client";
 import { useTableContext } from "../table-controller/Context";
 import { Component as Skeleton } from "./Skeleton";
@@ -101,9 +102,12 @@ export function PaginatedTable<M extends { id: string }>({
   searchableFields = defaultSearchableFields,
   ...props
 }: IPaginatedTableProps<M>) {
+  const tabTitle = useContext(AdminRelationTabTitle);
   return (
     <section className="grid min-w-0 gap-3" aria-label={props.title}>
-      {props.title && <h2 className="text-lg font-semibold">{props.title}</h2>}
+      {props.title && props.title !== tabTitle && (
+        <h2 className="text-lg font-semibold">{props.title}</h2>
+      )}
       <TableController
         module={props.module}
         name={props.name}
@@ -112,7 +116,7 @@ export function PaginatedTable<M extends { id: string }>({
         isServer={false}
         variant="admin-v2-table"
         lookaheadPagination
-        readOnly={props.readOnly}
+        readOnly={props.readOnly && !props.adminForm}
         className={props.className}
         adminForm={props.adminForm}
         searchField={searchableFields[0]?.column}

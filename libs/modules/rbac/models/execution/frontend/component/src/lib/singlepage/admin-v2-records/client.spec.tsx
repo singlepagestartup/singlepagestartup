@@ -129,6 +129,7 @@ it("opens each relationship tab with records scoped to the execution", async () 
       variant="admin-v2-records"
       isServer={false}
       executionId={execution.id}
+      subjectAdminForm={({ data }) => <p>Participant {data?.subjectId}</p>}
     />,
   );
 
@@ -139,6 +140,13 @@ it("opens each relationship tab with records scoped to the execution", async () 
     },
   });
   expect(screen.getByText("requester")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Execution" }));
+  expect(screen.getByRole("dialog", { name: "Execution" })).toBeTruthy();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "Subject" }));
+  expect(screen.getByText("Participant buyer")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  await user.keyboard("{Escape}");
   expect(useCrmTaskStages).not.toHaveBeenCalled();
   expect(useTransactions).not.toHaveBeenCalled();
 

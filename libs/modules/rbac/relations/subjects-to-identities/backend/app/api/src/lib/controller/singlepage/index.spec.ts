@@ -31,7 +31,7 @@ function setup(rows: (string | null)[][] = []) {
     app.on(method, path, handler);
   }
 
-  return { app, query, controller };
+  return { app, query, controller, repository };
 }
 
 it.each([
@@ -152,3 +152,38 @@ it("keeps provider rows out of ordinary reads and adds only a GET route", async 
       .map(({ method }) => method),
   ).toEqual(["GET"]);
 });
+
+it.each([{ rows: [[id]] }, { rows: [] }])(
+  "uses a single conditional update for an edited provider grant ($rows)",
+  async ({ rows }) => {
+    const { query, repository } = setup(rows);
+    const assignment = {
+      storeId,
+      subjectId: null,
+      executorId: subjectId,
+      identityId,
+      capability: "text",
+      model: "openai/model",
+      terms: {},
+    };
+    const result = await repository.setProviderAssignment(assignment, {
+      id,
+      identityId,
+    });
+
+    expect(result).toEqual(rows.length ? { ...assignment, id } : undefined);
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0];
+    expect(sql).toMatch(
+      /^update .* where .*"id" = \$\d+ and .*"store_id" = \$\d+ and .*"variant" = \$\d+ and .*"iy_id" = \$\d+ and .*"st_id" = \$\d+ and .*"capability" = \$\d+\) returning "id"$/,
+    );
+    expect(params.slice(-6)).toEqual([
+      id,
+      storeId,
+      "provider-default",
+      identityId,
+      subjectId,
+      "text",
+    ]);
+  },
+);

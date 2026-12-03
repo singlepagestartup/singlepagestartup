@@ -6,6 +6,38 @@ its client/server composition. It governs model and relation variants under
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
 
+## Admin V2 relation tables
+
+Open the same relation from each endpoint model. Both forms use the owning
+relation's `admin-v2-table` and the shared table controller, row and form
+components. The parent supplies the current record's ID as a filter. Use the
+saved relation ID for row keys, editing, selection and removal. Search, field
+selection, pagination and totals must use the same parent filter as the rows.
+Name the tab after the related model and show the relation's variant on the row.
+
+Compose the forms where both endpoints are available, in the Host admin route
+or its module overview. The Subject form in
+`libs/modules/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form/ClientComponent.tsx`
+shows the pattern for Identities. Pass labelled left and right form renderers
+down to the relation row. Each arrow opens the corresponding record using
+that row's foreign key, including when a secondary role matched the parent
+filter. Mount nested forms when opened. Keep cross-module imports in the
+composition layer.
+
+For editable associations, expose Add, Edit, both endpoint actions, Delete,
+per-row selection and confirmed deletion of selected rows. Confirm which
+variants the owning service accepts before enabling those mutations. For a
+relation written by a domain operation, expose its supported commands under
+their own names. Keep endpoint navigation, search and pagination available
+on historical and protected rows. Use the authorized details reader for an
+endpoint whose ordinary form cannot read that kind of record.
+
+Verify a populated tab in the browser. Open both arrows and check the actual
+record IDs. In a tab that mixes variants, check each variant, select a single
+row and a page, then check the bulk action's scope. Verify search and page
+changes retain the parent filter. Exercise a write on disposable data when
+testing a mutation, and verify both endpoints after the change.
+
 ## Reuse the component template
 
 Inspect a neighboring variant of the same kind and the applicable generator

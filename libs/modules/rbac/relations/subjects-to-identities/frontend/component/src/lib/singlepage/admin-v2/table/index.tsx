@@ -18,6 +18,9 @@ export function Component(props: IComponentProps) {
             className={props.className}
             apiProps={props.apiProps}
             adminForm={props.adminForm}
+            allowCreate={props.allowCreate}
+            subjectId={props.subjectId}
+            identityId={props.identityId}
             leftModelAdminForm={props.leftModelAdminForm}
             rightModelAdminForm={props.rightModelAdminForm}
             leftModelAdminFormLabel={props.leftModelAdminFormLabel}

@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import {
+  editableOrderFileVariants,
+  isEditableOrderFileLink,
+} from "../../libs/modules/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
 import { relationCatalog } from "../../apps/host/src/components/admin-v2/relations/catalog";
 import { relationReaders } from "../../apps/host/src/components/admin-v2/relations/readers";
+import {
+  adminRelationForms,
+  auditRelationKeys,
+} from "../../apps/host/src/components/admin-v2/relations/relation-forms";
 import { generateAdminRelationFiles } from "./admin-relation-catalog";
 
 test("the catalog and SDK readers match the mounted repository schemas", async () => {
@@ -18,6 +26,63 @@ test("each association source has exactly one reader", () => {
     ({ module, name }) => `${module}/${name}`,
   );
   expect(Object.keys(relationReaders).sort()).toEqual(sources.sort());
+});
+
+test("regular relation forms are registered without exposing audit record mutations", () => {
+  const keys = Object.keys(adminRelationForms);
+  expect(keys).toContain("social/chats-to-threads");
+  expect(keys).toContain("host/pages-to-layouts");
+  expect(keys).toContain("ecommerce/stores-to-products");
+  expect(keys).toContain("ecommerce/stores-to-orders");
+  expect(keys).toContain("ecommerce/orders-to-products");
+  expect(keys).not.toContain("rbac/subjects-to-identities");
+  expect(keys).not.toContain("rbac/subjects-to-social-module-chats");
+  expect(keys).not.toContain("rbac/subjects-to-ecommerce-module-stores");
+  expect(keys).not.toContain("billing/transactions-to-transactions");
+  expect(keys).not.toContain(
+    "ecommerce/orders-to-billing-module-payment-intents",
+  );
+  expect(keys).not.toContain("crm/tasks-to-stages");
+  for (const audit of auditRelationKeys) {
+    expect(keys).not.toContain(audit);
+  }
+  expect(keys).not.toContain("ecommerce/orders-to-file-storage-module-files");
+});
+
+test("the order file editor permits ordinary attachments and preserves workflow records", () => {
+  expect(editableOrderFileVariants).toEqual([
+    "default",
+    "attachment-default",
+    "hidden",
+  ]);
+  for (const variant of editableOrderFileVariants) {
+    expect(isEditableOrderFileLink({ variant })).toBe(true);
+  }
+  for (const variant of [
+    "receipt-default",
+    "result-preview",
+    "result-original",
+  ]) {
+    expect(isEditableOrderFileLink({ variant })).toBe(false);
+  }
+  expect(
+    isEditableOrderFileLink({
+      variant: "default",
+      privateReceiptFileId: "private",
+    }),
+  ).toBe(false);
+  expect(
+    isEditableOrderFileLink({
+      variant: "default",
+      legacyReceiptLocation: "legacy",
+    }),
+  ).toBe(false);
+  expect(
+    isEditableOrderFileLink({
+      variant: "default",
+      legacyReceiptRevokedAt: new Date(),
+    }),
+  ).toBe(false);
 });
 
 test("separate Subject roles and a direct model association remain distinct", () => {
@@ -38,6 +103,15 @@ test("separate Subject roles and a direct model association remain distinct", ()
     kind: "model",
     fields: [{ column: "storeId", module: "ecommerce", name: "store" }],
   });
+});
+
+test("the Subject endpoint opens the linked participant even for a provider owner", () => {
+  const identities = relationCatalog.find(
+    ({ module, name }) =>
+      module === "rbac" && name === "subjects-to-identities",
+  );
+  expect(identities).toMatchObject({ left: "subjectId", right: "identityId" });
+  expect(identities?.fields.map(({ column }) => column)).toContain("ownerId");
 });
 
 test("Wallet currency policy is separate from wallet currency balances", () => {
@@ -122,6 +196,10 @@ test("a foreign key can point at another relation", () => {
     ({ module, name }) =>
       module === "rbac" && name === "executions-to-crm-module-tasks-to-stages",
   );
+  expect(links).toMatchObject({
+    left: "executionId",
+    right: "crmModuleTaskStageId",
+  });
   expect(links?.fields).toMatchObject([
     { column: "executionId", module: "rbac", name: "execution" },
     {

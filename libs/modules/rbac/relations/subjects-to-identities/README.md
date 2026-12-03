@@ -19,7 +19,9 @@ Each authentication identity resolves to at most one subject. A subject can own 
 
 For outbound credentials, `provider-connection` records the technical subject, identity, store, owner and credential version. A `provider-assignment` grants a capability and rate card to a store assistant. A `provider-default` supplies the store fallback. Ordinary identity reads and mutations exclude all three variants.
 
-Admin v2 shows sign-in and outbound provider associations together in **Identities** on a Subject and **Subjects** on an Identity. The Subject list includes records where the Subject is the linked subject or the owner. The list shows the stored variant and the linked IDs. Admins can add, edit and delete sign-in relations with the existing CRUD permissions. Provider associations are read-only here. Store owners manage provider credentials through their provider settings.
+Admin v2 shows sign-in and outbound provider associations together in **Identities** on a Subject and **Subjects** on an Identity. The Subject list includes records where the Subject is the linked subject or the owner. The list shows the stored variant and the linked IDs. Admins can add, edit and delete sign-in relations with the existing CRUD permissions. From either linked record, Add fills in that record and lets the admin choose the other endpoint.
+
+A Store owner can rotate or revoke their connections and edit or remove their provider assignments and defaults. Revoking a connection disables future use and preserves its history. The Subject and Identity drawers are available for each association. The outbound Identity drawer shows the linked record ID and relations.
 
 ## Variants
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTableContext } from "../table-controller/Context";
 import {
   AlertDialog,
@@ -28,12 +28,15 @@ function areSameStringArray(left: readonly string[], right: readonly string[]) {
 interface ITableRowSelectionProps {
   rowIds: readonly string[];
   onDelete: (id: string) => Promise<unknown>;
+  confirmationDescription?: string;
 }
 
 export function TableRowSelection({
   rowIds,
   onDelete,
+  confirmationDescription,
 }: ITableRowSelectionProps) {
+  const [failedCount, setFailedCount] = useState(0);
   const {
     selectedRowIds = [],
     bulkDeletePending = false,
@@ -96,32 +99,40 @@ export function TableRowSelection({
   };
 
   const bulkDeleteSelectedRows = async () => {
-    if (!setState || !selectedVisibleRowIds.length) {
+    if (!setState || bulkDeletePending || !selectedVisibleRowIds.length) {
       return;
     }
 
+    setFailedCount(0);
     setState((prev) => ({
       ...prev,
       bulkDeletePending: true,
     }));
 
-    try {
-      await Promise.all(selectedVisibleRowIds.map((id) => onDelete(id)));
-      setState((prev) => ({
-        ...prev,
-        selectedRowIds: [],
-        bulkDeletePending: false,
-      }));
-    } catch {
-      setState((prev) => ({
-        ...prev,
-        bulkDeletePending: false,
-      }));
-    }
+    const results = await Promise.allSettled(
+      selectedVisibleRowIds.map(async (id) => onDelete(id)),
+    );
+    const failures = new Set(
+      selectedVisibleRowIds.filter(
+        (_, index) => results[index].status === "rejected",
+      ),
+    );
+    setFailedCount(failures.size);
+    setState((prev) => ({
+      ...prev,
+      selectedRowIds: prev.selectedRowIds.filter((id) => failures.has(id)),
+      bulkDeletePending: false,
+    }));
   };
 
   return (
     <>
+      {failedCount > 0 && (
+        <p role="alert" className="text-sm text-destructive">
+          Couldn’t remove {failedCount} selected{" "}
+          {failedCount === 1 ? "row" : "rows"}.
+        </p>
+      )}
       {hasSelectedRows ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">
           <label className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -151,9 +162,14 @@ export function TableRowSelection({
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete selected rows?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will delete {selectedVisibleRowIds.length} selected row
-                  {selectedVisibleRowIds.length === 1 ? "" : "s"} from the
-                  current page.
+                  {confirmationDescription ?? (
+                    <>
+                      This will delete {selectedVisibleRowIds.length} selected
+                      row
+                      {selectedVisibleRowIds.length === 1 ? "" : "s"} from the
+                      current page.
+                    </>
+                  )}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
