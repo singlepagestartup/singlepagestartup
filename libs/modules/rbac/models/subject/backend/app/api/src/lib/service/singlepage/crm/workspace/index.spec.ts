@@ -630,7 +630,11 @@ it("finds an administrator's store by exact slug beyond the workspace list", asy
 
   const list = await service.stores(actorId);
   expect(list).toHaveLength(100);
-  expect(list[0]).toMatchObject({ productCount: 5, employeeCount: 0 });
+  expect(list[0]).toMatchObject({
+    productCount: 5,
+    employeeCount: 0,
+    canViewStoreWallets: true,
+  });
   expect(list[1]).toMatchObject({ productCount: 0, employeeCount: 0 });
   expect(list.map(({ slug }) => slug)).not.toContain(hiddenStore.slug);
   await expect(service.stores(actorId, hiddenStore.slug)).resolves.toEqual([
@@ -642,6 +646,7 @@ it("finds an administrator's store by exact slug beyond the workspace list", asy
       canManageCatalog: true,
       canManageEmployees: true,
       canManageProviderSettings: false,
+      canViewStoreWallets: true,
       canReadCosts: true,
     },
   ]);
@@ -689,10 +694,11 @@ it("checks only the caller's grants for the store matched by slug", async () => 
       canReadCosts: true,
       canManageEmployees: false,
       canManageProviderSettings: false,
+      canViewStoreWallets: false,
     },
   ]);
   await expect(service.stores(actorId, store.slug)).resolves.toMatchObject([
-    { id: store.id, canManageProviderSettings: true },
+    { id: store.id, canManageProviderSettings: true, canViewStoreWallets: true },
   ]);
   expect(findGrants).toHaveBeenCalledWith({
     params: {

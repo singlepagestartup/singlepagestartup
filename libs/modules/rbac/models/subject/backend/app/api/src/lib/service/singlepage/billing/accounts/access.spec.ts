@@ -1,6 +1,37 @@
 import { walletCommandSchema } from "@sps/rbac/models/subject/sdk/model";
 import { WalletAccess, type AccountServices } from "./access";
 
+it("allows only platform administrators and owners of the selected store to read its wallets", async () => {
+  const find = jest.fn().mockImplementation(({ params }) => {
+    const values = params.filters.and.map(
+      ({ value }: { value: string }) => value,
+    );
+    return Promise.resolve(
+      values.join(":") === "store-owner:store:owner" ? [{}] : [],
+    );
+  });
+  const access = new WalletAccess({
+    isAdmin: async (id: string) => id === "admin",
+    module: { subjectsToEcommerceModuleStores: { find } },
+  } as unknown as AccountServices);
+
+  await expect(access.storeWallets("admin", "store")).resolves.toBeUndefined();
+  await expect(
+    access.storeWallets("store-owner", "store"),
+  ).resolves.toBeUndefined();
+  await expect(
+    access.storeWallets("store-owner", "other-store"),
+  ).rejects.toThrow("Store ownership required");
+  for (const actor of ["customer", "catalog-manager", "finance-manager"]) {
+    await expect(access.storeWallets(actor, "store")).rejects.toThrow(
+      "Store ownership required",
+    );
+  }
+  await expect(access.store("admin", "store")).rejects.toThrow(
+    "Store ownership required",
+  );
+});
+
 it("only lets the owner act for a wallet, including rows from the draft delegate format", async () => {
   const row = { subjectId: "owner", delegateIds: ["relative"] };
   const access = new WalletAccess({

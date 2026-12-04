@@ -1,6 +1,7 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -28,6 +29,12 @@ interface IProps {
   currencyId: string;
   offers: IAccountOffer[];
   currencies: IWalletOverview["currencies"];
+  funding?: {
+    storeId: string;
+    recipient: Pick<IAccountWallet, "id" | "title">;
+    sourceSelector: ReactNode;
+    hasAvailableFunds: boolean;
+  };
   onSuccess: () => void;
   onReceipt: (id: string) => void;
 }
@@ -101,6 +108,7 @@ function WalletTransfer({
   currencyId,
   offers,
   currencies,
+  funding,
   onConfirmed,
 }: IProps & {
   onConfirmed: (quote: IAccountQuote, receipt: IAccountPayment) => void;
@@ -113,15 +121,29 @@ function WalletTransfer({
   const [mode, setMode] = useState<"debit" | "credit">("debit");
   const [quantity, setQuantity] = useState("");
   const [purpose, setPurpose] = useState("");
+  const fundingPurpose = ru
+    ? "Пополнение счёта магазина"
+    : "Store account funding";
   const [recipient, setRecipient] = useState("");
   const [recipientChoice, setRecipientChoice] = useState("external");
   const savedRecipients = wallets.filter((w) => w.id !== wallet.id);
-  const knownRecipient = savedRecipients.find((w) => w.id === recipientChoice);
+  const knownRecipient =
+    funding?.recipient ?? savedRecipients.find((w) => w.id === recipientChoice);
   const [quote, setQuote] = useState<IAccountQuote | null>(null);
   const [expired, setExpired] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const canConfirm = Boolean(quote) && (!expired || sent);
+  const canSubmit =
+    Boolean(offer) && (canConfirm || funding?.hasAvailableFunds !== false);
+  const title = funding
+    ? ru
+      ? "Пополнить счёт магазина"
+      : "Fund store account"
+    : ru
+      ? "Перевести"
+      : "Transfer";
   const key = useRef("");
   const form = useRef<HTMLFormElement>(null);
   const [refreshQuote, setRefreshQuote] = useState(false);
@@ -155,14 +177,14 @@ function WalletTransfer({
     setError("");
     key.current = "";
   }
-  async function submit(confirm: boolean) {
-    if (submitting.current) return;
+  async function submit() {
+    if (submitting.current || !canSubmit) return;
     submitting.current = true;
     setRefreshQuote(false);
     setPending(true);
     setError("");
     try {
-      if (confirm && quote) {
+      if (canConfirm && quote) {
         setSent(true);
         const result = await api.walletCommand({
           id: subjectId,
@@ -180,6 +202,7 @@ function WalletTransfer({
           data: {
             operation: "quote",
             kind: "transfer",
+            ...(funding ? { fundingStoreId: funding.storeId } : {}),
             walletId: wallet.id,
             recipientWalletId: knownRecipient?.id ?? recipient.trim(),
             offerId: offer?.id,
@@ -187,7 +210,7 @@ function WalletTransfer({
             targetCurrencyId: currencyId,
             quantity: quantity.trim().replace(",", "."),
             mode,
-            purpose: purpose.trim(),
+            purpose: funding ? fundingPurpose : purpose.trim(),
           },
         });
         key.current = crypto.randomUUID();
@@ -227,12 +250,25 @@ function WalletTransfer({
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit(Boolean(quote) && (!expired || sent));
+        void submit();
       }}
     >
-      <h3 className="text-xl font-semibold">{ru ? "Перевести" : "Transfer"}</h3>
+      <h3 className="text-xl font-semibold">{title}</h3>
       <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
-        {savedRecipients.length > 0 && (
+        {funding && (
+          <>
+            {funding.sourceSelector}
+            <label className={field}>
+              {ru ? "Счёт магазина" : "Store account"}
+              <input
+                className={input}
+                value={funding.recipient.title}
+                readOnly
+              />
+            </label>
+          </>
+        )}
+        {!funding && savedRecipients.length > 0 && (
           <label className={field}>
             {ru ? "Получатель" : "Recipient"}
             <Select
@@ -270,7 +306,7 @@ function WalletTransfer({
             />
           </label>
         )}
-        {offers.length > 0 && (
+        {offers.length > (funding ? 1 : 0) && (
           <label className={field}>
             {ru ? "Предложение банка" : "Bank offer"}
             <Select
@@ -282,10 +318,26 @@ function WalletTransfer({
                 setOfferId(v);
                 changed();
               }}
-              options={offers.map((o) => ({
-                value: o.id,
-                label: `${o.sku ?? o.storeTitle} · ${code(o.baseCurrencyId)}${o.baseCurrencyId !== o.quoteCurrencyId ? "/" + code(o.quoteCurrencyId) : ""} · ${o.versionId}`,
-              }))}
+              options={offers.map((o) => {
+                const title = o.sku ?? o.storeTitle;
+                if (funding) {
+                  const fees = o.fees
+                    ?.map((fee) =>
+                      fee.kind === "fixed"
+                        ? `${amount(fee.value)} ${code(currencyId)}`
+                        : `${amount(fee.value)}%`,
+                    )
+                    .join(" + ");
+                  return {
+                    value: o.id,
+                    label: `${title} · ${fees || (ru ? "Без комиссии" : "No fee")}`,
+                  };
+                }
+                return {
+                  value: o.id,
+                  label: `${title} · ${code(o.baseCurrencyId)}${o.baseCurrencyId !== o.quoteCurrencyId ? "/" + code(o.quoteCurrencyId) : ""} · ${o.versionId}`,
+                };
+              })}
             />
           </label>
         )}
@@ -324,26 +376,30 @@ function WalletTransfer({
             }}
           />
         </label>
-        <label className={field}>
-          {ru ? "Основание" : "Purpose"}
-          <input
-            className={input}
-            value={purpose}
-            required
-            maxLength={180}
-            onChange={(e) => {
-              setPurpose(e.target.value);
-              changed();
-            }}
-          />
-        </label>
+        {!funding && (
+          <label className={field}>
+            {ru ? "Основание" : "Purpose"}
+            <input
+              className={input}
+              value={purpose}
+              required
+              maxLength={180}
+              onChange={(e) => {
+                setPurpose(e.target.value);
+                changed();
+              }}
+            />
+          </label>
+        )}
       </fieldset>
       {quote && (
         <dl className="grid gap-2 rounded-xl bg-[#f4f6ef] p-4 text-sm">
           {[
             [ru ? "Исполнитель" : "Bank", wallet.bank?.title || quote.storeId],
-            ...(quote.sku ? [["SKU", quote.sku]] : []),
-            [ru ? "Версия предложения" : "Offer version", quote.versionId],
+            ...(!funding && quote.sku ? [["SKU", quote.sku]] : []),
+            ...(!funding
+              ? [[ru ? "Версия предложения" : "Offer version", quote.versionId]]
+              : []),
             ...(quote.sourceAmount && quote.targetAmount
               ? [
                   [
@@ -437,6 +493,13 @@ function WalletTransfer({
           {error}
         </p>
       )}
+      {funding?.hasAvailableFunds === false && !canConfirm && (
+        <p role="status">
+          {ru
+            ? `На выбранном счёте нет доступных средств в ${code(currencyId)}.`
+            : `The selected account has no funds available in ${code(currencyId)}.`}
+        </p>
+      )}
       {expired && !sent && (
         <p role="status">
           {ru
@@ -448,7 +511,7 @@ function WalletTransfer({
         variant="ghost"
         type="submit"
         className={primary}
-        disabled={pending || !offer}
+        disabled={pending || !canSubmit}
       >
         {sent
           ? ru

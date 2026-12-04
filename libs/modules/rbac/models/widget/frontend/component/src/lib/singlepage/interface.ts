@@ -14,6 +14,7 @@ import type { IComponentProps as ISubjectMeStoreEmployeeCreate } from "./subject
 import type { IComponentProps as ISubjectMeStoreProductDetail } from "./subject/me/ecommerce-module/store/products/detail/interface";
 import type { IComponentProps as ISubjectMeStoreProductEdit } from "./subject/me/ecommerce-module/store/products/edit/interface";
 import type { IComponentProps as ISubjectMeStoreProductCreate } from "./subject/me/ecommerce-module/store/products/create/interface";
+import type { IComponentProps as IStoreWallets } from "./subject/me/ecommerce-module/store/wallets/interface";
 import type { IComponentProps as ISubjectMeEcommerceModuleStoreSettings } from "./subject/me/ecommerce-module/store/settings/interface";
 import type { IComponentProps as ISubjectMeEcommerceModuleStoreCreate } from "./subject/me/ecommerce-module/store/create/interface";
 import type { IComponentProps as ISubjectMeEcommerceModuleStoreOrders } from "./subject/me/ecommerce-module/store/orders/interface";
@@ -98,6 +99,7 @@ export type IComponentProps =
   | IStoreOrderDetail
   | ISubjectMeEcommerceModuleStoreOrders
   | ISubjectMeEcommerceModuleStoreEmployees
+  | IStoreWallets
   | ISubjectMeEcommerceModuleStoreSettings
   | ISubjectMeEcommerceModuleStoreOverviewDefault
   | ISubjectMeEcommerceModuleCategoryOverviewDefault

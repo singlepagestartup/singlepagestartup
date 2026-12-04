@@ -12,6 +12,7 @@ import {
   Settings,
   ShoppingBag,
   Users,
+  Wallet,
   Workflow,
 } from "lucide-react";
 import Link from "next/link";
@@ -26,7 +27,10 @@ interface IStoreHeaderProps {
   ecommerceModuleStore?: IEcommerceModuleStore;
   section: TStoreSection;
   directory?: TStoreCatalogDirectoryKind;
-  access?: Pick<ICrmWorkspaceStore, "canManageCatalog" | "canManageTasks">;
+  access?: Pick<
+    ICrmWorkspaceStore,
+    "canManageCatalog" | "canManageTasks" | "canViewStoreWallets"
+  >;
 }
 
 export function StoreHeader({
@@ -84,6 +88,12 @@ export function StoreHeader({
       label: ru ? "Воронки" : "Funnels",
       Icon: Workflow,
       show: Boolean(access && access.canManageTasks !== false),
+    },
+    {
+      section: "wallets",
+      label: ru ? "Кошельки" : "Wallets",
+      Icon: Wallet,
+      show: access?.canViewStoreWallets,
     },
     {
       section: "settings",

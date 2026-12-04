@@ -229,6 +229,7 @@ export class Service {
         canManageCatalog: owner || admin,
         canManageEmployees: owner || admin,
         canManageProviderSettings: owner,
+        canViewStoreWallets: owner || admin,
         canReadCosts:
           owner ||
           admin ||

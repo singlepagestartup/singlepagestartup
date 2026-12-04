@@ -36,6 +36,7 @@ it("marks repeated account reads as read-only and leaves explicit payment prepar
     read,
     read,
     { operation: "orderPayments", orderId: id },
+    { operation: "storeWallets", storeId: id },
     prepare,
   ]) {
     const response = await app.request("/" + id + "/billing-module/accounts", {
@@ -52,9 +53,10 @@ it("marks repeated account reads as read-only and leaves explicit payment prepar
     "checkoutOptions",
     "checkoutOptions",
     "orderPayments",
+    "storeWallets",
     "preparePayment",
   ]);
-  expect(marked).toEqual([true, true, true, false]);
+  expect(marked).toEqual([true, true, true, true, false]);
 });
 
 it("retains the internal failure for diagnostics while returning the public error message", async () => {

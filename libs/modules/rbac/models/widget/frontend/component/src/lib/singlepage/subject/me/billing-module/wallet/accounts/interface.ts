@@ -11,3 +11,9 @@ export interface IComponentPropsExtended extends IParentExtended<
   typeof variant,
   IComponentProps
 > {}
+
+export interface IWalletFundingRequest {
+  storeId: string;
+  recipientWalletId: string;
+  currencyId: string;
+}

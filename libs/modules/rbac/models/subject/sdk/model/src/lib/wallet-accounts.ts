@@ -59,6 +59,7 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     operation: z.literal("quote"),
     kind: z.enum(["exchange", "transfer"]),
     payoutStoreId: id.optional(),
+    fundingStoreId: id.optional(),
     walletId: id,
     recipientWalletId: id,
     offerId: id.optional(),
@@ -103,6 +104,7 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     limit: z.number().int().min(1).max(100).default(50),
   }),
   z.strictObject({ operation: z.literal("storeAccounts"), storeId: id }),
+  z.strictObject({ operation: z.literal("storeWallets"), storeId: id }),
   z.strictObject({
     operation: z.literal("allocate"),
     storeId: id,
@@ -152,6 +154,23 @@ export interface IAccountWallet {
   mode: "single" | "multi" | null;
   balances: {
     currencyId: string;
+    total: string;
+    held: string;
+    available: string;
+  }[];
+}
+export type TStoreSettlementWalletRole = "revenue" | "work-funding";
+
+export interface IStoreSettlementWallet {
+  id: string;
+  title: string;
+  bank: { id: string; title: string } | null;
+  balances: {
+    currencyId: string;
+    code: string;
+    precision: number;
+    roles: TStoreSettlementWalletRole[];
+    acceptsTransfers: boolean;
     total: string;
     held: string;
     available: string;
@@ -290,6 +309,7 @@ export interface IWalletCommandResults {
     role: z.infer<typeof assignment>;
     currencyId: string | null;
   }[];
+  storeWallets: IStoreSettlementWallet[];
   allocate: { id: string };
   checkoutOptions: {
     storeId: string;
@@ -313,6 +333,7 @@ export interface IWalletCommandResults {
 const walletReadOperations = [
   "history",
   "storeAccounts",
+  "storeWallets",
   "orderPayments",
   "priceHistory",
   "checkoutOptions",

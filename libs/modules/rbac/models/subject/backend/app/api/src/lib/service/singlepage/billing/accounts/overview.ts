@@ -8,6 +8,8 @@ import type {
   IAccountWallet,
   IAccountOffer,
   IAccountReceipt,
+  IStoreSettlementWallet,
+  TStoreSettlementWalletRole,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { AccountServices } from "./access";
 import { inIds } from "../../ecommerce/customer-work/utils";
@@ -75,6 +77,123 @@ export class AccountOverview {
         (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
       );
   }
+  private async servicingBank(walletId: string) {
+    const [assignment] =
+      await this.ecommerce.storesToBillingModuleWallets.current({
+        walletId,
+        role: "servicing",
+      });
+    if (!assignment) {
+      return null;
+    }
+    const store = await this.ecommerce.store.findById({
+      id: assignment.storeId,
+    });
+    if (!store) {
+      return null;
+    }
+    return {
+      id: store.id,
+      assignmentId: assignment.id,
+      title:
+        store.title?.ru || store.title?.en || store.adminTitle || store.slug,
+    };
+  }
+
+  async storeWallets(storeId: string): Promise<IStoreSettlementWallet[]> {
+    const { billing } = this.subject.modules;
+    const ownership = this.subject.module.subjectsToBillingModuleWallets;
+    const roles: TStoreSettlementWalletRole[] = ["revenue", "work-funding"];
+    const assignments = await Promise.all(
+      roles.map(async (role) => {
+        const rows = await this.ecommerce.storesToBillingModuleWallets.current({
+          storeId,
+          role,
+        });
+        return rows.map(({ walletId, currencyId }) => ({
+          walletId,
+          currencyId,
+          role,
+        }));
+      }),
+    );
+    const wallets = new Map<
+      string,
+      Map<string, Set<TStoreSettlementWalletRole>>
+    >();
+    for (const { walletId, currencyId, role } of assignments.flat()) {
+      if (!currencyId) {
+        continue;
+      }
+      const byCurrency =
+        wallets.get(walletId) ??
+        new Map<string, Set<TStoreSettlementWalletRole>>();
+      const currencyRoles =
+        byCurrency.get(currencyId) ?? new Set<TStoreSettlementWalletRole>();
+      currencyRoles.add(role);
+      byCurrency.set(currencyId, currencyRoles);
+      wallets.set(walletId, byCurrency);
+    }
+    if (!wallets.size) {
+      return [];
+    }
+    const currencyIds = [...wallets.values()].flatMap((wallet) => [
+      ...wallet.keys(),
+    ]);
+    const [currencies, accounts] = await Promise.all([
+      billing.currency.find(inIds("id", currencyIds)),
+      billing.wallet.find(inIds("id", wallets.keys())),
+    ]);
+    const currenciesById = new Map(
+      currencies.map((row) => [row.id, this.currency(row)]),
+    );
+    const accountsById = new Map(
+      accounts.map((account) => [account.id, account]),
+    );
+    return Promise.all(
+      [...wallets].map(async ([id, byCurrency]) => {
+        const account = accountsById.get(id);
+        const [owner, bank, balances] = await Promise.all([
+          ownership.forWallet(id),
+          this.servicingBank(id),
+          Promise.all(
+            [...byCurrency].map(async ([currencyId, currencyRoles]) => {
+              const currency = currenciesById.get(currencyId);
+              if (!currency) {
+                throw new Error(
+                  "Conflict error. Settlement currency is unavailable",
+                );
+              }
+              const amounts = await billing.transaction.availableBalance(
+                id,
+                currencyId,
+              );
+              return {
+                currencyId,
+                code: currency.code,
+                precision: currency.precision,
+                roles: [...currencyRoles],
+                acceptsTransfers: Boolean(
+                  account?.currencyMode &&
+                  account.allowedCurrencyIds?.includes(currencyId),
+                ),
+                ...amounts,
+              };
+            }),
+          ),
+        ]);
+        return {
+          id,
+          title:
+            owner?.title ||
+            (owner?.variant === "default" ? "Основной счёт" : "Счёт"),
+          bank: bank ? { id: bank.id, title: bank.title } : null,
+          balances,
+        };
+      }),
+    );
+  }
+
   preferredPersonalWallet(
     wallets: IWalletOverview["wallets"],
     currencies: IWalletOverview["currencies"],
@@ -131,14 +250,7 @@ export class AccountOverview {
           wallet = byId.get(id);
         if (!wallet)
           throw new Error("Conflict error. Wallet ownership is incomplete");
-        const [service] =
-          await this.ecommerce.storesToBillingModuleWallets.current({
-            walletId: id,
-            role: "servicing",
-          });
-        const bank = service
-          ? await this.ecommerce.store.findById({ id: service.storeId })
-          : null;
+        const bank = await this.servicingBank(id);
         const versions = bank
           ? await this.ecommerce.storesToProducts.bank.available({
               walletId: id,
@@ -166,17 +278,7 @@ export class AccountOverview {
             primary: owner.variant === "default",
             mode: wallet.currencyMode,
             allowedCurrencyIds: wallet.allowedCurrencyIds,
-            bank: bank
-              ? {
-                  id: bank.id,
-                  assignmentId: service.id,
-                  title:
-                    bank.title?.ru ||
-                    bank.title?.en ||
-                    bank.adminTitle ||
-                    bank.slug,
-                }
-              : null,
+            bank,
             balances,
           },
           versions,

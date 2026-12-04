@@ -1,6 +1,7 @@
 "use client";
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
@@ -10,7 +11,12 @@ import { Icon, Select } from "@sps/ui-adapter";
 import { WalletReceipt } from "./WalletReceipt";
 import { WalletOperation } from "./WalletOperation";
 import { AccountPolicy } from "./AccountPolicy";
-import type { IComponentPropsExtended } from "./interface";
+import { WalletFunding } from "./WalletFunding";
+import { Skeleton } from "./Skeleton";
+import type {
+  IComponentPropsExtended,
+  IWalletFundingRequest,
+} from "./interface";
 
 const action =
   "inline-flex w-fit min-h-11 items-center gap-2 rounded-md px-4 text-sm font-semibold disabled:opacity-45";
@@ -24,15 +30,42 @@ export function Component({ data, language = "en" }: IComponentPropsExtended) {
     >
       {({ data: subject, authenticated }) =>
         subject && authenticated ? (
-          <Accounts
-            key={subject.id}
-            widgetId={data.id}
-            subjectId={subject.id}
-            language={language}
-          />
+          <Suspense fallback={<Skeleton />}>
+            <AccountsRoute
+              widgetId={data.id}
+              subjectId={subject.id}
+              language={language}
+            />
+          </Suspense>
         ) : null
       }
     </Subject>
+  );
+}
+
+interface IAccountsRouteProps {
+  subjectId: string;
+  widgetId: string;
+  language: string;
+}
+
+function AccountsRoute(props: IAccountsRouteProps) {
+  const search = useSearchParams();
+  const walletId = search?.get("walletId") ?? "";
+  const funding = search?.has("recipientWalletId")
+    ? {
+        storeId: search.get("storeId") ?? "",
+        recipientWalletId: search.get("recipientWalletId") ?? "",
+        currencyId: search.get("currencyId") ?? "",
+      }
+    : undefined;
+  return (
+    <Accounts
+      key={JSON.stringify([props.subjectId, walletId, funding])}
+      {...props}
+      initialWalletId={walletId}
+      funding={funding}
+    />
   );
 }
 
@@ -40,26 +73,29 @@ function Accounts({
   subjectId,
   widgetId,
   language,
-}: {
-  subjectId: string;
-  widgetId: string;
-  language: string;
+  initialWalletId,
+  funding,
+}: IAccountsRouteProps & {
+  initialWalletId: string;
+  funding?: IWalletFundingRequest;
 }) {
   const reading = api.walletAccounts({ id: subjectId }),
     data = reading.data;
-  const [selected, setSelected] = useState(""),
+  const [selected, setSelected] = useState(initialWalletId),
     [selectedCurrency, setCurrency] = useState(""),
-    [detail, setDetail] = useState("");
-  useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get(
-      "walletId",
-    );
-    if (requested) setSelected(requested);
-  }, []);
+    [detail, setDetail] = useState(funding ? "fund-store" : "");
   const wallet =
     data?.wallets.find((w) => w.id === selected) ??
     data?.wallets.find((wallet) => wallet.id === data.preferredWalletId);
   const [historyPages, setHistoryPages] = useState<string[]>([]);
+  const selectFundingSource = useCallback(
+    (walletId: string, currencyId: string) => {
+      setSelected(walletId);
+      setCurrency(currencyId);
+      setHistoryPages([]);
+    },
+    [],
+  );
   const history = api.walletRead({
     id: subjectId,
     data: {
@@ -138,6 +174,36 @@ function Accounts({
       pay: ru ? "Оплата" : "Payment",
       refund: ru ? "Возврат" : "Refund",
     })[kind] ?? kind;
+  function refreshAccounts() {
+    setHistoryPages([]);
+    void reading.refetch();
+    if (!historyPages.length && wallet) void history.refetch();
+  }
+  const closeDetails = (
+    <Button
+      variant="ghost"
+      type="button"
+      className="float-right w-fit rounded-md bg-[#f0f3ed] p-2"
+      aria-label={ru ? "Закрыть детали" : "Close details"}
+      onClick={() => setDetail("")}
+    >
+      <Icon name="x" className="size-5" />
+    </Button>
+  );
+  const fundingPanel = detail === "fund-store" && funding && data && (
+    <div className="space-y-3">
+      {closeDetails}
+      <WalletFunding
+        {...funding}
+        subjectId={subjectId}
+        language={language}
+        overview={data}
+        onSuccess={refreshAccounts}
+        onSourceChange={selectFundingSource}
+        onReceipt={setDetail}
+      />
+    </div>
+  );
   let slots: IWalletPresentationSlots | undefined;
   if (wallet && data && !reading.isError)
     slots = {
@@ -374,60 +440,50 @@ function Accounts({
             {ru ? "Предложений банка пока нет." : "No bank offers yet."}
           </p>
         ),
-        operation: detail && (
-          <div className="space-y-3">
-            <Button
-              variant="ghost"
-              type="button"
-              className="float-right w-fit rounded-md bg-[#f0f3ed] p-2"
-              aria-label={ru ? "Закрыть детали" : "Close details"}
-              onClick={() => setDetail("")}
-            >
-              <Icon name="x" className="size-5" />
-            </Button>
-            {receipt ? (
-              <WalletReceipt
-                receipt={receipt}
-                language={language}
-                currencyCode={code}
-                bankTitle={
-                  bankOffers.find((o) => o.storeId === receipt.storeId)
-                    ?.storeTitle ?? receipt.storeId
-                }
-              />
-            ) : detail !== "transfer" && detail !== "exchange" ? (
-              <p role="status">
-                {history.isFetching
-                  ? ru
-                    ? "Загружаем квитанцию…"
-                    : "Loading receipt…"
-                  : ru
-                    ? "Квитанция недоступна."
-                    : "Receipt unavailable."}
-              </p>
-            ) : (
-              balance && (
-                <WalletOperation
-                  key={wallet.id + balance.currencyId + detail}
-                  subjectId={subjectId}
-                  wallet={wallet}
-                  wallets={data.wallets}
-                  currencyId={balance.currencyId}
-                  kind={detail}
+        operation:
+          fundingPanel ||
+          (detail && (
+            <div className="space-y-3">
+              {closeDetails}
+              {receipt ? (
+                <WalletReceipt
+                  receipt={receipt}
                   language={language}
-                  currencies={data.currencies}
-                  offers={detail === "exchange" ? tradable : transfers}
-                  onSuccess={() => {
-                    setHistoryPages([]);
-                    void reading.refetch();
-                    if (!historyPages.length) void history.refetch();
-                  }}
-                  onReceipt={setDetail}
+                  currencyCode={code}
+                  bankTitle={
+                    bankOffers.find((o) => o.storeId === receipt.storeId)
+                      ?.storeTitle ?? receipt.storeId
+                  }
                 />
-              )
-            )}
-          </div>
-        ),
+              ) : detail !== "transfer" && detail !== "exchange" ? (
+                <p role="status">
+                  {history.isFetching
+                    ? ru
+                      ? "Загружаем квитанцию…"
+                      : "Loading receipt…"
+                    : ru
+                      ? "Квитанция недоступна."
+                      : "Receipt unavailable."}
+                </p>
+              ) : (
+                balance && (
+                  <WalletOperation
+                    key={wallet.id + balance.currencyId + detail}
+                    subjectId={subjectId}
+                    wallet={wallet}
+                    wallets={data.wallets}
+                    currencyId={balance.currencyId}
+                    kind={detail}
+                    language={language}
+                    currencies={data.currencies}
+                    offers={detail === "exchange" ? tradable : transfers}
+                    onSuccess={refreshAccounts}
+                    onReceipt={setDetail}
+                  />
+                )
+              )}
+            </div>
+          )),
       },
     };
   return (
@@ -473,6 +529,7 @@ function Accounts({
               </p>
             ) : (
               <>
+                {!wallet && fundingPanel}
                 {!wallet && data.wallets.length > 0 && (
                   <Select
                     ui="shadcn"

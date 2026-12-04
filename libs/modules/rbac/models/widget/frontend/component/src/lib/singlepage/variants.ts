@@ -15,6 +15,7 @@ import { Component as SubjectMeStoreEmployeeCreate } from "./subject/me/ecommerc
 import { Component as SubjectMeStoreProductDetail } from "./subject/me/ecommerce-module/store/products/detail";
 import { Component as SubjectMeStoreProductEdit } from "./subject/me/ecommerce-module/store/products/edit";
 import { Component as SubjectMeStoreProductCreate } from "./subject/me/ecommerce-module/store/products/create";
+import { Component as StoreWallets } from "./subject/me/ecommerce-module/store/wallets";
 import { Component as SubjectMeEcommerceModuleStoreSettings } from "./subject/me/ecommerce-module/store/settings";
 import { Component as SubjectMeEcommerceModuleStoreCreate } from "./subject/me/ecommerce-module/store/create";
 import { Component as SubjectMeEcommerceModuleStoreOrders } from "./subject/me/ecommerce-module/store/orders";
@@ -78,6 +79,7 @@ export const variants = {
   "subject-me-ecommerce-module-store-customers": StoreCustomers,
   "subject-me-ecommerce-module-store-customer-detail": StoreCustomerDetail,
   "subject-me-ecommerce-module-store-order-detail": StoreOrderDetail,
+  "subject-me-ecommerce-module-store-wallets": StoreWallets,
   "subject-me-ecommerce-module-store-settings":
     SubjectMeEcommerceModuleStoreSettings,
   "subject-me-ecommerce-module-store-create":

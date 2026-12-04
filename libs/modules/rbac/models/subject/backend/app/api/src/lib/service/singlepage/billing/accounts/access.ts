@@ -2,7 +2,11 @@ import type { SubjectServiceDependencies } from "../../index";
 import { criteria } from "../../ecommerce/customer-work/utils";
 
 export type AccountServices = SubjectServiceDependencies<
-  "isAuthorizedService" | "authenticationMe" | "repository" | "findById"
+  | "isAuthorizedService"
+  | "authenticationMe"
+  | "isAdmin"
+  | "repository"
+  | "findById"
 >;
 
 export class WalletAccess {
@@ -83,6 +87,12 @@ export class WalletAccess {
       );
     if (!grants.length)
       throw new Error("Permission error. Store ownership required");
+  }
+
+  async storeWallets(actorId: string, storeId: string) {
+    if (!(await this.subject.isAdmin(actorId))) {
+      await this.store(actorId, storeId);
+    }
   }
 
   async buyer(actorId: string, orderId: string) {

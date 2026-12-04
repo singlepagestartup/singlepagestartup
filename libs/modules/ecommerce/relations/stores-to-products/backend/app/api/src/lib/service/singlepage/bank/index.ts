@@ -348,6 +348,28 @@ export class BankOffers {
       );
     }
   }
+  private fundingScopes(storeId: string, currencyId: string) {
+    const roles = ["revenue", "work-funding"] as const;
+    return roles.map((role) => ({ storeId, currencyId, role }));
+  }
+
+  private async verifyFundingRecipient(
+    storeId: string,
+    walletId: string,
+    currencyId: string,
+  ) {
+    const assignments = await Promise.all(
+      this.fundingScopes(storeId, currencyId).map((scope) =>
+        this.assignments.current({ ...scope, walletId }),
+      ),
+    );
+    if (!assignments.some((rows) => rows.length > 0)) {
+      throw new Error(
+        "Conflict error. The recipient is not an active Store settlement wallet in this currency",
+      );
+    }
+  }
+
   async quote(
     input: IBankQuoteRequest,
     fixPrincipal = false,
@@ -355,6 +377,7 @@ export class BankOffers {
     const request = z
       .object({
         payoutStoreId: z.uuid().optional(),
+        fundingStoreId: z.uuid().optional(),
         senderWalletId: z.uuid(),
         recipientWalletId: z.uuid(),
         storeId: z.uuid().optional(),
@@ -423,6 +446,18 @@ export class BankOffers {
     } else if (request.payoutStoreId) {
       throw new Error(
         "Validation error. A payout Store applies only to payouts",
+      );
+    }
+    if (request.fundingStoreId) {
+      if (!transfer || request.payoutStoreId) {
+        throw new Error(
+          "Validation error. Store funding requires a transfer to the Store",
+        );
+      }
+      await this.verifyFundingRecipient(
+        request.fundingStoreId,
+        request.recipientWalletId,
+        request.targetCurrencyId,
       );
     }
     const [from, to, versions] = await Promise.all([
@@ -619,6 +654,11 @@ export class BankOffers {
     const scopes = assignments.map((assignment) =>
       this.assignments.scope({ ...assignment, role: assignment.variant }),
     );
+    if (quote.fundingStoreId) {
+      scopes.push(
+        ...this.fundingScopes(quote.fundingStoreId, quote.targetCurrencyId),
+      );
+    }
     return this.assignments.withAssignmentLocks(scopes, async () => {
       const active = new Map(
         (await read()).filter((a) => !a.endsAt).map((a) => [a.id, a]),
@@ -629,6 +669,13 @@ export class BankOffers {
       ) {
         throw new Error(
           "Conflict error. The quote expired or its bank assignment changed",
+        );
+      }
+      if (quote.fundingStoreId) {
+        await this.verifyFundingRecipient(
+          quote.fundingStoreId,
+          quote.recipientWalletId,
+          quote.targetCurrencyId,
         );
       }
       const source = active.get(quote.exchangeSourceAssignmentId!);
@@ -759,6 +806,7 @@ export class BankOffers {
           "purpose",
           "payoutStoreId",
           "payoutAssignmentId",
+          "fundingStoreId",
           "senderAssignmentId",
           "recipientAssignmentId",
           "exchangeSourceAssignmentId",

@@ -30,6 +30,7 @@ export const variants = [
   "subject-me-ecommerce-module-category-overview-default",
   "subject-me-ecommerce-module-store-overview-default",
   "subject-me-ecommerce-module-store-orders",
+  "subject-me-ecommerce-module-store-wallets",
   "subject-me-ecommerce-module-store-settings",
   "subject-ecommerce-order",
   "subject-ecommerce-product-list-default",

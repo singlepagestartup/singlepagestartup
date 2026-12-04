@@ -3,6 +3,7 @@ import type {
   IAccountQuote,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import type { Service as Proceed } from "../../ecommerce/order/proceed";
 import { AccountOverview } from "./overview";
 import { WalletAccess, type AccountServices } from "./access";
@@ -31,6 +32,13 @@ export class WalletAccounts {
     token: string | undefined,
     command: IWalletCommand,
   ) {
+    if (command.operation === "storeWallets") {
+      return withConsistencySnapshot(async () => {
+        const actorId = await this.access.principal(id, token);
+        await this.access.storeWallets(actorId, command.storeId);
+        return this.overview.storeWallets(command.storeId);
+      });
+    }
     const actorId = await this.access.principal(id, token);
     const { billing, ecommerce } = this.subject.modules;
     const ownership = this.subject.module.subjectsToBillingModuleWallets;
@@ -190,12 +198,16 @@ export class WalletAccounts {
         if (command.payoutStoreId) {
           await this.access.store(actorId, command.payoutStoreId);
         }
+        if (command.fundingStoreId) {
+          await this.access.storeWallets(actorId, command.fundingStoreId);
+        }
         await this.access.wallet(actorId, command.walletId);
         const payee = await ownership.forWallet(command.recipientWalletId);
         if (!payee)
           throw new Error("Validation error. Recipient account is unavailable");
         const q = await bank.quote({
           payoutStoreId: command.payoutStoreId,
+          fundingStoreId: command.fundingStoreId,
           senderWalletId: command.walletId,
           recipientWalletId: command.recipientWalletId,
           operationType: command.kind,
@@ -232,6 +244,9 @@ export class WalletAccounts {
                   );
                   if (q.payoutStoreId) {
                     await this.access.store(actorId, q.payoutStoreId);
+                  }
+                  if (q.fundingStoreId) {
+                    await this.access.storeWallets(actorId, q.fundingStoreId);
                   }
                   if (q.senderWalletId !== owner.billingModuleWalletId)
                     throw new Error(

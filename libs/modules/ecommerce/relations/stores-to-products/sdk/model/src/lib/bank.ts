@@ -22,6 +22,7 @@ export interface IBankPublication {
 }
 export interface IBankQuoteRequest {
   payoutStoreId?: string;
+  fundingStoreId?: string;
   senderWalletId: string;
   recipientWalletId: string;
   storeId?: string;

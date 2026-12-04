@@ -2,7 +2,136 @@ import type {
   IAccountWallet,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
+import type { AccountServices } from "./access";
 import { AccountOverview } from "./overview";
+
+it("lists each store wallet once with its assigned currencies, roles, and available balance", async () => {
+  const current = jest
+    .fn()
+    .mockImplementation(async ({ storeId, walletId, role }) => {
+      if (storeId === "store" && role === "revenue") {
+        return [
+          { walletId: "shared-wallet", currencyId: "usd" },
+          { walletId: "shared-wallet", currencyId: "rub" },
+          { walletId: "shared-wallet", currencyId: "usd" },
+        ];
+      }
+      if (storeId === "store" && role === "work-funding") {
+        return [
+          { walletId: "shared-wallet", currencyId: "usd" },
+          { walletId: "second-wallet", currencyId: "usd" },
+        ];
+      }
+      if (walletId === "shared-wallet" && role === "servicing") {
+        return [{ id: "bank-assignment", storeId: "bank" }];
+      }
+      return [];
+    });
+  const findCurrencies = jest.fn().mockResolvedValue([
+    { id: "usd", slug: "usd", title: "Dollar", minorUnitDigits: 8 },
+    { id: "rub", slug: "rub", title: "Ruble", minorUnitDigits: 2 },
+  ]);
+  const getBalance = jest.fn().mockImplementation(async (id, currency) => {
+    if (id === "shared-wallet" && currency === "usd") {
+      return {
+        total: "0.00123456",
+        held: "0.00000010",
+        available: "0.00123446",
+      };
+    }
+    return { total: "0", held: "0", available: "0" };
+  });
+  const overview = new AccountOverview({
+    module: {
+      subjectsToBillingModuleWallets: {
+        forWallet: async (id: string) => ({
+          subjectId: "other-owner",
+          title: id === "shared-wallet" ? "Settlement" : "Work",
+        }),
+      },
+    },
+    modules: {
+      billing: {
+        currency: { find: findCurrencies },
+        wallet: {
+          find: async () => [
+            {
+              id: "shared-wallet",
+              currencyMode: "single",
+              allowedCurrencyIds: ["usd"],
+            },
+            {
+              id: "second-wallet",
+              currencyMode: null,
+              allowedCurrencyIds: null,
+            },
+          ],
+        },
+        transaction: { availableBalance: getBalance },
+      },
+      ecommerce: {
+        storesToBillingModuleWallets: { current },
+        store: {
+          findById: async ({ id }: { id: string }) => ({ id, slug: "Bank" }),
+        },
+      },
+    },
+  } as unknown as AccountServices);
+
+  await expect(overview.storeWallets("store")).resolves.toEqual([
+    {
+      id: "shared-wallet",
+      title: "Settlement",
+      bank: { id: "bank", title: "Bank" },
+      balances: [
+        {
+          currencyId: "usd",
+          code: "USD",
+          precision: 8,
+          roles: ["revenue", "work-funding"],
+          acceptsTransfers: true,
+          total: "0.00123456",
+          held: "0.00000010",
+          available: "0.00123446",
+        },
+        {
+          currencyId: "rub",
+          code: "RUB",
+          precision: 2,
+          roles: ["revenue"],
+          acceptsTransfers: false,
+          total: "0",
+          held: "0",
+          available: "0",
+        },
+      ],
+    },
+    {
+      id: "second-wallet",
+      title: "Work",
+      bank: null,
+      balances: [
+        {
+          currencyId: "usd",
+          code: "USD",
+          precision: 8,
+          roles: ["work-funding"],
+          acceptsTransfers: false,
+          total: "0",
+          held: "0",
+          available: "0",
+        },
+      ],
+    },
+  ]);
+  await expect(overview.storeWallets("other-store")).resolves.toEqual([]);
+  expect(findCurrencies).toHaveBeenCalledTimes(1);
+  expect(getBalance.mock.calls).toEqual([
+    ["shared-wallet", "usd"],
+    ["shared-wallet", "rub"],
+    ["second-wallet", "usd"],
+  ]);
+});
 
 it("opens the customer's bank wallet for RUB deposits and USD payments ahead of historical and merchant accounts", () => {
   const personal: IAccountWallet = {
