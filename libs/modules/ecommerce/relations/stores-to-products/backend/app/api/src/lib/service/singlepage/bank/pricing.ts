@@ -18,6 +18,10 @@ export interface IBankPricing {
   targetCurrencyId: string;
 }
 export class BankPricing {
+  static chargeLabel(index: number) {
+    return `fee:${index}`;
+  }
+
   static amount(text: string, precision: number, zeroAllowed = false) {
     if (typeof text !== "string" || text.length > 128 || !operand.test(text)) {
       throw new Error(

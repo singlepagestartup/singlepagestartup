@@ -1,7 +1,15 @@
-# Transaction relationships
+# Transactions to Transactions
 
-The `settlement` variant links a payment to its original reservation. Work and provider expenses can settle separately. The transaction’s wallet relations identify the participants.
+Each row identifies a source transaction, a target transaction and the reason they are linked.
 
-The `allocation` variant links an independently assigned portion to the original transaction. The portion records its own amount. The original transaction carries the wallet movements.
+| Variant | Source | Target |
+| --- | --- | --- |
+| `settlement` | Posted payment | Original reservation |
+| `request-hold` | Store-funded work payment | Customer reservation for this request |
+| `allocation` | Assigned portion | Original payment |
+| `refund` | Refund | Original payment |
+| `movement` | Wallet operation | Additional transfer in the exchange |
+| `charge` | Wallet operation | Fee |
+| `charge-movement` | Wallet operation | The same fee when money moved between wallets |
 
-The `refund` variant links a refund receipt to the original receipt. In each variant, `settlementTransactionId` identifies the resulting transaction and `reservationTransactionId` identifies its source.
+For ordered movements and fees, `orderIndex` preserves their position in the accepted operation. The Billing service reads the transaction amounts and follows the wallet and currency relations to produce the receipt.

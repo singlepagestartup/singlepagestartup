@@ -4,7 +4,7 @@ import { z } from "zod";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
-import type { IModel as IReceipt } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionDetails as IReceipt } from "@sps/billing/models/transaction/sdk/model";
 import {
   Table,
   bankQuoteConfirmationVariant,
@@ -57,13 +57,27 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         bankQuoteConfirmationVariant,
       ],
     });
-    const exchangeIds = links
-      .filter(
-        (link) =>
-          link.variant === bankQuoteConfirmationVariant &&
-          link.document.operationType === "exchange",
-      )
-      .map((link) => link.document.id);
+    if (!links.length) {
+      return [];
+    }
+    const ids = [...new Set(links.map((link) => link.transactionId))];
+    const receipts = await this.modules.billing.transaction.find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    });
+    const byId = new Map(receipts.map((receipt) => [receipt.id, receipt]));
+    const exchangeIds = [
+      ...new Set(
+        links
+          .filter(
+            (link) =>
+              link.variant === bankQuoteConfirmationVariant &&
+              byId.get(link.transactionId)?.operationType === "exchange",
+          )
+          .map((link) => link.transactionId),
+      ),
+    ];
     const exchanges = exchangeIds.length
       ? await this.repository.acceptedBankQuotes(exchangeIds)
       : [];
@@ -71,8 +85,18 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       exchanges.map(({ terms }) => [terms.id, terms]),
     );
     const output: IAllocatedAmount[] = [];
+    const seenLinks = new Set<string>();
     for (const link of links) {
-      const row = link.document;
+      if (seenLinks.has(link.id)) {
+        throw new Error(
+          "Conflict error. The allocation has multiple origins or order lines",
+        );
+      }
+      seenLinks.add(link.id);
+      const row = byId.get(link.transactionId);
+      if (!row) {
+        throw new Error("Conflict error. Payment allocation has no receipt");
+      }
       const base = {
         id: link.id,
         orderId: link.orderId,
@@ -144,7 +168,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           and: [
             { column: "variant", method: "eq", value: "refund" },
             {
-              column: "settlementTransactionId",
+              column: "sourceTransactionId",
               method: "inArray",
               value: receiptIds,
             },
@@ -153,7 +177,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       },
     });
     for (const row of sources)
-      result.set(row.settlementTransactionId, row.reservationTransactionId);
+      result.set(row.sourceTransactionId, row.targetTransactionId);
     return result;
   }
 
@@ -297,20 +321,22 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
 
       let transactionId = row.id;
       if (!amount.eq(cap)) {
-        const portion = await this.modules.billing.transaction.create({
-          data: {
-            kind: "allocation",
-            state: "posted",
-            purpose: "allocation",
-            amount: amount.toFixed(),
-            currencyId: row.currencyId,
-          },
-        });
+        const portion =
+          await this.modules.billing.transaction.createFinancialRecord({
+            precision,
+            data: {
+              kind: "allocation",
+              state: "posted",
+              purpose: "allocation",
+              amount: amount.toFixed(),
+              currencyId: row.currencyId,
+            },
+          });
         await this.modules.billing.transactionsToTransactions.create({
           data: {
             variant: "allocation",
-            reservationTransactionId: row.id,
-            settlementTransactionId: portion.id,
+            targetTransactionId: row.id,
+            sourceTransactionId: portion.id,
           },
         });
         transactionId = portion.id;

@@ -348,14 +348,14 @@ export class WorkLedger {
         new Money(terms.runBudget ?? 0).dp(),
       );
     }
-    const receipt = await this.transactions.create({
+    const receipt = await this.transactions.createFinancialRecord({
+      precision: fundingPrecision,
       data: {
         kind: terms.reserved ? "reserve" : "transfer",
         state: terms.reserved ? "held" : "posted",
         currencyId: input.currencyId,
         amount: input.amount,
         purpose: input.purpose,
-        fundingPrecision,
       },
     });
     await this.transactionWallets.attachParticipants(receipt.id, {
@@ -366,8 +366,8 @@ export class WorkLedger {
       await this.settlements.create({
         data: {
           variant: "settlement",
-          settlementTransactionId: receipt.id,
-          reservationTransactionId: terms.reservationId,
+          sourceTransactionId: receipt.id,
+          targetTransactionId: terms.reservationId,
         },
       });
     }
@@ -393,8 +393,8 @@ export class WorkLedger {
       await this.settlements.create({
         data: {
           variant: "request-hold",
-          settlementTransactionId: receipt.id,
-          reservationTransactionId: terms.workFunding.requestHoldId,
+          sourceTransactionId: receipt.id,
+          targetTransactionId: terms.workFunding.requestHoldId,
         },
       });
     }
@@ -690,7 +690,7 @@ export class WorkLedger {
           id: current.id,
           data: {
             state: "settled",
-            settlement: { workAmount: charged },
+            workAmount: charged,
             updatedAt: new Date(),
           },
         });
@@ -1131,10 +1131,8 @@ export class WorkLedger {
         id: row.id,
         data: {
           state: "settled",
-          settlement: {
-            workAmount: work.toFixed(),
-            providerAmount: providerPayment ? compute.toFixed() : undefined,
-          },
+          workAmount: work.toFixed(),
+          providerAmount: providerPayment ? compute.toFixed() : undefined,
           updatedAt: new Date(),
         },
       });

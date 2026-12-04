@@ -1,0 +1,11 @@
+type: object
+required:
+  [id, variant, createdAt, updatedAt, transactionId, currencyId, precision]
+properties:
+  id: { type: string, format: uuid }
+  variant: { type: string, enum: [denomination] }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  transactionId: { type: string, format: uuid }
+  currencyId: { type: string, format: uuid }
+  precision: { type: integer, minimum: 0, maximum: 18, nullable: true }

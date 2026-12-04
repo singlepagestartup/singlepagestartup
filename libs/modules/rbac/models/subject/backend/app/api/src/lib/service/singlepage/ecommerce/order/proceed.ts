@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
@@ -817,16 +818,25 @@ export class Service {
           link.orderLineId,
         );
       if (claimed) {
-        await this.modules.billing.transaction.creditExternal({
+        const deposit = await this.modules.billing.transaction.creditExternal({
           walletId,
           currencyId: snapshot.currencyId,
           amount: amount.toFixed(),
-          operationKey: link.orderLineId,
+          operationKey: randomUUID(),
           purpose:
             payment.checkoutProvider === "dummy"
               ? "test-deposit"
               : "card-deposit",
         });
+        await this.modules.ecommerce.ordersToProductsToBillingModuleTransactions.create(
+          {
+            data: {
+              ordersToProductsId: link.orderLineId,
+              billingModuleTransactionId: deposit.id,
+              variant: "wallet-deposit",
+            },
+          },
+        );
       }
     }
   }

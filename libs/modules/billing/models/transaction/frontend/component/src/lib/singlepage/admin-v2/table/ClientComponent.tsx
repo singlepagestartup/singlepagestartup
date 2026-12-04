@@ -5,7 +5,7 @@ import {
   Provider,
   useAdminRecords,
 } from "@sps/billing/models/transaction/sdk/client";
-import type { IModel as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ScopedRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";

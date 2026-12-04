@@ -36,6 +36,7 @@ import { dataDirectory as permissionDataDirectory } from "@sps/rbac/models/permi
 import { dataDirectory as rolesToPermissionsDataDirectory } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Service } from "./is-authorized";
 import { Controller as SubjectTransactionsController } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/controller";
+import { Controller as TransactionCurrenciesController } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/controller";
 import { Controller as TransactionWalletsController } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/controller";
 import { Controller as BillingTransactionsController } from "@sps/billing/models/transaction/backend/app/api/src/lib/controller";
 import { Controller as SubjectWalletsController } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/app/api/src/lib/controller";
@@ -845,6 +846,7 @@ describe.each(relationAdministrativeControllers)(
 const administrativeControllers = [
   ["/api/billing/transactions", BillingTransactionsController],
   ["/api/billing/transactions-to-wallets", TransactionWalletsController],
+  ["/api/billing/transactions-to-currencies", TransactionCurrenciesController],
   ["/api/rbac/subjects-to-billing-module-wallets", SubjectWalletsController],
   ["/api/ecommerce/stores-to-billing-module-wallets", StoreWalletsController],
   [

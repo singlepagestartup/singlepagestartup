@@ -2,37 +2,156 @@ import Decimal from "decimal.js";
 import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
 import { createService as createBalances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createParties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
+import { createService as createDenominations } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/bootstrap";
+import { createService as createLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/bootstrap";
 import type {
+  IInsertSchema,
+  ITransactionDetails,
   IWalletPosting,
   IWalletOperationType,
 } from "@sps/billing/models/transaction/sdk/model";
+import type { ISelectSchema } from "@sps/billing/models/transaction/backend/repository/database";
 import { currencyPrecision } from "@sps/shared-utils";
 import { WalletPosting } from "./wallet-posting";
+import { WalletReceipt } from "./wallet-receipt";
 import { inject, injectable } from "inversify";
 import {
   CRUDService,
   DI,
   type FindServiceProps,
+  withConsistencySnapshot,
 } from "@sps/shared-backend-api";
-import type { IModel } from "@sps/billing/models/transaction/sdk/model";
 import { Repository } from "../../repository";
 
 const Money = Decimal.clone({ precision: 96 });
 
+interface IDenominatedTransaction {
+  data: IInsertSchema;
+  currencyId: string;
+  precision?: number;
+}
+
+interface IFinancialRecord {
+  data: Omit<
+    IInsertSchema,
+    | "chargeLabel"
+    | "currencyId"
+    | "kind"
+    | "operationType"
+    | "operationKey"
+    | "providerConfirmation"
+  > & {
+    currencyId: string;
+    kind: Extract<IInsertSchema["kind"], "reserve" | "transfer" | "allocation">;
+  };
+  precision?: number;
+}
+
 @injectable()
-export class Service extends CRUDService<IModel> {
+export class Service extends CRUDService<ITransactionDetails> {
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {
     super(repository);
   }
 
-  override async find(props?: FindServiceProps) {
-    return this.repository.withWalletReceipts(await super.find(props));
+  private get walletReceipt() {
+    return new WalletReceipt(
+      this.repository,
+      createDenominations(this.appAssembly),
+      createLinks(this.appAssembly),
+      createParties(this.appAssembly),
+    );
   }
+
+  readRecords(rows: ISelectSchema[]) {
+    return this.walletReceipt.read(rows);
+  }
+
+  override async find(props?: FindServiceProps) {
+    return withConsistencySnapshot(async () => {
+      const rows = await this.repository.find(props);
+      return this.readRecords(rows);
+    });
+  }
+
   override async findById(props: { id: string }) {
-    const row = await super.findById(props);
-    return row && (await this.repository.withWalletReceipts([row]))[0];
+    return withConsistencySnapshot(async () => {
+      const row = await this.repository.findFirstByField("id", props.id);
+      if (!row) {
+        return null;
+      }
+      const [record] = await this.readRecords([row]);
+      return record;
+    });
+  }
+
+  protected override async insert(): Promise<ITransactionDetails> {
+    throw new Error("Validation error. Use the Billing transaction operation");
+  }
+
+  override async delete(): Promise<ITransactionDetails> {
+    throw new Error("Conflict error. Billing transactions cannot be deleted");
+  }
+
+  async insertDenominated({
+    data,
+    currencyId,
+    precision,
+  }: IDenominatedTransaction) {
+    return this.repository.atomic(async () => {
+      const row = await this.repository.insert({ ...data });
+      await createDenominations(this.appAssembly).create({
+        data: {
+          transactionId: row.id,
+          currencyId,
+          variant: "denomination",
+          precision,
+        },
+      });
+      return row;
+    });
+  }
+
+  async createFinancialRecord({ data, precision }: IFinancialRecord) {
+    const { currencyId, ...fields } = data;
+    return this.repository.atomic(async () => {
+      const row = await this.insertDenominated({
+        data: fields,
+        currencyId,
+        precision,
+      });
+      const [record] = await this.readRecords([row]);
+      return record;
+    });
+  }
+
+  override async update(props: {
+    id: string;
+    data: Partial<ITransactionDetails> &
+      Pick<Partial<IInsertSchema>, "workAmount" | "providerAmount">;
+  }) {
+    return this.repository.atomic(async () => {
+      const { state, advanceAmount, workAmount, providerAmount } = props.data;
+      const row = await this.repository.consumeFirstByField(
+        "id",
+        props.id,
+        { state, advanceAmount, workAmount, providerAmount },
+        {
+          and: [
+            { column: "kind", method: "eq", value: "reserve" },
+            { column: "state", method: "eq", value: "held" },
+          ],
+        },
+      );
+      if (!row) {
+        throw new Error(
+          "Conflict error. Only held Billing reservations can change",
+        );
+      }
+      const [record] = await this.readRecords([row]);
+      return record;
+    });
   }
 
   protected get walletPostingService() {
@@ -40,8 +159,10 @@ export class Service extends CRUDService<IModel> {
       this,
       createBalances(this.appAssembly),
       createParties(this.appAssembly),
+      createLinks(this.appAssembly),
     );
   }
+
   creditExternal(input: {
     walletId: string;
     currencyId: string;
@@ -55,16 +176,39 @@ export class Service extends CRUDService<IModel> {
   postWalletOperation(input: IWalletPosting) {
     return this.walletPostingService.post(input);
   }
-  walletOperationByKey(
+
+  async walletOperationByKey(
     senderWalletId: string,
     kind: IWalletOperationType,
     key: string,
   ) {
-    return this.repository.walletOperationByKey(senderWalletId, kind, key);
+    if (kind === "deposit") {
+      const row = await this.externalCreditByKey(key);
+      if (row?.walletPosting?.recipientWalletId === senderWalletId) {
+        return row;
+      }
+      return undefined;
+    }
+    return withConsistencySnapshot(async () => {
+      const row = await this.repository.walletOperationByKey(
+        senderWalletId,
+        kind,
+        key,
+      );
+      if (!row) {
+        return undefined;
+      }
+      const [record] = await this.readRecords([row]);
+      return record;
+    });
   }
+
   availableBalance(walletId: string, currencyId: string) {
-    return this.walletPostingService.availableBalance(walletId, currencyId);
+    return withConsistencySnapshot(() =>
+      this.walletPostingService.availableBalance(walletId, currencyId),
+    );
   }
+
   async externalCreditByKey(key: string) {
     const [record] = await this.find({
       params: {
@@ -88,18 +232,28 @@ export class Service extends CRUDService<IModel> {
     if (!walletIds.length) {
       return { items: [], nextCursor: null };
     }
-    const rows = await this.repository.walletOperationRows(
-      walletIds,
-      limit + 1,
-      params?.before,
-    );
-    const items = await this.repository.withWalletReceipts(
-      rows.slice(0, limit),
-    );
-    return {
-      items,
-      nextCursor: rows.length > limit ? items[limit - 1].id : null,
-    };
+    return withConsistencySnapshot(async () => {
+      const rows = await this.repository.walletOperationRows(
+        walletIds,
+        limit + 1,
+        params?.before,
+      );
+      const items = await this.walletReceipt.history(rows.slice(0, limit));
+      return {
+        items,
+        nextCursor: rows.length > limit ? items[limit - 1].id : null,
+      };
+    });
+  }
+
+  private async holds(params: Parameters<Repository["heldRows"]>[0]) {
+    const rows = await this.repository.heldRows(params);
+    const holds = await this.walletReceipt.holds(rows);
+    return holds.map((hold) => ({
+      ...hold,
+      amount: new Money(hold.amount),
+      advanceAmount: new Money(hold.advanceAmount),
+    }));
   }
 
   async checkPolicyHolds(
@@ -109,7 +263,7 @@ export class Service extends CRUDService<IModel> {
     const allowed = new Map(
       currencies.map((currency) => [currency.id, currencyPrecision(currency)]),
     );
-    const holds = await this.repository.heldCurrencyPrecisions({ walletId });
+    const holds = await this.holds({ walletId });
     for (const hold of holds) {
       const precision = allowed.get(hold.currencyId);
       if (precision === undefined) {
@@ -117,7 +271,10 @@ export class Service extends CRUDService<IModel> {
           "Conflict error. Wallet currency still has a balance or open obligation",
         );
       }
-      if (hold.precision > precision || hold.amountDigits > precision) {
+      if (
+        Math.max(hold.precision, hold.amount.dp(), hold.advanceAmount.dp()) >
+        precision
+      ) {
         throw new Error(
           "Conflict error. Open wallet obligation exceeds currency precision",
         );
@@ -126,8 +283,14 @@ export class Service extends CRUDService<IModel> {
   }
 
   async checkCurrencyPrecision(currencyId: string, digits: number) {
-    const [hold] = await this.repository.heldCurrencyPrecisions({ currencyId });
-    if (hold && (hold.precision > digits || hold.amountDigits > digits)) {
+    const holds = await this.holds({ currencyId });
+    if (
+      holds.some(
+        (hold) =>
+          Math.max(hold.precision, hold.amount.dp(), hold.advanceAmount.dp()) >
+          digits,
+      )
+    ) {
       throw new Error(
         "Conflict error. Open wallet obligation exceeds currency precision",
       );
@@ -135,12 +298,15 @@ export class Service extends CRUDService<IModel> {
   }
 
   async obligations(walletId: string, currencyId: string) {
-    const { reserved, advanced, received } = await this.repository.heldAmounts(
-      walletId,
-      currencyId,
-    );
-    return {
-      held: new Money(reserved).minus(advanced).plus(received).toFixed(),
-    };
+    const holds = await this.holds({ walletId, currencyId });
+    let held = new Money(0);
+    for (const hold of holds) {
+      if (hold.senderWalletId === walletId) {
+        held = held.plus(hold.amount).minus(hold.advanceAmount);
+      } else if (hold.advanceRecipientWalletId === walletId) {
+        held = held.plus(hold.advanceAmount);
+      }
+    }
+    return { held: held.toFixed() };
   }
 }

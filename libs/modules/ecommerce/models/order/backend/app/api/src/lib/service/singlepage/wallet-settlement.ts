@@ -2,7 +2,10 @@ import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
-import type { IWalletPosting } from "@sps/billing/models/transaction/sdk/model";
+import type {
+  ITransactionDetails,
+  IWalletPosting,
+} from "@sps/billing/models/transaction/sdk/model";
 import type {
   IOrderExchangeTerms,
   IWalletPurchaseQuote,
@@ -800,25 +803,31 @@ export class WalletSettlement {
       (a) => includeExpenses || a.variant !== "work-expense",
     );
     const ids = [...new Set(visible.map((row) => row.transactionId))];
-    const receipts = ids.length
-      ? await this.ledger.find({
-          params: {
-            filters: { and: [{ column: "id", method: "inArray", value: ids }] },
-          },
-        })
-      : [];
     const refundOrigins = await this.allocations.refundOrigins(
       visible
         .filter((row) => row.variant === "refund")
         .map((row) => row.transactionId),
     );
     const sourceIds = [...new Set([...ids, ...refundOrigins.values()])];
-    const [checkouts, banks] = await Promise.all([
+    const receiptRead: Promise<ITransactionDetails[]> | ITransactionDetails[] =
+      sourceIds.length
+        ? this.ledger.find({
+            params: {
+              filters: {
+                and: [{ column: "id", method: "inArray", value: sourceIds }],
+              },
+            },
+          })
+        : [];
+    const [receipts, checkouts, banks] = await Promise.all([
+      receiptRead,
       this.acceptedForReceipts(sourceIds),
       this.order.module.storesToProducts.bank.acceptedForReceipts(sourceIds),
     ]);
     const permittedWork = new Set(permittedWorkReceiptIds);
-    const byReceipt = new Map(receipts.map((row) => [row.id, row]));
+    const byReceipt = new Map<string, ITransactionDetails>(
+      receipts.map((row) => [row.id, row] as const),
+    );
     const items: IMovement[] = [];
     for (const row of visible) {
       const receipt = byReceipt.get(row.transactionId);
@@ -879,9 +888,14 @@ export class WalletSettlement {
         items.push(item);
       }
       if (row.variant === "purchase" || row.variant === "refund") {
+        const original = originalReceiptId
+          ? byReceipt.get(originalReceiptId)
+          : receipt;
         for (const fee of receipt.walletPosting?.charges ?? []) {
-          const terms = checkout?.charges.find(
-            (charge) => charge.id === fee.id,
+          const terms = this.order.module.storesToProducts.bank.chargeForLabel(
+            checkout?.charges ?? [],
+            fee.id,
+            original?.walletPosting?.charges ?? [],
           );
           items.push({
             ...item,

@@ -1,12 +1,14 @@
 # Transaction
 
-Billing records a reservation, its advances and the posted movements that settle it. Each transaction has a currency, amount, purpose and state. The transaction settlement relation identifies the original reservation for each posted settlement. The transaction-to-wallet relation identifies the sender, recipient, provider wallet and recipient of any advance. Available funds equal the wallet balance less outstanding holds.
+A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations to build the receipt returned by the API.
 
 ## Transfers, exchange and order payments
 
 `transaction.postWalletOperation` receives wallets, currencies, amounts and monetary charges. Each charge identifies its movement or carries an external provider confirmation. A zero charge creates no movement. Transfers, purchases and refunds have one principal movement. An exchange has two principal movements in opposite directions and different currencies.
 
-Posting checks currency support and precision under the wallet locks, updates balances and saves the receipt in the caller’s transaction. The receipt preserves the precision and the gross debit, gross credit and net change for each wallet and currency. Repeating the same terms for a sender wallet, operation type and operation key returns the saved receipt. Different monetary terms under that key produce a conflict.
+The main transaction records the first principal movement. A currency exchange links it to the counter-movement. Each fee has one transaction with its amount and denomination. For a fee paid between wallets, the service uses that same record for the fee movement. A confirmed external deposit identifies the receiving wallet.
+
+Posting checks currency support and precision under the wallet locks. Changes to balances, transactions and relations commit together. The service calculates each wallet’s debit, credit and net change in each currency when it reads the receipt. Repeating a confirmed operation with the same terms returns the same transaction. Different terms under the same key produce a conflict.
 
 `transaction.listWalletOperations(walletIds, { before, limit })` returns receipts and the next page cursor. A wallet matches its principal movements, fee movements and outstanding advance. The Subject reader authorizes access to the wallets. `transaction.availableBalance(walletId, currencyId)` returns decimal strings for `total`, `held` and `available`.
 

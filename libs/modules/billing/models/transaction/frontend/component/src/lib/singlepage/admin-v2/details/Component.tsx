@@ -1,4 +1,4 @@
-import type { IModel as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { AdditionalRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
 import {

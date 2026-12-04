@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
-import type { IWalletPosting } from "@sps/billing/models/transaction/sdk/model";
+import type {
+  IWalletCharge,
+  IWalletPosting,
+} from "@sps/billing/models/transaction/sdk/model";
 import type {
   IBankPublication,
   IBankQuoteRequest,
@@ -503,7 +506,7 @@ export class BankOffers {
       ]);
       charges.push({
         ...charge,
-        id: randomUUID(),
+        id: BankPricing.chargeLabel(charges.length),
         payerWalletId,
         recipientWalletId: assignment.walletId,
         recipientAssignmentId: assignment.id,
@@ -574,6 +577,21 @@ export class BankOffers {
     await orders.repository.insertBankQuote(terms);
     return terms;
   }
+  chargeForLabel(
+    charges: IBankCharge[],
+    label: string,
+    originalCharges: IWalletCharge[],
+  ) {
+    const accepted = charges.find((charge) => charge.id === label);
+    if (accepted) {
+      return accepted;
+    }
+    const originalIndex = originalCharges.findIndex(
+      (charge) => charge.id === label,
+    );
+    return charges[originalIndex];
+  }
+
   async lockedPosting<T>(
     quote: IBankQuote,
     operationKey: string,
@@ -632,7 +650,16 @@ export class BankOffers {
           amount: quote.targetAmount,
         });
       }
-      for (const charge of quote.charges) {
+      const charges = quote.charges.map(
+        ({ currencyId, amount, payerWalletId, recipientWalletId }, index) => ({
+          id: BankPricing.chargeLabel(index),
+          currencyId,
+          amount,
+          payerWalletId,
+          recipientWalletId,
+        }),
+      );
+      for (const charge of charges) {
         if (charge.payerWalletId !== charge.recipientWalletId) {
           movements.push({
             fromWalletId: charge.payerWalletId,
@@ -653,15 +680,7 @@ export class BankOffers {
         currencyId: quote.currencyId,
         amount: quote.sourceAmount,
         movements,
-        charges: quote.charges.map(
-          ({ id, currencyId, amount, payerWalletId, recipientWalletId }) => ({
-            id,
-            currencyId,
-            amount,
-            payerWalletId,
-            recipientWalletId,
-          }),
-        ),
+        charges,
       });
     });
   }

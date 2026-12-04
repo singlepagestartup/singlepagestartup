@@ -319,6 +319,7 @@ describe("catalogue actor write boundaries", () => {
 });
 
 it.each([
+  "/api/billing/transactions-to-currencies/admin-records",
   "/api/billing/transactions-to-transactions/admin-records",
   "/api/billing/transactions/admin-records",
   "/api/billing/wallets/admin-records",

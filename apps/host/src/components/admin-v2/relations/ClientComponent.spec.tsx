@@ -138,8 +138,8 @@ const mockPeerTransactions = jest.fn(() => ({
   data: [
     {
       id: "receipt-link",
-      settlementTransactionId: "settled",
-      reservationTransactionId: "reserved",
+      sourceTransactionId: "settled",
+      targetTransactionId: "reserved",
     },
   ],
 }));
@@ -698,14 +698,14 @@ it("keeps the other transaction reachable from a self-relation", async () => {
   const peer = await screen.findByRole("link", { name: "reserved" });
   expect(peer.getAttribute("href")).toMatch(/billing\/transaction\/reserved$/);
   expect(
-    screen.getByRole("button", { name: "Settlement Transaction" }),
+    screen.getByRole("button", { name: "Source Transaction" }),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add new" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   expect(screen.queryByRole("checkbox")).toBeNull();
   fireEvent.click(
-    screen.getByRole("button", { name: "Reservation Transaction" }),
+    screen.getByRole("button", { name: "Target Transaction" }),
   );
   expect(
     await screen.findByText("Transaction details for reserved"),

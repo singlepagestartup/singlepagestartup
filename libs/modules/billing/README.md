@@ -41,6 +41,8 @@ The Billing module manages payment flows, invoices, and currency configuration. 
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
 | [wallets-to-currencies](./relations/wallets-to-currencies/README.md)                 | Currency balances for a wallet                            |
 | [transactions-to-wallets](./relations/transactions-to-wallets/README.md)             | Sender, recipient and advance recipient for a transaction |
+| [transactions-to-currencies](./relations/transactions-to-currencies/README.md)        | Denomination and agreed precision of a transaction        |
+| [transactions-to-transactions](./relations/transactions-to-transactions/README.md)    | Settlements, exchange movements, fees and allocations     |
 | [payment-intents-to-currencies](./relations/payment-intents-to-currencies/README.md) | Link payment intents to available currencies              |
 | [payment-intents-to-invoices](./relations/payment-intents-to-invoices/README.md)     | Link payment intents to generated invoices                |
 

@@ -25,8 +25,11 @@ import { Table as WalletOwners } from "@sps/rbac/relations/subjects-to-billing-m
 import { Table as Allocation } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import { Table as WalletAssignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as WalletFunds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
-import { Table as ReceiptWallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
+import { Table as ReceiptLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as WalletReceipt } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as OrderLine } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
+import { Table as OrderLineReceipt } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/backend/repository/database";
 import { Handler as ProviderHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider";
 import { Service as Checkout } from "./checkout";
 import { Service as RetryableIds } from "./retryable-ids";
@@ -675,8 +678,6 @@ it.each([
     let depositWalletId: string | undefined;
     let otherWalletId: string | undefined;
     if (deposit) {
-      track(billing.transaction);
-      track(billing.transactionsToWallets);
       const wallets = track(billing.wallet);
       const owners = track(f.subject.module.subjectsToBillingModuleWallets);
       const walletIds: string[] = [];
@@ -716,6 +717,39 @@ it.each([
       depositWalletId = walletIds[1];
       otherWalletId = walletIds[0];
       cleanup.push(async () => {
+        await db.transaction(async (tx) => {
+          const deposits = await tx
+            .select({
+              id: OrderLineReceipt.id,
+              transactionId: OrderLineReceipt.billingModuleTransactionId,
+            })
+            .from(OrderLineReceipt)
+            .innerJoin(
+              OrderLine,
+              eq(OrderLine.id, OrderLineReceipt.ordersToProductsId),
+            )
+            .where(
+              and(
+                eq(OrderLine.orderId, order.id),
+                eq(OrderLineReceipt.variant, "wallet-deposit"),
+              ),
+            );
+          if (!deposits.length) {
+            return;
+          }
+          await tx.delete(OrderLineReceipt).where(
+            inArray(
+              OrderLineReceipt.id,
+              deposits.map(({ id }) => id),
+            ),
+          );
+          await tx.delete(WalletReceipt).where(
+            inArray(
+              WalletReceipt.id,
+              deposits.map(({ transactionId }) => transactionId),
+            ),
+          );
+        });
         await db
           .delete(AssignmentCurrency)
           .where(
@@ -940,21 +974,27 @@ it.each([
       await expect(allocations.delete({ id: link.id })).rejects.toThrow(
         "cannot be deleted",
       );
-      const receipt = await billing.transaction.walletOperationByKey(
-        depositWalletId,
-        "deposit",
-        link.orderLineId!,
-      );
+      const deposits =
+        await ecommerce.ordersToProductsToBillingModuleTransactions.find(
+          where("ordersToProductsId", link.orderLineId!),
+        );
+      expect(deposits).toHaveLength(1);
+      expect(deposits[0].variant).toBe("wallet-deposit");
+      const receipt = await billing.transaction.findById({
+        id: deposits[0].billingModuleTransactionId,
+      });
+      expect(receipt?.operationKey).toBeTruthy();
+      expect(receipt?.operationKey).not.toBe(link.orderLineId);
       await expect(
         billing.transaction.creditExternal({
           walletId: otherWalletId,
           currencyId: f.money.id,
-          operationKey: link.orderLineId!,
+          operationKey: receipt!.operationKey!,
           purpose: provider === "dummy" ? "test-deposit" : "card-deposit",
           amount: String(amount),
         }),
       ).rejects.toThrow("different terms");
-      expect(receipt.walletPosting).toMatchObject({
+      expect(receipt?.walletPosting).toMatchObject({
         purpose: provider === "dummy" ? "test-deposit" : "card-deposit",
         movements: [],
         totals: [
@@ -1040,20 +1080,16 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
       );
     await db.delete(Intents).where(inArray(Intents.id, paymentIntents));
     await db.delete(Allocation).where(eq(Allocation.orderId, order.id));
-    await db.delete(WalletReceipt).where(
-      inArray(
-        WalletReceipt.id,
-        db
-          .select({ id: ReceiptWallets.transactionId })
-          .from(ReceiptWallets)
-          .where(
-            and(
-              eq(ReceiptWallets.walletId, buyerWallet.id),
-              eq(ReceiptWallets.variant, "sender"),
-            ),
-          ),
-      ),
-    );
+    const transactionIds = db
+      .select({ id: Denominations.transactionId })
+      .from(Denominations)
+      .where(eq(Denominations.currencyId, f.money.id));
+    await db
+      .delete(ReceiptLinks)
+      .where(inArray(ReceiptLinks.sourceTransactionId, transactionIds));
+    await db
+      .delete(WalletReceipt)
+      .where(inArray(WalletReceipt.id, transactionIds));
     await db
       .delete(AssignmentCurrency)
       .where(

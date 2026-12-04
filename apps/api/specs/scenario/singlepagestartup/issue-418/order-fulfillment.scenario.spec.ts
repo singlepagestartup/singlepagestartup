@@ -13,7 +13,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { currencyPrecision } from "@sps/shared-utils";
+import { currencyPrecision, KV_PROVIDER } from "@sps/shared-utils";
 import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
@@ -31,7 +31,6 @@ import type {
   ISaveFunnel,
 } from "@sps/crm/models/funnel/sdk/model";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
 import { getApiUrl, getRequiredEnv } from "../issue-154/test-utils/env";
 
 import { workAccounts } from "../../test-utils/work-accounts";
@@ -112,8 +111,8 @@ async function storeWorkAccounts(
       await sql`delete from sps_ee_order_transaction
         where order_id = ${orderId} and transaction_id = any(${ids}::uuid[])`;
       await sql`delete from sps_bg_transaction_settlement
-        where settlement_transaction_id = any(${ids}::uuid[])
-           or reservation_transaction_id = any(${ids}::uuid[])`;
+        where source_transaction_id = any(${ids}::uuid[])
+           or target_transaction_id = any(${ids}::uuid[])`;
       await sql`delete from sps_bg_transaction where id = any(${ids}::uuid[])`;
       await sql`delete from sps_bg_wallet_currency where wallet_id = any(${wallets}::uuid[])`;
       await sql`delete from sps_ee_store_wallet where wallet_id = any(${wallets}::uuid[])`;

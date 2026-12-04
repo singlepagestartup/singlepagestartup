@@ -15,6 +15,13 @@
       "when": 1796335565820,
       "tag": "0001_uneven_black_crow",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796341997331,
+      "tag": "0002_classy_doctor_spectrum",
+      "breakpoints": true
     }
   ]
 }

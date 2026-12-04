@@ -4,6 +4,7 @@ import { z } from "zod";
 import { currencyPrecision } from "@sps/shared-utils";
 import type { Service as Transactions } from "./index";
 import type { Service as Balances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/service";
+import type { Service as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
 import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
 import type {
   IWalletPosting,
@@ -69,6 +70,7 @@ export class WalletPosting {
     private readonly records: Transactions,
     private readonly balances: Balances,
     private readonly parties: Parties,
+    private readonly links: TransactionLinks,
   ) {}
 
   async availableBalance(walletId: string, currencyId: string) {
@@ -187,8 +189,7 @@ export class WalletPosting {
     if (new Money(input.amount).lte(0)) {
       throw new Error("Validation error. External credit must be positive");
     }
-    // The wallet index and existing party relation require both account keys.
-    // Its receipt has one credit, no debit, and no transfer movements.
+    // The deposit receipt uses one account and has no transfer movements.
     const { walletId, ...fields } = input;
     return this.postValidated({
       ...fields,
@@ -220,7 +221,22 @@ export class WalletPosting {
       if (prior) {
         const { currencyPrecisions, totals, ...priorTerms } =
           prior.walletPosting ?? {};
-        if (!isDeepStrictEqual(priorTerms, JSON.parse(JSON.stringify(input)))) {
+        const comparable = {
+          ...input,
+          movements: input.movements.map((movement) =>
+            Object.fromEntries(
+              Object.entries(movement).filter(
+                ([, value]) => value !== undefined,
+              ),
+            ),
+          ),
+          charges: input.charges.map((charge) =>
+            Object.fromEntries(
+              Object.entries(charge).filter(([, value]) => value !== undefined),
+            ),
+          ),
+        };
+        if (!isDeepStrictEqual(priorTerms, comparable)) {
           throw new Error(
             "Conflict error. Wallet operation key identifies different terms",
           );
@@ -249,80 +265,35 @@ export class WalletPosting {
         ]),
       );
       const wallets = new Map(rows.map((row) => [row.id, row]));
-      const changes = new Map<
-        string,
-        {
-          walletId: string;
-          currencyId: string;
-          debited: Decimal;
-          credited: Decimal;
-        }
-      >();
       if (input.operationType === "deposit") {
-        const wallet = wallets.get(input.recipientWalletId);
-        if (
-          !wallet?.currencyMode ||
-          !wallet.allowedCurrencyIds?.includes(input.currencyId)
-        ) {
-          throw new Error(
-            "Validation error. Wallet does not support this currency",
-          );
-        }
-        changes.set(input.recipientWalletId + ":" + input.currencyId, {
-          walletId: input.recipientWalletId,
-          currencyId: input.currencyId,
-          credited: new Money(input.amount),
-          debited: new Money(0),
-        });
+        this.checkWalletCurrency(
+          wallets.get(input.recipientWalletId),
+          input.currencyId,
+        );
       }
       for (const row of [input, ...input.movements, ...input.charges]) {
-        if (new Money(row.amount).dp() > precision.get(row.currencyId)!) {
+        if (
+          new Money(row.amount).dp() >
+          this.currencyPrecision(precision, row.currencyId)
+        ) {
           throw new Error(
             "Validation error. Amount exceeds currency precision",
           );
         }
       }
       for (const movement of input.movements) {
-        for (const walletId of [movement.fromWalletId, movement.toWalletId]) {
-          const wallet = wallets.get(walletId)!;
-          if (
-            !wallet.currencyMode ||
-            !wallet.allowedCurrencyIds?.includes(movement.currencyId)
-          ) {
-            throw new Error(
-              "Validation error. Wallet does not support this currency",
-            );
-          }
-          const key = walletId + ":" + movement.currencyId;
-          const change = changes.get(key) ?? {
-            walletId,
-            currencyId: movement.currencyId,
-            debited: new Money(0),
-            credited: new Money(0),
-          };
-          if (walletId === movement.fromWalletId) {
-            change.debited = change.debited.plus(movement.amount);
-          } else {
-            change.credited = change.credited.plus(movement.amount);
-          }
-          changes.set(key, change);
-        }
+        this.checkWalletCurrency(
+          wallets.get(movement.fromWalletId),
+          movement.currencyId,
+        );
+        this.checkWalletCurrency(
+          wallets.get(movement.toWalletId),
+          movement.currencyId,
+        );
       }
-      const totals: IWalletPostingReceipt["totals"] = [];
-      for (const {
-        walletId,
-        currencyId,
-        debited,
-        credited,
-      } of changes.values()) {
-        const delta = credited.minus(debited);
-        totals.push({
-          walletId,
-          currencyId,
-          debited: debited.toFixed(),
-          credited: credited.toFixed(),
-          net: delta.toFixed(),
-        });
+
+      for (const { walletId, currencyId, net } of WalletPosting.totals(input)) {
+        const delta = new Money(net);
         const { total, available } = await this.availableBalance(
           walletId,
           currencyId,
@@ -337,40 +308,212 @@ export class WalletPosting {
             "Validation error. Wallet balance exceeds the supported range",
           );
         }
-        await this.balances.applyDelta(walletId, currencyId, delta.toFixed());
+        await this.balances.applyDelta(walletId, currencyId, net);
       }
-      const {
-        movements,
-        charges,
-        senderWalletId,
-        recipientWalletId,
-        ...fields
-      } = input;
-      const receipt = await this.records.create({
-        data: {
-          ...fields,
-          kind: "transfer",
-          state: "posted",
-          walletPosting: {
-            movements,
-            charges,
-            currencyPrecisions: Object.fromEntries(precision),
-            totals,
-          },
-        },
-      });
-      await this.parties.attachParticipants(receipt.id, {
-        senderWalletId,
-        recipientWalletId,
-      });
-      return {
-        ...receipt,
-        walletPosting: {
-          ...input,
-          currencyPrecisions: Object.fromEntries(precision),
-          totals,
-        },
-      };
+      return this.savePosting(input, precision);
     });
+  }
+
+  private checkWalletCurrency(
+    wallet:
+      | { currencyMode: string | null; allowedCurrencyIds: string[] | null }
+      | undefined,
+    currencyId: string,
+  ) {
+    if (
+      !wallet?.currencyMode ||
+      !wallet.allowedCurrencyIds?.includes(currencyId)
+    ) {
+      throw new Error(
+        "Validation error. Wallet does not support this currency",
+      );
+    }
+  }
+
+  private currencyPrecision(
+    precisions: Map<string, number>,
+    currencyId: string,
+  ) {
+    const precision = precisions.get(currencyId);
+    if (precision === undefined) {
+      throw new Error("Configuration error. Currency precision is missing");
+    }
+    return precision;
+  }
+
+  private async savePosting(
+    input: IWalletPosting,
+    precisions: Map<string, number>,
+  ) {
+    const receipt = await this.records.insertDenominated({
+      currencyId: input.currencyId,
+      precision: this.currencyPrecision(precisions, input.currencyId),
+      data: {
+        amount: input.amount,
+        purpose: input.purpose,
+        operationType: input.operationType,
+        operationKey: input.operationKey,
+        kind: "transfer",
+        state: "posted",
+      },
+    });
+
+    if (input.operationType === "deposit") {
+      await this.parties.create({
+        data: {
+          transactionId: receipt.id,
+          walletId: input.recipientWalletId,
+          variant: "recipient",
+        },
+      });
+    } else {
+      await this.parties.attachParticipants(receipt.id, {
+        senderWalletId: input.senderWalletId,
+        recipientWalletId: input.recipientWalletId,
+      });
+    }
+
+    const chargeIds = new Map<string, string>();
+    for (const [orderIndex, charge] of input.charges.entries()) {
+      const row = await this.records.insertDenominated({
+        currencyId: charge.currencyId,
+        precision: this.currencyPrecision(precisions, charge.currencyId),
+        data: {
+          amount: charge.amount,
+          purpose: "charge",
+          kind: "charge",
+          state: "posted",
+          chargeLabel: charge.id,
+          providerConfirmation: charge.providerConfirmation,
+        },
+      });
+      await this.links.create({
+        data: {
+          sourceTransactionId: receipt.id,
+          targetTransactionId: row.id,
+          variant: "charge",
+          orderIndex,
+        },
+      });
+      if (charge.payerWalletId) {
+        await this.parties.create({
+          data: {
+            transactionId: row.id,
+            walletId: charge.payerWalletId,
+            variant: "payer",
+          },
+        });
+      }
+      if (charge.recipientWalletId) {
+        await this.parties.create({
+          data: {
+            transactionId: row.id,
+            walletId: charge.recipientWalletId,
+            variant: "recipient",
+          },
+        });
+      }
+      chargeIds.set(charge.id, row.id);
+    }
+
+    const principalIndex = input.movements.findIndex(
+      (movement) => !movement.chargeId,
+    );
+    for (const [orderIndex, movement] of input.movements.entries()) {
+      if (orderIndex === principalIndex) {
+        continue;
+      }
+      if (movement.chargeId) {
+        const chargeId = chargeIds.get(movement.chargeId);
+        if (!chargeId) {
+          throw new Error("Configuration error. Posted charge is missing");
+        }
+        await this.links.create({
+          data: {
+            sourceTransactionId: receipt.id,
+            targetTransactionId: chargeId,
+            variant: "charge-movement",
+            orderIndex,
+          },
+        });
+        continue;
+      }
+      const row = await this.records.insertDenominated({
+        currencyId: movement.currencyId,
+        precision: this.currencyPrecision(precisions, movement.currencyId),
+        data: {
+          amount: movement.amount,
+          purpose: "exchange-counter",
+          kind: "movement",
+          state: "posted",
+        },
+      });
+      await this.links.create({
+        data: {
+          sourceTransactionId: receipt.id,
+          targetTransactionId: row.id,
+          variant: "movement",
+          orderIndex,
+        },
+      });
+      await this.parties.attachParticipants(row.id, {
+        senderWalletId: movement.fromWalletId,
+        recipientWalletId: movement.toWalletId,
+      });
+    }
+
+    const [posted] = await this.records.readRecords([receipt]);
+    return posted;
+  }
+
+  static totals(input: IWalletPosting): IWalletPostingReceipt["totals"] {
+    if (input.operationType === "deposit") {
+      return [
+        {
+          walletId: input.recipientWalletId,
+          currencyId: input.currencyId,
+          credited: input.amount,
+          debited: "0",
+          net: input.amount,
+        },
+      ];
+    }
+
+    const changes = new Map<
+      string,
+      {
+        walletId: string;
+        currencyId: string;
+        debited: Decimal;
+        credited: Decimal;
+      }
+    >();
+    for (const movement of input.movements) {
+      for (const walletId of [movement.fromWalletId, movement.toWalletId]) {
+        const key = walletId + ":" + movement.currencyId;
+        const entry = changes.get(key) ?? {
+          walletId,
+          currencyId: movement.currencyId,
+          debited: new Money(0),
+          credited: new Money(0),
+        };
+        if (walletId === movement.fromWalletId) {
+          entry.debited = entry.debited.plus(movement.amount);
+        } else {
+          entry.credited = entry.credited.plus(movement.amount);
+        }
+        changes.set(key, entry);
+      }
+    }
+
+    return [...changes.values()].map(
+      ({ walletId, currencyId, debited, credited }) => ({
+        walletId,
+        currencyId,
+        debited: debited.toFixed(),
+        credited: credited.toFixed(),
+        net: credited.minus(debited).toFixed(),
+      }),
+    );
   }
 }

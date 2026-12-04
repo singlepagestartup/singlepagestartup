@@ -23,6 +23,7 @@ import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/
 import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import { Table as Settlements } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Operation } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as StoreWallet } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
@@ -128,7 +129,7 @@ async function unlinkSettlements(taskIds: string[]) {
     .delete(Settlements)
     .where(
       inArray(
-        Settlements.settlementTransactionId,
+        Settlements.sourceTransactionId,
         db
           .select({ id: TaskTransactions.transactionId })
           .from(TaskTransactions)
@@ -268,8 +269,7 @@ it("pages through every receipt even when wallet operations share a timestamp", 
     const receipts = await db
       .insert(Operation)
       .values(
-        Array.from({ length: 103 }, (_, i) => ({
-          currencyId,
+        Array.from({ length: 103 }, () => ({
           amount: "1",
           purpose: "history",
           kind: "transfer" as const,
@@ -277,6 +277,9 @@ it("pages through every receipt even when wallet operations share a timestamp", 
         })),
       )
       .returning({ id: Operation.id });
+    await db
+      .insert(Denominations)
+      .values(receipts.map(({ id }) => ({ transactionId: id, currencyId })));
     await db.insert(TaskTransactions).values(
       receipts.map(({ id }) => ({
         id,
@@ -334,6 +337,16 @@ it("pages through every receipt even when wallet operations share a timestamp", 
       new Set([...first.items, ...second.items].map((row) => row.id)).size,
     ).toBe(103);
     expect((await ledger.history(storeId, first.nextCursor)).items).toEqual([]);
+    const afterRepeatedLink = await ledger.history(
+      historyStore,
+      receipts[0].id,
+    );
+    expect(afterRepeatedLink.items.map((row) => row.id)).not.toContain(
+      receipts[0].id,
+    );
+    expect(first.items.every((row) => row.currencyId === currencyId)).toBe(
+      true,
+    );
   } finally {
     await db
       .delete(Operation)
@@ -442,11 +455,20 @@ it("serializes last-balance reservations, posts each transfer once and releases 
     "retain its owner",
   );
   const records = service.module.subjectsToBillingModuleTransactions;
-  await getDrizzle({}).insert(Settlements).values({
-    settlementTransactionId: first[0].id,
-    reservationTransactionId: first[1].id,
-    variant: "related",
-  });
+  await getDrizzle({})
+    .insert(Settlements)
+    .values([
+      {
+        sourceTransactionId: first[0].id,
+        targetTransactionId: first[1].id,
+        variant: "related",
+      },
+      {
+        sourceTransactionId: first[0].id,
+        targetTransactionId: winner.value.id,
+        variant: "settlement",
+      },
+    ]);
   const payouts = await records.forWalletHistory([first[0].id]);
   expect(payouts).toHaveLength(1);
   expect(payouts[0].reservationId).toBe(winner.value.id);
@@ -1406,18 +1428,14 @@ it("settles the measured expense beyond the estimate once without spending anoth
       ),
     ).toBe(0);
   } finally {
+    const transactionIds = db
+      .select({ id: Denominations.transactionId })
+      .from(Denominations)
+      .where(eq(Denominations.currencyId, currencyId));
     await db
       .delete(Settlements)
-      .where(
-        inArray(
-          Settlements.settlementTransactionId,
-          db
-            .select({ id: Operation.id })
-            .from(Operation)
-            .where(eq(Operation.currencyId, currencyId)),
-        ),
-      );
-    await db.delete(Operation).where(eq(Operation.currencyId, currencyId));
+      .where(inArray(Settlements.sourceTransactionId, transactionIds));
+    await db.delete(Operation).where(inArray(Operation.id, transactionIds));
     await db.delete(Funds).where(eq(Funds.currencyId, currencyId));
     await db
       .delete(WalletOwners)

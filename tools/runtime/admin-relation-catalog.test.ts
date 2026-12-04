@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { getTableColumns } from "drizzle-orm";
+import { Table as Transaction } from "../../libs/modules/billing/models/transaction/backend/repository/database";
 import {
   editableOrderFileVariants,
   isEditableOrderFileLink,
@@ -15,6 +17,18 @@ test("the catalog and SDK readers match the mounted repository schemas", async (
       content,
     );
   }
+});
+
+test("Billing Transaction stores scalar facts and identifies participants through relations", () => {
+  const columns = Object.entries(getTableColumns(Transaction));
+  const embeddedRecords = columns.filter(([, column]) =>
+    ["json", "array"].includes(column.dataType),
+  );
+  expect(embeddedRecords.map(([name]) => name)).toEqual([]);
+  const identifiers = columns.filter(
+    ([name, column]) => column.getSQLType() === "uuid" || /Ids?$/.test(name),
+  );
+  expect(identifiers.map(([name]) => name)).toEqual(["id"]);
 });
 
 test("each pair of business entities has one registered relation", () => {

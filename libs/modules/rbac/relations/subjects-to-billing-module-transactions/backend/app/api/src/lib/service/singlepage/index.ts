@@ -6,7 +6,8 @@ import { v5 as uuidFromKey } from "uuid";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
-import { walletPostingReceipt } from "@sps/billing/models/transaction/backend/app/api/src/lib/repository";
+import { createService as createTransactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
+import type { ITransactionDetails as ITransaction } from "@sps/billing/models/transaction/sdk/model";
 import type { IWorkReceipt } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { Repository } from "../../repository";
 
@@ -73,10 +74,45 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
   }
 
+  private async withTransactions(rows: ReceiptRow[]) {
+    if (!rows.length) {
+      return [];
+    }
+    const ids = [...new Set(rows.map((row) => row.transactionId))];
+    const transactions = await createTransactions(this.appAssembly).find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    });
+    const byId = new Map(
+      transactions.map((transaction) => [transaction.id, transaction]),
+    );
+    return rows.map((row) => {
+      const transaction = byId.get(row.transactionId);
+      if (!transaction) {
+        throw new Error(
+          "Data integrity error. Work receipt transaction is missing",
+        );
+      }
+      return { row, transaction };
+    });
+  }
+
+  private async receipts(rows: ReceiptRow[]) {
+    const records = await this.withTransactions(rows);
+    return records.map(({ row, transaction }) =>
+      this.receipt(row, transaction),
+    );
+  }
+
   protected receipt(
     row: ReceiptRow,
+    transaction: ITransaction,
   ): IWorkReceipt & { subjectTransactionId: string } {
     const {
+      transactionId: _transactionId,
+      transactionCreatedAt: _transactionCreatedAt,
+      subjectTransactionUpdatedAt: _subjectTransactionUpdatedAt,
       workFunding,
       providerWork,
       resolutionActorId,
@@ -88,8 +124,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       assignmentId,
       requestHoldId,
       operationKey,
-      postingOperationKey,
-      subjectTransactionUpdatedAt,
       ...fields
     } = row;
     if (!operationKey)
@@ -99,7 +133,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     let funding: IWorkReceipt["workFunding"] = null;
     if (workFunding) {
       if (
-        row.fundingPrecision === null ||
+        transaction.fundingPrecision === null ||
         (row.providerWalletId && !providerSubjectId)
       )
         throw new Error(
@@ -116,7 +150,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         ...(assignmentId && { assignmentId }),
         payerWalletId: row.senderWalletId,
         recipientWalletId: row.recipientWalletId,
-        precision: row.fundingPrecision,
+        precision: transaction.fundingPrecision,
         ...(providerSubjectId &&
           row.providerWalletId && {
             provider: {
@@ -131,11 +165,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     }
     const resolution = providerWork?.resolution;
     return {
+      ...transaction,
       ...fields,
-      walletPosting: walletPostingReceipt(
-        { ...fields, operationKey: postingOperationKey },
-        fields,
-      ),
       providerWork: providerWork && {
         ...providerWork,
         executorId: providerExecutorId ?? undefined,
@@ -147,8 +178,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       },
       operationKey,
       workFunding: funding,
-      settlement: row.settlement && {
-        ...row.settlement,
+      settlement: transaction.settlement && {
+        ...transaction.settlement,
         ...(settlementProviderSubjectId && {
           providerSubjectId: settlementProviderSubjectId,
         }),
@@ -212,47 +243,54 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
   async byKey(storeId: string, key: string) {
     const row = await this.repository.byKey(storeId, key);
-    return row && this.receipt(row);
+    if (!row) {
+      return undefined;
+    }
+    const [receipt] = await this.receipts([row]);
+    return receipt;
   }
   async history(storeId: string, before?: string, taskId?: string) {
     const rows = await this.repository.history(storeId, before, taskId, 101);
+    const items = await this.receipts(rows.slice(0, 100));
     return {
-      items: rows.slice(0, 100).map((row) => this.receipt(row)),
-      nextCursor: rows.length > 100 ? rows[99].id : null,
+      items,
+      nextCursor: rows.length > 100 ? items[items.length - 1].id : null,
     };
   }
   async forWalletHistory(transactionIds: string[]) {
-    return (
-      await this.repository.byTransactionIds(undefined, transactionIds)
-    ).map((row) => this.receipt(row));
+    const rows = await this.repository.byTransactionIds(
+      undefined,
+      transactionIds,
+    );
+    return this.receipts(rows);
   }
   async byTransactionIds(storeId: string, transactionIds: string[]) {
-    return (
-      await this.repository.byTransactionIds(storeId, transactionIds)
-    ).map((row) => this.receipt(row));
+    const rows = await this.repository.byTransactionIds(
+      storeId,
+      transactionIds,
+    );
+    return this.receipts(rows);
   }
   async forTasks(
     storeId: string,
     taskIds: string[],
     filters?: { senderId?: string; settledOnly?: boolean },
   ) {
-    return (
-      await this.repository.forTasks(storeId, taskIds, {
-        senderId: filters?.senderId,
-        purposes: [
-          "agent-work",
-          "agent-work-payout",
-          "customer-work-hold",
-          "customer-work-payment",
-        ],
-        ...(filters?.settledOnly && { kind: "reserve", state: "settled" }),
-      })
-    ).map((row) => this.receipt(row));
+    const rows = await this.repository.forTasks(storeId, taskIds, {
+      senderId: filters?.senderId,
+      purposes: [
+        "agent-work",
+        "agent-work-payout",
+        "customer-work-hold",
+        "customer-work-payment",
+      ],
+      ...(filters?.settledOnly && { kind: "reserve", state: "settled" }),
+    });
+    return this.receipts(rows);
   }
   async requestWork(storeId: string, taskId: string, holdId: string) {
-    return (await this.repository.requestWork(storeId, taskId, holdId)).map(
-      (row) => this.receipt(row),
-    );
+    const rows = await this.repository.requestWork(storeId, taskId, holdId);
+    return this.receipts(rows);
   }
 
   async budgetCommitted(
@@ -262,27 +300,48 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     eventId?: string,
     stageId?: string,
   ) {
-    const rows = await this.repository.reservations(
-      storeId,
-      taskId,
-      currencyId,
-    );
-    let committed = new Money(0),
-      stageCommitted = new Money(0),
-      runCommitted = new Money(0);
-    for (const row of rows) {
+    const rows = await this.repository.reservations(storeId, taskId);
+    const records = await this.withTransactions(rows);
+    let committed = new Money(0);
+    let stageCommitted = new Money(0);
+    let runCommitted = new Money(0);
+    const committedIds = new Set<string>();
+    const stageTransactionIds = new Set<string>();
+    const runTransactionIds = new Set<string>();
+    for (const { row, transaction } of records) {
+      if (
+        transaction.currencyId !== currencyId ||
+        transaction.purpose === "customer-work-hold" ||
+        (transaction.state !== "held" && transaction.state !== "settled")
+      ) {
+        continue;
+      }
       const amount =
-        row.state === "held"
-          ? row.amount
-          : row.state === "settled"
-            ? row.settlement?.workAmount
-            : undefined;
-      if (!amount || row.purpose === "customer-work-hold") continue;
-      committed = committed.plus(amount);
-      if (row.stageId === null || row.stageId === stageId)
+        transaction.state === "held"
+          ? transaction.amount
+          : transaction.settlement?.workAmount;
+      if (!amount) {
+        continue;
+      }
+      if (!committedIds.has(transaction.id)) {
+        committed = committed.plus(amount);
+        committedIds.add(transaction.id);
+      }
+      if (
+        !stageTransactionIds.has(transaction.id) &&
+        (row.stageId === null || row.stageId === stageId)
+      ) {
         stageCommitted = stageCommitted.plus(amount);
-      if (eventId && eventId === row.eventId)
+        stageTransactionIds.add(transaction.id);
+      }
+      if (
+        !runTransactionIds.has(transaction.id) &&
+        eventId &&
+        eventId === row.eventId
+      ) {
         runCommitted = runCommitted.plus(amount);
+        runTransactionIds.add(transaction.id);
+      }
     }
     return {
       committed: committed.toFixed(),
@@ -303,12 +362,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         OR (${Table.providerWork} ->> 'state' = 'dispatching' AND ${Table.updatedAt} < ${dispatchedBefore.toISOString()}::timestamptz))`;
   }
   async pendingReconciliations(limit: number, storeId?: string) {
-    return (
-      await this.repository.pendingReconciliations(
-        limit,
-        storeId,
-        this.reconciliationFilter(Date.now()),
-      )
-    ).map((row) => this.receipt(row));
+    const rows = await this.repository.pendingReconciliations(
+      limit,
+      storeId,
+      this.reconciliationFilter(Date.now()),
+    );
+    return this.receipts(rows);
   }
 }

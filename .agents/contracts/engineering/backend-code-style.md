@@ -75,6 +75,13 @@
   through the transaction endpoint. A DTO may expose that value on a read.
   For an immutable snapshot, specify the event and the historical question it
   answers. Test that changing the source preserves the accepted result.
+- Billing Transaction stores scalar facts about that transaction. Resolve its
+  originating order or line through the owning module's relation. Give the
+  operation its own retry key and each fee a receipt-local label. Resolve its
+  wallets, denomination, related movements and charges from their binary
+  relations in the owning service. The receipt is a read result. When a
+  caller needs its debit and credit totals, calculate them from the recorded
+  amounts in the service. Check the physical table as well as the response.
 - Keep selectable rules and calculations in the owning, overridable service.
   Use the repository for queries, constraints and atomic storage operations.
   Preserve the transaction, lock order and idempotency when moving a rule.

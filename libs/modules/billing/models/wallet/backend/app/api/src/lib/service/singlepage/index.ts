@@ -34,7 +34,14 @@ function walletOperation(
     operationType,
   } = record;
   const movements: IWalletAdminOperation["movements"] = [];
-  if (record.walletPosting) {
+  if (operationType === "deposit" && record.recipientWalletId === walletId) {
+    movements.push({
+      currencyId,
+      amount: record.walletPosting?.amount ?? amount,
+      direction: "credit",
+      counterpartyWalletId: null,
+    });
+  } else if (record.walletPosting) {
     for (const movement of record.walletPosting.movements) {
       if (movement.fromWalletId === walletId) {
         movements.push({
@@ -49,8 +56,7 @@ function walletOperation(
           currencyId: movement.currencyId,
           amount: movement.amount,
           direction: "credit",
-          counterpartyWalletId:
-            record.operationType === "deposit" ? null : movement.fromWalletId,
+          counterpartyWalletId: movement.fromWalletId,
         });
       }
     }

@@ -8,6 +8,7 @@ export const Table = pg.pgTable(
   {
     id: pg.uuid("id").primaryKey().defaultRandom(),
     variant: pg.text("variant").notNull().default("settlement"),
+    orderIndex: pg.integer("order_index"),
     createdAt: pg
       .timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -16,17 +17,17 @@ export const Table = pg.pgTable(
       .timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
-    settlementTransactionId: pg
-      .uuid("settlement_transaction_id")
+    sourceTransactionId: pg
+      .uuid("source_transaction_id")
       .notNull()
       .references(() => Transaction.id, { onDelete: "cascade" }),
-    reservationTransactionId: pg
-      .uuid("reservation_transaction_id")
+    targetTransactionId: pg
+      .uuid("target_transaction_id")
       .notNull()
       .references(() => Transaction.id, { onDelete: "restrict" }),
   },
   (t) => [
-    pg.index("sps_bg_transaction_reservation").on(t.reservationTransactionId),
-    pg.index("sps_bg_settlement_transaction").on(t.settlementTransactionId),
+    pg.index("sps_bg_transaction_target").on(t.targetTransactionId),
+    pg.index("sps_bg_transaction_source").on(t.sourceTransactionId),
   ],
 );

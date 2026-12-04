@@ -1,6 +1,5 @@
 export const associations = {
   "payment-intent": { checkoutCurrencyId: "billing/currency" },
-  transaction: { currencyId: "billing/currency" },
   wallet: {
     allowedCurrencyIds: {
       target: "billing/currency",
@@ -11,7 +10,7 @@ export const associations = {
 } as const;
 export const endpointColumns = {
   "transactions-to-transactions": [
-    "settlementTransactionId",
-    "reservationTransactionId",
+    "sourceTransactionId",
+    "targetTransactionId",
   ],
 } as const;

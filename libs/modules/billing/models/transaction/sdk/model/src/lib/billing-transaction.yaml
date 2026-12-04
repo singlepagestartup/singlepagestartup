@@ -1,3 +1,5 @@
+title: Billing transaction details
+description: Read result for the administrative API. Billing resolves denominations, participants and posting details through relations.
 type: object
 required:
   [
@@ -17,16 +19,86 @@ properties:
   updatedAt: { type: string, format: date-time }
   currencyId: { type: string, format: uuid }
   purpose: { type: string }
-  kind: { type: string, enum: [reserve, transfer, allocation] }
+  kind:
+    { type: string, enum: [reserve, transfer, allocation, movement, charge] }
   state: { type: string, enum: [held, released, settled, posted] }
   amount:
-    {
-      type: string,
-      description: "Exact decimal amount in the transaction currency.",
-    }
+    type: string
+    description: Exact decimal amount in the transaction currency.
   advanceAmount: { type: string }
   operationType: { type: string, nullable: true }
   operationKey: { type: string, nullable: true }
   fundingPrecision: { type: integer, nullable: true }
-  settlement: { type: object, nullable: true, additionalProperties: true }
-  walletPosting: { type: object, nullable: true, additionalProperties: true }
+  chargeLabel: { type: string }
+  providerConfirmation: { type: string }
+  settlement:
+    type: object
+    nullable: true
+    required: [workAmount]
+    properties:
+      workAmount: { type: string }
+      providerAmount: { type: string }
+  walletPosting:
+    type: object
+    nullable: true
+    required:
+      [
+        operationType,
+        operationKey,
+        purpose,
+        senderWalletId,
+        recipientWalletId,
+        currencyId,
+        amount,
+        movements,
+        charges,
+        currencyPrecisions,
+        totals,
+      ]
+    properties:
+      operationType:
+        type: string
+        enum: [transfer, exchange, checkout, refund, payout, deposit]
+      operationKey: { type: string }
+      purpose: { type: string }
+      senderWalletId: { type: string, format: uuid }
+      recipientWalletId: { type: string, format: uuid }
+      currencyId: { type: string, format: uuid }
+      amount: { type: string }
+      movements:
+        type: array
+        items:
+          type: object
+          required: [fromWalletId, toWalletId, currencyId, amount]
+          properties:
+            fromWalletId: { type: string, format: uuid }
+            toWalletId: { type: string, format: uuid }
+            currencyId: { type: string, format: uuid }
+            amount: { type: string }
+            chargeId: { type: string }
+      charges:
+        type: array
+        items:
+          type: object
+          required: [id, currencyId, amount]
+          properties:
+            id: { type: string }
+            currencyId: { type: string, format: uuid }
+            amount: { type: string }
+            payerWalletId: { type: string, format: uuid }
+            recipientWalletId: { type: string, format: uuid }
+            providerConfirmation: { type: string }
+      currencyPrecisions:
+        type: object
+        additionalProperties: { type: integer }
+      totals:
+        type: array
+        items:
+          type: object
+          required: [walletId, currencyId, debited, credited, net]
+          properties:
+            walletId: { type: string, format: uuid }
+            currencyId: { type: string, format: uuid }
+            debited: { type: string }
+            credited: { type: string }
+            net: { type: string }

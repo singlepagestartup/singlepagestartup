@@ -11,9 +11,9 @@ import { Component as PaymentIntent } from "@sps/billing/models/payment-intent/f
 import { Component as PaymentIntentForm } from "@sps/billing/frontend/component/src/lib/admin-v2/overview/payment-intent/admin-v2-form";
 import { Component as PaymentIntentsToCurrencies } from "@sps/billing/relations/payment-intents-to-currencies/frontend/component";
 import { Component as PaymentIntentsToInvoices } from "@sps/billing/relations/payment-intents-to-invoices/frontend/component";
-import { Component as Transaction } from "@sps/billing/models/transaction/frontend/component";
 import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
 import { Component as WidgetForm } from "@sps/billing/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
+import { useAdminRecords as useTransactionsToCurrenciesRecords } from "@sps/billing/relations/transactions-to-currencies/sdk/client";
 import { useAdminRecords as useTransactionsToTransactionsRecords } from "@sps/billing/relations/transactions-to-transactions/sdk/client";
 import { useAdminRecords as useTransactionsToWalletsRecords } from "@sps/billing/relations/transactions-to-wallets/sdk/client";
 import { useAdminRecords as useWalletsToCurrenciesRecords } from "@sps/billing/relations/wallets-to-currencies/sdk/client";
@@ -39,7 +39,10 @@ export const relationBindings = {
     renderForm: relationForm(PaymentIntentsToInvoices),
     ...relationOptions["payment-intents-to-invoices"],
   }),
-  transaction: relationTable(Transaction, relationOptions["transaction"]),
+  "transactions-to-currencies": readOnlyRelationTable(
+    useTransactionsToCurrenciesRecords,
+    relationOptions["transactions-to-currencies"],
+  ),
   "transactions-to-transactions": readOnlyRelationTable(
     useTransactionsToTransactionsRecords,
     relationOptions["transactions-to-transactions"],

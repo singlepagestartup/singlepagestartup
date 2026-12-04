@@ -28,7 +28,6 @@ import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-prod
 import { Table as Attribute } from "@sps/ecommerce/models/attribute/backend/repository/database";
 import { Table as AttributeKey } from "@sps/ecommerce/models/attribute-key/backend/repository/database";
 import { Table as KeyAttribute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/backend/repository/database";
-import { Table as Supplier } from "@sps/ecommerce/relations/offers-to-offers/backend/repository/database";
 import { Table as IntentCurrency } from "@sps/billing/relations/payment-intents-to-currencies/backend/repository/database";
 @injectable()
 @injectFromBase()
@@ -73,7 +72,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
     terms: IWalletPurchaseTerms;
     lines: { lineId: string; offerId: string; providerOfferId?: string }[];
     assignments: {
-      id?: string;
       assignmentId: string;
       variant: string;
       orderIndex: number;
@@ -121,8 +119,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
     }
     await this.db.insert(WalletAssignment).values(
-      input.assignments.map(({ id, assignmentId, variant, orderIndex }) => ({
-        id,
+      input.assignments.map(({ assignmentId, variant, orderIndex }) => ({
         orderPaymentAllocationId,
         storesToBillingModuleWalletsId: assignmentId,
         variant,
@@ -288,7 +285,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       ),
     );
     const rows = await this.db
-      .select({
+      .selectDistinct({
         linkId: Table.id,
         id: Table.billingModulePaymentIntentId,
         currencyId: PaymentIntent.checkoutCurrencyId,
@@ -372,18 +369,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async currentProviderOffer(offerId: string, storeId: string) {
-    await trackRepositoryRead(Supplier, this.db, {
+    await trackRepositoryRead(OfferProvider, this.db, {
       and: [{ column: "sourceOfferId", method: "eq", value: offerId }],
     });
     await trackRepositoryRead(Offer, this.db);
     const [row] = await this.db
       .select({ id: Offer.id })
-      .from(Supplier)
-      .innerJoin(Offer, eq(Offer.id, Supplier.targetOfferId))
+      .from(OfferProvider)
+      .innerJoin(Offer, eq(Offer.id, OfferProvider.targetOfferId))
       .where(
         and(
-          eq(Supplier.sourceOfferId, offerId),
-          eq(Supplier.variant, "fulfilled-by"),
+          eq(OfferProvider.sourceOfferId, offerId),
+          eq(OfferProvider.variant, "fulfilled-by"),
           eq(Offer.storeId, storeId),
         ),
       );

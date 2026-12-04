@@ -3,6 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
   consistencyContext,
+  trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
@@ -13,8 +14,6 @@ import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/d
 import { Table as Line } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Wallets } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
-import { trackRepositoryRead } from "@sps/shared-backend-api";
-import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as LineTransactions } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/backend/repository/database";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 @injectable()
@@ -27,7 +26,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.trackRead();
     await trackRepositoryRead(Order, this.db);
     const rows = await this.db
-      .select({
+      .selectDistinct({
         id: Order.id,
         receiptId: Table.transactionId,
         terms: Order.bankQuote,
@@ -61,9 +60,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     receiptIds?: string[];
     variants: string[];
   }) {
-    if (!input.variants.length || input.receiptIds?.length === 0) return [];
+    if (!input.variants.length || input.receiptIds?.length === 0) {
+      return [];
+    }
     await Promise.all(
-      [Table, Transaction, Reservations, LineTransactions, Line].map((table) =>
+      [Table, Reservations, LineTransactions, Line].map((table) =>
         trackRepositoryRead(table, this.db),
       ),
     );
@@ -78,28 +79,27 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(eq(LineTransactions.variant, "allocation"))
       .as("line_allocations");
     return this.db
-      .select({
+      .selectDistinct({
         id: Table.id,
         orderId: Table.orderId,
         variant: Table.variant,
-        document: Transaction,
-        parentId: Reservations.reservationTransactionId,
+        transactionId: Table.transactionId,
+        parentId: Reservations.targetTransactionId,
         orderLineId: lineAllocations.orderLineId,
       })
       .from(Table)
-      .innerJoin(Transaction, eq(Transaction.id, Table.transactionId))
       .leftJoin(
         Reservations,
         and(
           eq(Reservations.variant, "allocation"),
-          eq(Reservations.settlementTransactionId, Transaction.id),
+          eq(Reservations.sourceTransactionId, Table.transactionId),
         ),
       )
       .leftJoin(
         lineAllocations,
         and(
           eq(lineAllocations.orderId, Table.orderId),
-          eq(lineAllocations.transactionId, Transaction.id),
+          eq(lineAllocations.transactionId, Table.transactionId),
         ),
       )
       .where(
@@ -108,11 +108,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
           input.orderId ? eq(Table.orderId, input.orderId) : undefined,
           input.receiptIds
             ? or(
-                inArray(Transaction.id, input.receiptIds),
-                inArray(
-                  Reservations.reservationTransactionId,
-                  input.receiptIds,
-                ),
+                inArray(Table.transactionId, input.receiptIds),
+                inArray(Reservations.targetTransactionId, input.receiptIds),
               )
             : undefined,
         ),
@@ -124,21 +121,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Wallets, this.db);
     const [source] = await this.db
       .select({
-        reservationId: Reservations.reservationTransactionId,
+        reservationId: Reservations.targetTransactionId,
         providerWalletId: Wallets.walletId,
       })
       .from(Reservations)
       .leftJoin(
         Wallets,
         and(
-          eq(Wallets.transactionId, Reservations.reservationTransactionId),
+          eq(Wallets.transactionId, Reservations.targetTransactionId),
           eq(Wallets.variant, "provider"),
         ),
       )
       .where(
         and(
           eq(Reservations.variant, "settlement"),
-          eq(Reservations.settlementTransactionId, transactionId),
+          eq(Reservations.sourceTransactionId, transactionId),
         ),
       );
     return source;

@@ -13,12 +13,13 @@ export const catalog = [
     { column: "paymentIntentId", module: "billing", name: "payment-intent", kind: "model", label: "Payment Intent" },
     { column: "invoiceId", module: "billing", name: "invoice", kind: "model", label: "Invoice" },
   ] },
-  { module: "billing", name: "transaction", kind: "model", title: "Transaction", fields: [
+  { module: "billing", name: "transactions-to-currencies", kind: "relation", left: "transactionId", right: "currencyId", title: "Transactions to Currencies", roleColumn: "variant", fields: [
+    { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
     { column: "currencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },
   ] },
-  { module: "billing", name: "transactions-to-transactions", kind: "relation", left: "settlementTransactionId", right: "reservationTransactionId", title: "Transactions to Transactions", roleColumn: "variant", fields: [
-    { column: "settlementTransactionId", module: "billing", name: "transaction", kind: "model", label: "Settlement Transaction" },
-    { column: "reservationTransactionId", module: "billing", name: "transaction", kind: "model", label: "Reservation Transaction" },
+  { module: "billing", name: "transactions-to-transactions", kind: "relation", left: "sourceTransactionId", right: "targetTransactionId", title: "Transactions to Transactions", roleColumn: "variant", fields: [
+    { column: "sourceTransactionId", module: "billing", name: "transaction", kind: "model", label: "Source Transaction" },
+    { column: "targetTransactionId", module: "billing", name: "transaction", kind: "model", label: "Target Transaction" },
   ] },
   { module: "billing", name: "transactions-to-wallets", kind: "relation", left: "transactionId", right: "walletId", title: "Transactions to Wallets", roleColumn: "variant", fields: [
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },

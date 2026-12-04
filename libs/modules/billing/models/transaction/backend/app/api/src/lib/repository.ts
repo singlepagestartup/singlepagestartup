@@ -1,45 +1,26 @@
-import Decimal from "decimal.js";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { and, desc, eq, getTableColumns, or, inArray, sql } from "drizzle-orm";
-import { Table as Settlements } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  inArray,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
+import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as WalletLinks } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
-import { walletParties as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/repository";
+import { Table as CurrencyLinks } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import {
   DatabaseRepository,
   withConsistencyTransaction,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/billing/models/transaction/backend/repository/database";
-
-export function walletPostingReceipt(
-  row: Pick<
-    typeof Table.$inferSelect,
-    | "walletPosting"
-    | "operationType"
-    | "operationKey"
-    | "purpose"
-    | "currencyId"
-    | "amount"
-  >,
-  wallets?: { senderWalletId: string; recipientWalletId: string },
-) {
-  if (!row.walletPosting) return null;
-  if (!wallets || !row.operationType || !row.operationKey)
-    throw new Error(
-      "Configuration error. Wallet receipt has no recorded payment parties",
-    );
-  return {
-    ...row.walletPosting,
-    senderWalletId: wallets.senderWalletId,
-    recipientWalletId: wallets.recipientWalletId,
-    purpose: row.purpose,
-    currencyId: row.currencyId,
-    operationType: row.operationType,
-    operationKey: row.operationKey,
-    amount: new Decimal(row.amount).toFixed(),
-  };
-}
 
 @injectable()
 @injectFromBase()
@@ -83,29 +64,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .limit(1);
-    return record && (await this.withWalletReceipts([record]))[0];
-  }
-
-  async withWalletReceipts<Row extends typeof Table.$inferSelect>(rows: Row[]) {
-    const ids = rows.filter((row) => row.walletPosting).map((row) => row.id);
-    let parties = new Map<
-      string,
-      { senderWalletId: string; recipientWalletId: string }
-    >();
-    if (ids.length) {
-      await trackRepositoryRead(WalletLinks, this.db, {
-        and: [{ column: "transactionId", method: "inArray", value: ids }],
-      });
-      const links = await this.db
-        .select()
-        .from(Parties)
-        .where(inArray(Parties.transactionId, ids));
-      parties = new Map(links.map((link) => [link.transactionId, link]));
-    }
-    return rows.map((row) => ({
-      ...row,
-      walletPosting: walletPostingReceipt(row, parties.get(row.id)),
-    }));
+    return record;
   }
 
   async walletOperationRows(
@@ -115,90 +74,107 @@ export class Repository extends DatabaseRepository<typeof Table> {
   ) {
     await this.trackRead();
     await trackRepositoryRead(WalletLinks, this.db);
-    await trackRepositoryRead(Settlements, this.db);
-    const matches = or(
-      inArray(Parties.senderWalletId, walletIds),
-      inArray(Parties.recipientWalletId, walletIds),
-      inArray(Parties.advanceRecipientWalletId, walletIds),
-      sql`exists (select 1 from jsonb_array_elements(${Table.walletPosting}->'movements') movement where movement->>'fromWalletId' = any(string_to_array(${walletIds.join(",")},',')) or movement->>'toWalletId' = any(string_to_array(${walletIds.join(",")},',')))`,
-    );
+    await trackRepositoryRead(TransactionLinks, this.db);
+    const direct = this.db
+      .select({ id: WalletLinks.id })
+      .from(WalletLinks)
+      .where(
+        and(
+          eq(WalletLinks.transactionId, Table.id),
+          inArray(WalletLinks.variant, [
+            "sender",
+            "recipient",
+            "advance-recipient",
+          ]),
+          inArray(WalletLinks.walletId, walletIds),
+        ),
+      );
+    const movement = this.db
+      .select({ id: TransactionLinks.id })
+      .from(TransactionLinks)
+      .innerJoin(
+        WalletLinks,
+        eq(WalletLinks.transactionId, TransactionLinks.targetTransactionId),
+      )
+      .where(
+        and(
+          eq(TransactionLinks.sourceTransactionId, Table.id),
+          inArray(TransactionLinks.variant, ["movement", "charge-movement"]),
+          inArray(WalletLinks.variant, ["sender", "recipient", "payer"]),
+          inArray(WalletLinks.walletId, walletIds),
+        ),
+      );
     const earlier = before
-      ? sql`(${Table.createdAt},${Table.id}) < (select created_at,id from sps_bg_transaction where id = ${before})`
+      ? sql`(${Table.createdAt},${Table.id}) < (select created_at,id from ${Table} where id = ${before})`
       : undefined;
     return this.db
-      .selectDistinct({
-        ...getTableColumns(Table),
-        reservationId: Settlements.reservationTransactionId,
-        senderWalletId: Parties.senderWalletId,
-        recipientWalletId: Parties.recipientWalletId,
-      })
+      .select()
       .from(Table)
-      .innerJoin(Parties, eq(Parties.transactionId, Table.id))
-      .leftJoin(
-        Settlements,
+      .where(
         and(
-          eq(Settlements.settlementTransactionId, Table.id),
-          eq(Settlements.variant, "settlement"),
+          notInArray(Table.kind, ["movement", "charge"]),
+          or(exists(direct), exists(movement)),
+          earlier,
         ),
       )
-      .where(and(matches, earlier))
       .orderBy(desc(Table.createdAt), desc(Table.id))
       .limit(limit);
   }
 
-  async heldCurrencyPrecisions(params: {
-    walletId?: string;
-    currencyId?: string;
-  }) {
-    await this.trackRead();
+  async heldRows(params: { walletId?: string; currencyId?: string }) {
+    await this.trackRead({
+      and: [{ column: "state", method: "eq", value: "held" }],
+    });
     await trackRepositoryRead(WalletLinks, this.db);
+    await trackRepositoryRead(CurrencyLinks, this.db);
     const { walletId, currencyId } = params;
-    return this.db
-      .select({
-        currencyId: Table.currencyId,
-        precision: sql<number>`max(coalesce(${Table.fundingPrecision},12))::integer`,
-        amountDigits: sql<number>`max(greatest(scale(trim_scale(${Table.amount})),scale(trim_scale(${Table.advanceAmount}))))::integer`,
-      })
-      .from(Table)
-      .innerJoin(Parties, eq(Table.id, Parties.transactionId))
+    const walletLinks = this.db
+      .select({ id: WalletLinks.id })
+      .from(WalletLinks)
       .where(
         and(
-          eq(Table.state, "held"),
-          walletId
-            ? or(
-                eq(Parties.senderWalletId, walletId),
-                eq(Parties.recipientWalletId, walletId),
-                eq(Parties.advanceRecipientWalletId, walletId),
-                eq(Parties.providerWalletId, walletId),
-              )
-            : undefined,
-          currencyId ? eq(Table.currencyId, currencyId) : undefined,
-        ),
-      )
-      .groupBy(Table.currencyId);
-  }
-
-  async heldAmounts(walletId: string, currencyId: string) {
-    await this.trackRead();
-    await trackRepositoryRead(WalletLinks, this.db);
-    const [totals] = await this.db
-      .select({
-        reserved: sql<string>`coalesce(sum(${Table.amount}) filter(where ${Parties.senderWalletId}=${walletId}),0)::text`,
-        advanced: sql<string>`coalesce(sum(${Table.advanceAmount}) filter(where ${Parties.senderWalletId}=${walletId}),0)::text`,
-        received: sql<string>`coalesce(sum(${Table.advanceAmount}) filter(where ${Parties.senderWalletId}<>${walletId} and ${Parties.advanceRecipientWalletId}=${walletId}),0)::text`,
-      })
-      .from(Table)
-      .innerJoin(Parties, eq(Parties.transactionId, Table.id))
-      .where(
-        and(
-          eq(Table.state, "held"),
-          eq(Table.currencyId, currencyId),
-          or(
-            eq(Parties.senderWalletId, walletId),
-            eq(Parties.advanceRecipientWalletId, walletId),
-          ),
+          eq(WalletLinks.transactionId, Table.id),
+          inArray(WalletLinks.variant, [
+            "sender",
+            "recipient",
+            "advance-recipient",
+            "provider",
+          ]),
+          walletId ? eq(WalletLinks.walletId, walletId) : undefined,
         ),
       );
-    return totals;
+    const denominations = this.db
+      .select({ id: CurrencyLinks.id })
+      .from(CurrencyLinks)
+      .where(
+        and(
+          eq(CurrencyLinks.transactionId, Table.id),
+          eq(CurrencyLinks.variant, "denomination"),
+        ),
+      );
+    const matchesCurrency = currencyId
+      ? this.db
+          .select({ id: CurrencyLinks.id })
+          .from(CurrencyLinks)
+          .where(
+            and(
+              eq(CurrencyLinks.transactionId, Table.id),
+              eq(CurrencyLinks.variant, "denomination"),
+              eq(CurrencyLinks.currencyId, currencyId),
+            ),
+          )
+      : undefined;
+    return this.db
+      .select()
+      .from(Table)
+      .where(
+        and(
+          eq(Table.state, "held"),
+          walletId ? exists(walletLinks) : undefined,
+          matchesCurrency
+            ? or(exists(matchesCurrency), notExists(denominations))
+            : undefined,
+        ),
+      );
   }
 }

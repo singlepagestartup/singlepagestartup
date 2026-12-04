@@ -212,11 +212,10 @@ export class AccountOverview {
     const receiptIds = history.items.map((row) => row.id);
     if (!receiptIds.length)
       return { items: [], nextCursor: history.nextCursor };
-    const [refunds, quotes, work] = await Promise.all([
+    const [refunds, work] = await Promise.all([
       this.ecommerce.ordersToBillingModuleTransactions.refundOrigins(
         receiptIds,
       ),
-      this.ecommerce.storesToProducts.bank.acceptedForReceipts(receiptIds),
       this.subject.module.subjectsToBillingModuleTransactions.forWalletHistory([
         ...new Set(
           history.items.flatMap((row) =>
@@ -225,11 +224,23 @@ export class AccountOverview {
         ),
       ]),
     ]);
-    const checkouts =
-      await this.ecommerce.order.walletSettlement.acceptedForReceipts([
-        ...receiptIds,
-        ...refunds.values(),
-      ]);
+    const originals = new Map(
+      history.items.map((row) => [row.id, row.walletPosting]),
+    );
+    const missing = new Set(
+      [...refunds.values()].filter((id) => !originals.has(id)),
+    );
+    const acceptedIds = [...new Set([...receiptIds, ...refunds.values()])];
+    const [checkouts, quotes, earlierReceipts] = await Promise.all([
+      this.ecommerce.order.walletSettlement.acceptedForReceipts(acceptedIds),
+      this.ecommerce.storesToProducts.bank.acceptedForReceipts(acceptedIds),
+      missing.size
+        ? this.subject.modules.billing.transaction.find(inIds("id", missing))
+        : [],
+    ]);
+    for (const receipt of earlierReceipts) {
+      originals.set(receipt.id, receipt.walletPosting);
+    }
     const workByTransaction = new Map(work.map((row) => [row.id, row]));
     const supplierIds = new Set(work.map((row) => row.storeId));
     const supplierStores = supplierIds.size
@@ -325,8 +336,9 @@ export class AccountOverview {
           }
         }
       }
-      const checkout = checkouts.get(refunds.get(row.id) ?? row.id);
-      const bank = quotes.get(row.id) ?? checkout?.bank;
+      const originalId = refunds.get(row.id) ?? row.id;
+      const checkout = checkouts.get(originalId);
+      const bank = quotes.get(originalId) ?? checkout?.bank;
       const acceptedFees = checkout?.charges ?? bank?.charges ?? [];
       const fees = post.charges.flatMap((charge) => {
         if (
@@ -334,7 +346,11 @@ export class AccountOverview {
           !(charge.recipientWalletId && ownedIds.has(charge.recipientWalletId))
         )
           return [];
-        const fee = acceptedFees.find((f) => f.id === charge.id);
+        const fee = this.ecommerce.storesToProducts.bank.chargeForLabel(
+          acceptedFees,
+          charge.id,
+          originals.get(originalId)?.charges ?? [],
+        );
         return [
           {
             id: charge.id,

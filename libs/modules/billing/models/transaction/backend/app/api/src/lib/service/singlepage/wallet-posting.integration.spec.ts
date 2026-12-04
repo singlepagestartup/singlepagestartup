@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import {
   defaultAppAssembly,
   withConsistencyTransaction,
@@ -13,6 +13,8 @@ import { createServices } from "@sps/billing/backend/app/api/src/lib/services";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as Denomination } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
+import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
 import type { IWalletPosting } from "@sps/billing/models/transaction/sdk/model";
@@ -71,17 +73,20 @@ function transfer(
   };
 }
 afterEach(async () => {
+  const rows = await db
+    .select({ id: Denomination.transactionId })
+    .from(Denomination)
+    .where(inArray(Denomination.currencyId, createdCurrencies));
+  const ids = rows.map(({ id }) => id);
   await db
-    .delete(Transaction)
+    .delete(TransactionLinks)
     .where(
-      inArray(
-        Transaction.id,
-        db
-          .select({ id: Parties.transactionId })
-          .from(Parties)
-          .where(inArray(Parties.walletId, createdWallets)),
+      or(
+        inArray(TransactionLinks.sourceTransactionId, ids),
+        inArray(TransactionLinks.targetTransactionId, ids),
       ),
     );
+  await db.delete(Transaction).where(inArray(Transaction.id, ids));
   await db.delete(Balance).where(inArray(Balance.walletId, createdWallets));
   await db.delete(Wallet).where(inArray(Wallet.id, createdWallets));
   await db.delete(Currency).where(inArray(Currency.id, createdCurrencies));
@@ -94,15 +99,18 @@ afterAll(async () => {
 });
 
 it("posts all FX and fee movements once, at 18 places and under the caller's transaction", async () => {
-  const rub = await currency(2),
-    token = await currency(18);
-  const a = await wallet([rub, token]),
-    bank = await wallet([rub, token]),
-    fee = await wallet([token]);
+  const rub = await currency(2);
+  const token = await currency(18);
+  const feeCurrency = await currency(8);
+  const a = await wallet([rub, token, feeCurrency]);
+  const bank = await wallet([rub, token]);
+  const fee = await wallet([token]);
+  const additionalFee = await wallet([feeCurrency]);
   const tiny = "0.000000000000000001";
   await db.insert(Balance).values([
     { walletId: a, currencyId: rub, amount: "100" },
     { walletId: bank, currencyId: token, amount: "1.000000000000000001" },
+    { walletId: a, currencyId: feeCurrency, amount: "0.001" },
   ]);
   const input = transfer(a, bank, rub, "50");
   input.operationType = "exchange";
@@ -120,14 +128,30 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
       amount: tiny,
       chargeId: "trade-fee",
     },
+    {
+      fromWalletId: a,
+      toWalletId: additionalFee,
+      currencyId: feeCurrency,
+      amount: "0.00000001",
+      chargeId: "additional-fee",
+    },
   );
-  input.charges.push({
-    id: "trade-fee",
-    currencyId: token,
-    amount: tiny,
-    payerWalletId: a,
-    recipientWalletId: fee,
-  });
+  input.charges.push(
+    {
+      id: "trade-fee",
+      currencyId: token,
+      amount: tiny,
+      payerWalletId: a,
+      recipientWalletId: fee,
+    },
+    {
+      id: "additional-fee",
+      currencyId: feeCurrency,
+      amount: "0.00000001",
+      payerWalletId: a,
+      recipientWalletId: additionalFee,
+    },
+  );
   await expect(
     withConsistencyTransaction(db, async () => {
       await billing.transaction.postWalletOperation(input);
@@ -158,6 +182,7 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
   expect(first.walletPosting?.currencyPrecisions).toEqual({
     [token]: 18,
     [rub]: 2,
+    [feeCurrency]: 8,
   });
   expect(first.walletPosting?.totals).toContainEqual({
     walletId: a,
@@ -169,6 +194,9 @@ it("posts all FX and fee movements once, at 18 places and under the caller's tra
   expect(first.walletPosting?.charges[0].amount).toBe(tiny);
   expect(await billing.walletsToCurrencies.total(a, token)).toBe("1");
   expect(await billing.walletsToCurrencies.total(fee, token)).toBe(tiny);
+  expect(
+    await billing.walletsToCurrencies.total(additionalFee, feeCurrency),
+  ).toBe("0.00000001");
   expect(
     (await billing.transaction.listWalletOperations([fee])).items.map(
       (i) => i.id,
@@ -197,16 +225,16 @@ it("counts held work and serializes concurrent debits of an explicitly selected 
   await db
     .insert(Balance)
     .values({ walletId: a, currencyId: rub, amount: "100" });
-  const [hold] = await db
-    .insert(Transaction)
-    .values({
+  const hold = await billing.transaction.createFinancialRecord({
+    data: {
       currencyId: rub,
       kind: "reserve",
       state: "held",
       purpose: "work",
       amount: "40",
-    })
-    .returning();
+    },
+    precision: 2,
+  });
   await db.insert(Parties).values([
     { transactionId: hold.id, walletId: a, variant: "sender" },
     { transactionId: hold.id, walletId: b, variant: "recipient" },
@@ -382,4 +410,144 @@ it("records an exact 18-place credit and its one-unit fee without losing the fra
     singleUnit,
   );
   expect(await billing.walletsToCurrencies.total(a, coin)).toBe("0");
+});
+
+it("reconstructs the accepted movement and charge order from scalar transactions and wallet relations", async () => {
+  const rub = await currency(2);
+  const a = await wallet([rub]);
+  const b = await wallet([rub]);
+  const feeWallet = await wallet([rub]);
+  const processor = await wallet([rub]);
+  await db
+    .insert(Balance)
+    .values({ walletId: a, currencyId: rub, amount: "20" });
+
+  const input = transfer(a, b, rub, "10.00");
+  input.movements.unshift({
+    fromWalletId: a,
+    toWalletId: feeWallet,
+    amount: "2.00",
+    currencyId: rub,
+    chargeId: "wallet-fee",
+  });
+  input.charges = [
+    {
+      id: "external-fee",
+      amount: "1.00",
+      currencyId: rub,
+      recipientWalletId: processor,
+      providerConfirmation: "paid-outside",
+    },
+    {
+      id: "wallet-fee",
+      amount: "2.00",
+      currencyId: rub,
+      payerWalletId: a,
+      recipientWalletId: feeWallet,
+    },
+    { id: "zero-fee", amount: "0.00", currencyId: rub },
+  ];
+
+  const first = await billing.transaction.postWalletOperation(input);
+  const stored = await db
+    .select()
+    .from(Transaction)
+    .where(
+      inArray(
+        Transaction.id,
+        db
+          .select({ id: Denomination.transactionId })
+          .from(Denomination)
+          .where(eq(Denomination.currencyId, rub)),
+      ),
+    );
+  expect(stored.map(({ kind }) => kind).sort()).toEqual([
+    "charge",
+    "charge",
+    "charge",
+    "transfer",
+  ]);
+  for (const row of stored) {
+    expect(row).not.toHaveProperty("currencyId");
+    expect(row).not.toHaveProperty("walletPosting");
+    expect(row).not.toHaveProperty("settlement");
+  }
+  expect(
+    first.walletPosting?.movements.map(({ chargeId }) => chargeId),
+  ).toEqual(["wallet-fee", undefined]);
+  expect(first.walletPosting?.charges.map(({ id }) => id)).toEqual([
+    "external-fee",
+    "wallet-fee",
+    "zero-fee",
+  ]);
+  expect(await billing.walletsToCurrencies.total(a, rub)).toBe("8");
+  expect(await billing.walletsToCurrencies.total(processor, rub)).toBe("0");
+  expect(
+    (await billing.transaction.listWalletOperations([processor])).items,
+  ).toEqual([]);
+  expect(
+    (await billing.transaction.listWalletOperations([feeWallet])).items.map(
+      ({ id }) => id,
+    ),
+  ).toEqual([first.id]);
+  expect(await billing.transaction.findById({ id: first.id })).toEqual(first);
+  await billing.currency.update({ id: rub, data: { minorUnitDigits: 3 } });
+  expect(await billing.transaction.postWalletOperation(input)).toEqual(first);
+  await expect(
+    billing.transaction.postWalletOperation({
+      ...input,
+      movements: [...input.movements].reverse(),
+    }),
+  ).rejects.toThrow("different terms");
+  await expect(
+    billing.transaction.update({ id: first.id, data: { advanceAmount: "1" } }),
+  ).rejects.toThrow("Only held Billing reservations");
+  await db.insert(Parties).values({
+    transactionId: first.id,
+    walletId: feeWallet,
+    variant: "sender",
+  });
+  await expect(billing.transaction.findById({ id: first.id })).rejects.toThrow(
+    "conflicting sender wallets",
+  );
+});
+
+it("stores the deposit recipient, returns one credit and rejects different replay terms", async () => {
+  const rub = await currency(2);
+  const a = await wallet([rub]);
+  const b = await wallet([rub]);
+  const input = {
+    walletId: a,
+    currencyId: rub,
+    amount: "10.00",
+    operationKey: randomUUID(),
+    purpose: "provider-deposit",
+  };
+  const receipt = await billing.transaction.creditExternal(input);
+  expect(
+    await db
+      .select({ variant: Parties.variant })
+      .from(Parties)
+      .where(eq(Parties.transactionId, receipt.id)),
+  ).toEqual([{ variant: "recipient" }]);
+  expect(receipt.walletPosting?.movements).toEqual([]);
+  expect(receipt.walletPosting?.totals).toEqual([
+    { walletId: a, currencyId: rub, debited: "0", credited: "10", net: "10" },
+  ]);
+  expect(
+    (await billing.wallet.adminRecord(a)).operations[0].movements,
+  ).toMatchObject([
+    {
+      currencyId: rub,
+      amount: "10",
+      direction: "credit",
+      counterpartyWalletId: null,
+    },
+  ]);
+  expect(
+    await billing.transaction.creditExternal({ ...input, amount: "10" }),
+  ).toEqual(receipt);
+  await expect(
+    billing.transaction.creditExternal({ ...input, walletId: b }),
+  ).rejects.toThrow("different terms");
 });

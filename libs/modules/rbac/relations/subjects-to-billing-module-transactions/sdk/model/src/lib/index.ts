@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { IModel as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
 import type { IModel as TaskLink } from "@sps/crm/relations/tasks-to-billing-module-transactions/sdk/model";
 import type {
   adminRecordSchema,

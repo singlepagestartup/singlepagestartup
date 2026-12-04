@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
 import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IBankCharge,
@@ -88,7 +89,6 @@ export class WalletCheckoutTerms {
         terms.workResultVersion = version;
       }
       const assignments: {
-        id?: string;
         assignmentId: string;
         variant: string;
         orderIndex: number;
@@ -132,7 +132,6 @@ export class WalletCheckoutTerms {
             );
           previousIndex = tariffIndex;
           assignments.push({
-            id: charge.id,
             assignmentId: charge.recipientAssignmentId,
             variant: "fee-recipient",
             orderIndex,
@@ -259,7 +258,7 @@ export class WalletCheckoutTerms {
         else credit = credit.minus(fee.amount);
         return {
           ...entry,
-          id: payee.link.id,
+          id: BankPricing.chargeLabel(index),
           offerId: entry.offerId ?? tariff.offer.id,
           recipientStoreId: payee.assignment.storeId,
           ...(fee.lineIndex !== undefined && {

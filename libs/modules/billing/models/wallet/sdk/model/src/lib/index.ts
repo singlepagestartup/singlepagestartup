@@ -1,5 +1,5 @@
 import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
-import type { IModel as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
 import type { ISelectSchema as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
 export {
   type ISelectSchema as IModel,

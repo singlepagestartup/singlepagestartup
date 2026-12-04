@@ -4,7 +4,6 @@ import {
   asc,
   desc,
   eq,
-  getTableColumns,
   inArray,
   isNull,
   sql,
@@ -128,7 +127,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return {
       query: this.db
         .selectDistinct({
-          ...getTableColumns(Transaction),
+          transactionId: Transaction.id,
+          transactionCreatedAt: Transaction.createdAt,
           subjectTransactionId: Table.id,
           subjectTransactionUpdatedAt: Table.updatedAt,
           storeId: Funnels.storeId,
@@ -136,7 +136,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
           senderId: Sender.subjectId,
           recipientId: Recipient.subjectId,
           operationKey: Table.operationKey,
-          postingOperationKey: Transaction.operationKey,
           advanceRecipientId: AdvanceRecipient.subjectId,
           workFunding: Table.workFunding,
           providerWork: Table.providerWork,
@@ -145,10 +144,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
           resolutionActorId: Reconciler.subjectId,
           settlementProviderSubjectId: SettlementProvider.subjectId,
           providerSubjectId: FundingProvider.subjectId,
-          requestHoldId: RequestHolds.reservationTransactionId,
+          requestHoldId: RequestHolds.targetTransactionId,
           orderId: FundingOrders.orderId,
           assignmentId: FundingAssignments.storesToBillingModuleWalletsId,
-          reservationId: Reservations.reservationTransactionId,
+          reservationId: Reservations.targetTransactionId,
           providerWalletId: Wallets.providerWalletId,
           taskId: Tasks.taskId,
           stageId: Stage.key,
@@ -248,7 +247,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           RequestHolds,
           and(
-            eq(RequestHolds.settlementTransactionId, Transaction.id),
+            eq(RequestHolds.sourceTransactionId, Transaction.id),
             eq(RequestHolds.variant, "request-hold"),
           ),
         )
@@ -278,7 +277,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .leftJoin(
           Reservations,
           and(
-            eq(Reservations.settlementTransactionId, Transaction.id),
+            eq(Reservations.sourceTransactionId, Transaction.id),
             eq(Reservations.variant, "settlement"),
           ),
         )
@@ -396,7 +395,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { query } = await this.receipts();
     const earlier = before
       ? sql`(${Transaction.createdAt},${Transaction.id}) < (
-      select t.created_at,t.id from ${Transaction} t join ${Tasks} l on l.transaction_id=t.id and l.variant='work'
+      select distinct t.created_at,t.id from ${Transaction} t join ${Tasks} l on l.transaction_id=t.id and l.variant='work'
       join ${FunnelTasks} ft on ft.task_id=l.task_id and ft.variant='primary'
       join ${Funnels} f on f.id=ft.funnel_id where f.store_id=${storeId} and t.id=${before})`
       : undefined;
@@ -412,14 +411,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .limit(limit);
   }
 
-  async reservations(storeId: string, taskId: string, currencyId: string) {
+  async reservations(storeId: string, taskId: string) {
     const { query } = await this.receipts();
     return query.where(
       and(
         eq(Funnels.storeId, storeId),
         eq(Tasks.taskId, taskId),
         eq(Transaction.kind, "reserve"),
-        eq(Transaction.currencyId, currencyId),
       ),
     );
   }
@@ -431,7 +429,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         eq(Funnels.storeId, storeId),
         eq(Tasks.taskId, taskId),
         eq(Transaction.kind, "reserve"),
-        eq(RequestHolds.reservationTransactionId, holdId),
+        eq(RequestHolds.targetTransactionId, holdId),
       ),
     );
   }

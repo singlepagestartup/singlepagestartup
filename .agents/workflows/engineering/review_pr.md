@@ -169,6 +169,13 @@ endpoint, follow its primary key to the original two participants. For each
 amount, balance or total, trace the write and the authoritative model read.
 Block a second stored copy of a value derivable from those endpoints. Verify
 the resulting read and replay against the affected business operation.
+Trace an expanded response back to its physical owner. For Billing Transaction,
+block persisted receipt objects and participant IDs on the model. Check that
+the service obtains participants through relations and reconstructs the
+receipt after a reload, including both currencies of an exchange and any fee.
+Trace the values assigned to fee labels and idempotency keys at the call site.
+An order-line or assignment ID copied into a text field is still an entity
+reference. Follow the owning module's binary relation when locating the payment.
 
 Block a second table for the same pair of business entities. Resolve both ends,
 including relation endpoints and reverse order, and check how the existing

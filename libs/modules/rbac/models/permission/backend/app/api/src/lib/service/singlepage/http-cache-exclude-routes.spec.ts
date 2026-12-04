@@ -32,6 +32,7 @@ it.each([
   "/api/rbac/subjects-to-executions/admin-records",
   "/api/rbac/executions-to-billing-module-transactions/admin-records",
   "/api/rbac/executions-to-crm-module-tasks-to-stages/admin-records",
+  "/api/billing/transactions-to-currencies/admin-records",
   "/api/billing/transactions-to-transactions/admin-records",
   "/api/billing/transactions/admin-records",
   "/api/billing/transactions-to-wallets/admin-records",

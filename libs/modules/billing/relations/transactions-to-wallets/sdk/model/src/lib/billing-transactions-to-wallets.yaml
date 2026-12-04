@@ -1,21 +1,9 @@
 type: object
-required:
-  [
-    id,
-    createdAt,
-    updatedAt,
-    transactionId,
-    senderWalletId,
-    recipientWalletId,
-    currencyId,
-  ]
+required: [id, variant, createdAt, updatedAt, transactionId, walletId]
 properties:
   id: { type: string, format: uuid }
+  variant: { type: string }
   createdAt: { type: string, format: date-time }
   updatedAt: { type: string, format: date-time }
   transactionId: { type: string, format: uuid }
-  senderWalletId: { type: string, format: uuid }
-  recipientWalletId: { type: string, format: uuid }
-  providerWalletId: { type: string, format: uuid, nullable: true }
-  advanceRecipientWalletId: { type: string, format: uuid, nullable: true }
-  currencyId: { type: string, format: uuid }
+  walletId: { type: string, format: uuid }

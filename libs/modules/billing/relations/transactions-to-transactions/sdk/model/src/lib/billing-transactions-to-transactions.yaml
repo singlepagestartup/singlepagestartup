@@ -1,0 +1,19 @@
+type: object
+required:
+  [
+    id,
+    variant,
+    createdAt,
+    updatedAt,
+    sourceTransactionId,
+    targetTransactionId,
+    orderIndex,
+  ]
+properties:
+  id: { type: string, format: uuid }
+  variant: { type: string }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  sourceTransactionId: { type: string, format: uuid }
+  targetTransactionId: { type: string, format: uuid }
+  orderIndex: { type: integer, minimum: 0, nullable: true }
