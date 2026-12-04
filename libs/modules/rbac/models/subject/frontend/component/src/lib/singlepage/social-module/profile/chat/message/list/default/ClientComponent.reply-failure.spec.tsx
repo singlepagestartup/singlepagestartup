@@ -130,6 +130,65 @@ it.each(["wallet-balance", "attachment", "prepare"] as const)(
   },
 );
 
+it("hides the paused reply while actions refresh and shows replies that start after the pause", () => {
+  const runningReply = {
+    ...action("one", "prepare", "running"),
+    actorProfiles: [{ id: "agent", title: { ru: "Аккаунт-менеджер" } }],
+  };
+  const unrelatedReply = {
+    ...action("two", "prepare", "running"),
+    actorProfiles: [{ id: "another-agent", title: { ru: "Другой сотрудник" } }],
+  };
+  let actions = [runningReply, unrelatedReply];
+  const listeners = new Set<() => void>();
+  readActions.mockImplementation(() => ({
+    data: useSyncExternalStore(
+      (listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      () => actions,
+    ),
+  }));
+  renderComponent("customer-work", { language: "ru" });
+  const log = within(screen.getByRole("log"));
+  expect(log.getByText("Аккаунт-менеджер печатает")).toBeTruthy();
+  expect(log.getByText("Другой сотрудник печатает")).toBeTruthy();
+
+  const paused = {
+    ...notice("one", "prepare"),
+    description:
+      "Работа приостановлена. Для продолжения магазину нужно пополнить свой счёт в USD.",
+    workReplyKey: "work-funding-delay:one",
+    metadata: {},
+    createdAt: "2026-07-13T12:01:00.000Z",
+  };
+  act(() => {
+    mockChatComponentState.socialModuleMessages = [paused];
+    actions = [...actions];
+    listeners.forEach((listener) => listener());
+  });
+  expect(log.getByText(paused.description)).toBeTruthy();
+  expect(log.queryByText("Аккаунт-менеджер печатает")).toBeNull();
+  expect(log.getByText("Другой сотрудник печатает")).toBeTruthy();
+
+  const resumedAt = "2026-07-13T12:02:00.000Z";
+  act(() => {
+    actions = [
+      {
+        ...runningReply,
+        updatedAt: resumedAt,
+        payload: { ...runningReply.payload, startedAt: resumedAt },
+      },
+      unrelatedReply,
+    ];
+    listeners.forEach((listener) => listener());
+  });
+  expect(log.getByText("Аккаунт-менеджер печатает")).toBeTruthy();
+});
+
 it("shows a saved reply while chat actions are still loading", () => {
   readActions.mockImplementation(() => ({ data: undefined, isLoading: true }));
   const saved = notice("one", "wallet-balance");

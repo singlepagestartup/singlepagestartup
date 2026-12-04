@@ -76,6 +76,7 @@ import {
   storefrontConsultationPrefix,
   customerWorkRateCallback,
   customerWorkReplyFailureNoticeKey,
+  customerWorkFundingDelayNoticeKey,
   customerWorkRatePromptKey,
   executionReplyKeys,
   executionReplyReference,
@@ -6526,7 +6527,9 @@ export class Service {
       payload.runId !== `reply:${event.id}` ||
       payload.triggerMessageId !== event.detail.messageId ||
       (payload.status !== "failed" &&
-        (!failure || payload.status !== "running"))
+        (!failure ||
+          (payload.status !== "running" &&
+            payload.status !== "awaiting-funds")))
     ) {
       return;
     }
@@ -6630,13 +6633,49 @@ export class Service {
         return false;
       const russian = /[А-Яа-яЁё]/.test(stage.name);
       await this.postOrderNotice(task, {
-        key: `work-funding-delay:${input.eventId}`,
+        key: customerWorkFundingDelayNoticeKey(event.id),
         source: "rbac.work-funding-delay",
         text: russian
           ? "Работа приостановлена. Для продолжения магазину нужно пополнить свой счёт в USD."
           : "Work is paused until the store funds its USD account.",
       });
+      await this.updateReplyFundingStatus(event, "awaiting-funds");
       return true;
+    });
+  }
+
+  resumeReplyAfterFunding(event: CrmTaskEvent) {
+    return this.updateReplyFundingStatus(event, "running");
+  }
+
+  private async updateReplyFundingStatus(
+    event: CrmTaskEvent,
+    status: "running" | "awaiting-funds",
+  ) {
+    const actionId = event.detail.replyActionId;
+    if (!actionId) {
+      return;
+    }
+    const action = await this.social.action.findById({ id: actionId });
+    const payload = action && parseAiExecutionActionPayload(action);
+    const previous = status === "running" ? "awaiting-funds" : "running";
+    if (
+      payload?.phase !== "reply_generation" ||
+      payload.runId !== `reply:${event.id}` ||
+      payload.triggerMessageId !== event.detail.messageId ||
+      payload.status !== previous
+    ) {
+      return;
+    }
+    await this.social.action.update({
+      id: actionId,
+      data: {
+        payload: {
+          ...payload,
+          status,
+          ...(status === "running" && { startedAt: new Date().toISOString() }),
+        },
+      },
     });
   }
 

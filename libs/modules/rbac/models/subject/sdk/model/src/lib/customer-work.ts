@@ -250,6 +250,10 @@ export interface ICustomerWorkTelegramRateRequest extends z.input<
   typeof customerWorkTelegramRateSchema
 > {}
 
+export function customerWorkFundingDelayNoticeKey(eventId: string) {
+  return `work-funding-delay:${eventId}`;
+}
+
 export function customerWorkReplyFailureNoticeKey(eventId: string) {
   return `work-reply-failure:${eventId}`;
 }

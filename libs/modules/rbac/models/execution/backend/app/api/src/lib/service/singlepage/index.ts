@@ -1402,6 +1402,9 @@ export class Service extends CRUDService<IModel> {
               },
             });
             await this.projectExpense(execution);
+            if (event.detail?.replyActionId) {
+              await rbac.customerWork.resumeReplyAfterFunding(event);
+            }
           }
           const imageActionId =
             !deliverFileInChat && capability === "image" && actions.length === 1

@@ -117,7 +117,12 @@ describe("Given: an ai-execution action in the message timeline", () => {
       expect(
         container.querySelectorAll('[role="status"] [aria-hidden="true"]'),
       ).toHaveLength(3);
-      for (const status of ["completed", "stopped", "failed"]) {
+      for (const status of [
+        "awaiting-funds",
+        "completed",
+        "stopped",
+        "failed",
+      ]) {
         action.payload.status = status;
         await render();
         expect(container.childNodes).toHaveLength(0);

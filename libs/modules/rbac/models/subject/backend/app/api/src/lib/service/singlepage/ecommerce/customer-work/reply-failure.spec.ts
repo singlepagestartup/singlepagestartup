@@ -235,6 +235,20 @@ it.each([
   },
 );
 
+it("publishes a terminal failure if the reply was paused for store funding", async () => {
+  const f = fixture();
+  f.action.payload.status = "awaiting-funds";
+
+  await f.service.ack({ eventId: f.event.id, failed: true });
+
+  expect(f.event.pending).toBe(false);
+  expect(f.message.workReplyKey).toBe(
+    customerWorkReplyFailureNoticeKey(f.event.id),
+  );
+  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(f.remove).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the attachment and model identifiable in the language of the stage without publishing a local path", async () => {
   const f = fixture();
   await f.service.ack({

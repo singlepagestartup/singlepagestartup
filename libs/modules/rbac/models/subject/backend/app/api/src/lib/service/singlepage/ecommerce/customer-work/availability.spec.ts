@@ -8,6 +8,13 @@ import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
  */
 import { OPEN_AI_STAGE_TEXT_DEFAULT } from "@sps/shared-utils";
 import type { IStageWorkFunding } from "@sps/crm/models/stage/sdk/model";
+import type { IModel as CrmTaskEvent } from "@sps/crm/relations/tasks-to-stages/sdk/model";
+import {
+  AI_EXECUTION_ACTION_VARIANT,
+  AI_EXECUTION_ACTION_VERSION,
+  parseAiExecutionActionPayload,
+  type IAiExecutionActionPayload,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/ai-execution-action";
 import { ProviderConnections } from "../../provider-connections";
 import { WorkRate } from "../../billing/work-rate";
 import { Service } from "./index";
@@ -43,9 +50,7 @@ function fixture(
       workFunding: { ...pricing },
       operations: ["knowledge-search"],
       resultPricing:
-        !formulaPricing && id === "prepare"
-          ? { kind: "metered" }
-          : undefined,
+        !formulaPricing && id === "prepare" ? { kind: "metered" } : undefined,
     })),
   };
   const catalogTariff = {
@@ -423,6 +428,33 @@ it("uses one persistent funding-delay message per event for fixed and metered or
     kind: "individual-service",
     paymentMode: "fixed",
   };
+  const event = {
+    id: scope.eventId,
+    pending: true,
+    taskId: task.id,
+    assignmentRevision: 3,
+    detail: { replyActionId: "reply-action" },
+  };
+  const initialStartedAt = "2024-01-01T00:00:00.000Z";
+  const payload: IAiExecutionActionPayload = {
+    version: AI_EXECUTION_ACTION_VERSION,
+    runId: `reply:${event.id}`,
+    phase: "reply_generation",
+    status: "running",
+    replySocialProfileId: scope.assigneeId,
+    startedAt: initialStartedAt,
+    steps: [],
+  };
+  const action = {
+    id: event.detail.replyActionId,
+    variant: AI_EXECUTION_ACTION_VARIANT,
+    payload,
+  };
+  const update = jest.fn(
+    async ({ data }: { data: { payload: IAiExecutionActionPayload } }) => {
+      action.payload = data.payload;
+    },
+  );
   const service = new Service({
     modules: {
       crm: {
@@ -441,12 +473,11 @@ it("uses one persistent funding-delay message per event for fixed and metered or
           }),
         },
         tasksToStages: {
-          findById: async () => ({
-            pending: true,
-            taskId: task.id,
-            assignmentRevision: 3,
-          }),
+          findById: async () => event,
         },
+      },
+      social: {
+        action: { findById: async () => action, update },
       },
       ecommerce: {
         order: {
@@ -461,14 +492,33 @@ it("uses one persistent funding-delay message per event for fixed and metered or
   const notice = jest
     .spyOn(service, "postOrderNotice")
     .mockResolvedValue("notice");
-  for (let i = 0; i < 2; i++)
+  for (let i = 0; i < 2; i++) {
     await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(true);
+  }
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(parseAiExecutionActionPayload(action)).toMatchObject({
+    status: "awaiting-funds",
+    startedAt: initialStartedAt,
+  });
   expect(notice.mock.calls.map(([, message]) => message.key)).toEqual([
     "work-funding-delay:event",
     "work-funding-delay:event",
   ]);
-  expect(notice.mock.calls[0][1].text).toContain("магазину нужно пополнить свой счёт в USD");
+  expect(notice.mock.calls[0][1].text).toContain(
+    "магазину нужно пополнить свой счёт в USD",
+  );
   order.paymentMode = "metered";
   await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(true);
   expect(notice.mock.calls[2][1].key).toBe("work-funding-delay:event");
+  expect(update).toHaveBeenCalledTimes(1);
+
+  await service.resumeReplyAfterFunding(event as CrmTaskEvent);
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(update.mock.calls[1][0]).toMatchObject({
+    id: action.id,
+    data: { payload: { status: "running" } },
+  });
+  expect(Date.parse(action.payload.startedAt)).toBeGreaterThan(
+    Date.parse(initialStartedAt),
+  );
 });

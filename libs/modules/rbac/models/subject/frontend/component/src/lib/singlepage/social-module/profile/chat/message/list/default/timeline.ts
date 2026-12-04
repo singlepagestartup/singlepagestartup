@@ -1,5 +1,6 @@
 import {
   AI_EXECUTION_ACTION_VARIANT,
+  customerWorkFundingDelayNoticeKey,
   customerWorkReplyFailureNoticeKey,
 } from "@sps/rbac/models/subject/sdk/model";
 import type {
@@ -59,27 +60,41 @@ export function createSocialModuleMessagesAndActionsQuery(props: {
     return [];
   }
 
-  // Messages and progress refresh independently. A saved reply supersedes
-  // only its own progress action, including one still cached as running.
-  const savedReplies = new Set(
-    props.socialModuleMessages
-      .filter(
-        (message) =>
-          message.variant === "customer-work" && message.workReplyKey,
-      )
-      .map((message) => message.workReplyKey),
-  );
+  const savedReplies = new Map<string, number>();
+  for (const message of props.socialModuleMessages) {
+    if (message.variant !== "customer-work" || !message.workReplyKey) {
+      continue;
+    }
+    const previous = savedReplies.get(message.workReplyKey) ?? 0;
+    savedReplies.set(
+      message.workReplyKey,
+      Math.max(previous, getTime(message.createdAt)),
+    );
+  }
   const actions = (props.socialModuleActions ?? []).filter((action) => {
     const runId = action.payload?.runId;
-    return (
+    if (
       action.variant !== AI_EXECUTION_ACTION_VARIANT ||
       action.payload?.phase !== "reply_generation" ||
       typeof runId !== "string" ||
-      !runId.startsWith("reply:") ||
-      !savedReplies.has(
-        customerWorkReplyFailureNoticeKey(runId.slice("reply:".length)),
-      )
+      !runId.startsWith("reply:")
+    ) {
+      return true;
+    }
+    const eventId = runId.slice("reply:".length);
+    if (savedReplies.has(customerWorkReplyFailureNoticeKey(eventId))) {
+      return false;
+    }
+
+    // A cached action can still show the attempt that was paused.
+    const pausedAt = savedReplies.get(
+      customerWorkFundingDelayNoticeKey(eventId),
     );
+    const startedAt =
+      typeof action.payload?.startedAt === "string"
+        ? action.payload.startedAt
+        : action.createdAt;
+    return pausedAt === undefined || getTime(startedAt) > pausedAt;
   });
 
   return sortSocialModuleMessagesAndActions([
