@@ -90,7 +90,7 @@ describe("Service recommendations in Social chat", () => {
       id: messageId,
       variant: "customer-work",
       description: "Two services could help.",
-      workReplyKey: "attempt:aa0edae4-698e-4282-b582-ce9dce1ccb58",
+      workReplyKey: "execution:aa0edae4-698e-4282-b582-ce9dce1ccb58",
       metadata: { [storefrontOrderButtonsMetadataKey]: true },
       interaction: {
         inline_keyboard: [
@@ -497,6 +497,62 @@ describe("Social thread context", () => {
     expect(
       screen.queryByRole("button", { name: "Подтвердить тариф" }),
     ).toBeNull();
+  });
+
+  it("requires a USD wallet when several are available and sends the selected account", async () => {
+    mockCustomerWork.mockReturnValue({
+      data: {
+        ...meteredOrder,
+        workWallets: [
+          { id: "main", title: "Основной" },
+          { id: "second", title: "Резервный" },
+        ],
+      },
+    });
+    renderComponent("customer-work", {
+      language: "ru",
+      socialModuleMessagesAndActionsQuery: [rateMessage()],
+    });
+    const button = screen.getByRole("button", { name: "Подтвердить тариф" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent =
+      MouseEvent;
+    HTMLElement.prototype.scrollIntoView ??= jest.fn();
+    fireEvent.keyDown(screen.getByLabelText("Кошелёк для оплаты в USD"), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "Резервный" }));
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(mockChangeCustomerWork).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            operation: "approve-budget",
+            walletId: "second",
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("links to the wallet page when no USD account can pay", () => {
+    mockCustomerWork.mockReturnValue({
+      data: { ...meteredOrder, workWallets: [] },
+    });
+    renderComponent("customer-work", {
+      language: "ru",
+      socialModuleMessagesAndActionsQuery: [rateMessage()],
+    });
+    expect(
+      screen
+        .getByRole("button", { name: "Подтвердить тариф" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole("link", { name: "Кошельки и обмен RUB на USD" })
+        .getAttribute("href"),
+    ).toBe("/ru/rbac/subjects/wallets");
   });
 
   it("prevents visitors without spending permission from approving a saved rate", () => {
@@ -969,7 +1025,12 @@ describe("Social thread context", () => {
         ...scope,
         state: "awaiting-result",
         files: [
-          { id: fileId, includedInWork: true, previewMimeType: "text/plain" },
+          {
+            id: fileId,
+            name: "Brief draft v1.txt",
+            includedInWork: true,
+            previewMimeType: "text/plain",
+          },
         ],
       },
     });
@@ -984,7 +1045,7 @@ describe("Social thread context", () => {
             id: "draft-1",
             description: "Read the brief draft.",
             variant: "customer-work",
-            workReplyKey: "attempt:draft-1",
+            workReplyKey: "execution:draft-1",
             createdAt: new Date(),
             metadata: { orderResultFileId: fileId },
             interaction: orderFileReviewInteraction(fileId, false),

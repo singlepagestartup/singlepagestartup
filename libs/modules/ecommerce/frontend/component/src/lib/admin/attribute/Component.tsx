@@ -6,14 +6,16 @@ import { Component as ProductsToAttributes } from "@sps/ecommerce/relations/prod
 import { Component as StoresToAttributes } from "@sps/ecommerce/relations/stores-to-attributes/frontend/component";
 import { Component as AttributesToBillingModuleCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -24,6 +26,7 @@ export function Component() {
 
               return (
                 <AttributeKeysToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -49,6 +52,7 @@ export function Component() {
 
               return (
                 <ProductsToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -74,6 +78,7 @@ export function Component() {
 
               return (
                 <StoresToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -99,6 +104,7 @@ export function Component() {
 
               return (
                 <AttributesToBillingModuleCurrencies
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

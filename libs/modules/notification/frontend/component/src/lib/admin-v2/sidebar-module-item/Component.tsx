@@ -52,10 +52,26 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <Notification isServer={props.isServer} url={props.url} />
-          <Template isServer={props.isServer} url={props.url} />
-          <Topic isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Notification
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Template
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Topic
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

@@ -168,6 +168,21 @@
           },
           {
             "command": "nx run @sps/social:relations:widgets-to-website-builder-module-widgets:repository-generate"
+          },
+          {
+            "command": "nx run @sps/social:relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores:repository-generate"
+          },
+          {
+            "command": "nx run @sps/social:relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products:repository-generate"
+          },
+          {
+            "command": "nx run @sps/social:relations:profiles-to-knowledge-module-sources-to-threads:repository-generate"
+          },
+          {
+            "command": "nx run @sps/social:relations:messages-to-crm-module-tasks-to-stages:repository-generate"
+          },
+          {
+            "command": "nx run @sps/social:relations:actions-to-crm-module-tasks-to-stages:repository-generate"
           }
         ]
       }
@@ -279,6 +294,21 @@
           },
           {
             "command": "nx run @sps/social:relations:widgets-to-website-builder-module-widgets:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/social:relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/social:relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/social:relations:profiles-to-knowledge-module-sources-to-threads:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/social:relations:messages-to-crm-module-tasks-to-stages:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/social:relations:actions-to-crm-module-tasks-to-stages:repository-migrate"
           }
         ]
       }
@@ -1236,6 +1266,156 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/social/relations/chats-to-crm-module-tasks/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:profiles-to-knowledge-module-sources-to-threads:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/social/relations/profiles-to-knowledge-module-sources-to-threads/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:profiles-to-knowledge-module-sources-to-threads:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/social/relations/profiles-to-knowledge-module-sources-to-threads/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:messages-to-crm-module-tasks-to-stages:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/social/relations/messages-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:messages-to-crm-module-tasks-to-stages:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/social/relations/messages-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:actions-to-crm-module-tasks-to-stages:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/social/relations/actions-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:actions-to-crm-module-tasks-to-stages:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/social/relations/actions-to-crm-module-tasks-to-stages/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

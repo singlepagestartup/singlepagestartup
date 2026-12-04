@@ -159,6 +159,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.slidersToSlides
           ? props.slidersToSlides({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -167,6 +168,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.slidesToButtonsArrays
           ? props.slidesToButtonsArrays({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -175,6 +177,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.slidesToSpsFileStorageModuleWidgets
           ? props.slidesToSpsFileStorageModuleWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

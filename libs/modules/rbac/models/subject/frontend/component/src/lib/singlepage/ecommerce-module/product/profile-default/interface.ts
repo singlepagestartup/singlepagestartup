@@ -5,7 +5,6 @@ export const variant = "ecommerce-module-product-profile-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   ecommerceModuleProductId: string;
-  language: string;
 }
 export interface IComponentPropsExtended extends IComponentProps {
   data: IResult["IAuthorFindResult"];

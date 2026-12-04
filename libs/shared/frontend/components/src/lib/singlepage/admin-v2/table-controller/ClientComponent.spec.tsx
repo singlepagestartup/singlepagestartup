@@ -108,6 +108,7 @@ describe("GIVEN: admin-v2 table-controller integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         module="ecommerce"
         name="product"
@@ -140,6 +141,7 @@ describe("GIVEN: admin-v2 table-controller integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         module="ecommerce"
         name="product"
@@ -181,6 +183,7 @@ describe("GIVEN: admin-v2 table-controller integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         isServer={false}
         module="ecommerce"
         name="product"

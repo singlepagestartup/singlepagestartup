@@ -51,6 +51,7 @@ export function Presentation({
       ) : null}
       {children ?? (
         <FeaturesToButtonsArrays
+          language={language}
           isServer={isServer}
           variant="find"
           apiProps={{

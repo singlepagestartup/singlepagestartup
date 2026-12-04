@@ -1,5 +1,6 @@
 import { ISpsComponentBase } from "@sps/ui-adapter";
 import { IFindByIdProps } from "@sps/shared-frontend-api";
+import type { IRelationSection } from "./relations";
 import { ReactNode } from "react";
 import { UseFormReturn } from "react-hook-form";
 
@@ -64,6 +65,7 @@ type IComponentBaseProps<
   panelDepth?: number;
   /** Optional top-level marker for nested panel stacks. */
   isTop?: boolean;
+  relationSections?: readonly IRelationSection[];
   /** Form body content (fields, relation sections, etc.). */
   children?: ReactNode;
 };

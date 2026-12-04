@@ -6,8 +6,7 @@ export interface IOfferSettings {
   requiresResultAcceptance?: boolean;
   closedForNewOrders?: boolean;
   fullTextDraftPreview?: true;
-  initialGrant?: boolean;
-  initialGrantLegacyHistory?: boolean;
+  walletDeposit?: true;
   standalone?: boolean;
   requiredDelivery?: boolean;
   receiptMethod?: "shipping" | "pickup" | "electronic";

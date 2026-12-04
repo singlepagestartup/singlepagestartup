@@ -9,7 +9,6 @@ export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   ecommerceModuleProduct: IEcommerceModuleProduct;
   ecommerceModuleStore?: import("@sps/ecommerce/models/store/sdk/model").IModel;
-  language: string;
 }
 export interface IComponentPropsExtended extends IComponentProps {
   data: IModel;

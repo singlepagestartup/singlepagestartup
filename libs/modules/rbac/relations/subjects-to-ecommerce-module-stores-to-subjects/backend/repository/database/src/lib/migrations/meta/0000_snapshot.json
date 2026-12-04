@@ -1,0 +1,99 @@
+{
+  "id": "1e57e737-8275-4135-a4c1-f59e70f6301c",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_rc_store_assistant_customer": {
+      "name": "sps_rc_store_assistant_customer",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'customer'"
+        },
+        "subjects_to_ecommerce_module_stores_id": {
+          "name": "subjects_to_ecommerce_module_stores_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_rc_store_assistant_customer_subjects_to_ecommerce_module_stores_id_rc_ss_to_ee_me_ss_htr_id_fk": {
+          "name": "sps_rc_store_assistant_customer_subjects_to_ecommerce_module_stores_id_rc_ss_to_ee_me_ss_htr_id_fk",
+          "tableFrom": "sps_rc_store_assistant_customer",
+          "tableTo": "rc_ss_to_ee_me_ss_htr",
+          "columnsFrom": [
+            "subjects_to_ecommerce_module_stores_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_rc_store_assistant_customer_subject_id_sps_rc_subject_id_fk": {
+          "name": "sps_rc_store_assistant_customer_subject_id_sps_rc_subject_id_fk",
+          "tableFrom": "sps_rc_store_assistant_customer",
+          "tableTo": "sps_rc_subject",
+          "columnsFrom": [
+            "subject_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

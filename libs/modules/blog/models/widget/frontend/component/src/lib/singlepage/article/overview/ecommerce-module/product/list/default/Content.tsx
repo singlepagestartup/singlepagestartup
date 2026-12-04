@@ -8,6 +8,7 @@ export function Component(props: IContentProps) {
   if (!data) return null;
   return (
     <Article
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -29,6 +30,7 @@ export function Component(props: IContentProps) {
         return data?.map((entity, index) => {
           return (
             <ArticlesToEcommerceModuleProducts
+              language={props.language}
               key={entity.id}
               isServer={props.isServer}
               variant="find"
@@ -54,6 +56,7 @@ export function Component(props: IContentProps) {
                       (articleToEcommerceModuleProduct, index) => {
                         return (
                           <EcommerceModuleProduct
+                            language={props.language}
                             key={articleToEcommerceModuleProduct.id}
                             isServer={props.isServer}
                             variant="find"

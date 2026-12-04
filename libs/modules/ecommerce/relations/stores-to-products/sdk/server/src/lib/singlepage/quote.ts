@@ -7,12 +7,14 @@ import {
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
 export interface IProps {
-  data: IOfferQuoteInput;
+  data: Omit<IOfferQuoteInput, "lineId" | "services"> & {
+    services?: Omit<NonNullable<IOfferQuoteInput["services"]>[number], "lineId">[];
+  };
   host?: string;
   options?: Partial<NextRequestOptions>;
 }
 export async function action(props: IProps): Promise<IOfferQuote> {
-  const { offerId, lineId, services, ...selection } = props.data;
+  const { offerId, ...selection } = props.data;
   const headers = new Headers(props.options?.headers);
   headers.set("Content-Type", "application/json");
   const response = await fetch(
@@ -27,13 +29,7 @@ export async function action(props: IProps): Promise<IOfferQuote> {
       headers,
       credentials: "include",
       cache: "no-store",
-      body: JSON.stringify({
-        ...selection,
-        services: services?.map(({ offerId, quantity }) => ({
-          offerId,
-          quantity,
-        })),
-      }),
+      body: JSON.stringify(selection),
     },
   );
   const json = await responsePipe<{ data: IOfferQuote }>({ res: response });

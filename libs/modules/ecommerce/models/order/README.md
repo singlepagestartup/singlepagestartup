@@ -126,13 +126,10 @@ An unbilled new cart uses current Product prices. If its previously selected
 currency is no longer offered, its extended read can show the saved
 Order-to-Currency amount. This keeps an old cart inspectable; the checkout
 attributes command still requires a current Product price in that currency.
-The internal initial-Free zero one-off settlement retains its Product's
-subscription delivery contract. No retired price is added to the public catalog
-or new checkout through this read compatibility.
 
 At expiry the fulfillment service sets `status=expired` and removes access
 unless another paid Order still grants it. The expired Order keeps its paid
-Invoice. Role changes, credits and period acceptance share one transaction
+Invoice. Role changes and period acceptance share one transaction
 under Subject and Order locks. Notifications run after commit. The scheduler
 processes pending payments and cleanup before scanning for due renewals.
 
@@ -268,3 +265,15 @@ Each Order receives its historical fulfillment record, including existing file r
 decisions, settlement data, receipt IDs and dispatch state. The former tables
 are archived. Histories whose Order was previously deleted remain available
 in `archived_sps_ee_order_work`.
+
+## Wallet checkout
+
+A merchant assigns a revenue wallet for the purchase currency. The buyer's Subject calls `checkoutOptions` with the original Order ID and currency to see eligible accounts and the bank's optional transfer offers.
+
+`preparePayment` creates a Billing PaymentIntent and a draft Invoice. The existing Order–PaymentIntent relation stores the accepted seller, wallets, gross debit, net credit, fees and expiry. Repeating preparation for the same valid terms returns the same PaymentIntent. The buyer confirms with `pay`, passing the original Order ID, `paymentIntentId` and an operation key.
+
+Confirmation posts the wallet movements, pays the Invoice, succeeds the PaymentIntent, consumes inventory and advances the same Order in one transaction. Repeating a successful confirmation returns the existing receipt. Card checkout retains its provider flow. Wallet and card checkout serialize on the same Order to prevent duplicate collection.
+
+The `orderPayments` command returns payment amounts, any refunds recorded previously and the original receipt IDs. Each project handles new product returns under its own policy. Separately authorized sellers can read work expenses for the Order.
+
+[Order payment allocations](../../relations/orders-to-billing-module-transactions/README.md) · [Store wallet assignments](../../relations/stores-to-billing-module-wallets/README.md)

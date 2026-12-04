@@ -1,0 +1,1144 @@
+import type { Service as SettlementLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
+import type { Service as FundingOrders } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/service";
+import type { Service as FundingAssignments } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/app/api/src/lib/service";
+import type { Service as TaskEvents } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/service";
+import { isDeepStrictEqual } from "node:util";
+import Decimal from "decimal.js";
+import { z } from "zod";
+import { WorkRate } from "./work-rate";
+import type { Service as Transactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/service";
+import type { Service as Subjects } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/service";
+import type { Service as Tasks } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/service";
+
+import type { Service as Balances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/service";
+import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
+import type {
+  IWorkReceipt as IReceipt,
+  IWorkFundingSnapshot,
+} from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
+
+const Money = Decimal.clone({ precision: 56 });
+const amount = z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/);
+const key = z.string().trim().min(1).max(180);
+const requestKey = (eventId: string) => `customer-work-request:${eventId}`;
+const operation = z
+  .object({
+    storeId: z.uuid(),
+    taskId: z.uuid(),
+    senderId: z.uuid(),
+    recipientId: z.uuid(),
+    currencyId: z.uuid(),
+    actorId: z.uuid(),
+    operationKey: key.refine((value) => !value.startsWith("settlement:")),
+    purpose: key,
+    amount,
+  })
+  .strict();
+type IOperation = z.infer<typeof operation>;
+interface IReservation extends IOperation {
+  workFunding?: IWorkFundingSnapshot;
+  eventId?: string;
+  stageId?: string;
+  runBudget?: string;
+  taskBudget?: string;
+  budget?: string;
+}
+interface ISettlement {
+  storeId: string;
+  reservationKey: string;
+  recipientId: string;
+  providerSubjectId?: string;
+  workAmount: string;
+  providerAmount?: string;
+}
+
+type WorkMovement = "work" | "provider" | "advance" | "refund";
+
+interface IWalletOwnership {
+  defaultWallet(subjectId: string): Promise<string | undefined>;
+  ensureDefaultWallet(subjectId: string): Promise<string>;
+}
+
+export class InsufficientWorkBalance extends Error {
+  constructor() {
+    super("Payment required. Insufficient available wallet balance");
+  }
+}
+
+export class InsufficientStoreWorkBalance extends Error {
+  constructor() {
+    super(
+      "Payment required. Insufficient available wallet balance for store work",
+    );
+  }
+}
+
+export class WorkLedger {
+  constructor(
+    private readonly transactions: Transactions,
+    private readonly subjects: Subjects,
+    private readonly tasks: Tasks,
+    private readonly balances: Balances,
+    private readonly transactionWallets: Parties,
+    private readonly settlements: SettlementLinks,
+    private readonly taskEvents: TaskEvents,
+    private readonly fundingOrders: FundingOrders,
+    private readonly fundingAssignments: FundingAssignments,
+    private readonly owners: IWalletOwnership,
+    private readonly withLocks: <T>(
+      keys: string[],
+      run: () => Promise<T>,
+    ) => Promise<T>,
+    private readonly allocateWorkExpense?: (
+      receipt: IReceipt,
+      orderId?: string,
+    ) => Promise<void>,
+  ) {}
+
+  private async parties(input: IOperation, funding?: IWorkFundingSnapshot) {
+    if (funding) {
+      return {
+        senderWalletId: funding.payerWalletId,
+        recipientWalletId: funding.recipientWalletId,
+        currencyId: input.currencyId,
+      };
+    }
+    const owners = this.owners;
+    // Take first-use ownership locks in a stable order across currencies.
+    const ids = [input.senderId, input.recipientId].sort();
+    const first = await owners.ensureDefaultWallet(ids[0]);
+    const second = await owners.ensureDefaultWallet(ids[1]);
+    return {
+      senderWalletId: ids[0] === input.senderId ? first : second,
+      recipientWalletId: ids[0] === input.recipientId ? first : second,
+      currencyId: input.currencyId,
+    };
+  }
+
+  private async savedWallets(reservation: IReceipt) {
+    const parties = await this.transactionWallets.participants(reservation.id);
+    if (!parties) {
+      throw new Error("Data integrity error. Reservation wallets are missing");
+    }
+    return parties;
+  }
+
+  private async reservedParties(
+    input: IOperation,
+    reservation: IReceipt,
+    movement: WorkMovement,
+  ) {
+    const saved = await this.savedWallets(reservation);
+    const parties = {
+      senderWalletId: saved.senderWalletId,
+      recipientWalletId: saved.recipientWalletId,
+      currencyId: input.currencyId,
+    };
+    if (movement === "work") {
+      return parties;
+    }
+    if (movement === "refund") {
+      if (!saved.advanceRecipientWalletId) {
+        throw new Error("Data integrity error. The advance wallet is missing");
+      }
+      return {
+        ...parties,
+        senderWalletId: saved.advanceRecipientWalletId,
+        recipientWalletId: saved.senderWalletId,
+      };
+    }
+    if (movement === "provider") {
+      parties.senderWalletId = saved.recipientWalletId;
+    }
+    const provider = reservation.workFunding?.provider;
+    if (
+      reservation.advanceRecipientId === input.recipientId &&
+      saved.advanceRecipientWalletId
+    ) {
+      parties.recipientWalletId = saved.advanceRecipientWalletId;
+    } else if (provider?.subjectId === input.recipientId) {
+      parties.recipientWalletId = provider.walletId;
+    } else if (input.recipientId !== reservation.recipientId) {
+      parties.recipientWalletId = await this.owners.ensureDefaultWallet(
+        input.recipientId,
+      );
+    }
+    return parties;
+  }
+
+  private walletKey(subjectId: string, currencyId: string) {
+    return `balance:${subjectId}:${currencyId}`;
+  }
+
+  private positive(input: IOperation, funding?: IWorkFundingSnapshot) {
+    const sameWallet = funding
+      ? funding.payerWalletId === funding.recipientWalletId
+      : input.senderId === input.recipientId;
+    if (new Money(input.amount).lte(0) || sameWallet) {
+      throw new Error(
+        "Validation error. A positive transfer between different wallets is required",
+      );
+    }
+  }
+
+  private previous(
+    row: IReceipt,
+    input: IOperation,
+    kind: IReceipt["kind"],
+    budget?: string,
+  ) {
+    if (
+      row.kind !== kind ||
+      row.senderId !== input.senderId ||
+      row.recipientId !== input.recipientId ||
+      row.currencyId !== input.currencyId ||
+      row.actorId !== input.actorId ||
+      row.purpose !== input.purpose ||
+      row.taskId !== input.taskId ||
+      !new Money(row.amount).eq(input.amount) ||
+      (budget !== undefined &&
+        (!row.budget || !new Money(row.budget).eq(budget)))
+    ) {
+      throw new Error(
+        "Conflict error. The wallet operation key already identifies different terms",
+      );
+    }
+    return row;
+  }
+
+  private async fundCheck(
+    input: IOperation,
+    budget?: string,
+    eventId?: string,
+    runBudget?: string,
+    stageId?: string,
+    taskBudget?: string,
+    workFunding?: IWorkFundingSnapshot,
+  ) {
+    const walletId =
+      workFunding?.payerWalletId ??
+      (await this.owners.defaultWallet(input.senderId));
+    if (!walletId) {
+      throw new InsufficientWorkBalance();
+    }
+    const parties = await this.parties(input, workFunding);
+    const walletIds = [walletId, parties.recipientWalletId];
+    if (workFunding?.provider) {
+      if (workFunding.provider.walletId === parties.recipientWalletId) {
+        throw new Error(
+          "Validation error. Merchant and agent payments require different wallets",
+        );
+      }
+      walletIds.push(workFunding.provider.walletId);
+    }
+    await this.balances.checkWorkCurrency(
+      walletIds,
+      input.currencyId,
+      [
+        input.amount,
+        ...[budget, runBudget, taskBudget].filter(
+          (v): v is string => v !== undefined,
+        ),
+      ],
+      workFunding?.precision,
+    );
+    const total = await this.balances.total(walletId, input.currencyId);
+    const { held } = await this.transactions.obligations(
+      walletId,
+      input.currencyId,
+    );
+    const obligations = await this.subjects.budgetCommitted(
+      input.storeId,
+      input.taskId,
+      input.currencyId,
+      eventId,
+      stageId,
+    );
+    if (new Money(total).minus(held).lt(input.amount)) {
+      if (workFunding?.actualCost) {
+        throw new InsufficientStoreWorkBalance();
+      }
+      throw new InsufficientWorkBalance();
+    }
+    if (
+      stageId &&
+      budget !== undefined &&
+      new Money(obligations.stageCommitted).plus(input.amount).gt(budget)
+    ) {
+      throw new Error("Payment required. Stage spending limit reached");
+    }
+    const taskLimit = stageId ? taskBudget : budget;
+    if (
+      taskLimit !== undefined &&
+      new Money(obligations.committed).plus(input.amount).gt(taskLimit)
+    ) {
+      throw new Error("Payment required. Task spending limit reached");
+    }
+    if (
+      runBudget &&
+      new Money(obligations.runCommitted).plus(input.amount).gt(runBudget)
+    ) {
+      throw new Error("Payment required. Run spending limit reached");
+    }
+  }
+
+  private async post(
+    input: IOperation,
+    reservation?: IReceipt,
+    movement: WorkMovement = "work",
+  ) {
+    let parties;
+    if (reservation) {
+      parties = await this.reservedParties(input, reservation, movement);
+    } else {
+      parties = await this.parties(input);
+    }
+    if (parties.senderWalletId === parties.recipientWalletId) {
+      throw new Error(
+        "Validation error. A transfer requires two different wallets",
+      );
+    }
+    const walletIds = new Set([
+      parties.senderWalletId,
+      parties.recipientWalletId,
+    ]);
+    const funding = reservation?.workFunding;
+    if (funding) {
+      walletIds.add(funding.payerWalletId);
+      walletIds.add(funding.recipientWalletId);
+      if (funding.provider) {
+        walletIds.add(funding.provider.walletId);
+      }
+    }
+    await this.balances.checkWorkCurrency([...walletIds], input.currencyId, [
+      input.amount,
+    ]);
+    await this.balances.applyDelta(
+      parties.senderWalletId,
+      input.currencyId,
+      new Money(input.amount).negated().toFixed(),
+    );
+    await this.balances.applyDelta(
+      parties.recipientWalletId,
+      input.currencyId,
+      input.amount,
+    );
+    return this.createReceipt(input, parties, {
+      reservationId: reservation?.id,
+    });
+  }
+
+  private async createReceipt(
+    input: IOperation,
+    parties: {
+      senderWalletId: string;
+      recipientWalletId: string;
+      currencyId: string;
+    },
+    terms: Pick<
+      IReservation,
+      "budget" | "runBudget" | "eventId" | "stageId" | "workFunding"
+    > & { reserved?: boolean; reservationId?: string },
+  ) {
+    let fundingPrecision = terms.workFunding?.precision;
+    if (terms.reserved && fundingPrecision === undefined) {
+      fundingPrecision = Math.max(
+        12,
+        new Money(terms.budget ?? 0).dp(),
+        new Money(terms.runBudget ?? 0).dp(),
+      );
+    }
+    const receipt = await this.transactions.createFinancialRecord({
+      precision: fundingPrecision,
+      data: {
+        kind: terms.reserved ? "reserve" : "transfer",
+        state: terms.reserved ? "held" : "posted",
+        currencyId: input.currencyId,
+        amount: input.amount,
+        purpose: input.purpose,
+      },
+    });
+    await this.transactionWallets.attachParticipants(receipt.id, {
+      ...parties,
+      providerWalletId: terms.workFunding?.provider?.walletId,
+    });
+    if (terms.reservationId) {
+      await this.settlements.create({
+        data: {
+          variant: "settlement",
+          sourceTransactionId: receipt.id,
+          targetTransactionId: terms.reservationId,
+        },
+      });
+    }
+    if (terms.workFunding?.orderId) {
+      await this.fundingOrders.create({
+        data: {
+          transactionId: receipt.id,
+          orderId: terms.workFunding.orderId,
+          variant: "work-funding",
+        },
+      });
+    }
+    if (terms.workFunding?.assignmentId) {
+      await this.fundingAssignments.create({
+        data: {
+          billingModuleTransactionId: receipt.id,
+          storesToBillingModuleWalletsId: terms.workFunding.assignmentId,
+          variant: "work-funding",
+        },
+      });
+    }
+    if (terms.workFunding?.requestHoldId) {
+      await this.settlements.create({
+        data: {
+          variant: "request-hold",
+          sourceTransactionId: receipt.id,
+          targetTransactionId: terms.workFunding.requestHoldId,
+        },
+      });
+    }
+    if (terms.eventId) {
+      await this.taskEvents.record(input.taskId, terms.eventId, receipt.id);
+    }
+    if (terms.stageId) {
+      await this.taskEvents.recordBudgetStage(
+        input.taskId,
+        terms.stageId,
+        receipt.id,
+      );
+    }
+    await this.tasks.create({
+      data: {
+        variant: "work",
+        transactionId: receipt.id,
+        taskId: input.taskId,
+        budget: terms.budget,
+        runBudget: terms.runBudget,
+      },
+    });
+    await this.subjects.record({
+      storeId: input.storeId,
+      data: {
+        transactionId: receipt.id,
+        operationKey: input.operationKey,
+        subjectId: input.actorId,
+        providerSubjectId: terms.workFunding?.provider?.subjectId,
+        senderId: input.senderId,
+        recipientId: input.recipientId,
+        workFunding: terms.workFunding
+          ? {
+              payer: terms.workFunding.payer,
+              actualCost: terms.workFunding.actualCost,
+              requestMarkupPercent: terms.workFunding.requestMarkupPercent,
+            }
+          : undefined,
+      },
+    });
+    return this.receipt(input.storeId, input.operationKey);
+  }
+
+  private async receipt(storeId: string, key: string) {
+    const receipt = await this.subjects.byKey(storeId, key);
+    if (!receipt) {
+      throw new Error("Not found. Work transaction");
+    }
+    return receipt;
+  }
+
+  private keys(input: IOperation) {
+    return [
+      `owner:${input.senderId}`,
+      `owner:${input.recipientId}`,
+      this.walletKey(input.senderId, input.currencyId),
+      this.walletKey(input.recipientId, input.currencyId),
+      `key:${input.storeId}:${input.operationKey}`,
+    ];
+  }
+
+  async transfer(data: IOperation) {
+    const input = operation.parse(data);
+    this.positive(input);
+    return this.withLocks(this.keys(input), async () => {
+      const prior = await this.subjects.byKey(
+        input.storeId,
+        input.operationKey,
+      );
+      if (prior) {
+        return this.previous(prior, input, "transfer");
+      }
+      await this.fundCheck(input);
+      return this.post(input);
+    });
+  }
+
+  async reserve(data: IReservation) {
+    const {
+      budget,
+      taskBudget,
+      runBudget,
+      eventId,
+      stageId,
+      workFunding,
+      ...input
+    } = operation
+      .extend({
+        workFunding: z
+          .object({
+            payer: z.enum(["customer", "store-owner"]),
+            actualCost: z.literal(true).optional(),
+            payerWalletId: z.uuid(),
+            recipientWalletId: z.uuid(),
+            provider: z
+              .object({ subjectId: z.uuid(), walletId: z.uuid() })
+              .strict()
+              .optional(),
+            precision: z.number().int().min(0).max(18),
+            assignmentId: z.uuid().optional(),
+            orderId: z.uuid().optional(),
+            requestMarkupPercent: amount.optional(),
+            requestHoldId: z.uuid().optional(),
+          })
+          .strict()
+          .optional(),
+        budget: amount.optional(),
+        taskBudget: amount.optional(),
+        runBudget: amount.optional(),
+        eventId: z.uuid().optional(),
+        stageId: key.optional(),
+      })
+      .parse(data);
+    if (runBudget !== undefined && eventId === undefined) {
+      throw new Error(
+        "Validation error. A run limit and event ID are required together",
+      );
+    }
+    if (
+      workFunding?.actualCost &&
+      (workFunding.payer !== "store-owner" ||
+        workFunding.provider ||
+        budget !== undefined ||
+        taskBudget !== undefined ||
+        runBudget !== undefined)
+    ) {
+      throw new Error(
+        "Validation error. Actual-cost settlement requires uncapped store-funded work",
+      );
+    }
+    const holdId = workFunding?.requestHoldId;
+    const isRequestHold = workFunding?.requestMarkupPercent !== undefined;
+    if (
+      (holdId &&
+        (!workFunding?.actualCost || !workFunding.orderId || !eventId)) ||
+      (isRequestHold &&
+        (!eventId ||
+          input.operationKey !== requestKey(eventId) ||
+          input.purpose !== "customer-work-hold" ||
+          workFunding?.payer !== "customer" ||
+          !workFunding.orderId ||
+          workFunding.provider ||
+          holdId))
+    ) {
+      throw new Error("Validation error. Invalid customer work hold terms");
+    }
+    this.positive(input, workFunding);
+    return this.withLocks(
+      [
+        ...this.keys(input),
+        ...(holdId ? [`request-hold:${holdId}`] : []),
+        `task-budget:${input.storeId}:${input.taskId}:${input.currencyId}`,
+      ],
+      async () => {
+        const prior = await this.subjects.byKey(
+          input.storeId,
+          input.operationKey,
+        );
+        if (prior) {
+          if (
+            !isDeepStrictEqual(
+              prior.workFunding ?? null,
+              workFunding ? JSON.parse(JSON.stringify(workFunding)) : null,
+            ) ||
+            (prior.eventId ?? undefined) !== eventId ||
+            Boolean(prior.budget) !== Boolean(budget) ||
+            (prior.stageId ?? undefined) !== stageId ||
+            Boolean(prior.runBudget) !== Boolean(runBudget) ||
+            (prior.runBudget &&
+              runBudget &&
+              !new Money(prior.runBudget).eq(runBudget))
+          ) {
+            throw new Error("Conflict error. Run reservation terms changed");
+          }
+          return this.previous(prior, input, "reserve", budget);
+        }
+        if (holdId) {
+          const hold = await this.reservationById(input.storeId, holdId);
+          if (
+            hold.state !== "held" ||
+            hold.taskId !== input.taskId ||
+            hold.currencyId !== input.currencyId ||
+            hold.workFunding?.requestMarkupPercent === undefined ||
+            hold.workFunding.orderId !== workFunding?.orderId
+          ) {
+            throw new Error(
+              "Conflict error. Customer work hold is unavailable",
+            );
+          }
+        }
+        await this.fundCheck(
+          input,
+          budget,
+          eventId,
+          runBudget,
+          stageId,
+          taskBudget,
+          workFunding,
+        );
+        const parties = await this.parties(input, workFunding);
+        return this.createReceipt(input, parties, {
+          reserved: true,
+          budget,
+          runBudget,
+          eventId,
+          stageId,
+          workFunding,
+        });
+      },
+    );
+  }
+
+  customerRequest(storeId: string, eventId: string) {
+    return this.subjects.byKey(storeId, requestKey(eventId));
+  }
+
+  reserveCustomerRequest(
+    data: Omit<IReservation, "operationKey" | "purpose" | "eventId"> & {
+      eventId: string;
+    },
+  ) {
+    return this.reserve({
+      ...data,
+      purpose: "customer-work-hold",
+      operationKey: requestKey(data.eventId),
+    });
+  }
+
+  async finishCustomerRequest(storeId: string, eventId: string) {
+    const hold = await this.customerRequest(storeId, eventId);
+    if (!hold) {
+      return true;
+    }
+    const payment: IOperation = {
+      storeId,
+      taskId: hold.taskId!,
+      currencyId: hold.currencyId,
+      senderId: hold.senderId,
+      recipientId: hold.recipientId,
+      actorId: hold.actorId,
+      amount: "0",
+      operationKey: `settlement:${hold.id}:customer-request`,
+      purpose: "customer-work-payment",
+    };
+    return this.withLocks(
+      [...this.keys(payment), `request-hold:${hold.id}`],
+      async () => {
+        const current = await this.reservationById(storeId, hold.id);
+        const terms = current.workFunding;
+        if (
+          current.eventId !== eventId ||
+          !current.taskId ||
+          terms?.requestMarkupPercent === undefined ||
+          !terms.orderId
+        ) {
+          throw new Error(
+            "Conflict error. Customer work hold terms are missing",
+          );
+        }
+        if (current.state !== "held") {
+          return true;
+        }
+        const work = await this.subjects.requestWork(
+          storeId,
+          current.taskId,
+          current.id,
+        );
+        if (work.some(({ state }) => state === "held")) {
+          return false;
+        }
+        const paid = work.reduce(
+          (sum, row) => sum.plus(row.settlement?.workAmount ?? "0"),
+          new Money(0),
+        );
+        const charged = WorkRate.requestCharge(
+          paid.toFixed(),
+          terms.requestMarkupPercent,
+        )
+          .toDecimalPlaces(terms.precision, Decimal.ROUND_HALF_UP)
+          .toFixed();
+        if (new Money(charged).isZero()) {
+          await this.transactions.update({
+            id: current.id,
+            data: { state: "released", updatedAt: new Date() },
+          });
+          return true;
+        }
+        const settlement = await this.post(
+          { ...payment, amount: charged },
+          current,
+        );
+        await this.transactions.update({
+          id: current.id,
+          data: {
+            state: "settled",
+            workAmount: charged,
+            updatedAt: new Date(),
+          },
+        });
+        await this.allocateWorkExpense?.(settlement, terms.orderId);
+        return true;
+      },
+    );
+  }
+
+  pendingReconciliations(limit: number, storeId?: string) {
+    return this.subjects.pendingReconciliations(limit, storeId);
+  }
+
+  async reservationById(storeId: string, reservationId: string) {
+    const [reservation] = await this.subjects.byTransactionIds(storeId, [
+      reservationId,
+    ]);
+    if (!reservation || reservation.kind !== "reserve") {
+      throw new Error("Not found. Work reservation");
+    }
+    return reservation;
+  }
+
+  async changeProviderWorkByReservationId(
+    storeId: string,
+    reservationId: string,
+    update: (
+      previous: IReceipt["providerWork"],
+    ) => NonNullable<IReceipt["providerWork"]>,
+  ) {
+    const reservation = await this.reservationById(storeId, reservationId);
+    return this.withLocks(
+      [`key:${storeId}:${reservation.operationKey}`],
+      async () => {
+        const current = await this.reservationById(storeId, reservationId);
+        await this.subjects.updateProviderWork(
+          current,
+          update(current.providerWork),
+        );
+        return this.reservationById(storeId, reservationId);
+      },
+    );
+  }
+
+  async advanceByReservationId(data: IOperation, reservationId: string) {
+    const reservation = await this.reservationById(data.storeId, reservationId);
+    return this.advance(data, reservation.operationKey, reservationId);
+  }
+
+  async advance(data: IOperation, reservationKey: string, expectedId?: string) {
+    const input = operation.parse(data);
+    this.positive(input);
+    return this.withLocks(
+      [...this.keys(input), `key:${input.storeId}:${reservationKey}`],
+      async () => {
+        const row = await this.reservation(
+          input.storeId,
+          reservationKey,
+          expectedId,
+        );
+        const previous = await this.subjects.byKey(
+          input.storeId,
+          input.operationKey,
+        );
+        if (previous) {
+          if (previous.reservationId !== row.id) {
+            throw new Error("Conflict error. Different advance reservation");
+          }
+          return this.previous(previous, input, "transfer");
+        }
+        const advanced = new Money(row.advanceAmount).plus(input.amount);
+        if (
+          row.workFunding?.requestMarkupPercent !== undefined ||
+          row.workFunding?.requestHoldId !== undefined ||
+          row.providerWork?.providerMode === "server" ||
+          (row.workFunding?.provider &&
+            row.workFunding.provider.subjectId !== input.recipientId) ||
+          row.state !== "held" ||
+          row.senderId !== input.senderId ||
+          row.currencyId !== input.currencyId ||
+          row.taskId !== input.taskId ||
+          (row.advanceRecipientId &&
+            row.advanceRecipientId !== input.recipientId) ||
+          advanced.gt(row.amount)
+        ) {
+          throw new Error(
+            "Conflict error. Advance differs from the funded reservation",
+          );
+        }
+        const receipt = await this.post(input, row, "advance");
+        if (!row.advanceRecipientId) {
+          const advanceWallets = await this.savedWallets(receipt);
+          await this.transactionWallets.create({
+            data: {
+              transactionId: row.id,
+              walletId: advanceWallets.recipientWalletId,
+              variant: "advance-recipient",
+            },
+          });
+        }
+        await this.transactions.update({
+          id: row.id,
+          data: {
+            advanceAmount: advanced.toFixed(),
+            updatedAt: new Date(),
+          },
+        });
+        return receipt;
+      },
+    );
+  }
+
+  private refund(row: IReceipt, amount: Decimal): IOperation {
+    if (!row.advanceRecipientId) {
+      throw new Error("Conflict error. Advance recipient missing");
+    }
+    return {
+      storeId: row.storeId,
+      taskId: row.taskId!,
+      currencyId: row.currencyId,
+      senderId: row.advanceRecipientId,
+      recipientId: row.senderId,
+      actorId: row.actorId,
+      amount: amount.toFixed(),
+      operationKey: `settlement:${row.id}:refund`,
+      purpose: "unused-provider-advance",
+    };
+  }
+
+  async releaseByReservationId(storeId: string, reservationId: string) {
+    const reservation = await this.reservationById(storeId, reservationId);
+    return this.release(storeId, reservation.operationKey, reservationId);
+  }
+
+  async release(storeId: string, reservationKey: string, expectedId?: string) {
+    const first = await this.reservation(storeId, reservationKey, expectedId);
+    const wallets = [this.walletKey(first.senderId, first.currencyId)];
+    const executor = first.providerWork?.executorId ?? first.advanceRecipientId;
+    if (executor) {
+      wallets.push(this.walletKey(executor, first.currencyId));
+    }
+    return this.withLocks(
+      [...wallets, `key:${storeId}:${reservationKey}`],
+      async () => {
+        const row = await this.reservation(storeId, reservationKey, first.id);
+        if (row.workFunding?.requestMarkupPercent !== undefined) {
+          throw new Error(
+            "Conflict error. Finish the original request to release its hold",
+          );
+        }
+        if (row.state === "settled") {
+          throw new Error(
+            "Conflict error. The reservation has already settled",
+          );
+        }
+        if (row.state === "released") {
+          return row;
+        }
+        if (
+          row.workFunding?.actualCost &&
+          row.providerWork?.usd &&
+          new Money(row.providerWork.usd).gt(0)
+        ) {
+          throw new Error(
+            "Conflict error. Recorded provider usage must be settled",
+          );
+        }
+        if (row.advanceRecipientId && new Money(row.advanceAmount).gt(0)) {
+          await this.post(
+            this.refund(row, new Money(row.advanceAmount)),
+            row,
+            "refund",
+          );
+        }
+        await this.transactions.update({
+          id: row.id,
+          data: { state: "released", updatedAt: new Date() },
+        });
+        return this.receipt(storeId, reservationKey);
+      },
+    );
+  }
+
+  private async reservation(
+    storeId: string,
+    operationKey: string,
+    expectedId?: string,
+  ) {
+    const row = await this.subjects.byKey(storeId, operationKey);
+    if (
+      !row ||
+      row.kind !== "reserve" ||
+      (expectedId && row.id !== expectedId)
+    ) {
+      throw new Error("Not found. Work reservation");
+    }
+    return row;
+  }
+
+  // Only a verified provider result may settle; an unknown outcome retains the hold.
+  async settleByReservationId(
+    data: Omit<ISettlement, "reservationKey" | "recipientId"> & {
+      reservationId: string;
+      recipientId?: string;
+    },
+  ) {
+    const { reservationId, ...terms } = data;
+    const reservation = await this.reservationById(
+      terms.storeId,
+      reservationId,
+    );
+    return this.settle(
+      {
+        ...terms,
+        recipientId: terms.recipientId ?? reservation.recipientId,
+        reservationKey: reservation.operationKey,
+      },
+      reservationId,
+    );
+  }
+
+  async settle(data: ISettlement, expectedId?: string) {
+    const input = z
+      .object({
+        storeId: z.uuid(),
+        reservationKey: key,
+        recipientId: z.uuid(),
+        providerSubjectId: z.uuid().optional(),
+        workAmount: amount,
+        providerAmount: amount.optional(),
+      })
+      .strict()
+      .parse(data);
+    const row = await this.reservation(
+      input.storeId,
+      input.reservationKey,
+      expectedId,
+    );
+    const work = new Money(input.workAmount);
+    const compute = new Money(input.providerAmount ?? "0");
+    const server = row.providerWork?.providerMode === "server";
+    const funding = row.workFunding;
+    if (funding?.requestMarkupPercent !== undefined) {
+      throw new Error(
+        "Conflict error. Finish the original request to settle its hold",
+      );
+    }
+    const agent = funding?.provider;
+    const needsProviderTransfer =
+      Boolean(agent) ||
+      (!server && row.providerWork?.providerSettlement !== "external");
+    const hasProviderTransfer =
+      input.providerSubjectId !== undefined &&
+      input.providerAmount !== undefined;
+    if (server && funding?.provider) {
+      const usd = row.providerWork?.usd;
+      if (
+        usd === undefined ||
+        !compute.eq(
+          Money.min(work, usd).toDecimalPlaces(
+            funding.precision,
+            Decimal.ROUND_HALF_UP,
+          ),
+        )
+      ) {
+        throw new Error(
+          "Validation error. Settlement differs from funded work",
+        );
+      }
+    }
+    if (
+      needsProviderTransfer !== hasProviderTransfer ||
+      (input.providerSubjectId === undefined) !==
+        (input.providerAmount === undefined) ||
+      (agent && agent.subjectId !== input.providerSubjectId) ||
+      row.recipientId !== input.recipientId ||
+      (!funding?.actualCost && work.gt(row.amount)) ||
+      compute.gt(work) ||
+      (!agent &&
+        input.providerSubjectId !== undefined &&
+        (input.providerSubjectId === input.recipientId ||
+          input.providerSubjectId === row.senderId))
+    ) {
+      throw new Error("Validation error. Settlement differs from funded work");
+    }
+    const customerAgentJob =
+      funding?.payer === "customer" &&
+      agent &&
+      (server || row.providerWork?.providerSettlement === "external");
+    const workKey = `settlement:${row.id}:work`;
+    const providerKey = `settlement:${row.id}:provider`;
+    const workPayment: IOperation = {
+      storeId: row.storeId,
+      taskId: row.taskId!,
+      currencyId: row.currencyId,
+      actorId: row.actorId,
+      senderId: row.senderId,
+      recipientId: row.recipientId,
+      amount: work.toFixed(),
+      operationKey: workKey,
+      purpose: customerAgentJob
+        ? "customer-work-payment"
+        : funding?.actualCost
+          ? "agent-work-payout"
+          : row.purpose,
+    };
+    let providerPayment: IOperation | undefined;
+    if (input.providerSubjectId) {
+      providerPayment = {
+        ...workPayment,
+        senderId: row.recipientId,
+        recipientId: input.providerSubjectId,
+        amount: compute.toFixed(),
+        operationKey: providerKey,
+        purpose: customerAgentJob ? "agent-work-payout" : "provider-work",
+      };
+    }
+    const keys = [
+      ...this.keys(workPayment),
+      ...(providerPayment ? this.keys(providerPayment) : []),
+      `key:${row.storeId}:${row.operationKey}`,
+    ];
+    return this.withLocks(keys, async () => {
+      const current = await this.reservation(
+        row.storeId,
+        row.operationKey,
+        row.id,
+      );
+      if (current.state === "released") {
+        throw new Error("Conflict error. Released reservation");
+      }
+      if (
+        current.advanceRecipientId &&
+        current.advanceRecipientId !== input.providerSubjectId
+      ) {
+        throw new Error("Conflict error. Wrong advance recipient");
+      }
+      if (current.workFunding?.actualCost) {
+        const measured = current.providerWork?.usd;
+        if (
+          !measured ||
+          !work.eq(
+            new Money(measured).toDecimalPlaces(
+              current.workFunding.precision,
+              Decimal.ROUND_HALF_UP,
+            ),
+          )
+        ) {
+          throw new Error(
+            "Validation error. The payout must match the recorded provider cost",
+          );
+        }
+      }
+      const advance = new Money(current.advanceAmount);
+      const used = Money.min(advance, compute);
+      const payments: { movement: WorkMovement; terms: IOperation }[] = [
+        {
+          movement: "work",
+          terms: { ...workPayment, amount: work.minus(used).toFixed() },
+        },
+      ];
+      if (providerPayment) {
+        payments.push({
+          movement: "provider",
+          terms: { ...providerPayment, amount: compute.minus(used).toFixed() },
+        });
+      }
+      if (advance.gt(used)) {
+        payments.push({
+          movement: "refund",
+          terms: this.refund(current, advance.minus(used)),
+        });
+      }
+      if (current.state === "settled") {
+        if (
+          !current.settlement ||
+          current.settlement.providerSubjectId !== input.providerSubjectId ||
+          !work.eq(current.settlement.workAmount) ||
+          !compute.eq(current.settlement.providerAmount ?? "0")
+        ) {
+          throw new Error("Conflict error. Settlement terms changed");
+        }
+        const receipts: IReceipt[] = [];
+        for (const { terms: payment } of payments) {
+          const previous = await this.subjects.byKey(
+            row.storeId,
+            payment.operationKey,
+          );
+          if (previous) {
+            receipts.push(this.previous(previous, payment, "transfer"));
+          } else if (!new Money(payment.amount).isZero()) {
+            throw new Error("Conflict error. Settlement amount changed");
+          }
+        }
+        await this.allocateWorkExpense?.(current);
+        return receipts;
+      }
+      if (current.workFunding?.actualCost && work.gt(current.amount)) {
+        const { payerWalletId, recipientWalletId, precision } =
+          current.workFunding;
+        await this.balances.checkWorkCurrency(
+          [payerWalletId, recipientWalletId],
+          current.currencyId,
+          [work.toFixed()],
+          precision,
+        );
+        const total = await this.balances.total(
+          payerWalletId,
+          current.currencyId,
+        );
+        const { held } = await this.transactions.obligations(
+          payerWalletId,
+          current.currencyId,
+        );
+        const extra = work.minus(current.amount);
+        if (new Money(total).minus(held).lt(extra)) {
+          throw new Error(
+            "Payment required. Insufficient available wallet balance to settle actual work",
+          );
+        }
+      }
+      const receipts: IReceipt[] = [];
+      for (const { terms: payment, movement } of payments) {
+        if (new Money(payment.amount).gt(0)) {
+          receipts.push(await this.post(payment, current, movement));
+        }
+      }
+      if (input.providerSubjectId) {
+        await this.subjects.create({
+          data: {
+            variant: "settlement-provider",
+            transactionId: row.id,
+            subjectId: input.providerSubjectId,
+          },
+        });
+      }
+      await this.transactions.update({
+        id: row.id,
+        data: {
+          state: "settled",
+          workAmount: work.toFixed(),
+          providerAmount: providerPayment ? compute.toFixed() : undefined,
+          updatedAt: new Date(),
+        },
+      });
+      const settled = await this.receipt(row.storeId, row.operationKey);
+      await this.allocateWorkExpense?.(settled);
+      return receipts;
+    });
+  }
+}

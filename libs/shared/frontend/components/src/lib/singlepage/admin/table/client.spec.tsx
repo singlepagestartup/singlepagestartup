@@ -21,6 +21,7 @@ describe("parent-scoped administrative relation counts", () => {
       };
       render(
         <Component
+          language="en"
           isServer={false}
           variant="admin-table"
           api={{ count, find } as any}

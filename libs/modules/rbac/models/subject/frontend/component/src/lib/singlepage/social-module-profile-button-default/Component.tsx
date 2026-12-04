@@ -5,6 +5,7 @@ import { Component as SocialModuleProfile } from "@sps/social/models/profile/fro
 export function Component(props: IComponentProps) {
   return (
     <RbacModuleSubjectsToSocialModuleProfiles
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -25,6 +26,7 @@ export function Component(props: IComponentProps) {
         return data?.map((subjectToSocialModuleProfile, index) => {
           return (
             <SocialModuleProfile
+              language={props.language}
               key={index}
               isServer={props.isServer}
               variant="find"

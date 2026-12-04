@@ -17,7 +17,6 @@ export interface IPresentationSlots {
 export const variant = "content-service-detail" as const;
 
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
   children?: ReactNode;
   slots?: IPresentationSlots;
 }

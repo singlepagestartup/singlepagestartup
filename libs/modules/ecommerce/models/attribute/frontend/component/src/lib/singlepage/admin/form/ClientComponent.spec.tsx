@@ -108,13 +108,23 @@ describe.each([
   [
     "Admin",
     (data?: IModel) => (
-      <AdminForm variant="admin-form" isServer={false} data={data} />
+      <AdminForm
+        language="en"
+        variant="admin-form"
+        isServer={false}
+        data={data}
+      />
     ),
   ],
   [
     "Admin v2",
     (data?: IModel) => (
-      <AdminV2Form variant="admin-v2-form" isServer={false} data={data} />
+      <AdminV2Form
+        language="en"
+        variant="admin-v2-form"
+        isServer={false}
+        data={data}
+      />
     ),
   ],
 ] as const)("%s attribute form", (_, form) => {

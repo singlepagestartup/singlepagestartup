@@ -252,8 +252,10 @@ async function main() {
     await client.begin(async (tx) => {
       const [legacy] =
         await tx`select exists(select 1 from information_schema.columns where table_schema='public' and table_name='sps_cm_task' and column_name='funnel_id') as needed,
+        exists(select 1 from information_schema.columns where table_schema='public' and table_name='sps_cm_tasks_to_stages' and column_name='actor_id') as previous_event_schema,
         to_regclass('public.sps_cm_task_event') is not null as events,
         to_regclass('public.sps_cm_funnel_publication') is not null as publications`;
+      if (!legacy.previous_event_schema) return;
       if (!legacy.needed) {
         await backfillStageStates(tx);
         return;

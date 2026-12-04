@@ -261,6 +261,7 @@ The default is `~/.local/share/singlepagestartup/private-files`. Mount the same
 persistent directory on the API, workers and migration process, and back it up
 alongside PostgreSQL. The File service verifies size and SHA-256 on reads.
 
+[RBAC records upload ownership](../../../rbac/relations/subjects-to-file-storage-module-files/README.md).
 The authenticated Subject can download its own upload with
 `GET /api/rbac/subjects/{subjectId}/file-storage-module/files/{fileId}/content`.
 Other Subjects, including staff and agents, need a role with a permission for

@@ -165,11 +165,13 @@ it("keeps two same-variant authentication instances bound to their own saved con
   const { container } = render(
     <>
       <Widget
+        language="en"
         isServer={false}
         variant="subject-me-authentication-select-method-default"
         data={{ id: "rbac-a" } as any}
       />
       <Widget
+        language="en"
         isServer={false}
         variant="subject-me-authentication-select-method-default"
         data={{ id: "rbac-b" } as any}

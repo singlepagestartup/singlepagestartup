@@ -83,7 +83,13 @@ describe("Given: authentication me-default client", () => {
     });
 
     render(
-      (<Client variant="authentication-me-default" isServer={false} />) as any,
+      (
+        <Client
+          language="en"
+          variant="authentication-me-default"
+          isServer={false}
+        />
+      ) as any,
     );
 
     expect(screen.queryByTestId("auth-skeleton")).not.toBeNull();
@@ -106,6 +112,7 @@ describe("Given: authentication me-default client", () => {
 
     render(
       <Client
+        language="en"
         variant="authentication-me-default"
         isServer={false}
         set={setMock}
@@ -146,7 +153,11 @@ describe("Given: authentication me-default client", () => {
     });
 
     render(
-      <Client variant="authentication-me-default" isServer={false}>
+      <Client
+        language="en"
+        variant="authentication-me-default"
+        isServer={false}
+      >
         {({ data }: any) => <div data-testid="subject-id">{data.id}</div>}
       </Client>,
     );
@@ -205,7 +216,11 @@ describe("Given: authentication me-default client", () => {
       });
 
     render(
-      <Client variant="authentication-me-default" isServer={false}>
+      <Client
+        language="en"
+        variant="authentication-me-default"
+        isServer={false}
+      >
         {({ data }: any) => <div data-testid="subject-id">{data.id}</div>}
       </Client>,
     );
@@ -222,7 +237,11 @@ describe("Given: authentication me-default client", () => {
       isExpired: false,
     });
     render(
-      <Client variant="authentication-me-default" isServer={false}>
+      <Client
+        language="en"
+        variant="authentication-me-default"
+        isServer={false}
+      >
         {({ authenticated }) => (
           <span>{authenticated ? "Account" : "Sign in"}</span>
         )}
@@ -251,7 +270,11 @@ describe("Given: authentication me-default client", () => {
       <span>{authenticated ? "Account" : "Sign in"}</span>
     ));
     render(
-      <Client variant="authentication-me-default" isServer={false}>
+      <Client
+        language="en"
+        variant="authentication-me-default"
+        isServer={false}
+      >
         {child}
       </Client>,
     );
@@ -276,6 +299,7 @@ describe("Given: authentication me-default client", () => {
     function protectedView() {
       return (
         <Client
+          language="en"
           variant="authentication-me-default"
           isServer={false}
           unauthenticatedRedirectHref="/ru/rbac/subject/authentication/email-and-password"
@@ -335,6 +359,7 @@ describe("Given: authentication me-default client", () => {
   it("shows the chat skeleton through cookie restoration, decoding and session lookup, then shows the verified guest state", () => {
     const chat = (
       <Client
+        language="en"
         isServer={false}
         variant="authentication-me-default"
         waitForAuthenticationInit
@@ -373,6 +398,7 @@ describe("Given: authentication me-default client", () => {
     mockInitFailed = true;
     render(
       <Client
+        language="en"
         isServer={false}
         variant="authentication-me-default"
         waitForAuthenticationInit

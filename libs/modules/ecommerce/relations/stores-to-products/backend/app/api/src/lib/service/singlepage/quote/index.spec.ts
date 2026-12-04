@@ -1,11 +1,7 @@
 import { Service } from "./index";
 import { Service as Facade } from "../index";
 import type { Repository } from "../../../repository";
-import type {
-  IOfferAttribute,
-  IOfferCatalog,
-  Service as Catalog,
-} from "../catalog";
+import type { IOfferAttribute, IOfferCatalog } from "../catalog";
 const reservedQuantities = jest.fn(async () => ({}));
 import type {
   IOfferQuoteInput,
@@ -40,9 +36,9 @@ function fixture(digits = 2, fulfillmentAlreadySatisfied = false) {
       currencyIds: currency ? [currency] : [],
     };
   }
-  const formula = (expression: string) => [
+  const formula = (expression: string, version = "1") => [
     attr("price_formula", expression, undefined, "formula"),
-    attr("formula_version", "1", undefined, "string"),
+    attr("formula_version", version, undefined, "string"),
   ];
   const products = ["wardrobe", "courier", "assembly"].map(
     (id) =>
@@ -173,16 +169,20 @@ describe("per-offer quote", () => {
       settings: { standalone: true },
     });
 
-    catalog.storeAttributes.set("seller", [attr("work_markup_percent", "200")]);
+    catalog.storeAttributes.set("seller", [attr("work_markup_percent", "20")]);
     const workFormula = formula(
-      "unit_price * quantity + provider_usd * topup_tokens / topup_usd * work_markup_percent / 100",
+      "unit_price * quantity + provider_usd * (1 + work_markup_percent / 100)",
+      "2",
     );
     catalog.offerAttributes.set("work", [
-      attr("price", "0", "token"),
+      attr("price", "0", "usd"),
       ...workFormula,
     ]);
-    catalog.productAttributes.set("assembly", formula("unit_price * quantity"));
-    const request = { offerId: "work", currencyId: "token", quantity: 1 };
+    catalog.productAttributes.set("assembly", [
+      ...formula("unit_price * quantity"),
+      attr("work_request_reserve_usd", "2"),
+    ]);
+    const request = { offerId: "work", currencyId: "usd", quantity: 1 };
     await expect(service.execute(request)).resolves.toMatchObject({
       amount: "0.00",
       issues: [],
@@ -191,24 +191,75 @@ describe("per-offer quote", () => {
       service.execute({ ...request, offerId: "assembly", currencyId: "rub" }),
     ).resolves.toMatchObject({ amount: "2000.00", issues: [] });
     const offer = catalog.offers.get("work")!;
-    expect(service.workTokenTariff(offer)).toMatchObject({
-      currencyId: "token",
-      formulaVersion: "1",
-      inputs: { unit_price: "0", quantity: "1", work_markup_percent: "200" },
+    expect(service.workTariff(offer)).toMatchObject({
+      settlementCurrency: "usd",
+      currencyId: "usd",
+      formulaVersion: "2",
+      inputs: { unit_price: "0", quantity: "1", work_markup_percent: "20" },
     });
-    for (const invalid of ["provider_usd + 1", "provider_usd * provider_usd"]) {
-      expect(() => service.workTokenTariff(offer, invalid)).toThrow(
-        /proportional/,
+    expect(() => service.workTariff(offer, "provider_usd * 2")).toThrow(
+      /work_markup_percent/,
+    );
+    expect(() =>
+      service.workTariff(
+        offer,
+        "provider_usd * (2 + work_markup_percent / 100)",
+      ),
+    ).toThrow(/work_markup_percent/);
+    const markup = catalog.storeAttributes.get("seller")![0];
+    markup.number = "1.234567890123456789";
+    expect(service.workTariff(offer)?.inputs.work_markup_percent).toBe(
+      markup.number,
+    );
+    markup.number = "0.1234567890123456789";
+    expect(() => service.workTariff(offer)).toThrow(/work_markup_percent/);
+    markup.number = "20.0000000000000000000";
+    expect(service.workTariff(offer)?.inputs.work_markup_percent).toBe("20");
+    const initialQuote = await service.execute(request);
+    expect(initialQuote.workTariff?.reserveUsd).toBe("2");
+    const productAttributes = catalog.productAttributes.get("assembly")!;
+    const reserveAttribute = productAttributes.find(
+      (row) => row.key === "work_request_reserve_usd",
+    )!;
+    reserveAttribute.number = "0.01";
+    expect((await service.execute(request)).version).not.toBe(
+      initialQuote.version,
+    );
+    for (const invalid of ["0", "0.001", "0.000000001", null]) {
+      reserveAttribute.number = invalid;
+      expect(() => service.workTariff(offer)).toThrow(
+        /work_request_reserve_usd/,
       );
     }
+    productAttributes.push(attr("work_request_reserve_usd", "2"));
+    expect(() => service.workTariff(offer)).toThrow(/ambiguous/);
+    productAttributes.pop();
+    reserveAttribute.number = "2";
+    catalog.storeAttributes
+      .get("seller")!
+      .push(
+        attr("topup_usd", "100", "token"),
+        attr("topup_tokens", "1000", "token"),
+      );
+    expect(() =>
+      service.workTariff(offer, "provider_usd * topup_tokens / topup_usd"),
+    ).toThrow(/USD/);
+    for (const invalid of ["provider_usd + 1", "provider_usd * provider_usd"]) {
+      expect(() => service.workTariff(offer, invalid)).toThrow(/proportional/);
+    }
     catalog.offerAttributes.set("work", [
-      attr("price", "0", "token"),
       attr("price", "0", "usd"),
+      attr("price", "0", "token"),
       ...workFormula,
     ]);
-    expect(() => service.workTokenTariff(offer)).toThrow(/zero/);
+    expect(() => service.workTariff(offer)).toThrow(/zero/);
+    catalog.offerAttributes.set("work", [
+      attr("price", "0", "token"),
+      ...workFormula,
+    ]);
+    expect(() => service.workTariff(offer)).toThrow(/USD/);
     catalog.offerAttributes.set("work", [...workFormula]);
-    expect(() => service.workTokenTariff(offer)).toThrow(/zero/);
+    expect(() => service.workTariff(offer)).toThrow(/zero/);
     catalog.offerAttributes.set("work", [
       attr("price", "1", "token"),
       ...workFormula,
@@ -216,6 +267,41 @@ describe("per-offer quote", () => {
     await expect(service.execute(request)).resolves.toMatchObject({
       amount: null,
       issues: [expect.objectContaining({ offerId: "work" })],
+    });
+  });
+
+  it("includes bank deposit eligibility in the confirmed quote version", async () => {
+    const { catalog, service } = fixture();
+    const ordinary = await service.execute(input);
+    expect(ordinary.walletDeposit).toBeUndefined();
+    const offer = catalog.offers.get(input.offerId)!;
+    offer.settings = { ...offer.settings, walletDeposit: true };
+    const deposit = await service.execute(input);
+    expect(deposit.walletDeposit).toBe(true);
+    expect(deposit.amount).toBe(ordinary.amount);
+    expect(deposit.version).not.toBe(ordinary.version);
+  });
+
+  it("keeps the wallet token conversion out of fixed checkout prices", async () => {
+    const { attr, catalog, formula, service } = fixture();
+    const expression = "unit_price / usd_per_million_wallet_tokens";
+    const offer = catalog.offers.get("wardrobe")!;
+    const request = { offerId: offer.id, currencyId: "rub", quantity: 1 };
+
+    expect(() => service.workTariff(offer, expression)).toThrow(/USD/);
+    catalog.productAttributes.set(offer.productId, formula(expression));
+    await expect(service.execute(request)).resolves.toMatchObject({
+      amount: null,
+      currencyIds: [],
+    });
+
+    catalog.offerAttributes.set(offer.id, [
+      attr("price", "10", "rub"),
+      ...formula(expression),
+    ]);
+    await expect(service.execute(request)).resolves.toMatchObject({
+      amount: null,
+      currencyIds: [],
     });
   });
 
@@ -257,14 +343,14 @@ describe("per-offer quote", () => {
     );
   });
 
-  it("excludes registration grants from retail quotes while keeping ordinary digital offers", async () => {
+  it("excludes closed offers from retail quotes while keeping ordinary digital offers", async () => {
     const { catalog, service } = fixture();
     const digital = catalog.products.get("wardrobe")!;
     digital.kind = "digital";
     const offer = catalog.offers.get("wardrobe")!;
     offer.settings = { standalone: false };
     expect((await service.execute(input)).amount).not.toBeNull();
-    offer.settings = { ...offer.settings, initialGrant: true };
+    offer.settings = { ...offer.settings, closedForNewOrders: true };
     await expect(service.execute(input)).rejects.toThrow(
       "Retail offer is unavailable",
     );
@@ -1338,7 +1424,10 @@ describe("per-offer quote", () => {
     const { catalog, routing } = fixture();
     const facade = new Facade(
       {} as Repository,
-      { catalog: async () => catalog } as Catalog,
+      {
+        catalog: async () => catalog,
+        addressSuggestionsOffer: async () => undefined,
+      },
       { reservedQuantities },
     );
     Object.defineProperty(facade, "resolveDeliveryRouting", {
@@ -1377,7 +1466,10 @@ describe("per-offer quote", () => {
     catalog.links[0].recurrence = "first";
     const facade = new Facade(
       {} as Repository,
-      { catalog: async () => catalog } as Catalog,
+      {
+        catalog: async () => catalog,
+        addressSuggestionsOffer: async () => undefined,
+      },
       { reservedQuantities },
     );
     Object.defineProperty(facade, "resolveDeliveryRouting", {
@@ -1461,7 +1553,10 @@ describe("per-offer quote", () => {
     catalog.links.push({ ...catalog.links[0], targetOfferId: "courier-alias" });
     const facade = new Facade(
       {} as Repository,
-      { catalog: async () => catalog } as Catalog,
+      {
+        catalog: async () => catalog,
+        addressSuggestionsOffer: async () => undefined,
+      },
       { reservedQuantities },
     );
     Object.defineProperty(facade, "resolveDeliveryRouting", {
@@ -1663,7 +1758,10 @@ describe("per-offer quote", () => {
       catalog.offers.get("wardrobe")!.settings.regionIds = ["different-region"];
       const facade = new Facade(
         {} as Repository,
-        { catalog: async () => catalog } as Catalog,
+        {
+          catalog: async () => catalog,
+          addressSuggestionsOffer: async () => undefined,
+        },
         { reservedQuantities },
       );
       Object.defineProperty(facade, "resolveDeliveryRouting", {

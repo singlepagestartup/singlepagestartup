@@ -7,6 +7,7 @@ export function Component(props: IContentProps) {
   }
   return (
     <RbacModuleSubject
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{

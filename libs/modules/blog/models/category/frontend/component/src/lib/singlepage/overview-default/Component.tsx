@@ -63,6 +63,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
       ) : null}
       <CategoriesToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -96,12 +97,18 @@ export function Component(props: IComponentPropsExtended) {
             : "Articles in this category"}
         </h2>
         <CategoriesToArticles
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           skeleton={
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {[0, 1, 2].map((i) => (
-                <Article key={i} isServer={props.isServer} variant="loading" />
+                <Article
+                  language={props.language}
+                  key={i}
+                  isServer={props.isServer}
+                  variant="loading"
+                />
               ))}
             </div>
           }

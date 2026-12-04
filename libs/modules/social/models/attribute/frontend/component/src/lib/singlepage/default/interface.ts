@@ -10,7 +10,6 @@ export const variant = "default" as const;
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
   field: string;
-  language: string;
 }
 
 export interface IComponentPropsExtended

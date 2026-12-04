@@ -341,35 +341,6 @@ paths:
               schema:
                 type: object
 
-  /rbac/subjects/{id}/telegram/checkout-free-subscription:
-    post:
-      tags:
-        - "rbac-subject"
-      summary: Telegram free subscription checkout
-      description: Checkout free subscription product for telegram subject if available
-      parameters:
-        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                data:
-                  type: string
-                  description: JSON string
-                  example: '{"chatId":"1"}'
-              required:
-                - data
-      responses:
-        "200":
-          description: Checkout result
-          content:
-            application/json:
-              schema:
-                type: object
-
   /rbac/subjects/{id}/identities:
     get:
       tags:
@@ -2565,6 +2536,10 @@ paths:
       tags: [rbac-subject]
       summary: Read a store owner's connections, assistants and wallet receipts
       parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [associations] }
+          description: Limit the response to the caller's connections and their assignments
         - {
             name: before,
             in: query,
@@ -2601,15 +2576,30 @@ paths:
                             revoke,
                             assign,
                             assign-default,
+                            remove-assignment,
                             fund,
                             reconcile,
                           ],
                       }
                     storeId: { type: string, format: uuid }
+                    connectionId: { type: string, format: uuid }
+                    expectedVersion: { type: string, format: uuid }
+                    assignmentId:
+                      type: string
+                      format: uuid
+                      description: Existing assistant assignment or store default to remove
+                    expectedAssignment:
+                      type: object
+                      additionalProperties: false
+                      required: [id, identityId]
+                      description: Require the current assignment and its connection identity to match when editing a grant
+                      properties:
+                        id: { type: string, format: uuid }
+                        identityId: { type: string, format: uuid }
                     secret: { type: string, writeOnly: true }
       responses:
         "200": { description: ID of the affected record }
-        "409": { description: Stale version or incompatible financial state }
+        "409": { description: Stale connection or assignment, or incompatible financial state }
   /rbac/subjects/{id}/stores/{storeId}/customer-work:
     parameters:
       - {
@@ -3580,29 +3570,49 @@ paths:
 
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: fileId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
+      - name: id
+        in: path
+        required: true
+        description: Signed-in Subject ID.
+        schema: { type: string, format: uuid }
+      - name: fileId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
     get:
       tags: [rbac-subject]
-      summary: Download a protected file owned by or granted to this subject
+      operationId: downloadProtectedFile
+      summary: Download a protected file
+      description: Sign in as the owner or a Subject with a role granting GET on this exact path.
+      security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: File bytes with private no-store caching }
-        "401": { description: Sign in as the subject in the URL }
-        "404": { description: File unavailable to this subject }
+        "200":
+          description: Private download. The API returns the stored MIME type.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { description: Sign in as the Subject in the URL. }
+        "404": { description: File unavailable to this Subject. }
+        "422": { description: The file ID is invalid. }
     head:
       tags: [rbac-subject]
-      summary: Read headers for a protected file owned by or granted to this subject
+      operationId: getProtectedFileHeaders
+      summary: Read protected file headers
+      description: Sign in as the owner or a Subject with a role granting HEAD on this exact path.
+      security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: Content type and byte length }
-        "401": { description: Sign in as the subject in the URL }
-        "404": { description: File unavailable to this subject }
+        "200":
+          description: File headers.
+          headers:
+            Content-Type:
+              schema: { type: string }
+            Content-Length:
+              schema: { type: integer }
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+        "401": { description: Sign in as the Subject in the URL. }
+        "404": { description: File unavailable to this Subject. }
+        "422": { description: The file ID is invalid. }

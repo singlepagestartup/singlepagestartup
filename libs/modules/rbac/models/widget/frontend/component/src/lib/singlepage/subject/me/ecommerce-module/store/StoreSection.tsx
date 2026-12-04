@@ -92,6 +92,7 @@ export function StoreSection({
 
   return (
     <Subject
+      language={language}
       isServer={false}
       variant="authentication-me-default"
       fallback={render({})}

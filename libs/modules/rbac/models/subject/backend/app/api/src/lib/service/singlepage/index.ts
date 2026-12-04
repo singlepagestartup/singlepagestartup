@@ -1,3 +1,5 @@
+import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
+import { WorkPayment } from "./billing/work-payment";
 import { ProtectedFile } from "./protected-file";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
@@ -62,9 +64,6 @@ import type {
 } from "./social-module/profile/ai/context";
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
-import { Service as InitialGrantProducts } from "./billing/initial-grant-products";
-import { Service as FreeSubscription } from "../startup/billing/free-subscription";
-import type { IConstructorProps as IFreeSubscriptionDependencies } from "./billing/free-subscription";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
 import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
@@ -128,8 +127,6 @@ import type {
   IExecuteProps as ITelegramSyncMembershipExecuteProps,
   IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
-import { Service as TelegramCheckoutFreeSubscription } from "../startup/telegram/checkout-free-subscription";
-import type { IExecuteProps as ITelegramCheckoutFreeSubscriptionExecuteProps } from "./telegram/checkout-free-subscription";
 import { Service as ChatSettings } from "../startup/social-module/chat/settings";
 import { Service as ChatOwnership } from "../startup/social-module/chat/ownership";
 import { Service as ChatLifecycleService } from "../startup/social-module/chat/lifecycle";
@@ -157,10 +154,14 @@ import type { IEnsureSocialProfileKnowledgeAccessProps } from "./social-module/p
 import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-module/profile/avatar";
 import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./social-module/profile/avatar";
 
-import { ProviderConnections } from "./provider-connections";
+import {
+  ProviderConnections,
+  type IProviderConnectionOperations,
+} from "./provider-connections";
+import { WalletAccounts } from "./billing/accounts";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
 import { Service as Storefront } from "./ecommerce/customer-work/storefront";
-import { WorkLedger } from "@sps/billing/models/transaction/backend/app/api/src/lib/service/singlepage/work-ledger";
+import { WorkLedger } from "./billing/work-ledger";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
 
 export type SubjectServiceDependencies<Keys extends keyof Service = never> =
@@ -202,8 +203,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new StoreProducts(this);
   }
 
+  providerConnectionOperations?: IProviderConnectionOperations;
+
+  configureProviderConnections(operations: IProviderConnectionOperations) {
+    this.providerConnectionOperations = operations;
+  }
+
   get providerConnections() {
     return new ProviderConnections(this);
+  }
+
+  get walletAccounts() {
+    return new WalletAccounts(this, this.ecommerceOrderProceedService);
   }
 
   get storefront() {
@@ -218,13 +229,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.customerWorkWakeup = wake;
   }
 
+  get workParticipants() {
+    return createWorkParticipants(this.appAssembly);
+  }
+
+  get workPayment() {
+    return new WorkPayment(this);
+  }
+
   get workLedger() {
     return new WorkLedger(
       this.modules.billing.transaction,
+      this.module.subjectsToBillingModuleTransactions,
+      this.modules.crm.tasksToBillingModuleTransactions,
       this.modules.billing.walletsToCurrencies,
       this.modules.billing.transactionsToWallets,
+      this.modules.billing.transactionsToTransactions,
+      this.modules.crm.tasksToStagesToBillingModuleTransactions,
+      this.modules.ecommerce.ordersToBillingModuleTransactions,
+      this.modules.ecommerce
+        .storesToBillingModuleWalletsToBillingModuleTransactions,
       this.module.subjectsToBillingModuleWallets,
       (keys, run) => this.repository.withWalletLocks(keys, run),
+      (receipt, orderId) => this.workPayment.allocate(receipt, orderId),
     );
   }
 
@@ -632,7 +659,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "Authentication error. No Subject in authenticated session",
       );
     await this.socialModuleProfileOwnershipEnsure({ subjectId });
-    await this.freeSubscriptionEnsure({ subjectId });
     if (guestToken) {
       await new MergeGuestCart(this, this.customerWork).execute({
         subjectId,
@@ -640,32 +666,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
     }
     return result;
-  }
-
-  async ecommerceModuleProductInitialGrantIncludes(props: {
-    productId: string;
-  }) {
-    return new InitialGrantProducts(
-      this.modules.ecommerce.storesToProducts,
-    ).includes(props.productId);
-  }
-
-  async freeSubscriptionEnsure(props: { subjectId: string }) {
-    await new FreeSubscription(this.getFreeSubscriptionDependencies()).execute({
-      id: props.subjectId,
-    });
-  }
-
-  protected getFreeSubscriptionDependencies(): IFreeSubscriptionDependencies {
-    return {
-      repository: this.repository,
-      module: this.module,
-      modules: this.modules,
-      fulfillPaidOrderInTransaction: (scope) =>
-        this.ecommerceOrderProceedService.fulfillPaidOrderInTransaction(scope),
-      dispatchPaidEffects: (effect) =>
-        this.ecommerceOrderProceedService.dispatchPaidEffects(effect),
-    };
   }
 
   async deleteAnonymousSubjects(props?: IDeleteAnonymousSubjectsExecuteProps) {
@@ -702,9 +702,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         find: (findProps) => this.module.subjectsToRoles.find(findProps),
       },
       {
-        reason: "billing-module-currency",
+        reason: "billing-module-wallet",
         find: (findProps) =>
-          this.module.subjectsToBillingModuleCurrencies.find(findProps),
+          this.module.subjectsToBillingModuleWallets.find(findProps),
       },
     ];
   }
@@ -763,7 +763,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       providerContractPaymentIntentId?: string;
     },
   ) {
-    return new EcommerceOrderCheckout({
+    const result = await new EcommerceOrderCheckout({
       repository: this.repository,
       assertPaymentStage: (subjectId, orderId) =>
         this.orderWork.assertPaymentStage(subjectId, orderId),
@@ -772,6 +772,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       module: this.module,
       modules: this.modules,
     }).execute(props, internal);
+    if (
+      result.billingModule.invoices.some((invoice) => invoice.status === "paid")
+    ) {
+      await this.ecommerceOrderProceedService.fulfillConfirmedCheckout(
+        props.id,
+        props.ecommerceModule.orders.map((order) => order.id),
+        result.billingModule.invoices,
+      );
+    }
+    return result;
   }
 
   async crmModuleFormRequestCreate(props: ICrmFormRequestCreateProps) {
@@ -918,14 +928,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       rolesToEcommerceModuleProducts:
         this.module.role.module.rolesToEcommerceModuleProducts,
     }).execute(props);
-  }
-
-  async telegramCheckoutFreeSubscription(
-    props: ITelegramCheckoutFreeSubscriptionExecuteProps,
-  ) {
-    return new TelegramCheckoutFreeSubscription(
-      this.getFreeSubscriptionDependencies(),
-    ).execute(props);
   }
 
   protected getChatLifecycleService() {

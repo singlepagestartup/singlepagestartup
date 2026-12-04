@@ -41,7 +41,7 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 
 Open **Funnels** on a store page to see its CRM funnels. The list lives at `/:language/ecommerce/stores/:storeSlug/crm/funnels`. Open `/new` under that path to create a funnel, or open `/:funnelSlug` to edit its stages and run a store test. Renaming a funnel preserves its address. The link in a test chat returns to the editor for that funnel.
 
-Stores link to their catalog at `/products`, employees at `/employees`, tasks at `/crm` and funnels at `/crm/funnels`, relative to the store URL. Owners can open `/settings` to connect a provider, assign it to an agent and inspect token reservations and transfers for tasks. Set the payer and spending limits in the funnel editor.
+Stores link to their catalog at `/products`, employees at `/employees`, tasks at `/crm` and funnels at `/crm/funnels`, relative to the store URL. Owners can open `/settings` to connect a provider, assign it to an agent and inspect wallet reservations and transfers for tasks. Set the payer and spending limits in the funnel editor.
 
 The **Employees** page lets an owner or administrator create a named AI Subject and open a private conversation with its Social profile. Reopening the employee returns to the same conversation for that operator. Send “Remember…” or “Запомни…” to save a source in the employee’s profile. The sidebar also lets the operator edit sources, upload reference files and manage the employee’s skills.
 
@@ -60,13 +60,15 @@ Knowledge, use the sidebar.
 
 Choose the employee as the assignee in a funnel stage and select the skills that stage needs. An operator can also assign an existing task from its details. Customer replies use the assigned employee’s knowledge. The worker includes the chosen skills for the current stage. Private training messages stay in the operator’s conversation.
 
-A customer's message belongs to a Social thread linked to a CRM task. RBAC verifies the customer and the current assignment. The Agent worker claims the message event and calls the provider connection assigned to that assistant and capability. The store's current funnel determines who funds the task and its spending limit. A task funded by the customer also requires the customer's approval.
+A customer's message belongs to a Social thread linked to a CRM task. RBAC verifies the customer and the current assignment. The Execution service claims the message event and calls the provider connection assigned to that assistant and capability. The store funds each executor payout. For usage-priced orders, the buyer approves the rate and selects a USD wallet before sending a paid request.
 
 Store owners can assign provider capabilities to AI Subjects with an `assistant` or `crm-agent` grant in that store. The same grant check applies when the worker resolves a model for the current assignee.
 
 The worker processes each CRM task’s pending messages in order for the current assignment, and a manager can take over in the same thread. Knowledge draws on permitted sources linked to the customer’s sending profile and the assigned product expert’s profile. The composer saves the model choice on each message, and RBAC resolves it through an active provider connection allowed for the current stage.
 
-Each external call has an attempt ID and a reserved maximum. Settlement records the provider's charge or a rate-card estimate, the internal currency transfers and the released amount. The technical provider Subject identifies the external account. Replies use the assigned executor and the current stage. The customer can read the result from the original conversation. [Billing transactions](../billing/models/transaction/README.md)
+Each Execution links the requester and the executor to the CRM task’s stage record and to its Billing receipts. The order records the store’s payouts and the buyer’s payment. [Execution](./models/execution/README.md)
+
+For usage pricing, the first paid operation places one hold for the incoming request. The product attribute `work_request_reserve_usd` supplies the amount recorded in the accepted tariff. As each provider call completes, the store pays that executor. At the end of the request the buyer pays the total of the payouts plus the store’s markup. Billing releases the hold and records any remaining debt on the buyer’s USD account. Each subsequent request needs enough available funds for its own hold. For a fixed-price order, the buyer pays the agreed price at the stage configured in the offer. [Billing transactions](../billing/models/transaction/README.md)
 
 AI Chat composers accumulate file selections in one horizontally scrolling row
 above the text field. Cards have previews, removal, drag reordering and arrow
@@ -128,9 +130,7 @@ AI profile UUID literal, and the role is
 assigned to the authenticated owner through `subjects-to-roles`. No
 profile-to-role relation or extra authorization middleware is introduced.
 
-The AI Chat account menu reads the single token balance through
-`GET /api/rbac/subjects/:id/billing-module/balance`. The private account role
-grants that exact Subject path, and owner middleware rejects another Subject.
+The account menu links to RUB deposits and to wallet accounts. The authenticated Subject's wallet page shows the available and reserved amounts in each currency, bank offers and posted transactions.
 Project, Skill and Source record wrappers use scoped SDK query functions.
 Scoped message responses include their authors and ordered Files, so chat
 rows need no global relation or File listing permission. Reading an owned
@@ -176,34 +176,8 @@ each delay, because one request can lose several natural keys in sequence:
 a replay restarts at the first find-or-create and meets the next contended
 insert. A request
 that loses the `subjects-to-identities` insert drops the subject it had just
-created, so a replay never leaves an orphaned subject behind. Telegram calls
-free-subscription provisioning only when bootstrap returns
-`shouldCheckoutFreeSubscription=true` (registration or `/start`); ordinary
-messages remain independent from billing.
-
-Email/password, OAuth and wallet authentication ensure the shared
-`free-subscription` product after creating the personal profile. Existing
-active subscriptions retain their terms; signing in again does not create a
-second order or grant another allowance. A new free order completes local
-zero-price invoice settlement and delivery before authentication returns.
-Personal Profile creation and the initial Free grant use a Subject-scoped
-transaction lock; fulfillment also locks the Order. The graph, accepted
-Invoice, Role and initial 3000 credits commit together. Free provisioning owns
-that transaction and dispatches effects after commit; it makes no loopback
-checkout or payment-provider call inside the transaction.
-
-Configure the free product through the runtime API or admin interface: price
-zero, interval `day`, token top-up `3000`, and the associated access role.
-Keep its interval and top-up attributes separate from other tariffs. The
-internal `dummy` provider records the local zero-price settlement. Free grants
-3000 credits once per registered account and cannot be repurchased or renewed
-through self-service checkout. Its interval remains Order metadata, not a
-daily credit schedule. Paid subscription cycles and one-off top-ups add their
-configured credits once per accepted Invoice; pack quantities multiply the
-credit amount. Expiry, cancellation and revocation do not reset wallets or
-remove previously granted credits. CRM work debits the funding wallet through the work ledger. Order and Subject jobs still
-manage paid subscription lifecycle and access. Repository data snapshots are
-not the configuration interface.
+created, so a replay never leaves an orphaned subject behind.
+A RUB deposit uses a card payment and the bank wallet selected at checkout. The wallet receives the purchased amount after payment confirmation. The buyer can then request a RUB-to-USD bank quote, confirm it, and approve the USD rate for a service in the order chat. The work ledger reserves and settles the measured cost against the approved wallet.
 
 ### Repair and rollout
 
@@ -254,6 +228,7 @@ may share the `default` variant and remain separate records.
 | [permission](./models/permission/README.md) | Permission rules (method/path) |
 | [role](./models/role/README.md)             | Role definitions               |
 | [subject](./models/subject/README.md)       | Authenticated subjects         |
+| [execution](./models/execution/README.md) | Paid work execution and recovery |
 | [widget](./models/widget/README.md)         | Auth UI widgets                |
 
 ---
@@ -269,11 +244,15 @@ may share the `default` variant and remain separate records.
 | [subjects-to-blog-module-articles](./relations/subjects-to-blog-module-articles/README.md)                     | Link subjects to articles        |
 | [subjects-to-ecommerce-module-orders](./relations/subjects-to-ecommerce-module-orders/README.md)               | Link subjects to orders          |
 | [subjects-to-ecommerce-module-products](./relations/subjects-to-ecommerce-module-products/README.md)           | Link subjects to products        |
+| [subjects-to-file-storage-module-files](./relations/subjects-to-file-storage-module-files/README.md) | Record private file ownership |
 | [subjects-to-identities](./relations/subjects-to-identities/README.md)                                         | Link subjects to identities      |
 | [subjects-to-notification-module-topics](./relations/subjects-to-notification-module-topics/README.md)         | Link subjects to topics          |
 | [subjects-to-roles](./relations/subjects-to-roles/README.md)                                                   | Link subjects to roles           |
 | [subjects-to-social-module-chats](./relations/subjects-to-social-module-chats/README.md)                       | Record the creator of a chat     |
 | [subjects-to-social-module-profiles](./relations/subjects-to-social-module-profiles/README.md)                 | Link subjects to social profiles |
+| [subjects-to-executions](./relations/subjects-to-executions/README.md) | Record requester and executor |
+| [executions-to-billing-module-transactions](./relations/executions-to-billing-module-transactions/README.md) | Link work reservations and payouts |
+| [executions-to-crm-module-tasks-to-stages](./relations/executions-to-crm-module-tasks-to-stages/README.md) | Link CRM stage state and history event |
 
 ---
 

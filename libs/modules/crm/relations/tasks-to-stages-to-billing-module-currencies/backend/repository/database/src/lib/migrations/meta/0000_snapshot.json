@@ -1,0 +1,99 @@
+{
+  "id": "5bddbf68-688b-43fe-8cf2-078ff4fad112",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_cm_task_event_currency": {
+      "name": "sps_cm_task_event_currency",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'cart'"
+        },
+        "task_to_stage_id": {
+          "name": "task_to_stage_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "billing_module_currency_id": {
+          "name": "billing_module_currency_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_cm_task_event_currency_task_to_stage_id_sps_cm_tasks_to_stages_id_fk": {
+          "name": "sps_cm_task_event_currency_task_to_stage_id_sps_cm_tasks_to_stages_id_fk",
+          "tableFrom": "sps_cm_task_event_currency",
+          "tableTo": "sps_cm_tasks_to_stages",
+          "columnsFrom": [
+            "task_to_stage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_cm_task_event_currency_billing_module_currency_id_sps_bg_currency_id_fk": {
+          "name": "sps_cm_task_event_currency_billing_module_currency_id_sps_bg_currency_id_fk",
+          "tableFrom": "sps_cm_task_event_currency",
+          "tableTo": "sps_bg_currency",
+          "columnsFrom": [
+            "billing_module_currency_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

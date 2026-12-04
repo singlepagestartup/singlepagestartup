@@ -1,3 +1,4 @@
+import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/model";
 import { checkChatCover } from "./chat-cover";
 import { checkTaskChatScope } from "./task-chat-scope";
 import assert from "node:assert/strict";
@@ -22,7 +23,7 @@ import {
   RequestCustomerWorkChat,
   RequestSubjectIdOwner,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { createService as createWorker } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { Handler as SocialActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Handler as SocialMessageCreate } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as AddMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/profile/create";
@@ -350,13 +351,13 @@ it("transfers an eligible task between a manager and an agent without losing con
         await assert.rejects(
           subject.customerWork.deliverReply({
             ...work[0],
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Obsolete assignment",
           }),
         );
         const agentReply = {
           ...latestWork[0],
-          attemptId: randomUUID(),
+          executionId: randomUUID(),
           text: "Font received.",
         };
         const firstReply = await subject.customerWork.deliverReply(agentReply);
@@ -651,7 +652,7 @@ it("transfers an eligible task between a manager and an agent without losing con
           });
           const answer = await subject.customerWork.deliverReply({
             ...staffWork,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Ответ на вопрос менеджера.",
           });
           const discussion = await subject.crmWorkspace.thread(owner.id, {
@@ -696,7 +697,7 @@ it("transfers an eligible task between a manager and an agent without losing con
         await assert.rejects(
           subject.customerWork.deliverReply({
             ...interruptedWork,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Запоздалый ответ",
           }),
         );
@@ -803,7 +804,7 @@ it("transfers an eligible task between a manager and an agent without losing con
         );
         const response = await subject.customerWork.deliverReply({
           ...pendingReply,
-          attemptId: randomUUID(),
+          executionId: randomUUID(),
           text: "Delivery on Monday.",
         });
         const placement = await social.threadsToMessages.find({
@@ -873,9 +874,29 @@ it("transfers an eligible task between a manager and an agent without losing con
               .where(eq(TaskEvent.id, queued.eventId));
           }
         }
-        expect(await replyActions(thread.id, unanswered.id)).toMatchObject([
-          { id: waiting.id, payload: { status: "failed" } },
-        ]);
+        expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
+        const failureNotice = await social.message.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "workReplyKey",
+                  method: "eq",
+                  value: customerWorkReplyFailureNoticeKey(queued.eventId),
+                },
+              ],
+            },
+          },
+        });
+        expect(failureNotice).toHaveLength(1);
+        expect(failureNotice[0].metadata).toMatchObject({
+          customerWorkReplyFailure: "prepare",
+        });
+        expect(
+          (
+            await subject.crmWorkspace.thread(owner.id, discussion)
+          ).messages.map(({ id }) => id),
+        ).toContain(failureNotice[0].id);
         expect(await replyActions(scope.threadId, unanswered.id)).toEqual([]);
         expect(
           await subject.customerWork.listPendingWork({ taskId: scope.taskId }),
@@ -895,14 +916,18 @@ it("transfers an eligible task between a manager and an agent without losing con
         assert.ok(pendingResend);
         await subject.customerWork.deliverReply({
           ...pendingResend,
-          attemptId: randomUUID(),
+          executionId: randomUUID(),
           text: "Delivery confirmed.",
         });
         await subject.customerWork.ack(pendingResend);
         expect(await replyActions(thread.id, resent.id)).toEqual([]);
-        expect(await replyActions(thread.id, unanswered.id)).toMatchObject([
-          { id: waiting.id, payload: { status: "failed" } },
-        ]);
+        expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
+        const messages = (
+          await subject.crmWorkspace.thread(owner.id, discussion)
+        ).messages;
+        expect(
+          messages.filter(({ id }) => id === failureNotice[0].id),
+        ).toHaveLength(1);
         const legacy = await open(owner.id, "Legacy shared account", true);
         assert.equal(
           (await settings.presentation(owner.id, legacy.chatId)).canManageChat,

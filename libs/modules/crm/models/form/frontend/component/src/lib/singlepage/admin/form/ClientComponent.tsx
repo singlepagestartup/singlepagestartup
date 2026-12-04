@@ -139,6 +139,7 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.widgetsToForms
           ? props.widgetsToForms({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -146,12 +147,14 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.formsToSteps
           ? props.formsToSteps({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.formsToRequests
           ? props.formsToRequests({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

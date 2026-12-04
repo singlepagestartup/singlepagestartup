@@ -7,7 +7,12 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import {
+  Table as OrderTransaction,
+  bankQuoteConfirmationVariant,
+} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type {
   IOrderWork,
   IOrderWorkFile,
@@ -71,6 +76,135 @@ function storedWork(record: IOrderWork): IOrderWork {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override get writeScope() {
+    return isNull(Table.bankQuote);
+  }
+
+  override async updateFirstByField(
+    field: string,
+    value: unknown,
+    data: Record<string, unknown>,
+  ) {
+    const order = await this.consumeFirstByField(field, value, data);
+    if (!order) {
+      throw new Error("Conflict error. No editable Order matches this request");
+    }
+    return order;
+  }
+
+  override async deleteFirstByField(field: string, value: unknown) {
+    const deleted = await super.deleteFirstByField(field, value);
+    if (!deleted && (await this.findByField(field, value)).length) {
+      throw new Error("Conflict error. No editable Order matches this request");
+    }
+    return deleted;
+  }
+
+  async promoteBankExchange(id: string) {
+    const [order] = await this.db
+      .update(Table)
+      .set({ status: "paid", type: "history", variant: "currency-exchange" })
+      .where(
+        and(
+          eq(Table.id, id),
+          eq(Table.type, "quote"),
+          sql`not exists (select 1 from ${OrderTransaction} where ${OrderTransaction.orderId} = ${Table.id} and ${OrderTransaction.variant} = ${bankQuoteConfirmationVariant})`,
+          sql`${Table.bankQuote}->>'operationType' = 'exchange'`,
+        ),
+      )
+      .returning({ id: Table.id });
+    if (!order) {
+      throw new Error(
+        "Conflict error. No pending exchange quote matches this order",
+      );
+    }
+  }
+
+  private checkPublicQuery(
+    props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
+  ) {
+    for (const clauses of [
+      props?.params?.filters?.and,
+      props?.params?.orderBy?.and,
+    ]) {
+      if (!Array.isArray(clauses)) {
+        continue;
+      }
+      for (const clause of clauses) {
+        if (
+          typeof clause?.column === "string" &&
+          !Object.hasOwn(this.selectSchema.shape, clause.column.split("->>")[0])
+        ) {
+          throw new Error("Validation error. Unknown public Order column");
+        }
+      }
+    }
+  }
+
+  override async find(
+    props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
+  ) {
+    this.checkPublicQuery(props);
+    return super.find(props);
+  }
+
+  override async count(
+    props?: Parameters<DatabaseRepository<typeof Table>["count"]>[0],
+  ) {
+    this.checkPublicQuery(props);
+    return super.count(props);
+  }
+
+  async insertBankQuote(quote: IBankQuote) {
+    const { id, ...bankQuote } = quote;
+    await this.db
+      .insert(Table)
+      .values({ id, bankQuote, type: "quote", variant: "bank-quote" });
+  }
+
+  async lockBankQuote(id: string, senderWalletId: string) {
+    const [row] = await this.db
+      .select({ terms: Table.bankQuote })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          sql`${Table.bankQuote}->>'senderWalletId' = ${senderWalletId}`,
+        ),
+      )
+      .for("update");
+    if (row?.terms) {
+      const [confirmation] = await this.db
+        .select({ receiptId: OrderTransaction.transactionId })
+        .from(OrderTransaction)
+        .where(
+          and(
+            eq(OrderTransaction.orderId, id),
+            eq(OrderTransaction.variant, bankQuoteConfirmationVariant),
+          ),
+        );
+      return {
+        terms: { ...row.terms, id },
+        receiptId: confirmation?.receiptId ?? null,
+      };
+    }
+    return undefined;
+  }
+
+  async acceptBankQuote(id: string, receiptId: string, duplicate = false) {
+    await this.db.insert(OrderTransaction).values({
+      orderId: id,
+      transactionId: receiptId,
+      variant: bankQuoteConfirmationVariant,
+    });
+    await this.db
+      .update(Table)
+      .set({
+        status: duplicate ? "duplicate" : "paid",
+      })
+      .where(and(eq(Table.id, id), isNotNull(Table.bankQuote)));
+  }
+
   async fulfillmentForOrder(orderId: string) {
     await this.trackRead({
       and: [{ column: "id", method: "eq", value: orderId }],

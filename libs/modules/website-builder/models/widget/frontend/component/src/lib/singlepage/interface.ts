@@ -1,3 +1,6 @@
+import type { IPresentationSlots as IServiceDetailPresentationSlots } from "./content-service-detail/interface";
+import type { IWalletPresentationSlots } from "./content-wallet-accounts/interface";
+import type { IComponentProps as IContentWalletAccounts } from "./content-wallet-accounts/interface";
 import type { IComponentProps as IContentServiceList } from "./content-service-list/interface";
 import type { IComponentProps as IContentServiceDetail } from "./content-service-detail/interface";
 import type { IComponentProps as IContentConsultant } from "./content-consultant/interface";
@@ -41,6 +44,7 @@ import { IComponentProps as IFooterDefaultComponentProps } from "./footer-defaul
 import { IComponentProps as INavbarDefaultComponentProps } from "./navbar-default/interface";
 import type { IComponentProps as IContentFeatureFindRow } from "./content-feature-find-row/interface";
 export type IComponentProps =
+  | IContentWalletAccounts
   | IHiddenComponentProps
   | IContentRich
   | IContentCta
@@ -84,3 +88,6 @@ export type IComponentProps =
   | IAdminV2TableComponentProps
   | IAdminV2TableRowComponentProps
   | never;
+
+export interface IPresentationSlots
+  extends IServiceDetailPresentationSlots, IWalletPresentationSlots {}

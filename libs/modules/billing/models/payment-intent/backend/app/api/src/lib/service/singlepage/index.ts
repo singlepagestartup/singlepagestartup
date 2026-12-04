@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { createModule } from "../module";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import { z } from "zod";
@@ -12,7 +13,6 @@ import { inject, injectable } from "inversify";
 import { CRUDService, DI, consistencyContext } from "@sps/shared-backend-api";
 import {
   Table,
-  privateCheckoutFields,
 } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Repository } from "../../repository";
 import { Service as CheckoutDispatch } from "../startup/checkout-dispatch";
@@ -57,7 +57,10 @@ import {
   parseExactMonetaryAmount,
   providerMinorUnits,
 } from "@sps/backend-utils";
-import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
+import {
+  currencyPrecision,
+  type ICurrencyPrecisionInput,
+} from "@sps/shared-utils";
 
 interface IStripeInvoiceProps {
   paymentIntentId: string;
@@ -101,6 +104,80 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  isCardPaymentProvider(provider: string | null | undefined): boolean {
+    return (
+      !!provider &&
+      (["stripe", "paykeeper", "tiptoppay", "cloudpayments"].includes(
+        provider,
+      ) ||
+        provider === "payselection" ||
+        provider.startsWith("payselection-"))
+    );
+  }
+
+  isWalletDepositPaymentProvider(provider: string | null | undefined): boolean {
+    return provider === "dummy" || this.isCardPaymentProvider(provider);
+  }
+
+  /** Regional Payselection checkout routes issue invoices under the shared provider name. */
+  cardInvoiceProvider(provider: string | null | undefined) {
+    return provider?.startsWith("payselection-") ? "payselection" : provider;
+  }
+
+  paymentProviderPrecision(
+    provider: string,
+    currency: string | ICurrencyPrecisionInput,
+  ): number {
+    const precision = currencyPrecision(currency);
+    if (provider === "telegram-star") {
+      return 0;
+    }
+    if (provider === "dummy") {
+      return precision;
+    }
+    const currencySlug = (
+      typeof currency === "string" ? currency : currency.slug
+    )?.toLowerCase();
+    if (
+      provider === "stripe" &&
+      precision !== 2 &&
+      currencySlug !== "usd" &&
+      currencySlug !== "rub"
+    ) {
+      throw new Error(
+        "Validation error. This Stripe adapter supports currencies with two decimal places; choose another payment provider",
+      );
+    }
+    if (
+      [
+        "stripe",
+        "cloudpayments",
+        "tiptoppay",
+        "paykeeper",
+        "0xprocessing",
+      ].includes(provider) ||
+      provider.startsWith("payselection")
+    ) {
+      return 2;
+    }
+    return precision;
+  }
+
+  isConfirmedInvoice(
+    intent: { status: string },
+    invoice: { status: string } | null | undefined,
+  ): boolean {
+    return intent.status === "succeeded" && invoice?.status === "paid";
+  }
+
+  walletDepositProviders(candidates: readonly string[]): string[] {
+    return candidates.filter(
+      (provider) =>
+        this.isWalletDepositPaymentProvider(provider) &&
+        this.isProviderAllowed({ provider }),
+    );
+  }
+
   /** Whether the adapter owns future subscription payment scheduling. */
   schedulesSubscriptionPayments(props: { provider: string }): boolean {
     return props.provider === "stripe";
@@ -122,21 +199,112 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     id: string;
     data: Partial<typeof Table.$inferSelect>;
   }) {
-    if (
-      props.data.amount === undefined &&
-      !privateCheckoutFields.some((field) => field in props.data)
-    ) {
-      return super.update(props);
-    }
-    // Serialize amount changes with checkout preparation on this same intent.
     return this.repository.withPaymentIntentLock(props.id, async () => {
       const intent = await this.findById({ id: props.id });
+      if (intent?.checkoutProvider === "wallet") {
+        throw new Error(
+          "Permission error. Wallet Payment Intents are server managed",
+        );
+      }
       const data = this.checkoutDispatch.writableData(props.data, intent);
-      return super.update({
-        id: props.id,
-        data,
-      });
+      return super.update({ id: props.id, data });
     });
+  }
+
+  override delete(props: { id: string }) {
+    return this.repository.withPaymentIntentLock(props.id, async () => {
+      const intent = await this.findById({ id: props.id });
+      if (intent?.checkoutProvider === "wallet") {
+        throw new Error(
+          "Permission error. Wallet Payment Intents are server managed",
+        );
+      }
+      return super.delete(props);
+    });
+  }
+
+  async prepareWalletPayment(props: { amount: string; currencyId: string }) {
+    if (!consistencyContext.getStore()?.database) {
+      throw new Error(
+        "Conflict error. Preparing wallet payment requires an owner transaction",
+      );
+    }
+    const intent = await this.repository.insertWalletPayment(props);
+    await this.module.paymentIntentsToCurrencies.create({
+      data: { paymentIntentId: intent.id, currencyId: props.currencyId },
+    });
+    const invoice = await this.module.invoice.createWalletInvoice(props.amount);
+    await this.module.paymentIntentsToInvoices.create({
+      data: { paymentIntentId: intent.id, invoiceId: invoice.id },
+    });
+    return intent;
+  }
+
+  async finishWalletPayment(props: {
+    paymentIntentId: string;
+    invoiceId: string;
+    amount: string;
+    receiptId: string | null;
+  }) {
+    if (!consistencyContext.getStore()?.database) {
+      throw new Error(
+        "Conflict error. Completing wallet payment requires an owner transaction",
+      );
+    }
+    return this.settlement.withInvoice(
+      {
+        invoiceId: props.invoiceId,
+        paymentIntentId: props.paymentIntentId,
+        provider: "wallet",
+      },
+      async (invoice, [intent]) => {
+        const [invoiceAmount, intentAmount] = await Promise.all([
+          this.module.invoice.walletAmount(invoice.id),
+          this.repository.walletAmount(intent.id),
+        ]);
+        if (
+          invoice.status !== "draft" ||
+          intent.checkoutProvider !== "wallet" ||
+          intent.status !== "requires_confirmation" ||
+          !invoiceAmount ||
+          !intentAmount ||
+          !new Decimal(invoiceAmount).eq(props.amount) ||
+          !new Decimal(intentAmount).eq(props.amount)
+        ) {
+          throw new Error("Conflict error. Wallet payment terms changed");
+        }
+        const updated = await this.module.invoice.updateWalletInvoice(
+          invoice.id,
+          props.receiptId,
+        );
+        if (!updated) {
+          throw new Error(
+            "Conflict error. Wallet invoice is no longer available",
+          );
+        }
+        const payment = await this.repository.consumeFirstByField(
+          "id",
+          intent.id,
+          { status: props.receiptId ? "succeeded" : "canceled" },
+          {
+            and: [
+              { column: "checkoutProvider", method: "eq", value: "wallet" },
+              {
+                column: "status",
+                method: "eq",
+                value: "requires_confirmation",
+              },
+            ],
+          },
+        );
+        if (!payment) {
+          throw new Error(
+            "Conflict error. Wallet Payment Intent is no longer available",
+          );
+        }
+        return updated;
+      },
+    );
   }
 
   prepareCheckoutDispatch(props: IPrepareCheckoutDispatch) {
@@ -1472,41 +1640,56 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
 
     if (props.action === "create") {
-      const randomString = Math.random().toString(36).substring(7);
-      const invoice = await invoiceApi.create({
-        data: {
-          amount: props.entity.amount,
-          status: "open",
-          providerId: `${randomString}`,
-          paymentUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
-          successUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
-          cancelUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
-          provider: "dummy",
+      return this.repository.withPaymentIntentLock(
+        props.entity.id,
+        async () => {
+          const links = await this.module.paymentIntentsToInvoices.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "paymentIntentId",
+                    method: "eq",
+                    value: props.entity.id,
+                  },
+                ],
+              },
+            },
+          });
+          if (links.length > 1) {
+            throw new Error(
+              "Conflict error. The test payment has multiple invoices",
+            );
+          }
+          let invoiceId = links[0]?.invoiceId;
+          if (!invoiceId) {
+            const invoice = await this.module.invoice.create({
+              data: {
+                amount: props.entity.amount,
+                status: "open",
+                providerId: crypto.randomUUID(),
+                paymentUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
+                successUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
+                cancelUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
+                provider: "dummy",
+              },
+            });
+            if (!invoice) {
+              throw new Error("Not Found error. Invoice not found");
+            }
+            invoiceId = invoice.id;
+            await this.module.paymentIntentsToInvoices.create({
+              data: { paymentIntentId: props.entity.id, invoiceId },
+            });
+          }
+          return this.settlePayment({
+            paymentIntentId: props.entity.id,
+            invoiceId,
+            provider: "dummy",
+            amount: props.entity.amount,
+          });
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      if (!invoice) {
-        throw new Error("Not Found error. Invoice not found");
-      }
-
-      await paymentIntentsToInvoicesApi.create({
-        data: {
-          paymentIntentId: props.entity.id,
-          invoiceId: invoice.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      return invoice;
+      );
     } else {
       const invoices = await invoiceApi.find({
         params: {

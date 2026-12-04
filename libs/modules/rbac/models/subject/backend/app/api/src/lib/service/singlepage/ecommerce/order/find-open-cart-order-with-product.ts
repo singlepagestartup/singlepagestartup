@@ -63,22 +63,17 @@ export class Service {
               method: "eq",
               value: props.productId,
             },
-            { column: "parentLineId", method: "isNull", value: null },
-            ...(props.offerId
-              ? [
-                  {
-                    column: "offerId",
-                    method: "eq" as const,
-                    value: props.offerId,
-                  },
-                ]
-              : []),
           ],
         },
       },
     });
 
-    return ordersToProducts?.[0]?.orderId || null;
+    const selected = ordersToProducts.find(
+      (line) =>
+        !line.parentLineId &&
+        (!props.offerId || line.offerId === props.offerId),
+    );
+    return selected?.orderId ?? null;
   }
 
   private async findOpenCartOrderIds(props: {

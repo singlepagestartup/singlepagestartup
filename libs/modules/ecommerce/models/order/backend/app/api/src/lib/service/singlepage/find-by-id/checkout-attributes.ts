@@ -41,6 +41,7 @@ export function isSupportedOrderType(value: string): value is IOrderType {
 
 export type IResult = {
   amount: number;
+  exactAmount?: string;
   type: IOrderType;
   interval?: IOrderInterval;
 };

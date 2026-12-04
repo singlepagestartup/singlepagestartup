@@ -53,6 +53,7 @@ describe("GIVEN: admin-v2 card server data integration", () => {
     const find = jest.fn();
 
     const element = await Component({
+      language: "en",
       variant: "admin-v2-card",
       isServer: true,
       module: "ecommerce",
@@ -101,6 +102,7 @@ describe("GIVEN: admin-v2 card server data integration", () => {
     const count = jest.fn().mockResolvedValue(undefined);
 
     const element = await Component({
+      language: "en",
       variant: "admin-v2-card",
       isServer: true,
       api: { count } as any,

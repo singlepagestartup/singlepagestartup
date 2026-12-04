@@ -8,6 +8,7 @@ export function Component(props: IComponentPropsExtended) {
       {props.data.map((entity, index) => {
         return (
           <AdminTableRow
+            language={props.language}
             key={index}
             module="ecommerce"
             name="orders-to-billing-module-payment-intents"

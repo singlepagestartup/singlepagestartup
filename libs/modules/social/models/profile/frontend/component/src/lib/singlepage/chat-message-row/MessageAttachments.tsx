@@ -54,6 +54,7 @@ export function MessageAttachments(props: IMessageAttachmentsProps) {
   }
   return (
     <MessagesToFileStorageModuleFiles
+      language={props.language}
       variant="find"
       isServer={false}
       apiProps={{
@@ -72,6 +73,7 @@ export function MessageAttachments(props: IMessageAttachmentsProps) {
         const ids = links.map((link) => link.fileStorageModuleFileId);
         return (
           <FileStorageModuleFile
+            language={props.language}
             isServer={false}
             variant="find"
             apiProps={{

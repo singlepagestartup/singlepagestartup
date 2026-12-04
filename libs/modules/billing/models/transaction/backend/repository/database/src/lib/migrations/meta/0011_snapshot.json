@@ -1,0 +1,176 @@
+{
+  "id": "12912d48-9d89-4acb-bd2b-ca045bf94ce5",
+  "prevId": "7cdeba96-bb41-41f8-a817-2297afcac5f7",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_bg_transaction": {
+      "name": "sps_bg_transaction",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "operation_type": {
+          "name": "operation_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operation_key": {
+          "name": "operation_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(44, 18)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "advance_amount": {
+          "name": "advance_amount",
+          "type": "numeric(44, 18)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "work_amount": {
+          "name": "work_amount",
+          "type": "numeric(44, 18)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_amount": {
+          "name": "provider_amount",
+          "type": "numeric(44, 18)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "charge_label": {
+          "name": "charge_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_confirmation": {
+          "name": "provider_confirmation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sps_bg_external_credit_key": {
+          "name": "sps_bg_external_credit_key",
+          "columns": [
+            {
+              "expression": "operation_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sps_bg_transaction\".\"operation_type\" = 'deposit'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sps_bg_wallet_posting_key": {
+          "name": "sps_bg_wallet_posting_key",
+          "columns": [
+            {
+              "expression": "operation_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "operation_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sps_bg_transaction\".\"operation_type\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sps_bg_wallet_posting_terms": {
+          "name": "sps_bg_wallet_posting_terms",
+          "value": "\"sps_bg_transaction\".\"operation_type\" IS NULL OR (\"sps_bg_transaction\".\"operation_key\" IS NOT NULL AND \"sps_bg_transaction\".\"kind\" = 'transfer')"
+        },
+        "sps_bg_advance_maximum": {
+          "name": "sps_bg_advance_maximum",
+          "value": "\"sps_bg_transaction\".\"advance_amount\" >= 0 AND \"sps_bg_transaction\".\"advance_amount\" <= \"sps_bg_transaction\".\"amount\""
+        },
+        "sps_bg_transaction_amount_positive": {
+          "name": "sps_bg_transaction_amount_positive",
+          "value": "\"sps_bg_transaction\".\"amount\" > 0 OR (\"sps_bg_transaction\".\"kind\" = 'charge' AND \"sps_bg_transaction\".\"amount\" = 0)"
+        },
+        "sps_bg_transaction_valid_kind": {
+          "name": "sps_bg_transaction_valid_kind",
+          "value": "(\"sps_bg_transaction\".\"kind\" = 'reserve' AND \"sps_bg_transaction\".\"state\" IN ('held','released','settled')) OR (\"sps_bg_transaction\".\"kind\" IN ('transfer', 'allocation', 'movement', 'charge') AND \"sps_bg_transaction\".\"state\" = 'posted')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

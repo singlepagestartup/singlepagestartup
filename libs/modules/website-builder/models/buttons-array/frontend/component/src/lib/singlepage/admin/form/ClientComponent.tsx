@@ -132,6 +132,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.buttonsArraysToButtons
           ? props.buttonsArraysToButtons({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -140,6 +141,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToButtonsArrays
           ? props.widgetsToButtonsArrays({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -148,6 +150,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.slidesToButtonsArrays
           ? props.slidesToButtonsArrays({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -156,6 +159,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.featuresToButtonsArrays
           ? props.featuresToButtonsArrays({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

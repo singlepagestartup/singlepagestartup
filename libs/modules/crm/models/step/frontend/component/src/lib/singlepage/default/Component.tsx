@@ -44,6 +44,7 @@ export function Component(props: IComponentPropsExtended) {
       ) : null}
       <div className="grid w-full min-w-0 gap-5 sm:grid-cols-2">
         <StepsToInputs
+          language={props.language}
           isServer={false}
           variant="find"
           apiProps={{

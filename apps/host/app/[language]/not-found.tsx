@@ -1,9 +1,15 @@
 import { Component as HostModulePage } from "@sps/host/models/page/frontend/component";
+import { language as readRouteLanguage } from "next/root-params";
 import { internationalization } from "@sps/shared-configuration";
 
 export default async function NotFoundPage() {
+  const requested = await readRouteLanguage();
+  const language =
+    internationalization.languages.find(({ code }) => code === requested)
+      ?.code ?? internationalization.defaultLanguage.code;
   return (
     <HostModulePage
+      language={language}
       isServer={true}
       variant="find-by-url"
       url="/404"
@@ -13,7 +19,9 @@ export default async function NotFoundPage() {
         if (!data) {
           return (
             <div className="w-screen h-screen flex items-center justify-center">
-              <p className="font-bold text-4xl">Not found</p>
+              <p className="font-bold text-4xl">
+                {language === "ru" ? "Страница не найдена" : "Page not found"}
+              </p>
             </div>
           );
         }
@@ -25,7 +33,7 @@ export default async function NotFoundPage() {
             dataSource="props"
             data={data}
             url="/404"
-            language={internationalization.defaultLanguage.code}
+            language={language}
           />
         );
       }}

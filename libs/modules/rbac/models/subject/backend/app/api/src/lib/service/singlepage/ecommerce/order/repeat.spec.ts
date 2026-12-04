@@ -238,19 +238,35 @@ it.each([0, -1, 1.5, quantityBounds.max + 1])(
   },
 );
 
-it("rejects Initial Free before replacing the cart", async () => {
+it("rejects repeating a legacy line when the store has closed its only offer", async () => {
   const f = fixture();
-  f.service.modules.ecommerce.storesToProducts.find.mockResolvedValue([
-    { productId: "product-a", settings: { initialGrant: true } },
+  const ecommerce = f.service.modules.ecommerce;
+  ecommerce.storesToProducts.find.mockResolvedValue([
+    {
+      id: "closed",
+      productId: "product-a",
+      settings: { closedForNewOrders: true },
+    },
   ]);
-  f.service.modules.ecommerce.product.findById.mockResolvedValue({
-    id: "product-a",
-    slug: "welcome",
-  });
   await expect(f.operation.execute(props)).rejects.toThrow(
-    "authentication bootstrap",
+    "original offer is closed to new orders",
   );
-  expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
+  expect(ecommerce.storesToProducts.find).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [
+          {
+            column: "productId",
+            method: "inArray",
+            value: ["product-a", "product-b"],
+          },
+          { column: "storeId", method: "eq", value: "store" },
+        ],
+      },
+    },
+  });
+  expect(ecommerce.order.delete).not.toHaveBeenCalled();
+  expect(ecommerce.order.create).not.toHaveBeenCalled();
 });
 
 it("keeps the current cart when current product checkout attributes became incompatible", async () => {

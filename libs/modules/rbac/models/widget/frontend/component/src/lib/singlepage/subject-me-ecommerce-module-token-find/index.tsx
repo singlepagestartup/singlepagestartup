@@ -8,7 +8,7 @@ import type { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
-      Skeleton={<Skeleton />}
+      Skeleton={<Skeleton language={props.language} />}
       Component={ChildComponent}
       Provider={Provider}
       clientApi={clientApi}

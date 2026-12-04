@@ -1,7 +1,6 @@
 "use client";
 
 import { useId } from "react";
-import { Component as SocialChat } from "../../../widget/singlepage/chat-overview-default";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import type { IComponentProps, IWorkResultFile } from "./interface";
 
@@ -18,65 +17,58 @@ export function Component(props: IComponentProps) {
     ? `Заказ ${props.orderId}`
     : `Консультация ${props.reference}`;
 
-  return (
-    <SocialChat
-      key={props.reference}
-      chat={{
+  return props.renderChat({
+    chat: {
+      id: props.reference,
+      name: props.title,
+      description: reference,
+      icon: "general",
+      unread: 0,
+      memberIds: ["customer", "operator"],
+    },
+    conversation: {
+      thread: {
         id: props.reference,
-        name: props.title,
-        description: reference,
-        icon: "general",
+        title: props.title,
+        description: `${reference} · ${participant}`,
+        excerpt: "",
+        date: "",
         unread: 0,
-        memberIds: ["customer", "operator"],
-      }}
-      conversation={{
-        thread: {
-          id: props.reference,
-          title: props.title,
-          description: `${reference} · ${participant}`,
-          excerpt: "",
-          date: "",
-          unread: 0,
-        },
-        messages: props.messages.map((message) => ({
-          id: message.id,
-          author: message.author || "Магазин",
-          role: "",
-          time: "",
-          side: message.kind === "customer" ? "outgoing" : "incoming",
-          body: message.body,
-          attachments: message.attachments,
-          reactions: [],
-        })),
-        onSend: props.onSend,
-        actions: props.handoff === "assistant" && (
+      },
+      messages: props.messages.map((message) => ({
+        id: message.id,
+        author: message.author || "Магазин",
+        role: "",
+        time: "",
+        side: message.kind === "customer" ? "outgoing" : "incoming",
+        body: message.body,
+        attachments: message.attachments,
+        reactions: [],
+      })),
+      onSend: props.onSend,
+      actions: props.handoff === "assistant" && (
+        <button type="button" className={actionClass} onClick={props.onHandoff}>
+          Позвать менеджера
+        </button>
+      ),
+      timelineFooter: props.resultStatus ? (
+        <>
+          <ResultReview {...props} resultId={resultId} />
+          {props.delivery}
+        </>
+      ) : (
+        props.onAddToCart && (
           <button
             type="button"
             className={actionClass}
-            onClick={props.onHandoff}
+            onClick={props.onAddToCart}
           >
-            Позвать менеджера
+            Добавить в корзину · {props.price.toLocaleString("ru-RU")} ₽
           </button>
-        ),
-        timelineFooter: props.resultStatus ? (
-          <>
-            <ResultReview {...props} resultId={resultId} />
-            {props.delivery}
-          </>
-        ) : (
-          props.onAddToCart && (
-            <button
-              type="button"
-              className={actionClass}
-              onClick={props.onAddToCart}
-            >
-              Добавить в корзину · {props.price.toLocaleString("ru-RU")} ₽
-            </button>
-          )
-        ),
-      }}
-    />
-  );
+        )
+      ),
+    },
+  });
 }
 
 function ResultReview(props: IComponentProps & { resultId: string }) {

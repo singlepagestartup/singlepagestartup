@@ -37,6 +37,66 @@
   A change to the shared seed or migration path needs a downstream use case
   and a check against data from another project.
 
+## Domain data and relations
+
+- A pair of business entities has one many-to-many relation. Either endpoint
+  can be a model or another relation. Resolve the real endpoints through the
+  registered schema before adding a table, including renamed fields, foreign
+  keys and the reverse direction. Use the existing relation's `variant` for
+  roles such as purchase, refund and work expense. Apply the same rule to a
+  model whose behavior depends on its variant.
+- Store exactly two endpoint identifiers on each relation row, one for each
+  side named by the relation. Its own primary key identifies the association.
+  If a third entity participates, link it to that row by its primary key in a
+  separate binary relation. For example, `stores-to-products-to-attributes`
+  stores the Store–Product row ID and the Attribute ID. It obtains the Store
+  and Product through the first row. Apply this rule to UUIDs, text keys,
+  arrays and nested JSON, including references to another row of the same table.
+- Relation rows have their own primary key. Repeated endpoint IDs, pairs and
+  variants are valid. Enforce a rule such as one settlement per request in the
+  owning service, using its transaction and lock when simultaneous requests
+  can move money twice. Before proposing database cardinality limits, document
+  the explicit operator requirement or evidence of widespread downstream harm
+  and why checking the operation in its service is insufficient.
+  Keep foreign keys to the actual endpoints.
+- Give each independently stored domain model or relation an owning API and SDK.
+  Register its effective table and route with Consistency. Follow a returned ID
+  through the SDK to a record of that same kind. A read-only resource can expose
+  reads while its owning service controls writes. For operator-managed data,
+  wire the resource into the admin and verify that an authorized operator can
+  reach it, change a setting and read back the result. For historical records,
+  verify the read path. Apply this rule to domain records with their own identity
+  and lifecycle, including those declared inside another entity's schema.
+- Keep one writable owner for each fact. Read values through existing relations
+  when their IDs determine the answer. A relation stores facts specific to that
+  association. Before storing a quantity or amount, show which independently
+  chosen fact it represents. A quantity selected on an order line belongs to
+  the line. An exchange debit already posted by Billing is read from Billing
+  through the transaction endpoint. A DTO may expose that value on a read.
+  For an immutable snapshot, specify the event and the historical question it
+  answers. Test that changing the source preserves the accepted result.
+- Billing Transaction stores scalar facts about that transaction. Resolve its
+  originating order or line through the owning module's relation. Give the
+  operation its own retry key and each fee a receipt-local label. Resolve its
+  wallets, denomination, related movements and charges from their binary
+  relations in the owning service. The receipt is a read result. When a
+  caller needs its debit and credit totals, calculate them from the recorded
+  amounts in the service. Check the physical table as well as the response.
+- Keep selectable rules and calculations in the owning, overridable service.
+  Use the repository for queries, constraints and atomic storage operations.
+  Preserve the transaction, lock order and idempotency when moving a rule.
+  Keep calculations on the API. SDK methods call the shared transport and
+  preserve the operation's input and response contract.
+- Apply the [module order](module-dependencies.md) to identifiers and payloads.
+  Name the entity, module and role where needed to distinguish different IDs.
+  Prefer wallet movement to an unexplained term such as `leg`. Use established
+  abbreviations only when their meaning is clear in the owning domain.
+- Before the first release, target a clean installation with the current schema
+  and seed data. Recreate disposable development data when a pilot changes.
+  After release, add a backfill only for an identified supported installation
+  or released data shape that needs it. Generate schema migrations through
+  the owning repository target.
+
 ## Control flow
 
 Write backend handlers, services, middleware and their tests so a reviewer can

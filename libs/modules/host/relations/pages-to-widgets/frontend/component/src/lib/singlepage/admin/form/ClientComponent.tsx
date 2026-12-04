@@ -88,6 +88,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <PageSelectInput
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="pageId"
@@ -95,6 +96,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <WidgetSelectInput
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="widgetId"

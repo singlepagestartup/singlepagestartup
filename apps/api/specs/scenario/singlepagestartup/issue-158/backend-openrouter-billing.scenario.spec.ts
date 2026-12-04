@@ -11,11 +11,21 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
-import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { Hono } from "hono";
+import { signJwt } from "@sps/backend-utils";
+import { bootstrap as bootstrapRbac } from "@sps/rbac/backend/app/api/src/lib/bootstrap";
+import {
+  providerConnections,
+  changeProviderConnection,
+} from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/provider-connections";
+import { workAccounts } from "../../test-utils/work-accounts";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
+import {
+  currencyPrecision,
+  KV_PROVIDER,
+  RBAC_JWT_SECRET,
+} from "@sps/shared-utils";
 import { loadScenarioEnv } from "../issue-154/test-utils/env";
 
 loadScenarioEnv();
@@ -48,17 +58,13 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-it.each([
-  { provider: "openrouter", payer: "store-owner" },
-  { provider: "openai", payer: "store-owner" },
-  { provider: "openai", payer: "customer" },
-] as const)(
-  "settles a CRM chat reply once through $provider funded by $payer",
-  async ({ provider, payer }) => {
-    // Exercise the regular services and database. Only the paid HTTP boundary is replaced.
-    const external = jest
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (url) => {
+it.each(["openrouter", "openai"] as const)(
+  "settles a customer-funded CRM chat reply and reconciles a historic store-funded %s reservation",
+  async (provider) => {
+    const apiHost = "http://provider-settings.test";
+    const app = new Hono();
+    const external = jest.fn(
+      async (url: RequestInfo | URL, _init?: RequestInit) => {
         expect(String(url)).toBe(
           provider === "openrouter"
             ? "https://openrouter.ai/api/v1/chat/completions"
@@ -79,11 +85,24 @@ it.each([
             ...(provider === "openrouter" ? { cost: 0.001 } : {}),
           },
         });
-      });
+      },
+    );
+    const network = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((url, init) =>
+        String(url).startsWith(apiHost + "/")
+          ? Promise.resolve(app.request(String(url), init))
+          : external(url, init),
+      );
     try {
       await getDrizzle({}).transaction(async (tx) =>
         withConsistencyDatabase(tx, async () => {
-          const service = createService(createAppAssembly());
+          const assembly = createAppAssembly();
+          const service = createService(assembly);
+          // This fixture dispatches its events inside the transaction that owns them.
+          jest.spyOn(service, "wakeCustomerWork").mockImplementation(() => {});
+          const { app: rbacApp } = await bootstrapRbac(assembly);
+          app.route("/api/rbac", rbacApp.hono);
           const { rbac, ecommerce, crm } = service.modules;
           const owner = await rbac.subject.create({
             data: { variant: "default" },
@@ -100,6 +119,15 @@ it.each([
           await rbac.subjectsToIdentities.create({
             data: { subjectId: customer.id, identityId: identity.id },
           });
+          const ownerIdentity = await rbac.identity.create({
+            data: {
+              provider: "email_and_password",
+              email: `owner-${owner.id}@example.invalid`,
+            },
+          });
+          await rbac.subjectsToIdentities.create({
+            data: { subjectId: owner.id, identityId: ownerIdentity.id },
+          });
           const store = await ecommerce.store.create({ data: {} });
           const product = await ecommerce.product.create({
             data: { adminTitle: "Scenario phone" },
@@ -112,16 +140,18 @@ it.each([
             },
           });
           const storeId = store.id;
-          const currencyId = randomUUID();
-          const payerId = payer === "customer" ? customer.id : owner.id;
-          await tx
-            .insert(Currency)
-            .values({ id: currencyId, title: "Work credits", symbol: "SPS" });
-          await tx.insert(Wallet).values({
-            subjectId: payerId,
-            billingModuleCurrencyId: currencyId,
-            amount: "20",
-          });
+          const { usd, open, storeWallet } = await workAccounts(
+            rbac.subject,
+            storeId,
+            owner.id,
+          );
+          const currencyId = usd.id;
+          const customerWallet = await open(customer.id);
+          await service.modules.billing.walletsToCurrencies.applyDelta(
+            customerWallet,
+            currencyId,
+            "20",
+          );
           await rbac.subjectsToEcommerceModuleStores.create({
             data: {
               subjectId: owner.id,
@@ -129,6 +159,17 @@ it.each([
               variant: "owner",
             },
           });
+          const employee = await rbac.subject.crmWorkspace.execute(owner.id, {
+            kind: "create-employee",
+            employee: {
+              storeId,
+              name: "Phone support",
+              operationKey: randomUUID(),
+            },
+          });
+          if (employee.kind !== "create-employee")
+            throw new Error("Expected a store employee");
+          const agentWallet = await open(employee.data.id);
           await crm.funnel.save({
             storeId,
             name: "Product question",
@@ -137,7 +178,7 @@ it.each([
             definition: {
               initialStageId: "reply",
               workFunding: {
-                payer,
+                payer: "customer",
                 currencyId,
                 maxTaskAmount: "20",
                 maxRunAmount: "5",
@@ -146,6 +187,7 @@ it.each([
                 {
                   id: "reply",
                   name: "Reply",
+                  defaultAssigneeSubjectId: employee.data.id,
                   instruction: "Answer the product question.",
                   actions: [],
                 },
@@ -162,74 +204,104 @@ it.each([
           const task = await crm.task.get({ storeId, taskId: initial.taskId });
           if (!task.assigneeId)
             throw new Error("Consultation must have an assigned assistant");
-          const connections = rbac.subject.providerConnections;
+          const ownerToken = await signJwt(
+            { subjectId: owner.id, type: "access", lifetimeInSeconds: 600 },
+            RBAC_JWT_SECRET!,
+          );
+          const options = {
+            headers: { Authorization: `Bearer ${ownerToken}` },
+          };
+          const sdk = { id: owner.id, storeId, host: apiHost, options };
+          const url = `/api/rbac/subjects/${owner.id}/stores/${storeId}/provider-connections`;
           const credential = "synthetic-test-credential";
-          const connected = await connections.change(owner.id, {
-            operation: "connect",
-            storeId,
-            label: provider,
-            provider,
-            externalAccount: "scenario-account",
-            secret: credential,
-          });
-          await connections.change(owner.id, {
-            ...(provider === "openai"
-              ? { operation: "assign-default" as const }
-              : { operation: "assign" as const, assistantId: task.assigneeId }),
-            storeId,
-            connectionId: connected.id,
-            capability: "text",
-            model: "scenario-model",
-            terms: {
-              maxInputTokens: 32000,
-              maxOutputTokens: 128,
-              maxCostUsd: "1",
-              inputUsdPerMillion: "2",
-              outputUsdPerMillion: "4",
-              usdPerSps: "0.01",
-              workMultiplier: "1.5",
-              version: "test-v1",
+          const connected = await changeProviderConnection({
+            ...sdk,
+            data: {
+              operation: "connect",
+              storeId,
+              label: provider,
+              provider,
+              externalAccount: "scenario-account",
+              secret: credential,
             },
           });
-          await expect(connections.list(customer.id, storeId)).rejects.toThrow(
-            "Store ownership",
-          );
-          if (payer === "customer") {
-            const unapproved = await rbac.subject.customerWork.execute(
-              customer.id,
-              {
-                operation: "message",
-                storeId,
-                taskId: initial.taskId,
-                operationKey: randomUUID(),
-                text: "Before agreement",
-              },
-            );
-            const request = unapproved.messages.find(
-              (row) => row.body === "Before agreement",
-            );
-            if (!request) throw new Error("Expected pre-consent message");
-            expect(
-              await rbac.subject.customerWork.pendingForMessage({
-                threadId: initial.threadId,
-                messageId: request.id,
-              }),
-            ).toBeNull();
-            const quote = await rbac.subject.customerWork.viewForThread(
-              customer.id,
-              initial.threadId,
-            );
-            if (!quote?.price)
-              throw new Error("Expected current prices before approval");
-            await rbac.subject.customerWork.execute(customer.id, {
-              operation: "approve-budget",
+          const model = "scenario-model";
+          const terms = {
+            maxInputTokens: 32000,
+            maxOutputTokens: 128,
+            maxCostUsd: "1",
+            inputUsdPerMillion: "2",
+            outputUsdPerMillion: "4",
+            settlementCurrency: "usd" as const,
+            workMultiplier: "1.5",
+            version: "test-v1",
+          };
+          await changeProviderConnection({
+            ...sdk,
+            data: {
+              ...(provider === "openai"
+                ? { operation: "assign-default" as const }
+                : {
+                    operation: "assign" as const,
+                    assistantId: task.assigneeId,
+                  }),
               storeId,
-              taskId: task.id,
+              connectionId: connected.id,
+              capability: "text",
+              model,
+              terms,
+            },
+          });
+          const customerToken = await signJwt(
+            { subjectId: customer.id, type: "access", lifetimeInSeconds: 600 },
+            RBAC_JWT_SECRET!,
+          );
+          const customerOptions = {
+            headers: { Authorization: `Bearer ${customerToken}` },
+          };
+          expect((await app.request(url, customerOptions)).status).toBe(401);
+          expect(
+            (
+              await app.request(
+                url.replace(owner.id, customer.id),
+                customerOptions,
+              )
+            ).status,
+          ).toBe(403);
+          const unapproved = await rbac.subject.customerWork.execute(
+            customer.id,
+            {
+              operation: "message",
+              storeId,
+              taskId: initial.taskId,
               operationKey: randomUUID(),
-              maximum: "20",
-              priceKey: quote.price.key,
-            });
-          }
+              text: "Before agreement",
+            },
+          );
+          const request = unapproved.messages.find(
+            (row) => row.body === "Before agreement",
+          );
+          if (!request) throw new Error("Expected pre-consent message");
+          expect(
+            await rbac.subject.customerWork.pendingForMessage({
+              threadId: initial.threadId,
+              messageId: request.id,
+            }),
+          ).toBeNull();
+          const quote = await rbac.subject.customerWork.viewForThread(
+            customer.id,
+            initial.threadId,
+          );
+          if (!quote?.price)
+            throw new Error("Expected current prices before approval");
+          await rbac.subject.customerWork.execute(customer.id, {
+            operation: "approve-budget",
+            storeId,
+            taskId: task.id,
+            operationKey: randomUUID(),
+            maximum: "20",
+            priceKey: quote.price.key,
+          });
           const posted = await rbac.subject.customerWork.execute(customer.id, {
             operation: "message",
             storeId,
@@ -257,38 +329,65 @@ it.each([
           expect(
             view?.messages.filter((row) => row.body.includes("lithium-ion")),
           ).toHaveLength(1);
-          const report = await connections.list(owner.id, storeId);
+          const report = await providerConnections(sdk);
           expect(JSON.stringify(report)).not.toContain(credential);
-          const held = report.operations.find((op) => op.kind === "reserve");
+          expect(
+            (await app.request(url, options)).headers.get("Cache-Control"),
+          ).toBe("private, no-store");
+          const held = report.operations.find(
+            (op) =>
+              op.kind === "reserve" && op.providerWork?.executionId === reply.id,
+          );
           const transfers = report.operations.filter(
-            (op) => op.kind === "transfer",
+            (op) => op.kind === "transfer" && op.reservationId === held?.id,
           );
           expect(held?.providerWork).toMatchObject({
             provider,
-            attemptId: reply.id,
+            providerSettlement: "external",
+            executionId: reply.id,
+            stepKey: "reply",
+            eventId: pending.eventId,
             state: "delivered",
             basis: provider === "openrouter" ? "provider" : "rate-card",
           });
           expect(transfers).toHaveLength(2);
-          const charge = provider === "openrouter" ? 0.1 : 0.012;
+          const charge = provider === "openrouter" ? 0.001 : 0.00012;
           expect(
-            Number(transfers.find((op) => op.senderId === payerId)?.amount),
+            Number(transfers.find((op) => op.senderId === customer.id)?.amount),
           ).toBeCloseTo(charge * 1.5, 10);
           expect(
             Number(
               transfers.find(
-                (op) => op.recipientId === report.connections[0].subjectId,
+                (op) =>
+                  op.recipientId === employee.data.id &&
+                  op.senderId === owner.id,
               )?.amount,
             ),
           ).toBeCloseTo(charge, 10);
           expect(
             Number(
-              await rbac.subjectsToBillingModuleCurrencies.total(
-                customer.id,
+              await service.modules.billing.walletsToCurrencies.total(
+                customerWallet,
                 currencyId,
               ),
             ),
-          ).toBeCloseTo(payer === "customer" ? 20 - charge * 1.5 : 0, 10);
+          ).toBeCloseTo(20 - charge * 1.5, 10);
+          expect(
+            Number(
+              await service.modules.billing.walletsToCurrencies.total(
+                agentWallet,
+                currencyId,
+              ),
+            ),
+          ).toBeCloseTo(charge, 10);
+          expect(
+            Number(
+              await service.modules.billing.walletsToCurrencies.total(
+                storeWallet,
+                currencyId,
+              ),
+            ),
+          ).toBeCloseTo(charge * 0.5, 10);
           const ambiguous = await rbac.subject.customerWork.execute(
             customer.id,
             {
@@ -312,6 +411,43 @@ it.each([
           const unknown = await service.dispatch(second);
           expect(unknown.state).toBe("unknown");
           expect(await service.dispatch(second)).toEqual(unknown);
+          const otherConnection = await changeProviderConnection({
+            ...sdk,
+            data: {
+              operation: "connect",
+              storeId,
+              label: "Second provider account",
+              provider,
+              externalAccount: "other",
+              secret: credential,
+            },
+          });
+          const post = (data: object) =>
+            app.request(url, {
+              ...options,
+              method: "POST",
+              body: JSON.stringify({ data }),
+            });
+          const wrongScope = {
+            operation: "reconcile",
+            storeId,
+            connectionId: otherConnection.id,
+          };
+          const foreign = await post({ ...wrongScope, executionId: unknown.id });
+          const missing = await post({
+            ...wrongScope,
+            executionId: randomUUID(),
+          });
+          for (const response of [foreign, missing]) {
+            expect(response.status).toBe(404);
+            expect(await response.json()).toMatchObject({
+              error: "Not Found error. Provider operation rejected",
+            });
+          }
+          const heldUnknown = (await providerConnections(sdk)).operations.find(
+            (row) => row.providerWork?.executionId === unknown.id,
+          );
+          expect(heldUnknown?.providerWork?.reconcileRequested).toBeFalsy();
           const resolution =
             provider === "openai"
               ? { kind: "no-charge" as const, reference: "statement-218" }
@@ -322,17 +458,20 @@ it.each([
                   inputTokens: 12,
                   outputTokens: 6,
                 };
-          await connections.change(owner.id, {
-            operation: "reconcile",
-            storeId,
-            connectionId: connected.id,
-            attemptId: unknown.id,
-            resolution,
+          await changeProviderConnection({
+            ...sdk,
+            data: {
+              operation: "reconcile",
+              storeId,
+              connectionId: connected.id,
+              executionId: unknown.id,
+              resolution,
+            },
           });
           await service.reconcile(30, storeId);
-          const reconciled = (
-            await connections.list(owner.id, storeId)
-          ).operations.find((op) => op.providerWork?.attemptId === unknown.id);
+          const reconciled = (await providerConnections(sdk)).operations.find(
+            (op) => op.providerWork?.executionId === unknown.id,
+          );
           expect(reconciled?.state).toBe(
             provider === "openai" ? "released" : "settled",
           );
@@ -342,6 +481,216 @@ it.each([
           });
           expect(reconciled?.providerWork?.state).toBe("failed");
           expect(external).toHaveBeenCalledTimes(2);
+          const connection = report.connections.find(
+            ({ id }) => id === connected.id,
+          );
+          if (!connection) {
+            throw new Error("Expected the configured provider connection");
+          }
+          const historicFunnel = await crm.funnel.save({
+            storeId,
+            name: "Store-funded provider work",
+            kind: "consultation",
+            definition: {
+              initialStageId: "prepare",
+              workFunding: { payer: "store-owner", currencyId },
+              stages: [{ id: "prepare", name: "Prepare", actions: [] }],
+            },
+          });
+          const opened = await crm.task.open({
+            storeId,
+            funnelId: historicFunnel.id,
+            customerId: owner.id,
+            actorId: owner.id,
+            operationKey: randomUUID(),
+          });
+          const historicTask = await crm.task.assign({
+            storeId,
+            taskId: opened.id,
+            expectedRevision: opened.revision,
+            actorId: owner.id,
+            assigneeId: employee.data.id,
+            assigneeKind: "ai",
+            operationKey: randomUUID(),
+          });
+          expect(historicTask.orderId).toBeNull();
+          const [historicStage, historicEvent] = await Promise.all([
+            crm.tasksToStages.stateForTask(
+              historicTask.id,
+              historicTask.stageId,
+            ),
+            crm.tasksToStages.byOperation(
+              historicTask.id,
+              historicTask.openingKey,
+            ),
+          ]);
+          if (!historicStage || !historicEvent) {
+            throw new Error(
+              "Expected a stable store task stage and its opening event",
+            );
+          }
+          const historic = await service.create({
+            data: {
+              assignmentRevision: historicTask.assignmentRevision,
+              publicationId: historicTask.publicationId,
+              stepKey: "request-routing",
+              capability: "decision",
+              providerConnectionId: connected.id,
+              providerIdentityId: connection.identityId,
+              credentialVersion: connection.version,
+              provider,
+              externalAccount: connection.externalAccount,
+              model,
+              terms,
+              currencyId,
+              maximum: "1",
+              state: "unknown",
+            },
+          });
+          await service.stageLinks.link({
+            executionId: historic.id,
+            crmModuleTaskStageId: historicStage.id,
+            crmModuleTaskStageEventId: historicEvent.id,
+          });
+          await rbac.subject.workParticipants.create({
+            data: {
+              executionId: historic.id,
+              subjectId: owner.id,
+              variant: "requester",
+              origin: true,
+            },
+          });
+          await rbac.subject.workParticipants.create({
+            data: {
+              executionId: historic.id,
+              subjectId: historicTask.assigneeId,
+              variant: "executor",
+              origin: true,
+            },
+          });
+          const ledger = rbac.subject.workLedger;
+          const providerWallet = await open(connection.subjectId);
+          await service.modules.billing.walletsToCurrencies.applyDelta(
+            storeWallet,
+            currencyId,
+            "20",
+          );
+          const oldHold = await ledger.reserve({
+            storeId,
+            taskId: historicTask.id,
+            actorId: owner.id,
+            senderId: owner.id,
+            recipientId: employee.data.id,
+            currencyId,
+            operationKey: `work:${historic.id}`,
+            purpose: "agent-work",
+            amount: "1",
+            budget: "20",
+            workFunding: {
+              payer: "store-owner",
+              payerWalletId: storeWallet,
+              recipientWalletId: agentWallet,
+              provider: {
+                subjectId: connection.subjectId,
+                walletId: providerWallet,
+              },
+              precision: currencyPrecision(usd),
+            },
+          });
+          await service.transactionLinks.create({
+            data: {
+              executionId: historic.id,
+              billingModuleTransactionId: oldHold.id,
+              variant: "reservation",
+            },
+          });
+          await ledger.changeProviderWorkByReservationId(
+            storeId,
+            oldHold.id,
+            () => ({
+              connectionId: connected.id,
+              provider,
+              externalAccount: historic.externalAccount,
+              model: historic.model,
+              state: "unknown",
+            }),
+          );
+          const advanceData = {
+            operation: "fund" as const,
+            storeId,
+            connectionId: connected.id,
+            executionId: historic.id,
+            taskId: historicTask.id,
+            currencyId,
+            amount: "0.00000001",
+            operationKey: randomUUID(),
+          };
+          const advance = await changeProviderConnection({
+            ...sdk,
+            data: advanceData,
+          });
+          await expect(
+            changeProviderConnection({ ...sdk, data: advanceData }),
+          ).resolves.toEqual(advance);
+          const historicStatement = {
+            kind: "charged" as const,
+            reference: "old-owner-statement",
+            usd: "0.0004",
+            inputTokens: 12,
+            outputTokens: 6,
+          };
+          const statement = await changeProviderConnection({
+            ...sdk,
+            data: {
+              operation: "reconcile",
+              storeId,
+              connectionId: connected.id,
+              executionId: historic.id,
+              resolution: historicStatement,
+            },
+          });
+          expect(statement.id).toBe(oldHold.id);
+          await service.reconcile(30, storeId);
+          const history = await providerConnections(sdk);
+          expect(
+            history.operations.find((row) => row.id === advance.id),
+          ).toMatchObject({ reservationId: oldHold.id, senderId: owner.id });
+          expect(
+            history.operations.find((row) => row.id === oldHold.id),
+          ).toMatchObject({
+            state: "settled",
+            providerWork: {
+              executionId: historic.id,
+              stepKey: historic.stepKey,
+              eventId: historicEvent.id,
+              publicationId: historic.publicationId,
+              resolution: { ...historicStatement, actorId: owner.id },
+            },
+          });
+          const historicTransfers = history.operations.filter(
+            ({ reservationId }) => reservationId === oldHold.id,
+          );
+          expect(historicTransfers).toHaveLength(3);
+          expect(historicTransfers).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                id: advance.id,
+                recipientId: connection.subjectId,
+              }),
+              expect.objectContaining({
+                purpose: "agent-work",
+                senderId: owner.id,
+                recipientId: employee.data.id,
+                amount: "0.000599990000",
+              }),
+              expect.objectContaining({
+                purpose: "provider-work",
+                senderId: employee.data.id,
+                recipientId: connection.subjectId,
+                amount: "0.000399990000",
+              }),
+            ]),
+          );
           if (provider === "openrouter") {
             const text = "Check a generation with delayed usage";
             const next = await rbac.subject.customerWork.execute(customer.id, {
@@ -381,9 +730,9 @@ it.each([
               });
             });
             await service.reconcile(30, storeId);
-            const updated = await connections.list(owner.id, storeId);
+            const updated = await providerConnections(sdk);
             const entry = updated.operations.find(
-              (op) => op.providerWork?.attemptId === interrupted.id,
+              (op) => op.providerWork?.executionId === interrupted.id,
             );
             expect(entry).toMatchObject({
               state: "settled",
@@ -399,7 +748,7 @@ it.each([
     } catch (error) {
       if (error !== rollback) throw error;
     } finally {
-      external.mockRestore();
+      network.mockRestore();
     }
   },
   90_000,

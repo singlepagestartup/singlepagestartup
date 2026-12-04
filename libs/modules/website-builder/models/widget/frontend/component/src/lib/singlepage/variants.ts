@@ -1,3 +1,4 @@
+import { Component as ContentWalletAccounts } from "./content-wallet-accounts";
 import { Component as ContentServiceList } from "./content-service-list";
 import { Component as ContentServiceDetail } from "./content-service-detail";
 import { Component as ContentConsultant } from "./content-consultant";
@@ -41,6 +42,7 @@ import { Component as FooterDefaultComponent } from "./footer-default";
 import { Component as NavbarDefaultComponent } from "./navbar-default";
 import { Component as ContentFeatureFindRow } from "./content-feature-find-row";
 export const variants = {
+  "content-wallet-accounts": ContentWalletAccounts,
   "content-service-list": ContentServiceList,
   "content-service-detail": ContentServiceDetail,
   "content-consultant": ContentConsultant,

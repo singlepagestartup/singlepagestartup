@@ -5,7 +5,6 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export const variant = "card" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
   layout?: "module" | "guide";
 }
 export interface IComponentPropsExtended

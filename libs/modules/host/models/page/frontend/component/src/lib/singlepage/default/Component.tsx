@@ -19,6 +19,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <PagesToLayouts
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -69,6 +70,7 @@ export function Component(props: IComponentPropsExtended) {
                 }
               >
                 <PagesToWidgets
+                  language={props.language}
                   isServer={props.isServer}
                   variant="find"
                   apiProps={{
@@ -112,6 +114,7 @@ export function Component(props: IComponentPropsExtended) {
 function LayoutWidgets(props: ILayoutWidgetsProps) {
   return (
     <LayoutsToWidgets
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -135,6 +138,7 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
             language={props.language}
           >
             <Widget
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               apiProps={{

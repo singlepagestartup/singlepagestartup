@@ -1,9 +1,23 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { and, desc, eq, getTableColumns, or, sql } from "drizzle-orm";
-import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  inArray,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
+import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
+import { Table as WalletLinks } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
+import { Table as CurrencyLinks } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import {
   DatabaseRepository,
+  withConsistencyTransaction,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/billing/models/transaction/backend/repository/database";
@@ -11,95 +25,156 @@ import { Table } from "@sps/billing/models/transaction/backend/repository/databa
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async history(storeId: string, before?: string, taskId?: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: storeId }],
-    });
-    await trackRepositoryRead(Parties, this.db);
-    const pageSize = 100;
-    const earlier = before
-      ? sql`(${Table.createdAt}, ${Table.id}) < (
-      select ${Table.createdAt}, ${Table.id} from ${Table}
-      where ${Table.storeId} = ${storeId} and ${Table.id} = ${before})`
-      : undefined;
-    const rows = await this.db
-      .select({
-        ...getTableColumns(Table),
-        senderWalletId: Parties.senderWalletId,
-        recipientWalletId: Parties.recipientWalletId,
-        advanceRecipientWalletId: Parties.advanceRecipientWalletId,
-      })
-      .from(Table)
-      .innerJoin(Parties, eq(Parties.transactionId, Table.id))
-      .where(
-        and(
-          eq(Table.storeId, storeId),
-          taskId ? eq(Table.taskId, taskId) : undefined,
-          earlier,
-        ),
-      )
-      .orderBy(desc(Table.createdAt), desc(Table.id))
-      .limit(pageSize + 1);
-    const items = rows.slice(0, pageSize);
-    return {
-      items,
-      nextCursor: rows.length > pageSize ? items[pageSize - 1].id : null,
-    };
+  atomic<T>(run: () => Promise<T>) {
+    return withConsistencyTransaction(this.db, run);
   }
 
-  pendingReconciliations(limit: number, storeId?: string) {
+  async lockOperation(
+    senderWalletId: string,
+    operationType: string,
+    key: string,
+  ) {
+    await this.db.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["billing.wallet-operation", senderWalletId, operationType, key])},0))`,
+    );
+  }
+
+  async walletOperationByKey(
+    senderWalletId: string,
+    operationType: NonNullable<typeof Table.$inferSelect.operationType>,
+    operationKey: string,
+  ) {
+    await this.trackRead();
+    await trackRepositoryRead(WalletLinks, this.db);
+    const [record] = await this.db
+      .select(getTableColumns(Table))
+      .from(Table)
+      .innerJoin(
+        WalletLinks,
+        and(
+          eq(WalletLinks.transactionId, Table.id),
+          eq(WalletLinks.variant, "sender"),
+          eq(WalletLinks.walletId, senderWalletId),
+        ),
+      )
+      .where(
+        and(
+          eq(Table.operationType, operationType),
+          eq(Table.operationKey, operationKey),
+        ),
+      )
+      .limit(1);
+    return record;
+  }
+
+  async walletOperationRows(
+    walletIds: string[],
+    limit: number,
+    before?: string,
+  ) {
+    await this.trackRead();
+    await trackRepositoryRead(WalletLinks, this.db);
+    await trackRepositoryRead(TransactionLinks, this.db);
+    const direct = this.db
+      .select({ id: WalletLinks.id })
+      .from(WalletLinks)
+      .where(
+        and(
+          eq(WalletLinks.transactionId, Table.id),
+          inArray(WalletLinks.variant, [
+            "sender",
+            "recipient",
+            "advance-recipient",
+          ]),
+          inArray(WalletLinks.walletId, walletIds),
+        ),
+      );
+    const movement = this.db
+      .select({ id: TransactionLinks.id })
+      .from(TransactionLinks)
+      .innerJoin(
+        WalletLinks,
+        eq(WalletLinks.transactionId, TransactionLinks.targetTransactionId),
+      )
+      .where(
+        and(
+          eq(TransactionLinks.sourceTransactionId, Table.id),
+          inArray(TransactionLinks.variant, ["movement", "charge-movement"]),
+          inArray(WalletLinks.variant, ["sender", "recipient", "payer"]),
+          inArray(WalletLinks.walletId, walletIds),
+        ),
+      );
+    const earlier = before
+      ? sql`(${Table.createdAt},${Table.id}) < (select created_at,id from ${Table} where id = ${before})`
+      : undefined;
     return this.db
       .select()
       .from(Table)
       .where(
         and(
-          storeId ? eq(Table.storeId, storeId) : undefined,
-          sql`(${Table.providerWork} ->> 'reconcileRequested' = 'true'
-        OR ${Table.providerWork} ->> 'state' IN ('received','settled')
-        OR (${Table.providerWork} ->> 'state' = 'unknown' AND (
-          ${Table.providerWork} ->> 'resolution' IS NOT NULL
-          OR (${Table.providerWork} ->> 'provider' = 'openrouter'
-            AND ${Table.providerWork} ->> 'providerRequestId' IS NOT NULL
-            AND (${Table.providerWork} ->> 'checkedAt' IS NULL OR ${Table.updatedAt} < now() - interval '10 minutes'))))
-        OR (${Table.providerWork} ->> 'state' = 'dispatching' AND ${Table.updatedAt} < now() - interval '3 minutes'))`,
+          notInArray(Table.kind, ["movement", "charge"]),
+          or(exists(direct), exists(movement)),
+          earlier,
         ),
       )
-      .orderBy(Table.updatedAt, Table.id)
+      .orderBy(desc(Table.createdAt), desc(Table.id))
       .limit(limit);
   }
 
-  async obligations(
-    walletId: string,
-    currencyId: string,
-    storeId: string,
-    taskId: string,
-    eventId?: string,
-    stageId?: string,
-  ) {
-    await trackRepositoryRead(Table, this.db);
-    await trackRepositoryRead(Parties, this.db, {
-      and: [{ column: "currencyId", method: "eq", value: currencyId }],
+  async heldRows(params: { walletId?: string; currencyId?: string }) {
+    await this.trackRead({
+      and: [{ column: "state", method: "eq", value: "held" }],
     });
-    const wallet = or(
-      eq(Parties.senderWalletId, walletId),
-      eq(Parties.advanceRecipientWalletId, walletId),
-    );
-    const task = and(
-      eq(Table.storeId, storeId),
-      eq(Table.taskId, taskId),
-      eq(Table.kind, "reserve"),
-    );
-    const used = sql`case when ${Table.state} = 'held' then ${Table.amount} when ${Table.state} = 'settled' then (${Table.settlement}->>'workAmount')::numeric else 0 end`;
-    const [totals] = await this.db
-      .select({
-        held: sql<string>`coalesce(sum(case when ${Table.state} <> 'held' then 0 when ${Parties.senderWalletId} = ${walletId} then ${Table.amount}-${Table.advanceAmount} when ${Parties.advanceRecipientWalletId} = ${walletId} then ${Table.advanceAmount} else 0 end),0)::text`,
-        committed: sql<string>`coalesce(sum(${used}) filter (where ${task}),0)::text`,
-        stageCommitted: sql<string>`coalesce(sum(${used}) filter (where ${task} and (${Table.stageId} = ${stageId ?? null} or ${Table.stageId} is null)),0)::text`,
-        runCommitted: sql<string>`coalesce(sum(${used}) filter (where ${task} and ${Table.eventId} = ${eventId ?? null}),0)::text`,
-      })
+    await trackRepositoryRead(WalletLinks, this.db);
+    await trackRepositoryRead(CurrencyLinks, this.db);
+    const { walletId, currencyId } = params;
+    const walletLinks = this.db
+      .select({ id: WalletLinks.id })
+      .from(WalletLinks)
+      .where(
+        and(
+          eq(WalletLinks.transactionId, Table.id),
+          inArray(WalletLinks.variant, [
+            "sender",
+            "recipient",
+            "advance-recipient",
+            "provider",
+          ]),
+          walletId ? eq(WalletLinks.walletId, walletId) : undefined,
+        ),
+      );
+    const denominations = this.db
+      .select({ id: CurrencyLinks.id })
+      .from(CurrencyLinks)
+      .where(
+        and(
+          eq(CurrencyLinks.transactionId, Table.id),
+          eq(CurrencyLinks.variant, "denomination"),
+        ),
+      );
+    const matchesCurrency = currencyId
+      ? this.db
+          .select({ id: CurrencyLinks.id })
+          .from(CurrencyLinks)
+          .where(
+            and(
+              eq(CurrencyLinks.transactionId, Table.id),
+              eq(CurrencyLinks.variant, "denomination"),
+              eq(CurrencyLinks.currencyId, currencyId),
+            ),
+          )
+      : undefined;
+    return this.db
+      .select()
       .from(Table)
-      .innerJoin(Parties, eq(Parties.transactionId, Table.id))
-      .where(and(eq(Parties.currencyId, currencyId), or(wallet, task)));
-    return totals;
+      .where(
+        and(
+          eq(Table.state, "held"),
+          walletId ? exists(walletLinks) : undefined,
+          matchesCurrency
+            ? or(exists(matchesCurrency), notExists(denominations))
+            : undefined,
+        ),
+      );
   }
 }

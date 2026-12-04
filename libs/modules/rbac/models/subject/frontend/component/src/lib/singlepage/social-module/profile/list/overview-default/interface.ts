@@ -8,9 +8,7 @@ import {
 export const variant = "social-module-profile-list-overview-default" as const;
 
 export interface IComponentProps
-  extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
-}
+  extends IParentComponentProps<IModel, typeof variant> {}
 
 export interface IComponentPropsExtended
   extends IParentComponentPropsExtended<

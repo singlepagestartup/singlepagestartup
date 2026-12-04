@@ -14,6 +14,7 @@ export interface IMutationProps<T> {
   host: string;
   route: string;
   cb?: (data: T) => void;
+  showErrorToast?: boolean;
 }
 
 export interface IMutationFunctionProps {
@@ -73,7 +74,9 @@ export function mutation<T>(
 
       return res;
     } catch (error: any) {
-      toast.error(error.message);
+      if (props.showErrorToast !== false) {
+        toast.error(error.message);
+      }
 
       throw error;
     }

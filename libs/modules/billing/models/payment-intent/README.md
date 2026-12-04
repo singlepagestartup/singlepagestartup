@@ -109,8 +109,12 @@ All supported providers use the Payment Intent settlement service:
 `stripe`, `cloudpayments`, `tiptoppay`, `0xprocessing`, `payselection`,
 `paykeeper`, `telegram-star` and `dummy`. External providers verify their
 notifications before calling `settlePayment({ invoiceId, provider, amount, ... })`.
-The dummy provider simulates a payment when explicitly enabled. Provider API
-requests finish before database locks are acquired.
+Provider API requests finish before database locks are acquired.
+
+A wallet deposit lists the methods enabled by the API. In a development checkout
+with `dummy` enabled, the buyer can select `dummy`. The one-time
+payment confirms immediately and credits the selected wallet. Its receipt
+identifies the credit as a test deposit.
 
 Settlement locks the linked Payment Intents in ascending UUID order, then the
 Invoice, and rereads their amounts, statuses, provider identity and associations.
@@ -135,8 +139,8 @@ Recurring Stripe invoice creation, association and settlement share the same
 transaction and Payment Intent lock. Pending out-of-order events do not
 reset an existing paid invoice.
 
-`paymentProviderPrecision(provider, currency)` is the shared boundary used by
-checkout and provider creation. Dummy keeps the configured currency precision;
+The Payment Intent service checks checkout and provider amounts with
+`paymentProviderPrecision(provider, currency)`. Dummy keeps the configured currency precision;
 Telegram Stars require integers. The current external adapters accept two
 decimal places. Stripe rejects a differently configured currency because its
 current conversion does not implement that currency's minor units. An amount

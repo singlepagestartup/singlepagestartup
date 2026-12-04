@@ -1,0 +1,99 @@
+{
+  "id": "47c16090-30bd-4342-aed6-0f62aca16f9e",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_ee_payment_offer_attribute": {
+      "name": "sps_ee_payment_offer_attribute",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'bank-tariff'"
+        },
+        "order_payment_allocation_id": {
+          "name": "order_payment_allocation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stores_to_products_to_attributes_id": {
+          "name": "stores_to_products_to_attributes_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_ee_payment_offer_attribute_order_payment_allocation_id_sps_ee_os_to_bg_me_pt_is_cvb_id_fk": {
+          "name": "sps_ee_payment_offer_attribute_order_payment_allocation_id_sps_ee_os_to_bg_me_pt_is_cvb_id_fk",
+          "tableFrom": "sps_ee_payment_offer_attribute",
+          "tableTo": "sps_ee_os_to_bg_me_pt_is_cvb",
+          "columnsFrom": [
+            "order_payment_allocation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_ee_payment_offer_attribute_stores_to_products_to_attributes_id_sps_ee_ss_to_ps_to_as_v04_id_fk": {
+          "name": "sps_ee_payment_offer_attribute_stores_to_products_to_attributes_id_sps_ee_ss_to_ps_to_as_v04_id_fk",
+          "tableFrom": "sps_ee_payment_offer_attribute",
+          "tableTo": "sps_ee_ss_to_ps_to_as_v04",
+          "columnsFrom": [
+            "stores_to_products_to_attributes_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

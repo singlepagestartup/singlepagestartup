@@ -16,6 +16,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <Profile
+        language={props.language}
         variant="find"
         isServer={props.isServer}
         apiProps={{

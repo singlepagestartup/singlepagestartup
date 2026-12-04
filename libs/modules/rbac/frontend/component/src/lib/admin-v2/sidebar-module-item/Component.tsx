@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { IComponentProps } from "./interface";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
+import { Component as AdminSidebarItem } from "@sps/shared-frontend-components/singlepage/admin-v2/sidebar-item/Component";
 import { Component as Action } from "./action/Component";
 import { Component as Identity } from "./identity/Component";
 import { Component as Permission } from "./permission/Component";
@@ -54,12 +55,48 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <Action isServer={props.isServer} url={props.url} />
-          <Identity isServer={props.isServer} url={props.url} />
-          <Permission isServer={props.isServer} url={props.url} />
-          <Role isServer={props.isServer} url={props.url} />
-          <Subject isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Action
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Identity
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          {props.executionListHref && (
+            <AdminSidebarItem
+              variant="admin-v2-sidebar-item"
+              language={props.language}
+              isServer={props.isServer}
+              type="model"
+              module="rbac"
+              name="execution"
+              href={props.executionListHref}
+              isActive={props.isExecutionActive}
+            />
+          )}
+          <Permission
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Role
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Subject
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

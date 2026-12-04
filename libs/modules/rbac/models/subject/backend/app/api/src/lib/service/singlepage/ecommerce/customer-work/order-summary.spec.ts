@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service } from "./order-summary";
 
 const orderLine = {
@@ -22,6 +23,7 @@ function setup() {
       findById: jest.fn().mockResolvedValue({ id: "order", type: "cart" }),
       findByIdTotal,
       work: {
+        tariff: EcommerceOrderWork.prototype.tariff,
         findByOrder: jest.fn().mockResolvedValue(undefined),
         resultPriceForOrder: jest.fn().mockResolvedValue(undefined),
       },
@@ -46,11 +48,12 @@ function setup() {
     },
   };
   const tasks = { find: jest.fn().mockResolvedValue([]) };
+  const transactions = { forTasks: jest.fn().mockResolvedValue([]) };
   const billing = {
-    transaction: { find: jest.fn().mockResolvedValue([]) },
     currency: { findById: jest.fn().mockResolvedValue(currency) },
   };
   const service = new Service({
+    module: { subjectsToBillingModuleTransactions: transactions },
     modules: {
       ecommerce,
       crm: { tasksToEcommerceModuleOrders: tasks },
@@ -58,7 +61,14 @@ function setup() {
     },
     ecommerceModuleOrderAssertAccess: assertAccess,
   } as unknown as ConstructorParameters<typeof Service>[0]);
-  return { service, ecommerce, assertAccess, findByIdTotal, tasks, billing };
+  return {
+    service,
+    ecommerce,
+    assertAccess,
+    findByIdTotal,
+    tasks,
+    transactions,
+  };
 }
 
 const scope = {
@@ -133,43 +143,57 @@ it("uses the order's saved purchase price when history has a snapshot", async ()
 it.each(["cart", "history"])(
   "shows posted buyer charges across all order tasks in %s",
   async (type) => {
-    const { service, ecommerce, findByIdTotal, billing, tasks } = setup();
+    const { service, ecommerce, findByIdTotal, transactions, tasks } = setup();
     ecommerce.order.work.findByOrder.mockResolvedValue({
-      paymentMode: "work-tokens",
+      paymentMode: "metered",
       taskId: "main",
       storeId: "store",
       customerId: "buyer",
       orderId: "order",
-      workTokenTariff: { currencyId: "rub" },
+      workTariff: { currencyId: "rub" },
     });
     const links = [
       { taskId: "main", orderId: "order" },
       { taskId: "extra", orderId: "order" },
     ];
     tasks.find.mockResolvedValue(links);
-    billing.transaction.find.mockResolvedValue([
-      { amount: "0.055", currencyId: "rub", taskId: "main" },
-      { amount: "0.06", currencyId: "rub", taskId: "extra" },
+    transactions.forTasks.mockResolvedValue([
+      {
+        amount: "0.055",
+        currencyId: "rub",
+        taskId: "main",
+        kind: "transfer",
+        state: "posted",
+      },
+      {
+        id: "partially-advanced",
+        amount: "0.12",
+        currencyId: "rub",
+        taskId: "extra",
+        kind: "reserve",
+        state: "settled",
+        settlement: { workAmount: "0.06" },
+      },
+      {
+        reservationId: "partially-advanced",
+        amount: "0.02",
+        currencyId: "rub",
+        taskId: "extra",
+        kind: "transfer",
+        state: "posted",
+      },
     ]);
     await expect(service.total("order", type)).resolves.toEqual({
       amount: 0.115,
+      exactAmount: "0.115",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,
     });
-    expect(
-      billing.transaction.find.mock.calls[0][0].params.filters.and,
-    ).toEqual(
-      expect.arrayContaining([
-        { column: "taskId", method: "inArray", value: ["main", "extra"] },
-        ...Object.entries({
-          storeId: "store",
-          senderId: "buyer",
-          purpose: "agent-work",
-          kind: "transfer",
-          state: "posted",
-        }).map(([column, value]) => ({ column, method: "eq", value })),
-      ]),
+    expect(transactions.forTasks).toHaveBeenCalledWith(
+      "store",
+      ["main", "extra"],
+      { senderId: "buyer" },
     );
     expect(findByIdTotal).not.toHaveBeenCalled();
     tasks.find
@@ -179,9 +203,10 @@ it.each(["cart", "history"])(
         { taskId: "extra", orderId: "other-order" },
       ]);
     await expect(service.total("order", type)).resolves.toBeUndefined();
-    billing.transaction.find.mockResolvedValue([]);
+    transactions.forTasks.mockResolvedValue([]);
     await expect(service.total("order", type)).resolves.toEqual({
       amount: 0,
+      exactAmount: "0",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,

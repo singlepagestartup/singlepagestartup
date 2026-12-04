@@ -1,0 +1,16 @@
+{
+  "id": "5500095d-c6bd-44b6-aabe-1465bdf01d9b",
+  "createdAt": "2026-12-02T00:46:42.596Z",
+  "updatedAt": "2026-12-02T00:46:42.596Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "configurationKey": "",
+  "settings": {
+    "standalone": true,
+    "walletDeposit": true
+  },
+  "sku": "wallet-rub-deposit",
+  "storeId": "6b578d2e-8987-4905-8eb4-db44a0cd0805",
+  "productId": "c8e31821-cc49-4fe3-890e-2189c2230af2"
+}

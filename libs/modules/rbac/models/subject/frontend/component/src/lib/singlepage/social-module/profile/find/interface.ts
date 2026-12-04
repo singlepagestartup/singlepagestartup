@@ -6,7 +6,6 @@ export const variant = "social-module-profile-find" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   data: IModel;
-  language: string;
   apiProps?: Pick<
     IProps["ISocialModuleProfileFindProps"],
     "params" | "options"

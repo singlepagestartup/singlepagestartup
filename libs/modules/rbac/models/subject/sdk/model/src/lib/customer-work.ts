@@ -98,11 +98,12 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
   scopeSchema
     .extend({
       operation: z.literal("approve-budget"),
+      walletId: z.uuid().optional(),
       taskId: z.uuid(),
       messageId: z.uuid().optional(),
       maximum: z
         .string()
-        .regex(/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/)
+        .regex(/^(?:0|[1-9][0-9]{0,25})(?:\.[0-9]{1,18})?$/)
         .refine((value) => /[1-9]/.test(value))
         .optional(),
       priceKey: z.string().regex(/^[a-f0-9]{64}$/),
@@ -148,10 +149,11 @@ export interface ICustomerWorkOfferAvailability {
   order: boolean;
   payAfterAcceptance: boolean;
   workMetered?: boolean;
-  workTokenTariff?: ICustomerWorkTokenTariff;
+  workFundingRequired?: boolean;
+  workTariff?: ICustomerWorkTariff;
 }
 
-export interface ICustomerWorkTokenRate {
+export interface ICustomerWorkModelRate {
   capability: TStageWorkCapability;
   model: string;
   input: string;
@@ -160,10 +162,11 @@ export interface ICustomerWorkTokenRate {
   output?: string;
 }
 
-export interface ICustomerWorkTokenTariff {
+export interface ICustomerWorkTariff {
+  reserveUsd?: string;
   /** Wallet currency in which the per-model-token rates are charged. */
   currency?: { slug: string; symbol: string };
-  rates: ICustomerWorkTokenRate[];
+  rates: ICustomerWorkModelRate[];
 }
 
 export interface ICustomerWorkMessage {
@@ -246,6 +249,14 @@ export const customerWorkTelegramRateSchema = z
 export interface ICustomerWorkTelegramRateRequest extends z.input<
   typeof customerWorkTelegramRateSchema
 > {}
+
+export function customerWorkFundingDelayNoticeKey(eventId: string) {
+  return `work-funding-delay:${eventId}`;
+}
+
+export function customerWorkReplyFailureNoticeKey(eventId: string) {
+  return `work-reply-failure:${eventId}`;
+}
 
 export function customerWorkRatePromptKey(
   taskId: string,
@@ -363,6 +374,8 @@ export interface ICustomerWorkView {
   fundingCurrency?: string;
   price?: ICustomerWorkPrice;
   approvedMaximum?: string;
+  workWallets?: { id: string; title: string }[];
+  approvedWalletId?: string;
   memory?: ICustomerWorkMemory;
   cartProposal?: ICustomerWorkCartProposal;
   messages: ICustomerWorkMessage[];
@@ -419,11 +432,28 @@ export function customerWorkAttachmentPath(
   return `/api/rbac/subjects/${encodeURIComponent(subjectId)}/customer-work/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
+const executionReplyPrefix = "execution:";
+const previousExecutionReplyPrefix = "attempt:";
+
+export function executionReplyKeys(id: string) {
+  return [
+    `${executionReplyPrefix}${id}`,
+    `${previousExecutionReplyPrefix}${id}`,
+  ] as const;
+}
+
+export function executionReplyReference(key?: string | null) {
+  const prefix = [executionReplyPrefix, previousExecutionReplyPrefix].find(
+    (prefix) => key?.startsWith(prefix),
+  );
+  return prefix ? key?.slice(prefix.length) : undefined;
+}
+
 export interface ICustomerWorkReply extends ICustomerWorkRun {
   releaseOrderFile?: { paymentId: string; fileId: string };
   orderResultFileId?: string;
   workDocumentId?: string;
-  attemptId: string;
+  executionId?: string;
   text: string;
   sourceVersions?: ICustomerWorkSourceVersion[];
   cartSelection?: ICustomerWorkCartSelection;

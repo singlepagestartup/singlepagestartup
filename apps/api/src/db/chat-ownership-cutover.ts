@@ -17,11 +17,12 @@ async function candidates(tx: TransactionSql) {
     -- association in the same transaction. CRM stores its opening timestamp at
     -- millisecond precision. A chat attached by a manager later is ineligible.
     opened_tasks AS (
-      SELECT c.id AS chat_id, e.actor_id AS subject_id, 'task-opening' AS source
+      SELECT c.id AS chat_id, opener.subject_id, 'task-opening' AS source
       FROM sl_chat c
       JOIN sl_chat_to_crm_task l ON l.chat_id = c.id AND l.created_at = c.created_at
       JOIN sps_cm_task t ON t.id = l.crm_task_id
       JOIN sps_cm_tasks_to_stages e ON e.task_id = t.id AND e.kind = 'opened'
+      JOIN sps_rc_subject_task_event opener ON opener.crm_module_task_to_stage_id=e.id AND opener.variant='actor'
       WHERE c.variant = 'customer-work' AND t.created_at = c.created_at::timestamp(3)
         AND e.created_at = t.created_at AND e.operation_key = t.opening_key
         AND split_part(t.opening_key, ':', 1) IN ('store-work', 'store-test', 'crm-form')

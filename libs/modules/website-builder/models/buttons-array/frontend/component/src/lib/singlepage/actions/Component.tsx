@@ -20,6 +20,7 @@ export function Component(props: IActionsViewProps) {
       )}
     >
       <ButtonsArraysToButtons
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

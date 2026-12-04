@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
   customerPaysForWork,
   stageWorkFunding,
@@ -75,7 +75,7 @@ export function validateFunnelDefinition(
         "Validation error. Confirmed-cost pricing requires funded individual work",
       );
     }
-    if (isTokenPaymentMode(stage.resultPricing?.kind)) {
+    if (isMeteredPaymentMode(stage.resultPricing?.kind)) {
       const acceptance = stage.actions.filter(
         (action) =>
           action.actors.includes("system") &&

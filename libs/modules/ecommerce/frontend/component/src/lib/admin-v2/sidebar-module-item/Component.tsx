@@ -53,13 +53,41 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <Product isServer={props.isServer} url={props.url} />
-          <Attribute isServer={props.isServer} url={props.url} />
-          <AttributeKey isServer={props.isServer} url={props.url} />
-          <Category isServer={props.isServer} url={props.url} />
-          <Order isServer={props.isServer} url={props.url} />
-          <Store isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Product
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Attribute
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <AttributeKey
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Category
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Order
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Store
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

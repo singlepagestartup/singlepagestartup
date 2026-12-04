@@ -55,6 +55,15 @@ async function releaseMissingAssignees(tx: TransactionSql) {
 }
 
 async function migrateParticipants(tx: TransactionSql) {
+  const [events] =
+    await tx`SELECT EXISTS (SELECT FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='sps_cm_tasks_to_stages' AND column_name='actor_id') AS legacy`;
+  if (events.legacy) {
+    await tx`INSERT INTO sps_rc_subject_task_event (subject_id,crm_module_task_to_stage_id,variant)
+      SELECT s.id,e.id,'actor' FROM sps_cm_tasks_to_stages e JOIN sps_rc_subject s ON s.id=e.actor_id
+      WHERE NOT EXISTS (SELECT FROM sps_rc_subject_task_event l
+        WHERE l.subject_id=s.id AND l.crm_module_task_to_stage_id=e.id AND l.variant='actor')`;
+  }
   const [schema] =
     await tx`SELECT EXISTS (SELECT FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = 'sps_cm_task' AND column_name = 'customer_id') AS legacy`;
@@ -105,13 +114,16 @@ async function migrateChats(tx: TransactionSql) {
   }
   if (await exists(tx, "sl_message_to_crm_task_event")) {
     await tx`LOCK TABLE sl_message_to_crm_task_event IN SHARE ROW EXCLUSIVE MODE`;
-    await tx`update sps_cm_tasks_to_stages s set pending=m.pending,queued_at=m.updated_at,
-      detail=s.detail || jsonb_build_object('messageId',m.message_id)
-      from sl_message_to_crm_task_event m where s.id=m.crm_task_event_id
-      and (s.detail->>'messageId' is null or s.detail->>'messageId'=m.message_id::text)`;
+    await tx`INSERT INTO sps_sl_message_task_stage (message_id,crm_module_task_stage_id,variant)
+      SELECT m.message_id,m.crm_task_event_id,'source' FROM sl_message_to_crm_task_event m
+      WHERE NOT EXISTS (SELECT FROM sps_sl_message_task_stage l WHERE l.message_id=m.message_id
+        AND l.crm_module_task_stage_id=m.crm_task_event_id AND l.variant='source')`;
+    await tx`update sps_cm_tasks_to_stages s set pending=m.pending,queued_at=m.updated_at
+      from sl_message_to_crm_task_event m where s.id=m.crm_task_event_id`;
     const [missing] = await tx`SELECT l.id FROM sl_message_to_crm_task_event l
       LEFT JOIN sps_cm_tasks_to_stages s ON s.id=l.crm_task_event_id
-      WHERE s.id IS NULL OR s.detail->>'messageId' IS DISTINCT FROM l.message_id::text OR s.pending IS DISTINCT FROM l.pending LIMIT 1`;
+      WHERE s.id IS NULL OR s.pending IS DISTINCT FROM l.pending OR NOT EXISTS
+        (SELECT FROM sps_sl_message_task_stage r WHERE r.crm_module_task_stage_id=s.id AND r.message_id=l.message_id AND r.variant='source') LIMIT 1`;
     if (missing) {
       throw new Error("Unmigrated work message " + missing.id);
     }

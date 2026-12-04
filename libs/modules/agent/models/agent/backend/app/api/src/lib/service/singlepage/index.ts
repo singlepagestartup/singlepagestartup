@@ -1,4 +1,3 @@
-import { createService as createWorkAttempt } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import {
@@ -156,10 +155,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   agentRun: AgentRun;
   cronQueue: CronQueue;
 
-  get workAttempt() {
-    return createWorkAttempt(this.appAssembly);
-  }
-
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -221,15 +216,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           this.telegramBotReferralMessageWithKeyboardCreate(props),
         handleCallbackQuery: (props) =>
           this.telegramBotReferralMessageWithKeyboardCreate(props),
-      },
-      {
-        command: "/premium",
-        description: "Открыть Premium",
-        target: "telegram-bot",
-        handleMessage: (props) =>
-          this.telegramBotPremiumMessageWithKeyboardCreate(props),
-        handleCallbackQuery: (props) =>
-          this.telegramBotPremiumMessageWithKeyboardCreate(props),
       },
       {
         command: "/new",
@@ -1700,10 +1686,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               text: "Help",
               callback_data: "command_help",
             },
-            {
-              text: "Premium",
-              callback_data: "command_premium",
-            },
           ],
           [
             {
@@ -1942,202 +1924,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
   }
 
-  async telegramBotPremiumMessageWithKeyboardCreate(
-    props:
-      | {
-          jwtToken: string;
-          rbacModuleSubject: IRbacModuleSubject;
-          shouldReplySocialModuleProfile: ISocialModuleProfile;
-          socialModuleChat: ISocialModuleChat;
-          socialModuleMessage: ISocialModuleMessage;
-          messageFromSocialModuleProfile: ISocialModuleProfile | null;
-        }
-      | {
-          jwtToken: string;
-          rbacModuleSubject: IRbacModuleSubject;
-          shouldReplySocialModuleProfile: ISocialModuleProfile;
-          socialModuleChat: ISocialModuleChat;
-          socialModuleAction: ISocialModuleAction;
-          messageFromSocialModuleProfile: ISocialModuleProfile | null;
-        },
-  ) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY is missing.");
-    }
-
-    const messageFromSubject =
-      await this.getMessageFromRbacModuleSubject(props);
-
-    const rbacModuleRolesToEcommerceModuleProducts =
-      await this.modules.rbac.rolesToEcommerceModuleProducts.find({});
-
-    if (!rbacModuleRolesToEcommerceModuleProducts?.length) {
-      return this.telegramBotReplyMessageCreate({
-        ...props,
-        data: {
-          description: "Can't find `rbacModuleRolesToEcommerceModuleProducts`.",
-        },
-      });
-    }
-
-    const rbacModulePayableRoles = await this.modules.rbac.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: rbacModuleRolesToEcommerceModuleProducts.map(
-                (roleToProduct) => {
-                  return roleToProduct.roleId;
-                },
-              ),
-            },
-          ],
-        },
-      },
-    });
-
-    if (!rbacModulePayableRoles?.length) {
-      return this.telegramBotReplyMessageCreate({
-        ...props,
-        data: {
-          description: "Can't find `rbacModulePayableRoles`.",
-        },
-      });
-    }
-
-    const rbacModuleSubjectsToProSubscriberRoles =
-      await this.modules.rbac.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "subjectId",
-                method: "eq",
-                value: messageFromSubject.id,
-              },
-              {
-                column: "roleId",
-                method: "inArray",
-                value: rbacModulePayableRoles.map((role) => {
-                  return role.id;
-                }),
-              },
-            ],
-          },
-        },
-      });
-
-    console.log(
-      "🚀 ~ telegramBotPremiumMessageWithKeyboardCreate ~ messageFromSubject:",
-      rbacModuleSubjectsToProSubscriberRoles,
-    );
-
-    const data: ISocialModuleTelegramMessageData = {
-      description: "",
-    };
-
-    const ecommerceModuleProducts = await this.modules.ecommerce.product.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: rbacModuleRolesToEcommerceModuleProducts.map(
-                (roleToEcommerceModuleProduct) => {
-                  return roleToEcommerceModuleProduct.ecommerceModuleProductId;
-                },
-              ),
-            },
-          ],
-        },
-      },
-    });
-
-    if (!ecommerceModuleProducts?.length) {
-      return this.telegramBotReplyMessageCreate({
-        ...props,
-        data: {
-          description: "Can't find `ecommerceModuleProducts`.",
-        },
-      });
-    }
-
-    data.description =
-      this.statusMessages.ecommerceModuleSelectSubscriptionProductsOffer.ru;
-
-    const ecommerceModuleProductButtons: {
-      text: string;
-      url?: string | undefined;
-      callback_data?: string | undefined;
-    }[] = [];
-
-    for (const ecommerceModuleProduct of ecommerceModuleProducts) {
-      const extendedProduct = await this.extendedEcommerceModuleProduct({
-        id: ecommerceModuleProduct.id,
-      });
-
-      const productTitle =
-        extendedProduct.title?.ru ??
-        extendedProduct.title?.en ??
-        extendedProduct.id;
-
-      const telegramStarBillingModuleCurrencies =
-        await this.modules.billing.currency.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "slug",
-                  method: "eq",
-                  value: "telegram-star",
-                },
-              ],
-            },
-          },
-        });
-
-      const productPrice = extendedProduct.productsToAttributes
-        .filter((productToAttribute) => {
-          return productToAttribute.attribute.attributeKeysToAttributes.filter(
-            (attributeKeyToAttribute) => {
-              return attributeKeyToAttribute.attributeKey?.type === "price";
-            },
-          ).length;
-        })
-        .filter((productToAttribute) => {
-          return productToAttribute.attribute.attributesToBillingModuleCurrencies.find(
-            (attributeToBillingModuleCurrency) => {
-              return (
-                attributeToBillingModuleCurrency.billingModuleCurrencyId ===
-                telegramStarBillingModuleCurrencies?.[0].id
-              );
-            },
-          );
-        })?.[0];
-
-      ecommerceModuleProductButtons.push({
-        text: `${productTitle} - ${productPrice ? productPrice.attribute.number : ""}${productPrice ? `\ ${productPrice.attribute.attributesToBillingModuleCurrencies?.[0].billingModuleCurrency?.symbol}` : ""}`,
-        callback_data: `ec_me_pt_${ecommerceModuleProduct.id}`,
-      });
-    }
-
-    data.interaction = {
-      inline_keyboard: [
-        ...ecommerceModuleProductButtons.map((ecommerceModuleProductButton) => {
-          return [ecommerceModuleProductButton];
-        }),
-      ],
-    };
-
-    return this.telegramBotReplyMessageCreate({
-      ...props,
-      data,
-    });
-  }
-
   async telegramBotReferralMessageWithKeyboardCreate(
     props:
       | {
@@ -2178,8 +1964,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
 
     const data = {
-      description:
-        "You can invite people to subscribe for that Telegram Bot and get benefits!\nJust share link below and people, that will start the bot with your referral code will get free 3 days of Premium.",
+      description: "Share your referral link to invite someone to this bot.",
       interaction: {
         inline_keyboard: [
           [
@@ -2373,7 +2158,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           messageId: props.socialModuleMessage.id,
         });
       if (!pending) return;
-      const result = await this.workAttempt.dispatch(pending);
+      const result = await this.modules.rbac.execution.dispatch(pending);
       if (["delivered", "stale", "failed"].includes(result.state)) {
         await this.modules.rbac.subject.customerWork.ack({
           eventId: pending.eventId,
@@ -2396,8 +2181,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                   data: this.withSystemMessageMetadata({
                     source: "agent.openrouter.status",
                     data: {
-                      description:
-                        this.statusMessages.openRouterNotEnoughTokens.ru,
+                      description: this.statusMessages.workPaymentRequired.ru,
                     },
                   }),
                   options: {
@@ -2418,8 +2202,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                   data: this.withSystemMessageMetadata({
                     source: "agent.openrouter.status",
                     data: {
-                      description:
-                        this.statusMessages.openRouterNotEnoughTokens.ru,
+                      description: this.statusMessages.workPaymentRequired.ru,
                     },
                   }),
                   options: {
@@ -2430,19 +2213,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                 },
               );
           }
-          if (props.socialModuleChat.variant === "telegram") {
-            await this.telegramBotPremiumMessageWithKeyboardCreate({
-              jwtToken: props.jwtToken,
-              messageFromSocialModuleProfile:
-                props.messageFromSocialModuleProfile,
-              rbacModuleSubject: props.rbacModuleSubject,
-              shouldReplySocialModuleProfile:
-                props.shouldReplySocialModuleProfile,
-              socialModuleMessage: props.socialModuleMessage,
-              socialModuleChat: props.socialModuleChat,
-            });
-          }
-
           return reply;
         }
       }

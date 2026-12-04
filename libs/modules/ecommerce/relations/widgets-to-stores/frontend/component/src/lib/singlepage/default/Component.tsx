@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full flex", props.data.className, props.className)}
     >
       <Store
+        language={props.language}
         variant="find"
         isServer={props.isServer}
         apiProps={{

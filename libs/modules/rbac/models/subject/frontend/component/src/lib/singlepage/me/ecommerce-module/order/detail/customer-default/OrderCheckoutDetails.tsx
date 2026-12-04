@@ -29,6 +29,7 @@ export function OrderCheckoutDetails({
 }: IDetailsProps) {
   const ru = language === "ru";
   const checkout = order.customerDetails?.checkout;
+  const workExpenses = checkout?.workExpenses ?? checkout?.tokenExpenses;
   const delivery = checkout?.delivery ?? [];
   const receipts = checkout?.receipts ?? [];
   const period = [
@@ -44,7 +45,7 @@ export function OrderCheckoutDetails({
     checkout?.paymentProvider ||
     checkout?.paidAt ||
     checkout?.total ||
-    checkout?.tokenExpenses ||
+    workExpenses ||
     delivery.length ||
     receipts.length ||
     order.receipt ||
@@ -56,19 +57,21 @@ export function OrderCheckoutDetails({
       <dl className="grid min-w-0 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
         {checkout?.total && (
           <Field label={ru ? "Сумма заказа" : "Order total"}>
-            {`${formatCurrencyAmount(checkout.total.amount, language)} ${checkout.total.symbol}`}
+            {`${formatCurrencyAmount(checkout.total.exactAmount ?? checkout.total.amount, language)} ${checkout.total.symbol}`}
           </Field>
         )}
-        {checkout?.tokenExpenses && (
+        {workExpenses && (
           <Field label={ru ? "Списано за работу" : "Charged for work"}>
-            {checkout.tokenExpenses.currencySlug === "token"
-              ? formatWalletTokens(checkout.tokenExpenses.amount, language, {
-                  approximate: true,
-                })
-              : new Intl.NumberFormat(language, {
-                  maximumFractionDigits: checkout.tokenExpenses.precision,
-                }).format(checkout.tokenExpenses.amount)}
-             {checkout.tokenExpenses.symbol}
+            {workExpenses.exactAmount !== undefined
+              ? formatCurrencyAmount(workExpenses.exactAmount, language)
+              : workExpenses.currencySlug === "token"
+                ? formatWalletTokens(workExpenses.amount, language, {
+                    approximate: true,
+                  })
+                : new Intl.NumberFormat(language, {
+                    maximumFractionDigits: workExpenses.precision,
+                  }).format(workExpenses.amount)}
+             {workExpenses.symbol}
           </Field>
         )}
         {checkout?.paymentProvider && (
@@ -99,7 +102,7 @@ export function OrderCheckoutDetails({
               item.pickupPointId &&
                 `${ru ? "Пункт выдачи" : "Pickup point"} · ${item.pickupPointId}`,
               item.price &&
-                `${formatCurrencyAmount(item.price.amount, language)} ${item.price.symbol}`,
+                `${formatCurrencyAmount(item.price.exactAmount ?? item.price.amount, language)} ${item.price.symbol}`,
             ]
               .filter(Boolean)
               .join("\n")}

@@ -125,6 +125,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToLayouts
           ? props.pagesToLayouts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -133,6 +134,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToMetadata
           ? props.pagesToMetadata({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -141,6 +143,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToWidgets
           ? props.pagesToWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

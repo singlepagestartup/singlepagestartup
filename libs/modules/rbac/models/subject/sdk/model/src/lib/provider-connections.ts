@@ -4,6 +4,7 @@ import { providerReasoningEffortValues } from "@sps/shared-utils";
 const text = z.string().trim().min(1).max(150);
 const secret = z.string().min(8).max(8192).regex(/^\S+$/);
 const money = z.string().regex(/^(0|[1-9]\d{0,15})(\.\d{1,12})?$/);
+const walletAmount = z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/);
 export const PROVIDER_MODEL_SELECTION_METADATA_KEY = "provider";
 export const providerModelSelection = z
   .object({
@@ -36,7 +37,7 @@ export const providerTerms = z
     cacheWriteUsdPerMillion: money.optional(),
     outputUsdPerMillion: money,
     audioUsdPerMinute: money.optional(),
-    usdPerSps: money,
+    settlementCurrency: z.literal("usd"),
     workMultiplier: money,
     version: text,
   })
@@ -53,7 +54,10 @@ export const externalResolution = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
-export const connectionCommand = z.discriminatedUnion("operation", [
+const expectedAssignment = z
+  .object({ id: z.uuid(), identityId: z.uuid() })
+  .strict();
+const accountCommands = [
   z
     .object({
       operation: z.literal("connect"),
@@ -90,6 +94,7 @@ export const connectionCommand = z.discriminatedUnion("operation", [
       capability: providerCapability,
       model: text,
       terms: providerTerms,
+      expectedAssignment: expectedAssignment.optional(),
     })
     .strict(),
   z
@@ -101,39 +106,58 @@ export const connectionCommand = z.discriminatedUnion("operation", [
       capability: providerCapability,
       model: text,
       terms: providerTerms,
+      expectedAssignment: expectedAssignment.optional(),
     })
     .strict(),
   z
     .object({
-      operation: z.literal("reconcile"),
-      resolution: externalResolution.optional(),
+      operation: z.literal("remove-assignment"),
       storeId: z.uuid(),
       connectionId: z.uuid(),
-      attemptId: z.uuid(),
+      assignmentId: z.uuid(),
     })
     .strict(),
-  z
-    .object({
-      operation: z.literal("fund"),
-      attemptId: z.uuid().optional(),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      currencyId: z.uuid(),
-      taskId: z.uuid(),
-      operationKey: text,
-      amount: money,
-    })
-    .strict(),
+] as const;
+const reconcile = z.strictObject({
+  operation: z.literal("reconcile"),
+  resolution: externalResolution.optional(),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+});
+const fund = z.strictObject({
+  operation: z.literal("fund"),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+  currencyId: z.uuid(),
+  taskId: z.uuid(),
+  operationKey: text,
+  amount: walletAmount,
+});
+export const reservationConnectionCommand = z.discriminatedUnion("operation", [
+  ...accountCommands,
+  reconcile.extend({ reservationId: z.uuid() }),
+  fund.extend({ reservationId: z.uuid().optional() }),
+]);
+export type IReservationConnectionCommand = z.infer<
+  typeof reservationConnectionCommand
+>;
+export const connectionCommand = z.discriminatedUnion("operation", [
+  ...accountCommands,
+  reconcile.extend({ executionId: z.uuid() }),
+  fund.extend({ executionId: z.uuid().optional() }),
 ]);
 export type IConnectionCommand = z.infer<typeof connectionCommand>;
 export type IProviderType = z.infer<typeof providerType>;
 export type IProviderCapability = z.infer<typeof providerCapability>;
-export interface IProviderTerms extends z.infer<typeof providerTerms> {
-  topupUsd?: string;
-  topupTokens?: string;
-  topupProductId?: string;
-  /** Serialized order tariff saved with the work attempt. */
-  workTokenTariff?: string;
+export interface IProviderTerms extends Omit<
+  z.infer<typeof providerTerms>,
+  "settlementCurrency" | "maxCostUsd"
+> {
+  maxCostUsd?: string;
+  settlementPolicy?: "actual-usd";
+  settlementCurrency?: "usd";
+  /** Serialized order tariff saved with the execution. */
+  workTariff?: string;
 }
 
 export interface IProviderConnection {
@@ -159,18 +183,33 @@ export interface IProviderAssignment {
   terms: unknown;
 }
 
-export interface IProviderSettings {
-  nextCursor: string | null;
-  assistants: Array<{ id: string; label: string }>;
-  executorSubjects?: Array<{ id: string; label: string }>;
+type IWorkReceipt =
+  import("@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model").IWorkReceipt;
+type IReportedProviderWork = NonNullable<IWorkReceipt["providerWork"]> & {
+  executionId: string;
+  stepKey?: string;
+  eventId?: string;
+  publicationId?: string;
+};
+export interface IProviderAssociationSettings {
   connections: Array<
     Omit<IProviderConnection, "ownerId" | "storeId"> & {
       provider: IProviderType;
     }
   >;
   assignments: IProviderAssignment[];
+}
+
+export interface IProviderSettings extends IProviderAssociationSettings {
+  nextCursor: string | null;
+  assistants: Array<{ id: string; label: string }>;
+  executorSubjects?: Array<{ id: string; label: string }>;
   operations: Array<
-    import("@sps/billing/models/transaction/sdk/model").IModel & {
+    Omit<
+      IWorkReceipt,
+      "providerWork" | "providerWalletId" | "fundingPrecision"
+    > & {
+      providerWork: IReportedProviderWork | null;
       senderWalletId: string;
       recipientWalletId: string;
       advanceRecipientWalletId: string | null;

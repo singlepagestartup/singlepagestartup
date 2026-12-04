@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
             <CardContent>
               <div className="grid gap-6">
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="authentication-select-method-default"
                 />

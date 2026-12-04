@@ -57,6 +57,7 @@ describe("GIVEN: admin-v2 card client data integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-card"
         isServer={false}
         api={{ count } as any}
@@ -102,6 +103,7 @@ describe("GIVEN: admin-v2 card client data integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-card"
         isServer={false}
         api={{ count } as any}

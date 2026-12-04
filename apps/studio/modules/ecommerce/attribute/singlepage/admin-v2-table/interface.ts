@@ -6,12 +6,13 @@ export interface IRecord {
   createdAt: string;
   updatedAt: string;
   variant: string;
+  bankPrice: JsonValue | null;
   number: number | null;
   boolean: boolean | null;
   date: string | null;
   datetime: string | null;
-  string: JsonValue | null;
   formula: string | null;
+  string: JsonValue | null;
   adminTitle: string;
   slug: string;
 }

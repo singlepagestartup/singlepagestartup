@@ -213,6 +213,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.subjectsToIdentities
           ? props.subjectsToIdentities({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

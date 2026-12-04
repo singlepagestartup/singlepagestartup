@@ -191,6 +191,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.attributeKeysToAttributes
           ? props.attributeKeysToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -199,6 +200,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.productsToAttributes
           ? props.productsToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -207,6 +209,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.storesToAttributes
           ? props.storesToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -215,6 +218,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.attributesToBillingModuleCurrencies
           ? props.attributesToBillingModuleCurrencies({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

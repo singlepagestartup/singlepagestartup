@@ -10,7 +10,6 @@ export interface IComponentProps extends IParent<IModel, typeof variant> {
     reactQueryOptions?: Partial<UseQueryOptions<IModel | undefined>>;
   };
 
-  language?: string;
   onClose: () => void;
   skills?: React.ReactNode;
   skillsCount?: number;

@@ -3,6 +3,8 @@ import {
   controllerGuardedRoutes,
   crmAdminListRoute,
   privateCommerceRoutes,
+  privateFileOwnershipRoute,
+  relationAdminListRoute,
 } from "./sensitive-routes";
 
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
@@ -13,7 +15,9 @@ export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
     methods: ["GET", "HEAD"],
   },
   crmAdminListRoute,
+  relationAdminListRoute,
   ...privateCommerceRoutes,
+  privateFileOwnershipRoute,
   {
     regexPath: /^\/api\/file-storage\/files(?:\/.*)?$/i,
     methods: ["GET", "HEAD"],

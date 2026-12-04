@@ -1,0 +1,3 @@
+ALTER TABLE "sps_ee_store_wallet_currency" DROP CONSTRAINT "sps_ee_store_wallet_currency_stores_to_billing_module_wallets_id_sps_ee_store_wallet_id_fk";
+--> statement-breakpoint
+ALTER TABLE "sps_ee_store_wallet_currency" ADD CONSTRAINT "sps_ee_store_wallet_currency_stores_to_billing_module_wallets_id_sps_ee_store_wallet_id_fk" FOREIGN KEY ("stores_to_billing_module_wallets_id") REFERENCES "public"."sps_ee_store_wallet"("id") ON DELETE cascade ON UPDATE no action;

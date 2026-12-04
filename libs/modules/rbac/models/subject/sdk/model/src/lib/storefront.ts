@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
-import type { ICustomerWorkView } from "./customer-work";
+import {
+  executionReplyReference,
+  type ICustomerWorkView,
+} from "./customer-work";
 
 export const storefrontConsultationPrefix = "agent-services-consultation:";
 export const storefrontOrderCallbackPrefix = "svc:order:";
@@ -262,8 +265,7 @@ export function readStorefrontOrderButtons(
 ): IStorefrontOrderButton[][] | undefined {
   if (
     message.variant !== "customer-work" ||
-    !message.workReplyKey?.startsWith("attempt:") ||
-    !z.uuid().safeParse(message.workReplyKey.slice("attempt:".length))
+    !z.uuid().safeParse(executionReplyReference(message.workReplyKey))
       .success ||
     message.metadata?.[storefrontOrderButtonsMetadataKey] !== true
   ) {

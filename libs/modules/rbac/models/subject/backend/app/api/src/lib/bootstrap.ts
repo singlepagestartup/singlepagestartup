@@ -118,11 +118,11 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
         return new EcommerceCatalog({
           repository: get<Repository>(DI.IRepository),
           entities: {
-            get "orders-to-products"() {
-              return ecommerce.ordersToProducts;
+            get "orders-to-products-to-stores-to-products"() {
+              return ecommerce.ordersToProductsToStoresToProducts;
             },
-            get "orders-to-billing-module-payment-intents"() {
-              return ecommerce.order.ordersToBillingModulePaymentIntents;
+            get "orders-to-billing-module-payment-intents-to-stores-to-products"() {
+              return ecommerce.ordersToBillingModulePaymentIntentsToStoresToProducts;
             },
             get "subjects-to-ecommerce-module-orders"() {
               return module.subjectsToEcommerceModuleOrders;
@@ -194,7 +194,7 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
             );
           },
           validateWorkTariff: (offerId, expression) =>
-            ecommerce.storesToProducts.workTokenTariff(offerId, expression),
+            ecommerce.storesToProducts.workTariff(offerId, expression),
           get stock() {
             return ecommerce.order.ordersToBillingModulePaymentIntents;
           },

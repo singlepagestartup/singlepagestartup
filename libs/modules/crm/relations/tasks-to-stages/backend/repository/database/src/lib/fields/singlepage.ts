@@ -1,6 +1,6 @@
 import * as pgCore from "drizzle-orm/pg-core";
 import type {
-  ITaskEventDetail,
+  ITaskEventReferenceDetail,
   TTaskEventKind,
   TTaskStageState,
 } from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
@@ -36,10 +36,9 @@ export const fields = {
   revision: pgCore.integer("revision").notNull(),
   assignmentRevision: pgCore.integer("assignment_revision").notNull(),
   kind: pgCore.text("kind").$type<TTaskEventKind>().notNull(),
-  actorId: pgCore.uuid("actor_id"),
   actorKind: pgCore.text("actor_kind").$type<TActorKind>(),
-  causeId: pgCore.text("cause_id"),
+  externalCause: pgCore.text("external_cause"),
   operationKey: pgCore.text("operation_key").notNull(),
   operationDigest: pgCore.text("operation_digest").notNull(),
-  detail: pgCore.jsonb("detail").$type<ITaskEventDetail>().notNull(),
+  detail: pgCore.jsonb("detail").$type<ITaskEventReferenceDetail>().notNull(),
 };

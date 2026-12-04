@@ -1,0 +1,17 @@
+{
+  "id": "f1a7f9ff-02ea-4158-85d5-3c2766a76936",
+  "createdAt": "2026-12-02T00:46:42.596Z",
+  "updatedAt": "2026-12-02T00:46:42.596Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "RUB wallet deposit price version",
+  "slug": "wallet-rub-deposit-version"
+}

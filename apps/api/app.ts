@@ -22,15 +22,13 @@ import {
 import { MIDDLEWARE_HTTP_CACHE } from "@sps/shared-utils";
 import { getFileContentHeaders, resolveCorsOrigin } from "@sps/backend-utils";
 import { moduleBootstrap as agentApp } from "@sps/agent/backend/app/api/src/lib/bootstrap";
-import { createService as createWorkAttemptService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { moduleBootstrap as analyticApp } from "@sps/analytic/backend/app/api/src/lib/bootstrap";
 import {
   configureHostRouting,
   moduleBootstrap as hostApp,
 } from "@sps/host/backend/app/api/src/lib/bootstrap";
 import { moduleBootstrap as rbacApp } from "@sps/rbac/backend/app/api/src/lib/bootstrap";
-import { createService as createCrmTaskService } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
-import { createService as createTaskParticipants } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
+import { configureCrmServices } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { rbacHttpCacheExcludeRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/http-cache-exclude-routes";
 import { moduleBootstrap as startupApp } from "@sps/startup/backend/app/api/src/lib/bootstrap";
@@ -73,14 +71,8 @@ const mountedModules = await Promise.all(
   }),
 );
 const { app: rbac } = await rbacApp.bootstrap(defaultAppAssembly);
-createCrmTaskService(defaultAppAssembly).configureParticipants(
-  createTaskParticipants(defaultAppAssembly),
-);
+configureCrmServices(defaultAppAssembly);
 const subjectService = createSubjectService(defaultAppAssembly);
-const workAttempts = createWorkAttemptService(defaultAppAssembly);
-subjectService.configureCustomerWorkWakeup((taskId) =>
-  workAttempts.wakeCustomerWork(taskId),
-);
 const ecommerce = defaultAppAssembly.getOrCreate(createEcommerceServices);
 ecommerce.order.configureStatusDelivery((order, previousStatus) =>
   subjectService.orderWork.postStatusChange(order, previousStatus),

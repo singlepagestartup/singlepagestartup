@@ -31,6 +31,7 @@ export const Component = memo(function Component(
     >
       <div className="size-14 overflow-hidden rounded-xl bg-muted sm:size-16 [&_[data-model=file]]:size-full [&_img]:size-full [&_img]:object-cover">
         <ProductsToFileStorageModuleFiles
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

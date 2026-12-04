@@ -9,6 +9,7 @@ import Client from "./client";
 export default async function Server(props: IComponentProps) {
   return (
     <AuthenticationMe
+      language={props.language}
       isServer={true}
       variant="authentication-me-default"
       apiProps={props.apiProps}
@@ -19,6 +20,8 @@ export default async function Server(props: IComponentProps) {
           variant={props.variant}
           language={props.language}
           withOneStepCheckout={props.withOneStepCheckout}
+          ecommerceModuleOfferId={props.ecommerceModuleOfferId}
+          openServiceDiscussionOnSubmit={props.openServiceDiscussionOnSubmit}
           className={props.className}
           skeleton={props.skeleton}
           ecommerceModuleProduct={props.ecommerceModuleProduct}

@@ -103,7 +103,7 @@ export class Service {
     work: ICustomerWorkOfferAvailability,
   ): Promise<TStorefrontTitle | undefined> {
     if (metered) {
-      return catalogUsagePriceLabel(work.workTokenTariff);
+      return catalogUsagePriceLabel(work.workTariff);
     }
     try {
       const quotes =

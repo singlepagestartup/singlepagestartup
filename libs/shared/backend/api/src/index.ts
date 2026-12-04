@@ -27,6 +27,7 @@ export type {
   QueryBuilderProps as FiltersQueryBuilderProps,
   IFilter as IQueryBuilderFilter,
 } from "./lib/query-builder/filters";
+export { parseFilterGroups } from "./lib/query-builder/filters";
 export * from "./lib/filters";
 export * from "./lib/controllers";
 export * from "./lib/app";

@@ -110,6 +110,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.paymentIntentsToInvoices
           ? props.paymentIntentsToInvoices({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -118,6 +119,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.paymentIntentsToCurrencies
           ? props.paymentIntentsToCurrencies({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

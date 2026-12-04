@@ -6,7 +6,7 @@ allOf:
         type: string
       settings:
         type: object
-        description: Delivery, packaging and registration settings for this offer.
+        description: Delivery, packaging and order settings for this offer.
         properties:
           requiresResultAcceptance:
             type: boolean
@@ -18,12 +18,9 @@ allOf:
             type: boolean
             enum: [true]
             description: Show the complete text draft for commissioned PDFs in the order chat.
-          initialGrant:
+          walletDeposit:
             type: boolean
-            description: An administrator can assign this offer to registered Subjects once per Product.
-          initialGrantLegacyHistory:
-            type: boolean
-            description: Recognize matching zero-price registration orders issued before grants were marked.
+            description: Credit the confirmed external card payment to a bank wallet selected by its owner. Only administrators can configure a deposit offer.
       sku:
         type: string
         description: Sku

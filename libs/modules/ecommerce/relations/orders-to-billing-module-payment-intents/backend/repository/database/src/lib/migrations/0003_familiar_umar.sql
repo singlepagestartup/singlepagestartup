@@ -1,0 +1,2 @@
+ALTER TABLE "sps_ee_os_to_bg_me_pt_is_cvb" ADD COLUMN "wallet_purchase_terms" jsonb;--> statement-breakpoint
+CREATE UNIQUE INDEX "sps_ee_wallet_checkout_intent" ON "sps_ee_os_to_bg_me_pt_is_cvb" USING btree ("bg_me_pt_it_id") WHERE "sps_ee_os_to_bg_me_pt_is_cvb"."wallet_purchase_terms" IS NOT NULL;

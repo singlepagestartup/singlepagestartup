@@ -351,7 +351,7 @@ it("validates and opens a persisted consultant recommendation", async () => {
     variant: "customer-work",
     description: "Это подходящая услуга.",
     metadata: { [storefrontOrderButtonsMetadataKey]: true },
-    workReplyKey: `attempt:${randomUUID()}`,
+    workReplyKey: `execution:${randomUUID()}`,
     interaction: {
       inline_keyboard: [
         [{ text: "Заказать · Услуга 1", callback_data: value }],

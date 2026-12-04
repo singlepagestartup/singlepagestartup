@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { z } from "zod";
 import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
 import type {
@@ -148,6 +148,9 @@ const paymentProviderNames: Readonly<Record<string, string>> = {
 };
 
 export function orderPaymentProviderLabel(provider: string, language: string) {
+  if (provider === "wallet") {
+    return language === "ru" ? "С кошелька" : "Wallet payment";
+  }
   if (provider === "dummy") {
     return language === "ru" ? "Тестовая оплата" : "Test payment";
   }
@@ -368,7 +371,7 @@ export function orderResultFiles(
   descriptor: (id: string) => IOrderArtifact,
 ) {
   const original = deliveredOrderWorkFile(work);
-  const includedInWork = isTokenPaymentMode(work.paymentMode) || undefined;
+  const includedInWork = isMeteredPaymentMode(work.paymentMode) || undefined;
   const files = work.files.map((file) => ({
     id: file.previewFileId,
     name: file.previewName,

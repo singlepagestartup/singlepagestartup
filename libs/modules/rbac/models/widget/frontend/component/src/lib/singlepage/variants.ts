@@ -1,3 +1,5 @@
+import { Component as SubjectMeWalletAccounts } from "./subject/me/billing-module/wallet/accounts";
+import { Component as StoreOrderDetail } from "./subject/me/ecommerce-module/store/orders/detail";
 import { Component as ServiceListDefault } from "./subject/ecommerce-module/service/list";
 import { Component as ServiceDetailDefault } from "./subject/ecommerce-module/service/detail";
 import { Component as ServiceConsultantDefault } from "./subject/ecommerce-module/service/consultant";
@@ -5,7 +7,7 @@ import { Component as SubjectMeCustomerOrder } from "./subject/me/ecommerce-modu
 import { Component as SubjectMeCustomerOrders } from "./subject/me/ecommerce-module/order/list";
 import { Component as StoreCustomers } from "./subject/me/ecommerce-module/store/customers";
 import { Component as StoreCustomerDetail } from "./subject/me/ecommerce-module/store/customers/detail";
-import { Component as StoreOrderDetail } from "./subject/me/ecommerce-module/store/orders/detail";
+
 import { Component as SubjectMeTaskDetail } from "./subject/me/crm-module/task/detail";
 import { Component as SubjectMeTaskCreate } from "./subject/me/crm-module/task/create";
 import { Component as SubjectMeStoreEmployeeDetail } from "./subject/me/ecommerce-module/store/employees/detail";
@@ -13,6 +15,7 @@ import { Component as SubjectMeStoreEmployeeCreate } from "./subject/me/ecommerc
 import { Component as SubjectMeStoreProductDetail } from "./subject/me/ecommerce-module/store/products/detail";
 import { Component as SubjectMeStoreProductEdit } from "./subject/me/ecommerce-module/store/products/edit";
 import { Component as SubjectMeStoreProductCreate } from "./subject/me/ecommerce-module/store/products/create";
+import { Component as StoreWallets } from "./subject/me/ecommerce-module/store/wallets";
 import { Component as SubjectMeEcommerceModuleStoreSettings } from "./subject/me/ecommerce-module/store/settings";
 import { Component as SubjectMeEcommerceModuleStoreCreate } from "./subject/me/ecommerce-module/store/create";
 import { Component as SubjectMeEcommerceModuleStoreOrders } from "./subject/me/ecommerce-module/store/orders";
@@ -66,6 +69,7 @@ import { Component as SubjectOverviewDefault } from "./subject/overview/default"
 import { Component as SubjectListDefault } from "./subject/list/default";
 
 export const variants = {
+  "subject-me-wallet-accounts": SubjectMeWalletAccounts,
   "subject-ecommerce-module-service-list-default": ServiceListDefault,
   "subject-ecommerce-module-service-detail-default": ServiceDetailDefault,
   "subject-ecommerce-module-service-consultant-default":
@@ -75,6 +79,7 @@ export const variants = {
   "subject-me-ecommerce-module-store-customers": StoreCustomers,
   "subject-me-ecommerce-module-store-customer-detail": StoreCustomerDetail,
   "subject-me-ecommerce-module-store-order-detail": StoreOrderDetail,
+  "subject-me-ecommerce-module-store-wallets": StoreWallets,
   "subject-me-ecommerce-module-store-settings":
     SubjectMeEcommerceModuleStoreSettings,
   "subject-me-ecommerce-module-store-create":

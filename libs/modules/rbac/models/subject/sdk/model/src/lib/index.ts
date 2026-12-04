@@ -30,6 +30,7 @@ export interface IPermissionDefault {
 
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
+
 export const route = "/api/rbac/subjects";
 export const orderPaymentIntentsRoute = `${route}/ecommerce-module/orders/payment-intents`;
 export const variants = [
@@ -68,6 +69,7 @@ export const options = {
   },
 } as NextRequestOptions;
 export * from "./ai-reaction-request";
+export * from "./wallet-accounts";
 export * from "./ai-execution-action";
 export * from "./ai-thread-preferences";
 export * from "./ai-thread-context";

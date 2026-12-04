@@ -1,21 +1,24 @@
 "use client";
 
+import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
+import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
+import { SubjectFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component";
 import { Component as ParentComponent } from "@sps/rbac/models/subject/frontend/component";
 import { Component as SubjectsToActions } from "@sps/rbac/relations/subjects-to-actions/frontend/component";
-import { Component as SubjectsToBillingModuleCurrencies } from "@sps/rbac/relations/subjects-to-billing-module-currencies/frontend/component";
 import { Component as SubjectsToBillingModulePaymentIntents } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/frontend/component";
 import { Component as SubjectsToBlogModuleArticles } from "@sps/rbac/relations/subjects-to-blog-module-articles/frontend/component";
 import { Component as SubjectsToEcommerceModuleOrders } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/frontend/component";
 import { Component as SubjectsToEcommerceModuleProducts } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/frontend/component";
 import { Component as SubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { Component as SubjectsToNotificationModuleTopics } from "@sps/rbac/relations/subjects-to-notification-module-topics/frontend/component";
 import { Component as SubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/frontend/component";
 import { Component as SubjectsToSocialModuleProfiles } from "@sps/rbac/relations/subjects-to-social-module-profiles/frontend/component";
-import { Component as BillingCurrency } from "@sps/billing/models/currency/frontend/component";
 import { Component as BillingPaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
 import { Component as BlogArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as EcommerceOrder } from "@sps/ecommerce/models/order/frontend/component";
 import { Component as EcommerceProduct } from "@sps/ecommerce/models/product/frontend/component";
+import { LinkedFile } from "./LinkedFile";
 import { Component as NotificationTopic } from "@sps/notification/models/topic/frontend/component";
 import { Component as SocialProfile } from "@sps/social/models/profile/frontend/component";
 import { IComponentProps } from "./interface";
@@ -23,13 +26,110 @@ import { Component as Action } from "../../action";
 import { Component as Identity } from "../../identity";
 import { Component as Role } from "../../role";
 import { Component as Subject } from "../";
+import { Wallets } from "./Wallets";
+
+const providerVariants: ReadonlySet<string> = new Set(
+  providerIdentityRelationVariants,
+);
+
+export function renderLinkedSubject({
+  language,
+  data,
+}: {
+  language: string;
+  data?: { subjectId: string };
+}) {
+  if (!data) {
+    return null;
+  }
+  return (
+    <Subject
+      language={language}
+      isServer={false}
+      variant="admin-v2-form"
+      data={{ id: data.subjectId }}
+    />
+  );
+}
+
+function renderLinkedExecution({
+  language,
+  data,
+}: {
+  language: string;
+  data?: { executionId: string };
+}) {
+  if (!data) {
+    return null;
+  }
+  return (
+    <div className="p-6">
+      <Execution
+        language={language}
+        isServer={false}
+        variant="admin-v2-records"
+        executionId={data.executionId}
+        subjectAdminForm={renderLinkedSubject}
+      />
+    </div>
+  );
+}
+
+function renderLinkedFile({
+  language,
+  data,
+}: {
+  language: string;
+  data?: { fileStorageModuleFileId: string };
+}) {
+  if (!data) {
+    return null;
+  }
+  return <LinkedFile language={language} id={data.fileStorageModuleFileId} />;
+}
 
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
+      subjectsToBillingModuleWallets={
+        props.data?.id ? (
+          <Wallets
+            language={props.language}
+            subjectId={props.data.id}
+            leftModelAdminFormLabel="Subject"
+            leftModelAdminForm={renderLinkedSubject}
+          />
+        ) : undefined
+      }
+      subjectsToExecutions={
+        props.data?.id ? (
+          <SubjectExecutions
+            key={props.data.id}
+            subjectId={props.data.id}
+            language={props.language}
+            leftModelAdminFormLabel="Subject"
+            leftModelAdminForm={renderLinkedSubject}
+            rightModelAdminFormLabel="Execution"
+            rightModelAdminForm={renderLinkedExecution}
+          />
+        ) : undefined
+      }
+      subjectsToFileStorageModuleFiles={
+        props.data?.id ? (
+          <SubjectFiles
+            language={props.language}
+            subjectId={props.data.id}
+            leftModelAdminFormLabel="Subject"
+            leftModelAdminForm={renderLinkedSubject}
+            rightModelAdminFormLabel="File"
+            rightModelAdminForm={renderLinkedFile}
+          />
+        ) : undefined
+      }
       subjectsToIdentities={({ data }) => {
         if (!data) {
           return;
@@ -37,6 +137,8 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToIdentities
+            subjectId={data.id}
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -48,9 +150,10 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
-                  data={{ id: data.subjectId } as any}
+                  data={{ id: data.subjectId }}
                 />
               );
             }}
@@ -61,22 +164,18 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Identity
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
-                  data={{ id: data.identityId } as any}
+                  data={{ id: data.identityId }}
+                  providerIdentity={providerVariants.has(data.variant)}
                 />
               );
             }}
             apiProps={{
               params: {
                 filters: {
-                  and: [
-                    {
-                      column: "subjectId",
-                      method: "eq",
-                      value: data.id,
-                    },
-                  ],
+                  and: [{ column: "subjectId", method: "eq", value: data.id }],
                 },
               },
             }}
@@ -90,6 +189,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToRoles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -101,6 +201,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -114,6 +215,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Role
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.roleId } as any}
@@ -143,6 +245,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToEcommerceModuleProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -154,6 +257,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -167,6 +271,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceProduct
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleProductId } as any}
@@ -196,6 +301,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToEcommerceModuleOrders
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -207,6 +313,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -220,6 +327,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceOrder
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleOrderId } as any}
@@ -249,6 +357,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToNotificationModuleTopics
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -260,6 +369,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -273,6 +383,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <NotificationTopic
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.notificationModuleTopicId } as any}
@@ -302,6 +413,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToBillingModulePaymentIntents
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -313,6 +425,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -326,6 +439,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <BillingPaymentIntent
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.billingModulePaymentIntentId } as any}
@@ -355,6 +469,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToSocialModuleProfiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -366,6 +481,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -379,6 +495,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <SocialProfile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.socialModuleProfileId } as any}
@@ -408,6 +525,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToBlogModuleArticles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -419,6 +537,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -432,6 +551,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <BlogArticle
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.blogModuleArticleId } as any}
@@ -461,6 +581,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <SubjectsToActions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Subject"
@@ -472,6 +593,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Subject
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.subjectId } as any}
@@ -485,62 +607,10 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Action
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.actionId } as any}
-                />
-              );
-            }}
-            apiProps={{
-              params: {
-                filters: {
-                  and: [
-                    {
-                      column: "subjectId",
-                      method: "eq",
-                      value: data.id,
-                    },
-                  ],
-                },
-              },
-            }}
-          />
-        );
-      }}
-      subjectsToBillingModuleCurrencies={({ data }) => {
-        if (!data) {
-          return;
-        }
-
-        return (
-          <SubjectsToBillingModuleCurrencies
-            isServer={false}
-            variant="admin-v2-table"
-            leftModelAdminFormLabel="Subject"
-            rightModelAdminFormLabel="Currency"
-            leftModelAdminForm={({ data }) => {
-              if (!data) {
-                return;
-              }
-
-              return (
-                <Subject
-                  isServer={false}
-                  variant="admin-v2-form"
-                  data={{ id: data.subjectId } as any}
-                />
-              );
-            }}
-            rightModelAdminForm={({ data }) => {
-              if (!data) {
-                return;
-              }
-
-              return (
-                <BillingCurrency
-                  isServer={false}
-                  variant="admin-v2-form"
-                  data={{ id: data.billingModuleCurrencyId } as any}
                 />
               );
             }}

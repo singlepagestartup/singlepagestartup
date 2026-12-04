@@ -20,6 +20,8 @@ same paths from `this.service`. For checkout, use the resolved Order's
 `paymentIntent` and `ordersToBillingModulePaymentIntents` so both payment and
 reservation handling respect its overrides.
 
+The Agent route mounted in `apps/api/app.ts` at `/api/rbac/subjects/:id/stores/:storeId/provider-connections` can be removed once clients send `reservationId` for funding and reconciliation and no longer read Agent trace fields from wallet history.
+
 ### Current-Subject cart components
 
 The cart sheet, Product cart actions and Product checkout use the public variants
@@ -62,6 +64,11 @@ multipart request. Set `FILE_STORAGE_MAX_UPLOAD_BYTES` and
 
 The message shows each filename with a download button. The download requires
 an active buyer session and checks the task, thread, message and file together.
+
+RBAC also records direct access for the uploader through the [Subject file
+ownership relation](../../relations/subjects-to-file-storage-module-files/README.md).
+The protected file endpoint checks this relation or an exact path and method
+permission on one of the caller's roles.
 After guest transfer, the registered buyer can still download files from
 the transferred conversation. The response is an attachment with an opaque
 media type and private cache headers.
@@ -200,9 +207,9 @@ A caller's own Subject ID alone does not authorize changes to another order.
 `{ "billingModule": { "currency": { "id": "<UUID>" } } }` as its `data` payload.
 Send currency and `ordersToProducts` quantity edits in separate requests. The
 Subject service checks ownership, locks the Order and requires an active
-`cart` with status `new`. Every primary offer with its selected services must support the requested currency;
-Initial Free is excluded. Validation precedes writes in one transaction. The
-service creates a missing currency link or updates the existing link and removes
+`cart` with status `new`. Every primary offer with its selected services must support the requested currency.
+The service validates and writes the changes in one transaction. It
+creates a missing currency link or updates the existing link and removes
 legacy duplicates. It does not create a payment or invoice. Checkout continues
 to calculate against the saved Order currency and current server offer quotes.
 
@@ -594,7 +601,7 @@ abandoned.
 inactive anonymous subjects and returns scanned, deleted, failed and
 retained-by-reason counts. A subject is kept when it is not the `default`
 variant or when it has one of these relations: an identity, an ecommerce order,
-a social profile, a role, or a billing currency balance. A project adds its own
+a social profile, a role, or a Billing wallet. A project adds its own
 blockers by overriding `anonymousSubjectRetentionBlockers` in its `startup`
 subject service.
 
@@ -695,9 +702,9 @@ instances refuse them once their 30-second cache entries expire.
 
 ## Ecommerce Order Fulfilment
 
-The Agent runs the Subject order check regularly. Before granting a product role or crediting a balance, the Subject service locks the order, reloads its payment records and looks for a linked `succeeded` Payment Intent with a `paid` Invoice. Without that pair the order stays pending fulfilment. The API logs its order ID, status and subject ID. Each process suppresses repeat reports for 24 hours while the entry remains among its 10,000 cached keys.
+The Agent runs the Subject order check regularly. Before granting a product role or posting a wallet deposit, the Subject service locks the order, reloads its payment records and looks for a linked `succeeded` Payment Intent with a `paid` Invoice. Without that pair the order stays pending fulfilment. The API logs its order ID, status and subject ID. Each process suppresses repeat reports for 24 hours while the entry remains among its 10,000 cached keys.
 
-A confirmed one-off order moves from `paid` to `approving`. A subscription moves to `delivering` when its first period is accepted. Each renewal requires a newer paid Invoice on a successful intent for that order. A removed role stays revoked. An initial Free subscription uses the same payment check with its zero-amount settlement.
+A confirmed one-off order moves from `paid` to `approving`. A subscription moves to `delivering` when its first period is accepted. Each renewal requires a newer paid Invoice on a successful intent for that order. A removed role stays revoked.
 
 Canceling an unpaid attempt preserves the Subject's existing role grants. When a paid subscription replaces another plan, the previous plan is marked for cancellation after the new plan's first paid period is accepted. Its existing paid period keeps its original end date.
 
@@ -897,18 +904,11 @@ remaining unread counts for the thread and chat.
 
 ### OpenRouter decisions and automatic replies
 
-OpenRouter admission checks the sum of all Subject balance relations in each
-accepted currency. A new request needs at least the one-token reservation;
-zero and negative totals are rejected before model selection or generation.
-Billing debits one stable balance row with a conditional write and rereads the
-total after a competing write, so concurrent requests cannot reserve the same
-last token. Exact provider usage is settled after the response. That final cost
-can exceed the reservation and leave a negative total; further requests remain
-blocked until the total covers a new reservation.
+AI Chat and Telegram dispatch paid model calls through pending CRM work. Each request reserves its authorized USD amount on the selected bank account. If the account cannot cover the hold or the request exceeds its limit, the agent reports the payment issue in the original chat or thread.
 
-Agent persists an insufficient-tokens reply in the requesting Chat or Thread,
-marked as system traffic excluded from model context. Web AI Chat receives the
-reply without a Telegram premium keyboard. Telegram retains its premium flow.
+For a customer-funded order, settlement debits the customer's approved account once, credits the shop's revenue account, then pays the assigned agent from those proceeds. The shop retains its agreed markup. For store-funded work the shop pays the agent directly from its USD work-funding account. The actor who triggered the request remains identified on the receipt.
+
+Explicit memory commands and responses to order or stage approval prompts are handled locally. A subsequent paid model call requires its own reservation.
 
 The store owner configures OpenRouter or OpenAI on a technical Subject. The chat reads the model bindings for its active CRM task. The worker reserves the published maximum, records the provider and model on an attempt, and stores metered usage. The OpenAI text adapter calculates USD using the rates saved with the attempt. OpenRouter reports a generation cost. The assigned employee contributes its profile and knowledge. The buyer contributes authorized personal memory scoped to the customer, store and project.
 
@@ -980,41 +980,9 @@ output schema to the saved record.
 `ecommerceProductCheckout` creates the Product checkout graph and delegates to
 `ecommerceOrderCheckout`, which performs payment checkout and retains its
 compensation behavior. The Product HTTP handler and both order-renewal paths use
-the same public capability. Authentication and Telegram registration grants use a direct-Service transaction
-for their zero-price order graphs and settlement. Each configured Product is
-issued once per registered Subject. The operation rejects an ambient outer
-transaction and dispatches effects after its own commit. It does not invoke
-HTTP checkout or renew registration allowances. The public HTTP checkout retains
-its Subject JWT ownership check. Proceed receives a deferred DI callback so
+the same public capability. The public HTTP checkout verifies Subject JWT ownership. Proceed receives a deferred DI callback so
 resolving Subject and Proceed does not form a constructor cycle, and startup
 Subject methods remain effective.
-
-Configure registration grants on Store–Product associations with
-`settings.initialGrant: true`. Each association selects its exact issuing Store
-and Product. The Subject receives a separate Order, PaymentIntent and Invoice
-for each marked Store issuing the Product. Products use their
-zero-price attributes and Billing currencies. Subscriptions also require a
-supported interval; optional top-up attributes define their credit amounts and
-currencies. Physical Products require a fulfillment flow and cannot use this
-bootstrap. Only administrators and operators may change a configured grant
-Product, its attributes or its issuing association.
-
-The standard seed assigns the digital Free subscription to Single Page Shop and
-keeps its 3000 Token allowance in Product attributes. Configure other projects
-through the owning catalogue SDK and export the records with the standard dump.
-The standard seed remaps the association's Store and Product IDs. No Store ID,
-Product slug or credit amount is selected from environment variables or code.
-
-Orders carry `variant="registration-grant"` after issuance. Repeated sign-in
-reuses the recorded grant for each Store and Product. The standard association
-also sets `initialGrantLegacyHistory: true` to recognize
-its earlier private bootstrap graphs by their single Product, issuing Store,
-Currency and zero settlement. This migration setting is for an internal Product
-whose matching history was issued only by bootstrap. Leave it unset for other
-Products: their ordinary purchase history does not consume a registration grant.
-Recognized legacy grants keep their order and settlement IDs. Completed
-registration Orders do not renew, and existing paid Orders retain their payment
-behavior.
 
 The extracted Product service retains model and relation SDK mutations. Their
 API middleware bumps HTTP-cache generations before publishing WebSocket events,

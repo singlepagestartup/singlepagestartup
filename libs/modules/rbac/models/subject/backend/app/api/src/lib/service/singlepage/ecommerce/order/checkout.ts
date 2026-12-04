@@ -1,6 +1,6 @@
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import { Service as CheckoutClaim } from "../../../startup/ecommerce/order/checkout-claim";
 import type { Repository } from "../../../../repository";
 import {
@@ -9,10 +9,7 @@ import {
 } from "@sps/shared-utils";
 import { api as ecommerceModuleOrderApi } from "@sps/ecommerce/models/order/sdk/server";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
-import {
-  type IModel as IBillingModulePaymentIntent,
-  paymentProviderPrecision,
-} from "@sps/billing/models/payment-intent/sdk/model";
+import { type IModel as IBillingModulePaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
 import type { ICheckoutOrderSelection } from "@sps/rbac/models/subject/sdk/model";
@@ -34,6 +31,8 @@ import type { IReservationLine } from "@sps/ecommerce/relations/orders-to-billin
 import type { IAcceptedOrderWorkCheckout } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 
+import { DepositWallets } from "../../billing/accounts/deposits";
+
 export const ACTIVE_SUBSCRIPTION_ORDER_STATUSES = [
   "paying",
   "paid",
@@ -43,7 +42,7 @@ export const ACTIVE_SUBSCRIPTION_ORDER_STATUSES = [
   "delivered",
 ];
 
-export type IExecuteProps =
+export type IExecuteProps = { depositWalletId?: string } & (
   | {
       id: string;
       email?: string;
@@ -72,12 +71,13 @@ export type IExecuteProps =
       ecommerceModule: {
         orders: ICheckoutOrderSelection[];
       };
-    };
+    }
+);
 
 export interface IConstructorProps {
   module: Pick<
     SubjectServiceDependencies["module"],
-    "subjectsToEcommerceModuleOrders"
+    "subjectsToEcommerceModuleOrders" | "subjectsToBillingModuleWallets"
   >;
   modules: Pick<SubjectServiceDependencies["modules"], "billing" | "ecommerce">;
   repository: Pick<Repository, "withSubjectLock">;
@@ -215,6 +215,11 @@ export class Service {
             filters: {
               and: [
                 {
+                  column: "variant",
+                  method: "ne",
+                  value: walletCheckoutVariant,
+                },
+                {
                   column: "orderId",
                   method: "inArray",
                   value: ecommerceModuleOrders.map((order) => order.id),
@@ -238,6 +243,24 @@ export class Service {
         ...(guardedSelection ? { expectedLines: ordersToProducts } : {}),
       });
       if (existing.invoices) {
+        const depositWallets = props.depositWalletId
+          ? await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.walletsByAllocation(
+              existingPaymentLinks.map((link) => link.id),
+            )
+          : new Map<string, string>();
+        if (
+          props.depositWalletId &&
+          existingPaymentLinks.some(
+            (link) =>
+              depositWallets.has(link.id) &&
+              depositWallets.get(link.id) !== props.depositWalletId &&
+              link.reservationStatus !== "released",
+          )
+        ) {
+          throw new Error(
+            "Conflict error. This payment already has a different deposit wallet",
+          );
+        }
         if (existing.preparedPaymentIntentIds?.length) {
           await this.validateOrderProductQuantities(ordersToProducts);
         }
@@ -301,16 +324,6 @@ export class Service {
     if (hasUnselectedOffer) {
       throw new Error(
         "Conflict error. Select and save a store offer in the cart before payment",
-      );
-    }
-
-    if (
-      await new InitialGrantProducts(
-        this.modules.ecommerce.storesToProducts,
-      ).includesAny(ecommerceModuleProducts.map((product) => product.id))
-    ) {
-      throw new Error(
-        "Permission error. Initial Free is available only through authentication bootstrap",
       );
     }
 
@@ -665,7 +678,10 @@ export class Service {
         }
         providerMinorUnits(
           price,
-          paymentProviderPrecision(props.provider, currency),
+          this.modules.ecommerce.order.paymentIntent.paymentProviderPrecision(
+            props.provider,
+            currency,
+          ),
         );
         checkoutAttributesByOrderId.set(order.id, {
           amount: parseExactMonetaryAmount(price),
@@ -790,7 +806,10 @@ export class Service {
       }
       providerMinorUnits(
         quote.amount,
-        paymentProviderPrecision(props.provider, currency),
+        this.modules.ecommerce.order.paymentIntent.paymentProviderPrecision(
+          props.provider,
+          currency,
+        ),
       );
       const primaryProduct = ecommerceModuleProducts.find(
         (product) => product.id === main.productId,
@@ -911,6 +930,36 @@ export class Service {
       const quoteExpiresAt = accepted
         ? new Date(Date.now() + 5 * 60_000).toISOString()
         : selected!.quote.expiresAt;
+      let depositWalletId: string | undefined;
+      if (selected?.quote.walletDeposit) {
+        if (
+          !this.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
+            props.provider,
+          ) ||
+          (props.provider === "dummy" &&
+            !this.modules.ecommerce.order.paymentIntent.isProviderAllowed({
+              provider: props.provider,
+            }))
+        ) {
+          throw new Error(
+            "Validation error. Selected payment provider is unavailable for wallet deposits",
+          );
+        }
+        if (
+          quote.charges.length !== 1 ||
+          quote.charges[0].role !== "product" ||
+          checkoutAttributesByOrderId.get(orderId)?.type !== "one_off"
+        ) {
+          throw new Error(
+            "Configuration error. A wallet deposit must have one external payment charge",
+          );
+        }
+        depositWalletId = await new DepositWallets(
+          this.module.subjectsToBillingModuleWallets,
+          this.modules.billing,
+          this.modules.ecommerce.storesToBillingModuleWallets,
+        ).select(props.id, selected.quote, props.depositWalletId);
+      }
       const reservations: IReservationLine[] = quote.charges.map((charge) => {
         const line =
           lines.find((entry) => entry.id === charge.lineId) ??
@@ -934,11 +983,14 @@ export class Service {
           product?.title?.ru ??
           product?.adminTitle ??
           charge.productId;
+        const { lineId, ...acceptedCharge } = charge;
         return {
           orderId,
           orderLineId: line.id,
           offerId: charge.offerId,
           quantity: charge.quantity,
+          ...(depositWalletId &&
+            charge.role === "product" && { depositWalletId }),
           snapshot: {
             version: 1,
             currencyId,
@@ -953,7 +1005,7 @@ export class Service {
               : quote.version,
             quoteExpiresAt,
             charge: {
-              ...charge,
+              ...acceptedCharge,
               title,
               storeTitle: storeTitle(charge.storeId),
               providerStoreTitle: storeTitle(charge.providerStoreId),
@@ -1355,6 +1407,14 @@ export class Service {
           await createPaymentLinks(order.id, billingModulePaymentIntent.id);
         }
 
+        for (const attempt of billingModulePaymentIntents) {
+          await this.modules.billing.paymentIntentsToCurrencies.create({
+            data: {
+              paymentIntentId: attempt.billingModulePaymentIntent.id,
+              currencyId: attempt.billingModuleCurrencyId,
+            },
+          });
+        }
         for (const [paymentIntentId, lines] of pendingReservations) {
           await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.reserveCharges(
             { paymentIntentId, lines },
@@ -1422,12 +1482,6 @@ export class Service {
         }
         if (internal?.deferProviderCheckout) {
           for (const attempt of billingModulePaymentIntents) {
-            await this.modules.billing.paymentIntentsToCurrencies.create({
-              data: {
-                paymentIntentId: attempt.billingModulePaymentIntent.id,
-                currencyId: attempt.billingModuleCurrencyId,
-              },
-            });
             const invoice = await this.modules.billing.invoice.create({
               data: {
                 provider: props.provider,

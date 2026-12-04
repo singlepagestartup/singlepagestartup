@@ -6,14 +6,16 @@ import { Component as ChatsToMessages } from "@sps/social/relations/chats-to-mes
 import { Component as ChatsToThreads } from "@sps/social/relations/chats-to-threads/frontend/component";
 import { Component as ChatsToActions } from "@sps/social/relations/chats-to-actions/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -24,6 +26,7 @@ export function Component() {
 
               return (
                 <ProfilesToChats
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -49,6 +52,7 @@ export function Component() {
 
               return (
                 <ChatsToMessages
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -74,6 +78,7 @@ export function Component() {
 
               return (
                 <ChatsToThreads
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -99,6 +104,7 @@ export function Component() {
 
               return (
                 <ChatsToActions
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

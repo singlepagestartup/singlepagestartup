@@ -26,7 +26,7 @@ import {
   type SocialPreviewAttachment,
 } from "../chat-overview-default/utils";
 import * as Dialog from "@radix-ui/react-dialog";
-import { defaultSocialProfiles } from "../../../thread/singlepage/list-default/Component";
+import { defaultSocialProfiles } from "../../../thread";
 interface IModuleIconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }

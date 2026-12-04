@@ -10,12 +10,19 @@ export function Component(props: IComponentPropsExtended) {
       module="blog"
       name="widgets-to-website-builder-module-widgets"
       variant={props.variant}
-      adminForm={() => <AdminForm isServer={false} variant="admin-form" />}
+      adminForm={() => (
+        <AdminForm
+          language={props.language}
+          isServer={false}
+          variant="admin-form"
+        />
+      )}
     >
       <div className="flex flex-col gap-6 pt-8 p-4">
         {props.data.map((entity) => {
           return (
             <AdminTableRow
+              language={props.language}
               key={entity.id}
               module="blog"
               name="widgets-to-website-builder-module-widgets"

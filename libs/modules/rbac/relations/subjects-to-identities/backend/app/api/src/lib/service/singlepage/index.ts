@@ -5,16 +5,69 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
+  adminRecords(...args: Parameters<Repository["adminRecords"]>) {
+    return this.repository.adminRecords(...args);
+  }
+
+  async deleteAdminRecord(id: string) {
+    const record = await this.repository.findProviderAdminRecord(id);
+    if (!record?.storeId) {
+      throw new Error("Not found. Provider identity relation");
+    }
+
+    const { storeId, variant, identityId } = record;
+    return this.withProviderStoreLock(storeId, async () => {
+      if (variant === "provider-connection") {
+        const hasAssignments = await this.repository.hasProviderAssignments(
+          storeId,
+          identityId,
+        );
+        if (hasAssignments) {
+          throw new Error(
+            "Conflict error. Delete this connection's provider assignments and defaults first",
+          );
+        }
+
+        const hasPendingExecutions =
+          await this.repository.hasPendingProviderExecutions(id);
+        if (hasPendingExecutions) {
+          throw new Error(
+            "Conflict error. Resolve this connection's pending funded executions first",
+          );
+        }
+      }
+
+      const deleted = await this.repository.deleteAdminRecord(id);
+      if (!deleted) {
+        throw new Error("Not found. Provider identity relation");
+      }
+      if (variant === "provider-connection")
+        await this.repository.removeConnectionOwner(identityId);
+      return { ...deleted, storeId, ownerId: record.ownerId };
+    });
+  }
+
+  withProviderStoreLock<T>(storeId: string, operation: () => Promise<T>) {
+    return this.repository.withProviderStoreLock(storeId, operation);
+  }
+
   setProviderAssignment(
     ...args: Parameters<Repository["setProviderAssignment"]>
   ) {
     return this.repository.setProviderAssignment(...args);
+  }
+
+  removeProviderAssignment(
+    ...args: Parameters<Repository["removeProviderAssignment"]>
+  ) {
+    return this.repository.removeProviderAssignment(...args);
   }
 
   updateProviderConnection(
@@ -38,14 +91,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   private assertLoginVariant(variant: unknown) {
-    if (
-      typeof variant === "string" &&
-      [
-        "provider-connection",
-        "provider-default",
-        "provider-assignment",
-      ].includes(variant)
-    ) {
+    if (providerIdentityRelationVariants.some((value) => value === variant)) {
       throw new Error(
         "Permission error. Provider identities are managed by their store owner",
       );

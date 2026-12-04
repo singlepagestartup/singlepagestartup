@@ -1,0 +1,35 @@
+paths:
+  /billing/transactions-to-currencies/admin-records:
+    get:
+      operationId: billingListTransactionCurrencyAdminRecords
+      tags: [billing-transactions-to-currencies]
+      summary: List transaction denominations
+      description: >-
+        Returns the denomination and recorded precision for Billing transactions. Access requires a role with permission to read
+        this route or the operator key.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/offset.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/limit.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/order-by.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/filters.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
+      responses:
+        "200":
+          description: Records visible to the authorized caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "billing-transactions-to-currencies.yaml"
+        "401":
+          description: Authentication failed.
+        "403":
+          description: The caller has no permission to read these records.

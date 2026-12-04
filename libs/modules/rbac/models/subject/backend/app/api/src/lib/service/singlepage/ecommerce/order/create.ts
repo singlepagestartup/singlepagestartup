@@ -18,7 +18,9 @@ export interface IExecuteProps {
 interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
   service: SubjectServiceDependencies<
-    "ecommerceModuleFindOpenCartOrderWithProduct" | "ecommerceModuleCartQuote"
+    | "ecommerceModuleFindOpenCartOrderWithProduct"
+    | "ecommerceModuleCartQuote"
+    | "customerWork"
   >;
 }
 
@@ -131,6 +133,13 @@ export class Service {
           });
         if (currentOffer?.settings?.closedForNewOrders) {
           throw new Error("Conflict error. This offer is closed to new orders");
+        }
+        if (currentOffer?.settings?.requiresResultAcceptance) {
+          await service.customerWork.assertOrderFunding({
+            storeId: currentOffer.storeId,
+            offerId: currentOffer.id,
+            productId: currentOffer.productId,
+          });
         }
         const [lockedQuote] =
           await service.modules.ecommerce.storesToProducts.quotesUnderLock(

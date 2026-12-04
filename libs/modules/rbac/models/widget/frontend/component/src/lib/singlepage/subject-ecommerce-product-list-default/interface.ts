@@ -9,7 +9,6 @@ export const variant = "subject-ecommerce-product-list-default" as const;
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
-  language?: string;
   subjectSlug?: string;
 }
 

@@ -12,7 +12,6 @@ export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
 > {
-  language: string;
   topSlot?: ReactNode;
   priceSlot?: ReactNode;
   middleSlot?: ReactNode;

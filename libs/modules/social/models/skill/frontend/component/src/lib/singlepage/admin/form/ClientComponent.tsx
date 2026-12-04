@@ -109,6 +109,7 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.profilesToSkills
           ? props.profilesToSkills({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

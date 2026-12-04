@@ -92,6 +92,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.notificationsToTemplates
           ? props.notificationsToTemplates({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

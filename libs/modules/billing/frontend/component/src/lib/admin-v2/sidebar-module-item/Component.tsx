@@ -1,16 +1,17 @@
-import { cn, isAdminRoute } from "@sps/shared-frontend-client-utils";
+import { cn } from "@sps/shared-frontend-client-utils";
 import { Button } from "@sps/shared-ui-shadcn";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { IComponentProps } from "./interface";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import { Component as PaymentIntent } from "./payment-intent/Component";
 import { Component as Invoice } from "./invoice/Component";
 import { Component as Currency } from "./currency/Component";
 import { Component as Widget } from "./widget/Component";
+import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
+import { AdminV2Transaction } from "@sps/billing/models/transaction/frontend/component";
 
 export function Component(props: IComponentProps) {
-  const isCurrentModule = isAdminRoute(props.url, "billing");
+  const isCurrentModule = props.isActive;
 
   return (
     <div
@@ -33,7 +34,7 @@ export function Component(props: IComponentProps) {
             : "border-transparent text-slate-700 hover:border-slate-200 hover:bg-white",
         )}
       >
-        <Link href={`${ADMIN_BASE_PATH}/billing`}>
+        <Link href={props.href}>
           <span className="inline-flex min-w-0 items-center gap-2">
             <span className="truncate">Billing</span>
           </span>
@@ -50,10 +51,44 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          <PaymentIntent isServer={props.isServer} url={props.url} />
-          <Invoice isServer={props.isServer} url={props.url} />
-          <Currency isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <PaymentIntent
+            language={props.language}
+            isServer={props.isServer}
+            isActive={props.model === "payment-intent"}
+            href={props.modelHrefs["payment-intent"]}
+          />
+          <Invoice
+            language={props.language}
+            isServer={props.isServer}
+            isActive={props.model === "invoice"}
+            href={props.modelHrefs.invoice}
+          />
+          <Currency
+            language={props.language}
+            isServer={props.isServer}
+            isActive={props.model === "currency"}
+            href={props.modelHrefs.currency}
+          />
+          <AdminV2Wallet
+            language={props.language}
+            variant="admin-v2-sidebar-item"
+            isServer={props.isServer}
+            isActive={props.model === "wallet"}
+            href={props.modelHrefs.wallet}
+          />
+          <AdminV2Transaction
+            language={props.language}
+            isServer={props.isServer}
+            variant="admin-v2-sidebar-item"
+            isActive={props.model === "transaction"}
+            href={props.modelHrefs.transaction}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            isActive={props.model === "widget"}
+            href={props.modelHrefs.widget}
+          />
         </div>
       ) : null}
     </div>

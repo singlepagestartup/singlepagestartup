@@ -29,6 +29,7 @@ export function Component(props: IComponentPropsExtended) {
       </div>
       <div className="mt-4">
         <FeaturesToButtonsArrays
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

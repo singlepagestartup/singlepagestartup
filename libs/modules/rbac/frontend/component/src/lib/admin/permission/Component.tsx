@@ -4,14 +4,16 @@ import { Component as ParentComponent } from "@sps/rbac/models/permission/fronte
 import { Component as RolesToPermissions } from "@sps/rbac/relations/roles-to-permissions/frontend/component";
 import { Component as PermissionsToBillingModuleCurrencies } from "@sps/rbac/relations/permissions-to-billing-module-currencies/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -22,6 +24,7 @@ export function Component() {
 
               return (
                 <RolesToPermissions
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -47,6 +50,7 @@ export function Component() {
 
               return (
                 <PermissionsToBillingModuleCurrencies
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

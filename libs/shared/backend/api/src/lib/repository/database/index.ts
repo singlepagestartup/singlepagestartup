@@ -22,7 +22,11 @@ import { queryBuilder } from "../../query-builder";
 import { type IFilter } from "../../query-builder/filters";
 import { FindServiceProps } from "../../services/interfaces";
 import { type IRepository, type IResourceDescription } from "../interface";
-import { consistencyContext, trackRepositoryRead } from "./context";
+import {
+  consistencyContext,
+  trackRepositoryRead,
+  withConsistencyTransaction,
+} from "./context";
 
 /**
  * Sort directions `find` accepts in `orderBy.and[].method`. The method names
@@ -128,6 +132,13 @@ export class Database<
     };
   }
 
+  inTransaction<R>(operation: () => Promise<R>): Promise<R> {
+    if (consistencyContext.getStore()?.database) {
+      return operation();
+    }
+    return withConsistencyTransaction(this.db, operation);
+  }
+
   protected async trackRead(
     filters?: Parameters<typeof trackRepositoryRead>[2],
   ) {
@@ -144,14 +155,17 @@ export class Database<
 
   async find(props?: FindServiceProps): Promise<T["$inferSelect"][]> {
     try {
-      await this.trackRead(props?.params?.filters);
       const filters = queryBuilder.filters({
         table: this.Table as T,
         queryFunctions: methods,
         filters: props?.params?.filters,
+        orColumns: (
+          this.configuration.repository.outputSchema ?? this.selectSchema
+        ).shape,
       });
 
       const order = this.prepareOrderBy(props?.params?.orderBy);
+      await this.trackRead(props?.params?.filters);
 
       const records = await this.db
         .select()
@@ -181,12 +195,15 @@ export class Database<
 
   async count(props?: FindServiceProps): Promise<number> {
     try {
-      await this.trackRead(props?.params?.filters);
       const filters = queryBuilder.filters({
         table: this.Table as T,
         queryFunctions: methods,
         filters: props?.params?.filters,
+        orColumns: (
+          this.configuration.repository.outputSchema ?? this.selectSchema
+        ).shape,
       });
+      await this.trackRead(props?.params?.filters);
 
       const [record] = await this.db
         .select({ count: methods.count() })

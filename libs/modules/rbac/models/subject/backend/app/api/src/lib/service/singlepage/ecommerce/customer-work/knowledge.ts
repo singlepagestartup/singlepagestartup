@@ -53,7 +53,7 @@ interface IReferenceContext {
 }
 
 const notePattern =
-  /^(?:\/?(?:запомни|remember)\s*[:,]\s*|\/(?:запомни|remember)\s+|запомни\s+|remember\s+that\s+)(?!(?:для|for)\s)(?:(?:что|that)\s+)?([\s\S]+)$/iu;
+  /^(?:\/?(?:запомни|remember)\s*[:,]\s*|\/(?:запомни|remember)\s+|запомни\s+|remember\s+that\s+|(?:recuerda|guarda)\s+que\s+)(?!(?:для|for)\s)(?:(?:что|that)\s+)?([\s\S]+)$/iu;
 
 function personalMemoryCommand(text?: string | null) {
   const message = text?.trim() ?? "";
@@ -145,15 +145,17 @@ export class Service {
               profileId: scope.profileId,
               variant: "customer-memory",
             }).params.filters.and,
-            scope.storeId
-              ? { column: "storeId", method: "eq", value: scope.storeId }
-              : { column: "storeId", method: "isNull", value: null },
           ],
         },
       },
     });
     return links
-      .filter(({ projectId, offerId }) => !offerId && !projectId)
+      .filter(
+        ({ projectId, offerId, storeId }) =>
+          !offerId &&
+          !projectId &&
+          (storeId ?? null) === (scope.storeId ?? null),
+      )
       .map(({ knowledgeModuleSourceId }) => knowledgeModuleSourceId);
   }
 
@@ -276,24 +278,14 @@ export class Service {
   }
 
   async memoryIntent(customerId: string, text: string) {
-    if (text.startsWith("/")) {
-      return personalMemoryCommand(text);
-    }
-    if (!text.trim()) {
-      return undefined;
+    const memory = personalMemoryCommand(text);
+    if (!memory || text.startsWith("/")) {
+      return memory;
     }
     const session = await this.subject.authenticationMe({
       subjectId: customerId,
     });
-    if (!session?.authenticated) {
-      return undefined;
-    }
-    try {
-      return await this.subject.providerConnections.decidePersonalMemory(text);
-    } catch {
-      // The message can still be delivered when the optional decision provider is unavailable.
-      return undefined;
-    }
+    return session?.authenticated ? memory : undefined;
   }
 
   async rememberFromMessage(

@@ -58,6 +58,7 @@ describe.each([
       };
       render(
         <Table
+          language="en"
           isServer={false}
           variant={variant}
           apiProps={apiProps}
@@ -81,7 +82,14 @@ describe.each([
 
   it("preserves a caller-supplied create form", () => {
     const custom = jest.fn(() => <div>Custom form</div>);
-    render(<Table isServer={false} variant={variant} adminForm={custom} />);
+    render(
+      <Table
+        language="en"
+        isServer={false}
+        variant={variant}
+        adminForm={custom}
+      />,
+    );
     expect(tableProps.adminForm).toBe(custom);
     expect(screen.getByText("Custom form")).toBeDefined();
   });
@@ -92,6 +100,7 @@ it("preserves linked model editors across the admin-v2 table boundary", () => {
   const right = jest.fn();
   render(
     <V2Table
+      language="en"
       isServer={false}
       variant="admin-v2-table"
       leftModelAdminForm={left}

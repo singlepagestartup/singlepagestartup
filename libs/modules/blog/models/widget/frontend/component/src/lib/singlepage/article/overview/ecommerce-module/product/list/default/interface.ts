@@ -12,7 +12,6 @@ export const variant =
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
   articleSlug?: string;
   renderProduct?: (props: { data: IProduct }) => ReactNode;
 }

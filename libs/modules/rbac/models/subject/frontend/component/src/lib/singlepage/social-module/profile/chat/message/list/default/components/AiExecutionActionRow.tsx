@@ -177,35 +177,9 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
   }
 
   if (payload.phase === "reply_generation") {
-    const failed = payload.status === "failed";
-    if (!failed) {
-      return payload.status === "running" ? (
-        <TypingIndicator language={props.language} name={props.profile.slug} />
-      ) : null;
-    }
-    let label = isRussian
-      ? "Не удалось сгенерировать ответ. Отправьте сообщение ещё раз."
-      : "The reply could not be generated. Please send your message again.";
-    if (failed && payload.rejectedFileName && payload.selectedModelId) {
-      label = isRussian
-        ? `Модель ${payload.selectedModelId} не смогла прочитать «${payload.rejectedFileName}». Отправьте файл в другом формате или выберите другую модель.`
-        : `Model ${payload.selectedModelId} could not read “${payload.rejectedFileName}”. Send the file in another format or choose another model.`;
-    }
-    if (payload.replyFailure === "wallet-balance") {
-      label = isRussian
-        ? "В кошельке не хватило токенов для ответа. Пополните баланс и напишите в чат, чтобы продолжить."
-        : "The wallet balance was too low for this reply. Top up and send a message to continue.";
-    }
-    return (
-      <div
-        role="alert"
-        data-id={props.action.id}
-        className="flex items-center gap-2 rounded-xl border border-destructive/30 px-3 py-2 text-sm text-destructive"
-      >
-        <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-        {label}
-      </div>
-    );
+    return payload.status === "running" ? (
+      <TypingIndicator language={props.language} name={props.profile.slug} />
+    ) : null;
   }
 
   const currentStep =

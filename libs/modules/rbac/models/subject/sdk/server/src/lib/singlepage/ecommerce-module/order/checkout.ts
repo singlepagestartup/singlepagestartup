@@ -24,6 +24,7 @@ export interface IProps {
   data: {
     email: string;
     provider: string;
+    depositWalletId?: string;
     ecommerceModule: { orders: ICheckoutOrderSelection[] };
     comment?: string;
   };

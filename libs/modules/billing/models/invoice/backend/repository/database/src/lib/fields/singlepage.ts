@@ -10,7 +10,7 @@ export const fields = {
   successUrl: pgCore.text("success_url").notNull().default(""),
   cancelUrl: pgCore.text("cancel_url").notNull().default(""),
   amount: pgCore
-    .numeric("amount", { precision: 24, scale: 8, mode: "number" })
+    .numeric("amount", { precision: 44, scale: 18, mode: "number" })
     .notNull()
     .default(0),
   providerId: pgCore.text("provider_id"),

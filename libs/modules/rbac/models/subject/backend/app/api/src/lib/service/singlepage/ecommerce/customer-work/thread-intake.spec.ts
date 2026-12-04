@@ -286,7 +286,7 @@ it("resumes the latest file-only input by audit order without writing a Social m
       message: {
         description: "Earlier answer",
         metadata: { customerWorkPostedRevision: 6 },
-        workReplyKey: "attempt:old",
+        workReplyKey: "execution:old",
       },
     },
     { ...f.placement, message: { description: "Earlier customer question" } },
@@ -305,8 +305,8 @@ it("resumes the latest file-only input by audit order without writing a Social m
     operationKey: `resume-work:${f.task.assignmentRevision}:${f.source.id}`,
   });
   expect(f.queue.setPending.mock.calls).toEqual([
-    [f.source.id, false],
     [f.resumed.id, true],
+    [f.source.id, false],
   ]);
 });
 
@@ -345,7 +345,7 @@ it.each(["staff reply", "agent reply", "reminder"])(
             kind === "reminder"
               ? "reminder:previous"
               : kind === "agent reply"
-                ? "attempt:answer"
+                ? "execution:answer"
                 : null,
           metadata: { customerWorkPostedRevision: f.source.revision },
         },
@@ -374,6 +374,7 @@ it("leaves an already queued assignment alone and drops a resumed input when the
   await expect(f.service.listPendingWork()).resolves.toEqual([]);
   expect(f.queue.finishPending).toHaveBeenCalledWith(
     f.resumed.id,
+    expect.any(Function),
     expect.any(Function),
   );
 });
@@ -875,7 +876,7 @@ it("opens a closed offer only for the order that already has the exact saved off
         product: { findById: jest.fn().mockResolvedValue(product) },
         storesToProducts: {
           offersForProduct: jest.fn().mockResolvedValue([offer]),
-          workTokenTariff: jest.fn().mockResolvedValue(undefined),
+          workTariff: jest.fn().mockResolvedValue(undefined),
         },
         ordersToProducts: { find: lines },
         storesToOrders: { find: jest.fn().mockResolvedValue([{ storeId }]) },
@@ -1378,15 +1379,13 @@ it.each([true, false])(
     const findCart = jest
       .fn()
       .mockResolvedValue(hasDraft ? next.orderId : null);
+    const createConsultationLink = jest.fn();
     const createOrder = jest.fn().mockResolvedValue({ orderId: next.orderId });
     const openTask = jest.fn().mockResolvedValue(next);
     const startServiceDiscussion = jest.fn();
     const service = new Service({
       repository: { withSubjectLock: jest.fn(async (_, run) => run()) },
       findById: jest.fn().mockResolvedValue({ variant: "default" }),
-      ecommerceModuleProductInitialGrantIncludes: jest
-        .fn()
-        .mockResolvedValue(false),
       ecommerceModuleFindOpenCartOrderWithProduct: findCart,
       ecommerceModuleOrderCreate: createOrder,
       modules: {
@@ -1394,6 +1393,7 @@ it.each([true, false])(
           order: { work: { register: jest.fn(), startServiceDiscussion } },
         },
         crm: {
+          tasksToTasks: { create: createConsultationLink },
           funnel: {
             resolve: jest.fn().mockResolvedValue({
               id: randomUUID(),
@@ -1453,10 +1453,16 @@ it.each([true, false])(
       expect.objectContaining({
         ...scope,
         orderId: next.orderId,
-        causeId: consultant.id,
       }),
     );
     expect(view).toMatchObject({ orderId: next.orderId, taskId: next.id });
+    expect(createConsultationLink).toHaveBeenCalledWith({
+      data: {
+        taskId: next.id,
+        relatedTaskId: consultant.id,
+        variant: "consultation",
+      },
+    });
     expect(convert).toHaveBeenCalledWith(consultant, next.id, next.orderId);
     expect(startServiceDiscussion).toHaveBeenCalledWith({
       customerId,

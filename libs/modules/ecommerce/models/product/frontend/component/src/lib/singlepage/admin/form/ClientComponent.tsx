@@ -178,6 +178,7 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.productsToAttributes
           ? props.productsToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -185,6 +186,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.ordersToProducts
           ? props.ordersToProducts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -192,6 +194,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.categoriesToProducts
           ? props.categoriesToProducts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -199,6 +202,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.storesToProducts
           ? props.storesToProducts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -206,6 +210,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.productsToFileStorageModuleWidgets
           ? props.productsToFileStorageModuleWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -213,6 +218,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.widgetsToProducts
           ? props.widgetsToProducts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -220,6 +226,7 @@ export function Component(props: IComponentPropsExtended) {
           : null}
         {props.productsToWebsiteBuilderModuleWidgets
           ? props.productsToWebsiteBuilderModuleWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

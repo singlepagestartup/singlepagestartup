@@ -69,6 +69,31 @@ describe("GIVEN: admin-v2 panel client component", () => {
     expect(harness.container.textContent).not.toContain("Settings");
   });
 
+  it("starts collapsed on mobile, supports the toggle, and expands on desktop", () => {
+    const desktop = Object.assign(new EventTarget(), { matches: false });
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn().mockReturnValue(desktop);
+    try {
+      renderInHarness(harness, <Component settingsHref="/admin/settings" />);
+      const toggle = harness.container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Toggle sidebar"]',
+      );
+      expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+      act(() => toggle?.click());
+      expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+      act(() => toggle?.click());
+      expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+
+      act(() => {
+        desktop.matches = true;
+        desktop.dispatchEvent(new Event("change"));
+      });
+      expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
   it("WHEN settingsHref is provided THEN settings action is rendered as link, otherwise callback mode is used", () => {
     const onOpenSettings = jest.fn();
 

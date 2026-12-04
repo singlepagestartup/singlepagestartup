@@ -8,7 +8,6 @@ export const variant =
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   isServer: false;
-  language: string;
   ecommerceModuleOrderId: string;
   renderDiscussion: (
     discussion: NonNullable<ISubjectCustomerOrderDetails["discussion"]>,

@@ -1,0 +1,17 @@
+{
+  "id": "3dc70e73-3b09-41d1-ad93-19b3a6eb7213",
+  "createdAt": "2026-12-02T00:37:02.840Z",
+  "updatedAt": "2026-12-02T01:01:25.284Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "2"
+  },
+  "adminTitle": "USD work price version",
+  "slug": "framework-business-brief-usd-version"
+}

@@ -89,6 +89,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Button
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="buttonId"
@@ -96,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <FileStorageModuleFile
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"

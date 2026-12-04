@@ -26,6 +26,13 @@ type imports, frontend composition, SDK calls, and backend execution before
 calling an edge a runtime cycle or a forbidden dependency. An existing pattern
 is evidence of current practice, not automatic permission to repeat it.
 
+For Admin V2 changes, trace the record ID from the parent composition and open
+the component from a second context. Flag domain components that parse project
+URLs, registries that bypass Startup overrides, and local copies of shared
+table, form or reader behavior. A specialized reader or component needs a
+specific data or interaction requirement that the existing shared component
+cannot represent. Cite the applicable shared component in the finding.
+
 ## Dependency boundaries
 
 For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
@@ -85,6 +92,8 @@ comment against a verified finding, proposed correction or evidence-based
 explanation; distinguish planned work from implemented and tested work.
 
 ### Studio and frontend contracts
+
+For Admin V2 relation changes, apply the [relation table contract](../../contracts/engineering/frontend-components.md#admin-v2-relation-tables). Follow each row action to its actual record or authorized command. Check mixed variants, endpoint direction, and selection scope before passing the review.
 
 - Workspace is independent of Modules in implementations, tests, fixtures,
   stories and generated stories. Resolve aliases, reexports, type imports,
@@ -150,6 +159,49 @@ explanation; distinguish planned work from implemented and tested work.
   submitted data, stored Request, Form–Request relation and notification.
   Visual parity or a successful Request write alone does not prove submission
   correctness. Verify ownership of the referenced inputs/options before writes.
+
+### Blocking domain architecture findings
+
+For every changed relation, name its two endpoints and match them to the
+persisted columns, including references carried in text, arrays or JSON.
+Block a third participant on the row. When the association itself is an
+endpoint, follow its primary key to the original two participants. For each
+amount, balance or total, trace the write and the authoritative model read.
+Block a second stored copy of a value derivable from those endpoints. Verify
+the resulting read and replay against the affected business operation.
+Trace an expanded response back to its physical owner. For Billing Transaction,
+block persisted receipt objects and participant IDs on the model. Check that
+the service obtains participants through relations and reconstructs the
+receipt after a reload, including both currencies of an exchange and any fee.
+Trace the values assigned to fee labels and idempotency keys at the call site.
+An order-line or assignment ID copied into a text field is still an entity
+reference. Follow the owning module's binary relation when locating the payment.
+
+Block a second table for the same pair of business entities. Resolve both ends,
+including relation endpoints and reverse order, and check how the existing
+`variant` can represent the change. Flag endpoint, pair or role uniqueness
+introduced for one workflow without an explicit requirement or evidence of
+widespread downstream harm. Follow a replay-sensitive operation through its owning
+service and test concurrent requests for the same payment. Run `npm run admin-v2:relations:check` to verify endpoint pairs against the registered catalog.
+
+Apply the [domain data and relations contract](../../contracts/engineering/backend-code-style.md#domain-data-and-relations)
+to changed schemas and their callers. Trace each relation to its endpoints,
+API response, SDK and operator screen. Check that the ID in the response resolves
+to the entity named by the route. Trace repeated fields back to their writer and
+any claimed snapshot to the event that freezes it. Check the owner of IDs in
+JSON and arrays as well as declared foreign keys. Inspect the SQL and the
+service override that implements the business rule. Check that names explain
+what moves, who acts and which resource an identifier names. Trace domain
+calculations found in an SDK back to their service. When a dynamic import
+bypasses a registry cycle, follow the static imports and fix the dependency
+that introduced the cycle.
+
+When the diff violates one of these rules, report **Changes requested**.
+Identify the record, field or route and the consumer affected. Keep that verdict
+until the fix is verified or the developer explicitly accepts a documented,
+scoped exception. An unanswered evidence question remains open. Passing tests,
+an import scan or a reply in the review thread do not resolve a verified
+architectural finding.
 
 ### Service ownership and transport changes
 

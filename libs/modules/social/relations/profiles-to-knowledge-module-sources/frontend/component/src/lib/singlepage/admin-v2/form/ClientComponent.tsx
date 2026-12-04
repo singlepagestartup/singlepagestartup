@@ -35,9 +35,6 @@ export function Component(props: IComponentPropsExtended) {
       orderIndex: props.data?.orderIndex || 0,
       profileId: props.data?.profileId || "",
       knowledgeModuleSourceId: props.data?.knowledgeModuleSourceId || "",
-      storeId: props.data?.storeId ?? null,
-      offerId: props.data?.offerId ?? null,
-      projectId: props.data?.projectId ?? null,
     },
   });
 
@@ -99,12 +96,14 @@ export function Component(props: IComponentPropsExtended) {
             )}
           />
           <Profile
+            language={props.language}
             isServer={props.isServer}
             variant="admin-v2-select-input"
             formFieldName="profileId"
             form={form}
           />
           <Source
+            language={props.language}
             isServer={props.isServer}
             variant="admin-v2-select-input"
             formFieldName="knowledgeModuleSourceId"

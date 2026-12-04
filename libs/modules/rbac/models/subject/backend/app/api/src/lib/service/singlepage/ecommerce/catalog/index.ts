@@ -328,6 +328,15 @@ export class Service {
       throw new Error(`Validation error. ${reason}`);
     }
     if (
+      ["usd_per_million_wallet_tokens", "topup_tokens", "topup_usd"].some(
+        (variable) => compiled.variables.includes(variable),
+      )
+    ) {
+      throw new Error(
+        "Validation error. Wallet-token conversion inputs cannot price a new offer",
+      );
+    }
+    if (
       compiled.variables.includes("provider_usd") &&
       !compiled.isLinearIn("provider_usd")
     ) {
@@ -451,14 +460,11 @@ export class Service {
       if (
         offers.some(
           (offer) =>
-            (offer.settings as IOffer["settings"] | undefined)?.initialGrant ===
-              true ||
-            (offer.settings as IOffer["settings"] | undefined)
-              ?.initialGrantLegacyHistory === true,
+            (offer.settings as IOffer["settings"] | undefined)?.walletDeposit,
         )
       ) {
         throw new Error(
-          "Permission error. Registration grants require an administrator",
+          "Permission error. Wallet deposits require an administrator",
         );
       }
     }
@@ -702,13 +708,10 @@ export class Service {
       const settings = data.settings as IOffer["settings"] | undefined;
       if (
         !admin &&
-        (previousSettings?.initialGrant === true ||
-          settings?.initialGrant === true ||
-          previousSettings?.initialGrantLegacyHistory === true ||
-          settings?.initialGrantLegacyHistory === true)
+        (previousSettings?.walletDeposit || settings?.walletDeposit)
       ) {
         throw new Error(
-          "Permission error. Registration grants require an administrator",
+          "Permission error. Wallet deposits require an administrator",
         );
       }
       for (const storeId of [
@@ -1059,7 +1062,9 @@ export class Service {
             );
           }
         }
-        const lines = await this.entity("orders-to-products").find({
+        const lines = await this.entity(
+          "orders-to-products-to-stores-to-products",
+        ).find({
           params: {
             filters: {
               and: [{ column: "offerId", method: "inArray", value: offerIds }],
@@ -1067,7 +1072,7 @@ export class Service {
           },
         });
         const references = await this.entity(
-          "orders-to-billing-module-payment-intents",
+          "orders-to-billing-module-payment-intents-to-stores-to-products",
         ).find({
           params: {
             filters: {
@@ -1608,12 +1613,11 @@ export class Service {
   }): Promise<ICatalogCreateOfferResult> {
     const input = catalogCreateOfferSchema.parse(props.data);
     if (
-      (input.settings?.initialGrant ||
-        input.settings?.initialGrantLegacyHistory) &&
+      input.settings?.walletDeposit &&
       !(await this.dependencies.isAdmin(props.subjectId))
     ) {
       throw new Error(
-        "Permission error. Registration grants require an administrator",
+        "Permission error. Wallet deposits require an administrator",
       );
     }
     return this.dependencies.repository.withCatalogLock(
@@ -1686,7 +1690,12 @@ export class Service {
           await this.createPriceFormulaAttribute(
             { type: "offer", id: offer.id },
             "formula_version",
-            input.product?.formulaVersion ?? "1",
+            input.product?.formulaVersion ??
+              (compileTariffFormula(expression).variables.includes(
+                "provider_usd",
+              )
+                ? "2"
+                : "1"),
           );
           await this.validateWorkOffer(offer.id);
         }

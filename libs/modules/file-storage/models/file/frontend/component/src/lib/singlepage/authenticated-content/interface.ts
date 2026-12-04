@@ -9,7 +9,6 @@ export const variant = "authenticated-content" as const;
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
   dataSource: "props";
-  language: string;
   containerClassName?: string;
 }
 

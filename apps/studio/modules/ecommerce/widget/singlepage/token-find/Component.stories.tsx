@@ -8,12 +8,7 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     variant: "token-find",
-    registrationHref:
-      "/?path=/story/modules-host-models-page-singlepage-rbac-module-subject-me-authentication-registration-ai-chat--default",
-    chatHref:
-      "/?path=/story/modules-host-models-page-singlepage-ai-chat--default",
-    frameworkHref:
-      "/?path=/story/modules-host-models-page-singlepage-framework--default",
+    walletHref: "/rbac/subjects/wallets",
     linkTarget: "_top",
   },
 } satisfies Meta<

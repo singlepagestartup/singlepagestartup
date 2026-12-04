@@ -33,7 +33,7 @@ function fixture() {
     assigneeId: task.assigneeId,
     eventId: randomUUID(),
     assignmentRevision: 1,
-    attemptId: randomUUID(),
+    executionId: randomUUID(),
   };
   const event = {
     id: input.eventId,
@@ -61,6 +61,8 @@ function fixture() {
     variant: "customer-work",
   }));
   const bindWorkReply = jest.fn();
+  const findWorkMessage = jest.fn().mockResolvedValue([]);
+  const completeWorkReply = jest.fn().mockResolvedValue(undefined);
   const service = new Service({
     storefront: { catalogForStore },
     modules: {
@@ -68,13 +70,16 @@ function fixture() {
         task: {
           withWork: jest.fn(async (_, run) => run({ task, stage })),
         },
-        tasksToStages: { findById: jest.fn().mockResolvedValue(event) },
+        tasksToStages: {
+          findById: jest.fn().mockResolvedValue(event),
+          completeWorkReply,
+        },
       },
       social: {
         message: {
           createWorkMessage,
           bindWorkReply,
-          find: jest.fn().mockResolvedValue([]),
+          find: findWorkMessage,
         },
         profilesToMessages: { create: jest.fn() },
         chatsToMessages: { create: jest.fn() },
@@ -99,6 +104,8 @@ function fixture() {
     services,
     catalogForStore,
     bindWorkReply,
+    findWorkMessage,
+    completeWorkReply,
     queue,
   };
 }
@@ -113,6 +120,7 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     services,
     catalogForStore,
     bindWorkReply,
+    completeWorkReply,
     queue,
   } = fixture();
   const [brief, strategy, brand, unavailable] = services;
@@ -132,7 +140,12 @@ it("publishes two distinct order buttons from the current catalog", async () => 
   });
   expect(catalogForStore).toHaveBeenCalledWith(task.storeId);
   const [{ message }] = queue.mock.calls[0];
+  expect(message.workReplyKey).toBe(`execution:${input.executionId}`);
   expect(bindWorkReply).toHaveBeenCalledWith(message.id, message.workReplyKey);
+  expect(completeWorkReply).toHaveBeenCalledWith(input.eventId);
+  expect(bindWorkReply.mock.invocationCallOrder[0]).toBeLessThan(
+    completeWorkReply.mock.invocationCallOrder[0],
+  );
   expect(message.description).toBe(text);
   expect(message.metadata?.[storefrontOrderButtonsMetadataKey]).toBe(true);
   expect(readStorefrontOrderButtons(message)).toEqual(
@@ -145,6 +158,40 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     ]),
   );
 });
+
+it.each([
+  ["execution", true],
+  ["attempt", true],
+  ["execution", false],
+  ["attempt", false],
+])(
+  "reuses the %s reply with an execution ID present: %s",
+  async (prefix, executed) => {
+    const { input, service, findWorkMessage, bindWorkReply, queue } = fixture();
+    const executionId = executed ? input.executionId : undefined;
+    const reference = executionId ?? input.eventId;
+    const expectedKey = `${prefix}:${reference}`;
+    const messageId = randomUUID();
+    findWorkMessage.mockImplementation(async ({ params }) => {
+      const [filter] = params.filters.and;
+      return filter.column === "workReplyKey" &&
+        filter.method === "inArray" &&
+        filter.value.includes(expectedKey)
+        ? [{ id: messageId }]
+        : [];
+    });
+
+    await expect(
+      service.deliverReply({
+        ...input,
+        executionId,
+        text: "Previously delivered",
+      }),
+    ).resolves.toEqual({ messageId, queuedWork: false });
+    expect(bindWorkReply).not.toHaveBeenCalled();
+    expect(queue).not.toHaveBeenCalled();
+  },
+);
 
 it("keeps a blog response readable without resolving inline, fenced or truncated references", async () => {
   const { input, service, services, catalogForStore, queue } = fixture();

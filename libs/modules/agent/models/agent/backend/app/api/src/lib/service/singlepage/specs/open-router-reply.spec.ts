@@ -81,49 +81,20 @@ function createService() {
     .mockResolvedValue({
       id: "subject-openrouter",
     });
-  (service as any).telegramBotPremiumMessageWithKeyboardCreate = jest
-    .fn()
-    .mockResolvedValue(undefined);
-  Object.defineProperty(service, "workAttempt", {
-    value: { dispatch: mockDispatch },
-  });
   (service as any).modules.rbac = {
+    execution: { dispatch: mockDispatch },
     subject: {
       customerWork: {
         pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
         ack: jest.fn(),
       },
     },
-    rolesToEcommerceModuleProducts: {
-      find: jest.fn().mockResolvedValue([
-        {
-          roleId: "premium-role",
-        },
-      ]),
-    },
-    role: {
-      find: jest.fn().mockResolvedValue([
-        {
-          id: "premium-role",
-          slug: "premium",
-        },
-      ]),
-    },
-    subjectsToRoles: {
-      find: jest.fn().mockResolvedValue([
-        {
-          subjectId: "subject-openrouter",
-          roleId: "premium-role",
-        },
-      ]),
-    },
+    role: { find: jest.fn().mockResolvedValue([]) },
+    subjectsToRoles: { find: jest.fn().mockResolvedValue([]) },
   };
   (service as any).statusMessages = {
-    openRouterNotFoundSubscription: {
-      ru: "Нет активной подписки",
-    },
-    openRouterNotEnoughTokens: {
-      ru: "Недостаточно токенов",
+    workPaymentRequired: {
+      ru: "Проверьте оплату в USD",
     },
     openRouterError: {
       ru: "Ошибка OpenRouter",
@@ -135,7 +106,7 @@ function createService() {
 
 describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
   beforeEach(() => {
-    mockDispatch.mockResolvedValue({ id: "attempt", state: "delivered" });
+    mockDispatch.mockResolvedValue({ id: "execution", state: "delivered" });
     jest.clearAllMocks();
     mockedSign.mockResolvedValue("signed-jwt");
   });
@@ -525,15 +496,9 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
     expect(mockDispatch).not.toHaveBeenCalled();
   });
 
-  /**
-   * BDD Scenario
-   * Given: the OpenRouter billing layer rejects a follow-up request because the subject is already negative.
-   * When: the agent service catches that route error while replying in-thread.
-   * Then: it posts the not-enough-tokens message and preserves Telegram's premium keyboard.
-   */
-  it("preserves the threaded not-enough-tokens reply and premium upsell flow", async () => {
+  it("reports a declined USD payment in its Telegram thread", async () => {
     const service = createService();
-    mockedThreadMessageCreate.mockResolvedValue({ id: "insufficient-tokens" });
+    mockedThreadMessageCreate.mockResolvedValue({ id: "payment-required" });
 
     mockDispatch.mockRejectedValue(
       new Error("Payment required. Insufficient available balance"),
@@ -560,7 +525,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
           id: "sender-profile",
         } as any,
       }),
-    ).resolves.toEqual({ id: "insufficient-tokens" });
+    ).resolves.toEqual({ id: "payment-required" });
 
     expect(mockedThreadMessageCreate).toHaveBeenCalledWith({
       id: "caller-subject",
@@ -568,7 +533,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
       socialModuleChatId: "chat-1",
       socialModuleThreadId: "thread-1",
       data: {
-        description: "Недостаточно токенов",
+        description: "Проверьте оплату в USD",
         metadata: openRouterStatusMetadata,
       },
       options: {
@@ -577,16 +542,6 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         },
       },
     });
-    expect(
-      (service as any).telegramBotPremiumMessageWithKeyboardCreate,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jwtToken: "caller-jwt",
-        socialModuleChat: expect.objectContaining({
-          id: "chat-1",
-        }),
-      }),
-    );
   });
 
   it("answers a depleted web chat without a Telegram upsell or a generic error", async () => {
@@ -599,9 +554,9 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
       new Error("Payment required. Insufficient available balance"),
     );
     mockedThreadMessageCreate.mockResolvedValue({
-      id: "insufficient-tokens",
+      id: "payment-required",
     });
-    mockedMessageCreate.mockResolvedValue({ id: "insufficient-tokens" });
+    mockedMessageCreate.mockResolvedValue({ id: "payment-required" });
     await expect(
       service.openRouterReplyMessageCreate({
         jwtToken: "caller-jwt",
@@ -611,20 +566,17 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         socialModuleMessage: { id: "message-1", description: "Hello" } as any,
         messageFromSocialModuleProfile: { id: "sender-profile" } as any,
       }),
-    ).resolves.toEqual({ id: "insufficient-tokens" });
+    ).resolves.toEqual({ id: "payment-required" });
     const writer = threadId ? mockedThreadMessageCreate : mockedMessageCreate;
     expect(writer).toHaveBeenCalledTimes(1);
     expect(writer).toHaveBeenCalledWith(
       expect.objectContaining({
         data: {
-          description: "Недостаточно токенов",
+          description: "Проверьте оплату в USD",
           metadata: openRouterStatusMetadata,
         },
       }),
     );
-    expect(
-      (service as any).telegramBotPremiumMessageWithKeyboardCreate,
-    ).not.toHaveBeenCalled();
   });
 
   /**
@@ -1024,7 +976,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
   });
 });
 
-describe("Given web AI Chat uses token billing and Telegram uses subscription gates", () => {
+describe("Given web AI Chat uses wallet billing and Telegram checks channel membership", () => {
   const props = (variant: string) =>
     ({
       jwtToken: "caller-jwt",
@@ -1058,7 +1010,7 @@ describe("Given web AI Chat uses token billing and Telegram uses subscription ga
   beforeEach(() => {
     jest.clearAllMocks();
     mockedSign.mockResolvedValue("signed-jwt");
-    mockDispatch.mockResolvedValue({ id: "attempt", state: "delivered" });
+    mockDispatch.mockResolvedValue({ id: "execution", state: "delivered" });
   });
   it("dispatches the assigned work from a web chat without a tariff membership", async () => {
     await withoutSubscription().openRouterReplyMessageCreate(props("ai-chat"));

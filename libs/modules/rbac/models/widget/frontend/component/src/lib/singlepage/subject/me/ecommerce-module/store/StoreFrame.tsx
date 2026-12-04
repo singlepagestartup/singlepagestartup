@@ -32,6 +32,7 @@ export function StoreFrame({
       className="w-full min-w-0"
     >
       <PresentationLink
+        language={language}
         isServer={isServer}
         variant="find"
         apiProps={{
@@ -52,6 +53,7 @@ export function StoreFrame({
               language={language}
             >
               <EcommerceModuleStore
+                language={language}
                 isServer={isServer}
                 variant="find"
                 apiProps={{

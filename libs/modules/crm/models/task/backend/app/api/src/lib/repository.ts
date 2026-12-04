@@ -178,6 +178,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         .orderBy(asc(TaskOffer.createdAt), asc(TaskOffer.id)),
       this.db
         .select({
+          id: TaskStage.id,
           taskId: TaskStage.taskId,
           kind: TaskStage.kind,
           detail: TaskStage.detail,

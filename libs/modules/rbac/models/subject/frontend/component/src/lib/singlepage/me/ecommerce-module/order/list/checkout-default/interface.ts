@@ -5,7 +5,6 @@ import type { IComponentProps as IAuthenticationProps } from "../../../../../aut
 export const variant =
   "me-ecommerce-module-order-list-checkout-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
-  language: string;
   /** authenticationMe supplies the current Subject in client.tsx/server.tsx. */
   apiProps?: IAuthenticationProps["apiProps"];
   variant: typeof variant;

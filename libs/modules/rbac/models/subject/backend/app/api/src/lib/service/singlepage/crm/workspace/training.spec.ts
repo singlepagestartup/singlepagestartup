@@ -144,6 +144,9 @@ function setup() {
       size: bytes.length,
     };
   });
+  const createFileOwnership = jest.fn(async (_input: unknown) => {
+    expect(withinTransaction).toBe(true);
+  });
   const subject = {
     repository: {
       withSubjectLock: jest.fn(async (_scope, callback) => {
@@ -180,6 +183,7 @@ function setup() {
       },
     },
     module: {
+      subjectsToFileStorageModuleFiles: { create: createFileOwnership },
       subjectsToEcommerceModuleStores: {
         find: jest.fn(async () => [{ variant: "owner" }]),
       },
@@ -210,13 +214,22 @@ function setup() {
     indexAuthorizedSource,
     searchAuthorizedSources,
     writeOpaque,
+    createFileOwnership,
   };
 }
 
 describe("Store employee training", () => {
   it("saves file-only messages in order and rejects changed files on retry", async () => {
-    const { service, request, writeOpaque, source, social, crm, wake } =
-      setup();
+    const {
+      service,
+      request,
+      writeOpaque,
+      createFileOwnership,
+      source,
+      social,
+      crm,
+      wake,
+    } = setup();
     const input = {
       ...request,
       text: "",
@@ -249,6 +262,20 @@ describe("Store employee training", () => {
       }),
     ).rejects.toThrow("request key belongs to another message");
     expect(writeOpaque).toHaveBeenCalledTimes(2);
+    const uploaded = await Promise.all(
+      writeOpaque.mock.results.map(({ value }) => value),
+    );
+    expect(createFileOwnership.mock.calls).toEqual(
+      uploaded.map(({ id }) => [
+        {
+          data: {
+            subjectId: input.actorId,
+            fileStorageModuleFileId: id,
+            variant: "owner",
+          },
+        },
+      ]),
+    );
     expect(social.message.createWorkMessage).toHaveBeenCalledTimes(1);
     expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
     expect(crm.funnel.trainingBudget).not.toHaveBeenCalled();

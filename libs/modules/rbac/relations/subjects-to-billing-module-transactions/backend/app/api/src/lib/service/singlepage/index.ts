@@ -1,0 +1,372 @@
+import "reflect-metadata";
+import { createService as createProviderConnections } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import Decimal from "decimal.js";
+import { sql } from "drizzle-orm";
+import { v5 as uuidFromKey } from "uuid";
+import { inject, injectable } from "inversify";
+import { CRUDService, DI } from "@sps/shared-backend-api";
+import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
+import { createService as createTransactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
+import type { ITransactionDetails as ITransaction } from "@sps/billing/models/transaction/sdk/model";
+import type { IWorkReceipt } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
+import { Repository } from "../../repository";
+
+type ReceiptRow = Awaited<ReturnType<Repository["byTransactionIds"]>>[number];
+const Money = Decimal.clone({ precision: 64 });
+
+@injectable()
+export class Service extends CRUDService<typeof Table.$inferSelect> {
+  declare repository: Repository;
+  constructor(@inject(DI.IRepository) repository: Repository) {
+    super(repository);
+  }
+
+  override async find(
+    props?: Parameters<CRUDService<typeof Table.$inferSelect>["find"]>[0],
+  ) {
+    const records = await super.find(props);
+    const associations = await this.repository.adminAssociations(
+      records.map((row) => row.transactionId),
+    );
+    const rows = new Map(associations.map((row) => [row.transactionId, row]));
+    return records.map((record) => {
+      const row = rows.get(record.transactionId);
+      return {
+        ...record,
+        storeId: row?.storeId ?? null,
+        senderId: row?.senderId ?? null,
+        recipientId: row?.recipientId ?? null,
+        advanceRecipientId: row?.advanceRecipientId ?? null,
+      };
+    });
+  }
+  async record({
+    storeId,
+    data,
+  }: {
+    storeId: string;
+    data: typeof Table.$inferInsert & {
+      operationKey: string;
+      senderId: string;
+      recipientId: string;
+      providerSubjectId?: string;
+    };
+  }) {
+    const { senderId, recipientId, providerSubjectId, ...record } = data;
+    const parties = await this.repository.principals(record.transactionId);
+    if (
+      !parties ||
+      parties.storeId !== storeId ||
+      senderId !== parties.senderId ||
+      recipientId !== parties.recipientId ||
+      (providerSubjectId ?? null) !== parties.providerSubjectId
+    )
+      throw new Error(
+        "Conflict error. The task Store and posted wallets must match the authorized parties",
+      );
+    // The same Store and operation key must resolve to one receipt under concurrent retries.
+    return this.create({
+      data: {
+        ...record,
+        variant: "work",
+        id: uuidFromKey(record.operationKey, storeId),
+      },
+    });
+  }
+
+  private async withTransactions(rows: ReceiptRow[]) {
+    if (!rows.length) {
+      return [];
+    }
+    const ids = [...new Set(rows.map((row) => row.transactionId))];
+    const transactions = await createTransactions(this.appAssembly).find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    });
+    const byId = new Map(
+      transactions.map((transaction) => [transaction.id, transaction]),
+    );
+    return rows.map((row) => {
+      const transaction = byId.get(row.transactionId);
+      if (!transaction) {
+        throw new Error(
+          "Data integrity error. Work receipt transaction is missing",
+        );
+      }
+      return { row, transaction };
+    });
+  }
+
+  private async receipts(rows: ReceiptRow[]) {
+    const records = await this.withTransactions(rows);
+    return records.map(({ row, transaction }) =>
+      this.receipt(row, transaction),
+    );
+  }
+
+  protected receipt(
+    row: ReceiptRow,
+    transaction: ITransaction,
+  ): IWorkReceipt & { subjectTransactionId: string } {
+    const {
+      transactionId: _transactionId,
+      transactionCreatedAt: _transactionCreatedAt,
+      subjectTransactionUpdatedAt: _subjectTransactionUpdatedAt,
+      workFunding,
+      providerWork,
+      resolutionActorId,
+      providerExecutorId,
+      connectionId,
+      settlementProviderSubjectId,
+      providerSubjectId,
+      orderId,
+      assignmentId,
+      requestHoldId,
+      operationKey,
+      ...fields
+    } = row;
+    if (!operationKey)
+      throw new Error(
+        "Data integrity error. Work receipt has no operation key",
+      );
+    let funding: IWorkReceipt["workFunding"] = null;
+    if (workFunding) {
+      if (
+        transaction.fundingPrecision === null ||
+        (row.providerWalletId && !providerSubjectId)
+      )
+        throw new Error(
+          "Data integrity error. Accepted work funding is incomplete",
+        );
+      funding = {
+        payer: workFunding.payer,
+        ...(workFunding.actualCost && { actualCost: true }),
+        ...(workFunding.requestMarkupPercent !== undefined && {
+          requestMarkupPercent: workFunding.requestMarkupPercent,
+        }),
+        ...(requestHoldId && { requestHoldId }),
+        ...(orderId && { orderId }),
+        ...(assignmentId && { assignmentId }),
+        payerWalletId: row.senderWalletId,
+        recipientWalletId: row.recipientWalletId,
+        precision: transaction.fundingPrecision,
+        ...(providerSubjectId &&
+          row.providerWalletId && {
+            provider: {
+              subjectId: providerSubjectId,
+              walletId: row.providerWalletId,
+            },
+          }),
+      };
+    }
+    if (providerWork?.resolution && !resolutionActorId) {
+      throw new Error("Data integrity error. Work resolution has no author");
+    }
+    const resolution = providerWork?.resolution;
+    return {
+      ...transaction,
+      ...fields,
+      providerWork: providerWork && {
+        ...providerWork,
+        executorId: providerExecutorId ?? undefined,
+        connectionId: connectionId ?? undefined,
+        resolution:
+          resolution && resolutionActorId
+            ? { ...resolution, actorId: resolutionActorId }
+            : undefined,
+      },
+      operationKey,
+      workFunding: funding,
+      settlement: transaction.settlement && {
+        ...transaction.settlement,
+        ...(settlementProviderSubjectId && {
+          providerSubjectId: settlementProviderSubjectId,
+        }),
+      },
+    };
+  }
+  async updateProviderWork(
+    receipt: IWorkReceipt & { subjectTransactionId: string },
+    providerWork: NonNullable<IWorkReceipt["providerWork"]>,
+  ) {
+    const { executorId, connectionId, resolution, ...details } = providerWork;
+    if (connectionId)
+      await createProviderConnections(this.appAssembly).bind(
+        receipt.id,
+        receipt.storeId,
+        connectionId,
+        executorId,
+      );
+    if (executorId && !connectionId)
+      throw new Error(
+        "Validation error. A provider executor requires its connection",
+      );
+    const storedResolution =
+      resolution && (({ actorId, ...statement }) => statement)(resolution);
+    if (
+      resolution &&
+      resolution.actorId !== receipt.providerWork?.resolution?.actorId
+    ) {
+      const [link] = await super.find({
+        params: {
+          filters: {
+            and: [
+              { column: "transactionId", method: "eq", value: receipt.id },
+              { column: "variant", method: "eq", value: "reconciler" },
+            ],
+          },
+        },
+      });
+      if (link) {
+        await this.update({
+          id: link.id,
+          data: { subjectId: resolution.actorId },
+        });
+      } else {
+        await this.create({
+          data: {
+            transactionId: receipt.id,
+            variant: "reconciler",
+            subjectId: resolution.actorId,
+          },
+        });
+      }
+    }
+    await this.update({
+      id: receipt.subjectTransactionId,
+      data: {
+        providerWork: { ...details, resolution: storedResolution },
+        updatedAt: new Date(),
+      },
+    });
+  }
+  async byKey(storeId: string, key: string) {
+    const row = await this.repository.byKey(storeId, key);
+    if (!row) {
+      return undefined;
+    }
+    const [receipt] = await this.receipts([row]);
+    return receipt;
+  }
+  async history(storeId: string, before?: string, taskId?: string) {
+    const rows = await this.repository.history(storeId, before, taskId, 101);
+    const items = await this.receipts(rows.slice(0, 100));
+    return {
+      items,
+      nextCursor: rows.length > 100 ? items[items.length - 1].id : null,
+    };
+  }
+  async forWalletHistory(transactionIds: string[]) {
+    const rows = await this.repository.byTransactionIds(
+      undefined,
+      transactionIds,
+    );
+    return this.receipts(rows);
+  }
+  async byTransactionIds(storeId: string, transactionIds: string[]) {
+    const rows = await this.repository.byTransactionIds(
+      storeId,
+      transactionIds,
+    );
+    return this.receipts(rows);
+  }
+  async forTasks(
+    storeId: string,
+    taskIds: string[],
+    filters?: { senderId?: string; settledOnly?: boolean },
+  ) {
+    const rows = await this.repository.forTasks(storeId, taskIds, {
+      senderId: filters?.senderId,
+      purposes: [
+        "agent-work",
+        "agent-work-payout",
+        "customer-work-hold",
+        "customer-work-payment",
+      ],
+      ...(filters?.settledOnly && { kind: "reserve", state: "settled" }),
+    });
+    return this.receipts(rows);
+  }
+  async requestWork(storeId: string, taskId: string, holdId: string) {
+    const rows = await this.repository.requestWork(storeId, taskId, holdId);
+    return this.receipts(rows);
+  }
+
+  async budgetCommitted(
+    storeId: string,
+    taskId: string,
+    currencyId: string,
+    eventId?: string,
+    stageId?: string,
+  ) {
+    const rows = await this.repository.reservations(storeId, taskId);
+    const records = await this.withTransactions(rows);
+    let committed = new Money(0);
+    let stageCommitted = new Money(0);
+    let runCommitted = new Money(0);
+    const committedIds = new Set<string>();
+    const stageTransactionIds = new Set<string>();
+    const runTransactionIds = new Set<string>();
+    for (const { row, transaction } of records) {
+      if (
+        transaction.currencyId !== currencyId ||
+        transaction.purpose === "customer-work-hold" ||
+        (transaction.state !== "held" && transaction.state !== "settled")
+      ) {
+        continue;
+      }
+      const amount =
+        transaction.state === "held"
+          ? transaction.amount
+          : transaction.settlement?.workAmount;
+      if (!amount) {
+        continue;
+      }
+      if (!committedIds.has(transaction.id)) {
+        committed = committed.plus(amount);
+        committedIds.add(transaction.id);
+      }
+      if (
+        !stageTransactionIds.has(transaction.id) &&
+        (row.stageId === null || row.stageId === stageId)
+      ) {
+        stageCommitted = stageCommitted.plus(amount);
+        stageTransactionIds.add(transaction.id);
+      }
+      if (
+        !runTransactionIds.has(transaction.id) &&
+        eventId &&
+        eventId === row.eventId
+      ) {
+        runCommitted = runCommitted.plus(amount);
+        runTransactionIds.add(transaction.id);
+      }
+    }
+    return {
+      committed: committed.toFixed(),
+      stageCommitted: stageCommitted.toFixed(),
+      runCommitted: runCommitted.toFixed(),
+    };
+  }
+  protected reconciliationFilter(now: number) {
+    const checkedBefore = new Date(now - 10 * 60_000);
+    const dispatchedBefore = new Date(now - 3 * 60_000);
+    return sql`(${Table.providerWork} ->> 'reconcileRequested' = 'true'
+        OR ${Table.providerWork} ->> 'state' IN ('received','settled')
+        OR (${Table.providerWork} ->> 'state' = 'unknown' AND (
+          ${Table.providerWork} ->> 'resolution' IS NOT NULL
+          OR (${Table.providerWork} ->> 'provider' = 'openrouter'
+            AND ${Table.providerWork} ->> 'providerRequestId' IS NOT NULL
+            AND (${Table.providerWork} ->> 'checkedAt' IS NULL OR ${Table.updatedAt} < ${checkedBefore.toISOString()}::timestamptz))))
+        OR (${Table.providerWork} ->> 'state' = 'dispatching' AND ${Table.updatedAt} < ${dispatchedBefore.toISOString()}::timestamptz))`;
+  }
+  async pendingReconciliations(limit: number, storeId?: string) {
+    const rows = await this.repository.pendingReconciliations(
+      limit,
+      storeId,
+      this.reconciliationFilter(Date.now()),
+    );
+    return this.receipts(rows);
+  }
+}

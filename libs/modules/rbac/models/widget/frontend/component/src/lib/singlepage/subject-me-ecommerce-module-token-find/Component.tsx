@@ -13,6 +13,7 @@ export function Component(props: IComponentPropsExtended) {
       className="w-full min-w-0"
     >
       <WidgetsToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -44,8 +45,8 @@ export function Component(props: IComponentPropsExtended) {
           ) : (
             <p role="alert" className="p-6 text-sm text-muted-foreground">
               {language === "ru"
-                ? "Каталог токенов временно недоступен."
-                : "The token catalogue is currently unavailable."}
+                ? "Пополнение временно недоступно."
+                : "Deposits are currently unavailable."}
             </p>
           )
         }

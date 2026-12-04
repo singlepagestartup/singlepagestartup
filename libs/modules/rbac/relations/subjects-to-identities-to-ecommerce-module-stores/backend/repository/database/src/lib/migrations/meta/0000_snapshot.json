@@ -1,0 +1,99 @@
+{
+  "id": "8f1fd07d-48d5-4986-8cdd-a027a4c5fab0",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_rc_identity_assignment_store": {
+      "name": "sps_rc_identity_assignment_store",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'scope'"
+        },
+        "subjects_to_identities_id": {
+          "name": "subjects_to_identities_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ecommerce_module_store_id": {
+          "name": "ecommerce_module_store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_rc_identity_assignment_store_subjects_to_identities_id_sps_rc_ss_to_is_h58_id_fk": {
+          "name": "sps_rc_identity_assignment_store_subjects_to_identities_id_sps_rc_ss_to_is_h58_id_fk",
+          "tableFrom": "sps_rc_identity_assignment_store",
+          "tableTo": "sps_rc_ss_to_is_h58",
+          "columnsFrom": [
+            "subjects_to_identities_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_rc_identity_assignment_store_ecommerce_module_store_id_sps_ee_store_id_fk": {
+          "name": "sps_rc_identity_assignment_store_ecommerce_module_store_id_sps_ee_store_id_fk",
+          "tableFrom": "sps_rc_identity_assignment_store",
+          "tableTo": "sps_ee_store",
+          "columnsFrom": [
+            "ecommerce_module_store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

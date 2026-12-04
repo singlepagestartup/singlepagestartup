@@ -10,7 +10,6 @@ export const variant =
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   data: IModel;
-  language: string;
   apiProps?: {
     params?: IProps["IEcommerceModuleOrdersToProductsListProps"]["params"];
     options?: IProps["IEcommerceModuleOrdersToProductsListProps"]["options"];

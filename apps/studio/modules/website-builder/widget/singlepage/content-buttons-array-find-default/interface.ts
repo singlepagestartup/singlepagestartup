@@ -1,13 +1,12 @@
-import type { SVGProps } from "react";
+import type { ForwardRefExoticComponent, RefAttributes, SVGProps } from "react";
 
 export const variant = "content-buttons-array-find-default";
 
 export type ContentButtonsArrayFindDefaultProps = {
   label: string;
   integrations: {
-    icon: import("/Users/rogwild/code/singlepagestartup/sps-lite/node_modules/@types/react/index").ForwardRefExoticComponent<
-      Omit<IModuleIconProps, "ref"> &
-        import("/Users/rogwild/code/singlepagestartup/sps-lite/node_modules/@types/react/index").RefAttributes<SVGSVGElement>
+    icon: ForwardRefExoticComponent<
+      Omit<IModuleIconProps, "ref"> & RefAttributes<SVGSVGElement>
     >;
     label: string;
   }[];

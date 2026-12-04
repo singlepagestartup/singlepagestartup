@@ -15,8 +15,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { workAccounts } from "../../test-utils/work-accounts";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
@@ -105,18 +105,16 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             minorUnitDigits: 2,
           },
         });
-        const credits = await billing.currency.create({
-          data: {
-            slug: `cart-credits-${randomUUID()}`,
-            title: "Work credits",
-            symbol: "SPS",
-          },
-        });
-        await tx.insert(Wallet).values({
-          subjectId: owner.id,
-          billingModuleCurrencyId: credits.id,
-          amount: "20",
-        });
+        const {
+          usd: credits,
+          storeWallet,
+          open,
+        } = await workAccounts(subject, store.id, owner.id);
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          credits.id,
+          "20",
+        );
 
         const createOffer = (storeId: string, title: string) =>
           subject.ecommerceCatalog.createOffer({
@@ -145,6 +143,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         if (employee.kind !== "create-employee") {
           throw new Error("Expected a store employee");
         }
+        await open(employee.data.id);
         await subject.module.subjectsToEcommerceModuleProducts.create({
           data: {
             subjectId: employee.data.id,
@@ -268,7 +267,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             maxCostUsd: "1",
             inputUsdPerMillion: "2",
             outputUsdPerMillion: "4",
-            usdPerSps: "0.01",
+            settlementCurrency: "usd",
             workMultiplier: "1.5",
             version: "test-v1",
           },
@@ -443,7 +442,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         await expect(
           subject.customerWork.deliverReply({
             ...run,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Other store",
             cartSelection: { ...selection, offerId: foreign.offer.id },
           }),
@@ -486,9 +485,15 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         try {
           const execution = await worker.dispatch(run);
           expect(execution.state).toBe("delivered");
-          expect((await worker.findById({ id: execution.id }))?.payerId).toBe(
-            owner.id,
+          const reservationId = (await worker.transactionIds(execution.id)).get(
+            "reservation",
           );
+          expect(reservationId).toBeDefined();
+          expect(
+            await subject.workLedger.reservationById(store.id, reservationId!),
+          ).toMatchObject({
+            senderId: owner.id,
+          });
           expect(
             external.mock.calls.filter(([url]) =>
               String(url).endsWith("/chat/completions"),
@@ -710,7 +715,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         const expiryId = randomUUID();
         const delivered = await subject.customerWork.deliverReply({
           ...expiryRun,
-          attemptId: expiryId,
+          executionId: expiryId,
           text: "This quote will expire",
           cartSelection: selection,
         });

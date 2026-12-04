@@ -1,3 +1,4 @@
+import { workAccounts } from "../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
 import {
   createAppAssembly,
@@ -8,8 +9,8 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 
@@ -84,18 +85,29 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             sku: randomUUID(),
           },
         });
-        const currency = await billing.currency.create({
-          data: {
-            slug: `fixture-credits-${randomUUID()}`,
-            title: "Work credits",
-            symbol: "SPS",
-          },
-        });
-        await tx.insert(Wallet).values({
-          subjectId: owner.id,
-          billingModuleCurrencyId: currency.id,
-          amount: "10",
-        });
+        const {
+          usd: currency,
+          storeWallet,
+          open,
+        } = await workAccounts(subject, store.id, owner.id);
+        await open(assigneeId);
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          currency.id,
+          "10",
+        );
+        const ownerWalletId =
+          await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
+            owner.id,
+          );
+        await billing.wallet.updateCurrencyPolicy(ownerWalletId, "single", [
+          currency.id,
+        ]);
+        await billing.walletsToCurrencies.applyDelta(
+          ownerWalletId,
+          currency.id,
+          "10",
+        );
         const draft = await crm.funnel.save({
           storeId: store.id,
           name: "Classify and answer",
@@ -118,6 +130,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
                 operations: ["request-routing"],
                 actions: [],
               },
+              { id: "review", name: "Review", actions: [] },
             ],
           },
         });
@@ -133,7 +146,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           taskId: intake.taskId,
         });
         expect(task.assigneeId).toBe(assigneeId);
-        const connections = subject.providerConnections;
+        const connections = new ProviderConnections(worker);
         const legacyReplyModel = "gpt-5.4-mini-2026-03-17";
         const [customerProfile] =
           await rbac.subjectsToSocialModuleProfiles.find({
@@ -157,14 +170,8 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             ).toBe(true);
             const content = String(options?.body);
             expect(content).not.toContain(secret);
-            const attempts = await worker.find({
-              params: {
-                filters: {
-                  and: [{ column: "taskId", method: "eq", value: task.id }],
-                },
-              },
-            });
-            const step = attempts.find(
+            const executions = await worker.findForTask({ taskId: task.id });
+            const step = executions.find(
               (entry) => entry.state === "dispatching",
             );
             expect(step).toBeDefined();
@@ -272,14 +279,14 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           const operationCalls = () => external.mock.calls;
           const run = { ...message, capability: "text" as const };
           // The routing step has already settled when preparing the final reply fails.
-          const createAttempt = worker.create.bind(worker);
+          const createExecution = worker.create.bind(worker);
           const outage = jest
             .spyOn(worker, "create")
             .mockImplementation(async (props) => {
               if (props.data.stepKey === "reply") {
                 throw new Error("Temporary failure preparing the reply");
               }
-              return createAttempt(props);
+              return createExecution(props);
             });
           try {
             await worker.drain(1, run.taskId);
@@ -299,6 +306,71 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             createService(createAppAssembly()).dispatch(run),
           ).resolves.toEqual(result);
           expect(operationCalls()).toHaveLength(2);
+          const [originStage, relatedStage] = await Promise.all([
+            crm.tasksToStages.stateForTask(task.id, "reply"),
+            crm.tasksToStages.stateForTask(task.id, "review"),
+          ]);
+          if (!originStage || !relatedStage) {
+            throw new Error("Expected two stable stages on the task");
+          }
+          const relatedStageInput = {
+            executionId: result.id,
+            crmModuleTaskStageId: relatedStage.id,
+          };
+          const relatedLink = await worker.stageLinks.link(relatedStageInput);
+          await expect(
+            worker.stageLinks.link(relatedStageInput),
+          ).resolves.toEqual(relatedLink);
+          const executions = await worker.findForTask({ taskId: task.id });
+          expect(executions.map(({ stepKey }) => stepKey).sort()).toEqual([
+            "reply",
+            "request-routing",
+          ]);
+          const stageLinks = await worker.stageLinks.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "executionId",
+                    method: "inArray",
+                    value: executions.map(({ id }) => id),
+                  },
+                ],
+              },
+            },
+          });
+          expect(
+            stageLinks.filter(
+              ({ crmModuleTaskStageId }) =>
+                crmModuleTaskStageId === originStage.id,
+            ),
+          ).toHaveLength(2);
+          expect(
+            stageLinks
+              .filter(({ executionId }) => executionId === result.id)
+              .map(({ variant, crmModuleTaskStageId }) => [
+                variant,
+                crmModuleTaskStageId,
+              ])
+              .sort(),
+          ).toEqual([
+            ["event", run.eventId],
+            ["origin-stage", originStage.id],
+            ["stage", relatedStage.id],
+          ]);
+          await subject.workParticipants.create({
+            data: {
+              executionId: result.id,
+              variant: "executor",
+              subjectId: owner.id,
+            },
+          });
+          expect(await worker.findExecution(result.id)).toMatchObject({
+            executorId: assigneeId,
+            requesterId: customer.id,
+            stageId: "reply",
+            eventId: run.eventId,
+          });
           const settings = await connections.list(owner.id, store.id);
           const journal = settings.operations.flatMap((entry) =>
             entry.providerWork ? [entry.providerWork] : [],
@@ -466,6 +538,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           if (otherEmployee.kind !== "create-employee") {
             throw new Error("Expected another store employee");
           }
+          await open(otherEmployee.data.id);
           await crm.funnel.save({
             storeId: store.id,
             funnelId: draft.id,
@@ -680,29 +753,43 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           ).toEqual([
             expect.objectContaining({
               state: "posted",
-              amount: "0.014400000000",
+              amount: "0.000720000000",
               senderId: owner.id,
             }),
           ]);
 
           const executor = await subject.create({ data: {} });
+          const identity = await rbac.identity.createOutbound("openrouter");
+          const connection =
+            await rbac.subjectsToIdentities.createProviderConnection({
+              identityId: identity.id,
+              subjectId: executor.id,
+              storeId: store.id,
+              ownerId: owner.id,
+              label: "Historic provider connection",
+              externalAccount: "historic-account",
+              version: randomUUID(),
+            });
+          const historicStage = await crm.tasksToStages.stateForTask(
+            task.id,
+            "reply",
+          );
+          const historicEvent = await crm.tasksToStages.byOperation(
+            task.id,
+            task.openingKey,
+          );
+          if (!historicStage || !historicEvent) {
+            throw new Error("Expected a stable stage and its opening event");
+          }
           const oldRequest = "historic-identity-request";
           const historic = await worker.create({
             data: {
-              storeId: store.id,
-              taskId: task.id,
-              eventId: randomUUID(),
-              stageId: "reply",
-              assigneeId,
               assignmentRevision: task.assignmentRevision,
               stepKey: "request-routing",
               capability: "decision",
-              ownerId: owner.id,
-              payerId: owner.id,
-              executorId: executor.id,
-              connectionId: randomUUID(),
-              identityId: randomUUID(),
-              credentialVersion: randomUUID(),
+              providerConnectionId: connection.id,
+              providerIdentityId: connection.identityId,
+              credentialVersion: connection.version,
               provider: "openrouter",
               externalAccount: "historic-account",
               model: "openai/gpt-4.1-mini",
@@ -712,7 +799,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
                 maxCostUsd: "0.5",
                 inputUsdPerMillion: "2",
                 outputUsdPerMillion: "4",
-                usdPerSps: "0.01",
+                settlementCurrency: "usd",
                 workMultiplier: "1.5",
                 version: "historic-rate",
               },
@@ -732,6 +819,27 @@ it("reserves separate private steps through the server OpenAI key and publishes 
               },
             },
           });
+          await worker.stageLinks.link({
+            executionId: historic.id,
+            crmModuleTaskStageId: historicStage.id,
+            crmModuleTaskStageEventId: historicEvent.id,
+          });
+          await subject.workParticipants.create({
+            data: {
+              executionId: historic.id,
+              subjectId: owner.id,
+              variant: "requester",
+              origin: true,
+            },
+          });
+          await subject.workParticipants.create({
+            data: {
+              executionId: historic.id,
+              subjectId: assigneeId,
+              variant: "executor",
+              origin: true,
+            },
+          });
           const key = `work:${historic.id}`;
           const hold = await subject.workLedger.reserve({
             storeId: store.id,
@@ -745,16 +853,27 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             amount: "1",
             budget: "10",
           });
-          await subject.workLedger.changeProviderWork(store.id, key, () => ({
-            attemptId: historic.id,
-            executorId: executor.id,
-            connectionId: historic.connectionId!,
-            provider: "openrouter",
-            externalAccount: historic.externalAccount,
-            model: historic.model,
-            state: "received",
-            providerRequestId: oldRequest,
-          }));
+          await worker.transactionLinks.create({
+            data: {
+              executionId: historic.id,
+              billingModuleTransactionId: hold.id,
+              variant: "reservation",
+            },
+          });
+          await subject.workLedger.changeProviderWorkByReservationId(
+            store.id,
+            hold.id,
+            () => ({
+              executorId: executor.id,
+              providerSettlement: "external",
+              connectionId: connection.id,
+              provider: "openrouter",
+              externalAccount: historic.externalAccount,
+              model: historic.model,
+              state: "received",
+              providerRequestId: oldRequest,
+            }),
+          );
           await worker.reconcile(30, store.id);
           await worker.reconcile(30, store.id);
           const settled = await worker.findById({ id: historic.id });
@@ -762,31 +881,46 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             providerMode: "identity",
             state: "delivered",
           });
+          const transactionIds = await worker.transactionIds(historic.id);
           const previousTransfers = (
             await connections.list(owner.id, store.id)
           ).operations.filter(({ reservationId }) => reservationId === hold.id);
-          expect(previousTransfers).toHaveLength(2);
-          expect(previousTransfers).toEqual(
-            expect.arrayContaining([
-              expect.objectContaining({
-                id: settled?.workReceiptId,
-                senderId: owner.id,
-                recipientId: assigneeId,
-                amount: "0.150000000000",
-              }),
-              expect.objectContaining({
-                id: settled?.expenseReceiptId,
-                senderId: assigneeId,
-                recipientId: executor.id,
-                amount: "0.100000000000",
-              }),
-            ]),
-          );
+          expect(previousTransfers).toEqual([
+            expect.objectContaining({
+              id: transactionIds.get("payout"),
+              senderId: owner.id,
+              recipientId: assigneeId,
+              amount: "0.001500000000",
+            }),
+          ]);
           expect(operationCalls()).toHaveLength(7);
 
           const ledger = subject.workLedger;
-          const budgetTaskId = randomUUID();
-          const budgetEventId = randomUUID();
+          let budgetTask = await crm.task.open({
+            storeId: store.id,
+            funnelId: draft.id,
+            offerId: offer.id,
+            customerId: customer.id,
+            actorId: owner.id,
+            operationKey: randomUUID(),
+          });
+          const budgetTaskId = budgetTask.id;
+          async function nextBudgetEvent() {
+            const operationKey = randomUUID();
+            const message = await social.message.create({ data: {} });
+            const result = await crm.task.activity({
+              storeId: store.id,
+              taskId: budgetTaskId,
+              actorId: customer.id,
+              expectedRevision: budgetTask.revision,
+              kind: "customer-message",
+              messageId: message.id,
+              operationKey,
+            });
+            budgetTask = result.task;
+            return result.event.id;
+          }
+          const budgetEventId = await nextBudgetEvent();
           const reserve = (stageId: string, eventId: string, amount: string) =>
             ledger.reserve({
               storeId: store.id,
@@ -804,19 +938,19 @@ it("reserves separate private steps through the server OpenAI key and publishes 
               taskBudget: "1",
               runBudget: "0.8",
             });
-          const reserved = await reserve("intake", budgetEventId, "0.6");
-          await expect(reserve("intake", budgetEventId, "0.3")).rejects.toThrow(
+          const reserved = await reserve("reply", budgetEventId, "0.6");
+          await expect(reserve("reply", budgetEventId, "0.3")).rejects.toThrow(
             "Run spending limit reached",
           );
-          await expect(reserve("intake", randomUUID(), "0.5")).rejects.toThrow(
-            "Stage spending limit reached",
-          );
-          await expect(reserve("design", randomUUID(), "0.6")).rejects.toThrow(
-            "Task spending limit reached",
-          );
+          await expect(
+            reserve("reply", await nextBudgetEvent(), "0.5"),
+          ).rejects.toThrow("Stage spending limit reached");
+          await expect(
+            reserve("review", await nextBudgetEvent(), "0.6"),
+          ).rejects.toThrow("Task spending limit reached");
           await ledger.release(store.id, reserved.operationKey);
           await expect(
-            reserve("intake", randomUUID(), "0.6"),
+            reserve("reply", await nextBudgetEvent(), "0.6"),
           ).resolves.toMatchObject({ state: "held" });
 
           const uncertainMessage = await subject.customerWork.messageFromThread(

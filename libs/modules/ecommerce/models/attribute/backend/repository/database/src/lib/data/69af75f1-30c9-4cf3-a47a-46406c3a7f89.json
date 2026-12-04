@@ -1,0 +1,15 @@
+{
+  "id": "69af75f1-30c9-4cf3-a47a-46406c3a7f89",
+  "createdAt": "2026-12-02T00:37:02.840Z",
+  "updatedAt": "2026-12-02T01:01:25.273Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "provider_usd * (1 + work_markup_percent / 100)",
+  "string": {},
+  "adminTitle": "USD work charge",
+  "slug": "framework-business-brief-usd-formula"
+}

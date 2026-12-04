@@ -15,7 +15,6 @@ export const variant =
   "social-module-profile-chat-message-list-default" as const;
 
 export interface IComponentProps extends ISpsComponentBase {
-  language: string;
   data: IModel;
   socialModuleProfile: ISocialModuleProfile;
   artificialIntelligenceOpponentProfile?: ISocialModuleProfile | null;

@@ -175,10 +175,8 @@ function fixture() {
   const trainingOrigins = jest.fn();
   const expertDescription =
     "Offer-specific guidance. ".repeat(600) + "END OF EXPERT ROLE";
-  const decidePersonalMemory = jest.fn();
   const subject = {
     authenticationMe: authenticate,
-    providerConnections: { decidePersonalMemory },
     modules: {
       social: {
         profilesToEcommerceModuleProducts: { resolveStoreExpert },
@@ -244,7 +242,6 @@ function fixture() {
     expertDescription,
     trainingOrigins,
     authenticate,
-    decidePersonalMemory,
     linkSource,
   };
 }
@@ -902,17 +899,15 @@ it("does not load an additional product expert's role or sources for another ass
 });
 
 it("uses the buyer's language for memory intent and keeps the remaining question in work history", async () => {
-  const { service, scope, authenticate, decidePersonalMemory } = fixture();
+  const { service, scope, authenticate } = fixture();
   authenticate.mockResolvedValue({ authenticated: true });
   const message =
     "Recuerda que mi tienda está en Madrid. ¿Qué servicios ofrecen?";
   const memory = {
-    note: "mi tienda está en Madrid",
+    note: "mi tienda está en Madrid.",
     question: "¿Qué servicios ofrecen?",
   };
-  decidePersonalMemory.mockResolvedValue(memory);
   expect(await service.memoryIntent(scope.customerId, message)).toEqual(memory);
-  expect(decidePersonalMemory).toHaveBeenCalledWith(message);
   expect(
     customerWorkInputText(message, {
       customerWorkMemoryQuestion: memory.question,
@@ -921,11 +916,10 @@ it("uses the buyer's language for memory intent and keeps the remaining question
   expect(isMemoryOnlyMessage(message, { customerWorkMemoryQuestion: "" })).toBe(
     true,
   );
-  decidePersonalMemory.mockResolvedValue(undefined);
   expect(
     await service.memoryIntent(scope.customerId, "Meine Firma ist in Berlin"),
   ).toBeUndefined();
   authenticate.mockResolvedValue({ authenticated: false });
   expect(await service.memoryIntent(scope.customerId, message)).toBeUndefined();
-  expect(decidePersonalMemory).toHaveBeenCalledTimes(2);
+  expect(authenticate).toHaveBeenCalledTimes(2);
 });

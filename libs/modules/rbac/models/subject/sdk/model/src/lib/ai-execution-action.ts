@@ -4,6 +4,7 @@ export const AI_EXECUTION_ACTION_MAX_STEPS = 20;
 
 export const aiExecutionActionRunStatuses = [
   "running",
+  "awaiting-funds",
   "completed",
   "failed",
   "stopped",

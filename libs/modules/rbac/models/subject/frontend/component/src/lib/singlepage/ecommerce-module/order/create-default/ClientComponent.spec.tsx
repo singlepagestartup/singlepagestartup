@@ -6,7 +6,7 @@
  * Then: the purchase form shows the selected terms and submits that selection.
  */
 import { useState } from "react";
-import type { ICustomerWorkTokenTariff } from "@sps/rbac/models/subject/sdk/model";
+import type { ICustomerWorkTariff } from "@sps/rbac/models/subject/sdk/model";
 import {
   act,
   fireEvent,
@@ -20,8 +20,10 @@ const mockChangeWork = jest.fn();
 const mockNavigate = jest.fn();
 let mockConsultationAvailable = false;
 let mockServiceAvailable = false;
+let mockWorkFundingRequired = false;
 let mockTokenMeteredService = false;
-let mockTariffs: Record<string, ICustomerWorkTokenTariff> = {};
+let mockWalletDeposit = false;
+let mockTariffs: Record<string, ICustomerWorkTariff> = {};
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockNavigate }),
   useSearchParams: () => new URLSearchParams(),
@@ -50,9 +52,10 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       data: {
         consultation: mockConsultationAvailable,
         order: mockServiceAvailable,
+        workFundingRequired: mockWorkFundingRequired,
         payAfterAcceptance: mockServiceAvailable && !mockTokenMeteredService,
         workMetered: mockTokenMeteredService || Boolean(mockTariffs[offerId]),
-        workTokenTariff: mockTariffs[offerId],
+        workTariff: mockTariffs[offerId],
       },
       isPending: false,
     }),
@@ -86,7 +89,8 @@ jest.mock("@sps/ecommerce/relations/stores-to-products/sdk/client", () => ({
               currencyId: mockQuotedCurrency ?? data.currencyId,
               amount,
               currencyIds: mockCurrencyIds,
-              availableQuantity: 5,
+              walletDeposit: mockWalletDeposit,
+              availableQuantity: mockWalletDeposit ? null : 5,
               serviceOptions: mockServices,
               selectedServices: mockSelectedServices?.(data),
               issues:
@@ -281,7 +285,9 @@ beforeAll(() => {
 beforeEach(() => {
   mockConsultationAvailable = false;
   mockServiceAvailable = false;
+  mockWorkFundingRequired = false;
   mockTokenMeteredService = false;
+  mockWalletDeposit = false;
   mockTariffs = {};
   mockChangeWork.mockReset();
   mockNavigate.mockReset();
@@ -384,10 +390,10 @@ it("books the pinned service offer and opens its order discussion", async () => 
   });
   expect(mockCreate).not.toHaveBeenCalled();
 });
-it("shows a localized wallet tariff and books a token-funded service in chat", async () => {
+it("shows a localized wallet tariff and books a USD-metered service in chat", async () => {
   mockServiceAvailable = true;
   mockTokenMeteredService = true;
-  mockCurrencyIds = ["token"];
+  mockCurrencyIds = ["usd"];
   mockAmount = "0";
   mockSingleUnitOffers = ["offer-a"];
   mockOffers[0].settings = {
@@ -395,15 +401,15 @@ it("shows a localized wallet tariff and books a token-funded service in chat", a
     requiresResultAcceptance: true,
   };
   mockTariffs["offer-a"] = {
-    currency: { slug: "credit", symbol: "T" },
+    currency: { slug: "usd", symbol: "$" },
     rates: [
       {
         capability: "text",
         model: "gpt-6.2-astra",
-        input: "0.012307692307692307692307692",
-        cachedInput: "0.0006153846153846153846153846",
-        cacheWrite: "0.015384615384615384615384615",
-        output: "0.061538461538461538461538461",
+        input: "0.000016",
+        cachedInput: "0.0000008",
+        cacheWrite: "0.00002",
+        output: "0.00008",
       },
       {
         capability: "embedding",
@@ -429,18 +435,18 @@ it("shows a localized wallet tariff and books a token-funded service in chat", a
   expect(screen.queryByLabelText("Цена за 1 шт.")).toBeNull();
   expect(screen.queryByText("Итого")).toBeNull();
   const rate = within(
-    screen.getByRole("region", { name: "Тариф за 1 токен модели" }),
+    screen.getByRole("region", { name: "Тариф за 1 млн токенов модели" }),
   );
-  expect(rate.getByText("Валюта кошелька — T")).toBeTruthy();
+  expect(rate.getByText("Валюта оплаты — USD")).toBeTruthy();
   expect(rate.getByText("Вход (запрос)")).toBeTruthy();
-  expect(rate.getByText("≈ 0,012307692")).toBeTruthy();
+  expect(rate.getByText("16")).toBeTruthy();
   expect(rate.getByText("Выход (ответ)")).toBeTruthy();
-  expect(rate.getByText("≈ 0,061538462")).toBeTruthy();
+  expect(rate.getByText("80")).toBeTruthy();
   fireEvent.click(rate.getByText("Кэш и дополнительные операции"));
   expect(rate.getByText("Вход из кэша")).toBeTruthy();
-  expect(rate.getByText("≈ 0,00061538462")).toBeTruthy();
+  expect(rate.getByText("0,8")).toBeTruthy();
   expect(rate.getByText("Поиск по материалам")).toBeTruthy();
-  expect(rate.getByText("0,0002")).toBeTruthy();
+  expect(rate.getByText("200")).toBeTruthy();
   fireEvent.click(book);
   await waitFor(() =>
     expect(mockNavigate).toHaveBeenCalledWith(
@@ -452,7 +458,7 @@ it("shows a localized wallet tariff and books a token-funded service in chat", a
     data: expect.objectContaining({
       operation: "add",
       offerId: "offer-a",
-      selection: expect.objectContaining({ billingModuleCurrencyId: "token" }),
+      selection: expect.objectContaining({ billingModuleCurrencyId: "usd" }),
     }),
   });
   expect(mockCreate).not.toHaveBeenCalled();
@@ -476,13 +482,13 @@ it("switches to the selected offer's English tariff and restores ordinary pricin
   );
   mockTariffs = {
     "offer-a": {
-      currency: { slug: "credit", symbol: "T" },
+      currency: { slug: "usd", symbol: "$" },
       rates: [
         { capability: "text", model: "model-a", input: "0.01", output: "0.05" },
       ],
     },
     "offer-b": {
-      currency: { slug: "credit", symbol: "T" },
+      currency: { slug: "usd", symbol: "$" },
       rates: [
         {
           capability: "text",
@@ -501,17 +507,17 @@ it("switches to the selected offer's English tariff and restores ordinary pricin
     />,
   );
   const offer = screen.getByLabelText("Store");
-  expect(screen.getByText("0.01")).toBeTruthy();
+  expect(screen.getByText("10,000")).toBeTruthy();
   fireEvent.change(offer, { target: { value: "offer-b" } });
   const rate = within(
-    screen.getByRole("region", { name: "Rate per model token" }),
+    screen.getByRole("region", { name: "Rate per 1 million model tokens" }),
   );
-  expect(rate.getByText("Wallet currency — T")).toBeTruthy();
-  expect(rate.getByText("0.00000001")).toBeTruthy();
-  expect(rate.queryByText("0.01")).toBeNull();
+  expect(rate.getByText("Payment currency — USD")).toBeTruthy();
+  expect(rate.getByText("0.01")).toBeTruthy();
+  expect(rate.queryByText("10,000")).toBeNull();
   fireEvent.change(offer, { target: { value: "offer-c" } });
   expect(
-    screen.queryByRole("region", { name: "Rate per model token" }),
+    screen.queryByRole("region", { name: "Rate per 1 million model tokens" }),
   ).toBeNull();
   expect(screen.getByRole("region", { name: "Receipt" })).toBeTruthy();
 });
@@ -519,7 +525,7 @@ it("switches to the selected offer's English tariff and restores ordinary pricin
 it("blocks a metered booking while its tariff is unavailable", () => {
   mockServiceAvailable = true;
   mockTokenMeteredService = true;
-  mockCurrencyIds = ["token"];
+  mockCurrencyIds = ["usd"];
   mockAmount = "0";
   mockOffers[0].settings = {
     standalone: true,
@@ -538,6 +544,28 @@ it("blocks a metered booking while its tariff is unavailable", () => {
   fireEvent.submit(book.closest("form")!);
   expect(mockChangeWork).not.toHaveBeenCalled();
   expect(mockCreate).not.toHaveBeenCalled();
+});
+it("explains that a fixed service lacks a store USD budget and suppresses purchase actions", () => {
+  mockWorkFundingRequired = true;
+  mockOffers[0].settings = { standalone: true };
+  const checkoutSlot = jest.fn(() => null);
+  render(
+    <Component
+      {...props}
+      checkoutSlot={checkoutSlot}
+      ecommerceModuleProduct={{ id: "product", kind: "service" }}
+      openServiceDiscussionOnSubmit
+    />,
+  );
+  expect(
+    screen.getByText(
+      /Магазин пока не подключил оплату работы исполнителя в USD/,
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Добавить в корзину" }),
+  ).toBeNull();
+  expect(checkoutSlot).not.toHaveBeenCalled();
 });
 it("blocks direct booking when a postpaid service has no available work", async () => {
   mockOffers[0].settings = { standalone: true, requiresResultAcceptance: true };
@@ -1784,4 +1812,30 @@ it("does not reselect an add-on from retained service metadata after the buyer r
   fireEvent.click(assembly);
   await waitFor(() => expect(assembly.checked).toBe(false));
   expect(mockQuoteRead.mock.calls.at(-1)![0].services).toEqual([]);
+});
+
+it("quotes RUB amounts with kopecks and rejects fractions smaller than one kopeck", async () => {
+  mockWalletDeposit = true;
+  render(<Component {...props} />);
+  const amount = await screen.findByLabelText("Сумма, ₽");
+  fireEvent.change(amount, { target: { value: "100,25" } });
+  await waitFor(() =>
+    expect(mockQuoteRead).toHaveBeenCalledWith(
+      expect.objectContaining({ quantity: 10025 }),
+    ),
+  );
+  expect((amount as HTMLInputElement).value).toBe("100,25");
+  expect(screen.queryByLabelText("Цена за 1 шт.")).toBeNull();
+  expect(screen.queryByText(/× 10025/)).toBeNull();
+  fireEvent.change(amount, { target: { value: "100.255" } });
+  expect(
+    await screen.findByText(
+      "Введите положительную сумму с точностью до копеек.",
+    ),
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "Добавить в корзину" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
 });

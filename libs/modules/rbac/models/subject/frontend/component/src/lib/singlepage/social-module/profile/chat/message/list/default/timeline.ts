@@ -1,3 +1,8 @@
+import {
+  AI_EXECUTION_ACTION_VARIANT,
+  customerWorkFundingDelayNoticeKey,
+  customerWorkReplyFailureNoticeKey,
+} from "@sps/rbac/models/subject/sdk/model";
 import type {
   ISocialModuleActions,
   ISocialModuleMessages,
@@ -51,9 +56,46 @@ export function createSocialModuleMessagesAndActionsQuery(props: {
   socialModuleMessages?: ISocialModuleMessages;
   socialModuleActions?: ISocialModuleActions;
 }) {
-  if (!props.socialModuleMessages || !props.socialModuleActions) {
+  if (!props.socialModuleMessages) {
     return [];
   }
+
+  const savedReplies = new Map<string, number>();
+  for (const message of props.socialModuleMessages) {
+    if (message.variant !== "customer-work" || !message.workReplyKey) {
+      continue;
+    }
+    const previous = savedReplies.get(message.workReplyKey) ?? 0;
+    savedReplies.set(
+      message.workReplyKey,
+      Math.max(previous, getTime(message.createdAt)),
+    );
+  }
+  const actions = (props.socialModuleActions ?? []).filter((action) => {
+    const runId = action.payload?.runId;
+    if (
+      action.variant !== AI_EXECUTION_ACTION_VARIANT ||
+      action.payload?.phase !== "reply_generation" ||
+      typeof runId !== "string" ||
+      !runId.startsWith("reply:")
+    ) {
+      return true;
+    }
+    const eventId = runId.slice("reply:".length);
+    if (savedReplies.has(customerWorkReplyFailureNoticeKey(eventId))) {
+      return false;
+    }
+
+    // A cached action can still show the attempt that was paused.
+    const pausedAt = savedReplies.get(
+      customerWorkFundingDelayNoticeKey(eventId),
+    );
+    const startedAt =
+      typeof action.payload?.startedAt === "string"
+        ? action.payload.startedAt
+        : action.createdAt;
+    return pausedAt === undefined || getTime(startedAt) > pausedAt;
+  });
 
   return sortSocialModuleMessagesAndActions([
     ...props.socialModuleMessages.map((socialModuleMessage) => {
@@ -62,7 +104,7 @@ export function createSocialModuleMessagesAndActionsQuery(props: {
         data: socialModuleMessage,
       };
     }),
-    ...props.socialModuleActions.map((socialModuleAction) => {
+    ...actions.map((socialModuleAction) => {
       return {
         type: "action" as const,
         data: socialModuleAction,

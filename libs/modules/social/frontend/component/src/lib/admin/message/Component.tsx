@@ -5,14 +5,16 @@ import { Component as ProfilesToMessages } from "@sps/social/relations/profiles-
 import { Component as ChatsToMessages } from "@sps/social/relations/chats-to-messages/frontend/component";
 import { Component as MessagesToFileStorageModuleFiles } from "@sps/social/relations/messages-to-file-storage-module-files/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -23,6 +25,7 @@ export function Component() {
 
               return (
                 <ProfilesToMessages
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -48,6 +51,7 @@ export function Component() {
 
               return (
                 <ChatsToMessages
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -73,6 +77,7 @@ export function Component() {
 
               return (
                 <MessagesToFileStorageModuleFiles
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

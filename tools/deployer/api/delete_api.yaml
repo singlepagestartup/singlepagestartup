@@ -21,6 +21,16 @@
       failed_when: check_api.rc == 0
       ignore_errors: true
 
+    - name: Remove the execution scheduler
+      ansible.builtin.cron:
+        name: "rbac execution cron"
+        state: absent
+
+    - name: Remove the execution scheduler header
+      ansible.builtin.file:
+        path: /root/.sps-execution-cron-header
+        state: absent
+
     - name: Delete env file
       file:
         path: "/home/code/{{ service_name }}.env"

@@ -4,7 +4,6 @@ import type { IComponentProps as IAuthenticationProps } from "../../../../../../
 export const variant = "me-social-module-profile-chat-list-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  language: string;
   socialModuleChatId?: string;
   socialModuleThreadId?: string;
   /** authenticationMe supplies the current Subject in the local reader. */

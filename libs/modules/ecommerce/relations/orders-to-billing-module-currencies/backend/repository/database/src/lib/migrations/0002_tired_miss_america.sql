@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_os_to_bg_me_cs_b33" ALTER COLUMN "amount" DROP NOT NULL;

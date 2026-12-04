@@ -71,12 +71,36 @@ export function Component(props: IComponentProps) {
               </Link>
             </Button>
           ))}
-          <Form isServer={props.isServer} url={props.url} />
-          <Input isServer={props.isServer} url={props.url} />
-          <Option isServer={props.isServer} url={props.url} />
-          <Request isServer={props.isServer} url={props.url} />
-          <Step isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          <Form
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Input
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Option
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Request
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Step
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

@@ -138,14 +138,14 @@ export function priceResultCharges(
 }
 
 function makePdf(
-  attemptId: string,
+  executionId: string,
   text: string,
   font: string,
   preview: boolean,
 ) {
   const document = new jsPDF({ compress: true });
   const token = createHash("sha256")
-    .update(`${attemptId}:${preview}`)
+    .update(`${executionId}:${preview}`)
     .digest("hex")
     .slice(0, 32);
   document.setFileId(token);
@@ -194,17 +194,17 @@ async function workPdfContent(text: string) {
   return { content, font };
 }
 
-export async function pdfChatDocument(attemptId: string, text: string) {
+export async function pdfChatDocument(executionId: string, text: string) {
   const { content, font } = await workPdfContent(text);
   return {
     name: "result.pdf",
     mimeType: "application/pdf",
-    bytes: makePdf(attemptId, content, font, false),
+    bytes: makePdf(executionId, content, font, false),
   };
 }
 
 export async function pdfOrderResult(
-  attemptId: string,
+  executionId: string,
   text: string,
   { fullTextPreview = false }: { fullTextPreview?: boolean } = {},
 ) {
@@ -220,7 +220,7 @@ export async function pdfOrderResult(
         name: "preview.pdf",
         mimeType: "application/pdf",
         bytes: makePdf(
-          attemptId,
+          executionId,
           `${content.slice(0, excerptLength).trimEnd()}…`,
           font,
           true,
@@ -230,7 +230,7 @@ export async function pdfOrderResult(
     original: {
       name: "result.pdf",
       mimeType: "application/pdf",
-      bytes: makePdf(attemptId, content, font, false),
+      bytes: makePdf(executionId, content, font, false),
     },
     preview,
   };

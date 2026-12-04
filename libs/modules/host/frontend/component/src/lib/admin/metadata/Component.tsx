@@ -6,19 +6,22 @@ import { Component as PagesToMetadata } from "@sps/host/relations/pages-to-metad
 
 import { Component as MetadataToFileStorageModuleFiles } from "@sps/host/relations/metadata-to-file-storage-module-files/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
             preview={({ control, metadataId }) => (
               <Page
+                language={props.language}
                 isServer={false}
                 variant="seo-preview"
                 control={control}
@@ -32,6 +35,7 @@ export function Component() {
 
               return (
                 <MetadataToFileStorageModuleFiles
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -57,6 +61,7 @@ export function Component() {
 
               return (
                 <PagesToMetadata
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

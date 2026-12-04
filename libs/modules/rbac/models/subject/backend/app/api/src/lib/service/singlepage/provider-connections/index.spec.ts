@@ -34,7 +34,7 @@ it.each(["store", "customer", "employee", "fixed-model"])(
       maxCostUsd: "0.5",
       inputUsdPerMillion: "2",
       outputUsdPerMillion: "4",
-      usdPerSps: "0.01",
+      settlementCurrency: "usd" as const,
       workMultiplier: "1",
       version: "v1",
     };
@@ -268,10 +268,7 @@ it("requires an explicit payer when owner grants are ambiguous and rejects a rev
   });
   const { terms } = await service.resolveWork("store", "worker", "text", scope);
   const topup = {
-    topupProductId: "pack",
-    topupUsd: "3",
-    topupTokens: "1000",
-    usdPerSps: "0.003",
+    settlementCurrency: "usd" as const,
     workMultiplier: "1.5",
   };
   const quotes = service.selectableServerRates("text", { ...terms, ...topup });
@@ -322,7 +319,7 @@ it.each(["assistant", "crm-agent"])(
       maxCostUsd: "0.5",
       inputUsdPerMillion: "2",
       outputUsdPerMillion: "4",
-      usdPerSps: "0.01",
+      settlementCurrency: "usd" as const,
       workMultiplier: "1",
       version: "v1",
     };
@@ -354,6 +351,9 @@ it.each(["assistant", "crm-agent"])(
         }),
       },
       subjectsToIdentities: {
+        withProviderStoreLock: jest.fn(
+          async (_storeId: string, run: () => Promise<unknown>) => run(),
+        ),
         providerAssignments: jest.fn(
           async (
             _store: string,
@@ -506,6 +506,9 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
         },
       },
       module: {
+        subjectsToBillingModuleTransactions: {
+          history: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
+        },
         subjectsToEcommerceModuleStores: {
           find: jest.fn(async (query: IFind) => {
             const store = filter(query, "ecommerceModuleStoreId");
@@ -524,15 +527,6 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
         subjectsToIdentities: {
           providerAssignments: assignments,
           providerConnections: connections,
-        },
-      },
-      modules: {
-        billing: {
-          transaction: {
-            history: jest
-              .fn()
-              .mockResolvedValue({ items: [], nextCursor: null }),
-          },
         },
       },
       findById: jest.fn(async ({ id }: { id: string }) =>
@@ -560,34 +554,191 @@ it("lists each eligible agent for the owner and denies ineligible subjects befor
   expect(agentProfile.mock.calls).toEqual([[agent.id], [assistant.id]]);
 });
 
-it("accepts only personal notes quoted from the buyer by the decision model", async () => {
-  const service = new ProviderConnections({} as never, {} as never);
-  const input = "Guarda que vivo en Madrid. ¿Cuándo llega?";
-  const reply = (note: string) =>
-    Response.json({
-      id: "response",
-      status: "completed",
-      output: [
-        {
-          type: "function_call",
-          call_id: "memory-call",
-          name: "remember",
-          arguments: JSON.stringify({ note, remainder: "¿Cuándo llega?" }),
-        },
-      ],
-      usage: { input_tokens: 20, output_tokens: 12 },
-    });
-  const network = jest
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(reply("vivo en Madrid"))
-    .mockResolvedValueOnce(reply("vivo en Barcelona"));
-  try {
-    await expect(service.decidePersonalMemory(input)).resolves.toEqual({
-      note: "vivo en Madrid",
-      question: "¿Cuándo llega?",
-    });
-    await expect(service.decidePersonalMemory(input)).resolves.toBeUndefined();
-  } finally {
-    network.mockRestore();
-  }
+it("uses USD directly for the store's USD wallet", async () => {
+  const findById = jest.fn(async ({ id }) => ({
+    id,
+    slug: id === "local-wallet" ? "usd" : "token",
+  }));
+  const service = new ProviderConnections({
+    findById: jest.fn().mockResolvedValue({ variant: "agent" }),
+    module: {
+      subjectsToEcommerceModuleStores: {
+        find: jest.fn().mockResolvedValue([{ subjectId: "owner" }]),
+      },
+    },
+    modules: { billing: { currency: { findById } }, ecommerce: {} },
+  } as never);
+  const binding = async (currencyId: string) =>
+    service.resolveWork(
+      "store",
+      "worker",
+      "text",
+      service.workScope(
+        { customerId: "buyer" },
+        {},
+        { payer: "store-owner", currencyId },
+      ),
+    );
+  expect((await binding("local-wallet")).terms).toMatchObject({
+    settlementCurrency: "usd",
+  });
+  await expect(binding("other")).rejects.toThrow("no settlement rate");
+});
+
+const adminActorId = "00000000-0000-4000-8000-000000000001";
+const adminStoreId = "00000000-0000-4000-8000-000000000002";
+const connectionId = "00000000-0000-4000-8000-000000000003";
+const connectedIdentityId = "00000000-0000-4000-8000-000000000004";
+const assignmentId = "00000000-0000-4000-8000-000000000005";
+
+function setupAssociationCommands() {
+  const removeProviderAssignment = jest
+    .fn()
+    .mockResolvedValue({ id: assignmentId });
+  const providerConnections = jest.fn().mockResolvedValue([
+    {
+      id: connectionId,
+      identityId: connectedIdentityId,
+      storeId: adminStoreId,
+      ownerId: adminActorId,
+      active: true,
+    },
+  ]);
+  const providerAssignments = jest.fn().mockResolvedValue([
+    { id: assignmentId, identityId: connectedIdentityId },
+    {
+      id: "another-assignment",
+      identityId: "another-identity",
+    },
+  ]);
+  const action = jest.fn().mockResolvedValue({ id: "audit-action" });
+  const setProviderAssignment = jest.fn();
+  const storeOwners = jest.fn().mockResolvedValue([{ id: "owner-grant" }]);
+  const subject = {
+    module: {
+      subjectsToEcommerceModuleStores: { find: storeOwners },
+      subjectsToIdentities: {
+        withProviderStoreLock: jest.fn(
+          async (_storeId: string, run: () => Promise<unknown>) => run(),
+        ),
+        removeProviderAssignment,
+        providerConnections,
+        providerAssignments,
+        setProviderAssignment,
+      },
+      identity: { outboundProvider: async () => ({ provider: "openai" }) },
+      action: { create: action },
+      subjectsToActions: { create: jest.fn() },
+    },
+  };
+  return {
+    service: new ProviderConnections(subject as any),
+    removeProviderAssignment,
+    providerConnections,
+    providerAssignments,
+    setProviderAssignment,
+    storeOwners,
+    action,
+  };
+}
+
+it("returns only the caller's connection assignments in the association editor", async () => {
+  const { service, providerConnections } = setupAssociationCommands();
+
+  const data = await service.associations(adminActorId, adminStoreId);
+
+  expect(providerConnections).toHaveBeenCalledWith(adminStoreId, {
+    ownerId: adminActorId,
+  });
+  expect(data.assignments).toEqual([
+    { id: assignmentId, identityId: connectedIdentityId },
+  ]);
+  expect(data.connections[0]).toMatchObject({
+    id: connectionId,
+    provider: "openai",
+  });
+  expect(data.connections[0]).not.toHaveProperty("secret");
+});
+
+it("removes a grant through its connection and audits the affected record", async () => {
+  const { service, removeProviderAssignment, action } =
+    setupAssociationCommands();
+  const command = {
+    operation: "remove-assignment",
+    storeId: adminStoreId,
+    connectionId,
+    assignmentId,
+  } as const;
+
+  await expect(service.change(adminActorId, command)).resolves.toEqual({
+    id: assignmentId,
+  });
+  expect(removeProviderAssignment).toHaveBeenCalledWith(
+    adminStoreId,
+    assignmentId,
+    connectedIdentityId,
+  );
+  expect(action).toHaveBeenCalledWith({
+    data: {
+      variant: "provider-connection",
+      payload: {
+        operation: "remove-assignment",
+        recordId: assignmentId,
+        actorId: adminActorId,
+        storeId: adminStoreId,
+        connectionId,
+      },
+    },
+  });
+});
+
+it("rejects association commands when the caller does not own the connection", async () => {
+  const { service, removeProviderAssignment, providerConnections } =
+    setupAssociationCommands();
+  providerConnections.mockResolvedValue([
+    {
+      id: connectionId,
+      storeId: adminStoreId,
+      ownerId: "another-owner",
+      identityId: connectedIdentityId,
+    },
+  ]);
+  await expect(
+    service.change(adminActorId, {
+      operation: "remove-assignment",
+      storeId: adminStoreId,
+      connectionId,
+      assignmentId,
+    }),
+  ).rejects.toThrow("Not found");
+  expect(removeProviderAssignment).not.toHaveBeenCalled();
+});
+
+it("rejects a stale edit after an assignment moves to another connection", async () => {
+  const { service, setProviderAssignment } = setupAssociationCommands();
+  setProviderAssignment.mockResolvedValue(undefined);
+  await expect(
+    service.change(adminActorId, {
+      operation: "assign-default",
+      storeId: adminStoreId,
+      connectionId,
+      expectedAssignment: { id: assignmentId, identityId: connectedIdentityId },
+      capability: "text",
+      model: "openai/model",
+      terms: {
+        maxInputTokens: 1024,
+        maxOutputTokens: 128,
+        maxCostUsd: "0.5",
+        inputUsdPerMillion: "2",
+        outputUsdPerMillion: "4",
+        settlementCurrency: "usd",
+        workMultiplier: "1",
+        version: "v1",
+      },
+    }),
+  ).rejects.toThrow("Provider assignment changed");
+  expect(setProviderAssignment).toHaveBeenCalledWith(
+    expect.objectContaining({ identityId: connectedIdentityId }),
+    { id: assignmentId, identityId: connectedIdentityId },
+  );
 });

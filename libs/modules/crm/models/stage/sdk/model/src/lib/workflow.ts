@@ -66,7 +66,7 @@ export type TCoverAttachmentRole = z.infer<typeof coverAttachmentRoleSchema>;
 
 const nonnegativeAmount = z
   .string()
-  .regex(/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/);
+  .regex(/^(?:0|[1-9][0-9]{0,25})(?:\.[0-9]{1,18})?$/);
 const positiveAmount = nonnegativeAmount.refine((amount) =>
   /[1-9]/.test(amount),
 );
@@ -84,13 +84,7 @@ const resultConversionSchema = z
 
 const resultPricingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("offer") }),
-  z.object({
-    kind: z
-      .enum(["tokens", "work-tokens"])
-      .transform((kind) =>
-        kind === "work-tokens" ? ("tokens" as const) : kind,
-      ),
-  }),
+  z.object({ kind: z.literal("metered") }),
   z.object({
     kind: z.literal("confirmed-cost"),
     multiplier: positiveAmount,
@@ -132,11 +126,13 @@ export const stageWorkFundingSchema = z
   .refine(
     ({ payer, maxStageAmount, maxRunAmount }) =>
       payer === "customer" ||
-      (maxStageAmount !== undefined &&
-        maxRunAmount !== undefined &&
-        positiveAmount.safeParse(maxRunAmount).success &&
-        nonnegativeAmount.safeParse(maxStageAmount).success &&
-        new Decimal(maxRunAmount).lte(maxStageAmount)),
+      ((maxRunAmount === undefined ||
+        positiveAmount.safeParse(maxRunAmount).success) &&
+        (maxStageAmount === undefined ||
+          positiveAmount.safeParse(maxStageAmount).success) &&
+        (maxRunAmount === undefined ||
+          maxStageAmount === undefined ||
+          new Decimal(maxRunAmount).lte(maxStageAmount))),
     { path: ["maxRunAmount"] },
   );
 
@@ -246,12 +242,22 @@ export const stageSchema = z
     },
   );
 
-export const workFundingSchema = z.object({
-  payer: z.enum(["store-owner", "customer"]),
-  currencyId: z.uuid(),
-  maxTaskAmount: positiveAmount,
-  maxRunAmount: positiveAmount,
-});
+export const workFundingSchema = z
+  .object({
+    payer: z.enum(["store-owner", "customer"]),
+    currencyId: z.uuid(),
+    maxTaskAmount: positiveAmount.optional(),
+    maxRunAmount: positiveAmount.optional(),
+  })
+  .refine(
+    (f) =>
+      (f.payer === "store-owner" ||
+        (f.maxTaskAmount !== undefined && f.maxRunAmount !== undefined)) &&
+      (f.maxTaskAmount === undefined ||
+        f.maxRunAmount === undefined ||
+        new Decimal(f.maxRunAmount).lte(f.maxTaskAmount)),
+    { path: ["maxRunAmount"] },
+  );
 
 export interface IFunnelAction extends z.infer<typeof actionSchema> {}
 export interface IFunnelStage extends z.infer<typeof stageSchema> {}

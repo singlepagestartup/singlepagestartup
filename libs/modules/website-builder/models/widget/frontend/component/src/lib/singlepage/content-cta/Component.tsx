@@ -41,6 +41,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
         <div className="mt-6 flex justify-center [&_[data-model=buttons-array]]:justify-center">
           <WidgetsToButtonsArrays
+            language={props.language}
             isServer={isServer}
             variant="find"
             apiProps={{

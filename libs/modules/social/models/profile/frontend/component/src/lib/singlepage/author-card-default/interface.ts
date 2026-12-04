@@ -4,7 +4,6 @@ import type { IProps } from "@sps/social/models/profile/sdk/server";
 export const variant = "author-card-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  language: string;
   profileId?: string;
   data?: IAuthorSummary;
   dataSource?: "api" | "props";

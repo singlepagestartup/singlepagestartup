@@ -646,6 +646,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         const stages = [...definition.stages];
         if (edit.kind === "save-funnel-stage") {
           const stage = edit.funnel.stage;
+          if (edit.funnel.taskWorkFunding)
+            definition = {
+              ...definition,
+              workFunding: edit.funnel.taskWorkFunding,
+            };
           const index = stages.findIndex(({ id }) => id === stage.id);
           if (index < 0) {
             stages.push(stage);

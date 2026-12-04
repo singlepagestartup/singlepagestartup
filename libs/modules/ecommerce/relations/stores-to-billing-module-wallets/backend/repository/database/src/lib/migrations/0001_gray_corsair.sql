@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_store_wallet" DROP COLUMN "owner_id";

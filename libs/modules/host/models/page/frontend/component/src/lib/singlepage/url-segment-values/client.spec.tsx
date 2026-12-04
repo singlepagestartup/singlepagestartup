@@ -48,7 +48,12 @@ it.each([{ "social.chats.id": "chat", "social.threads.id": "thread" }, {}])(
     readPage.mockResolvedValue({ routeParams });
     const view = render(
       <QueryClientProvider client={client}>
-        <Client isServer={false} variant="url-segment-values" url="/project">
+        <Client
+          language="en"
+          isServer={false}
+          variant="url-segment-values"
+          url="/project"
+        >
           {({ data }) => (
             <>
               <output>{JSON.stringify(data)}</output>
@@ -56,7 +61,12 @@ it.each([{ "social.chats.id": "chat", "social.threads.id": "thread" }, {}])(
             </>
           )}
         </Client>
-        <Client isServer={false} variant="url-segment-values" url="/project">
+        <Client
+          language="en"
+          isServer={false}
+          variant="url-segment-values"
+          url="/project"
+        >
           {({ data }) => <output>{JSON.stringify(data)}</output>}
         </Client>
       </QueryClientProvider>,

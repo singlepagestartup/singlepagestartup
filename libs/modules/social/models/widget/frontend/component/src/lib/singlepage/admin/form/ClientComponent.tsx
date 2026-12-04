@@ -145,6 +145,7 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.widgetsToWebsiteBuilderModuleWidgets
           ? props.widgetsToWebsiteBuilderModuleWidgets({
+              language: props.language,
               data: props.data,
               isServer: false,
             })

@@ -36,7 +36,7 @@ export default async function Page({ params }: IPageProps) {
     notFound();
   return (
     <>
-      <Admin isServer={true} />
+      <Admin language={language} isServer={true} />
       <div className="isolate">
         <HostModulePage
           isServer={true}

@@ -19,7 +19,6 @@ export interface IComponentProps extends ISpsComponentBase {
   readOnly?: boolean;
   quantity?: IOfferQuote["quantity"];
   billingModuleCurrencyId?: IOfferQuote["currencyId"];
-  language: string;
   /** Local readers use stores-to-products.find and quote, then currency.findById. */
   apiProps?: Pick<IOfferApiProps["IQuoteProps"], "options">;
 }

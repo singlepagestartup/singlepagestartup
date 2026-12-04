@@ -114,12 +114,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.metadataToFileStorageModuleFiles
           ? props.metadataToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.pagesToMetadata
           ? props.pagesToMetadata({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

@@ -1,3 +1,4 @@
+import { BankOffers } from "./bank";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -7,7 +8,7 @@ import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Service as ReservationsService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service";
 import { OfferDI } from "../../di";
-import { Service as Catalog } from "./catalog";
+import type { Service as Catalog } from "./catalog";
 import type {
   IAddressSuggestionsInput,
   IOfferQuoteInput,
@@ -30,6 +31,10 @@ const previewRoutes = new WeakMap<IOfferQuote, QuoteRoutes>();
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  get bank() {
+    return new BankOffers(this);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -40,11 +45,52 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
 
   constructor(
     @inject(DI.IRepository) readonly repository: Repository,
-    @inject(OfferDI.ICatalogService) readonly catalog: Catalog,
+    @inject(OfferDI.ICatalogService)
+    readonly catalog: Pick<Catalog, "catalog" | "addressSuggestionsOffer">,
     @inject(OfferDI.IReservationsService)
     readonly reservations: Pick<ReservationsService, "reservedQuantities">,
   ) {
     super(repository);
+  }
+
+  override async update(props: {
+    id: string;
+    data: Partial<typeof Table.$inferSelect>;
+  }) {
+    if (!props.data.storeId && !props.data.productId) {
+      return super.update(props);
+    }
+    return this.repository.atomic(async () => {
+      const offer = await this.repository.lockOffer(props.id);
+      if (
+        offer &&
+        ((props.data.storeId && props.data.storeId !== offer.storeId) ||
+          (props.data.productId && props.data.productId !== offer.productId))
+      ) {
+        if (await this.repository.hasAcceptedPayment(offer.id)) {
+          throw new Error(
+            "Conflict error. An offer used in an accepted payment must keep its store and product",
+          );
+        }
+        if ((await this.repository.bankOfferIds([offer.id])).length)
+          throw new Error(
+            "Conflict error. A published bank offer must keep its issuing Store and service",
+          );
+      }
+      return super.update(props);
+    });
+  }
+
+  override async delete(props: { id: string }) {
+    return this.repository.atomic(async () => {
+      await this.repository.lockOffer(props.id);
+      if ((await this.repository.bankOfferIds([props.id])).length) {
+        throw new Error(
+          "Conflict error. A published bank offer has a price history",
+        );
+      }
+      return super.delete(props);
+    });
   }
 
   protected resolveDeliveryRouting(): IDeliveryRouting {
@@ -66,7 +112,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return quote;
   }
 
-  async workTokenTariff(offerId: string, proposedFormula?: string) {
+  async workTariff(offerId: string, proposedFormula?: string) {
     const catalog = await this.catalog.catalog(offerId);
     const offer = catalog.offers.get(offerId);
     if (!offer) {
@@ -79,7 +125,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         routing: () => this.resolveDeliveryRouting(),
         precision: currencyPrecision,
         now: new Date(),
-      }).workTokenTariff(offer, proposedFormula);
+      }).workTariff(offer, proposedFormula);
     } catch (error) {
       throw new Error(
         `Configuration error. ${error instanceof Error ? error.message : "Invalid work tariff"}`,
@@ -207,6 +253,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const catalog = await this.catalog.catalog(input.offerId);
     const offer = catalog.offers.get(input.offerId);
     const product = offer && catalog.products.get(offer.productId);
+    if (catalog.bankOfferIds?.has(input.offerId)) {
+      throw new Error(
+        "Conflict error. Use a bank quote to settle this service",
+      );
+    }
     if (!product) {
       throw new Error("Not Found error. Retail product is unavailable");
     }
@@ -253,6 +304,9 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       });
     }
     const offers = await this.find({ params: { filters: { and: filters } } });
-    return offers.filter((offer) => offer.settings?.initialGrant !== true);
+    const instruments = new Set(
+      await this.repository.bankOfferIds(offers.map((offer) => offer.id)),
+    );
+    return offers.filter((offer) => !instruments.has(offer.id));
   }
 }

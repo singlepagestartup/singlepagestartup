@@ -1,3 +1,4 @@
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Service } from "./index";
 import { Repository as OrderRepository } from "../../../repository";
 import { Service as OrderService } from "../index";
@@ -38,6 +39,7 @@ describe("subscription period PostgreSQL write boundary", () => {
     invoiceIds.push(first.id!);
     const paymentInvoices: string[] = [first.id!];
     const service = new Service({
+    paymentIntent: PaymentIntent.prototype,
       findById: ({ id }) => orders.findFirstByField("id", id),
       writeSubscriptionPeriod: (props) =>
         lifecycle.writeSubscriptionPeriod(props),

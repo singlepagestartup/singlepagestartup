@@ -18,6 +18,7 @@ export function CustomerOrderSession({
   const ru = language === "ru";
   return (
     <AuthenticationMe
+      language={language}
       isServer={false}
       variant="authentication-me-default"
       waitForAuthenticationInit

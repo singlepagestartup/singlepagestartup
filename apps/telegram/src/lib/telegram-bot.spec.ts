@@ -16,7 +16,6 @@ const mockTelegramMessageCreate = jest.fn();
 const mockTelegramThreadCreate = jest.fn();
 const mockTelegramBootstrap = jest.fn();
 const mockTelegramSyncMembership = jest.fn();
-const mockTelegramCheckoutFreeSubscription = jest.fn();
 const mockTelegramRateApproval = jest.fn();
 const mockTelegramFileReview = jest.fn();
 const mockTelegramOrderCheckout = jest.fn();
@@ -75,8 +74,6 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => {
       telegramBootstrap: (...args: unknown[]) => mockTelegramBootstrap(...args),
       telegramSyncMembership: (...args: unknown[]) =>
         mockTelegramSyncMembership(...args),
-      telegramCheckoutFreeSubscription: (...args: unknown[]) =>
-        mockTelegramCheckoutFreeSubscription(...args),
       approveCustomerWorkTelegramRate: (...args: unknown[]) =>
         mockTelegramRateApproval(...args),
       customerWorkTelegramFileReview: (...args: unknown[]) =>
@@ -199,7 +196,7 @@ function mockPayableTelegramStarCheckout() {
   ]);
 }
 
-function createBootstrapResult(shouldCheckoutFreeSubscription: boolean) {
+function createBootstrapResult() {
   return {
     rbacModuleSubject: { id: "subject-1" },
     personalAiRbacModuleSubject: { id: "personal-ai-subject-1" },
@@ -207,7 +204,6 @@ function createBootstrapResult(shouldCheckoutFreeSubscription: boolean) {
     personalAiSocialModuleProfile: { id: "personal-ai-profile-1" },
     socialModuleChat: { id: "chat-1" },
     socialModuleThread: { id: "thread-1" },
-    shouldCheckoutFreeSubscription,
   };
 }
 
@@ -271,7 +267,7 @@ describe("Given: Telegram Stars checkout and payment updates", () => {
 
     expect(answerPreCheckoutQuery).toHaveBeenCalledWith(false, {
       error_message:
-        "Счёт больше недействителен. Запросите новый счёт командой /premium.",
+        "Счёт больше недействителен. Вернитесь к заказу и запросите новый счёт.",
     });
   });
 
@@ -355,7 +351,7 @@ describe("Given: Telegram Stars checkout and payment updates", () => {
     expect(refundStarPayment).toHaveBeenCalledWith(101, "telegram-charge-2");
     expect(mockBillingProviderWebhook).not.toHaveBeenCalled();
     expect(reply).toHaveBeenCalledWith(
-      "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Запросите новый счёт командой /premium.",
+      "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Вернитесь к заказу и запросите новый счёт.",
     );
   });
 
@@ -417,25 +413,22 @@ describe("Given: Telegram Stars checkout and payment updates", () => {
   });
 });
 
-describe("Given: Telegram bootstrap returns a checkout decision", () => {
+describe("Given: Telegram resolves the subject and conversation", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   /**
-   * BDD Scenario: ordinary messages stay independent from billing.
+   * BDD Scenario: ordinary messages resolve the conversation.
    *
-   * Given: bootstrap says the existing subject does not need free checkout.
+   * Given: an existing subject sends a message.
    * When: the transport resolves its subject, profile, chat, and thread.
-   * Then: membership is synchronized but checkout is not requested.
+   * Then: membership is synchronized.
    */
-  it("When: checkout is not requested Then: skips the billing endpoint", async () => {
-    mockTelegramBootstrap.mockResolvedValue(createBootstrapResult(false));
+  it("When: an existing subject sends a message Then: resolves the conversation and synchronizes membership", async () => {
+    mockTelegramBootstrap.mockResolvedValue(createBootstrapResult());
     const bot = Object.create(TelegarmBot.prototype) as any;
     bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
     const ctx = {
       from: { id: 101 },
       chat: { id: 202 },
@@ -452,9 +445,6 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
     );
 
     expect(bot.synchronizeRbacModuleRole).toHaveBeenCalledTimes(1);
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).not.toHaveBeenCalled();
   });
 
   /**
@@ -469,13 +459,10 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
       .mockRejectedValueOnce(
         new Error("Unable to connect. Is the computer able to access the url?"),
       )
-      .mockResolvedValueOnce(createBootstrapResult(false));
+      .mockResolvedValueOnce(createBootstrapResult());
     const bot = Object.create(TelegarmBot.prototype) as any;
     bot.getTelegramBootstrapRetryDelays = jest.fn(() => [0]);
     bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     const ctx = {
       from: { id: 101 },
@@ -523,56 +510,18 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
   });
 
   /**
-   * BDD Scenario: registration and start retain provisioning.
-   *
-   * Given: bootstrap says this registration or /start needs checkout.
-   * When: the transport completes bootstrap.
-   * Then: it requests free checkout exactly once for that update.
-   */
-  it("When: checkout is requested Then: calls the billing endpoint once", async () => {
-    mockTelegramBootstrap.mockResolvedValue(createBootstrapResult(true));
-    const bot = Object.create(TelegarmBot.prototype) as any;
-    bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
-    const ctx = {
-      from: { id: 101 },
-      chat: { id: 202 },
-      message: { text: "/start" },
-    } as any;
-
-    await bot.rbacModuleSubjectWithSocialModuleProfileAndChatFindOrCreate({
-      ctx,
-    });
-
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).toHaveBeenCalledTimes(1);
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).toHaveBeenCalledWith({
-      ctx,
-      rbacModuleSubject: { id: "subject-1" },
-    });
-  });
-
-  /**
    * BDD Scenario: adjacent topic and start updates settle independently.
    *
-   * Given: a topic-service bootstrap needs no checkout while an adjacent /start does.
+   * Given: a topic-service update arrives alongside a /start message.
    * When: both background tasks run concurrently.
-   * Then: neither emits a fallback and only the eligible update reaches checkout.
+   * Then: both updates synchronize membership without emitting a fallback.
    */
   it("When: topic creation and start overlap Then: both settle without fallback", async () => {
     mockTelegramBootstrap
-      .mockResolvedValueOnce(createBootstrapResult(false))
-      .mockResolvedValueOnce(createBootstrapResult(true));
+      .mockResolvedValueOnce(createBootstrapResult())
+      .mockResolvedValueOnce(createBootstrapResult());
     const bot = Object.create(TelegarmBot.prototype) as any;
     bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
     const reply = jest.fn().mockResolvedValue(undefined);
     const topicCtx = {
       from: { id: 101, language_code: "ru" },
@@ -617,9 +566,7 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
     ]);
 
     expect(reply).not.toHaveBeenCalled();
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).toHaveBeenCalledTimes(1);
+    expect(bot.synchronizeRbacModuleRole).toHaveBeenCalledTimes(2);
   });
 });
 

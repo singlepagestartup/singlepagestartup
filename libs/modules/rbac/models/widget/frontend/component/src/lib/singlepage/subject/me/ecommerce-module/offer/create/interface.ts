@@ -4,7 +4,6 @@ export const variant = "subject-me-ecommerce-module-offer-create" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   ecommerceModuleStoreId?: string;
-  language?: string;
 }
 export interface IComponentPropsExtended extends IComponentProps {
   subjectId: string;

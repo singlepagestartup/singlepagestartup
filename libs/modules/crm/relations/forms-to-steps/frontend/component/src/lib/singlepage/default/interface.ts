@@ -12,7 +12,6 @@ export const variant = "default" as const;
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
   form: UseFormReturn<IRequestFields>;
   disabled?: boolean;
   path: string;

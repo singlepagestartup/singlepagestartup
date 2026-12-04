@@ -19,18 +19,21 @@ interface IServiceOffer {
 }
 
 interface IServiceOffersProps {
+  language: string;
   isServer: boolean;
   ecommerceModuleProductSlug?: string;
   children: (entries: IServiceOffer[], store?: IStore) => ReactNode;
 }
 
 export function ServiceOffers({
+  language,
   isServer,
   ecommerceModuleProductSlug,
   children,
 }: IServiceOffersProps) {
   return (
     <EcommerceModuleStore
+      language={language}
       isServer={isServer}
       variant="find"
       apiProps={{ params: primaryStoreParams }}
@@ -40,6 +43,7 @@ export function ServiceOffers({
         if (!store) return children([]);
         return (
           <EcommerceModuleStoresToProducts
+            language={language}
             isServer={isServer}
             variant="find"
             apiProps={{
@@ -63,7 +67,8 @@ export function ServiceOffers({
               const offers =
                 data?.filter(
                   (offer) =>
-                    offer.settings?.standalone && !offer.settings.initialGrant,
+                    offer.settings?.standalone &&
+                    !offer.settings.closedForNewOrders,
                 ) ?? [];
               const productIds = [
                 ...new Set(offers.map((offer) => offer.productId)),
@@ -71,6 +76,7 @@ export function ServiceOffers({
               if (!productIds.length) return children([]);
               return (
                 <EcommerceModuleProduct
+                  language={language}
                   isServer={isServer}
                   variant="find"
                   apiProps={{

@@ -558,8 +558,8 @@ export class TelegarmBot {
 
     if (props.variant === "refunded") {
       return isRussian
-        ? "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Запросите новый счёт командой /premium."
-        : "↩️ This invoice is no longer valid or was already paid. The charged Telegram Stars were refunded. Request a new invoice with /premium.";
+        ? "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Вернитесь к заказу и запросите новый счёт."
+        : "↩️ This invoice is no longer valid or was already paid. The charged Telegram Stars were refunded. Return to your order to request a new invoice.";
     }
 
     return isRussian
@@ -571,8 +571,8 @@ export class TelegarmBot {
     const isRussian = ctx.from?.language_code?.toLowerCase().startsWith("ru");
 
     return isRussian
-      ? "Счёт больше недействителен. Запросите новый счёт командой /premium."
-      : "This invoice is no longer valid. Request a new invoice with /premium.";
+      ? "Счёт больше недействителен. Вернитесь к заказу и запросите новый счёт."
+      : "This invoice is no longer valid. Return to your order to request a new invoice.";
   }
 
   async validateTelegramStarCheckout(props: {
@@ -1414,13 +1414,6 @@ export class TelegarmBot {
       rbacModuleSubject: bootstrap.rbacModuleSubject,
     });
 
-    if (bootstrap.shouldCheckoutFreeSubscription) {
-      await this.checkoutFreeSubscriptionEcommerceModuleProducts({
-        ctx: props.ctx,
-        rbacModuleSubject: bootstrap.rbacModuleSubject,
-      });
-    }
-
     return {
       rbacModuleSubject: bootstrap.rbacModuleSubject,
       personalAiRbacModuleSubject: bootstrap.personalAiRbacModuleSubject,
@@ -1495,32 +1488,6 @@ export class TelegarmBot {
           "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
           "Cache-Control": "no-store",
         },
-      },
-    });
-  }
-
-  async checkoutFreeSubscriptionEcommerceModuleProducts(props: {
-    ctx: GrammyContext;
-    rbacModuleSubject: IRbacSubject;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. 'RBAC_SECRET_KEY' no set.");
-    }
-
-    if (!props.ctx.chatId) {
-      return;
-    }
-
-    await rbacModuleSubjectApi.telegramCheckoutFreeSubscription({
-      id: props.rbacModuleSubject.id,
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-      data: {
-        chatId: String(props.ctx.chatId),
       },
     });
   }

@@ -48,7 +48,6 @@ it("lists physical goods and standalone services from the selected store's offer
     ["board", "physical", {}],
     ["lesson", "service", { standalone: true }],
     ["delivery", "service", {}],
-    ["gift", "physical", { initialGrant: true }],
     ["closed", "physical", { closedForNewOrders: true }],
   ] as const;
   const offers = fixture.map(([productId, , settings]) => ({

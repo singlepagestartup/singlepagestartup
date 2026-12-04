@@ -165,7 +165,6 @@ export class Service extends CRUDService<Relation> {
           ...file,
           file: "",
           privateDigest: null,
-          privateOwnerId: null,
           legacyOriginId: null,
         });
       }

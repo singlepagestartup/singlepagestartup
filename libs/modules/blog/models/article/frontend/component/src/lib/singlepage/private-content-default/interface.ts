@@ -10,7 +10,6 @@ export type IAccessState =
   | "error";
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  language: string;
   access: IAccessState;
   actionHref?: string;
   children?: ReactNode;

@@ -21,6 +21,7 @@ export const options = {
   },
 } as NextRequestOptions;
 export const variants = [
+  "content-wallet-accounts",
   "content-service-list",
   "content-service-detail",
   "hidden",

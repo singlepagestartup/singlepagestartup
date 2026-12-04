@@ -100,10 +100,10 @@ it("quotes the earliest retail association across stores and resolves ties by id
 
 it("never falls back from an explicitly unavailable offer", async () => {
   mockFind.mockResolvedValue([
-    { ...offer, id: "grant", settings: { initialGrant: true } },
+    { ...offer, id: "closed", settings: { closedForNewOrders: true } },
     offer,
   ]);
-  const result = await Component({ ...baseProps, offerId: "grant" });
+  const result = await Component({ ...baseProps, offerId: "closed" });
   expect(mockQuote).not.toHaveBeenCalled();
   expect(result.props.selectedOffer).toBeUndefined();
   expect(result.props.quote).toBeUndefined();
@@ -151,4 +151,16 @@ it("does not quote a service that is not standalone or a missing product", async
   mockFind.mockClear();
   await Component({ ...baseProps, product: { ...product, id: "" } });
   expect(mockFind).not.toHaveBeenCalled();
+});
+
+it("preserves the tariff and payment timing supplied by the service frame", async () => {
+  const result = await Component({
+    ...baseProps,
+    workPriceSlot: "Service tariff",
+    fixedPriceNoteSlot: "Payment timing",
+  });
+  expect(result.props).toMatchObject({
+    workPriceSlot: "Service tariff",
+    fixedPriceNoteSlot: "Payment timing",
+  });
 });

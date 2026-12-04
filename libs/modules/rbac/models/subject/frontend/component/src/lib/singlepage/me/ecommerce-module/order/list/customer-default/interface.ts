@@ -8,7 +8,6 @@ export const variant =
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   isServer: false;
-  language: string;
 }
 export interface IComponentPropsExtended extends IComponentProps {
   ecommerceModuleOrders: IResult["IEcommerceModuleOrderListResult"];

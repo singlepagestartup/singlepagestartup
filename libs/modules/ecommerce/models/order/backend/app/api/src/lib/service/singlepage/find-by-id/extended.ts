@@ -6,10 +6,7 @@ import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/
 import { IModel as IEcommerceModuleOrdersToBillingModuleCurrencies } from "@sps/ecommerce/relations/orders-to-billing-module-currencies/sdk/model";
 import { IModel as IEcommerceModuleOrdersToFileStorageModuleFiles } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
 import { IModel as IEcommerceModuleOrdersToBillingModulePaymentIntents } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import {
-  isConfirmedInvoice,
-  type IModel as IBillingModulePaymentIntent,
-} from "@sps/billing/models/payment-intent/sdk/model";
+import { type IModel as IBillingModulePaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
 import { IModel as IBillingModulePaymentIntentsToCurrecies } from "@sps/billing/relations/payment-intents-to-currencies/sdk/model";
 import { IModel as IBillingModulePaymentIntentsToInvoices } from "@sps/billing/relations/payment-intents-to-invoices/sdk/model";
 import { IModel as IBillingModuleInvoice } from "@sps/billing/models/invoice/sdk/model";
@@ -60,6 +57,9 @@ export type IResult = IEcommerceModuleOrder & {
 };
 
 type IConstructorProps = {
+  walletPayment?: (
+    orderId: string,
+  ) => Promise<{ amount: string; currencyId: string } | undefined>;
   findById: (props: {
     id: IEcommerceModuleOrder["id"];
   }) => Promise<IEcommerceModuleOrder | null>;
@@ -80,6 +80,7 @@ type IConstructorProps = {
 };
 
 export class Service {
+  walletPayment: IConstructorProps["walletPayment"];
   findById: IConstructorProps["findById"];
   findByIdCheckoutAttributes: FindByIdCheckoutAttributesService;
   findByIdExtendedProduct: IConstructorProps["findByIdExtendedProduct"];
@@ -95,6 +96,7 @@ export class Service {
   file: IConstructorProps["file"];
 
   constructor(props: IConstructorProps) {
+    this.walletPayment = props.walletPayment;
     this.findById = props.findById;
     this.findByIdCheckoutAttributes = props.findByIdCheckoutAttributes;
     this.findByIdExtendedProduct = props.findByIdExtendedProduct;
@@ -427,11 +429,21 @@ export class Service {
           );
         return { ...item, billingModulePaymentIntent };
       });
-    const checkoutAttributesByCurrency = await this.checkoutPresentation({
-      order,
-      currency: ordersToBillingModuleCurrencies[0],
-      payments: extendedPaymentIntents,
-    });
+    const walletPayment =
+      order.type === "history" && !extendedPaymentIntents.length
+        ? await this.walletPayment?.(order.id)
+        : undefined;
+    const checkoutAttributesByCurrency = walletPayment
+      ? {
+          type: "one_off" as const,
+          amount: Number(walletPayment.amount),
+          exactAmount: walletPayment.amount,
+        }
+      : await this.checkoutPresentation({
+          order,
+          currency: ordersToBillingModuleCurrencies[0],
+          payments: extendedPaymentIntents,
+        });
 
     return {
       ...order,
@@ -448,16 +460,21 @@ export class Service {
           product,
         };
       }),
-      ordersToBillingModuleCurrencies: ordersToBillingModuleCurrencies.map(
-        (item) => {
+      ordersToBillingModuleCurrencies: ordersToBillingModuleCurrencies
+        .filter(
+          (link) =>
+            !walletPayment ||
+            link.billingModuleCurrencyId === walletPayment.currencyId,
+        )
+        .map((item) => {
           return {
             ...item,
+            amount: walletPayment?.amount ?? item.amount,
             billingModuleCurrency: billingModuleCurrenciesById.get(
               item.billingModuleCurrencyId,
             ),
           };
-        },
-      ),
+        }),
       ordersToFileStorageModuleFiles:
         ordersToFileStorageModuleFiles?.map((item) => {
           return {
@@ -541,7 +558,7 @@ export class Service {
       );
     }
     const confirmed = paid.filter(({ intent, invoice }) =>
-      isConfirmedInvoice(intent, invoice),
+      this.paymentIntent.isConfirmedInvoice(intent, invoice),
     );
     // Pending attempts still have displayable terms before fulfilment.
     const selected =
@@ -592,22 +609,15 @@ export class Service {
         id: order.id,
       });
       if (configured.type === "subscription") {
-        if (intent.interval && isSupportedOrderInterval(intent.interval))
-          return {
-            amount: invoice.amount,
-            type: configured.type,
-            interval: intent.interval,
-          };
-        // Initial Free intentionally has a zero one_off settlement with no
-        // provider renewal contract. Keep its Product's delivery interval.
-        if (
-          invoice.amount !== 0 ||
-          intent.type !== "one_off" ||
-          intent.interval
-        )
+        if (!intent.interval || !isSupportedOrderInterval(intent.interval))
           throw new Error(
             "Validation error. Stored subscription interval is unsupported",
           );
+        return {
+          amount: invoice.amount,
+          type: configured.type,
+          interval: intent.interval,
+        };
       }
       return { ...configured, amount: invoice.amount };
     }
@@ -639,7 +649,7 @@ export class Service {
     // An unbilled legacy cart can still be inspected after its currency retires.
     // This is its saved amount, not a quote accepted by the checkout command.
     const amount = Number(currency.amount);
-    if (!currency.amount.trim() || !Number.isFinite(amount) || amount < 0)
+    if (!currency.amount?.trim() || !Number.isFinite(amount) || amount < 0)
       throw new Error("Validation error. Stored Order amount is invalid");
     const configured = await this.findByIdCheckoutAttributes.execute({
       id: order.id,

@@ -89,6 +89,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Attribute
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="attributeId"
@@ -96,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <AttributeKey
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="attributeKeyId"

@@ -494,12 +494,13 @@ Put the same application pair in `apps/api/.env`, then restart the local API.
 If PostgreSQL is still starting, wait for it to accept connections before
 running the two `exec` commands.
 
-### Agent cron
+### Agent and RBAC worker schedules
 
-`api.sh` installs an empty POST to `/api/agent/agents/cron` every minute.
-No credential is needed in cron or GitHub Secrets for this call. Apply the
-agent repository migration before starting the updated API. The queue in
-PostgreSQL keeps track of running jobs and their next eligible interval.
+`api.sh` schedules a POST every minute to `/api/agent/agents/cron` for Agent
+jobs and to `/api/rbac/executions/cron` for paid work.
+The execution scheduler authenticates with the API operator key. The deployer stores its header in a root-only file and curl reads it at request time. A project scheduler can use a Subject with a role granting `POST /api/rbac/executions/cron`. Apply the Agent and RBAC repository
+migrations before starting the updated API. PostgreSQL tracks each Agent job’s
+next eligible run and the state of each RBAC execution.
 The API uses its own RBAC credential to dispatch individual handlers.
 
 The job calls the public API hostname and verifies its certificate. With

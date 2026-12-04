@@ -1,12 +1,66 @@
 import "reflect-metadata";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import { DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
 
+import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
+
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async lockWallets(ids: string[]) {
+    const wallets = await this.db
+      .select()
+      .from(Wallet)
+      .where(inArray(Wallet.id, ids))
+      .orderBy(asc(Wallet.id))
+      .for("update");
+    if (wallets.length !== new Set(ids).size) {
+      throw new Error("Not found. Wallet");
+    }
+    return wallets;
+  }
+
+  async lockCurrencies(ids: string[]) {
+    const currencies = await this.db
+      .select()
+      .from(Currency)
+      .where(inArray(Currency.id, ids))
+      .orderBy(asc(Currency.id))
+      .for("share");
+    if (currencies.length !== new Set(ids).size) {
+      throw new Error("Not found. Currency");
+    }
+    return currencies;
+  }
+
+  async balanceDigits(currencyId: string, walletId?: string) {
+    await this.trackRead();
+    const [row] = await this.db
+      .select({
+        digits: sql<number>`coalesce(max(scale(trim_scale(${Table.amount}))),0)::integer`,
+      })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.currencyId, currencyId),
+          walletId ? eq(Table.walletId, walletId) : undefined,
+        ),
+      );
+    return row.digits;
+  }
+
+  async nonzeroCurrencies(walletId: string) {
+    return this.db
+      .select({ currencyId: Table.currencyId })
+      .from(Table)
+      .where(eq(Table.walletId, walletId))
+      .groupBy(Table.currencyId)
+      .having(sql`SUM(${Table.amount}) <> 0`);
+  }
+
   async total(walletId: string, currencyId: string) {
     await this.trackRead({
       and: [{ column: "walletId", method: "eq", value: walletId }],

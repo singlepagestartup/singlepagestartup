@@ -29,6 +29,16 @@ module needs an agreed position before other modules depend on it.
 The order restricts dependencies; it does not require a module to use every
 lower module. Intra-module dependencies must also avoid circular imports.
 
+Trace persisted identifiers to the model that defines their meaning. A UUID,
+JSON property, array or request parameter that the lower service interprets as
+a higher model creates a domain dependency even without a TypeScript import
+or database foreign key. Keep that association in its higher owner. For
+example, CRM can associate its Task with a Billing Transaction and query the
+task budget through those associations. Billing can identify its own reservation
+and settle it by that ID. A module prefix clarifies a permitted reference and
+leaves the dependency direction intact. The import checker cannot establish
+ownership of values passed at runtime.
+
 ## Ownership and composition
 
 - Social owns profile-to-article relations. Its profile admin can compose Blog
@@ -40,6 +50,11 @@ lower module. Intra-module dependencies must also avoid circular imports.
 - RBAC subject operations orchestrate lower domain capabilities with the
   caller's access scope. The global permission resolver retains its narrow
   authorization role; the module order does not move domain rules into it.
+- RBAC Execution runs paid CRM work and links its Subjects, CRM task-stage
+  state and Billing reservation or payout. Agent transport commands can
+  dispatch to RBAC Execution through the RBAC service registry.
+- RBAC owns Subject-to-File ownership and creates the link in the transaction
+  that saves the private file. File Storage owns bytes and storage metadata.
 - `libs/modules/startup` is the project widget module. The `startup` extension
   layer inside packages is a separate inheritance mechanism and does not
   change an import's owning module.

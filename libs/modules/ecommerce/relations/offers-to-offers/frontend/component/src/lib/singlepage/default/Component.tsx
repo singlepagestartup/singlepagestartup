@@ -16,6 +16,7 @@ export function Component(
       className={cn("w-full flex", props.data.className, props.className)}
     >
       <TargetOffer
+        language={props.language}
         variant="find"
         isServer={props.isServer}
         apiProps={{

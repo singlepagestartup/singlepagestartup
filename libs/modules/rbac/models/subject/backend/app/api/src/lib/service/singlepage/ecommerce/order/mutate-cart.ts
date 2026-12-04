@@ -1,4 +1,4 @@
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import type { Repository } from "../../../../repository";
@@ -12,7 +12,9 @@ export interface IExecuteProps {
 }
 export interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
-  service: SubjectServiceDependencies<"ecommerceModuleOrderAssertAccess">;
+  service: SubjectServiceDependencies<
+    "ecommerceModuleOrderAssertAccess" | "customerWork"
+  >;
   closeRemovedWork?: (props: {
     customerId: string;
     orderId: string;
@@ -156,7 +158,11 @@ export class Service {
               },
             },
           );
-        if (paymentLinks.length) {
+        if (
+          paymentLinks.some(
+            (payment) => payment.variant !== walletCheckoutVariant,
+          )
+        ) {
           throw new Error(
             "Conflict error. Cart has a payment attempt and cannot be changed",
           );
@@ -166,6 +172,11 @@ export class Service {
             customerId: props.subjectId,
             orderId: props.orderId,
           });
+          if (paymentLinks.length) {
+            await service.modules.ecommerce.order.walletSettlement.cancelPrepared(
+              props.orderId,
+            );
+          }
           await service.modules.ecommerce.order.delete({ id: props.orderId });
           return;
         }
@@ -197,16 +208,6 @@ export class Service {
           const product = await service.modules.ecommerce.product.findById({
             id: line.productId,
           });
-          if (
-            product &&
-            (await new InitialGrantProducts(
-              service.modules.ecommerce.storesToProducts,
-            ).includes(product.id))
-          ) {
-            throw new Error(
-              "Permission error. Initial Free cannot be changed through a cart",
-            );
-          }
           const quantity = updates.get(line.id);
           if (!line.parentLineId && quantity !== undefined) {
             const duplicate = lines.some(

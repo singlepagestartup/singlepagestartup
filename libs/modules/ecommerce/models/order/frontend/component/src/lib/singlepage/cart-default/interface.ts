@@ -13,7 +13,6 @@ export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
 > {
-  language: string;
   billingModuleCurrencyId?: string;
   ordersToProducts?: (IOrdersToProducts & {
     total: IOrdersToProductsResult["ITotalResult"];

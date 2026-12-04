@@ -15,7 +15,7 @@ Currencies define symbols, titles, and default settings used across billing flow
 - `title`: display title.
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
-- `minorUnitDigits`: optional configured decimal precision, from zero to eight.
+- `minorUnitDigits`: optional configured decimal precision, from zero to eighteen.
 
 The public SDK model exports `currencyPrecision(currency)`. It accepts a slug
 or a record with `slug` and optional `minorUnitDigits`. Unconfigured currencies

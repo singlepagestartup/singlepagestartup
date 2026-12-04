@@ -5,7 +5,7 @@ import type {
   IAssignment,
   IConnection,
   ICredentialValues,
-  IProviderAttempt,
+  IProviderExecution,
   IWorkBudget,
 } from "./interface";
 
@@ -52,8 +52,8 @@ const northConnections: IConnection[] = [
     state: "active",
   },
 ];
-const firstAttempt: IProviderAttempt = {
-  id: "ATT-418-01",
+const firstExecution: IProviderExecution = {
+  id: "EXEC-418-01",
   provider: "OpenRouter",
   subjectName: "Агент OpenRouter",
   connectionLabel: "Север · OpenRouter",
@@ -69,9 +69,9 @@ const firstAttempt: IProviderAttempt = {
   units: { input: 2400, output: 620 },
   receipt: { id: "SPS-418-01", work: 38, delegated: 30 },
 };
-const uncertainAttempt: IProviderAttempt = {
-  ...firstAttempt,
-  id: "ATT-418-02",
+const uncertainExecution: IProviderExecution = {
+  ...firstExecution,
+  id: "EXEC-418-02",
   purpose: "Превью стратегии",
   state: "reconciling",
   spend: undefined,
@@ -80,7 +80,7 @@ const uncertainAttempt: IProviderAttempt = {
   receipt: undefined,
   units: undefined,
 };
-const settledSecondAttempt = {
+const settledSecondExecution = {
   spend: 26,
   units: { input: 1684, output: 322 },
 };
@@ -103,25 +103,25 @@ function Preview({ scenario }: IPreviewProps) {
   const [limit, setLimit] = useState(
     scenario === "budget-exhausted" ? 50 : 100,
   );
-  const [attempts, setAttempts] = useState<IProviderAttempt[]>(
+  const [executions, setExecutions] = useState<IProviderExecution[]>(
     scenario === "empty"
       ? []
       : scenario === "awaiting-reconciliation"
-        ? [uncertainAttempt, firstAttempt]
+        ? [uncertainExecution, firstExecution]
         : scenario === "provider-denied"
-          ? [{ ...uncertainAttempt, state: "denied" }, firstAttempt]
-          : [firstAttempt],
+          ? [{ ...uncertainExecution, state: "denied" }, firstExecution]
+          : [firstExecution],
   );
   const [feedback, setFeedback] = useState("");
-  const spent = attempts.reduce(
-    (sum, attempt) => sum + (attempt.spend ?? 0),
+  const spent = executions.reduce(
+    (sum, execution) => sum + (execution.spend ?? 0),
     0,
   );
-  const reserved = attempts.reduce(
-    (sum, attempt) =>
+  const reserved = executions.reduce(
+    (sum, execution) =>
       sum +
-      (attempt.state === "reserved" || attempt.state === "reconciling"
-        ? attempt.reserve
+      (execution.state === "reserved" || execution.state === "reconciling"
+        ? execution.reserve
         : 0),
     0,
   );
@@ -148,16 +148,20 @@ function Preview({ scenario }: IPreviewProps) {
     status,
   };
   const delegated = (provider: string) =>
-    attempts.reduce(
-      (sum, attempt) =>
+    executions.reduce(
+      (sum, execution) =>
         sum +
-        (attempt.provider === provider ? (attempt.receipt?.delegated ?? 0) : 0),
+        (execution.provider === provider
+          ? (execution.receipt?.delegated ?? 0)
+          : 0),
       0,
     );
-  const operatorWallet = attempts.reduce(
-    (sum, attempt) =>
+  const operatorWallet = executions.reduce(
+    (sum, execution) =>
       sum +
-      (attempt.receipt ? attempt.receipt.work - attempt.receipt.delegated : 0),
+      (execution.receipt
+        ? execution.receipt.work - execution.receipt.delegated
+        : 0),
     0,
   );
 
@@ -206,8 +210,8 @@ function Preview({ scenario }: IPreviewProps) {
       ({ id }) => id === assignment.subjectId,
     )?.name;
     if (!subjectName) return;
-    const attempt: IProviderAttempt = {
-      id: `ATT-418-${String(attempts.length + 1).padStart(2, "0")}`,
+    const execution: IProviderExecution = {
+      id: `EXEC-418-${String(executions.length + 1).padStart(2, "0")}`,
       provider: connection.provider,
       subjectName,
       connectionLabel: connection.label,
@@ -218,41 +222,41 @@ function Preview({ scenario }: IPreviewProps) {
       state: "reserved",
       reserve: required,
     };
-    setAttempts((current) => [attempt, ...current]);
-    setFeedback(`Попытка ${attempt.id} открыта. В резерве ${required} SPS.`);
+    setExecutions((current) => [execution, ...current]);
+    setFeedback(`Запуск ${execution.id} начат. В резерве ${required} SPS.`);
   }
 
   function reconcile(id: string) {
-    const attempt = attempts.find((entry) => entry.id === id);
+    const execution = executions.find((entry) => entry.id === id);
     if (
-      !attempt ||
-      (attempt.state !== "reserved" && attempt.state !== "reconciling")
+      !execution ||
+      (execution.state !== "reserved" && execution.state !== "reconciling")
     )
       return;
-    const estimated = attempt.provider === "OpenAI";
+    const estimated = execution.provider === "OpenAI";
     const externalCost = estimated ? "0.019" : "0.020";
-    setAttempts((current) =>
+    setExecutions((current) =>
       current.map((entry) =>
         entry.id === id
           ? {
               ...entry,
-              ...settledSecondAttempt,
+              ...settledSecondExecution,
               state: "settled",
               externalCost,
               estimated,
               externalId: `${estimated ? "resp" : "gen"}-studio-${id.toLowerCase()}`,
               receipt: {
                 id: id.replace("ATT", "SPS"),
-                work: settledSecondAttempt.spend,
+                work: settledSecondExecution.spend,
                 delegated: estimated ? 19 : 20,
               },
             }
           : entry,
       ),
     );
-    setWallet((current) => current - settledSecondAttempt.spend);
+    setWallet((current) => current - settledSecondExecution.spend);
     setFeedback(
-      `Расход ${settledSecondAttempt.spend} SPS подтверждён. Освобождено ${attempt.reserve - settledSecondAttempt.spend} SPS.`,
+      `Расход ${settledSecondExecution.spend} SPS подтверждён. Освобождено ${execution.reserve - settledSecondExecution.spend} SPS.`,
     );
   }
 
@@ -269,7 +273,7 @@ function Preview({ scenario }: IPreviewProps) {
       connections={connections}
       assignment={assignment}
       budget={budget}
-      attempts={attempts}
+      executions={executions}
       feedback={feedback}
       onAssign={(next) => {
         setAssignment(next);

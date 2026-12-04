@@ -98,3 +98,5 @@ keys, message IDs and pending work before removing the former columns. The
 cutover retains superseded publication and relation records in the
 `sps_crm_archive` schema. Historical entries keep their IDs so pending jobs
 and existing references continue to resolve.
+
+CRM links each funded task to its Billing transactions, including the stage and run budgets accepted on reservation. [Task transaction associations](./relations/tasks-to-billing-module-transactions/README.md)

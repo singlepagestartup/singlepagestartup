@@ -8,6 +8,20 @@
       "when": 1795524344496,
       "tag": "0000_sturdy_reaper",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796081389303,
+      "tag": "0001_even_eddie_brock",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796082621167,
+      "tag": "0002_nappy_scarlet_witch",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,7 @@ export function Component(props: IComponentPropsExtended) {
       <div className="flex items-center justify-between space-x-4">
         <div className="flex items-center space-x-4">
           <SubjectsToIdentities
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -45,6 +46,7 @@ export function Component(props: IComponentPropsExtended) {
               return data?.map((entity, index) => {
                 return (
                   <Identity
+                    language={props.language}
                     key={index}
                     isServer={props.isServer}
                     variant="find"

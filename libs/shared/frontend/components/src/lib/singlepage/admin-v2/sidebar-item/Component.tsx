@@ -28,7 +28,9 @@ export function Component<M extends { id: string }, V>(
           : "border-transparent text-slate-600 hover:border-slate-200 hover:bg-white",
       )}
     >
-      <Link href={`${ADMIN_BASE_PATH}/${props.module}/${props.name}`}>
+      <Link
+        href={props.href ?? `${ADMIN_BASE_PATH}/${props.module}/${props.name}`}
+      >
         <span
           className={cn(
             "inline-block h-1.5 w-1.5 shrink-0 rounded-full",

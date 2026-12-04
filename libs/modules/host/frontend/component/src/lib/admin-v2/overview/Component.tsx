@@ -21,29 +21,49 @@ export function Component(props: IComponentProps) {
       <div className="mx-auto max-w-7xl space-y-4">
         {isOverviewRoute ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Layout variant="admin-v2-card" isServer={props.isServer} />
-            <Metadata variant="admin-v2-card" isServer={props.isServer} />
-            <Page variant="admin-v2-card" isServer={props.isServer} />
-            <Widget variant="admin-v2-card" isServer={props.isServer} />
+            <Layout
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Metadata
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Page
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Widget
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
           </div>
         ) : null}
 
         <Layout
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Metadata
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Page
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Widget
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}

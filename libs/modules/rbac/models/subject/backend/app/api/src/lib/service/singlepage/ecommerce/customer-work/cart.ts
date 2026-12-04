@@ -104,7 +104,7 @@ export class Service {
 
   async propose(
     input: ICustomerWorkRun & {
-      attemptId: string;
+      executionId: string;
       selection: ICustomerWorkCartSelection;
     },
     task: Task,
@@ -140,7 +140,7 @@ export class Service {
     }
     return {
       ...selection,
-      id: input.attemptId,
+      id: input.executionId,
       storeId: task.storeId,
       taskId: task.id,
       productId: scope.product.id,

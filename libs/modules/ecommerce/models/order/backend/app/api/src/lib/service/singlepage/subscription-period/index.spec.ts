@@ -1,3 +1,4 @@
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Service } from "./index";
 import { intervalEnd } from "./utils";
 
@@ -47,6 +48,7 @@ function fixture(
     },
   );
   const service = new Service({
+    paymentIntent: PaymentIntent.prototype,
     findByIdExtended: async () => order,
     findById: async ({ id }) => (id === "source" ? order.sourceOrder : order),
     writeSubscriptionPeriod: write,

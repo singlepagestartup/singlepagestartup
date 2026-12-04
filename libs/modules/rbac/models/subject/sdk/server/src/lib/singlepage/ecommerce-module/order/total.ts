@@ -1,25 +1,9 @@
-import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
-import {
-  NextRequestOptions,
-  responsePipe,
-  transformResponseItem,
-} from "@sps/shared-utils";
-import QueryString from "qs";
-import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
-import { type IResult as IEcommerceModuleOrderTotalResult } from "@sps/ecommerce/models/order/sdk/server";
-import { IModel as IBillingModuleCurrency } from "@sps/billing/models/currency/sdk/model";
+import type { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
+import type { IResult as IEcommerceModuleOrderTotalResult } from "@sps/ecommerce/models/order/sdk/server";
+import type { IModel as IBillingModuleCurrency } from "@sps/billing/models/currency/sdk/model";
+import { readOrderAggregate, type IOrderAggregateRequest } from "./utils";
 
-export interface IProps {
-  id: string;
-  host?: string;
-  tag?: string;
-  revalidate?: number;
-  params?: {
-    [key: string]: any;
-  };
-  options?: Partial<NextRequestOptions>;
-}
-
+export interface IProps extends IOrderAggregateRequest {}
 export type IResult = {
   billingModuleCurrency: IBillingModuleCurrency;
   total: number;
@@ -28,37 +12,6 @@ export type IResult = {
   })[];
 }[];
 
-export async function action(props: IProps): Promise<IResult> {
-  const { id, params, options, host = serverHost } = props;
-
-  const stringifiedQuery = QueryString.stringify(params, {
-    encodeValuesOnly: true,
-  });
-
-  const requestOptions: NextRequestOptions = {
-    credentials: "include",
-    method: "GET",
-    ...options,
-    cache: "no-store",
-    headers: {
-      ...options?.headers,
-      "Cache-Control": "no-store",
-    },
-    next: {
-      ...options?.next,
-    },
-  };
-
-  const res = await fetch(
-    `${host}${route}/${id}/ecommerce-module/orders/total?${stringifiedQuery}`,
-    requestOptions,
-  );
-
-  const json = await responsePipe<{ data: IResult }>({
-    res,
-  });
-
-  const transformedData = transformResponseItem<IResult>(json);
-
-  return transformedData;
+export function action(props: IProps): Promise<IResult> {
+  return readOrderAggregate<IResult>("total", props);
 }

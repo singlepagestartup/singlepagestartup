@@ -3,22 +3,11 @@ export interface ITokenPageSection {
   paragraphs: string[];
 }
 
-export interface ITokenPackage {
-  amount: number;
-  rate: number;
-}
-
 export interface ITokenPageContent {
   hero: ITokenPageSection;
-  allowance: ITokenPageSection;
-  pro: ITokenPageSection & {
-    prices: Record<"USD" | "RUB", number>;
-    monthlyTokens: number;
-  };
-  topups: ITokenPageSection & { packages: ITokenPackage[] };
-  handoff: ITokenPageSection;
-  terms: ITokenPageSection;
-  framework: ITokenPageSection;
+  deposit: ITokenPageSection;
+  exchange: ITokenPageSection;
+  work: ITokenPageSection;
   labels: Record<string, string>;
 }
 
@@ -58,32 +47,11 @@ function readRows(text: string): string[][] {
 
 export function parseTokenPage(text: string): ITokenPageContent {
   const section = (name: string) => readSection(text, name);
-  const pro = Object.fromEntries(readRows(section("pro")));
   return {
     hero: readCopy(section("hero")),
-    allowance: readCopy(section("allowance")),
-    pro: {
-      ...readCopy(section("pro")),
-      prices: {
-        USD: Number(pro["usd-monthly"]),
-        RUB: Number(pro["rub-monthly"]),
-      },
-      monthlyTokens: Number(pro["monthly-tokens"]),
-    },
-    topups: {
-      ...readCopy(section("topups")),
-      packages: readRows(section("topups")).map(([amount, rate]) => ({
-        amount: Number(amount),
-        rate: Number(rate),
-      })),
-    },
-    handoff: readCopy(section("handoff")),
-    terms: readCopy(section("terms")),
-    framework: readCopy(section("framework")),
+    deposit: readCopy(section("deposit")),
+    exchange: readCopy(section("exchange")),
+    work: readCopy(section("work")),
     labels: Object.fromEntries(readRows(section("controls"))),
   };
-}
-
-export function tokenCredit({ amount, rate }: ITokenPackage): number {
-  return Math.round(amount / rate);
 }

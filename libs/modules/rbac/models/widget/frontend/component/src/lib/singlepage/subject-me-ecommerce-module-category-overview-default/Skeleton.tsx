@@ -1,5 +1,5 @@
 import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <div role="status" aria-label="Loading products">
       <div
@@ -7,7 +7,12 @@ export function Component() {
         className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
       >
         {[0, 1, 2].map((id) => (
-          <Product key={id} isServer={false} variant="loading" />
+          <Product
+            key={id}
+            language={language}
+            isServer={false}
+            variant="loading"
+          />
         ))}
       </div>
     </div>

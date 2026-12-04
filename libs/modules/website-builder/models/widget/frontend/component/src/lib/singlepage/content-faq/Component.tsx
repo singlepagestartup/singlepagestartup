@@ -37,6 +37,7 @@ export function Component(props: IComponentPropsExtended) {
           </div>
           <div className="mt-6">
             <WidgetsToButtonsArrays
+              language={props.language}
               isServer={isServer}
               variant="find"
               apiProps={{
@@ -71,6 +72,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
         <div className="min-w-0 space-y-3">
           <WidgetsToFeatures
+            language={props.language}
             isServer={isServer}
             variant="find"
             apiProps={{

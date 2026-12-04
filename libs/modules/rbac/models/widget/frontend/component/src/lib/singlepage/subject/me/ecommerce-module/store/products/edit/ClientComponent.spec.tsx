@@ -1153,7 +1153,7 @@ it("retains only unsaved photos after an interrupted multiple upload", async () 
 it("opens one formula editor from the offer and saves the formula for that store's product", async () => {
   const data = detail();
   data.offers[0].billingMode = "formula";
-  const expression = "provider_usd * topup_tokens / topup_usd * 2";
+  const expression = "provider_usd * 2";
   data.offers[0].priceFormula = { expression, editable: true };
   mockRead.mockReturnValue({ data });
   mockCatalog.mockReturnValue({
@@ -1180,8 +1180,9 @@ it("opens one formula editor from the offer and saves the formula for that store
   const help = screen.getByRole("button", { name: "Параметры формулы" });
   fireEvent.click(help);
   expect(screen.getByText("180%")).toBeVisible();
+  expect(screen.getByText("Наценка магазина")).toBeVisible();
   fireEvent.click(help);
-  const updated = "provider_usd * topup_tokens / topup_usd * 3";
+  const updated = "provider_usd * (1 + work_markup_percent / 100)";
   fireEvent.change(field, { target: { value: updated } });
   chooseTab("Карточка и цены");
   chooseTab("Тариф");

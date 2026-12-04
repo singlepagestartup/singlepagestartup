@@ -42,6 +42,7 @@ export function Component(props: IComponentPropsExtended) {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           <StoresToAttributes
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -62,6 +63,7 @@ export function Component(props: IComponentPropsExtended) {
               return data?.map((productToAttribute, index) => {
                 return (
                   <AttributeKeysToAttributes
+                    language={props.language}
                     key={index}
                     isServer={props.isServer}
                     variant="find"
@@ -84,6 +86,7 @@ export function Component(props: IComponentPropsExtended) {
                         (attributeKeyToAttribute, index) => {
                           return (
                             <AttributeKey
+                              language={props.language}
                               key={index}
                               isServer={props.isServer}
                               variant="find"

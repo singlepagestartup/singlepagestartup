@@ -1,0 +1,15 @@
+{
+  "id": "3a230f55-a0a0-49a4-ad7c-20cb1d4f496c",
+  "createdAt": "2026-12-02T18:26:06.512Z",
+  "updatedAt": "2026-12-02T18:26:06.512Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "2",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "Бриф бизнеса · резерв на обращение, USD",
+  "slug": "framework-business-brief-request-reserve-usd"
+}

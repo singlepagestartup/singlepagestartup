@@ -409,6 +409,48 @@ describe("subscription invalidation timing", () => {
     unsubscribe();
   });
 
+  it("refreshes matching topics and untagged queries for a root resource batch", async () => {
+    const client = makeClient();
+    const route = "/api/rbac/subjects/buyer/billing-module/accounts";
+    const history = [route, "operation=history"];
+    const overview = [route, undefined];
+    const legacy = [route, "legacy"];
+    await seedTopicQuery(client, history, ["billing.transactions"]);
+    await seedTopicQuery(client, overview, ["billing.wallets"]);
+    await seedTopicQuery(client, legacy, []);
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    const unsubscribe = subscription(route, client);
+    try {
+      emit(
+        makeRevalidationState({
+          payload: "/api",
+          topics: ["billing.wallets"],
+          createdAt: new Date(Date.now() + 1).toISOString(),
+        }),
+      );
+      await jest.advanceTimersByTimeAsync(JITTER_MAX_MS);
+      expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual(
+        expect.arrayContaining([overview, legacy]),
+      );
+      expect(invalidate).toHaveBeenCalledTimes(2);
+      invalidate.mockClear();
+      emit(
+        makeRevalidationState({
+          payload: "/api",
+          topics: ["notification.messages"],
+          createdAt: new Date(Date.now() + 1).toISOString(),
+        }),
+      );
+      await jest.advanceTimersByTimeAsync(JITTER_MAX_MS);
+      expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual(
+        [legacy],
+      );
+    } finally {
+      unsubscribe();
+      client.clear();
+    }
+  });
+
   it("waits for a chat response body and refreshes once for a burst of topic and route events", async () => {
     const client = makeClient();
     const route = "/api/rbac/subjects/buyer/customer-work/threads/thread";

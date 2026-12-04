@@ -23,6 +23,7 @@ export const Component = memo(function Component(
       adminForm={() => {
         return (
           <AdminForm
+            language={props.language}
             isServer={false}
             variant="admin-v2-form"
             data={props.data}

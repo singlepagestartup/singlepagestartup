@@ -40,6 +40,8 @@ import {
   type INewPriceDraft,
 } from "./PriceFields";
 import { ProductOfferPayment } from "./ProductOfferPayment";
+import { BankOfferEditor } from "../../settings/BankOfferEditor";
+import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import { ProductPriceFormula } from "./ProductPriceFormula";
 import { ProductRelations } from "./ProductRelations";
 import {
@@ -49,6 +51,7 @@ import {
 } from "./ProductTranslations";
 
 interface IProductEditFormProps {
+  canManageBank?: boolean;
   subjectId: string;
   storeId: string;
   storeSlug: string;
@@ -209,7 +212,10 @@ function missingFormulaPrice(draft: IOfferDraft | undefined) {
 }
 
 function ProductTariff(
-  props: Pick<IProductEditFormProps, "subjectId" | "storeId" | "language"> & {
+  props: Pick<
+    IProductEditFormProps,
+    "subjectId" | "storeId" | "language" | "canManageBank"
+  > & {
     productId: string;
     offerId?: string;
     metered?: boolean;
@@ -243,6 +249,20 @@ function ProductTariff(
           onDirtyChange={props.onFormulaDirtyChange}
         />
       )}
+      {props.canManageBank && offer && context && (
+        <BankOfferEditor
+          subjectId={props.subjectId}
+          storeId={props.storeId}
+          language={props.language}
+          offer={offer}
+          currencies={context.currencies.map((c) => ({
+            id: c.id,
+            code: c.slug.toUpperCase(),
+            title: c.title,
+            precision: currencyPrecision(c),
+          }))}
+        />
+      )}
       {offer && !props.metered && (
         <ProductOfferPayment
           key={offer.id}
@@ -271,6 +291,7 @@ function ProductTariff(
 }
 
 function ProductEditForm({
+  canManageBank,
   subjectId,
   storeId,
   storeSlug,
@@ -796,6 +817,7 @@ function ProductEditForm({
           >
             {tariffVisited && (
               <ProductTariff
+                canManageBank={canManageBank}
                 key={offer?.id}
                 offerId={offer?.id}
                 metered={billingMode === "formula"}
@@ -841,6 +863,7 @@ function ProductEditForm({
 }
 
 function ProductEdit({
+  canManageBank,
   subjectId,
   storeId,
   storeSlug,
@@ -852,6 +875,7 @@ function ProductEdit({
   storeSlug: string;
   productId: string;
   language: string;
+  canManageBank?: boolean;
 }) {
   const reading = api.storeProducts.useDetail(subjectId, storeId, productId);
   if (!reading.data || hasStatus(reading.error, 401, 403, 404)) {
@@ -878,6 +902,7 @@ function ProductEdit({
   }
   return (
     <ProductEditForm
+      canManageBank={canManageBank}
       data={reading.data}
       language={language}
       subjectId={subjectId}
@@ -907,6 +932,7 @@ export function ClientComponent({
       {(session) =>
         session.access?.store.canManageCatalog ? (
           <ProductEdit
+            canManageBank={session.access.store.canManageProviderSettings}
             key={`${session.access.subjectId}:${ecommerceModuleStore.id}:${ecommerceModuleProductId}:${language}`}
             subjectId={session.access.subjectId}
             storeId={ecommerceModuleStore.id}

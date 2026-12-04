@@ -5,7 +5,11 @@ import { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
   return (
-    <RbacModuleSubject isServer={false} variant="authentication-me-default">
+    <RbacModuleSubject
+      language={props.language}
+      isServer={false}
+      variant="authentication-me-default"
+    >
       {({ data: subject }) => {
         if (!subject) {
           return <></>;

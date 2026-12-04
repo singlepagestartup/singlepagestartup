@@ -13,7 +13,6 @@ import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { randomWordsGenerator } from "@sps/shared-utils";
 import { useMemo } from "react";
-import { ModelFormTabs } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/form-tabs";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update({
@@ -56,6 +55,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "stores-to-attributes",
         title: "Attributes",
         content: props.storesToAttributes?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -64,6 +64,7 @@ export function Component(props: IComponentPropsExtended) {
         id: "stores-to-products",
         title: "Products",
         content: props.storesToProducts?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
@@ -72,9 +73,20 @@ export function Component(props: IComponentPropsExtended) {
         id: "stores-to-orders",
         title: "Orders",
         content: props.storesToOrders?.({
+          language: props.language,
           data: props.data,
           isServer: props.isServer,
         }),
+      },
+      {
+        id: "stores-to-billing-module-wallets",
+        title: "Wallets",
+        content:
+          props.data?.id &&
+          props.storesToBillingModuleWallets?.({
+            data: props.data,
+            language: props.language,
+          }),
       },
     ].filter(
       (
@@ -86,6 +98,8 @@ export function Component(props: IComponentPropsExtended) {
       } => Boolean(section.content),
     );
   }, [
+    props.storesToBillingModuleWallets,
+    props.language,
     props.storesToAttributes,
     props.storesToProducts,
     props.storesToOrders,
@@ -103,81 +117,77 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="store"
+      relationSections={relationSections}
       status={status}
     >
-      <ModelFormTabs
-        relationSections={relationSections}
-        details={
-          <div className="flex flex-col gap-6">
-            <AgregatedInput title="Title">
-              {internationalization.languages.map((language) => {
-                return (
-                  <FormField
-                    key={language.code}
-                    ui="shadcn"
-                    type="text"
-                    name={`title.${language.code}`}
-                    label={language.title}
-                    form={form}
-                    placeholder="Type title"
-                  />
-                );
-              })}
-            </AgregatedInput>
+      <div className="flex flex-col gap-6">
+        <AgregatedInput title="Title">
+          {internationalization.languages.map((language) => {
+            return (
+              <FormField
+                key={language.code}
+                ui="shadcn"
+                type="text"
+                name={`title.${language.code}`}
+                label={language.title}
+                form={form}
+                placeholder="Type title"
+              />
+            );
+          })}
+        </AgregatedInput>
 
-            <AgregatedInput title="Short Description">
-              {internationalization.languages.map((language) => {
-                return (
-                  <FormField
-                    key={language.code}
-                    ui="shadcn"
-                    type="text"
-                    name={`shortDescription.${language.code}`}
-                    label={language.title}
-                    form={form}
-                    placeholder="Type short description"
-                  />
-                );
-              })}
-            </AgregatedInput>
+        <AgregatedInput title="Short Description">
+          {internationalization.languages.map((language) => {
+            return (
+              <FormField
+                key={language.code}
+                ui="shadcn"
+                type="text"
+                name={`shortDescription.${language.code}`}
+                label={language.title}
+                form={form}
+                placeholder="Type short description"
+              />
+            );
+          })}
+        </AgregatedInput>
 
-            <AgregatedInput title="Description">
-              {internationalization.languages.map((language) => {
-                return (
-                  <FormField
-                    key={language.code}
-                    ui="shadcn"
-                    type="tiptap"
-                    name={`description.${language.code}`}
-                    label={language.title}
-                    form={form}
-                    placeholder="Type description"
-                  />
-                );
-              })}
-            </AgregatedInput>
+        <AgregatedInput title="Description">
+          {internationalization.languages.map((language) => {
+            return (
+              <FormField
+                key={language.code}
+                ui="shadcn"
+                type="tiptap"
+                name={`description.${language.code}`}
+                label={language.title}
+                form={form}
+                placeholder="Type description"
+              />
+            );
+          })}
+        </AgregatedInput>
 
-            <FormField
-              ui="shadcn"
-              type="text"
-              name="slug"
-              label="Slug"
-              form={form}
-              placeholder="Type slug"
-            />
+        <FormField
+          ui="shadcn"
+          type="text"
+          name="slug"
+          label="Slug"
+          form={form}
+          placeholder="Type slug"
+        />
 
-            <FormField
-              ui="shadcn"
-              type="select"
-              label="Variant"
-              name="variant"
-              form={form}
-              placeholder="Select variant"
-              options={variants.map((variant) => [variant, variant])}
-            />
-          </div>
-        }
-      />
+        <FormField
+          ui="shadcn"
+          type="select"
+          label="Variant"
+          name="variant"
+          form={form}
+          placeholder="Select variant"
+          options={variants.map((variant) => [variant, variant])}
+        />
+      </div>
     </ParentAdminForm>
   );
 }

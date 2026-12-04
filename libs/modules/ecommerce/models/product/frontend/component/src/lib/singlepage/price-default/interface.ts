@@ -15,7 +15,6 @@ export interface IComponentProps extends IParentComponentProps<
   billingModuleCurrencyId?: IBillingModuleCurrency["id"];
   /** Store quotes supply this object even when no price can be calculated. */
   calculatedPrice?: ICalculatedPrice;
-  language: string;
 }
 
 export interface ICalculatedPrice {

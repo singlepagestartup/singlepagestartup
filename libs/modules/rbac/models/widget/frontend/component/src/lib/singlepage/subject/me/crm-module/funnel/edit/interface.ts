@@ -9,7 +9,6 @@ export const variant = "subject-me-crm-module-store-funnel-edit" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   ecommerceModuleStoreSlug: string;
   crmModuleFunnelSlug: string;
-  language?: string;
 }
 
 export interface IComponentPropsExtended extends IParentExtended<

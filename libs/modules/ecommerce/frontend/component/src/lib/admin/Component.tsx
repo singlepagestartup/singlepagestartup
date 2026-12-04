@@ -21,6 +21,10 @@ export function Component(props: IComponentProps) {
     {
       name: "store",
       Comp: Store,
+      componentProps: {
+        billingModuleWalletHref: props.billingModuleWalletHref,
+        storeWalletAssignmentsHref: props.storeWalletAssignmentsHref,
+      },
     },
     {
       name: "category",
@@ -42,6 +46,7 @@ export function Component(props: IComponentProps) {
 
   return (
     <ParentComponent
+      language={props.language}
       isServer={props.isServer}
       models={models}
       name="admin-panel"

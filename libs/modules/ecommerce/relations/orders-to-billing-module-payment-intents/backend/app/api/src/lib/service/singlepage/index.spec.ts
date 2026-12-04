@@ -3,7 +3,12 @@ import type { Repository } from "../../repository";
 import type { Table } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import type { IReservationLine } from "./reservation";
 
-type Entity = typeof Table.$inferSelect;
+type Entity = typeof Table.$inferSelect & {
+  offerId: string | null;
+  orderLineId: string | null;
+  parentLineId?: string;
+  providerOfferId?: string;
+};
 
 function fixture() {
   const rows = new Map<string, Entity>();
@@ -18,6 +23,17 @@ function fixture() {
     purchaseSnapshot: null,
   };
   const repository = {
+    inTransaction: jest.fn(async (run: () => Promise<unknown>) => run()),
+    isWalletCheckoutLink: jest.fn(async () => false),
+    currenciesForIntents: jest.fn(
+      async (ids: string[]) => new Map(ids.map((id) => [id, "currency"])),
+    ),
+    offerParties: jest.fn(
+      async (ids: string[]) =>
+        new Map(
+          ids.map((id) => [id, { productId: "product", storeId: "store" }]),
+        ),
+    ),
     find: jest.fn(async (props?: any) =>
       [...rows.values()].filter((row) =>
         (props?.params?.filters?.and ?? []).every((filter: any) => {
@@ -54,6 +70,32 @@ function fixture() {
     repository as unknown as Repository,
     attribute as unknown as Service["attribute"],
   );
+  function endpoint(
+    field: "offerId" | "orderLineId" | "parentLineId" | "providerOfferId",
+  ) {
+    return {
+      targets: async (ids: string[]) =>
+        new Map(
+          [...rows].flatMap(([id, row]) =>
+            ids.includes(id) && row[field] ? [[id, row[field]!]] : [],
+          ),
+        ),
+      sources: async (ids: string[]) =>
+        [...rows]
+          .filter(([, row]) => row[field] && ids.includes(row[field]!))
+          .map(([id]) => id),
+      set: async (id: string, value: string) => {
+        rows.get(id)![field] = value;
+      },
+    };
+  }
+  Object.defineProperties(service, {
+    acceptedLine: { get: () => endpoint("orderLineId") },
+    acceptedOffer: { get: () => endpoint("offerId") },
+    acceptedProvider: { get: () => endpoint("providerOfferId") },
+    acceptedParent: { get: () => endpoint("parentLineId") },
+  });
+  jest.spyOn(service, "walletsByAllocation").mockResolvedValue(new Map());
   const line: IReservationLine = {
     orderId: "order",
     orderLineId: "line",

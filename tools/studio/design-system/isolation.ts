@@ -28,7 +28,18 @@ const pureEntries = new Map([
     "@sps/shared-ui-shadcn/form/styles",
     "libs/shared/ui/shadcn/src/lib/form/styles.ts",
   ],
-  ...["button", "dropdown-menu", "formula-editor", "input", "popover"].map(
+  [
+    "@sps/shared-ui-shadcn/select/primitives",
+    "libs/shared/ui/shadcn/src/lib/select/primitives.tsx",
+  ],
+  ...[
+    "button",
+    "checkbox",
+    "dropdown-menu",
+    "formula-editor",
+    "input",
+    "popover",
+  ].map(
     (control) =>
       [
         `@sps/shared-ui-shadcn/${control}`,
@@ -73,6 +84,8 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
 
 export function isPureStudioExternal(specifier: string): boolean {
   return [
+    "@radix-ui/react-checkbox",
+    "@radix-ui/react-select",
     "@radix-ui/react-dropdown-menu",
     "@radix-ui/react-popover",
     "@radix-ui/react-slot",

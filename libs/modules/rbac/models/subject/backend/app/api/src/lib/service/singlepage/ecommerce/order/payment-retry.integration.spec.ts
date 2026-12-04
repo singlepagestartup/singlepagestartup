@@ -1,3 +1,6 @@
+import { Table as AssignmentCurrency } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database";
+import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import { api as invoiceLinkApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 /**
  * PostgreSQL coverage for failed purchases, repeated carts and Subject Roles.
@@ -7,6 +10,26 @@ import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
+import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { Handler as ProviderWebhook } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider-webhook";
+import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
+import {
+  Table as PaymentLinks,
+  walletCheckoutVariant,
+} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import { Table as Intents } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as Invoices } from "@sps/billing/models/invoice/backend/repository/database";
+import { Table as InvoiceLinks } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
+import { Table as BillingWallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as WalletOwners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
+import { Table as Allocation } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
+import { Table as WalletAssignment } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
+import { Table as WalletFunds } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
+import { Table as ReceiptLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
+import { Table as WalletReceipt } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as OrderLine } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
+import { Table as OrderLineReceipt } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/backend/repository/database";
 import { Handler as ProviderHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider";
 import { Service as Checkout } from "./checkout";
 import { Service as RetryableIds } from "./retryable-ids";
@@ -20,14 +43,21 @@ import { createModule } from "../../../module";
 import { serviceBootstrap as ownersBootstrap } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as productRolesBootstrap } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as grantsBootstrap } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as balancesBootstrap } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as profilesBootstrap } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as identitiesBootstrap } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeBootstrap } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as storeOrdersBootstrap } from "@sps/ecommerce/relations/stores-to-orders/backend/app/api/src/lib/bootstrap";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
 import { logger, signJwt } from "@sps/backend-utils";
-import { RBAC_JWT_SECRET } from "@sps/shared-utils";
+import {
+  KV_PROVIDER,
+  RBAC_JWT_SECRET,
+  RBAC_SECRET_KEY,
+} from "@sps/shared-utils";
 import { Service as PasswordAuthentication } from "../../../startup/authentication/email-and-password";
 import { Handler as PasswordLogin } from "../../../../controller/singlepage/authentication/email-and-password/authentication";
 import { Service as MergeGuestCart } from "./merge-guest-cart";
@@ -41,11 +71,10 @@ import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { Service as Proceed } from "./proceed";
 import { Service as Grants } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
-import { Service as Balances } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/service";
 import { Handler as PaymentCheck } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 import { Handler as OrderUpdate } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/singlepage/update";
 import { db } from "@sps/providers-db";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Table as AttributeKeyTable } from "@sps/ecommerce/models/attribute-key/backend/repository/database";
 import { createService as createOfferService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/bootstrap";
 import { Repository as OfferAttributeRepository } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/app/api/src/lib/repository";
@@ -67,7 +96,6 @@ const paths = {
   stores: "@sps/ecommerce/relations/stores-to-orders",
   productRoles: "@sps/rbac/relations/roles-to-ecommerce-module-products",
   grants: "@sps/rbac/relations/subjects-to-roles",
-  balances: "@sps/rbac/relations/subjects-to-billing-module-currencies",
   profiles: "@sps/rbac/relations/subjects-to-social-module-profiles",
   identities: "@sps/rbac/relations/subjects-to-identities",
   offerLinks: "@sps/ecommerce/relations/offers-to-offers",
@@ -82,6 +110,9 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 function where(column: string, value: string) {
@@ -106,7 +137,7 @@ function track(service: any) {
   return service;
 }
 
-async function fixture(type = "one_off") {
+async function fixture(type = "one_off", walletDeposit = false) {
   const suffix = randomUUID();
   const subjectRepository = new SubjectRepository(new SubjectConfiguration());
   const subjects = track(new CRUDService(subjectRepository));
@@ -128,8 +159,6 @@ async function fixture(type = "one_off") {
     let service: any = new CRUDService(repository);
     if (key === "grants") {
       service = new Grants(repository);
-    } else if (key === "balances") {
-      service = new Balances(repository);
     }
     services[key] = track(service);
   }
@@ -142,7 +171,6 @@ async function fixture(type = "one_off") {
       overrideService(ownersBootstrap, services.owners);
       overrideService(productRolesBootstrap, services.productRoles);
       overrideService(grantsBootstrap, services.grants);
-      overrideService(balancesBootstrap, services.balances);
       overrideService(profilesBootstrap, services.profiles);
       overrideService(identitiesBootstrap, services.identities);
       overrideService(storeBootstrap, services.store);
@@ -196,13 +224,18 @@ async function fixture(type = "one_off") {
       new OfferAttributeRepository(new OfferAttributeConfiguration()),
     ),
   );
-  const money = await currency.create({
-    data: {
-      slug: `retry-money-${suffix}`,
-      title: "Retry fixture",
-      symbol: "T",
-    },
-  });
+  const [ruble] = walletDeposit
+    ? await currency.find(where("slug", "rub"))
+    : [];
+  const money =
+    ruble ??
+    (await currency.create({
+      data: {
+        slug: walletDeposit ? "rub" : `retry-money-${suffix}`,
+        title: "Retry fixture",
+        symbol: "T",
+      },
+    }));
   const item = await product.create({
     data: { slug: `retry-product-${suffix}`, type, kind: "digital" },
   });
@@ -221,7 +254,9 @@ async function fixture(type = "one_off") {
   const priceKey = await attributeKey.create({
     data: { slug: `retry-price-${suffix}`, type: "price", field: "number" },
   });
-  const price = await attribute.create({ data: { number: "100" } });
+  const price = await attribute.create({
+    data: { number: walletDeposit ? "100.25" : "100" },
+  });
   await productAttributes.create({
     data: { productId: item.id, attributeId: price.id },
   });
@@ -260,6 +295,7 @@ async function fixture(type = "one_off") {
         productId,
         storeId: store.id,
         sku: `retry-offer-${randomUUID()}`,
+        ...(walletDeposit && { settings: { walletDeposit: true } }),
       },
     });
     await offerAttributes.create({
@@ -296,7 +332,6 @@ async function fixture(type = "one_off") {
   jest.spyOn(proceed, "notifyOrderOwner").mockResolvedValue(undefined);
   const subject = new SubjectService(
     subjectRepository,
-    {} as any,
     {} as any,
     {} as any,
     proceed,
@@ -498,6 +533,24 @@ async function fixture(type = "one_off") {
   };
 }
 
+it("keeps the original product and merchant of an accepted payment", async () => {
+  const f = await fixture();
+  const order = await f.createCart();
+  const { intent } = await f.attachPayment(order.id);
+  const [offer] = await f.offers.find(where("productId", f.item.id));
+  const alternative = await f.createAlternativeProduct();
+  await expect(
+    f.offers.update({ id: offer.id, data: { productId: alternative.id } }),
+  ).rejects.toThrow("accepted payment");
+  const [accepted] = await f.order.ordersToBillingModulePaymentIntents.find(
+    where("billingModulePaymentIntentId", intent.id),
+  );
+  expect(accepted.purchaseSnapshot.charge).toMatchObject({
+    productId: f.item.id,
+    storeId: f.store.id,
+  });
+});
+
 async function freshCheckout() {
   const subjectRepository = new SubjectRepository(new SubjectConfiguration());
   const subjects = new CRUDService(subjectRepository);
@@ -590,6 +643,579 @@ async function committedPreparedCheckout(
   return { cart, input, intent, allocations };
 }
 
+function installProviderRoutes(f: Awaited<ReturnType<typeof fixture>>) {
+  f.http.post(
+    "/api/rbac/subjects/ecommerce-module/orders/payment-intents/:uuid/providers/:provider",
+    (c, next) =>
+      new ProviderHandler(
+        f.subject.ecommerceModuleOrderPaymentDispatch,
+      ).execute(c, next),
+  );
+  f.http.post("/api/billing/payment-intents-to-currencies", async (c) => {
+    const body = await c.req.parseBody();
+    const result =
+      await f.order.modules.billing.paymentIntentsToCurrencies.create({
+        data: JSON.parse(String(body.data)),
+      });
+    return c.json({ data: result }, 201);
+  });
+}
+
+it.each([
+  { provider: "stripe", deposit: false },
+  { provider: "stripe", deposit: true },
+  { provider: "dummy", deposit: true },
+])(
+  "records one external purchase after repeated $provider webhooks (wallet deposit $deposit)",
+  async ({ provider, deposit }) => {
+    const f = await fixture("one_off", deposit);
+    const amount = deposit ? 100.25 : 100;
+    const cents = deposit ? 10025 : 10000;
+    const order = await f.createCart();
+    const billing = f.subject.modules.billing;
+    const ecommerce = f.subject.modules.ecommerce;
+    track(ecommerce.ordersToBillingModulePaymentIntentsToBillingModuleWallets);
+    let depositWalletId: string | undefined;
+    let otherWalletId: string | undefined;
+    if (deposit) {
+      const wallets = track(billing.wallet);
+      const owners = track(f.subject.module.subjectsToBillingModuleWallets);
+      const walletIds: string[] = [];
+      for (const { ownerId, workPayout, merchant } of [
+        { ownerId: f.buyer.id },
+        { ownerId: f.buyer.id },
+        { ownerId: f.stranger.id },
+        { ownerId: f.buyer.id, workPayout: true },
+        { ownerId: f.buyer.id, merchant: true },
+      ]) {
+        const wallet = await wallets.create({
+          data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
+        });
+        await owners.create({
+          data: {
+            subjectId: ownerId,
+            workPayout,
+            billingModuleWalletId: wallet.id,
+            variant: "secondary",
+          },
+        });
+        await ecommerce.storesToBillingModuleWallets.assign({
+          storeId: f.store.id,
+          walletId: wallet.id,
+          role: "servicing",
+        });
+        if (merchant) {
+          await ecommerce.storesToBillingModuleWallets.assign({
+            storeId: f.store.id,
+            walletId: wallet.id,
+            role: "work-funding",
+            currencyId: f.money.id,
+          });
+        }
+        walletIds.push(wallet.id);
+      }
+      depositWalletId = walletIds[1];
+      otherWalletId = walletIds[0];
+      cleanup.push(async () => {
+        await db.transaction(async (tx) => {
+          const deposits = await tx
+            .select({
+              id: OrderLineReceipt.id,
+              transactionId: OrderLineReceipt.billingModuleTransactionId,
+            })
+            .from(OrderLineReceipt)
+            .innerJoin(
+              OrderLine,
+              eq(OrderLine.id, OrderLineReceipt.ordersToProductsId),
+            )
+            .where(
+              and(
+                eq(OrderLine.orderId, order.id),
+                eq(OrderLineReceipt.variant, "wallet-deposit"),
+              ),
+            );
+          if (!deposits.length) {
+            return;
+          }
+          await tx.delete(OrderLineReceipt).where(
+            inArray(
+              OrderLineReceipt.id,
+              deposits.map(({ id }) => id),
+            ),
+          );
+          await tx.delete(WalletReceipt).where(
+            inArray(
+              WalletReceipt.id,
+              deposits.map(({ transactionId }) => transactionId),
+            ),
+          );
+        });
+        await db
+          .delete(AssignmentCurrency)
+          .where(
+            inArray(
+              AssignmentCurrency.storesToBillingModuleWalletsId,
+              db
+                .select({ id: WalletAssignment.id })
+                .from(WalletAssignment)
+                .where(eq(WalletAssignment.storeId, f.store.id)),
+            ),
+          );
+        await db
+          .delete(WalletAssignment)
+          .where(eq(WalletAssignment.storeId, f.store.id));
+        await db
+          .delete(WalletFunds)
+          .where(inArray(WalletFunds.walletId, walletIds));
+      });
+      const providerGate = jest
+        .spyOn(f.intents, "isProviderAllowed")
+        .mockReturnValue(false);
+      for (const unavailable of ["dummy", "wallet"]) {
+        await expect(
+          f.subject.ecommerceOrderCheckout({
+            id: f.buyer.id,
+            provider: unavailable,
+            email: "buyer@example.test",
+            depositWalletId,
+            ecommerceModule: { orders: [{ id: order.id }] },
+          }),
+        ).rejects.toThrow("unavailable for wallet deposits");
+      }
+      providerGate.mockRestore();
+      for (const invalid of [undefined, ...walletIds.slice(2)]) {
+        await expect(
+          f.subject.ecommerceOrderCheckout({
+            id: f.buyer.id,
+            provider: "stripe",
+            email: "buyer@example.test",
+            depositWalletId: invalid,
+            ecommerceModule: { orders: [{ id: order.id }] },
+          }),
+        ).rejects.toThrow("eligible wallet");
+      }
+    }
+    const accounts = createSubjectService(createAppAssembly()).walletAccounts;
+    const identity = await track(f.subject.module.identity).create({
+      data: { email: randomUUID() + "@example.test" },
+    });
+    await f.services.identities.create({
+      data: { subjectId: f.buyer.id, identityId: identity.id },
+    });
+    const token = await accessToken(f.buyer.id);
+    const revenue = () =>
+      ecommerce.storesToBillingModuleWallets.current({
+        storeId: f.store.id,
+        role: "revenue",
+        currencyId: f.money.id,
+      });
+    expect(await revenue()).toEqual([]);
+    expect(
+      await accounts.execute(f.buyer.id, token, {
+        operation: "checkoutOptions",
+        orderId: order.id,
+        currencyId: f.money.id,
+      }),
+    ).toBeNull();
+
+    const sessionId = "cs_" + randomUUID().replaceAll("-", "");
+    const event = {
+      id: "evt_" + randomUUID().replaceAll("-", ""),
+      object: "event",
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: sessionId,
+          object: "checkout.session",
+          status: "complete",
+          payment_status: "paid",
+          amount_total: cents,
+          currency: f.money.slug,
+        },
+      },
+    };
+    const createSession = jest.fn().mockResolvedValue({
+      id: sessionId,
+      url: "https://checkout.example/pay",
+    });
+    mockStripeClient = {
+      products: {
+        search: jest.fn().mockResolvedValue({ data: [{ id: "product" }] }),
+      },
+      prices: {
+        list: jest
+          .fn()
+          .mockResolvedValue({ data: [{ id: "price", unit_amount: cents }] }),
+      },
+      checkout: { sessions: { create: createSession } },
+      events: { retrieve: jest.fn().mockResolvedValue(event) },
+    };
+    jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+    jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
+    installProviderRoutes(f);
+    const webhook = new ProviderWebhook(
+      f.intents,
+      f.subject.ecommerceModuleOrderStripePayment,
+    );
+    const webhookRoute =
+      "/api/rbac/subjects/ecommerce-module/orders/payment-intents";
+    f.http.post(webhookRoute + "/:provider/webhook", (c, next) =>
+      webhook.execute(c, next),
+    );
+    if (provider === "dummy") {
+      jest
+        .spyOn(invoiceApi, "create")
+        .mockImplementation(async (props) =>
+          f.invoices.create({ data: props.data }),
+        );
+      jest
+        .spyOn(invoiceApi, "find")
+        .mockImplementation(async (props) => f.invoices.find(props));
+      jest
+        .spyOn(invoiceLinkApi, "create")
+        .mockImplementation(async (props) =>
+          billing.paymentIntentsToInvoices.create({ data: props.data }),
+        );
+    }
+    const result = await f.subject.ecommerceOrderCheckout({
+      id: f.buyer.id,
+      provider,
+      depositWalletId,
+      email: "buyer@example.test",
+      ecommerceModule: { orders: [{ id: order.id }] },
+    });
+    expect(createSession).toHaveBeenCalledTimes(provider === "stripe" ? 1 : 0);
+    expect(result.billingModule.invoices).toHaveLength(1);
+    const [invoice] = result.billingModule.invoices;
+    expect(invoice).toMatchObject({
+      provider,
+      ...(provider === "stripe" && { providerId: sessionId }),
+      amount,
+      status: provider === "dummy" ? "paid" : "open",
+    });
+    if (otherWalletId && provider === "stripe") {
+      await expect(
+        f.subject.ecommerceOrderCheckout({
+          id: f.buyer.id,
+          provider: "stripe",
+          depositWalletId: otherWalletId,
+          email: "buyer@example.test",
+          ecommerceModule: { orders: [{ id: order.id }] },
+        }),
+      ).rejects.toThrow("different deposit wallet");
+    }
+    if (depositWalletId) {
+      expect(
+        await billing.walletsToCurrencies.total(depositWalletId, f.money.id),
+      ).toBe(provider === "dummy" ? String(amount) : "0");
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await f.http.request(
+        webhookRoute + "/" + provider + "/webhook",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(provider === "dummy" && {
+              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY!,
+            }),
+          },
+          body: JSON.stringify(
+            provider === "dummy"
+              ? { data: { id: invoice.id } }
+              : { id: event.id },
+          ),
+        },
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        data: provider === "dummy" ? { ok: true } : { received: true },
+      });
+      await f.check(order.id);
+      await f.proceed.execute({ subjectId: f.buyer.id });
+    }
+    if (depositWalletId && otherWalletId) {
+      expect(
+        await billing.walletsToCurrencies.total(depositWalletId, f.money.id),
+      ).toBe(String(amount));
+      expect(
+        await billing.walletsToCurrencies.total(otherWalletId, f.money.id),
+      ).toBe("0");
+      const [link] = await f.order.ordersToBillingModulePaymentIntents.find(
+        where("orderId", order.id),
+      );
+      expect(
+        (
+          await ecommerce.ordersToBillingModulePaymentIntents.walletsByAllocation(
+            [link.id],
+          )
+        ).get(link.id),
+      ).toBe(depositWalletId);
+      expect(link.depositCreditedAt).toBeTruthy();
+      const allocations = f.order.ordersToBillingModulePaymentIntents;
+      const replacement = {
+        ...link.purchaseSnapshot!,
+        amount: "0",
+      };
+      await expect(
+        allocations.create({
+          data: { ...link, purchaseSnapshot: replacement },
+        }),
+      ).rejects.toThrow("Only order checkout");
+      await expect(
+        allocations.update({
+          id: link.id,
+          data: { purchaseSnapshot: replacement },
+        }),
+      ).rejects.toThrow("cannot be edited");
+      await expect(
+        allocations.update({ id: link.id, data: { depositCreditedAt: null } }),
+      ).rejects.toThrow("cannot be edited");
+      await expect(allocations.delete({ id: link.id })).rejects.toThrow(
+        "cannot be deleted",
+      );
+      const deposits =
+        await ecommerce.ordersToProductsToBillingModuleTransactions.find(
+          where("ordersToProductsId", link.orderLineId!),
+        );
+      expect(deposits).toHaveLength(1);
+      expect(deposits[0].variant).toBe("wallet-deposit");
+      const receipt = await billing.transaction.findById({
+        id: deposits[0].billingModuleTransactionId,
+      });
+      expect(receipt?.operationKey).toBeTruthy();
+      expect(receipt?.operationKey).not.toBe(link.orderLineId);
+      await expect(
+        billing.transaction.creditExternal({
+          walletId: otherWalletId,
+          currencyId: f.money.id,
+          operationKey: receipt!.operationKey!,
+          purpose: provider === "dummy" ? "test-deposit" : "card-deposit",
+          amount: String(amount),
+        }),
+      ).rejects.toThrow("different terms");
+      expect(receipt?.walletPosting).toMatchObject({
+        purpose: provider === "dummy" ? "test-deposit" : "card-deposit",
+        movements: [],
+        totals: [
+          {
+            walletId: depositWalletId,
+            credited: String(amount),
+            debited: "0",
+            net: String(amount),
+          },
+        ],
+      });
+    }
+    expect(mockStripeClient.events.retrieve).toHaveBeenCalledTimes(
+      provider === "stripe" ? 2 : 0,
+    );
+    expect(await f.grantRows()).toHaveLength(1);
+    expect((await f.invoices.findById({ id: invoice.id })).status).toBe("paid");
+    expect(
+      await accounts.execute(f.buyer.id, token, {
+        operation: "orderPayments",
+        orderId: order.id,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        source: "external",
+        purpose: "purchase",
+        receiptId: invoice.id,
+        amount: String(amount),
+        currencyId: f.money.id,
+      }),
+    ]);
+    expect(
+      await ecommerce.ordersToBillingModuleTransactions.find(
+        where("orderId", order.id),
+      ),
+    ).toHaveLength(0);
+    const wallets =
+      await f.subject.module.subjectsToBillingModuleWallets.accessible(
+        f.buyer.id,
+      );
+    expect(
+      (
+        await billing.transaction.listWalletOperations(
+          wallets.map((owner) => owner.billingModuleWalletId),
+        )
+      ).items,
+    ).toHaveLength(deposit ? 1 : 0);
+    expect(await revenue()).toEqual([]);
+  },
+);
+
+it("posts only one buyer debit when two simultaneous wallet checkouts use distinct keys for one order", async () => {
+  const f = await fixture();
+  const order = await f.createCart();
+  const { billing, ecommerce } = f.subject.modules;
+  const wallets = track(billing.wallet);
+  const wallet = () =>
+    wallets.create({
+      data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
+    });
+  const buyerWallet = await wallet();
+  const storeWallet = await wallet();
+  cleanup.push(async () => {
+    const paymentIntents = db
+      .select({ id: PaymentLinks.billingModulePaymentIntentId })
+      .from(PaymentLinks)
+      .where(
+        and(
+          eq(PaymentLinks.orderId, order.id),
+          eq(PaymentLinks.variant, walletCheckoutVariant),
+        ),
+      );
+    await db
+      .delete(Invoices)
+      .where(
+        inArray(
+          Invoices.id,
+          db
+            .select({ id: InvoiceLinks.invoiceId })
+            .from(InvoiceLinks)
+            .where(inArray(InvoiceLinks.paymentIntentId, paymentIntents)),
+        ),
+      );
+    await db.delete(Intents).where(inArray(Intents.id, paymentIntents));
+    await db.delete(Allocation).where(eq(Allocation.orderId, order.id));
+    const transactionIds = db
+      .select({ id: Denominations.transactionId })
+      .from(Denominations)
+      .where(eq(Denominations.currencyId, f.money.id));
+    await db
+      .delete(ReceiptLinks)
+      .where(inArray(ReceiptLinks.sourceTransactionId, transactionIds));
+    await db
+      .delete(WalletReceipt)
+      .where(inArray(WalletReceipt.id, transactionIds));
+    await db
+      .delete(AssignmentCurrency)
+      .where(
+        inArray(
+          AssignmentCurrency.storesToBillingModuleWalletsId,
+          db
+            .select({ id: WalletAssignment.id })
+            .from(WalletAssignment)
+            .where(eq(WalletAssignment.storeId, f.store.id)),
+        ),
+      );
+    await db
+      .delete(WalletAssignment)
+      .where(eq(WalletAssignment.storeId, f.store.id));
+    await db.delete(WalletFunds).where(eq(WalletFunds.currencyId, f.money.id));
+  });
+  const assignments = ecommerce.storesToBillingModuleWallets;
+  const ownership = track(f.subject.module.subjectsToBillingModuleWallets);
+  for (const [walletId, ownerId] of [
+    [buyerWallet.id, f.buyer.id],
+    [storeWallet.id, f.stranger.id],
+  ]) {
+    await ownership.create({
+      data: {
+        subjectId: ownerId,
+        billingModuleWalletId: walletId,
+        variant: "secondary",
+      },
+    });
+    await assignments.assign({
+      storeId: f.store.id,
+      walletId,
+      role: "servicing",
+    });
+  }
+  await assignments.assign({
+    storeId: f.store.id,
+    walletId: storeWallet.id,
+    role: "revenue",
+    currencyId: f.money.id,
+  });
+  await billing.walletsToCurrencies.applyDelta(
+    buyerWallet.id,
+    f.money.id,
+    "250",
+  );
+  const input = {
+    customerId: f.buyer.id,
+    payerWalletId: buyerWallet.id,
+    currencyId: f.money.id,
+    orderId: order.id,
+  };
+  const settlement = ecommerce.order.walletSettlement;
+  const initial = await settlement.prepare(input);
+  const [line] = (await f.graph(order.id)).products;
+  await f.subject.ecommerceModuleOrderMutateCart({
+    subjectId: f.buyer.id,
+    orderId: order.id,
+    lines: [{ id: line.id, quantity: 2 }],
+  });
+  await expect(
+    settlement.pay({
+      ...input,
+      paymentIntentId: initial.id,
+      operationKey: randomUUID(),
+    }),
+  ).rejects.toThrow("Cart or accepted work changed");
+  const quotes = [
+    await settlement.prepare(input),
+    await settlement.prepare(input),
+  ];
+  expect(quotes[0]).toMatchObject({ amount: "200" });
+  expect(quotes[0].id).not.toBe(initial.id);
+  expect(quotes[1].id).toBe(quotes[0].id);
+  const attempts =
+    await ecommerce.order.ordersToBillingModulePaymentIntents.walletCheckouts({
+      orderIds: [order.id],
+    });
+  const canceled = attempts.find(({ terms }) => terms.id === initial.id);
+  expect(canceled?.status).toBe("canceled");
+  expect(
+    await billing.invoice.findById({ id: canceled!.invoiceId }),
+  ).toMatchObject({
+    status: "canceled",
+  });
+  const results = await Promise.allSettled(
+    quotes.map((q) =>
+      settlement.pay({
+        ...input,
+        paymentIntentId: q.id,
+        operationKey: randomUUID(),
+      }),
+    ),
+  );
+  expect(
+    results.filter((result) => result.status === "fulfilled"),
+  ).toHaveLength(1);
+  expect(results).toContainEqual({
+    status: "rejected",
+    reason: expect.objectContaining({
+      message: expect.stringContaining("payment attempt"),
+    }),
+  });
+  expect(
+    await billing.walletsToCurrencies.total(buyerWallet.id, f.money.id),
+  ).toBe("50");
+  expect(
+    await billing.walletsToCurrencies.total(storeWallet.id, f.money.id),
+  ).toBe("200");
+  const { items: receipts } = await billing.transaction.listWalletOperations([
+    buyerWallet.id,
+  ]);
+  expect(receipts).toHaveLength(1);
+  const history = await settlement.history({
+    orderId: order.id,
+    includeExpenses: false,
+  });
+  expect(history.items).toEqual([
+    expect.objectContaining({
+      purpose: "purchase",
+      transactionId: receipts[0].id,
+      amount: "200",
+    }),
+  ]);
+});
+
 it("recovers a committed unsent reservation through fresh services and sends concurrent retries only once", async () => {
   const f = await fixture();
   const saved = await committedPreparedCheckout(f);
@@ -618,21 +1244,7 @@ it("recovers a committed unsent reservation through fresh services and sends con
       return invoice;
     });
   jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
-  f.http.post(
-    "/api/rbac/subjects/ecommerce-module/orders/payment-intents/:uuid/providers/:provider",
-    (c, next) =>
-      new ProviderHandler(
-        f.subject.ecommerceModuleOrderPaymentDispatch,
-      ).execute(c, next),
-  );
-  f.http.post("/api/billing/payment-intents-to-currencies", async (c) => {
-    const body = await c.req.parseBody();
-    const result =
-      await f.order.modules.billing.paymentIntentsToCurrencies.create({
-        data: JSON.parse(String(body.data)),
-      });
-    return c.json({ data: result }, 201);
-  });
+  installProviderRoutes(f);
   const first = await freshCheckout();
   const second = await freshCheckout();
   const altered = {
@@ -749,10 +1361,13 @@ it("requires the buyer to select the store in an older cart before checkout can 
   const f = await fixture();
   const cart = await f.createCart();
   const [line] = (await f.graph(cart.id)).products;
-  await f.lines.repository.updateFirstByField("id", line.id, {
-    offerId: null,
-    quoteVersion: null,
-    quoteExpiresAt: null,
+  await f.lines.update({
+    id: line.id,
+    data: {
+      offerId: null,
+      quoteVersion: null,
+      quoteExpiresAt: null,
+    },
   });
   const input = {
     id: f.buyer.id,
@@ -830,10 +1445,13 @@ it.each(["ambiguous", "multiple-products", "sold-out", "delivery-required"])(
     const f = await fixture();
     const cart = await f.createCart();
     const [line] = (await f.graph(cart.id)).products;
-    await f.lines.repository.updateFirstByField("id", line.id, {
-      offerId: null,
-      quoteVersion: null,
-      quoteExpiresAt: null,
+    await f.lines.update({
+      id: line.id,
+      data: {
+        offerId: null,
+        quoteVersion: null,
+        quoteExpiresAt: null,
+      },
     });
     if (state === "ambiguous") {
       await f.offers.create({
@@ -901,7 +1519,7 @@ it("reopens a durable historical invoice without guessing a legacy line offer or
     data: { ...payment.invoice, paymentUrl: "https://fixture.test/existing" },
   });
   const [line] = (await f.graph(cart.id)).products;
-  await f.lines.repository.updateFirstByField("id", line.id, { offerId: null });
+  await f.lines.update({ id: line.id, data: { offerId: null } });
   const offer = await f.offers.findById({ id: line.offerId });
   await f.offers.update({
     id: offer.id,
@@ -1642,33 +2260,27 @@ it("restores the replaced cart and its lines when the last currency relation fai
 });
 
 it.each(["source-first", "retry-first"])(
-  "keeps one renewable subscription and credits both paid retries with %s settlement",
+  "keeps one renewable subscription after both invoices settle in %s order",
   async (sequence) => {
     const f = await fixture("subscription");
+    const billing = f.order.modules.billing;
+    const { id: walletId } = await billing.wallet.create({
+      data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
+    });
+    cleanup.push(() =>
+      db.delete(BillingWallet).where(eq(BillingWallet.id, walletId)),
+    );
+    const owner = await f.subject.module.subjectsToBillingModuleWallets.create({
+      data: { subjectId: f.buyer.id, billingModuleWalletId: walletId },
+    });
+    cleanup.push(() =>
+      db.delete(WalletOwners).where(eq(WalletOwners.id, owner.id)),
+    );
+    await billing.walletsToCurrencies.applyDelta(walletId, f.money.id, "37");
+    cleanup.push(() =>
+      db.delete(WalletFunds).where(eq(WalletFunds.walletId, walletId)),
+    );
     const source = await f.createCart();
-    const token = await f.order.modules.billing.currency.create({
-      data: {
-        slug: `retry-token-${randomUUID()}`,
-        title: "Token",
-        symbol: "T",
-      },
-    });
-    const topupKey = await f.attributeKey.create({
-      data: { slug: `retry-topup-${randomUUID()}`, type: "topup" },
-    });
-    const topup = await f.order.module.product.module.attribute.create({
-      data: { number: "5000" },
-    });
-    const [line] = await f.lines.find(where("orderId", source.id));
-    await f.order.module.product.module.productsToAttributes.create({
-      data: { productId: line.productId, attributeId: topup.id },
-    });
-    await f.attributeKey.module.attributeKeysToAttributes.create({
-      data: { attributeKeyId: topupKey.id, attributeId: topup.id },
-    });
-    await f.attribute.module.attributesToBillingModuleCurrencies.create({
-      data: { attributeId: topup.id, billingModuleCurrencyId: token.id },
-    });
     const originalPayment = await f.attachPayment(
       source.id,
       "failed",
@@ -1709,14 +2321,9 @@ it.each(["source-first", "retry-first"])(
     expect(original.subscriptionRevokedAt).toBeNull();
     expect(retry.subscriptionRevokedAt).toBeNull();
     expect(await f.grantRows()).toHaveLength(1);
-    const balances = await f.services.balances.find(
-      where("subjectId", f.buyer.id),
+    expect(await billing.walletsToCurrencies.total(walletId, f.money.id)).toBe(
+      "37",
     );
-    expect(
-      balances.find(
-        (balance: any) => balance.billingModuleCurrencyId === token.id,
-      ).amount,
-    ).toBe("10000");
   },
 );
 
@@ -1727,7 +2334,7 @@ async function accessToken(
   return signJwt({ subjectId, type, lifetimeInSeconds: 600 }, RBAC_JWT_SECRET!);
 }
 
-it("keeps the account product and adds two guest top-ups on password sign-in", async () => {
+it("keeps the account product and adds two guest carts on password sign-in", async () => {
   const f = await fixture();
   const accountProduct = await f.createAlternativeProduct();
   const pro = await f.createCart(accountProduct.id);
@@ -1749,7 +2356,6 @@ it("keeps the account product and adds two guest top-ups on password sign-in", a
   jest
     .spyOn(f.subject, "socialModuleProfileOwnershipEnsure")
     .mockResolvedValue(undefined as any);
-  jest.spyOn(f.subject, "freeSubscriptionEnsure").mockResolvedValue(undefined);
   const handler = new PasswordLogin(f.subject);
   const http = new Hono().post("/login", (c, next) => handler.execute(c, next));
   const login = () => {
@@ -1917,7 +2523,7 @@ it("does not move a cart after the guest session has logged out", async () => {
   expect((await f.graph(cart.id)).owners[0].subjectId).toBe(f.stranger.id);
 });
 
-it("keeps the saved amount in total, extended and Subject history readers after price and availability changes", async () => {
+it("keeps the old receipt and blocks new orders when the purchased offer closes", async () => {
   const f = await fixture();
   const cart = await f.createCart();
   const payment = await f.attachPayment(cart.id);
@@ -1936,8 +2542,21 @@ it("keeps the saved amount in total, extended and Subject history readers after 
   const offer = await f.offers.findById({ id: line.offerId });
   await f.offers.update({
     id: offer.id,
-    data: { ...offer, variant: "hidden" },
+    data: {
+      ...offer,
+      settings: { ...offer.settings, closedForNewOrders: true },
+    },
   });
+  await expect(
+    f.subject.ecommerceModuleOrderCreate({
+      subjectId: f.buyer.id,
+      storeId: offer.storeId,
+      productId: f.item.id,
+      offerId: offer.id,
+      billingModuleCurrencyId: f.money.id,
+      quantity: 1,
+    }),
+  ).rejects.toThrow("offer");
   expect((await f.order.findByIdTotal({ id: cart.id })).totals[0].total).toBe(
     100,
   );
@@ -1957,6 +2576,13 @@ it("keeps the saved amount in total, extended and Subject history readers after 
   expect(history[0].purchaseDetails.totals[0].total).toBe(100);
   expect(history[0].purchaseDetails.primaryProductSlug).toBe(currentSlug);
   expect(history[0].purchaseDetails.charges?.[0].amount).toBe("100.00");
+  expect(history[0].purchaseDetails.invoiceShares).toEqual([
+    expect.objectContaining({
+      invoiceId: payment.invoice.id,
+      invoiceAmount: 100,
+      status: "paid",
+    }),
+  ]);
   expect((await f.invoices.findById({ id: payment.invoice.id })).amount).toBe(
     100,
   );
@@ -2284,8 +2910,11 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
     if (kind === "legacy-digital") {
       const legacyLines = await f.lines.find(where("orderId", cart.id));
       for (const line of legacyLines) {
-        await f.lines.repository.updateFirstByField("id", line.id, {
-          offerId: null,
+        await f.lines.update({
+          id: line.id,
+          data: {
+            offerId: null,
+          },
         });
       }
       const legacyPayments =
@@ -2293,11 +2922,10 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
           where("orderId", cart.id),
         );
       for (const link of legacyPayments) {
-        await f.order.ordersToBillingModulePaymentIntents.repository.updateFirstByField(
-          "id",
-          link.id,
-          { purchaseSnapshot: null, offerId: null, orderLineId: null },
-        );
+        await f.order.ordersToBillingModulePaymentIntents.update({
+          id: link.id,
+          data: { purchaseSnapshot: null, offerId: null, orderLineId: null },
+        });
       }
       const accepted = await f.order.findById({ id: cart.id });
       await f.order.repository.updateFirstByField("id", cart.id, {

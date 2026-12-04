@@ -2,6 +2,8 @@ export type JsonValue =
   null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
 export interface IRecord {
+  bankQuote: JsonValue | null;
+  fulfillmentWork: JsonValue | null;
   id: string;
   createdAt: string;
   updatedAt: string;

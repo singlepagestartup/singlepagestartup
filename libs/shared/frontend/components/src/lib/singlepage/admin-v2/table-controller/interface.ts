@@ -7,6 +7,7 @@ import { ReactNode } from "react";
  * @template M Entity type handled by the controlled table.
  */
 interface ITableControllerProps<M extends { id?: string } = { id?: string }> {
+  language: string;
   /**
    * Controller is client-only:
    * it owns local search/pagination state and accepts callback forms.
@@ -14,6 +15,10 @@ interface ITableControllerProps<M extends { id?: string } = { id?: string }> {
   isServer: false;
   /** Child content that consumes TableContext. */
   children: ReactNode;
+  /** Hide the create button. */
+  readOnly?: boolean;
+  /** Use a lookahead row to paginate an SDK without a count route. */
+  lookaheadPagination?: boolean;
   /** Default API search field. */
   searchField?: string;
   /** Extra searchable fields shown in the field selector. */
@@ -41,8 +46,9 @@ interface ITableControllerProps<M extends { id?: string } = { id?: string }> {
  *
  * @template M Entity type.
  */
-export interface IComponentProps<M extends { id?: string } = { id?: string }>
-  extends ITableControllerProps<M> {}
+export interface IComponentProps<
+  M extends { id?: string } = { id?: string },
+> extends ITableControllerProps<M> {}
 
 /**
  * Extended table-controller props alias.

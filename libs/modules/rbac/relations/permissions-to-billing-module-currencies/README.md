@@ -1,8 +1,8 @@
-# RBAC Permissions to Ecommerce Module Orders Relation
+# RBAC Permissions to Billing Module Currencies Relation
 
 ## Purpose
 
-Links permissions to ecommerce orders.
+Each row specifies a Permission’s billing requirement in a Billing Currency. Permission resolution returns the configured requirements with the matched API route.
 
 ## Fields
 
@@ -13,11 +13,12 @@ Links permissions to ecommerce orders.
 - `orderIndex`: ordering index for display.
 - `className`: optional CSS class name.
 - `permissionId`: linked permission ID.
-- `ecommerceModuleOrderId`: linked order ID.
+- `billingModuleCurrencyId`: linked Billing Currency ID.
+- `amount`: amount configured for this permission in the linked currency.
 
 ## Variants
 
-- `default`: renders the related order using its frontend variant.
+- `default`: renders the related currency using its frontend variant.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

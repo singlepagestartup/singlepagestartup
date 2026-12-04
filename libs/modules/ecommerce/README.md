@@ -97,3 +97,9 @@ using that deployment's storage and CDN controls. After cutover, check that the
 exact prior URL returns 403, 404, or 410 through every configured public origin
 and CDN. Verify the buyer can open the protected receipt and a different
 account cannot read its GET or HEAD endpoint.
+
+## Wallet settlement
+
+Stores configure a servicing bank for client wallets and currency-specific accounts for collections, work funding, exchange and fees. Bank prices are published against a service SKU. The Subject API checks the actor and uses Ecommerce to price and record each accepted operation. Billing posts its wallet movements. See [Store wallet assignments](relations/stores-to-billing-module-wallets/README.md), [bank offers](relations/stores-to-products/README.md#bank-offers) and [Order allocations](relations/orders-to-billing-module-transactions/README.md).
+
+For an existing installation, back up PostgreSQL and run `npx nx run api:db:migrate` with the installation's normal migration credentials. The migration adds the assignment, publication, quote and allocation tables. Configure wallet currencies, Store assignments and service offers before exposing new wallet payment options. Existing Invoice, PaymentIntent and task references remain readable.

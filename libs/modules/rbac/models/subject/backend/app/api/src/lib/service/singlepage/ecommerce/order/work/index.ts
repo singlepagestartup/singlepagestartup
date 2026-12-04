@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
@@ -54,7 +54,7 @@ interface IPurchase extends IOrderWorkScope {
 interface IProduceOrderResult extends IOrderWorkScope {
   assigneeId: string;
   assignmentRevision: number;
-  attemptId: string;
+  executionId: string;
   original: IOrderWorkArtifact;
   preview: IOrderWorkArtifact;
 }
@@ -231,20 +231,17 @@ export class Service {
     ) {
       return false;
     }
-    const [offer, lines] = await Promise.all([
+    const [offer, orderLines] = await Promise.all([
       ecommerce.storesToProducts.findById({ id: task.offerId }),
       ecommerce.ordersToProducts.find({
         params: {
-          limit: 2,
           filters: {
-            and: [
-              { column: "orderId", method: "eq", value: work.orderId },
-              { column: "parentLineId", method: "isNull", value: null },
-            ],
+            and: [{ column: "orderId", method: "eq", value: work.orderId }],
           },
         },
       }),
     ]);
+    const lines = orderLines.filter((line) => !line.parentLineId);
     const [line] = lines;
     return (
       offer?.storeId === work.storeId &&
@@ -310,7 +307,7 @@ export class Service {
 
   async assertPaymentStage(customerId: string, orderId: string) {
     const work = await this.work.findByOrder(orderId);
-    if (isTokenPaymentMode(work?.paymentMode)) {
+    if (isMeteredPaymentMode(work?.paymentMode)) {
       throw new Error(
         "Conflict error. This order is covered by token charges for work",
       );
@@ -348,7 +345,7 @@ export class Service {
   prepareImageResult = imageOrderResult;
 
   async publishResultFromRun(input: IProduceOrderResult) {
-    const { storeId, taskId, assigneeId, assignmentRevision, attemptId } =
+    const { storeId, taskId, assigneeId, assignmentRevision, executionId } =
       input;
     const tasks = this.subject.modules.crm.task;
     return tasks.withWork(
@@ -371,7 +368,7 @@ export class Service {
         };
         await this.owner(scope.customerId, scope.orderId);
         return this.work.withOrderLock(scope.orderId, async () => {
-          const operationKey = `work-result:${attemptId}`;
+          const operationKey = `work-result:${executionId}`;
           const existing = await this.work.read(scope);
           const previous = existing.files.find(
             (version) => version.operationKey === operationKey,
@@ -485,13 +482,13 @@ export class Service {
           }
 
           const tariff = stage.resultPricing;
-          if (isTokenPaymentMode(existing.paymentMode)) {
-            if (!isTokenPaymentMode(tariff?.kind) || Number(price) !== 0) {
+          if (isMeteredPaymentMode(existing.paymentMode)) {
+            if (!isMeteredPaymentMode(tariff?.kind) || Number(price) !== 0) {
               throw new Error(
-                "Conflict error. A token-funded result requires token-funded work and no checkout charge",
+                "Conflict error. A metered result requires metered work and a zero checkout price",
               );
             }
-            priceBasis = { ...stageBasis, kind: "tokens" };
+            priceBasis = { ...stageBasis, kind: "metered" };
           }
           if (tariff?.kind === "confirmed-cost") {
             const currency =
@@ -504,20 +501,11 @@ export class Service {
               );
             }
             const reservations =
-              await this.subject.modules.billing.transaction.find({
-                params: {
-                  filters: {
-                    and: [
-                      { column: "storeId", method: "eq", value: storeId },
-                      { column: "taskId", method: "eq", value: taskId },
-                      { column: "kind", method: "eq", value: "reserve" },
-                      { column: "state", method: "eq", value: "settled" },
-                      { column: "purpose", method: "eq", value: "agent-work" },
-                    ],
-                  },
-                  orderBy: { and: [{ column: "id", method: "asc" }] },
-                },
-              });
+              await this.subject.module.subjectsToBillingModuleTransactions.forTasks(
+                storeId,
+                [taskId],
+                { settledOnly: true },
+              );
             const precision = currencyPrecision(currency);
             const result = calculateConfirmedResultPrice({
               reservations,
@@ -544,13 +532,28 @@ export class Service {
             }
           }
 
-          return this.work.publishResult({
+          const result = await this.work.publishResult({
             ...artifact,
             price,
             currencyId,
             priceBasis,
             purchaseQuote,
           });
+          const ownership =
+            this.subject.module.subjectsToFileStorageModuleFiles;
+          for (const fileStorageModuleFileId of [
+            result.originalFileId,
+            result.previewFileId,
+          ]) {
+            await ownership.create({
+              data: {
+                subjectId: assigneeId,
+                fileStorageModuleFileId,
+                variant: "owner",
+              },
+            });
+          }
+          return result;
         });
       },
     );
@@ -680,12 +683,12 @@ export class Service {
             );
           }
           if (
-            isTokenPaymentMode(work.paymentMode) &&
-            (!isTokenPaymentMode(stage?.resultPricing?.kind) ||
+            isMeteredPaymentMode(work.paymentMode) &&
+            (!isMeteredPaymentMode(stage?.resultPricing?.kind) ||
               acceptance[0].outcome !== "completed")
           ) {
             throw new Error(
-              "Conflict error. Accepting a token-funded result must complete the task",
+              "Conflict error. Accepting a metered result must complete the task",
             );
           }
           const moved = await crm.task.transition({
@@ -705,7 +708,7 @@ export class Service {
             (entry) => entry.id === moved.stageId,
           );
           const revised = await this.work.accept(request);
-          if (isTokenPaymentMode(revised.paymentMode)) {
+          if (isMeteredPaymentMode(revised.paymentMode)) {
             return this.deliverIncludedResult(request, moved);
           }
           if (moved.status !== "closed" && next) {
@@ -716,7 +719,7 @@ export class Service {
           return this.describe(customerId, revised);
         }
         const revised = await this.work.accept(request);
-        if (isTokenPaymentMode(revised.paymentMode)) {
+        if (isMeteredPaymentMode(revised.paymentMode)) {
           const task = await this.subject.modules.crm.task.get(scope);
           return this.deliverIncludedResult(request, task);
         }
@@ -992,6 +995,7 @@ export class Service {
       causeId: payment.id,
       operationKey: `order-file-delivery:${payment.id}`,
       actionId: action.id,
+      evidenceReference: "order-file",
       evidence,
     });
   }
@@ -1002,12 +1006,7 @@ export class Service {
       return [];
     }
     const links = await this.receiptLinks(orderId);
-    const ids = links.flatMap((link) =>
-      link.privateReceiptFileId &&
-      (!link.legacyReceiptLocation || link.legacyReceiptRevokedAt)
-        ? [link.privateReceiptFileId]
-        : [],
-    );
+    const ids = links.map((link) => link.fileStorageModuleFileId);
     if (ids.length) {
       await this.subject.modules.ecommerce.order.repository.withLifecycleLock(
         orderId,
@@ -1053,7 +1052,7 @@ export class Service {
         filters: {
           and: [
             { column: "orderId", method: "eq", value: orderId },
-            { column: "variant", method: "eq", value: "receipt-default" },
+            { column: "variant", method: "eq", value: "receipt-private" },
           ],
         },
       },
@@ -1102,10 +1101,11 @@ export class Service {
       causeId: payment.id,
       operationKey: key,
       actionId: action.id,
+      evidenceReference: "order-payment",
       evidence: {
         kind: "payment",
         orderId: work.orderId,
-        paymentId: payment.paymentIntentId,
+        paymentId: this.work.paymentId(payment),
       },
     });
   }
@@ -1163,9 +1163,7 @@ export class Service {
         !isDelivered &&
         (await this.receiptOwner(orderId)) === customerId &&
         (await this.receiptLinks(orderId)).some(
-          (link) =>
-            link.privateReceiptFileId === fileId &&
-            (!link.legacyReceiptLocation || link.legacyReceiptRevokedAt),
+          (link) => link.fileStorageModuleFileId === fileId,
         );
       if (
         (!isDelivered && !isReceipt) ||
@@ -1195,7 +1193,7 @@ export class Service {
       return undefined;
     }
     if (
-      isTokenPaymentMode(work.paymentMode) &&
+      isMeteredPaymentMode(work.paymentMode) &&
       file.previewMimeType === "text/plain"
     ) {
       const preview =
@@ -1260,10 +1258,10 @@ export class Service {
     const document = work.sharedDocument;
     return (
       work.kind === "individual-service" &&
-      isTokenPaymentMode(work.paymentMode) &&
+      isMeteredPaymentMode(work.paymentMode) &&
       work.state === "completed" &&
       work.customerId === customerId &&
-      Boolean(work.workTokenTariff) &&
+      Boolean(this.work.tariff(work)) &&
       document !== undefined &&
       (await this.receiptOwner(work.orderId)) === customerId &&
       (await this.subject.protectedFile.hasGrant(

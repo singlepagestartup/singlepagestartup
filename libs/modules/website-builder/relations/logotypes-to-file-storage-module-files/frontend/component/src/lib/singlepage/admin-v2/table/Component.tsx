@@ -8,6 +8,7 @@ export function Component(props: IComponentPropsExtended) {
       {props.data.map((entity, index) => {
         return (
           <AdminTableRow
+            language={props.language}
             key={entity.id || String(index)}
             module="website-builder"
             name="logotypes-to-file-storage-module-files"

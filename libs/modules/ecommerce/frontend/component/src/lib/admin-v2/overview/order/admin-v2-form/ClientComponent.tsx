@@ -15,6 +15,7 @@ import { Component as Product } from "../../product";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -25,6 +26,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <OrdersToProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Order"
@@ -36,6 +38,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Order
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.orderId } as any}
@@ -49,6 +52,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -78,6 +82,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <OrdersToBillingModuleCurrencies
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Order"
@@ -89,6 +94,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Order
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.orderId } as any}
@@ -102,6 +108,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <BillingCurrency
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.billingModuleCurrencyId } as any}
@@ -131,6 +138,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <OrdersToBillingModulePaymentIntents
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Order"
@@ -142,6 +150,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Order
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.orderId } as any}
@@ -155,6 +164,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <PaymentIntent
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.billingModulePaymentIntentId } as any}
@@ -184,6 +194,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <OrdersToFileStorageModuleFiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Order"
@@ -195,6 +206,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Order
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.orderId } as any}
@@ -208,6 +220,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.fileStorageModuleFileId } as any}

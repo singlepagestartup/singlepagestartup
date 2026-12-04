@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import {
@@ -22,7 +22,7 @@ export function OrderAction({
   onChange,
 }: IOrderActionProps) {
   const ru = language === "ru";
-  const workTokens = isTokenPaymentMode(stage.resultPricing?.kind);
+  const metered = isMeteredPaymentMode(stage.resultPricing?.kind);
   const action = stage.actions.find(
     (item) =>
       item.actors.includes("system") &&
@@ -48,7 +48,7 @@ export function OrderAction({
       <Field
         label={ru ? "Действие с заказом" : "Order action"}
         hint={
-          workTokens
+          metered
             ? ru
               ? "Это последний этап. После приёмки PDF задача завершится, и покупатель получит оригинал."
               : "This is the final stage. Accepting the PDF closes the task and releases the original to the customer."
@@ -98,7 +98,7 @@ export function OrderAction({
                 }),
             });
           }}
-          disabled={stage.archived || workTokens}
+          disabled={stage.archived || metered}
           options={[
             {
               value: "none",

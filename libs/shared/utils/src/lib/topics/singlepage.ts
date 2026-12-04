@@ -14,6 +14,15 @@ import type { ITopicRule } from "./index";
  */
 export const topicRules: ITopicRule[] = [
   {
+    routeTemplate:
+      "/api/rbac/subjects-to-identities/admin-records/[rbac.subjects-to-identities.id]",
+    topics: [
+      "rbac.subjects-to-identities",
+      "rbac.subjects-to-identities.[rbac.subjects-to-identities.id]",
+    ],
+    stop: true,
+  },
+  {
     routeTemplate: "/api/rbac/identities/[rbac.identities.id]/change-password",
     topics: ["rbac.identities", "rbac.identities.[rbac.identities.id]"],
     stop: true,

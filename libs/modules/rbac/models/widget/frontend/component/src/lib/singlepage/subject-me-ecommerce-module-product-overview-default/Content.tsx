@@ -12,9 +12,10 @@ export function Component(props: IContentProps) {
   if (!data) return null;
   return (
     <EcommerceModuleProduct
+      language={props.language}
       isServer={props.isServer}
       variant="find"
-      skeleton={<CollectionSkeleton />}
+      skeleton={<CollectionSkeleton language={props.language} />}
       apiProps={{
         params: {
           filters: {

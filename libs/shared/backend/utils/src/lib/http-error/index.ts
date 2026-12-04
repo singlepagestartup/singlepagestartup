@@ -43,6 +43,15 @@ export function util(error: any): UtilsProp {
     };
   }
 
+  if (details?.code === "23503") {
+    return {
+      status: 409,
+      message: "Conflict error. The operation conflicts with a related record",
+      category: "Conflict error",
+      details,
+    };
+  }
+
   try {
     const parsed = JSON.parse(message);
     if (errorStatus(parsed?.status) && typeof parsed.message === "string") {

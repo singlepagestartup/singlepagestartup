@@ -1,3 +1,4 @@
+import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
   approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
@@ -14,11 +15,16 @@ import {
   changeStorefrontConversation,
 } from "./ecommerce-module/storefront";
 import { socialModuleProfileChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
-import { protectedFileContent } from "./protected-file";
+import {
+  protectedFileContent,
+  protectedFileContentHeaders,
+} from "./protected-file";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
+import { walletAccounts, walletCommand } from "./wallet-accounts";
 import {
   providerConnections,
+  providerAssociationSettings,
   changeProviderConnection,
   type IProps as IProviderConnectionsProps,
   type IChangeProps as IChangeProviderConnectionProps,
@@ -142,11 +148,6 @@ import {
   type IProps as ITelegramSyncMembershipProps,
   type IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
-import {
-  action as telegramCheckoutFreeSubscription,
-  type IProps as ITelegramCheckoutFreeSubscriptionProps,
-  type IResult as ITelegramCheckoutFreeSubscriptionResult,
-} from "./telegram/checkout-free-subscription";
 
 import {
   action as ecommerceModuleProductCheckout,
@@ -575,7 +576,6 @@ export type IProps = {
   IDeleteAnonymousProps: IDeleteAnonymousProps;
   ITelegramBootstrapProps: ITelegramBootstrapProps;
   ITelegramSyncMembershipProps: ITelegramSyncMembershipProps;
-  ITelegramCheckoutFreeSubscriptionProps: ITelegramCheckoutFreeSubscriptionProps;
 
   IEcommerceModuleProductCheckoutProps: IEcommerceModuleProductCheckoutProps;
   IEcommerceModuleOrderCreateProps: IEcommerceModuleOrderCreateProps;
@@ -688,7 +688,6 @@ export type IResult = {
   IDeleteAnonymousResult: IDeleteAnonymousResult;
   ITelegramBootstrapResult: ITelegramBootstrapResult;
   ITelegramSyncMembershipResult: ITelegramSyncMembershipResult;
-  ITelegramCheckoutFreeSubscriptionResult: ITelegramCheckoutFreeSubscriptionResult;
 
   IEcommerceModuleProductCheckoutResult: IEcommerceModuleProductCheckoutResult;
   IEcommerceModuleOrderCreateResult: IEcommerceModuleOrderCreateResult;
@@ -787,10 +786,15 @@ export const api = {
   changeStorefrontConversation,
   orderWork,
   protectedFileContent,
+  protectedFileContentHeaders,
+  queueWorkKnowledgeIndex: executionApi.queueKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,
   providerConnections,
+  providerAssociationSettings,
   changeProviderConnection,
+  walletAccounts,
+  walletCommand,
   ecommerceModuleOrderPaymentProvider,
   ecommerceModuleOrderPaymentCheck,
   ecommerceModuleOrderPaymentWebhook,
@@ -819,7 +823,6 @@ export const api = {
   telegramStorefront,
   telegramBootstrap,
   telegramSyncMembership,
-  telegramCheckoutFreeSubscription,
 
   ecommerceModuleProductCheckout,
   ecommerceModuleOrderCreate,

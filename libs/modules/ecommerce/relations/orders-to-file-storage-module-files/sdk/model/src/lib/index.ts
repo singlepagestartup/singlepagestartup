@@ -20,8 +20,23 @@ export const variants = [
   "result-preview",
   "result-original",
   "receipt-default",
+  "receipt-private",
+  "receipt-template",
   "hidden",
 ] as const;
+export const editableOrderFileVariants = [
+  "default",
+  "attachment-default",
+  "hidden",
+] as const;
+
+export function isEditableOrderFileLink(data: {
+  id?: string;
+  variant?: unknown;
+}) {
+  return editableOrderFileVariants.some((variant) => variant === data.variant);
+}
+
 export const query = {};
 export const options = {
   next: {

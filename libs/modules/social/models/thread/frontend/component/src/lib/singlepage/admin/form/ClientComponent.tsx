@@ -115,6 +115,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.chatsToThreads
           ? props.chatsToThreads({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -122,6 +123,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.threadsToMessages
           ? props.threadsToMessages({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -129,6 +131,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.threadsToActions
           ? props.threadsToActions({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -136,6 +139,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.threadsToEcommerceModuleProducts
           ? props.threadsToEcommerceModuleProducts({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

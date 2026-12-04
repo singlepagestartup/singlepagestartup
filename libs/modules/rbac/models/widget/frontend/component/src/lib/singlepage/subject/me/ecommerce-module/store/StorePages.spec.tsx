@@ -28,6 +28,10 @@ import { variant as productsVariant } from "./products/interface";
 import { Component as Settings } from "./settings";
 import { variant as settingsVariant } from "./settings/interface";
 
+import { Component as StoreWallets } from "./wallets";
+import { variant as storeWalletsVariant } from "./wallets/interface";
+
+const mockWalletRead = jest.fn();
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
@@ -201,6 +205,8 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    walletRead: (input: unknown) => mockWalletRead(input),
+    walletAccounts: () => ({ data: undefined, isPending: false }),
     crmWorkspace: {
       useStores: jest.fn(),
       useOverview: jest.fn(),
@@ -242,6 +248,7 @@ const ownerStore = {
   canManageCatalog: true,
   canManageTasks: true,
   canManageProviderSettings: true,
+  canViewStoreWallets: true,
 };
 
 const managedProduct: IStoreProduct = {
@@ -293,6 +300,7 @@ function useStoresData(store: typeof ownerStore) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockWalletRead.mockReset().mockReturnValue({ data: [], isPending: false });
   mockAuthenticated = true;
   mockStoreDescription = null;
   mockStoreUpdatedAt = undefined;
@@ -376,6 +384,7 @@ it("renders the store overview with linked totals and its own navigation", () =>
     Задачи: "/crm",
     Воронки: "/crm/funnels",
     Заказы: "/orders",
+    Кошельки: "/wallets",
     Настройки: "/settings",
   };
   for (const [name, route] of Object.entries(sections)) {
@@ -413,6 +422,100 @@ it("renders the store overview with linked totals and its own navigation", () =>
   expect(workspace.useOptions).not.toHaveBeenCalled();
   expect(api.ecommerceModuleOfferCreate).not.toHaveBeenCalled();
   expect(providerConnections).not.toHaveBeenCalled();
+});
+
+const assignedWallet = {
+  id: "payout-wallet",
+  title: "Расчёты",
+  bank: { id: "bank", title: "Банк" },
+  balances: [
+    {
+      currencyId: "usd-id",
+      code: "USD",
+      acceptsTransfers: true,
+      available: "0.01705561",
+      total: "2.01705561",
+      held: "2",
+      roles: ["revenue", "work-funding"],
+    },
+  ],
+};
+
+it("shows the assigned wallet once and opens a transfer to its exact currency and store", () => {
+  useStoresData({ ...ownerStore, canManageProviderSettings: false });
+  mockWalletRead.mockReturnValue({ data: [assignedWallet] });
+  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(mockWalletRead).toHaveBeenCalledWith({
+    id: "owner",
+    data: { operation: "storeWallets", storeId: "store-1" },
+  });
+  expect(screen.getByRole("link", { name: "Кошельки" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(screen.getAllByRole("heading", { name: "Расчёты" })).toHaveLength(1);
+  expect(screen.getByText("0,01705561 USD")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Пополнить в USD" })).toHaveAttribute(
+    "href",
+    "/ru/rbac/subjects/wallets?storeId=store-1&recipientWalletId=payout-wallet&currencyId=usd-id",
+  );
+});
+
+it("keeps the balance visible when the wallet no longer accepts its assigned currency", () => {
+  mockWalletRead.mockReturnValue({
+    data: [
+      {
+        ...assignedWallet,
+        balances: assignedWallet.balances.map((balance) => ({
+          ...balance,
+          acceptsTransfers: false,
+        })),
+      },
+    ],
+  });
+  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(screen.getByText("0,01705561 USD")).toBeVisible();
+  expect(
+    screen.getByText("Кошелёк не принимает переводы в USD."),
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
+});
+
+it("keeps cached balances during a transient read failure and clears them after access is revoked", () => {
+  mockWalletRead.mockReturnValue({
+    data: [assignedWallet],
+    isError: true,
+    error: { status: 503 },
+  });
+  const page = <StoreWallets variant={storeWalletsVariant} {...props} />;
+  const { rerender } = render(page);
+  expect(screen.getByRole("button", { name: "Повторить" })).toBeVisible();
+  expect(screen.getByText("0,01705561 USD")).toBeVisible();
+  mockWalletRead.mockReturnValue({
+    data: [assignedWallet],
+    isError: true,
+    error: { status: 403 },
+  });
+  rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(screen.queryByText("0,01705561 USD")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
+});
+
+it("keeps the store wallets private when the caller opens their URL directly", () => {
+  useStoresData({ ...ownerStore, canViewStoreWallets: false });
+  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(screen.queryByRole("link", { name: "Кошельки" })).toBeNull();
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  expect(mockWalletRead).not.toHaveBeenCalled();
+});
+
+it("offers the owner account settings when no settlement wallets are assigned", () => {
+  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(screen.getByRole("link", { name: "Настроить счета" })).toHaveAttribute(
+    "href",
+    path + "/settings",
+  );
+  expect(screen.queryByRole("link", { name: /Пополнить/ })).toBeNull();
 });
 
 it("shows overview totals to a store manager without catalog editing rights", () => {
@@ -900,6 +1003,99 @@ it("navigates to the employee profile after creation", async () => {
       operationKey: expect.any(String),
     },
   });
+});
+
+it("creates an agent USD account, selects from multiple accounts and saves the sole eligible account", async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const mutateAsync = jest.fn().mockResolvedValue({
+    kind: "set-employee-work-wallet",
+    data: { walletId: "agent-usd" },
+  });
+  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
+    typeof workspace.useCommand
+  >);
+  workspace.useTasks.mockReturnValue({
+    data: { items: [] },
+  } as unknown as ReturnType<typeof workspace.useTasks>);
+  const employee = {
+    id: "employee-1",
+    name: "Анна",
+    kind: "ai",
+    canTrain: false,
+  };
+  const show = (
+    wallets: { id: string; title: string }[],
+    selectedWalletId?: string,
+  ) => {
+    workspace.useEmployee.mockReturnValue({
+      data: {
+        ...employee,
+        workPayout: { bankStoreId: "bank", wallets, selectedWalletId },
+      },
+    } as ReturnType<typeof workspace.useEmployee>);
+    return (
+      <EmployeeDetail
+        variant={employeeDetailVariant}
+        {...props}
+        rbacSubjectId={employee.id}
+      />
+    );
+  };
+  const { rerender } = render(show([]));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Создать USD-счёт исполнителя" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: { storeId: "store-1", subjectId: employee.id },
+    }),
+  );
+  const wallets = [{ id: "agent-usd", title: "Анна USD" }];
+  rerender(show([...wallets, { id: "second-usd", title: "Резервный USD" }]));
+  expect(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  ).toBeDisabled();
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Счёт исполнителя в USD" }),
+    { key: "Enter" },
+  );
+  fireEvent.keyDown(
+    await screen.findByRole("option", { name: "Резервный USD" }),
+    { key: "Enter" },
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "second-usd",
+      },
+    }),
+  );
+  rerender(show(wallets));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "agent-usd",
+      },
+    }),
+  );
+  rerender(show(wallets, "agent-usd"));
+  expect(screen.getByText("Счёт для выплат — Анна USD")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  ).toBeDisabled();
 });
 
 it("keeps current tasks and shows the private chat only when the operator can train the employee", async () => {

@@ -1,4 +1,3 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 // Run against a local test installation from apps/api with an existing seller's Subject ID.
 import { createHash } from "node:crypto";
 import { v5 as funnelIdFromKey } from "uuid";
@@ -9,14 +8,12 @@ import {
   OPEN_AI_STAGE_TEXT_SOL,
 } from "@sps/shared-utils";
 import { createAppAssembly } from "@sps/shared-backend-api";
-import { createService as createWorkAttempts } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Service as ProfileKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
 import type {
   IFunnelStage,
   ISaveFunnel,
 } from "@sps/crm/models/funnel/sdk/model";
-import { isSocialMessageExcludedFromOpenRouter } from "@sps/social/models/message/sdk/model";
 import {
   prepareFrameworkConsultantKnowledge,
   prepareFrameworkConsultantSkill,
@@ -106,158 +103,24 @@ const by = (column: string, value: string) => ({
   params: { filters: { and: [{ column, method: "eq" as const, value }] } },
 });
 
-const legacyBriefOfferId = "779f2512-b7a2-4785-93a8-aca7ada1e7bc";
 const briefProvider = {
   modelId: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
   reasoning: "medium",
 } as const;
-// The $0.75 provider limit at 2× and 769.230769 SPS per USD is 1153.8461535 SPS.
-const briefMaxRunAmount = "1200";
 
-async function publishBriefFunnel(
+async function prepareServiceFunnel(
   subject: ReturnType<typeof createService>,
-  attempts: ReturnType<typeof createWorkAttempts>,
-  ownerId: string,
   offerId: string,
   input: ISaveFunnel & { operationKey: string },
-  moveTaskId: string | undefined,
-  orderFormula: boolean,
 ) {
-  if (moveTaskId && orderFormula) {
-    throw new Error(
-      "Existing Brief orders keep their original terms and workflow.",
-    );
-  }
-  const { crm, ecommerce, social } = subject.modules;
-  return subject.repository.withStoreEmployeeLock(input.storeId, async () => {
-    const owners = await subject.module.subjectsToEcommerceModuleStores.find(
-      by("ecommerceModuleStoreId", input.storeId),
-    );
-    if (
-      !owners.some(
-        (grant) => grant.variant === "owner" && grant.subjectId === ownerId,
-      )
-    ) {
-      throw new Error("The supplied seller no longer owns the service store.");
-    }
-    const previousId = funnelIdFromKey(input.operationKey, input.storeId);
-    const previousIds = orderFormula
-      ? [
-          previousId,
-          funnelIdFromKey(`${input.operationKey}-astra`, input.storeId),
-        ]
-      : [previousId];
-    const offerLinks = crm.funnelsToEcommerceModuleStoresToProducts;
-    const oldOfferLinks: string[] = [];
-    for (const id of previousIds) {
-      const saved = await crm.funnel.findById({ id });
-      if (!saved) {
-        continue;
-      }
-      await crm.funnel.lock(input.storeId, id, "update");
-      const previous = await crm.funnel.current(input.storeId, id);
-      const [link] = await offerLinks.find({
-        params: {
-          filters: {
-            and: [
-              ...by("funnelId", previous.id).params.filters.and,
-              ...by("offerId", offerId).params.filters.and,
-            ],
-          },
-        },
-      });
-      if (!link) {
-        continue;
-      }
-      if (
-        previous.bindings.storeWide !== false ||
-        previous.bindings.formIds.length
-      ) {
-        throw new Error("The legacy Brief funnel has other entry points.");
-      }
-      oldOfferLinks.push(link.id);
-    }
-    const next = await crm.funnel.save({
-      ...input,
-      operationKey: `${input.operationKey}-${orderFormula ? "chat" : "astra"}`,
-      name: `${input.name} (GPT-6.2 Astra)`,
-    });
-    await crm.funnel.lock(input.storeId, next.id, "share");
-    for (const oldOfferLink of oldOfferLinks) {
-      await offerLinks.delete({ id: oldOfferLink });
-    }
-    if (moveTaskId) {
-      await crm.task.moveUnstartedTask(
-        {
-          storeId: input.storeId,
-          taskId: moveTaskId,
-          fromId: previousId,
-          toId: next.id,
-          offerId,
-        },
-        async (orderId) => {
-          const [work, runs, channels] = await Promise.all([
-            ecommerce.order.work.findByOrder(orderId),
-            attempts.find({
-              params: { ...by("taskId", moveTaskId).params, limit: 1 },
-            }),
-            social.chatsToCrmModuleTasks.channels({ taskId: moveTaskId }),
-          ]);
-          if (
-            !work ||
-            work.taskId !== moveTaskId ||
-            work.storeId !== input.storeId ||
-            !isTokenPaymentMode(work.paymentMode) ||
-            work.state !== "awaiting-result" ||
-            work.paid ||
-            work.files.length ||
-            work.decisions.length ||
-            runs.length ||
-            !channels.length
-          ) {
-            throw new Error(
-              "The task already has work or no longer matches this offer.",
-            );
-          }
-          const messages = await social.threadsToMessages.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "threadId",
-                    method: "inArray",
-                    value: channels.map(({ threadId }) => threadId),
-                  },
-                ],
-              },
-            },
-          });
-          for (const placement of messages) {
-            const message = await social.message.findById({
-              id: placement.messageId,
-            });
-            if (
-              !message?.workReplyKey?.startsWith(`order-status:${orderId}:`) ||
-              !isSocialMessageExcludedFromOpenRouter(message.metadata)
-            ) {
-              throw new Error(
-                "The task’s conversation already has work messages.",
-              );
-            }
-          }
-        },
-      );
-    }
-    const current = await crm.funnel.resolve({
-      storeId: input.storeId,
-      offerId,
-      kind: input.kind,
-    });
-    if (current?.id !== next.id) {
-      throw new Error("The Brief offer still resolves to a different funnel.");
-    }
-    return next;
+  const { funnel } = subject.modules.crm;
+  const existing = await funnel.resolve({
+    storeId: input.storeId,
+    offerId,
+    kind: input.kind,
   });
+  if (existing?.bindings.offerIds.includes(offerId)) return existing;
+  return funnel.save(input);
 }
 
 async function prepareConsultant(
@@ -383,8 +246,8 @@ async function prepareConsultant(
           workFunding: {
             payerSubjectId: ownerId,
             currencyId,
-            maxRunAmount: "15",
-            maxStageAmount: "150",
+            maxRunAmount: "0.75",
+            maxStageAmount: "7.50",
           },
           provider: OPEN_AI_STAGE_TEXT_SOL,
           operations: ["knowledge-search"],
@@ -431,6 +294,16 @@ async function prepareConsultant(
           oldModel === OPEN_AI_STAGE_TEXT_DEFAULT.modelId);
       return {
         ...stage,
+        ...(stage.workFunding?.currencyId !== currencyId &&
+          stage.workFunding?.maxRunAmount === "15" &&
+          stage.workFunding.maxStageAmount === "150" && {
+            workFunding: {
+              ...stage.workFunding,
+              currencyId,
+              maxRunAmount: "0.75",
+              maxStageAmount: "7.50",
+            },
+          }),
         instruction: seedPrompts.includes(stage.instruction)
           ? initial.instruction
           : stage.instruction,
@@ -494,7 +367,6 @@ async function setup(
     briefOnly: boolean;
     consultantOnly: boolean;
     skipIndex: boolean;
-    moveTaskId?: string;
     consultantManagerId?: string;
   },
 ) {
@@ -502,8 +374,8 @@ async function setup(
   const subject = createService(assembly);
   const { ecommerce, social, billing, knowledge, crm } = subject.modules;
   const slug = "framework-agent-services";
-  const [token] = await billing.currency.find(by("slug", "token"));
-  if (!token) throw new Error("Seed the token currency first.");
+  const [usd] = await billing.currency.find(by("slug", "usd"));
+  if (!usd) throw new Error("Seed the USD currency first.");
   if (!(await subject.findById({ id: ownerId })))
     throw new Error("Unknown seller Subject.");
   if (!["localhost", "127.0.0.1", "::1"].includes(DATABASE_HOST)) {
@@ -559,7 +431,7 @@ async function setup(
         subject,
         store.id,
         ownerId,
-        token.id,
+        usd.id,
         !options.skipIndex
           ? {
               managerId: options.consultantManagerId ?? ownerId,
@@ -581,24 +453,6 @@ async function setup(
   const records: IPreparedService[] = [];
   for (const { service, product, offer } of catalog) {
     const productSlug = product.slug;
-    if (service.slug === "business-brief") {
-      const legacy = await ecommerce.storesToProducts.findById({
-        id: legacyBriefOfferId,
-      });
-      if (
-        legacy?.storeId === store.id &&
-        legacy.productId === product.id &&
-        legacy.settings.closedForNewOrders &&
-        !legacy.settings.fullTextDraftPreview
-      ) {
-        await ecommerce.storesToProducts.update({
-          id: legacy.id,
-          data: {
-            settings: { ...legacy.settings, fullTextDraftPreview: true },
-          },
-        });
-      }
-    }
     const created = await subject.crmWorkspace.execute(ownerId, {
       kind: "create-employee",
       employee: {
@@ -684,16 +538,30 @@ async function setup(
       defaultAssigneeSubjectId: employee.id,
       skillIds: [skill.id],
     };
-    const metered = await ecommerce.storesToProducts.workTokenTariff(offer.id);
+    const metered = await ecommerce.storesToProducts.workTariff(offer.id);
     const meteredBrief = metered && service.slug === "business-brief";
     const orderFormula = Boolean(metered);
-    const workFunding = {
-      payer: "customer" as const,
-      ...(orderFormula ? { orderFormula: true as const } : { multiplier: "0" }),
-      currencyId: token.id,
-      maxRunAmount: metered ? (meteredBrief ? briefMaxRunAmount : "100") : "0",
-      ...(!metered && { maxStageAmount: "0" }),
-    };
+    const workFunding = orderFormula
+      ? {
+          payer: "customer" as const,
+          orderFormula: true as const,
+          currencyId: usd.id,
+        }
+      : { payerSubjectId: ownerId, currencyId: usd.id };
+    const payout = await subject.workPayment.agentPayoutOptions(
+      store.id,
+      employee.id,
+    );
+    if (payout && (payout.wallets.length === 0 || payout.selectedWalletId)) {
+      await subject.crmWorkspace.execute(ownerId, {
+        kind: "set-employee-work-wallet",
+        employee: {
+          storeId: store.id,
+          subjectId: employee.id,
+          walletId: payout.selectedWalletId,
+        },
+      });
+    }
     const paidWork = metered
       ? {
           provider: meteredBrief
@@ -764,13 +632,16 @@ async function setup(
       ],
     };
     const funnelInput = {
-      operationKey: metered ? productSlug + "-work-tokens" : productSlug,
+      operationKey: metered ? productSlug + "-metered-usd" : productSlug,
       storeId: store.id,
-      name: metered ? service.title[0] + " за токены" : service.title[0],
+      name: metered ? service.title[0] + " в USD" : service.title[0],
       kind: "individual-service",
       bindings: { offerIds: [offer.id] },
       definition: {
         initialStageId: orderFormula ? collaborativeStage.id : "intake",
+        ...(!orderFormula && {
+          workFunding: { payer: "store-owner" as const, currencyId: usd.id },
+        }),
         stages: orderFormula
           ? [collaborativeStage]
           : [
@@ -801,7 +672,7 @@ async function setup(
                 workFunding,
                 provider: paidWork?.provider,
                 operations: paidWork && [...paidWork.operations],
-                resultPricing: metered ? { kind: "tokens" } : undefined,
+                resultPricing: metered ? { kind: "metered" } : undefined,
                 instruction: metered
                   ? [
                       service.method,
@@ -825,17 +696,7 @@ async function setup(
             ],
       },
     } satisfies ISaveFunnel;
-    const funnel = meteredBrief
-      ? await publishBriefFunnel(
-          subject,
-          createWorkAttempts(assembly),
-          ownerId,
-          offer.id,
-          funnelInput,
-          options.moveTaskId,
-          orderFormula,
-        )
-      : await crm.funnel.save(funnelInput);
+    const funnel = await prepareServiceFunnel(subject, offer.id, funnelInput);
     records.push({
       slug: product.slug,
       productId: product.id,
@@ -850,7 +711,7 @@ async function setup(
 const ownerId = process.argv[2];
 if (!ownerId)
   throw new Error(
-    "Usage: bun --tsconfig-override ./tsconfig.json --env-file=.env ../../tools/testing/framework-agent-services.ts SELLER_SUBJECT_ID [--brief-only | --consultant-only] [--consultant-manager=MANAGER_SUBJECT_ID] [--skip-index] [--move-unstarted-brief-task=TASK_ID] (from apps/api)",
+    "Usage: bun --tsconfig-override ./tsconfig.json --env-file=.env ../../tools/testing/framework-agent-services.ts SELLER_SUBJECT_ID [--brief-only | --consultant-only] [--consultant-manager=MANAGER_SUBJECT_ID] [--skip-index] (from apps/api)",
   );
 const flags = process.argv.slice(3);
 const managerFlag = "--consultant-manager";
@@ -868,20 +729,12 @@ if (
     "Consultant training requires consultant setup and indexing.",
   );
 }
-const moveTaskFlag = "--move-unstarted-brief-task";
-const moveTaskOption = flags.find(
-  (flag) => flag === moveTaskFlag || flag.startsWith(`${moveTaskFlag}=`),
-);
-const moveTaskId = moveTaskOption
-  ? z.uuid().parse(moveTaskOption.slice(moveTaskFlag.length + 1))
-  : undefined;
 console.log(
   JSON.stringify(
     await setup(ownerId, {
       briefOnly: flags.includes("--brief-only"),
       consultantOnly: flags.includes("--consultant-only"),
       skipIndex: flags.includes("--skip-index"),
-      moveTaskId,
       consultantManagerId,
     }),
     null,

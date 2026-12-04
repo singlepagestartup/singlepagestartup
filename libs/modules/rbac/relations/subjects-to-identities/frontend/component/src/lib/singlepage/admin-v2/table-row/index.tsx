@@ -1,20 +1,19 @@
-import {
-  Provider,
-  api as clientApi,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
-import { api as serverApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
-import { IComponentProps } from "./interface";
-import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row";
-import { Component as ChildComponent } from "./Component";
+import { ErrorBoundary } from "@sps/ui-adapter";
+import { Suspense } from "react";
+import { Provider } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import { Component as Error } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Error";
+import { Component as Skeleton } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Skeleton";
+import { Component as Client } from "./client";
+import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
   return (
-    <ParentComponent
-      Component={ChildComponent}
-      Provider={Provider}
-      clientApi={clientApi}
-      serverApi={serverApi}
-      {...props}
-    />
+    <ErrorBoundary fallback={<Error />}>
+      <Suspense fallback={<Skeleton />}>
+        <Provider>
+          <Client {...props} />
+        </Provider>
+      </Suspense>
+    </ErrorBoundary>
   );
 }

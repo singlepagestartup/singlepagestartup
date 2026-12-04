@@ -41,7 +41,7 @@ const NUMERIC_SEGMENT_REGEX = /^\d+$/;
 // Path suffixes that scope or aggregate a collection route without being
 // collections themselves. They are stripped so `/api/x/items/count` derives
 // the same collection topic as `/api/x/items`.
-const STRIPPED_TERMINAL_SEGMENTS = new Set(["count", "bulk"]);
+const STRIPPED_TERMINAL_SEGMENTS = new Set(["count", "bulk", "admin-records"]);
 
 interface ITopicStep {
   collection: string;

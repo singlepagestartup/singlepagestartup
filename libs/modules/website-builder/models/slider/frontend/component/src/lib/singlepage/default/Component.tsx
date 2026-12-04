@@ -6,6 +6,7 @@ import { Component as SlidersToSlides } from "@sps/website-builder/relations/sli
 export function Component(props: IComponentPropsExtended) {
   return (
     <SlidersToSlides
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       skeleton={<Skeleton />}

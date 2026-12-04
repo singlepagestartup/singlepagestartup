@@ -58,6 +58,7 @@ export function Presentation({
           ) : null}
         </div>
         <WidgetsToButtonsArrays
+          language={language}
           isServer={isServer}
           variant="find"
           apiProps={{
@@ -95,6 +96,7 @@ export function Presentation({
         )}
       >
         <WidgetsToFeatures
+          language={language}
           isServer={isServer}
           variant="find"
           apiProps={{

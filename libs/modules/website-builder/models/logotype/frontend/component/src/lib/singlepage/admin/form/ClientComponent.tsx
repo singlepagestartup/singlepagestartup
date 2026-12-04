@@ -125,6 +125,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.widgetsToLogotypes
           ? props.widgetsToLogotypes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -133,6 +134,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.logotypesToFileStorageModuleWidgets
           ? props.logotypesToFileStorageModuleWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

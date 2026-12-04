@@ -10,7 +10,6 @@ export interface IComponentProps extends IParent<IModel, typeof variant> {
     reactQueryOptions?: Partial<UseQueryOptions<IModel | undefined>>;
   };
 
-  language?: string;
 }
 export interface IComponentPropsExtended
   extends IParentExtended<IModel, typeof variant, IComponentProps> {}

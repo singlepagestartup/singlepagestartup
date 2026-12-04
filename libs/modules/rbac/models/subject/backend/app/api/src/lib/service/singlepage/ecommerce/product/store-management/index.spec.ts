@@ -438,7 +438,7 @@ it("initializes the version before validating an unchanged legacy formula", asyn
   expect(f.patchAttribute).not.toHaveBeenCalled();
 });
 
-it("prevents formula saves for registration grants and products offered by another store", async () => {
+it("prevents formula saves for wallet deposits and products offered by another store", async () => {
   const f = fixture();
   f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
   const input = {
@@ -454,7 +454,7 @@ it("prevents formula saves for registration grants and products offered by anoth
   );
 
   f.findOffers.mockResolvedValue([
-    { ...f.offer, settings: { initialGrant: true } },
+    { ...f.offer, settings: { walletDeposit: true } },
   ]);
   await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
     "price formula cannot be edited",

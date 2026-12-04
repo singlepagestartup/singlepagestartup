@@ -50,6 +50,7 @@ describe("Given: an order line bound into the cart update form", () => {
 
     render(
       <Component
+        language="en"
         isServer={false}
         variant="form-field-default"
         dataSource="props"

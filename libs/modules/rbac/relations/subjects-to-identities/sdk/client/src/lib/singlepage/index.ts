@@ -1,7 +1,9 @@
 "use client";
 
 import {
-  IModel,
+  type IAdminRecord,
+  type IModel,
+  adminRecordsRoute,
   route,
   clientHost,
   options,
@@ -19,3 +21,12 @@ export const api = factory<IModel>({
   host: clientHost,
   options,
 });
+
+export const { find: useAdminRecords, delete: useDeleteAdminRecord } =
+  factory<IAdminRecord>({
+    host: clientHost,
+    route: adminRecordsRoute,
+    silentFindErrorStatuses: [403],
+    showDeleteErrorToast: false,
+    queryClient,
+  });
