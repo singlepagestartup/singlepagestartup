@@ -198,9 +198,10 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
     if (props.variant === "me-ecommerce-module-product-card-default") {
       return "Каталог товара";
     }
-    return mockAuthenticated
-      ? props.children({ data: { id: "owner" }, authenticated: true })
-      : props.fallback;
+    return props.children({
+      data: { id: mockAuthenticated ? "owner" : "visitor" },
+      authenticated: mockAuthenticated,
+    });
   },
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
@@ -499,13 +500,42 @@ it("keeps cached balances during a transient read failure and clears them after 
   rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
   expect(screen.queryByText("0,01705561 USD")).toBeNull();
   expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
+  expect(mockReplace).toHaveBeenCalledWith(path + "/products");
 });
 
-it("keeps the store wallets private when the caller opens their URL directly", () => {
-  useStoresData({ ...ownerStore, canViewStoreWallets: false });
-  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
-  expect(screen.queryByRole("link", { name: "Кошельки" })).toBeNull();
-  expect(screen.getByRole("alert")).toBeInTheDocument();
+it.each([true, false])(
+  "opens products for a visitor without wallet access (authenticated=%s)",
+  (authenticated) => {
+    mockAuthenticated = authenticated;
+    useStoresData({ ...ownerStore, canViewStoreWallets: false });
+    render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+    expect(screen.queryByRole("link", { name: "Кошельки" })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Кошельки магазина" }),
+    ).toBeNull();
+    expect(mockReplace).toHaveBeenCalledWith(path + "/products");
+    expect(mockWalletRead).not.toHaveBeenCalled();
+  },
+);
+
+it("waits for store access and offers a retry on a network failure", () => {
+  workspace.useStores.mockReturnValue({ isPending: true } as ReturnType<
+    typeof workspace.useStores
+  >);
+  const { rerender } = render(
+    <StoreWallets variant={storeWalletsVariant} {...props} />,
+  );
+  expect(screen.getByRole("status")).toBeVisible();
+  const refetch = jest.fn();
+  workspace.useStores.mockReturnValue({
+    isError: true,
+    error: new Error("offline"),
+    refetch,
+  } as unknown as ReturnType<typeof workspace.useStores>);
+  rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(refetch).toHaveBeenCalled();
+  expect(mockReplace).not.toHaveBeenCalled();
   expect(mockWalletRead).not.toHaveBeenCalled();
 });
 
@@ -532,6 +562,7 @@ it("keeps store totals private for a visitor", () => {
   mockAuthenticated = false;
   render(<Overview variant={overviewVariant} {...props} />);
   expect(workspace.useOverview).not.toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith(path + "/products");
   expect(
     screen.queryByRole("region", { name: "Показатели магазина" }),
   ).toBeNull();

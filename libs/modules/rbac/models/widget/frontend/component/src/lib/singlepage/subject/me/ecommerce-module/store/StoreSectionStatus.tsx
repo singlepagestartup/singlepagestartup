@@ -3,7 +3,7 @@ import type { IStoreSession } from "./StoreSection";
 
 interface IStoreSectionStatusProps {
   language: string;
-  deniedMessage: string;
+  deniedMessage?: string;
   session: IStoreSession;
 }
 
@@ -32,5 +32,5 @@ export function StoreSectionStatus({
       </div>
     );
   }
-  return <p role="alert">{deniedMessage}</p>;
+  return deniedMessage ? <p role="alert">{deniedMessage}</p> : null;
 }

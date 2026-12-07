@@ -10,8 +10,11 @@ import {
   secondaryClass,
   storeList,
 } from "../../../../../subject-me-crm-module-store-workspace/primitives";
-import { StoreSection, type IStoreSectionContentProps } from "../StoreSection";
-import { StoreSectionStatus } from "../StoreSectionStatus";
+import {
+  StoreProductsRedirect,
+  StoreSection,
+  type IStoreSectionContentProps,
+} from "../StoreSection";
 import { storeSectionHref } from "../paths";
 
 interface IWalletRowProps {
@@ -132,7 +135,9 @@ function StoreWallets({
       </button>
     </div>
   );
-  if (accessDenied || !accounts.data) return retry || null;
+  if (accessDenied)
+    return <StoreProductsRedirect language={language} storeSlug={storeSlug} />;
+  if (!accounts.data) return retry || null;
   if (!accounts.data.length)
     return (
       <div className="space-y-3">
@@ -181,34 +186,25 @@ export function ClientComponent({
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="wallets"
+      canOpen={(store) => store.canViewStoreWallets === true}
     >
-      {(session) => (
-        <section className={storeList.panel}>
-          <h2 className={storeList.title}>
-            {ru ? "Кошельки магазина" : "Store wallets"}
-          </h2>
-          {session.access?.store.canViewStoreWallets ? (
+      {({ access }) =>
+        access && (
+          <section className={storeList.panel}>
+            <h2 className={storeList.title}>
+              {ru ? "Кошельки магазина" : "Store wallets"}
+            </h2>
             <StoreWallets
-              key={session.access.subjectId + ":" + ecommerceModuleStore.id}
-              subjectId={session.access.subjectId}
+              key={access.subjectId + ":" + ecommerceModuleStore.id}
+              subjectId={access.subjectId}
               storeId={ecommerceModuleStore.id}
               storeSlug={ecommerceModuleStore.slug}
               language={language}
-              canAssign={!!session.access.store.canManageProviderSettings}
+              canAssign={!!access.store.canManageProviderSettings}
             />
-          ) : (
-            <StoreSectionStatus
-              language={language}
-              session={session}
-              deniedMessage={
-                ru
-                  ? "Доступ к кошелькам есть у владельца магазина и администратора."
-                  : "Only the store owner and an administrator can view these wallets."
-              }
-            />
-          )}
-        </section>
-      )}
+          </section>
+        )
+      }
     </StoreSection>
   );
 }

@@ -8,10 +8,12 @@ import type {
   TStoreCatalogDirectoryKind,
   IModel as ISubject,
 } from "@sps/rbac/models/subject/sdk/model";
-import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import { hasStatus } from "../../../../subject-me-crm-module-store-workspace/view-model";
 import { StoreHeader } from "./StoreHeader";
-import type { TStoreSection } from "./paths";
+import { StoreSectionStatus } from "./StoreSectionStatus";
+import { storeSectionHref, type TStoreSection } from "./paths";
 
 interface IStoreAccess {
   subjectId: string;
@@ -35,7 +37,22 @@ interface IStoreSectionProps extends IStoreSectionContentProps {
   section: TStoreSection;
   taskAccess?: boolean;
   directory?: TStoreCatalogDirectoryKind;
+  canOpen?: (store: ICrmWorkspaceStore) => boolean;
   children?: (session: IStoreSession) => ReactNode;
+}
+
+export function StoreProductsRedirect({
+  language,
+  storeSlug,
+}: {
+  language: string;
+  storeSlug: string;
+}) {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(storeSectionHref(language, storeSlug, "products"));
+  }, [router, language, storeSlug]);
+  return null;
 }
 
 function ResolvedAccess({
@@ -70,9 +87,23 @@ export function StoreSection({
   section,
   taskAccess = false,
   directory,
+  canOpen,
   children,
 }: IStoreSectionProps) {
-  function render(session: IStoreSession) {
+  function render(session: IStoreSession, resolved = true) {
+    let content: ReactNode;
+    if (!canOpen || (session.access && canOpen(session.access.store))) {
+      content = children?.(session);
+    } else if (session.pending || session.retry) {
+      content = <StoreSectionStatus session={session} language={language} />;
+    } else if (resolved) {
+      return (
+        <StoreProductsRedirect
+          language={language}
+          storeSlug={ecommerceModuleStore.slug}
+        />
+      );
+    }
     return (
       <div className="grid min-w-0 gap-5">
         <StoreHeader
@@ -85,7 +116,7 @@ export function StoreSection({
           directory={directory}
           access={session.access?.store}
         />
-        {children?.(session)}
+        {content}
       </div>
     );
   }
@@ -95,7 +126,8 @@ export function StoreSection({
       language={language}
       isServer={false}
       variant="authentication-me-default"
-      fallback={render({})}
+      waitForAuthenticationInit={Boolean(canOpen)}
+      fallback={render({}, false)}
       skeleton={render({ pending: true })}
     >
       {({ data, authenticated }) =>
