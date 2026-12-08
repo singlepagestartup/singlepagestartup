@@ -59,5 +59,6 @@ export {
 } from "@sps/crm/models/task/backend/repository/database";
 
 export const route = "/api/crm/tasks";
+export const adminRecordsRoute = route + "/admin-records";
 
 export * from "./workflow";

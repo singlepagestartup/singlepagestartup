@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { workflowModels } from "@sps/crm/frontend/component/src/lib/admin/workflow/resources";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import {
   AdminRelationsContext,
@@ -55,7 +54,6 @@ interface IPanelProps {
 const detailRoutes = new Set([
   "billing/transaction",
   "billing/wallet",
-  ...workflowModels.map((name) => "crm/" + name),
   "rbac/execution",
 ]);
 const referencedRelations = new Set(

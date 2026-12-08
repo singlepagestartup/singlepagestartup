@@ -51,6 +51,8 @@ type IComponentBaseProps<
   className?: string;
   /** Explicit entity id for title/meta rendering. */
   id?: string;
+  /** Heading for a record viewer or specialized editor. */
+  title?: string;
   /** Module name for data attributes. */
   module?: string;
   /** Model or relation name for title/meta rendering. */

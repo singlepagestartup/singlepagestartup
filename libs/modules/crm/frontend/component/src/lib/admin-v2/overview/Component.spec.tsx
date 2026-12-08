@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import {
   AdminV2Overview,
   AdminV2SidebarModuleItem,
@@ -8,6 +9,8 @@ import { useAdminRecords as useFunnels } from "@sps/crm/models/funnel/sdk/client
 import { useAdminRecords as useStages } from "@sps/crm/models/stage/sdk/client";
 import { useAdminRecords as useTasks } from "@sps/crm/models/task/sdk/client";
 import { useAdminRecords as useTasksToStages } from "@sps/crm/relations/tasks-to-stages/sdk/client";
+import { Component as Funnel } from "@sps/crm/models/funnel/frontend/component";
+import { relationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 
 jest.mock("server-only", () => ({}));
 jest.mock("@sps/crm/models/funnel/sdk/client", () => ({
@@ -25,8 +28,21 @@ jest.mock("@sps/crm/relations/tasks-to-stages/sdk/client", () => ({
 jest.mock(
   "@sps/shared-frontend-components/singlepage/admin-v2/form/relations",
   () => ({
-    AdditionalRelations: (props: Record<string, string>) => (
-      <div data-testid="relations">{JSON.stringify(props)}</div>
+    ...jest.requireActual(
+      "@sps/shared-frontend-components/singlepage/admin-v2/form/relations",
+    ),
+    FormRelations: ({
+      children,
+      sections,
+      ...scope
+    }: {
+      children?: ReactNode;
+      sections?: unknown;
+    }) => (
+      <>
+        <div data-testid="relations">{JSON.stringify(scope)}</div>
+        {children}
+      </>
     ),
   }),
 );
@@ -41,19 +57,19 @@ const routes = [
 beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(useFunnels).mockReturnValue({
-    isSuccess: true,
+    status: "success",
     data: [{ id, name: "Sales" }],
   } as ReturnType<typeof useFunnels>);
   jest.mocked(useStages).mockReturnValue({
-    isSuccess: true,
+    status: "success",
     data: [{ id, name: "Review" }],
   } as ReturnType<typeof useStages>);
   jest.mocked(useTasks).mockReturnValue({
-    isSuccess: true,
+    status: "success",
     data: [{ id, status: "active" }],
   } as ReturnType<typeof useTasks>);
   jest.mocked(useTasksToStages).mockReturnValue({
-    isSuccess: true,
+    status: "success",
     data: [{ id, revision: 1 }],
   } as ReturnType<typeof useTasksToStages>);
 });
@@ -63,41 +79,31 @@ it.each(routes)(
   (route) => {
     const { resource, useRecords } = route;
 
-    const { rerender } = render(
+    render(
       <AdminV2Overview
         language="ru"
         isServer={false}
         url={`/admin/crm/${resource}`}
       />,
     );
-    expect(screen.getByRole("link", { name: id }).getAttribute("href")).toBe(
-      `/ru/admin/crm/${resource}/${id}`,
-    );
+    expect(screen.getByPlaceholderText("Search entities...")).toBeTruthy();
     expect(screen.queryByTestId("relations")).toBeNull();
 
-    rerender(
-      <AdminV2Overview
-        language="ru"
-        isServer={false}
-        url={`/admin/crm/${resource}/${id}`}
-      />,
-    );
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    const dialog = within(screen.getByRole("dialog", { name: "View details" }));
+    expect(
+      dialog.getByRole("heading", {
+        name: new RegExp(`^View ${resource}$`, "i"),
+      }),
+    ).toBeTruthy();
+    expect(
+      JSON.parse(dialog.getByTestId("relations").textContent ?? ""),
+    ).toEqual({ module: "crm", name: resource, id, language: "ru" });
     expect(useRecords).toHaveBeenLastCalledWith({
       params: {
         filters: { and: [{ column: "id", method: "eq", value: id }] },
         limit: 1,
       },
-    });
-    expect(
-      screen.getByRole("link", { name: /^Back to / }).getAttribute("href"),
-    ).toBe(`/ru/admin/crm/${resource}`);
-    expect(
-      JSON.parse(screen.getByTestId("relations").textContent ?? ""),
-    ).toEqual({
-      module: "crm",
-      name: resource,
-      id,
-      language: "ru",
     });
   },
 );
@@ -115,7 +121,7 @@ it("avoids reading invalid records and hides relations when a read is denied", (
   expect(screen.queryByTestId("relations")).toBeNull();
 
   jest.mocked(useTasks).mockReturnValue({
-    isError: true,
+    status: "error",
     data: [{ id }],
     error: Object.assign(new Error("Access denied"), { status: 403 }),
   } as unknown as ReturnType<typeof useTasks>);
@@ -138,14 +144,21 @@ it("keeps relation tables off the module overview and sidebar", () => {
       <AdminV2Overview {...props} />
     </>,
   );
-  expect(screen.getAllByRole("link", { name: "task" })).toHaveLength(2);
+  expect(
+    screen.getByRole("link", { name: "task" }).getAttribute("data-model"),
+  ).toBe("task");
+  expect(
+    screen
+      .getAllByRole("link", { name: "Open model" })
+      .map((link) => link.getAttribute("href")),
+  ).toContain("/ru/admin/crm/task");
   expect(screen.queryByRole("link", { name: "tasks-to-stages" })).toBeNull();
   expect(useTasksToStages).not.toHaveBeenCalled();
 });
 
 it("keeps the saved details mounted after a transient refresh error", () => {
   jest.mocked(useTasks).mockReturnValue({
-    isError: true,
+    status: "error",
     data: [{ id }],
     error: new Error("Network unavailable"),
   } as ReturnType<typeof useTasks>);
@@ -161,4 +174,35 @@ it("keeps the saved details mounted after a transient refresh error", () => {
     "Couldn’t refresh the record.",
   );
   expect(screen.getByTestId("relations")).toBeTruthy();
+});
+
+it("keeps the store filter when the Funnel table is embedded in Relations", () => {
+  const { Table } = relationTable(Funnel);
+  const storeId = "9c1b6056-4296-4db0-b4aa-5fd3c829d6b7";
+  const filters = {
+    and: [{ column: "storeId", method: "eq" as const, value: storeId }],
+  };
+  render(
+    <Table
+      scope={{
+        module: "ecommerce",
+        name: "store",
+        id: storeId,
+        language: "ru",
+      }}
+      module="crm"
+      type="model"
+      name="funnel"
+      language="ru"
+      title="Funnels"
+      columns={[{ label: "ID", cell: (record) => record.id }]}
+      getEndpoints={() => ({})}
+      searchableFields={[{ column: "id", match: "uuid" }]}
+      apiProps={{ params: { filters } }}
+    />,
+  );
+  expect(useFunnels).toHaveBeenLastCalledWith(
+    expect.objectContaining({ params: expect.objectContaining({ filters }) }),
+  );
+  expect(screen.getByText(id, { exact: true })).toBeTruthy();
 });

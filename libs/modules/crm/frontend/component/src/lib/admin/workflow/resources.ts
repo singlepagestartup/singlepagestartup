@@ -1,7 +1,7 @@
 export const workflowModels = ["funnel", "stage", "task"] as const;
+export type WorkflowModel = (typeof workflowModels)[number];
 
-export const workflowResources = [
-  ...workflowModels,
+export const workflowRelations = [
   "funnels-to-stages",
   "funnels-to-tasks",
   "tasks-to-stages",
@@ -11,4 +11,4 @@ export const workflowResources = [
   "tasks-to-stages-to-billing-module-transactions",
 ] as const;
 
-export type WorkflowResource = (typeof workflowResources)[number];
+export type WorkflowRelation = (typeof workflowRelations)[number];

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import { workflowModels } from "../../admin/workflow/resources";
-import { WorkflowDetail, WorkflowTable } from "../../admin/workflow/client";
+import { workflowModelComponents } from "../../admin/workflow/models";
+import { WorkflowTable } from "../../admin/workflow/client";
 import { IComponentProps } from "./interface";
 import { getAdminRoutePath } from "@sps/shared-frontend-client-utils";
 import { Component as Form } from "./form";
@@ -21,21 +22,26 @@ export function Component(props: IComponentProps) {
   const resource = remaining.length
     ? undefined
     : workflowModels.find((name) => name === resourceName);
+  const Model = resource ? workflowModelComponents[resource] : undefined;
+  const crmHref = `/${props.language}${ADMIN_BASE_PATH}/crm`;
 
   return (
     <main className="flex-1 overflow-auto bg-background p-6">
       <div className="mx-auto max-w-7xl space-y-4">
         {isOverviewRoute ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {workflowModels.map((name) => (
-              <Link
-                key={name}
-                className="rounded-md border p-4 font-semibold hover:bg-muted"
-                href={ADMIN_BASE_PATH + "/crm/" + name}
-              >
-                {name}
-              </Link>
-            ))}
+            {workflowModels.map((name) => {
+              const Model = workflowModelComponents[name];
+              return (
+                <Model
+                  key={name}
+                  variant="admin-v2-card"
+                  language={props.language}
+                  isServer={props.isServer}
+                  href={`${crmHref}/${name}`}
+                />
+              );
+            })}
             <Form
               language={props.language}
               variant="admin-v2-card"
@@ -69,13 +75,22 @@ export function Component(props: IComponentProps) {
           </div>
         ) : null}
 
-        {resource && recordId ? (
-          <WorkflowDetail
-            key={`${resource}:${recordId}`}
-            language={props.language}
-            resource={resource}
-            id={recordId}
-          />
+        {Model && recordId ? (
+          <>
+            <Link
+              href={`${crmHref}/${resource}`}
+              className="text-sm text-muted-foreground hover:underline"
+            >
+              Back to {resource}s
+            </Link>
+            <Model
+              key={`${resource}:${recordId}`}
+              variant="admin-v2-form"
+              language={props.language}
+              isServer={false}
+              data={{ id: recordId }}
+            />
+          </>
         ) : (
           resource && (
             <WorkflowTable

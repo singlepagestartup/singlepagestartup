@@ -98,6 +98,7 @@ export function ReadOnlyTableView<M extends { id: string }>({
 }
 
 export function ReadOnlyTable<M extends { id: string }>({
+  detailsForm,
   leftModelAdminForm,
   leftModelAdminFormLabel,
   rightModelAdminForm,
@@ -118,6 +119,7 @@ export function ReadOnlyTable<M extends { id: string }>({
           columns={props.columns}
           rows={rows}
           emptyMessage={props.emptyMessage}
+          detailsForm={detailsForm}
           leftModelAdminForm={leftModelAdminForm}
           leftModelAdminFormLabel={leftModelAdminFormLabel}
           rightModelAdminForm={rightModelAdminForm}

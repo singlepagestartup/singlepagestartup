@@ -202,7 +202,7 @@ jest.mock("@sps/rbac/models/execution/frontend/component", () => ({
   Component: () => null,
 }));
 jest.mock("@sps/crm/frontend/component/src/lib/admin/workflow/client", () => ({
-  WorkflowDetail: () => null,
+  WorkflowRelationDetail: () => null,
 }));
 jest.mock("./bindings", () => {
   const { relationCatalog } = jest.requireActual("./catalog");
@@ -704,9 +704,7 @@ it("keeps the other transaction reachable from a self-relation", async () => {
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   expect(screen.queryByRole("checkbox")).toBeNull();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Target Transaction" }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Target Transaction" }));
   expect(
     await screen.findByText("Transaction details for reserved"),
   ).toBeTruthy();

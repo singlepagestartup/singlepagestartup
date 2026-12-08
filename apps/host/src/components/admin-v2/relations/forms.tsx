@@ -3,8 +3,8 @@
 import { Suspense, type ComponentType } from "react";
 import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component";
 import { Component as BillingWallet } from "@sps/billing/models/wallet/frontend/component";
-import { WorkflowDetail } from "@sps/crm/frontend/component/src/lib/admin/workflow/client";
-import { workflowResources } from "@sps/crm/frontend/component/src/lib/admin/workflow/resources";
+import { WorkflowRelationDetail } from "@sps/crm/frontend/component/src/lib/admin/workflow/client";
+import { workflowRelations } from "@sps/crm/frontend/component/src/lib/admin/workflow/resources";
 import { Component as RbacIdentity } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/identity/admin-v2-form";
 import { LinkedFile } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form/LinkedFile";
 import { Component as RbacExecution } from "@sps/rbac/models/execution/frontend/component";
@@ -31,7 +31,7 @@ export function relationBinding(module: string, name: string) {
 
 const detailForms = new Map<string, ComponentType<IAdminRelationEndpointProps>>(
   [
-    ...workflowResources.map(
+    ...workflowRelations.map(
       (resource) =>
         [
           "crm/" + resource,
@@ -40,7 +40,11 @@ const detailForms = new Map<string, ComponentType<IAdminRelationEndpointProps>>(
             language,
           }: IAdminRelationEndpointProps) {
             return (
-              <WorkflowDetail resource={resource} id={id} language={language} />
+              <WorkflowRelationDetail
+                resource={resource}
+                id={id}
+                language={language}
+              />
             );
           },
         ] as const,

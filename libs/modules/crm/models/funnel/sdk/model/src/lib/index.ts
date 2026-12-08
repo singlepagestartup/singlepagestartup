@@ -27,5 +27,6 @@ export interface IModel extends Omit<ISelectSchema, "definition" | "bindings"> {
 }
 
 export const route = "/api/crm/funnels";
+export const adminRecordsRoute = route + "/admin-records";
 
 export * from "./workflow";

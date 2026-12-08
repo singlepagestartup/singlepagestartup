@@ -31,6 +31,8 @@ export interface IComponentProps<
   className?: string;
   /** Create form callback used by the Add button in table-controller. */
   adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
+  /** Opens a read-only record in the standard row drawer. */
+  detailsForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   /**
    * Legacy related form callback.
    * Kept for compatibility but not the primary wiring path in current admin-v2.
@@ -92,6 +94,7 @@ export interface IReadOnlyTableSearchField {
 
 export type IReadOnlyTableNavigation<M extends { id: string }> = Pick<
   IComponentProps<M>,
+  | "detailsForm"
   | "leftModelAdminForm"
   | "leftModelAdminFormLabel"
   | "rightModelAdminForm"

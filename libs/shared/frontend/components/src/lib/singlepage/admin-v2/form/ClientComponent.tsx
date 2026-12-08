@@ -17,9 +17,11 @@ function formatLabel(value?: string) {
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>>,
 ) {
-  const title = props.id
-    ? `Update ${formatLabel(props.name)}`
-    : `Create ${formatLabel(props.name)}`;
+  const title =
+    props.title ??
+    (props.id
+      ? `Update ${formatLabel(props.name)}`
+      : `Create ${formatLabel(props.name)}`);
 
   const body =
     props.id && props.module && props.name ? (

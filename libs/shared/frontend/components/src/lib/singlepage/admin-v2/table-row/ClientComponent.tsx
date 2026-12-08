@@ -24,6 +24,7 @@ import {
 import {
   ArrowLeftFromLine,
   ArrowRightFromLine,
+  Eye,
   Monitor,
   Pencil,
   Trash2,
@@ -51,9 +52,14 @@ export function Component<M extends { id: string }, V>(
   const ctx = useTableContext();
   const canDelete = !props.readOnly && Boolean(props.onDelete);
   const deleteLabel = props.deleteLabel ?? "Delete";
+  const recordForm = props.readOnly ? props.detailsForm : props.adminForm;
+  const recordAction = props.readOnly ? "View details" : "Edit";
+  const RecordIcon = props.readOnly ? Eye : Pencil;
   const hasActions =
     !props.readOnly ||
-    Boolean(props.leftModelAdminForm || props.rightModelAdminForm);
+    Boolean(
+      recordForm || props.leftModelAdminForm || props.rightModelAdminForm,
+    );
 
   async function deleteRow(event: React.MouseEvent<HTMLButtonElement>) {
     if (!props.onDelete || isDeleting || ctx?.bulkDeletePending) {
@@ -185,34 +191,37 @@ export function Component<M extends { id: string }, V>(
                 </Dialog>
               ) : null}
 
-              {!props.readOnly && props.adminForm ? (
+              {recordForm ? (
                 <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className={cn("gap-2", isRelation ? "px-2" : undefined)}
-                    aria-label="Edit"
+                    aria-label={recordAction}
                     onClick={() => setIsEditOpen(true)}
                   >
-                    <Pencil className="h-3 w-3" />
+                    <RecordIcon className="h-3 w-3" />
                     {!isRelation ? (
-                      <span className="hidden lg:inline">Edit</span>
+                      <span className="hidden lg:inline">{recordAction}</span>
                     ) : null}
                   </Button>
                   <SheetContent
                     side="right"
                     className="h-screen w-full max-w-3xl overflow-y-auto p-0 sm:max-w-3xl"
                   >
-                    <SheetTitle className="sr-only">Edit</SheetTitle>
+                    <SheetTitle className="sr-only">{recordAction}</SheetTitle>
                     <SheetDescription className="sr-only">
-                      Edit entity form
+                      {props.readOnly
+                        ? "View saved record"
+                        : "Edit entity form"}
                     </SheetDescription>
-                    {props.adminForm({
-                      language: props.language,
-                      data: props.data,
-                      isServer: false,
-                    })}
+                    {isEditOpen &&
+                      recordForm({
+                        language: props.language,
+                        data: props.data,
+                        isServer: false,
+                      })}
                   </SheetContent>
                 </Sheet>
               ) : null}

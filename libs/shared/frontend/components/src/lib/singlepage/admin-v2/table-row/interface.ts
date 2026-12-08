@@ -43,6 +43,7 @@ export interface IComponentProps<
   selectionDisabled?: boolean;
   /** Edit form callback for the current entity. */
   adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
+  detailsForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   /**
    * Legacy related form callback.
    * Kept for compatibility but not the primary wiring path.
