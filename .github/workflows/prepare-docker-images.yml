@@ -113,7 +113,7 @@ jobs:
       - name: Authenticate registry manifest lookup
         if: ${{ !contains(inputs.TAG, '@') }}
         env:
-          REGISTRY_PASSWORD: ${{ secrets[inputs.PRERELEASE && 'PREVIEW_DOCKER_HUB_PASSWORD' || 'DOCKER_HUB_PASSWORD'] }}
+          REGISTRY_PASSWORD: ${{ (inputs.PRERELEASE && secrets.PREVIEW_DOCKER_HUB_PASSWORD) || (!inputs.PRERELEASE && secrets.DOCKER_HUB_PASSWORD) || '' }}
         run: |
           if [[ -n "$REGISTRY_PASSWORD" ]]; then
             printf '%s' "$REGISTRY_PASSWORD" | docker login "$DOCKER_HUB_URL" \
