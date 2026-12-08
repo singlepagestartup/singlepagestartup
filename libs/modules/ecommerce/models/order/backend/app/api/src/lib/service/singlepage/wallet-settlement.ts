@@ -533,12 +533,12 @@ export class WalletSettlement {
   }
 
   private async payable(orderId: string) {
-    const [order, attempts, allocations] = await Promise.all([
+    const [order, work, attempts, allocations] = await Promise.all([
       this.order.findById({ id: orderId }),
+      this.order.repository.fulfillmentForOrder(orderId),
       this.order.ordersToBillingModulePaymentIntents.find(orderFilter(orderId)),
       this.allocations.findAllocations({ orderId, variants: ["purchase"] }),
     ]);
-    const work = order?.fulfillmentWork;
     const accepted =
       order?.type === "history" &&
       order.status === "delivering" &&

@@ -215,10 +215,10 @@ The payment lock permits a separate request to create a child relation that
 references the Order without updating it.
 Receipts and attachments run after the paid transition commits.
 
-SinglePageStartup uses the confirmed Order check to deliver paid work. The
-delivery service revalidates the recorded invoice and payment intent, then
-grants the buyer access to the receipt and the original of the paid version.
-The Agent outbox retries deferred delivery. To retry one order, send an
+SinglePageStartup uses the confirmed Order check to notify RBAC Subject of a
+settled payment. For a commissioned file, Subject advances the waiting task
+to its delivery stage. Subject grants the buyer access to the accepted original, sends it in the
+order conversation, and completes the delivery stage. It also issues the receipt. To retry the payment check, send an
 authenticated `POST /api/ecommerce/orders/{id}/check` as an operator.
 
 Runtime SDK create calls generate IDs. For partial retries, find an existing side effect by a stable unique key, such as a slug, and use the returned ID in relations. Include all required relation fields when updating a link.
@@ -252,9 +252,11 @@ The Order stores its fulfillment history in the `fulfillmentWork` column, with t
 
 The offer and cart link to the order’s Social thread. Its message composer accepts both text and files. When the assigned agent publishes a result, its reply references the preview file. The buyer can view the image preview in that message and use the same acceptance controls as in the cart.
 
-The customer can request changes or accept the current file. Acceptance starts checkout for that file. A cost-based price also records the settled reservations, conversion rate, source, timestamp and multiplier that produced it. Checkout uses the accepted amount and selected order lines. Editing the catalogue later affects future quotes.
+The customer can request changes or accept the current file. A fixed-price file service uses three consecutive stage actions. Configure system `result-accepted`, system `external-event` on a waiting stage, and system `file-access` on a delivery stage assigned to the agent. Acceptance moves the task to the waiting stage and opens checkout at the price captured on the order. The original stays private while the buyer pays. A fixed-price discussion without a file opens checkout when its task completes.
 
-The order service checks the payment intent, invoice, amount, currency and accepted file before recording payment. Payment makes the receipt available and notifies the task. To send the purchased file, the assigned agent calls `deliver_order_file` for its current task. The server checks the buyer, order, payment and accepted file before granting access. A repeated call returns the same delivery. For a physical order, the assigned employee records preparation, tracking and delivery evidence through the CRM workspace or Subject order API.
+For a cost-based file, the order records the settled reservations, conversion rate, source, timestamp and multiplier used in its quote. Checkout uses the accepted amount and selected order lines. Later catalogue edits apply to future quotes.
+
+The order service checks the payment intent, invoice, amount, currency and accepted file before recording payment. Payment makes the receipt available and notifies the task. For a fixed-price file with the system delivery action, Subject issues the original on entry to the delivery stage. A custom workflow that asks the agent to decide when to send a paid file uses `deliver_order_file`. The server checks the buyer, order, payment and accepted file before granting access. A repeated call returns the same delivery. For a physical order, the assigned employee records preparation, tracking and delivery evidence through the CRM workspace or Subject order API.
 
 Previously delivered orders keep their historical specification snapshots. The employee’s knowledge stays on the employee profile.
 

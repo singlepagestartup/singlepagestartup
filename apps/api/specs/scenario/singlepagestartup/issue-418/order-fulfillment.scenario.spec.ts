@@ -24,6 +24,7 @@ import {
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Table as PublicFile } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as BroadcastDelivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import {
@@ -90,6 +91,7 @@ async function storeWorkAccounts(
   orderId: string,
   ownerId: string,
   assignees: string[],
+  checkout?: { buyerId: string; currencyId: string },
 ) {
   const { bank, open, storeWallet, usd } = await workAccounts(
     subjects,
@@ -115,6 +117,8 @@ async function storeWorkAccounts(
            or target_transaction_id = any(${ids}::uuid[])`;
       await sql`delete from sps_bg_transaction where id = any(${ids}::uuid[])`;
       await sql`delete from sps_bg_wallet_currency where wallet_id = any(${wallets}::uuid[])`;
+      await sql`delete from sps_ee_payment_wallet_assignment where stores_to_billing_module_wallets_id in
+        (select id from sps_ee_store_wallet where wallet_id = any(${wallets}::uuid[]))`;
       await sql`delete from sps_ee_store_wallet where wallet_id = any(${wallets}::uuid[])`;
       await sql`delete from sps_rc_subject_wallet where wallet_id = any(${wallets}::uuid[])`;
       await sql`delete from sps_bg_wallet where id = any(${wallets}::uuid[])`;
@@ -127,7 +131,24 @@ async function storeWorkAccounts(
     usd.id,
     "100",
   );
-  return { usd, storeWallet, agentWallets: wallets.slice(1) };
+  if (checkout) {
+    const payer = await open(checkout.buyerId, checkout.currencyId);
+    const revenue = await open(ownerId, checkout.currencyId);
+    wallets.push(payer, revenue);
+    await subjects.modules.ecommerce.storesToBillingModuleWallets.assign({
+      storeId,
+      walletId: revenue,
+      role: "revenue",
+      currencyId: checkout.currencyId,
+    });
+    await subjects.modules.billing.walletsToCurrencies.applyDelta(
+      payer,
+      checkout.currencyId,
+      "100",
+    );
+    return payer;
+  }
+  return undefined;
 }
 
 async function fixture(
@@ -136,10 +157,12 @@ async function fixture(
   fileDelivery?:
     | "direct"
     | "after-inspection"
+    | "agent-delivery"
     | "agent-followup"
     | "agent-terminal"
     | "agent-legacy",
   fixedResult = false,
+  walletCheckout = false,
 ) {
   const assembly = createAppAssembly();
   const subjects = createSubject(assembly);
@@ -171,6 +194,12 @@ async function fixture(
     await actor("stranger"),
     await actor("manager"),
   ];
+  if (walletCheckout) {
+    const [buyerRole] = await subjects.module.role.find(by("slug", "user"));
+    await subjects.module.subjectsToRoles.create({
+      data: { subjectId: buyer.id, roleId: buyerRole.id },
+    });
+  }
   const store = await ecommerce.store.create({
     data: { slug: `issue418-${suffix}`, title: { en: "Fixture store" } },
   });
@@ -296,10 +325,10 @@ async function fixture(
     for (const id of new Set(
       intents.map((link) => link.billingModulePaymentIntentId),
     )) {
-      await billing.paymentIntent.delete({ id });
+      await db.delete(PaymentIntent).where(eq(PaymentIntent.id, id));
     }
     for (const id of invoiceIds) {
-      await billing.invoice.delete({ id });
+      await db.delete(Invoice).where(eq(Invoice.id, id));
     }
     for (const id of new Set(fileIds)) {
       await subjects.modules.fileStorage.file.privateContent.delete({ id });
@@ -403,12 +432,18 @@ async function fixture(
     fileDelivery === "agent-followup" || fileDelivery === "agent-legacy"
       ? await createAgent()
       : undefined;
-  if (supportAgent) {
-    await storeWorkAccounts(subjects, store.id, orderId, manager.id, [
-      supportAgent,
-      ...(nextAgent ? [nextAgent] : []),
-    ]);
-  }
+  const payerWalletId = supportAgent
+    ? await storeWorkAccounts(
+        subjects,
+        store.id,
+        orderId,
+        manager.id,
+        [supportAgent, ...(nextAgent ? [nextAgent] : [])],
+        walletCheckout
+          ? { buyerId: buyer.id, currencyId: currency.id }
+          : undefined,
+      )
+    : undefined;
   const draft = await crm.funnel.save({
     storeId: store.id,
     name: `Fixture ${kind}`,
@@ -442,9 +477,10 @@ async function fixture(
           id: "payment",
           name: "Awaiting payment",
           behavior: "external-event",
-          ...(supportAgent && {
-            defaultAssigneeSubjectId: supportAgent,
-          }),
+          ...(supportAgent &&
+            fileDelivery !== "agent-delivery" && {
+              defaultAssigneeSubjectId: supportAgent,
+            }),
           actions: [
             {
               id: "paid",
@@ -481,11 +517,18 @@ async function fixture(
               },
             ]
           : []),
-        ...(fileDelivery && (!supportAgent || fileDelivery === "agent-legacy")
+        ...(fileDelivery &&
+        (!supportAgent ||
+          fileDelivery === "agent-delivery" ||
+          fileDelivery === "agent-legacy")
           ? [
               {
                 id: "file-delivery",
                 name: "Release purchased file",
+                ...(fileDelivery === "agent-delivery" && {
+                  output: "chat" as const,
+                  instruction: "Send the accepted original.",
+                }),
                 ...(supportAgent && {
                   defaultAssigneeSubjectId: supportAgent,
                 }),
@@ -650,6 +693,7 @@ async function fixture(
   };
   return {
     assembly,
+    payerWalletId,
     supportAgent,
     nextAgent,
     subjects,
@@ -779,8 +823,26 @@ it("replaces an accepted result after correcting a legacy single-unit cart", asy
   expect(Number(invoice.amount)).toBe(25);
 });
 
-it("keeps the fixed result price captured on the order when the offer changes", async () => {
-  const f = await fixture("individual-service", 1, undefined, true);
+it.each([
+  { flow: "closure at review", staged: false, wallet: false },
+  {
+    flow: "provider payment followed by file delivery",
+    staged: true,
+    wallet: false,
+  },
+  {
+    flow: "wallet payment followed by file delivery",
+    staged: true,
+    wallet: true,
+  },
+])("keeps the fixed result price ($flow)", async ({ staged, wallet }) => {
+  const f = await fixture(
+    "individual-service",
+    1,
+    staged ? "agent-delivery" : undefined,
+    true,
+    wallet,
+  );
   const assignee = await f.subjects.create({ data: { variant: "agent" } });
   cleanup.push(() => f.subjects.delete({ id: assignee.id }));
   await f.subjects.customerWork.ensureWorkspaceChannel(f.buyer.id, f.task);
@@ -813,10 +875,17 @@ it("keeps the fixed result price captured on the order when the offer changes", 
               name: "Accept result",
               actors: ["system"],
               evidence: ["result-accepted"],
-              outcome: "completed",
+              ...(staged
+                ? { nextStageId: "payment" }
+                : { outcome: "completed" as const }),
             },
           ],
         },
+        ...(staged
+          ? current.definition.stages.filter(({ id }) =>
+              ["payment", "file-delivery"].includes(id),
+            )
+          : []),
       ],
     }),
   });
@@ -896,11 +965,12 @@ it("keeps the fixed result price captured on the order when the offer changes", 
       `Accepting the current result returned ${accepted.status}: ${await accepted.text()}`,
     );
   }
-  expect(await f.crm.task.get(f.scope)).toMatchObject({
-    stageId: "review",
-    status: "closed",
-    outcome: "completed",
-  });
+  const acceptedTask = await f.crm.task.get(f.scope);
+  expect(acceptedTask).toMatchObject(
+    staged
+      ? { stageId: "payment", status: "active", outcome: null }
+      : { stageId: "review", status: "closed", outcome: "completed" },
+  );
 
   const cart = await f.subjects.ecommerceModuleOrderCartDetails({
     subjectId: f.buyer.id,
@@ -915,32 +985,216 @@ it("keeps the fixed result price captured on the order when the offer changes", 
   expect(await f.getWork()).toMatchObject({
     state: "awaiting-payment",
     acceptedFileId: result.id,
+    paidFileId: null,
+    result: null,
   });
-  const invoice = await f.preparePayment();
-  expect(Number(invoice.amount)).toBe(25);
-  const links =
-    await f.ecommerce.order.ordersToBillingModulePaymentIntents.find(
-      by("orderId", f.orderId),
+  const originalPaths = [
+    `${f.route}/artifacts/${result.originalFileId}`,
+    protectedFileContentPath(f.buyer.id, result.originalFileId),
+  ];
+  const expectOriginalPrivate = async () => {
+    for (const path of originalPaths) {
+      for (const method of ["GET", "HEAD"]) {
+        expect(
+          (await request(path, { method, headers: f.buyer.headers })).ok,
+        ).toBe(false);
+      }
+    }
+  };
+  await expectOriginalPrivate();
+  const accountsPath = `/api/rbac/subjects/${f.buyer.id}/billing-module/accounts`;
+  const terms = {
+    walletId: f.payerWalletId,
+    orderId: f.orderId,
+    currencyId: f.currency.id,
+  };
+  let invoiceId: string | undefined;
+  let settle: () => Promise<Response>;
+  if (wallet) {
+    const prepared = await request(
+      accountsPath,
+      json(f.buyer.headers, {
+        data: { ...terms, operation: "preparePayment" },
+      }),
     );
-  expect(links).toMatchObject([
-    {
-      purchaseSnapshot: {
-        amount: "25.00",
-        orderAmount: "25",
-        currencyId: f.currency.id,
+    if (!prepared.ok)
+      throw new Error(
+        `Wallet checkout returned ${prepared.status}: ${await prepared.text()}`,
+      );
+    const { data: quote } = await prepared.json();
+    expect(Number(quote.amount)).toBe(25);
+    const pay = {
+      ...terms,
+      operation: "pay",
+      paymentIntentId: quote.paymentIntentId,
+      operationKey: randomUUID(),
+    };
+    settle = () => request(accountsPath, json(f.buyer.headers, { data: pay }));
+  } else {
+    const invoice = await f.preparePayment();
+    expect(Number(invoice.amount)).toBe(25);
+    invoiceId = invoice.id;
+    settle = () => f.webhook(invoice.id);
+    const links =
+      await f.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+        by("orderId", f.orderId),
+      );
+    expect(links).toMatchObject([
+      {
+        purchaseSnapshot: {
+          amount: "25.00",
+          orderAmount: "25",
+          currencyId: f.currency.id,
+        },
       },
-    },
-  ]);
-  const webhooks = await Promise.all([
-    f.webhook(invoice.id),
-    f.webhook(invoice.id),
-  ]);
-  expect(webhooks.map(({ status }) => status)).toEqual([200, 200]);
-  const checks = await Promise.all([f.check(), f.check()]);
-  expect(checks.map(({ ok }) => ok)).toEqual([true, true]);
+    ]);
+  }
+  if (staged) {
+    expect(await f.work.findByOrder(f.orderId)).toMatchObject({
+      paid: null,
+      deliveredAt: null,
+    });
+    await expect(
+      f.subjects.orderWork.consumePayment({
+        orderId: f.orderId,
+        eventId: randomUUID(),
+      }),
+    ).rejects.toThrow(/payment event does not exist/i);
+    expect(await f.crm.task.get(f.scope)).toMatchObject({
+      stageId: "payment",
+      status: "active",
+      revision: acceptedTask.revision,
+    });
+    await expectOriginalPrivate();
+  }
+  const settlements = await Promise.all([settle(), settle()]);
+  expect(settlements.map(({ status }) => status)).toEqual([200, 200]);
+  if (!wallet) {
+    const checks = await Promise.all([f.check(), f.check()]);
+    expect(checks.map(({ ok }) => ok)).toEqual([true, true]);
+  }
   expect(await f.getWork()).toMatchObject({
     paidFileId: result.id,
   });
+  if (!staged) {
+    return;
+  }
+
+  const work = (await f.work.findByOrder(f.orderId))!;
+  const payment = work.paid!;
+  expect(payment).toMatchObject({
+    fileId: result.id,
+    ...(wallet ? { transactionId: expect.any(String) } : { invoiceId }),
+    currencyId: f.currency.id,
+  });
+  expect(Number(payment.price)).toBe(25);
+  expect(work.deliveredAt).toBeTruthy();
+  const paymentEvent = { orderId: f.orderId, eventId: payment.id };
+  const completed = await f.crm.task.get(f.scope);
+  expect(completed).toMatchObject({
+    stageId: "file-delivery",
+    status: "closed",
+    outcome: "completed",
+  });
+  const paymentTransition = await f.crm.tasksToStages.byOperation(
+    f.task.id,
+    `order-payment:${payment.id}`,
+  );
+  expect(paymentTransition).toMatchObject({
+    kind: "transitioned",
+    actorKind: "system",
+    status: "active",
+    detail: {
+      previousStageId: "payment",
+      stageId: "file-delivery",
+      evidence: { kind: "external-event", referenceId: payment.id },
+    },
+  });
+  const deliveryTransition = await f.crm.tasksToStages.byOperation(
+    f.task.id,
+    `order-file-delivery:${payment.id}`,
+  );
+  expect(deliveryTransition).toMatchObject({
+    kind: "transitioned",
+    actorKind: "system",
+    status: "closed",
+    revision: completed.revision,
+    detail: {
+      stageId: "file-delivery",
+      actionId: "issue-file",
+      evidence: {
+        kind: "file-access",
+        orderId: f.orderId,
+        grantId: result.originalFileId,
+      },
+    },
+  });
+  expect(deliveryTransition.revision).toBeGreaterThan(
+    paymentTransition.revision,
+  );
+
+  expect((await settle()).status).toBe(200);
+  if (wallet) {
+    expect(
+      Number(
+        await f.billing.walletsToCurrencies.total(
+          f.payerWalletId!,
+          f.currency.id,
+        ),
+      ),
+    ).toBe(75);
+  }
+  await f.subjects.orderWork.consumePayment(paymentEvent);
+  expect(await f.crm.task.get(f.scope)).toMatchObject({
+    stageId: completed.stageId,
+    status: completed.status,
+    revision: completed.revision,
+  });
+  expect(await f.getWork()).toMatchObject({
+    state: "delivered",
+    paidFileId: result.id,
+    result: { id: result.originalFileId },
+    deliveryStatus: "available",
+  });
+  expect(await f.work.findByOrder(f.orderId)).toMatchObject({
+    deliveredAt: work.deliveredAt,
+  });
+  expect(
+    await f.subjects.customerWork.listPendingWork({ taskId: f.task.id }),
+  ).toHaveLength(0);
+  const taskEvents = await f.crm.tasksToStages.find(by("taskId", f.task.id));
+  expect(
+    taskEvents.filter(
+      ({ kind, detail }) =>
+        detail.stageId === "file-delivery" &&
+        (kind === "stage-entry" || kind === "customer-work-resumed"),
+    ),
+  ).toHaveLength(0);
+  const notices = await f.subjects.modules.social.message.find(
+    by("workReplyKey", `order-result:${result.originalFileId}`),
+  );
+  expect(notices).toMatchObject([
+    {
+      metadata: {
+        customerWorkAttachments: [{ id: result.originalFileId }],
+      },
+    },
+  ]);
+  for (const path of originalPaths) {
+    const read = await request(path, { headers: f.buyer.headers });
+    expect(read.status).toBe(200);
+    expect(await read.text()).toBe("original revised");
+  }
+  expect(
+    (
+      await request(
+        protectedFileContentPath(f.buyer.id, first.originalFileId),
+        {
+          headers: f.buyer.headers,
+        },
+      )
+    ).ok,
+  ).toBe(false);
 });
 
 it("keeps a paid original private both during inspection and after entering a delivery stage without an agent decision", async () => {

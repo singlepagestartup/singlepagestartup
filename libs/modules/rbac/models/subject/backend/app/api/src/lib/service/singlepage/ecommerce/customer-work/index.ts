@@ -7869,7 +7869,8 @@ export class Service {
           !order.deliveredAt &&
           order.paid &&
           acceptedPaidFile &&
-          !isStoreTest(task.openingKey)
+          !isStoreTest(task.openingKey) &&
+          (await this.subject.orderWork.canAgentDeliverFile(order))
         ) {
           deliverableOrderFile = {
             paymentId: order.paid.id,

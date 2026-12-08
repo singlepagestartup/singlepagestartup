@@ -63,8 +63,6 @@ export class OrderChatCheckout {
       work.storeId !== task.storeId ||
       work.state !== "awaiting-payment" ||
       isMeteredPaymentMode(work.paymentMode) ||
-      (work.workPricing?.mode === "fixed-result" &&
-        (task.status !== "closed" || task.outcome !== "completed")) ||
       (work.kind === "physical-order" && stage.behavior !== "external-event") ||
       work.paid ||
       (work.kind === "individual-service" &&
@@ -72,6 +70,15 @@ export class OrderChatCheckout {
         !work.files.some(
           (f) => f.id === work.acceptedFileId && !f.invalidatedByCartEdit,
         ))
+    ) {
+      return;
+    }
+    if (
+      work.workPricing?.mode === "fixed-result" &&
+      (task.status !== "closed" || task.outcome !== "completed") &&
+      (!work.acceptedFileId ||
+        stage.behavior !== "external-event" ||
+        !(await this.subject.orderWork.allowsFixedFileCheckout(task, work)))
     ) {
       return;
     }
@@ -178,8 +185,7 @@ export class OrderChatCheckout {
   private async open(ctx: IOrderChatCheckoutContext) {
     const file = ctx.work.files.find((f) => f.id === ctx.work.acceptedFileId);
     const pricing = ctx.work.workPricing;
-    const agreed =
-      file ?? (pricing?.mode === "fixed-result" ? pricing : undefined);
+    const agreed = pricing?.mode === "fixed-result" ? pricing : file;
     if (agreed) {
       const currency = await this.subject.modules.billing.currency.findById({
         id: agreed.currencyId,

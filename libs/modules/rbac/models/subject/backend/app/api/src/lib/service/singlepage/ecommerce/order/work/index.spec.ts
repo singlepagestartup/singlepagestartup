@@ -554,7 +554,10 @@ it.each([
   },
 );
 
-it("opens checkout only after the stage following fixed result acceptance completes", async () => {
+it.each([
+  ["opens checkout after a customized stage completes", false],
+  ["opens checkout and resumes it at the configured payment stage", true],
+] as const)("%s", async (_title, configuredCheckout) => {
   const scope = {
     orderId: "order",
     storeId: "store",
@@ -586,6 +589,7 @@ it("opens checkout only after the stage following fixed result acceptance comple
     revision: 3,
   };
   const next = { ...task, stageId: "fulfill", revision: 4 };
+  let current = task;
   const terminal = {
     ...next,
     status: "closed",
@@ -604,7 +608,37 @@ it("opens checkout only after the stage following fixed result acceptance comple
         },
       ],
     },
-    { id: next.stageId, actions: [] },
+    {
+      id: next.stageId,
+      ...(configuredCheckout && { behavior: "external-event" }),
+      actions: configuredCheckout
+        ? [
+            {
+              id: "confirmed",
+              actors: ["system"],
+              evidence: ["external-event"],
+              nextStageId: "deliver",
+            },
+          ]
+        : [],
+    },
+    ...(configuredCheckout
+      ? [
+          {
+            id: "deliver",
+            output: "chat",
+            defaultAssigneeSubjectId: "delivery-agent",
+            actions: [
+              {
+                id: "delivered",
+                actors: ["system"],
+                evidence: ["file-access"],
+                outcome: "completed",
+              },
+            ],
+          },
+        ]
+      : []),
   ];
   const beginOrderCheckout = jest.fn(async () => {
     expect(saved.state).toBe("awaiting-payment");
@@ -615,7 +649,16 @@ it("opens checkout only after the stage following fixed result acceptance comple
     saved.state = "awaiting-payment";
   });
   const queueStageEntry = jest.fn();
-  const transition = jest.fn().mockResolvedValue(next);
+  const requestFixedResultPayment = jest.fn(
+    async ({ fileId }: { fileId: string }) => {
+      expect(fileId).toBe(file.id);
+      saved.state = "awaiting-payment";
+    },
+  );
+  const transition = jest.fn(async () => {
+    current = next;
+    return next;
+  });
   const service = new Service({
     repository: {
       withSubjectLock: async (_: unknown, run: () => Promise<unknown>) => run(),
@@ -633,9 +676,23 @@ it("opens checkout only after the stage following fixed result acceptance comple
           withTask: async (
             _: unknown,
             run: (current: typeof task) => Promise<unknown>,
-          ) => run(task),
+          ) => run(current),
           getFunnel: jest.fn().mockResolvedValue({ definition: { stages } }),
           transition,
+        },
+        tasksToStages: {
+          byOperation: jest.fn().mockResolvedValue({
+            kind: "transitioned",
+            detail: {
+              previousStageId: task.stageId,
+              stageId: next.stageId,
+              evidence: {
+                kind: "result-accepted",
+                orderId: scope.orderId,
+                fileId: file.id,
+              },
+            },
+          }),
         },
       },
       ecommerce: {
@@ -646,7 +703,11 @@ it("opens checkout only after the stage following fixed result acceptance comple
             assertResultQuantitySnapshot: jest.fn(),
             findByOrder: async () => saved,
             completeFixedDiscussion,
+            requestFixedResultPayment,
             accept: async ({ operationKey }: { operationKey: string }) => {
+              if (saved.acceptedFileId) {
+                return saved;
+              }
               saved.state = "accepted";
               saved.acceptedFileId = file.id;
               saved.decisions.push({
@@ -671,9 +732,24 @@ it("opens checkout only after the stage following fixed result acceptance comple
   await expect(
     service.accept(scope.customerId, command),
   ).resolves.toMatchObject({
-    state: "accepted",
+    state: configuredCheckout ? "awaiting-payment" : "accepted",
     acceptedFileId: file.id,
   });
+  if (configuredCheckout) {
+    expect(queueStageEntry).not.toHaveBeenCalled();
+    expect(beginOrderCheckout).toHaveBeenCalledTimes(1);
+    saved.state = "accepted";
+    await expect(
+      service.accept(scope.customerId, command),
+    ).resolves.toMatchObject({
+      state: "awaiting-payment",
+      acceptedFileId: file.id,
+    });
+    expect(transition).toHaveBeenCalledTimes(1);
+    expect(requestFixedResultPayment).toHaveBeenCalledTimes(2);
+    expect(completeFixedDiscussion).not.toHaveBeenCalled();
+    return;
+  }
   expect(queueStageEntry).toHaveBeenCalledWith(next);
   expect(beginOrderCheckout).not.toHaveBeenCalled();
   await expect(

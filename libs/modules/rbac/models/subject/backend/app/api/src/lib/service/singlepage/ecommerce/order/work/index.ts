@@ -36,7 +36,9 @@ import {
 import type { Service as Subject } from "../../../index";
 import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
 import {
+  fixedFileCheckoutStages,
   imageOrderResult,
+  isFixedFilePaymentStage,
   pdfChatDocument,
   pdfOrderResult,
   readOrderPdfText,
@@ -674,6 +676,23 @@ export class Service {
             if (isMeteredPaymentMode(revised.paymentMode)) {
               return this.deliverIncludedResult(request, moved);
             }
+            if (fixedResult && stage) {
+              const checkout = fixedFileCheckoutStages(
+                funnel.definition.stages,
+                stage.id,
+              );
+              if (
+                checkout &&
+                isFixedFilePaymentStage(moved, checkout.paymentStage)
+              ) {
+                return this.beginFixedFileCheckout(
+                  moved,
+                  checkout.paymentStage,
+                  revised,
+                  file.id,
+                );
+              }
+            }
             if (next) {
               if (moved.status === "closed") {
                 if (fixedResult) {
@@ -704,6 +723,33 @@ export class Service {
         if (isMeteredPaymentMode(revised.paymentMode)) {
           const task = await this.subject.modules.crm.task.get(scope);
           return this.deliverIncludedResult(request, task);
+        }
+        if (
+          revised.workPricing?.mode === "fixed-result" &&
+          !revised.paid &&
+          revised.acceptedFileId === file.id
+        ) {
+          return this.subject.modules.crm.task.withTask(scope, async (task) => {
+            const {
+              definition: { stages },
+            } = await this.subject.modules.crm.task.getFunnel(scope);
+            const checkout = await this.acceptedFileCheckoutStages(
+              revised,
+              stages,
+            );
+            if (
+              checkout &&
+              isFixedFilePaymentStage(task, checkout.paymentStage)
+            ) {
+              return this.beginFixedFileCheckout(
+                task,
+                checkout.paymentStage,
+                revised,
+                file.id,
+              );
+            }
+            return this.describe(customerId, revised);
+          });
         }
         return this.describe(customerId, revised);
       },
@@ -832,6 +878,79 @@ export class Service {
     });
   }
 
+  private async acceptedFileCheckoutStages(
+    work: IOrderWork,
+    stages: IFunnelStage[],
+  ) {
+    if (
+      work.workPricing?.mode !== "fixed-result" ||
+      !work.acceptedFileId ||
+      isMeteredPaymentMode(work.paymentMode)
+    ) {
+      return;
+    }
+    if (!stages.some((stage) => stage.behavior === "external-event")) {
+      return;
+    }
+    const accepted = work.decisions.find(
+      (decision) =>
+        decision.kind === "accepted" && decision.fileId === work.acceptedFileId,
+    );
+    if (!accepted) {
+      return;
+    }
+    const transition = await this.subject.modules.crm.tasksToStages.byOperation(
+      work.taskId,
+      `result-accepted:${accepted.operationKey}`,
+    );
+    const evidence = transition?.detail.evidence;
+    if (
+      transition?.kind !== "transitioned" ||
+      evidence?.kind !== "result-accepted" ||
+      evidence.orderId !== work.orderId ||
+      evidence.fileId !== work.acceptedFileId
+    ) {
+      return;
+    }
+    const reviewStageId = transition.detail.previousStageId;
+    if (!reviewStageId) {
+      return;
+    }
+    const checkout = fixedFileCheckoutStages(stages, reviewStageId);
+    return checkout?.paymentStage.id === transition.detail.stageId
+      ? checkout
+      : undefined;
+  }
+
+  private async fileCheckoutForTask(work: IOrderWork) {
+    const {
+      definition: { stages },
+    } = await this.subject.modules.crm.task.getFunnel(work);
+    return this.acceptedFileCheckoutStages(work, stages);
+  }
+
+  async allowsFixedFileCheckout(task: ITask, work: IOrderWork) {
+    const checkout = await this.fileCheckoutForTask(work);
+    return Boolean(
+      checkout && isFixedFilePaymentStage(task, checkout.paymentStage),
+    );
+  }
+
+  private async beginFixedFileCheckout(
+    task: ITask,
+    stage: IFunnelStage,
+    work: IOrderWork,
+    fileId: string,
+  ) {
+    await this.work.requestFixedResultPayment({ ...work, fileId });
+    const payable = await this.work.read(work);
+    if (!payable.paid && payable.state !== "awaiting-payment") {
+      throw new Error("Conflict error. The accepted result cannot be paid for");
+    }
+    await this.subject.customerWork.beginOrderCheckout(task, stage);
+    return this.describe(work.customerId, payable);
+  }
+
   async completeTask(task: ITask) {
     if (
       !task.orderId ||
@@ -843,6 +962,7 @@ export class Service {
     const work = await this.work.findByOrder(task.orderId);
     if (
       work?.workPricing?.mode !== "fixed-result" ||
+      work.paid ||
       work.taskId !== task.id ||
       work.storeId !== task.storeId ||
       work.customerId !== task.customerId
@@ -882,35 +1002,81 @@ export class Service {
       const stages = funnel.definition.stages;
       const conversation = this.subject.customerWork;
       const messageId = await conversation.postOrderPayment(task, payment);
-      const moved = await this.recordPayment(work, task, stages, payment);
-      const target = moved ?? (!work.receiptFileId ? task : undefined);
-      const next =
-        target && stages.find((stage) => stage.id === target.stageId);
-      if (target && target.status !== "closed" && next) {
-        queuedReply = Boolean(
-          await conversation.enterPaidOrderStage(
-            target,
-            next,
-            messageId,
+      const checkout = await this.acceptedFileCheckoutStages(work, stages);
+      if (checkout && task.status !== "closed") {
+        if (!payment.fileId || payment.fileId !== work.acceptedFileId) {
+          throw new Error(
+            "Conflict error. Payment does not match the accepted result",
+          );
+        }
+        const target = isFixedFilePaymentStage(task, checkout.paymentStage)
+          ? await this.recordPayment(
+              work,
+              task,
+              [checkout.paymentStage],
+              payment,
+            )
+          : task;
+        if (
+          !target ||
+          target.stageId !== checkout.deliveryStage.id ||
+          target.status !== "active"
+        ) {
+          throw new Error(
+            "Conflict error. The paid result did not enter the configured delivery stage",
+          );
+        }
+        const assigned = await conversation.assignStageEmployee(
+          target,
+          checkout.deliveryStage,
+        );
+        const delivered = await this.releasePaidFile(
+          work,
+          payment,
+          payment.fileId,
+        );
+        await this.postDeliveredFile(assigned, delivered.originalFileId);
+        const completed = await this.finishAgentFileStage(
+          assigned,
+          checkout.deliveryStage,
+          delivered.originalFileId,
+          { paymentId: payment.id, fileId: payment.fileId },
+        );
+        if (
+          completed?.status !== "closed" ||
+          completed.outcome !== "completed"
+        ) {
+          throw new Error(
+            "Conflict error. Delivery did not complete the configured stage",
+          );
+        }
+      } else if (!checkout && !(payment.fileId && work.deliveredAt)) {
+        const moved = await this.recordPayment(work, task, stages, payment);
+        const target = moved ?? (!work.receiptFileId ? task : undefined);
+        const next =
+          target && stages.find((stage) => stage.id === target.stageId);
+        if (target && target.status !== "closed" && next) {
+          queuedReply = Boolean(
+            await conversation.enterPaidOrderStage(
+              target,
+              next,
+              messageId,
+              payment,
+            ),
+          );
+        }
+        const terminal = moved ?? task;
+        if (
+          payment.fileId &&
+          terminal.status === "closed" &&
+          terminal.outcome === "completed"
+        ) {
+          const delivered = await this.releasePaidFile(
+            work,
             payment,
-          ),
-        );
-      }
-      if (
-        payment.fileId &&
-        (task.status === "closed" || moved?.status === "closed")
-      ) {
-        const released = await this.work.releasePaidFile(
-          { ...work, eventId: payment.id, fileId: payment.fileId },
-          (scope, ids) => this.grantFiles(scope, ids),
-        );
-        if (released.originalFileId) {
-          await conversation.postOrderNotice(task, {
-            key: `order-result:${released.originalFileId}`,
-            source: "order-result",
-            text: "Оплата подтверждена. Оригинал доступен для скачивания.",
-            documentId: released.originalFileId,
-          });
+            payment.fileId,
+          );
+          await this.postDeliveredFile(terminal, delivered.originalFileId);
         }
       }
       const recorded = await this.work.issueReceipt(
@@ -933,6 +1099,33 @@ export class Service {
     return result;
   }
 
+  private releasePaidFile(
+    work: IInternalScope,
+    payment: IOrderWorkPayment,
+    fileId: string,
+  ) {
+    return this.work.releasePaidFile(
+      { ...work, eventId: payment.id, fileId },
+      (scope, ids) => this.grantFiles(scope, ids),
+    );
+  }
+
+  private postDeliveredFile(task: ITask, fileId: string) {
+    return this.subject.customerWork.postOrderNotice(task, {
+      key: `order-result:${fileId}`,
+      source: "order-result",
+      text: "Оплата подтверждена. Оригинал доступен для скачивания.",
+      documentId: fileId,
+    });
+  }
+
+  async canAgentDeliverFile(work: IOrderWork) {
+    if (work.workPricing?.mode !== "fixed-result" || !work.acceptedFileId) {
+      return true;
+    }
+    return !(await this.fileCheckoutForTask(work));
+  }
+
   async releaseAgentFile(
     task: ITask,
     selection: { paymentId: string; fileId: string },
@@ -945,6 +1138,12 @@ export class Service {
     ) {
       throw new Error(
         "Conflict error. This assignment cannot deliver an order file",
+      );
+    }
+    const work = await this.work.findByOrder(task.orderId);
+    if (!work || !(await this.canAgentDeliverFile(work))) {
+      throw new Error(
+        "Conflict error. The current stage cannot deliver the paid result",
       );
     }
     return this.work.releasePaidFile(
@@ -973,6 +1172,7 @@ export class Service {
     if (
       !work?.paid ||
       work.paid.id !== selection.paymentId ||
+      work.paid.fileId !== selection.fileId ||
       !work.deliveredAt ||
       work.resultFileId !== fileId
     ) {

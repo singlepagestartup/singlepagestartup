@@ -375,13 +375,27 @@ export class Service {
     });
   }
 
-  async completeFixedDiscussion(input: IOrderWorkScope) {
+  completeFixedDiscussion(input: IOrderWorkScope) {
+    return this.requestFixedPayment(input);
+  }
+
+  requestFixedResultPayment(input: IOrderWorkScope & { fileId: string }) {
+    return this.requestFixedPayment(input, input.fileId);
+  }
+
+  private async requestFixedPayment(input: IOrderWorkScope, fileId?: string) {
     await this.withOrderLock(input.orderId, async () => {
       const work = await this.require(input);
       const hasFinishedResult =
-        work.state === "accepted" && Boolean(work.acceptedFileId);
+        work.state === "accepted" &&
+        Boolean(work.acceptedFileId) &&
+        (fileId === undefined ||
+          (work.acceptedFileId === fileId &&
+            work.files.some(
+              (file) => file.id === fileId && !file.invalidatedByCartEdit,
+            )));
       const hasNoResult =
-        work.state === "awaiting-result" && !work.files.length;
+        !fileId && work.state === "awaiting-result" && !work.files.length;
       if (
         work.workPricing?.mode !== "fixed-result" ||
         (!hasFinishedResult && !hasNoResult) ||

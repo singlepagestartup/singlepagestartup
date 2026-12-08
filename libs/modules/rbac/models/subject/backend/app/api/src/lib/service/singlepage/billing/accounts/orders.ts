@@ -253,6 +253,7 @@ export class AccountOrders {
             );
           },
         );
+        await this.ecommerce.order.deliverConfirmedWork(c.orderId);
         if (effect) await this.proceed.dispatchPaidEffects(effect);
         return {
           receiptId: receipt.id,

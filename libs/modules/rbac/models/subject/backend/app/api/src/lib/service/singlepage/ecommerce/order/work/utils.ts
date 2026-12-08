@@ -3,6 +3,72 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { jsPDF } from "jspdf";
 import sharp from "sharp";
+import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
+
+function systemAction(
+  stage: IFunnelStage | undefined,
+  evidence: "result-accepted" | "external-event" | "file-access",
+) {
+  const actions = stage?.actions.filter(
+    (action) =>
+      action.actors.includes("system") && action.evidence.includes(evidence),
+  );
+  return actions?.length === 1 ? actions[0] : undefined;
+}
+
+export function fixedFileCheckoutStages(
+  stages: IFunnelStage[],
+  reviewStageId: string,
+) {
+  const activeStage = (id: string | undefined) =>
+    stages.find((stage) => stage.id === id && !stage.archived);
+  const acceptance = systemAction(
+    activeStage(reviewStageId),
+    "result-accepted",
+  );
+  const paymentStage = activeStage(acceptance?.nextStageId);
+  if (
+    acceptance?.outcome ||
+    paymentStage?.behavior !== "external-event" ||
+    (paymentStage.waiting &&
+      paymentStage.waiting.expectedEvent !== "external-event")
+  ) {
+    return;
+  }
+  const payment = systemAction(paymentStage, "external-event");
+  const deliveryStage = activeStage(payment?.nextStageId);
+  const delivery = systemAction(deliveryStage, "file-access");
+  if (
+    payment?.outcome ||
+    !deliveryStage?.defaultAssigneeSubjectId ||
+    deliveryStage.behavior ||
+    (deliveryStage.output ?? "chat") !== "chat" ||
+    deliveryStage.waiting ||
+    delivery?.outcome !== "completed" ||
+    delivery.nextStageId ||
+    delivery.deliveryStage ||
+    deliveryStage.actions.some(
+      (action) =>
+        action.actors.includes("system") &&
+        (action.evidence.includes("external-event") ||
+          action.evidence.includes("delivery")),
+    )
+  ) {
+    return;
+  }
+  return { paymentStage, deliveryStage };
+}
+
+export function isFixedFilePaymentStage(
+  task: { status: string; stageId: string; expectedEvent?: string | null },
+  stage: IFunnelStage,
+) {
+  return (
+    task.stageId === stage.id &&
+    (task.status === "active" ||
+      (task.status === "waiting" && task.expectedEvent === "external-event"))
+  );
+}
 
 function makePdf(
   executionId: string,

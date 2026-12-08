@@ -22,9 +22,9 @@ export async function workAccounts(
   if (!usd) throw new Error("Unable to configure the USD test fixture");
   const bank = await ecommerce.store.create({ data: { slug: randomUUID() } });
   const assignments = ecommerce.storesToBillingModuleWallets;
-  const open = async (subjectId: string) => {
+  const open = async (subjectId: string, currencyId = usd.id) => {
     const wallet = await billing.wallet.create({
-      data: { currencyMode: "single", allowedCurrencyIds: [usd.id] },
+      data: { currencyMode: "single", allowedCurrencyIds: [currencyId] },
     });
     await subject.module.subjectsToBillingModuleWallets.create({
       data: {

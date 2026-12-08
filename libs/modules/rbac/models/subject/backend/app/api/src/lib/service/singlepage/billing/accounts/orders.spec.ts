@@ -1,6 +1,52 @@
 import { AccountOrders } from "./orders";
 import type { AccountServices, WalletAccess } from "./access";
 
+it("dispatches paid work after wallet settlement commits, including a payment retry", async () => {
+  const pay = jest.fn(async () => ({ id: "receipt" }));
+  const deliverConfirmedWork = jest.fn();
+  let locked = false;
+  const service = {
+    repository: {
+      withWalletLocks: async (_: string[], run: () => Promise<unknown>) => {
+        locked = true;
+        try {
+          return await run();
+        } finally {
+          locked = false;
+        }
+      },
+    },
+    modules: {
+      ecommerce: { order: { walletSettlement: { pay }, deliverConfirmedWork } },
+    },
+  };
+  deliverConfirmedWork.mockImplementation(() => expect(locked).toBe(false));
+  const orders = new AccountOrders(
+    service as unknown as AccountServices,
+    { buyer: jest.fn(), wallet: jest.fn() } as unknown as WalletAccess,
+    {
+      fulfillPaidOrderInTransaction: jest.fn(),
+      dispatchPaidEffects: jest.fn(),
+    },
+  );
+  const command = {
+    operation: "pay",
+    orderId: "order",
+    walletId: "wallet",
+    currencyId: "USD",
+    operationKey: "confirm",
+    paymentIntentId: "intent",
+  } as const;
+  pay.mockRejectedValueOnce(new Error("Insufficient funds"));
+  await expect(orders.execute("buyer", command)).rejects.toThrow(
+    "Insufficient funds",
+  );
+  expect(deliverConfirmedWork).not.toHaveBeenCalled();
+  const first = await orders.execute("buyer", command);
+  expect(await orders.execute("buyer", command)).toEqual(first);
+  expect(deliverConfirmedWork.mock.calls).toEqual([["order"], ["order"]]);
+});
+
 it("recomputes checkout options without saving quotes and prepares only the selected account", async () => {
   const currencyId = "usd";
   const wallets = ["first", "second", "another-bank"];

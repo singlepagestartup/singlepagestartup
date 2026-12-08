@@ -618,6 +618,38 @@ async function setup(
                     name: "Принять версию",
                     actors: ["system"],
                     evidence: ["result-accepted"],
+                    nextStageId: "payment",
+                  },
+                ],
+              },
+              {
+                id: "payment",
+                name: "Ожидание оплаты",
+                behavior: "external-event",
+                defaultAssigneeSubjectId: employee.id,
+                actions: [
+                  {
+                    id: "paid",
+                    name: "Оплата подтверждена",
+                    actors: ["system"],
+                    evidence: ["external-event"],
+                    nextStageId: "delivery",
+                  },
+                ],
+              },
+              {
+                id: "delivery",
+                name: "Выдача оригинала",
+                defaultAssigneeSubjectId: employee.id,
+                output: "chat",
+                instruction:
+                  "Отправь покупателю оплаченный оригинал принятой версии в этом чате.",
+                actions: [
+                  {
+                    id: "release",
+                    name: "Открыть доступ к оригиналу",
+                    actors: ["system"],
+                    evidence: ["file-access"],
                     outcome: "completed",
                   },
                 ],
