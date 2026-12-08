@@ -14,7 +14,10 @@ import type {
   IOfferQuote,
   IOfferServiceOption,
   IOfferServiceSelection,
+  IOfferWorkFunding,
+  IOfferWorkPricing,
   IOfferWorkTariff,
+  IMeteredOfferWorkPricing,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IDeliveryRouting } from "./routing";
 
@@ -72,10 +75,102 @@ export class Service {
     offer: IModel,
     proposedFormula?: string,
   ): IOfferWorkTariff | undefined {
+    const pricing = this.meteredWorkPricing(offer, proposedFormula);
+    if (pricing) {
+      const { mode, ...tariff } = pricing;
+      return tariff;
+    }
+    return undefined;
+  }
+
+  workFunding(offer: IModel): IOfferWorkFunding | undefined {
+    const { catalog } = this.deps;
+    const product = catalog.products.get(offer.productId);
+    const key = "work_request_reserve_usd";
+    const rows = (catalog.productAttributes.get(offer.productId) ?? []).filter(
+      (row) => row.key === key,
+    );
+    if (product?.kind !== "service" || !rows.length) {
+      return undefined;
+    }
+    const currencies = catalog.currencies.filter(({ slug }) => slug === "usd");
+    const [currency] = currencies;
+    if (currencies.length !== 1) {
+      throw new Error("Work funding requires exactly one USD currency");
+    }
+    const reserve = new Decimal(this.numberSetting(rows, key));
+    if (
+      rows[0].currencyIds.some((id) => id !== currency.id) ||
+      rows[0].currencyIds.length > 1 ||
+      reserve.lte(0) ||
+      reserve.gte("1e26") ||
+      reserve.decimalPlaces() > Math.min(8, this.deps.precision(currency))
+    ) {
+      throw new Error(
+        "work_request_reserve_usd must be positive and fit the USD wallet precision (up to eight decimal places)",
+      );
+    }
+    return { currencyId: currency.id, reserveUsd: reserve.toFixed() };
+  }
+
+  workPricing(offer: IModel): IOfferWorkPricing | undefined {
+    if (offer.settings.workPaymentMode !== "fixed-result") {
+      return this.meteredWorkPricing(offer);
+    }
+    const { catalog, precision } = this.deps;
+    const product = catalog.products.get(offer.productId);
+    const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
+    const prices = offerAttrs.filter(({ type }) => type === "price");
+    const [price] = prices;
+    const currency = catalog.currencies.find(
+      ({ id }) => id === price?.currencyIds[0],
+    );
+    if (
+      product?.kind !== "service" ||
+      product.type !== "one_off" ||
+      !offer.settings.standalone ||
+      prices.length !== 1 ||
+      price.currencyIds.length !== 1 ||
+      !currency
+    ) {
+      throw new Error(
+        "Fixed-result work requires a standalone service and exactly one offer price",
+      );
+    }
+    const amount = new Decimal(this.unitPriceFor(offer, currency.id));
+    if (
+      amount.lte(0) ||
+      amount.gte("1e26") ||
+      amount.decimalPlaces() > Math.min(8, precision(currency))
+    ) {
+      throw new Error(
+        "The fixed result price must be positive and fit its currency precision",
+      );
+    }
+    const funding = this.workFunding(offer);
+    return {
+      mode: "fixed-result",
+      currencyId: currency.id,
+      price: amount.toFixed(),
+      ...(funding && { reserveUsd: funding.reserveUsd }),
+    };
+  }
+
+  private meteredWorkPricing(
+    offer: IModel,
+    proposedFormula?: string,
+  ): IMeteredOfferWorkPricing | undefined {
     const { catalog } = this.deps;
     const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
+    const mode = offer.settings.workPaymentMode;
+    if (mode === "fixed-result" && proposedFormula === undefined) {
+      return undefined;
+    }
     const expression = proposedFormula ?? Service.offerFormula(offerAttrs);
     if (!expression) {
+      if (mode === "metered") {
+        throw new Error("Metered work requires an offer price formula");
+      }
       return undefined;
     }
     const compiled = compileTariffFormula(expression);
@@ -83,6 +178,9 @@ export class Service {
       throw new Error("Metered work is priced directly in USD");
     }
     if (!compiled.variables.includes("provider_usd")) {
+      if (mode === "metered") {
+        throw new Error("Metered work requires a formula using provider_usd");
+      }
       return undefined;
     }
     const product = catalog.products.get(offer.productId);
@@ -145,28 +243,13 @@ export class Service {
       );
     }
     inputs.work_markup_percent = markup.toFixed();
-    const reserveKey = "work_request_reserve_usd";
-    const reserve = new Decimal(
-      this.numberSetting(
-        (catalog.productAttributes.get(offer.productId) ?? []).filter(
-          (row) => row.key === reserveKey,
-        ),
-        reserveKey,
-      ),
-    );
-    if (
-      reserve.lte(0) ||
-      reserve.gte("1e26") ||
-      reserve.decimalPlaces() >
-        Math.min(8, this.deps.precision(settlementCurrency))
-    ) {
-      throw new Error(
-        "work_request_reserve_usd must be positive and fit the USD wallet precision (up to eight decimal places)",
-      );
+    const funding = this.workFunding(offer);
+    if (!funding) {
+      throw new Error("Missing work_request_reserve_usd for metered work");
     }
     return {
-      reserveUsd: reserve.toFixed(),
-      currencyId,
+      ...funding,
+      mode: "metered",
       formula: expression,
       formulaVersion,
       inputs,
@@ -289,7 +372,9 @@ export class Service {
     const currenciesByOffer = new Map<string, string[]>();
     const formulas = new Map<string, ReturnType<typeof compileTariffFormula>>();
     const isFormulaMetered = (offer: IModel) =>
-      Service.isWorkFormula(catalog.offerAttributes.get(offer.id) ?? []);
+      offer.settings.workPaymentMode === "metered" ||
+      (!offer.settings.workPaymentMode &&
+        Service.isWorkFormula(catalog.offerAttributes.get(offer.id) ?? []));
     result.workMetered = isFormulaMetered(main);
     const supportedCurrencies = (offer: IModel) => {
       const cached = currenciesByOffer.get(offer.id);
@@ -298,15 +383,21 @@ export class Service {
       }
       const coefficients = catalog.storeAttributes.get(offer.storeId) ?? [];
       try {
-        const workTariff = this.workTariff(offer);
-        if (offer.id === main.id && workTariff) result.workTariff = workTariff;
+        const workPricing = this.workPricing(offer);
+        if (offer.id === main.id && workPricing) {
+          result.workPricing = workPricing;
+          if (workPricing.mode === "metered") {
+            const { mode, ...tariff } = workPricing;
+            result.workTariff = tariff;
+          }
+        }
         const pricing = Service.offerPricing(offer, this.deps.catalog);
         const formula = compileTariffFormula(pricing.formula);
         formulas.set(offer.id, formula);
         const supported = catalog.currencies
           .filter((entry) => {
             try {
-              if (workTariff && workTariff.currencyId !== entry.id) {
+              if (workPricing && workPricing.currencyId !== entry.id) {
                 return false;
               }
               if (pricing.unitPricing) {
@@ -819,6 +910,9 @@ export class Service {
           result.currencyIds,
           ...(result.walletDeposit ? ["wallet-deposit"] : []),
           ...(result.workTariff ? [result.workTariff] : []),
+          ...(result.workPricing?.mode === "fixed-result"
+            ? [result.workPricing]
+            : []),
           (result.selectedServices ?? [])
             .map(({ lineId, ...selection }) => selection)
             .sort((a, b) => a.offerId.localeCompare(b.offerId)),
@@ -934,6 +1028,9 @@ export class Service {
   }
 
   private static offerPricing(offer: IModel, catalog: IOfferCatalog) {
+    if (offer.settings.workPaymentMode === "fixed-result") {
+      return { formula: unitFormula, formulaVersion: "1", unitPricing: true };
+    }
     const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
     const specified = Service.offerFormula(offerAttrs);
     const attributes = specified

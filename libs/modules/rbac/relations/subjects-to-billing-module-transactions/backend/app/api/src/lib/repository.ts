@@ -24,7 +24,7 @@ import { Table as FundingOrders } from "@sps/ecommerce/relations/orders-to-billi
 import { Table as FundingAssignments } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/repository/database";
 import "reflect-metadata";
 import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
-import { Table as Events } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/repository/database";
+import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as FunnelTasks } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
 import { Table as Funnels } from "@sps/crm/models/funnel/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
@@ -37,11 +37,9 @@ import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactio
 import { Table as Owners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 const Sender = alias(Owners, "work_sender");
 const Recipient = alias(Owners, "work_recipient");
-const BudgetStage = alias(Events, "work_budget_stage");
-const BudgetTaskStage = alias(TaskStage, "work_budget_task_stage");
 const OriginTransaction = alias(Transaction, "work_origin_transaction");
 const ExecutionEvent = alias(ExecutionStages, "work_execution_event");
-const IndependentOrigin = alias(TaskStage, "work_independent_origin");
+const OriginOrderLink = alias(FundingOrders, "work_origin_order_link");
 const Reconciler = alias(Table, "work_resolving_subject");
 const FundingProvider = alias(Owners, "work_funding_provider");
 const SettlementProvider = alias(Table, "work_settlement_provider");
@@ -55,7 +53,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     for (const table of [
       Transaction,
       Reservations,
-      Events,
+      FundingOrders,
+      Order,
       TaskStage,
       Stage,
       ExecutionLinks,
@@ -66,11 +65,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
     const rootId = sql<string>`coalesce(${Reservations.targetTransactionId}, ${OriginTransaction.id})`;
     const isRoot = sql`${Reservations.targetTransactionId} is null`;
-    const taskId = sql<string>`coalesce(${TaskStage.taskId}, ${IndependentOrigin.taskId})`;
+    const taskId = sql<string>`coalesce(${TaskStage.taskId}, (${Order.fulfillmentWork} ->> 'taskId')::uuid)`;
     const executionUsesStageBudget = sql`${Execution.budget} ->> 'scope' = 'stage'`;
     const budgetStageId = sql<string | null>`
-      case when ${Execution.id} is null then ${BudgetTaskStage.stageId}
-        when ${executionUsesStageBudget} then ${TaskStage.stageId}
+      case when ${executionUsesStageBudget} then ${TaskStage.stageId}
       end
     `;
     return this.db
@@ -85,17 +83,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
         `.as("work_receipt_execution_id"),
         stageId: Stage.key,
         eventId: sql<string | null>`
-          coalesce(${ExecutionEvent.crmModuleTaskStageId},
-            case when ${Events.variant} = 'work' then ${Events.taskToStageId} end)
+          ${ExecutionEvent.crmModuleTaskStageId}
         `.as("work_origin_event_id"),
         budget: sql<string | null>`
-          case when ${Execution.id} is null then ${Events.budget}
-            when ${executionUsesStageBudget} then (${Execution.budget} ->> 'stageAmount')::numeric(44,18)
+          case when ${executionUsesStageBudget} then (${Execution.budget} ->> 'stageAmount')::numeric(44,18)
             else (${Execution.budget} ->> 'taskAmount')::numeric(44,18)
           end
         `.as("work_origin_budget"),
         runBudget: sql<string | null>`
-          coalesce((${Execution.budget} ->> 'runAmount')::numeric(44,18), ${Events.runBudget})
+          (${Execution.budget} ->> 'runAmount')::numeric(44,18)
         `.as("work_origin_run_budget"),
       })
       .from(OriginTransaction)
@@ -133,29 +129,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .leftJoin(
-        Events,
+        OriginOrderLink,
         and(
-          eq(Events.transactionId, rootId),
-          inArray(Events.variant, ["work", "task-scope"]),
-          isNull(Execution.id),
+          eq(OriginOrderLink.transactionId, rootId),
+          eq(OriginOrderLink.variant, "work-funding"),
         ),
       )
-      .leftJoin(
-        IndependentOrigin,
-        eq(IndependentOrigin.id, Events.taskToStageId),
-      )
-      .leftJoin(
-        BudgetStage,
-        and(
-          eq(BudgetStage.transactionId, rootId),
-          eq(BudgetStage.variant, "budget-stage"),
-          isNull(Execution.id),
-        ),
-      )
-      .leftJoin(
-        BudgetTaskStage,
-        eq(BudgetTaskStage.id, BudgetStage.taskToStageId),
-      )
+      .leftJoin(Order, eq(Order.id, OriginOrderLink.orderId))
       .leftJoin(Stage, eq(Stage.id, budgetStageId))
       .where(
         and(

@@ -1,7 +1,5 @@
 import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { McpCatalogUnavailable } from "../../social-module/profile/mcp/catalog";
-import type { IWorkWallets } from "../../billing/work-payment";
-import { InsufficientWorkBalance } from "../../billing/work-ledger";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -11,18 +9,12 @@ import {
 } from "@sps/crm/models/task/sdk/model";
 import {
   coverAttachmentRoleSchema,
-  customerPaysForWork,
-  employeeTrainingStageFunding,
   isAutomaticCoverStage,
-  isOrderPaymentStage,
   stageCompletionCondition,
-  stageWorkFunding,
   stageWorkModelSelection,
   type IFunnelDefinition,
   type IFunnelStage,
-  type IWorkFunding,
 } from "@sps/crm/models/funnel/sdk/model";
-import { supportsNestedWork } from "@sps/shared-third-parties";
 import {
   CUSTOMER_WORK_OFFER_CHOICE_REQUIRED,
   formatWalletTokens,
@@ -78,10 +70,8 @@ import {
   storefrontConsultationPrefix,
   customerWorkReplyFailureNoticeKey,
   customerWorkFundingDelayNoticeKey,
-  customerWorkRatePromptKey,
   executionReplyKeys,
   executionReplyReference,
-  readCustomerWorkRatePrompt,
   canDiscussCompletedOrder,
   isStoreTest,
   storefrontOrderButtonsMetadataKey,
@@ -117,7 +107,7 @@ import {
 } from "./knowledge";
 import type { IStoreEmployeeTrainingScope } from "../../crm/workspace/employees";
 import {
-  EmployeeTrainingBudgetUnavailable,
+  EmployeeTrainingUnavailable,
   employeeTrainingNote,
   refersToTrainingImage,
   employeeTrainingThreadId,
@@ -145,8 +135,6 @@ import { Service as OrderSummary } from "./order-summary";
 import { Service as OrderSupport } from "./order-support-thread";
 import {
   criteria,
-  customerWorkRateApprovalText,
-  customerWorkRateNotice,
   customerWorkReplyFailureText,
   type TCustomerWorkReplyFailure,
   customerWorkRateCapabilities,
@@ -154,12 +142,9 @@ import {
   isOrderPaymentStatusMessage,
   isStorefrontConsultation,
   meteredOrderStages,
-  supportsOrderPricing,
-  fixedWorkFundingRequired,
   readStorefrontOrderReply,
   storefrontOrderReference,
   workTariff,
-  usesPlatformWorkPricing,
   type ICustomerWorkFunding,
 } from "./utils";
 import { WorkMcpSession } from "../../social-module/profile/mcp/work-session";
@@ -207,11 +192,6 @@ interface IMessageEntry {
   linkedAt: Date;
 }
 
-interface ISpendingApproval {
-  approvedMaximum?: string;
-  budgetWallets?: IWorkWallets;
-}
-
 interface IWorkChannel {
   chatId: string;
   threadId: string;
@@ -219,12 +199,6 @@ interface IWorkChannel {
 
 type TChatDecision =
   | { operation: "clarify"; choices: string[]; profileId: string }
-  | {
-      operation: "approve-budget";
-      messageId: string;
-      priceKey: string;
-      maximum?: string;
-    }
   | {
       operation: "accept" | "request-changes" | "decline";
       fileId: string;
@@ -304,7 +278,6 @@ function acceptsStorefrontConsultationStage(stage: IFunnelStage) {
     (stage.operations ?? []).every(
       (operation) => operation === "knowledge-search",
     ) &&
-    !stage.cartOfferIds?.length &&
     !stage.actions.some(({ actors }) => actors.includes("ai")) &&
     !stageCompletionCondition(stage)
   );
@@ -353,14 +326,9 @@ export class Service {
     return new OrderChatCheckout(this.subject, async (task, text, keyboard) => {
       const channel = await this.channel(task.id);
       const profile = await this.assignedAgentProfile(task, channel.chatId);
-      if (!profile) {
-        throw new Error(
-          "Conflict error. The assigned agent is unavailable in the order chat",
-        );
-      }
       const message = await this.writeMessage({
         ...channel,
-        profileId: profile.id,
+        profileId: profile?.id,
         text,
         interaction: keyboard ? { inline_keyboard: keyboard } : undefined,
         requestMetadata: withSocialMessageSystemMetadata({
@@ -449,23 +417,17 @@ export class Service {
       await this.checkout.execute(customerId, deferredCheckout.payment);
       return this.view(customerId, command);
     }
-    if (
-      command.operation === "message" ||
-      command.operation === "approve-budget"
-    ) {
+    if (command.operation === "message") {
       this.wake?.(view.taskId);
     }
     return view;
   }
 
   async assertOrderFunding(scope: ICustomerWorkOfferScope) {
-    const order = await this.crm.funnel.resolve({
-      ...scope,
-      kind: "individual-service",
-    });
-    if (order && fixedWorkFundingRequired(order.definition)) {
+    const selection = await this.selection(scope, true);
+    if (!selection?.workPricing) {
       throw new Error(
-        "Configuration error. Set up USD funding for this service before opening a new order",
+        "Configuration error. Set up the store offer work pricing before opening a new order",
       );
     }
   }
@@ -489,11 +451,11 @@ export class Service {
     const workOrder = Boolean(
       order &&
       (!service ||
-        (offerUsesOrderDiscussion(
-          selection.offer.settings,
-          Boolean(selection.workTariff),
-        ) &&
-          supportsOrderPricing(order.definition, selection.workTariff))),
+        (selection.workPricing &&
+          offerUsesOrderDiscussion(
+            selection.offer.settings,
+            selection.workPricing.mode === "metered",
+          ))),
     );
     const meter = selection.workTariff;
     const workMetered = Boolean(meter);
@@ -509,7 +471,7 @@ export class Service {
       ...(!workMetered &&
         service &&
         order &&
-        fixedWorkFundingRequired(order.definition) && {
+        !selection.workPricing && {
           workFundingRequired: true,
         }),
       ...(tariff && { workTariff: tariff }),
@@ -520,10 +482,7 @@ export class Service {
     definition: IFunnelDefinition,
     catalogTariff: NonNullable<ICustomerWorkFunding["workTariff"]>,
   ): Promise<ICustomerWorkTariff | undefined> {
-    const stages = meteredOrderStages(definition, catalogTariff);
-    if (!stages) {
-      return undefined;
-    }
+    const stages = meteredOrderStages(definition);
     const providers = this.subject.providerConnections;
     try {
       const [currency, fundingTerms] = await Promise.all([
@@ -591,15 +550,8 @@ export class Service {
       !stage ||
       funnel.definition.maintenanceSourceId ||
       !stage.defaultAssigneeSubjectId ||
-      !acceptsStorefrontConsultationStage(stage)
-    ) {
-      return null;
-    }
-    const funding = stageWorkFunding(funnel.definition, stage);
-    if (
-      funding?.payer !== "store-owner" ||
-      !funding.maxRunAmount ||
-      !funding.maxTaskAmount
+      !acceptsStorefrontConsultationStage(stage) ||
+      !(await this.consultationOfferId(storeId))
     ) {
       return null;
     }
@@ -934,11 +886,13 @@ export class Service {
     if (!offer) {
       return null;
     }
-    const workTariff =
+    const workPricing =
       product.kind === "service"
-        ? await ecommerce.storesToProducts.workTariff(offer.id)
+        ? await ecommerce.storesToProducts.workPricing(offer.id)
         : undefined;
-    return { offer, product, workTariff };
+    const workTariff =
+      workPricing?.mode === "metered" ? workPricing : undefined;
+    return { offer, product, workPricing, workTariff };
   }
 
   async canOpenCartDiscussion(scope: ICustomerWorkOfferScope) {
@@ -958,9 +912,7 @@ export class Service {
         ...scope,
         kind: "individual-service",
       });
-      return Boolean(
-        funnel && supportsOrderPricing(funnel.definition, selection.workTariff),
-      );
+      return Boolean(funnel && selection.workPricing);
     } catch (error) {
       if (getHttpErrorType(error).status === 409) {
         return false;
@@ -1651,42 +1603,13 @@ export class Service {
     const stage = funnel.definition.stages.find(
       ({ id }) => id === task.stageId,
     );
-    const funding = stage
-      ? await this.workFunding(task, funnel.definition, stage)
-      : undefined;
-    const meteredOrder =
-      Boolean(funding?.workTariff) || (await this.isMeteredOrder(task));
-    const customerPays =
-      task.status !== "closed" && customerPaysForWork(funding);
-    const price =
-      customerPays && !meteredOrder
-        ? await this.price(task, funding)
-        : undefined;
-    const approval =
-      customerPays && price
-        ? await this.spendingApproval(task, funding, task.revision, price.key)
-        : undefined;
+    const meteredOrder = await this.isMeteredOrder(task);
+    const customerPays = task.status !== "closed" && meteredOrder;
     const primary = await this.channel(task.id);
     const channel = {
       ...primary,
       threadId: selectedThreadId ?? primary.threadId,
     };
-    const ratePromptMessageId =
-      channel.threadId === primary.threadId &&
-      stage &&
-      !stage.archived &&
-      !funnel.definition.maintenanceSourceId &&
-      customerPays &&
-      price &&
-      !approval
-        ? await this.ensureRatePrompt(task, {
-            stage,
-            initial: stage.id === funnel.definition.initialStageId,
-            funding,
-            price,
-            channel,
-          })
-        : undefined;
     const [customerProfiles, canRequestManager, awaitingManager] =
       await Promise.all([
         this.customerProfiles(task),
@@ -1780,11 +1703,16 @@ export class Service {
       if (checkout) {
         checkoutPromptId = this.checkout.current(checkout.work)?.promptId;
       }
-      orderStep =
-        stage.behavior ??
-        (isOrderPaymentStage(stage)
-          ? "ecommerce-module-order-payment"
-          : undefined);
+      if (checkout) {
+        orderStep = "ecommerce-module-order-payment";
+      } else if (
+        stage.actions.some(
+          ({ evidence }) =>
+            evidence.includes("delivery") || evidence.includes("file-access"),
+        )
+      ) {
+        orderStep = "order-file-delivery";
+      }
       if (
         !orderStep &&
         stage.actions.some(
@@ -1822,7 +1750,8 @@ export class Service {
           }
         : undefined,
       status: task.status,
-      ...(discussionOnly && { discussionOnly }),
+      ...(discussionOnly &&
+        orderStep !== "ecommerce-module-order-payment" && { discussionOnly }),
       ...(isStorefrontConsultation(task) && {
         messageInput: {
           attachments: false,
@@ -1837,10 +1766,6 @@ export class Service {
           }
         : undefined,
       customerPays,
-      requiredMaximum: customerPays ? funding.maxTaskAmount : undefined,
-      price: price && { key: price.key, rates: price.rates },
-      approvedMaximum: approval?.approvedMaximum,
-      ratePromptMessageId,
       memory,
       cartProposal,
       assignment:
@@ -2095,17 +2020,16 @@ export class Service {
             "Not Found error. The store has no workflow for this offer",
           );
         }
+        const workPricing =
+          kind === "individual-service" ? selection.workPricing : undefined;
         const workTariff =
-          kind === "individual-service" ? selection.workTariff : undefined;
+          workPricing?.mode === "metered" ? workPricing : undefined;
         if (workTariff && workTariff.settlementCurrency !== "usd") {
           throw new Error(
             "Configuration error. New metered orders require a USD tariff",
           );
         }
-        if (
-          kind === "individual-service" &&
-          !supportsOrderPricing(funnel.definition, workTariff)
-        ) {
+        if (kind === "individual-service" && !workPricing) {
           throw new Error(
             "Conflict error. The order workflow does not match the store offer pricing",
           );
@@ -2147,6 +2071,7 @@ export class Service {
             input,
             product,
             proposal,
+            workPricing?.currencyId,
           );
           const existing = await this.crm.task.list({
             storeId: input.storeId,
@@ -2185,10 +2110,8 @@ export class Service {
             storeId: task.storeId,
             customerId,
             kind: funnel.kind,
-            ...(workTariff && {
-              paymentMode: "metered" as const,
-            }),
-            ...(workTariff && { workTariff }),
+            offerId: offer.id,
+            workPricing,
           });
         }
         const title =
@@ -2673,6 +2596,7 @@ export class Service {
     input: Extract<TOpenCustomerWork, { operation: "add" }>,
     product: IProduct,
     proposal?: IStoredProposal,
+    workCurrencyId?: string,
   ) {
     const serviceProduct = product.kind === "service";
     const existing =
@@ -2707,6 +2631,7 @@ export class Service {
       storeId: input.storeId,
       quantity: input.selection.quantity ?? 1,
       billingModuleCurrencyId:
+        workCurrencyId ??
         input.selection.billingModule?.currency?.id ??
         input.selection.billingModuleCurrencyId,
     });
@@ -2985,69 +2910,102 @@ export class Service {
     );
   }
 
-  workFunding(
+  async workFunding(
     task: CrmTask,
-    definition: IFunnelDefinition,
-    stage: IFunnelStage,
-  ) {
-    return this.effectiveWorkFunding(task, stageWorkFunding(definition, stage));
+    definition?: Pick<IFunnelDefinition, "maintenanceSourceId">,
+    _stage?: IFunnelStage,
+  ): Promise<ICustomerWorkFunding | undefined> {
+    const { billing, ecommerce } = this.subject.modules;
+    if (task.orderId) {
+      const orders = ecommerce.order.work;
+      const order = await orders.findByOrder(task.orderId);
+      if (
+        order?.taskId !== task.id ||
+        order.customerId !== task.customerId ||
+        order.storeId !== task.storeId
+      ) {
+        return undefined;
+      }
+      const tariff = orders.tariff(order);
+      if (isMeteredPaymentMode(order.paymentMode)) {
+        if (!tariff?.reserveUsd) {
+          throw new Error(
+            "Conflict error. The order is missing its agreed USD work tariff",
+          );
+        }
+        return {
+          payer: "customer",
+          currencyId: tariff.currencyId,
+          reserveUsd: tariff.reserveUsd,
+          workTariff: tariff,
+        };
+      }
+      const [currency] = await billing.currency.find(criteria({ slug: "usd" }));
+      if (currency) {
+        return {
+          payer: "store-owner",
+          currencyId: currency.id,
+          reserveUsd: order.workPricing?.reserveUsd,
+        };
+      }
+      return undefined;
+    }
+    const offerId =
+      task.offerId ?? (await this.consultationOfferId(task.storeId));
+    if (offerId) {
+      const offer = await ecommerce.storesToProducts.findById({ id: offerId });
+      if (offer?.storeId !== task.storeId) {
+        return undefined;
+      }
+      const funding = await ecommerce.storesToProducts.workFunding(offerId);
+      if (funding) {
+        return { payer: "store-owner", ...funding };
+      }
+      const [currency] = await billing.currency.find(criteria({ slug: "usd" }));
+      if (currency) {
+        return { payer: "store-owner", currencyId: currency.id };
+      }
+    }
+    if (
+      definition?.maintenanceSourceId ||
+      isStoreEmployeeTraining(task.openingKey) ||
+      isStoreTest(task.openingKey)
+    ) {
+      const [currency] = await billing.currency.find(criteria({ slug: "usd" }));
+      if (currency) {
+        return { payer: "store-owner", currencyId: currency.id };
+      }
+    }
+    return undefined;
   }
 
-  async effectiveWorkFunding(
-    task: CrmTask,
-    funding?: IWorkFunding,
-  ): Promise<ICustomerWorkFunding | undefined> {
-    if (isStorefrontConsultation(task) && funding?.payer !== "store-owner") {
-      throw new Error(
-        "Conflict error. The consultation is no longer funded by the store",
-      );
+  private async consultationOfferId(storeId: string) {
+    const offers = await this.subject.modules.ecommerce.storesToProducts.find(
+      criteria({ storeId }),
+    );
+    for (const offer of offers) {
+      if (!offer.settings?.standalone) {
+        continue;
+      }
+      const product = await this.subject.modules.ecommerce.product.findById({
+        id: offer.productId,
+      });
+      if (
+        product &&
+        selectStoreOfferForProduct({
+          offerId: offer.id,
+          offers: [offer],
+          product,
+          storeId,
+        }) &&
+        (await this.subject.modules.ecommerce.storesToProducts.workFunding(
+          offer.id,
+        ))
+      ) {
+        return offer.id;
+      }
     }
-    if (!funding || !task.orderId) {
-      return funding;
-    }
-    const orders = this.subject.modules.ecommerce.order.work;
-    const order = await orders.findByOrder(task.orderId);
-    const matchesOrder =
-      order?.taskId === task.id &&
-      order.customerId === task.customerId &&
-      order.storeId === task.storeId;
-    const {
-      maxRunAmount: _maxRun,
-      maxTaskAmount: _maxTask,
-      ...uncappedFunding
-    } = funding;
-    if (
-      matchesOrder &&
-      order.kind === "individual-service" &&
-      !isMeteredPaymentMode(order.paymentMode) &&
-      funding.payer === "store-owner"
-    ) {
-      return { ...uncappedFunding, fixedPrice: true };
-    }
-
-    if (!funding.orderFormula && !customerPaysForWork(funding)) {
-      return funding;
-    }
-    const tariff = orders.tariff(order);
-    if (!funding.orderFormula && !tariff) {
-      return funding;
-    }
-    if (
-      !matchesOrder ||
-      !isMeteredPaymentMode(order.paymentMode) ||
-      !tariff?.reserveUsd ||
-      tariff.currencyId !== funding.currencyId
-    ) {
-      throw new Error(
-        "Conflict error. The order is missing its agreed USD work reserve",
-      );
-    }
-    return {
-      ...uncappedFunding,
-      orderFormula: true,
-      multiplier: undefined,
-      workTariff: tariff,
-    };
+    return undefined;
   }
 
   async reserveRequest(
@@ -3079,17 +3037,20 @@ export class Service {
         "Conflict error. The original work request is unavailable",
       );
     }
-    if (
-      origin.actorId !== task.customerId ||
-      origin.kind !== "customer-message"
-    ) {
-      return;
-    }
-    const session = await this.subject.authenticationMe({
-      subjectId: task.customerId,
-    });
-    if (!session?.authenticated) {
-      throw new Error("Forbidden error. Sign in to pay for work on this order");
+    if (origin.kind === "customer-message") {
+      if (origin.actorId !== task.customerId) {
+        throw new Error(
+          "Permission error. The customer work origin belongs to another buyer",
+        );
+      }
+      const session = await this.subject.authenticationMe({
+        subjectId: task.customerId,
+      });
+      if (!session?.authenticated) {
+        throw new Error(
+          "Forbidden error. Sign in to pay for work on this order",
+        );
+      }
     }
     const scope = {
       storeId: task.storeId,
@@ -3097,13 +3058,17 @@ export class Service {
       orderId: task.orderId,
       customerId: task.customerId,
     };
-    return this.subject.workPayment.holdRequest(this.subject.workLedger, {
-      ...scope,
-      eventId,
-      currencyId: tariff.currencyId,
-      amount: tariff.reserveUsd,
-      markupPercent,
-    });
+    const hold = await this.subject.workPayment.holdRequest(
+      this.subject.workLedger,
+      {
+        ...scope,
+        eventId,
+        currencyId: tariff.currencyId,
+        amount: tariff.reserveUsd,
+        markupPercent,
+      },
+    );
+    return { ...hold, requesterId: origin.actorId ?? task.customerId };
   }
 
   private async isMeteredOrder(task: CrmTask) {
@@ -3120,191 +3085,6 @@ export class Service {
       isMeteredPaymentMode(order.paymentMode) &&
       Boolean(orders.tariff(order)?.reserveUsd)
     );
-  }
-
-  private tariffBankTermsKey(wallets: IWorkWallets) {
-    return createHash("sha256")
-      .update(
-        JSON.stringify([
-          wallets.payerWalletId,
-          wallets.recipientWalletId,
-          wallets.recipientSubjectId,
-          wallets.revenueAssignmentId,
-          wallets.bankStoreId,
-        ]),
-      )
-      .digest("hex");
-  }
-
-  private async confirmedWorkWallets(
-    task: CrmTask,
-    funding: IWorkFunding,
-    payerWalletId: string,
-    bankTermsKey: string,
-  ) {
-    let budgetWallets: IWorkWallets;
-    try {
-      budgetWallets = await this.subject.workPayment.approveWallets(
-        task.storeId,
-        task.customerId,
-        funding.currencyId,
-        payerWalletId,
-      );
-    } catch (error) {
-      const { status } = getHttpErrorType(error);
-      if (status === 402 || status === 409) {
-        return undefined;
-      }
-      throw error;
-    }
-    if (bankTermsKey !== this.tariffBankTermsKey(budgetWallets)) {
-      return undefined;
-    }
-    return budgetWallets;
-  }
-
-  private async price(
-    task: CrmTask,
-    funding: ICustomerWorkFunding,
-  ): Promise<ICustomerWorkPrice | undefined> {
-    if (task.assigneeKind !== "ai" || !task.assigneeId) {
-      return undefined;
-    }
-    const funnel = await this.crm.task.getFunnel({
-      taskId: task.id,
-      storeId: task.storeId,
-    });
-    const stage = funnel.definition.stages.find(
-      ({ id, archived }) => id === task.stageId && !archived,
-    );
-    if (!stage) {
-      return undefined;
-    }
-    if (!usesPlatformWorkPricing(funding)) {
-      const currency = await this.subject.modules.billing.currency.findById({
-        id: funding.currencyId,
-      });
-      if (currency?.slug !== "usd") return undefined;
-    }
-    const rates: ICustomerWorkPrice["rates"] = [];
-    const connectionIds: string[] = [];
-    for (const capability of customerWorkRateCapabilities(
-      funnel.definition,
-      stage,
-    )) {
-      const selection = stageWorkModelSelection(stage, capability);
-      try {
-        const providers = this.subject.providerConnections;
-        const binding = usesPlatformWorkPricing(funding)
-          ? await providers.resolveWork(
-              task.storeId,
-              task.assigneeId,
-              capability,
-              providers.workScope(task, stage, funding),
-              selection,
-            )
-          : await providers.resolve(
-              task.storeId,
-              task.assigneeId,
-              capability,
-              selection,
-            );
-        const { model, provider, terms } = binding;
-        if (
-          capability !== "text" &&
-          capability !== "image" &&
-          !supportsNestedWork(provider, model, capability)
-        ) {
-          return undefined;
-        }
-        if (
-          usesPlatformWorkPricing(funding) &&
-          !stage.provider &&
-          (capability === "text" || capability === "image")
-        ) {
-          rates.push(...providers.selectableServerRates(capability, terms));
-        } else {
-          rates.push({ model, provider, capability, ...terms });
-        }
-        if ("connectionId" in binding) {
-          connectionIds.push(binding.connectionId);
-        }
-      } catch (error) {
-        if (!(error instanceof Error)) {
-          throw error;
-        }
-        if (
-          /^(Permission|Forbidden) error\./i.test(error.message) ||
-          (selection && /^Validation error\./i.test(error.message))
-        ) {
-          return undefined;
-        }
-        throw error;
-      }
-    }
-    const key = createHash("sha256")
-      .update(
-        JSON.stringify({
-          publicationId: task.publicationId,
-          stageId: stage.id,
-          funding,
-          connectionIds,
-          rates,
-        }),
-      )
-      .digest("hex");
-    return { key, rates };
-  }
-
-  private async spendingApproval(
-    task: CrmTask,
-    funding: IWorkFunding,
-    revision: number,
-    priceKey: string,
-  ): Promise<ISpendingApproval | undefined> {
-    const approvals = await this.crm.tasksToStages.find({
-      params: {
-        filters: {
-          and: [
-            ...criteria({
-              taskId: task.id,
-              actorId: task.customerId,
-              kind: "customer-budget-approved",
-            }).params.filters.and,
-            { column: "revision", method: "lte", value: revision },
-          ],
-        },
-        orderBy: { and: [{ column: "revision", method: "desc" }] },
-      },
-    });
-    const approval = approvals.find(
-      ({ detail }) =>
-        detail.publicationId === task.publicationId &&
-        detail.stageId === task.stageId &&
-        detail.customerId === task.customerId &&
-        detail.budgetPriceKey === priceKey &&
-        (funding.maxTaskAmount === undefined
-          ? detail.approvedMaximum === undefined
-          : detail.approvedMaximum !== undefined &&
-            new Decimal(detail.approvedMaximum).eq(funding.maxTaskAmount)),
-    )?.detail;
-    if (!approval) return undefined;
-    if (
-      !approval.budgetRates?.some((rate) => rate.settlementCurrency === "usd")
-    ) {
-      return { approvedMaximum: approval.approvedMaximum };
-    }
-    if (!approval.budgetPayerWalletId || !approval.bankTermsKey)
-      return undefined;
-    const budgetWallets = await this.confirmedWorkWallets(
-      task,
-      funding,
-      approval.budgetPayerWalletId,
-      approval.bankTermsKey,
-    );
-    return budgetWallets
-      ? { approvedMaximum: approval.approvedMaximum, budgetWallets }
-      : undefined;
   }
 
   private async createConversation(
@@ -3406,89 +3186,6 @@ export class Service {
     return message.id;
   }
 
-  private async ensureRatePrompt(
-    task: CrmTask,
-    input: {
-      stage: IFunnelStage;
-      initial: boolean;
-      funding: ICustomerWorkFunding;
-      price: ICustomerWorkPrice;
-      channel: { chatId: string; threadId: string };
-    },
-  ) {
-    if (!this.hasActiveAgentAssignment(task)) {
-      return;
-    }
-    const key = customerWorkRatePromptKey(
-      task.id,
-      task.assignmentRevision,
-      input.price.key,
-    );
-    const [saved] = await this.social.message.find(
-      criteria({ workReplyKey: key }),
-    );
-    if (saved) {
-      return saved.id;
-    }
-    return this.crm.task.withTask(
-      { storeId: task.storeId, taskId: task.id },
-      async (current) => {
-        if (
-          !this.hasActiveAgentAssignment(current) ||
-          current.customerId !== task.customerId ||
-          current.stageId !== task.stageId ||
-          current.publicationId !== task.publicationId ||
-          current.assignmentRevision !== task.assignmentRevision ||
-          (await this.spendingApproval(
-            current,
-            input.funding,
-            current.revision,
-            input.price.key,
-          ))
-        ) {
-          return;
-        }
-        const [profile, currency] = await Promise.all([
-          this.assignedAgentProfile(current, input.channel.chatId),
-          this.subject.modules.billing.currency.findById({
-            id: input.funding.currencyId,
-          }),
-        ]);
-        if (!profile || !currency) {
-          return;
-        }
-        const text = customerWorkRateNotice({
-          stage: input.stage,
-          initial: input.initial,
-          rates: input.price.rates,
-          currency,
-          requestMaximum: input.funding.maxRunAmount,
-          taskMaximum: input.funding.maxTaskAmount,
-        });
-        const posted = await this.postOrderNotice(
-          current,
-          {
-            key,
-            source: "customer-work-rate",
-            text,
-            metadata: {
-              customerWorkRatePrompt: {
-                taskId: current.id,
-                priceKey: input.price.key,
-                maximum: input.funding.maxTaskAmount,
-              },
-            },
-          },
-          {
-            ...input.channel,
-            profileId: profile.id,
-          },
-        );
-        return posted;
-      },
-    );
-  }
-
   private hasActiveAgentAssignment(task: CrmTask) {
     const now = new Date();
     return (
@@ -3498,53 +3195,6 @@ export class Service {
       (!task.assignmentExpiresAt || task.assignmentExpiresAt > now) &&
       (!task.deadlineAt || task.deadlineAt > now)
     );
-  }
-
-  private async assertRatePrompt(
-    task: CrmTask,
-    channel: { chatId: string; threadId: string },
-    command: Extract<TConversationCommand, { operation: "approve-budget" }>,
-    messageId: string,
-  ) {
-    const [message, [inChat], [inThread], author] = await Promise.all([
-      this.social.message.findById({ id: messageId }),
-      this.social.chatsToMessages.find(
-        criteria({ chatId: channel.chatId, messageId }),
-      ),
-      this.social.threadsToMessages.find(
-        criteria({ threadId: channel.threadId, messageId }),
-      ),
-      this.assignedAgentProfile(task, channel.chatId),
-    ]);
-    const prompt = message && readCustomerWorkRatePrompt(message);
-    if (
-      !this.hasActiveAgentAssignment(task) ||
-      !prompt ||
-      prompt.taskId !== task.id ||
-      prompt.priceKey !== command.priceKey ||
-      prompt.maximum !== command.maximum ||
-      message.workReplyKey !==
-        customerWorkRatePromptKey(
-          task.id,
-          task.assignmentRevision,
-          command.priceKey,
-        ) ||
-      !inChat ||
-      !inThread ||
-      !author
-    ) {
-      throw new Error(
-        "Conflict error. The work rate message is no longer current",
-      );
-    }
-    const [sentByAuthor] = await this.social.profilesToMessages.find(
-      criteria({ messageId, profileId: author.id }),
-    );
-    if (!sentByAuthor) {
-      throw new Error(
-        "Conflict error. The work rate message is no longer current",
-      );
-    }
   }
 
   private async currentReviewFile(task: CrmTask, stage?: IFunnelStage) {
@@ -3671,7 +3321,6 @@ export class Service {
   private async chatDecision(input: {
     task: CrmTask;
     stage?: IFunnelStage;
-    funding?: IWorkFunding;
     channel: IWorkChannel;
     text: string;
     replyToMessageId?: string | null;
@@ -3683,13 +3332,11 @@ export class Service {
     const {
       task,
       stage,
-      funding,
       channel,
       text,
       checkoutState,
       replyToMessageId: replyTo,
     } = input;
-    const mayApproveRate = customerPaysForWork(funding);
     if (
       !this.hasActiveAgentAssignment(task) ||
       replyTo === null ||
@@ -3700,8 +3347,8 @@ export class Service {
       return;
     }
     const result = await this.currentReviewFile(task, stage);
-    const mayConfirmCart = input.mayConfirmCart && stage?.cartOfferIds?.length;
-    if (!result && !mayApproveRate && !checkoutState && !mayConfirmCart) {
+    const mayConfirmCart = input.mayConfirmCart && Boolean(stage);
+    if (!result && !checkoutState && !mayConfirmCart) {
       return;
     }
     const [session, agent] = await Promise.all([
@@ -3742,7 +3389,6 @@ export class Service {
         fileId,
         revisionKey,
         buttons,
-        funding: session?.authenticated && mayApproveRate ? funding : undefined,
       });
       for (const candidate of actions) {
         if (!candidates.has(candidate.id)) {
@@ -3793,12 +3439,7 @@ export class Service {
     const mayAuthorize = !input.hasAttachments && !/[?？]/u.test(text);
     const soleConfirmation =
       available.filter(({ id }) =>
-        [
-          "approve-budget",
-          "approve-result",
-          "confirm-cart",
-          "proceed-to-payment",
-        ].includes(id),
+        ["approve-result", "confirm-cart", "proceed-to-payment"].includes(id),
       ).length === 1;
     const confirmsOne =
       soleConfirmation &&
@@ -3827,7 +3468,6 @@ export class Service {
           return reply === "давайте без комментария";
         case "proceed-to-payment":
           return reply === "перейдем к оплате";
-        case "approve-budget":
           if (
             [
               "подтверждаю тариф",
@@ -3869,58 +3509,10 @@ export class Service {
     fileId?: string;
     revisionKey?: string;
     buttons: ReturnType<OrderChatCheckout["decisionButtons"]>;
-    funding?: IWorkFunding;
   }): Promise<IChatDecisionCandidate[]> {
-    const { task, channel, prompt, fileId, revisionKey, buttons, funding } =
-      input;
+    const { task, channel, prompt, fileId, revisionKey, buttons } = input;
     const { message } = prompt;
     const candidates: IChatDecisionCandidate[] = [];
-    const rate = funding && readCustomerWorkRatePrompt(message);
-    if (rate && funding) {
-      const price = await this.price(task, funding);
-      if (
-        price?.key === rate.priceKey &&
-        rate.maximum === funding.maxTaskAmount &&
-        !(await this.spendingApproval(
-          task,
-          funding,
-          task.revision,
-          rate.priceKey,
-        ))
-      ) {
-        const action = {
-          operation: "approve-budget" as const,
-          messageId: message.id,
-          priceKey: rate.priceKey,
-          maximum: rate.maximum,
-        };
-        try {
-          await this.assertRatePrompt(
-            task,
-            channel,
-            {
-              ...action,
-              taskId: task.id,
-              storeId: task.storeId,
-              operationKey: message.id,
-            },
-            message.id,
-          );
-          candidates.push({
-            id: "approve-budget",
-            messageId: message.id,
-            label: customerWorkRateApprovalText(
-              /\p{Script=Cyrillic}/u.test(message.description ?? ""),
-            ),
-            action,
-          });
-        } catch (error) {
-          if (getHttpErrorType(error).status !== 409) {
-            throw error;
-          }
-        }
-      }
-    }
     if (fileId) {
       const review = readOrderFileReview(message);
       const currentReview =
@@ -4028,8 +3620,7 @@ export class Service {
         if (
           profileId === agentProfileId &&
           message.description &&
-          (readCustomerWorkRatePrompt(message) ||
-            readOrderFileReview(message) ||
+          (readOrderFileReview(message) ||
             message.id === checkoutPromptId ||
             (revisionKey && message.workReplyKey === revisionKey) ||
             (!message.workReplyKey?.startsWith("reminder:") &&
@@ -4321,8 +3912,7 @@ export class Service {
       assigned.status === "closed" ||
       !assigned.assigneeId ||
       assigned.assigneeKind !== "ai" ||
-      (stage.behavior === "ecommerce-module-order-payment" &&
-        !payment.fileId) ||
+      (stage.behavior === "external-event" && !payment.fileId) ||
       (assigned.assignmentExpiresAt &&
         assigned.assignmentExpiresAt <= new Date())
     ) {
@@ -4336,25 +3926,9 @@ export class Service {
     if (!funding) {
       return;
     }
-    if (customerPaysForWork(funding)) {
-      const price = await this.price(assigned, funding);
-      if (
-        !price ||
-        !(await this.spendingApproval(
-          assigned,
-          funding,
-          assigned.revision,
-          price.key,
-        ))
-      ) {
-        return;
-      }
-    }
-    const event = await this.crm.task.queuePaidOrderReply(assigned, {
+    const event = await this.crm.task.queueSystemReply(assigned, {
       messageId,
       eventId: payment.id,
-      orderId: payment.orderId,
-      paymentId: this.subject.modules.ecommerce.order.work.paymentId(payment),
     });
     return event;
   }
@@ -4450,6 +4024,14 @@ export class Service {
     return { ...channel, title: thread.title };
   }
 
+  async beginOrderCheckout(task: CrmTask, stage: IFunnelStage) {
+    const checkout = await this.checkout.context(task, stage);
+    if (checkout) {
+      await this.checkout.begin(checkout);
+    }
+    return Boolean(checkout);
+  }
+
   private async readyStageEntry(task: CrmTask) {
     if (!this.hasActiveAgentAssignment(task)) {
       return;
@@ -4465,34 +4047,12 @@ export class Service {
     if (!stage || definition.maintenanceSourceId || !channel) {
       return;
     }
-    const checkout = task.orderId
-      ? await this.checkout.context(task, stage)
-      : undefined;
-    if (checkout) {
-      await this.checkout.begin(checkout);
+    if (task.orderId && (await this.beginOrderCheckout(task, stage))) {
       return;
     }
     const funding = await this.workFunding(task, definition, stage);
     if (!funding) {
       return;
-    }
-    if (customerPaysForWork(funding) && !funding.workTariff) {
-      const price = await this.price(task, funding);
-      if (!price) {
-        return;
-      }
-      if (
-        !(await this.spendingApproval(task, funding, task.revision, price.key))
-      ) {
-        await this.ensureRatePrompt(task, {
-          stage,
-          initial: stage.id === definition.initialStageId,
-          funding,
-          price,
-          channel,
-        });
-        return;
-      }
     }
     if (!task.orderId) {
       return;
@@ -4573,24 +4133,6 @@ export class Service {
         order.storeId !== task.storeId ||
         order.customerId !== task.customerId
       ) {
-        return undefined;
-      }
-    }
-    if (customerPaysForWork(funding) && !funding.workTariff) {
-      const [session, price] = await Promise.all([
-        this.subject.authenticationMe({ subjectId: task.customerId }),
-        this.price(task, funding),
-      ]);
-      if (!session?.authenticated || !price) {
-        return undefined;
-      }
-      const approved = await this.spendingApproval(
-        task,
-        funding,
-        task.revision,
-        price.key,
-      );
-      if (!approved) {
         return undefined;
       }
     }
@@ -4825,9 +4367,7 @@ export class Service {
       });
       const funding =
         stage && (await this.workFunding(task, current.definition, stage));
-      if (
-        await this.canFundMessageReply(recorded.task, recorded.event, funding)
-      ) {
+      if (this.canFundMessageReply(recorded.task, funding)) {
         await this.queueMessageReply(recorded.task, recorded.event, channel);
       }
     }
@@ -5360,16 +4900,70 @@ export class Service {
     return saved.message;
   }
 
+  async pendingOrderCheckout(task: CrmTask) {
+    if (!task.orderId) {
+      return undefined;
+    }
+    const { definition } = await this.crm.task.getFunnel({
+      taskId: task.id,
+      storeId: task.storeId,
+    });
+    const stage = definition.stages.find(({ id }) => id === task.stageId);
+    return this.checkout.context(task, stage);
+  }
+
+  private async answerClosedOrderCheckout(
+    task: CrmTask,
+    channel: IWorkChannel,
+    input: {
+      profileId?: string;
+      text: string;
+      sourceSystemId?: string;
+      key: string;
+    },
+  ) {
+    const checkout = await this.pendingOrderCheckout(task);
+    const state = checkout && this.checkout.current(checkout.work);
+    if (!checkout || !state) {
+      return undefined;
+    }
+    const checkoutKey = `order-checkout-answer:${task.id}:${input.key}`;
+    const [saved] = await this.social.message.find(
+      criteria({ workReplyKey: checkoutKey }),
+    );
+    if (saved) {
+      if (saved.description !== input.text) {
+        throw new Error(
+          "Conflict error. This request key belongs to another checkout answer",
+        );
+      }
+      return saved;
+    }
+    if (state.step !== "email" && state.step !== "comment") {
+      return undefined;
+    }
+    const profileId =
+      input.profileId ??
+      (await this.ensureProfile(task.customerId, "customer"));
+    const message = await this.writeMessage({
+      ...channel,
+      profileId,
+      sourceSystemId: input.sourceSystemId,
+      text: input.text,
+      requestMetadata: withSocialMessageSystemMetadata({
+        source: "order-checkout",
+      }),
+    });
+    await this.social.message.bindWorkReply(message.id, checkoutKey);
+    await this.checkout.answer(checkout, state, message);
+    return message;
+  }
+
   async postTaskMessage(
     task: CrmTask,
     input: IThreadMessage,
     deferredCheckout?: IDeferredCheckout,
   ) {
-    if (canDiscussCompletedOrder(task)) {
-      throw new Error(
-        "Forbidden error. The completed order discussion is read-only. Use the support thread.",
-      );
-    }
     const text = typeof input.text === "string" ? input.text.trim() : "";
     const files = input.attachments ?? [];
     if (
@@ -5385,6 +4979,30 @@ export class Service {
     const staff =
       task.customerId !== actorId ||
       (task.assigneeKind === "human" && task.assigneeId === actorId);
+    if (canDiscussCompletedOrder(task)) {
+      const primary = await this.channel(task.id);
+      if (
+        !staff &&
+        !files.length &&
+        primary.chatId === input.chatId &&
+        primary.threadId === input.threadId
+      ) {
+        const answer = await this.answerClosedOrderCheckout(task, primary, {
+          profileId: input.profileId,
+          text,
+          sourceSystemId: input.sourceSystemId,
+          key: input.sourceSystemId
+            ? createHash("sha256").update(input.sourceSystemId).digest("hex")
+            : randomUUID(),
+        });
+        if (answer) {
+          return answer;
+        }
+      }
+      throw new Error(
+        "Forbidden error. The completed order discussion is read-only. Use the support thread.",
+      );
+    }
     if (staff) {
       if (
         !(await this.subject.crmWorkspace.canParticipateInChat(
@@ -5661,7 +5279,7 @@ export class Service {
         if (
           !funnel ||
           !stage ||
-          !stageWorkFunding(funnel.definition, stage) ||
+          !(await this.consultationOfferId(storeId)) ||
           (await this.storefrontConsultationFunnel(storeId))?.id ===
             funnel.id ||
           (stage.output && stage.output !== "chat") ||
@@ -5849,20 +5467,27 @@ export class Service {
                 };
               }
             }
-            if (
-              command.operation === "approve-budget" &&
-              (event.detail.approvedMaximum !== command.maximum ||
-                event.detail.budgetPriceKey !== command.priceKey ||
-                (command.walletId !== undefined &&
-                  event.detail.budgetPayerWalletId !== command.walletId))
-            ) {
-              throw new Error(
-                "Conflict error. This request key belongs to another spending limit",
-              );
-            }
             return this.view(customerId, command);
           }
           if (task.status === "closed") {
+            if (
+              command.operation === "message" &&
+              channel.threadId === primary.threadId
+            ) {
+              const answer = await this.answerClosedOrderCheckout(
+                task,
+                primary,
+                {
+                  profileId: author?.profileId,
+                  sourceSystemId: author?.sourceSystemId,
+                  text: command.text,
+                  key: operationKey,
+                },
+              );
+              if (answer) {
+                return this.view(customerId, command);
+              }
+            }
             throw new Error("Conflict error. The task is closed");
           }
           const activity = {
@@ -5873,148 +5498,9 @@ export class Service {
             operationKey,
           };
           if (command.operation === "approve-budget") {
-            if (await this.isMeteredOrder(task)) {
-              throw new Error(
-                "Conflict error. The order already has agreed work pricing",
-              );
-            }
-            const session = await this.subject.authenticationMe({
-              subjectId: customerId,
-            });
-            if (!session?.authenticated) {
-              throw new Error("Forbidden error. Sign in to authorize spending");
-            }
-            const funnel = await this.crm.task.getFunnel(command);
-            const stage = funnel.definition.stages.find(
-              ({ id }) => id === task.stageId,
+            throw new Error(
+              "Conflict error. Work pricing is agreed on the order",
             );
-            const funding = stage
-              ? await this.workFunding(task, funnel.definition, stage)
-              : undefined;
-            const price = customerPaysForWork(funding)
-              ? await this.price(task, funding)
-              : undefined;
-            if (
-              !funding ||
-              !price ||
-              price.key !== command.priceKey ||
-              (funding.maxTaskAmount === undefined
-                ? command.maximum !== undefined
-                : command.maximum === undefined ||
-                  !new Decimal(command.maximum).eq(funding.maxTaskAmount))
-            ) {
-              throw new Error(
-                "Conflict error. Reload the current work price before approving",
-              );
-            }
-            const existing = await this.spendingApproval(
-              task,
-              funding,
-              task.revision,
-              price.key,
-            );
-            if (existing) {
-              if (
-                command.walletId &&
-                command.walletId !== existing.budgetWallets?.payerWalletId
-              ) {
-                throw new Error(
-                  "Conflict error. This spending approval uses a different wallet",
-                );
-              }
-              return this.view(customerId, command);
-            }
-            if (command.messageId) {
-              await this.assertRatePrompt(
-                task,
-                primary,
-                command,
-                command.messageId,
-              );
-            }
-            let budgetWallets: IWorkWallets | undefined;
-            if (price.rates.some((rate) => rate.settlementCurrency === "usd")) {
-              budgetWallets = await this.subject.workPayment.approveWallets(
-                task.storeId,
-                customerId,
-                funding.currencyId,
-                command.walletId,
-              );
-            } else if (command.walletId) {
-              throw new Error(
-                "Validation error. This agreement does not accept a USD wallet selection",
-              );
-            }
-            const approved = await this.crm.task.activity({
-              ...activity,
-              kind: "customer-budget-approved",
-              approvedMaximum: command.maximum,
-              ...(budgetWallets && {
-                bankTerms: {
-                  payerWalletId: budgetWallets.payerWalletId,
-                  key: this.tariffBankTermsKey(budgetWallets),
-                },
-              }),
-              priceKey: price.key,
-              rates: price.rates.map(
-                ({ workTariff: _tariff, ...rate }) => rate,
-              ),
-            });
-            let paidEntry = false;
-            if (task.orderId && stage) {
-              const work =
-                await this.subject.modules.ecommerce.order.work.findByOrder(
-                  task.orderId,
-                );
-              if (
-                work?.paid &&
-                work.taskId === task.id &&
-                work.customerId === task.customerId
-              ) {
-                const payment = work.paid;
-                const entered = await Promise.all([
-                  this.crm.tasksToStages.byOperation(
-                    task.id,
-                    orderPaymentMessageKey(payment.id),
-                  ),
-                  this.crm.tasksToStages.byOperation(
-                    task.id,
-                    `order-file-delivery:${payment.id}`,
-                  ),
-                ]);
-                if (
-                  (payment.fileId &&
-                    !work.deliveredAt &&
-                    stage.actions.some(
-                      (action) =>
-                        action.outcome === "completed" &&
-                        action.actors.includes("system") &&
-                        action.evidence.includes("payment"),
-                    )) ||
-                  entered.some(
-                    (event) =>
-                      event?.kind === "transitioned" &&
-                      event.detail.stageId === stage.id,
-                  )
-                ) {
-                  paidEntry = true;
-                  const messageId = await this.postOrderPayment(
-                    approved.task,
-                    payment,
-                  );
-                  await this.enterPaidOrderStage(
-                    approved.task,
-                    stage,
-                    messageId,
-                    payment,
-                  );
-                }
-              }
-            }
-            if (!paidEntry) {
-              await this.queueStageEntry(approved.task, approved.event.id);
-            }
-            return this.view(customerId, command);
           }
           if (command.operation === "handoff") {
             if (!(await this.canRequestManager(task))) {
@@ -6101,7 +5587,6 @@ export class Service {
               ? await this.chatDecision({
                   task: workTask,
                   stage,
-                  funding: funding?.workTariff ? undefined : funding,
                   channel,
                   text: command.text,
                   replyToMessageId: author?.replyToMessageId,
@@ -6219,37 +5704,6 @@ export class Service {
             await this.checkout.answer(checkout, checkoutState, message);
             return this.view(customerId, command);
           }
-          if (decision?.operation === "approve-budget") {
-            try {
-              await this.recordActivity(
-                customerId,
-                {
-                  ...decision,
-                  storeId: command.storeId,
-                  taskId: command.taskId,
-                  operationKey: `${command.operationKey}:rate`,
-                },
-                undefined,
-                senderAccessToken,
-              );
-            } catch (error) {
-              if (
-                !(error instanceof InsufficientWorkBalance) ||
-                error.reason !== "wallet-unavailable"
-              ) {
-                throw error;
-              }
-              const russian = /\p{Script=Cyrillic}/u.test(
-                (stage?.name ?? "") + command.text,
-              );
-              await this.postOrderNotice(recorded.task, {
-                key: `customer-work-budget-wallet:${message.id}`,
-                source: "customer-work-budget-wallet",
-                text: customerWorkReplyFailureText(error.reason, russian),
-              });
-            }
-            return this.view(customerId, command);
-          }
           if (decision?.operation === "clarify") {
             const russian = /\p{Script=Cyrillic}/u.test(
               (stage?.name ?? "") + command.text + decision.choices.join(""),
@@ -6295,14 +5749,7 @@ export class Service {
             await this.confirmCart(customerId, command, decision.proposalId);
             return this.view(customerId, command);
           }
-          if (
-            forWork &&
-            (await this.canFundMessageReply(
-              recorded.task,
-              recorded.event,
-              funding,
-            ))
-          ) {
+          if (forWork && this.canFundMessageReply(recorded.task, funding)) {
             await this.queueMessageReply(
               recorded.task,
               recorded.event,
@@ -6314,21 +5761,9 @@ export class Service {
     );
   }
 
-  private async canFundMessageReply(
-    task: CrmTask,
-    event: CrmTaskEvent,
-    funding?: ICustomerWorkFunding,
-  ) {
-    if (task.assigneeKind !== "ai" || !funding || task.status === "closed") {
-      return false;
-    }
-    if (!customerPaysForWork(funding) || funding.workTariff) {
-      return true;
-    }
-    const price = await this.price(task, funding);
-    return Boolean(
-      price &&
-      (await this.spendingApproval(task, funding, event.revision, price.key)),
+  private canFundMessageReply(task: CrmTask, funding?: ICustomerWorkFunding) {
+    return (
+      task.assigneeKind === "ai" && Boolean(funding) && task.status !== "closed"
     );
   }
 
@@ -6759,15 +6194,17 @@ export class Service {
   async notifyStoreFundingDelay(input: ICustomerWorkRun) {
     return this.crm.task.withTask(input, async (task) => {
       if (
-        !task.orderId ||
         task.status === "closed" ||
+        isStoreEmployeeTraining(task.openingKey) ||
         task.assigneeId !== input.assigneeId ||
         task.assignmentRevision !== input.assignmentRevision
       )
         return false;
       const [{ definition }, order, event] = await Promise.all([
         this.crm.task.getFunnel(input),
-        this.subject.modules.ecommerce.order.work.findByOrder(task.orderId),
+        task.orderId
+          ? this.subject.modules.ecommerce.order.work.findByOrder(task.orderId)
+          : undefined,
         input.stageEntry
           ? this.stageEntryInput(input, task)
           : this.crm.tasksToStages.findById({ id: input.eventId }),
@@ -6779,10 +6216,10 @@ export class Service {
         event.taskId !== task.id ||
         (!input.stageEntry &&
           event.assignmentRevision !== task.assignmentRevision) ||
-        order?.taskId !== task.id ||
-        order.kind !== "individual-service" ||
-        (!isMeteredPaymentMode(order.paymentMode) &&
-          stageWorkFunding(definition, stage)?.payer !== "store-owner")
+        (task.orderId &&
+          (order?.taskId !== task.id ||
+            order.kind !== "individual-service" ||
+            order.storeId !== task.storeId))
       )
         return false;
       const russian = /[А-Яа-яЁё]/.test(stage.name);
@@ -6850,7 +6287,7 @@ export class Service {
       const stage = definition.stages.find(({ id }) => id === task.stageId);
       const funding =
         stage && (await this.workFunding(task, definition, stage));
-      if (!customerPaysForWork(funding) || !usesPlatformWorkPricing(funding)) {
+      if (!funding?.workTariff) {
         return false;
       }
       const event = input.stageEntry
@@ -7050,7 +6487,7 @@ export class Service {
   }
 
   private async mcpScopeForRun(input: ICustomerWorkRun) {
-    const { task, funding } = await this.crm.task.getWork({
+    const { task, maintenanceSourceId } = await this.crm.task.getWork({
       ...input,
       eventId: input.stageEntry ? undefined : input.eventId,
       expectedAssignmentRevision: input.assignmentRevision,
@@ -7061,7 +6498,7 @@ export class Service {
       input.stageEntry ||
       event.kind === "stage-entry" ||
       event.kind === "staff-message" ||
-      event.detail.evidence?.kind === "payment"
+      event.detail.evidence?.kind === "external-event"
     ) {
       return { stageId: task.stageId, publicationId: task.publicationId };
     }
@@ -7071,7 +6508,8 @@ export class Service {
     let profile;
     if (isStoreEmployeeTraining(task.openingKey)) {
       const scope = await this.employeeWorkScope(task, input.assigneeId, event);
-      await this.assertEmployeeWorkBudget(task, funding);
+      const funding = await this.workFunding(task, { maintenanceSourceId });
+      await this.assertTrainingAvailable(task, funding);
       profile = await this.social.profile.findById({ id: scope.profileId });
     } else {
       if (!(await this.storeWorker(task, input.assigneeId))) {
@@ -7412,17 +6850,17 @@ export class Service {
   }
 
   async stageCheckContext(input: ICustomerWorkRun) {
-    const {
+    const { task, stage, progression, maintenanceSourceId } =
+      await this.crm.task.getWork({
+        ...input,
+        eventId: input.stageEntry ? undefined : input.eventId,
+        expectedAssignmentRevision: input.assignmentRevision,
+      });
+    const funding = await this.workFunding(
       task,
+      { maintenanceSourceId },
       stage,
-      progression,
-      funding: stageFunding,
-    } = await this.crm.task.getWork({
-      ...input,
-      eventId: input.stageEntry ? undefined : input.eventId,
-      expectedAssignmentRevision: input.assignmentRevision,
-    });
-    const funding = await this.effectiveWorkFunding(task, stageFunding);
+    );
     const event = await this.requireInputEvent(input, task);
     const messageId = await this.stageCheckMessageId(input, event);
     const condition = stageCompletionCondition(stage);
@@ -7436,34 +6874,6 @@ export class Service {
     ) {
       throw new Error("Conflict error. The stage check is no longer available");
     }
-    let approvedMaximum: string | undefined;
-    let approvedRates: ICustomerWorkPrice["rates"] | undefined;
-    let approvedWallets: IWorkWallets | undefined;
-    if (customerPaysForWork(funding) && !funding.workTariff) {
-      const price = await this.price(task, funding);
-      const session = await this.subject.authenticationMe({
-        subjectId: task.customerId,
-      });
-      if (!price || !session?.authenticated) {
-        throw new Error(
-          "Permission error. A stage check requires an authenticated spending approval",
-        );
-      }
-      approvedRates = price.rates;
-      const approval = await this.spendingApproval(
-        task,
-        funding,
-        event.revision,
-        price.key,
-      );
-      approvedMaximum = approval?.approvedMaximum;
-      approvedWallets = approval?.budgetWallets;
-      if (!approval) {
-        throw new Error(
-          "Payment required. The customer has not approved this stage check",
-        );
-      }
-    }
     const channel = await this.replyChannel(task.id, messageId);
     const [history, buyerProfiles] = await Promise.all([
       this.threadHistoryThroughMessage(channel.threadId, messageId),
@@ -7475,7 +6885,7 @@ export class Service {
         typeof message.metadata?.orderResultFileId === "string",
     );
     const formulaFileStage = Boolean(
-      funding?.orderFormula &&
+      funding?.workTariff &&
       (stage.output === "pdf" || stage.output === "image"),
     );
     const order =
@@ -7585,9 +6995,6 @@ export class Service {
     ];
     return {
       messages,
-      approvedMaximum,
-      approvedRates,
-      approvedWallets,
       sourceVersions: [],
     };
   }
@@ -7679,7 +7086,7 @@ export class Service {
         if (!messageId) {
           return;
         }
-        if (stage.workFunding?.orderFormula) {
+        if (await this.isMeteredOrder(task)) {
           const order = task.orderId
             ? await this.subject.modules.ecommerce.order.work.findByOrder(
                 task.orderId,
@@ -8039,9 +7446,6 @@ export class Service {
     options: { knowledgeScopeOnly?: boolean; requirePending?: boolean } = {},
   ): Promise<{
     messages: { role: "system" | "user" | "assistant"; content: string }[];
-    approvedMaximum?: string;
-    approvedRates?: ICustomerWorkPrice["rates"];
-    approvedWallets?: IWorkWallets;
     sourceVersions: ICustomerWorkSourceVersion[];
     knowledgeCandidateVersions?: ICustomerWorkSourceVersion[];
     knowledgeSourceIds?: string[];
@@ -8077,17 +7481,17 @@ export class Service {
     if (input.purpose === "stage-check") {
       return { ...(await this.stageCheckContext(input)), attachments: [] };
     }
-    const {
+    const { task, stage, stageStates, maintenanceSourceId } =
+      await this.crm.task.getWork({
+        ...input,
+        eventId: input.stageEntry ? undefined : input.eventId,
+        expectedAssignmentRevision: input.assignmentRevision,
+      });
+    const funding = await this.workFunding(
       task,
+      { maintenanceSourceId },
       stage,
-      stageStates,
-      funding: stageFunding,
-    } = await this.crm.task.getWork({
-      ...input,
-      eventId: input.stageEntry ? undefined : input.eventId,
-      expectedAssignmentRevision: input.assignmentRevision,
-    });
-    const funding = await this.effectiveWorkFunding(task, stageFunding);
+    );
     const continuation = input.stageEntry
       ? await this.resolveStageEntryInput(input, task)
       : undefined;
@@ -8144,8 +7548,8 @@ export class Service {
       event.actorKind === "system" &&
       event.kind === "customer-work-resumed" &&
       event.causeId === notice.eventId &&
-      event.detail.evidence?.kind === "payment" &&
-      event.detail.evidence.paymentId === notice.paymentIntentId,
+      event.detail.evidence?.kind === "external-event" &&
+      event.detail.evidence.referenceId === notice.eventId,
     );
     const staffTrigger = event.kind === "staff-message";
     if (
@@ -8216,8 +7620,7 @@ export class Service {
     if (orderMatches && stage.output === "pdf") {
       if (
         this.subject.modules.ecommerce.order.work.tariff(order) &&
-        funding?.orderFormula &&
-        !stage.resultPricing
+        funding?.workTariff
       ) {
         const lastDocument = history.findLast(
           ({ entry, revision }) =>
@@ -8410,20 +7813,6 @@ export class Service {
           : "The assigned stage has just started. Take the first action in its instructions now. Use the conversation so far. Ask the customer only for missing information and wait for their answer when needed. This event is not a customer message or consent.",
       });
     }
-    const requiresApproval =
-      customerPaysForWork(funding) && !funding.workTariff;
-    const price = requiresApproval
-      ? await this.price(task, funding)
-      : undefined;
-    const approval =
-      requiresApproval && price
-        ? await this.spendingApproval(task, funding, event.revision, price.key)
-        : undefined;
-    if (requiresApproval && (!approval || !session?.authenticated)) {
-      throw new Error(
-        "Forbidden error. The customer must approve the stage price before work",
-      );
-    }
     const references = await this.knowledge.context(
       task,
       {
@@ -8450,7 +7839,7 @@ export class Service {
     );
     let deliverableOrderFile: ICustomerWorkReply["releaseOrderFile"];
     if (task.orderId) {
-      const paymentStage = isOrderPaymentStage(stage);
+      const paymentStage = stage?.behavior === "external-event";
       if (
         (paymentStage || paymentTrigger) &&
         (!orderMatches ||
@@ -8510,9 +7899,7 @@ export class Service {
     if (roleGuidance) {
       messages.unshift({ role: "system", content: roleGuidance });
     }
-    const cartOffers = stage.cartOfferIds?.length
-      ? await this.cart.offers(task, stage)
-      : undefined;
+    const cartOffers = await this.cart.offers(task);
     let newerReplies;
     let previews;
     if (isAutomaticCoverStage(stage)) {
@@ -8566,9 +7953,6 @@ export class Service {
     return {
       messages,
       deliverableOrderFile,
-      approvedMaximum: approval?.approvedMaximum,
-      approvedRates: approval ? price?.rates : undefined,
-      approvedWallets: approval?.budgetWallets,
       sourceVersions: references.sourceVersions,
       knowledgeCandidateVersions: references.knowledgeCandidateVersions,
       knowledgeSourceIds: references.knowledgeSourceIds,
@@ -8884,13 +8268,13 @@ export class Service {
 
   private async employeeWorkContext(
     task: CrmTask,
-    funding: IWorkFunding | undefined,
+    funding: ICustomerWorkFunding | undefined,
     input: ICustomerWorkRun,
     event: Awaited<ReturnType<Service["requireInputEvent"]>>,
     options: { knowledgeScopeOnly?: boolean },
   ) {
     const scope = await this.employeeWorkScope(task, input.assigneeId, event);
-    await this.assertEmployeeWorkBudget(task, funding);
+    await this.assertTrainingAvailable(task, funding);
     const training = new EmployeeTraining(this.subject);
     const knowledge = await training.knowledgeScope(scope);
     const entries = await this.messages(scope.threadId);
@@ -9166,32 +8550,24 @@ export class Service {
     };
   }
 
-  private async assertEmployeeWorkBudget(
+  private async assertTrainingAvailable(
     task: CrmTask,
-    funding?: IWorkFunding,
+    funding?: ICustomerWorkFunding,
   ) {
     let funnel;
     try {
       funnel = await this.crm.funnel.current(task.storeId, task.funnelId);
     } catch (error) {
       if ([404, 409].includes(getHttpErrorType(error).status)) {
-        throw new EmployeeTrainingBudgetUnavailable();
+        throw new EmployeeTrainingUnavailable();
       }
       throw error;
     }
-    const budgetStage = employeeTrainingStageFunding(
-      funnel.definition,
-      task.customerId,
-    );
-    const currentFunding = budgetStage
-      ? stageWorkFunding(funnel.definition, budgetStage)
-      : funnel.definition.workFunding;
     if (
       funding?.payer !== "store-owner" ||
-      funnel.definition.maintenanceSourceId ||
-      !isDeepStrictEqual(currentFunding, funding)
+      funnel.definition.maintenanceSourceId
     ) {
-      throw new EmployeeTrainingBudgetUnavailable();
+      throw new EmployeeTrainingUnavailable();
     }
   }
 
@@ -9432,7 +8808,7 @@ export class Service {
     reason:
       | "provider"
       | "payment"
-      | "budget-changed"
+      | "training-unavailable"
       | "mcp"
       | "prepare"
       | "attachment",
@@ -9464,12 +8840,12 @@ export class Service {
           : "The reply could not be prepared. Please send your question again later.";
       } else if (reason === "payment") {
         text = russian
-          ? "Бюджета или средств на балансе магазина не хватило для ответа ИИ."
-          : "The store budget or wallet balance did not cover the AI reply.";
-      } else if (reason === "budget-changed") {
+          ? "На счёте магазина недостаточно средств для ответа. Пополните счёт магазина в USD и отправьте сообщение ещё раз."
+          : "The store has insufficient funds for this reply. Fund its USD account and send the message again.";
+      } else if (reason === "training-unavailable") {
         text = russian
-          ? "Бюджет обучения изменён или отключён. Отправьте сообщение заново после настройки бюджета."
-          : "The training budget changed or was disabled. Send the message again once the budget is set.";
+          ? "Обучение сотрудника сейчас недоступно. Проверьте настройки воронки обучения."
+          : "Employee training is unavailable. Check the training funnel settings.";
       }
       await this.deliverReply({ ...input, text });
     } catch (error) {
@@ -9650,7 +9026,12 @@ export class Service {
         eventId: input.stageEntry ? undefined : input.eventId,
         expectedAssignmentRevision: input.assignmentRevision,
       },
-      async ({ task, stage, progression, funding }) => {
+      async ({ task, stage, progression, maintenanceSourceId }) => {
+        const funding = await this.workFunding(
+          task,
+          { maintenanceSourceId },
+          stage,
+        );
         const event = await this.requireInputEvent(
           input,
           input.releaseOrderFile ? task : undefined,
@@ -9741,8 +9122,7 @@ export class Service {
               )
             : undefined;
           if (
-            !funding?.orderFormula ||
-            !!stage.resultPricing ||
+            !funding?.workTariff ||
             !order ||
             !this.subject.modules.ecommerce.order.work.tariff(order) ||
             order.taskId !== task.id ||
@@ -9897,11 +9277,7 @@ export class Service {
               await this.subject.modules.ecommerce.order.work.findByOrder(
                 task.orderId,
               );
-            if (
-              next &&
-              order?.paid &&
-              next.behavior !== "ecommerce-module-order-payment"
-            ) {
+            if (next && order?.paid && next.behavior !== "external-event") {
               const notice = await this.postOrderPayment(moved, order.paid);
               const queued = await this.enterPaidOrderStage(
                 moved,

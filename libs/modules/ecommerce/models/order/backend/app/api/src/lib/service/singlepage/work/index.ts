@@ -19,6 +19,7 @@ import type {
   IOrderWorkCheckout,
   IOrderWorkOrderLine,
   IOrderWorkPayment,
+  IOrderWorkPurchaseQuote,
   IOrderWorkScope,
   IOrderWorkSharedDocument,
   IOrderWorkFile,
@@ -118,8 +119,9 @@ export class Service {
         this.verifyScope(previous, input);
         if (
           previous.kind !== input.kind ||
-          isMeteredPaymentMode(previous.paymentMode) !==
-            isMeteredPaymentMode(input.paymentMode)
+          (!previous.workPricing &&
+            isMeteredPaymentMode(previous.paymentMode) !==
+              isMeteredPaymentMode(input.paymentMode))
         ) {
           throw new Error(
             "Conflict error. Another work type is active for the order",
@@ -133,10 +135,17 @@ export class Service {
         );
       }
 
+      const { workPricing, workPurchaseQuote } =
+        await this.capturePricing(input);
+      let workTariff = workPricing ? undefined : input.workTariff;
+      if (workPricing?.mode === "metered") {
+        const { mode, ...tariff } = workPricing;
+        workTariff = tariff;
+      }
       const now = new Date().toISOString();
       let state: IWork["state"] = "awaiting-payment";
       if (input.kind === "individual-service") {
-        state = this.tariff(input) ? "in-progress" : "awaiting-result";
+        state = workTariff ? "in-progress" : "awaiting-result";
       }
       const assignments =
         await this.order.module.storesToBillingModuleWallets.current({
@@ -154,7 +163,6 @@ export class Service {
             ]
           : [],
       );
-      const { paymentMode, ...scope } = input;
       const record: IWork = {
         workFundingWallets,
         id: randomUUID(),
@@ -170,14 +178,104 @@ export class Service {
         receiptFileId: null,
         resultFileId: null,
         paidDispatchedAt: null,
-        ...scope,
-        ...(isMeteredPaymentMode(paymentMode) && {
+        orderId: input.orderId,
+        storeId: input.storeId,
+        taskId: input.taskId,
+        customerId: input.customerId,
+        kind: input.kind,
+        ...(workPricing && { workPricing }),
+        ...(workPurchaseQuote && { workPurchaseQuote }),
+        ...(workTariff && { workTariff }),
+        ...((workPricing?.mode === "metered" ||
+          (!workPricing && isMeteredPaymentMode(input.paymentMode))) && {
           paymentMode: "metered" as const,
         }),
         state,
       };
       return this.order.repository.saveFulfillment(input.orderId, record);
     });
+  }
+
+  private async capturePricing(input: IRegisterOrderWork): Promise<{
+    workPricing?: IWork["workPricing"];
+    workPurchaseQuote?: IOrderWorkPurchaseQuote;
+  }> {
+    if (input.kind !== "individual-service" || !input.offerId) {
+      if (input.workPricing) {
+        throw new Error(
+          "Validation error. Work pricing requires a selected service offer",
+        );
+      }
+      return {};
+    }
+
+    const offers = this.order.module.storesToProducts;
+    await this.order.ordersToBillingModulePaymentIntents.lockOffers({
+      offerIds: [input.offerId],
+    });
+    const [offer, workPricing, lines] = await Promise.all([
+      offers.findById({ id: input.offerId }),
+      offers.workPricing(input.offerId),
+      this.order.module.ordersToProducts.find({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: input.orderId }],
+          },
+        },
+      }),
+    ]);
+    const primary = lines.filter(({ parentLineId }) => !parentLineId);
+    if (
+      offer?.storeId !== input.storeId ||
+      primary.length !== 1 ||
+      primary[0].offerId !== input.offerId ||
+      primary[0].productId !== offer.productId
+    ) {
+      throw new Error(
+        "Conflict error. The order does not match the selected service offer",
+      );
+    }
+    if (
+      input.workPricing &&
+      !isDeepStrictEqual(workPricing, input.workPricing)
+    ) {
+      throw new Error(
+        "Conflict error. Work pricing changed before order placement",
+      );
+    }
+    if (workPricing?.mode !== "fixed-result") {
+      return { workPricing };
+    }
+
+    const selection = this.order.module.ordersToProducts.offerSelection(
+      lines,
+      workPricing.currencyId,
+    );
+    const quote = await offers.quote(selection);
+    if (
+      !quote ||
+      quote.issues.length ||
+      quote.amount === null ||
+      !new Decimal(quote.amount).equals(workPricing.price) ||
+      !isDeepStrictEqual(quote.workPricing, workPricing)
+    ) {
+      throw new Error(
+        "Conflict error. The order selection does not match the fixed result price",
+      );
+    }
+    return {
+      workPricing,
+      workPurchaseQuote: {
+        charges: quote.charges,
+        destination: quote.destination,
+        version: quote.version,
+        lines: lines.flatMap(({ id, offerId, quantity, parentLineId }) =>
+          offerId
+            ? [{ id, offerId, quantity, parentLineId: parentLineId ?? null }]
+            : [],
+        ),
+      },
+    };
   }
 
   async selectedWorkPayer(input: IOrderWorkScope) {
@@ -273,6 +371,34 @@ export class Service {
       });
       await this.order.repository.patchFulfillment(input.orderId, {
         state: "completed",
+      });
+    });
+  }
+
+  async completeFixedDiscussion(input: IOrderWorkScope) {
+    await this.withOrderLock(input.orderId, async () => {
+      const work = await this.require(input);
+      const hasFinishedResult =
+        work.state === "accepted" && Boolean(work.acceptedFileId);
+      const hasNoResult =
+        work.state === "awaiting-result" && !work.files.length;
+      if (
+        work.workPricing?.mode !== "fixed-result" ||
+        (!hasFinishedResult && !hasNoResult) ||
+        !work.workPurchaseQuote
+      ) {
+        return;
+      }
+      const order = await this.order.findById({ id: input.orderId });
+      if (!order || !["new", "delivering"].includes(order.status)) {
+        return;
+      }
+      await this.order.update({
+        id: input.orderId,
+        data: { type: "history", status: "delivering" },
+      });
+      await this.order.repository.patchFulfillment(input.orderId, {
+        state: "awaiting-payment",
       });
     });
   }
@@ -389,6 +515,13 @@ export class Service {
 
   async resultPriceForOrder(orderId: string) {
     const record = await this.order.repository.fulfillmentForOrder(orderId);
+    if (
+      record?.workPricing?.mode === "fixed-result" &&
+      (record.state === "awaiting-payment" || record.paid)
+    ) {
+      const { currencyId, price } = record.workPricing;
+      return { currencyId, price };
+    }
     const fileId = record?.paid?.fileId ?? record?.acceptedFileId;
     if (
       record?.kind !== "individual-service" ||
@@ -484,6 +617,11 @@ export class Service {
       const price = moneyFromMinorUnits(moneyMinorUnits(input.price)).toFixed(
         8,
       );
+      const workPricing = record.workPricing;
+      const fixedResult = workPricing?.mode === "fixed-result";
+      const purchaseQuote = fixedResult
+        ? record.workPurchaseQuote
+        : input.purchaseQuote;
 
       const originalDigest = contentHash(input.original.bytes);
       const previewDigest = contentHash(input.preview.bytes);
@@ -510,7 +648,7 @@ export class Service {
         const priced = JSON.parse(
           JSON.stringify({
             priceBasis: input.priceBasis,
-            purchaseQuote: input.purchaseQuote,
+            purchaseQuote,
           }),
         );
         if (
@@ -528,11 +666,21 @@ export class Service {
         record.kind !== "individual-service" ||
         record.state === "canceled" ||
         record.state === "completed" ||
+        (fixedResult && record.state === "awaiting-payment") ||
         record.paid ||
         record.acceptedFileId
       ) {
         throw new Error(
           "Conflict error. This order cannot accept another result file",
+        );
+      }
+      if (
+        workPricing &&
+        (input.currencyId !== workPricing.currencyId ||
+          (fixedResult && !new Decimal(price).equals(workPricing.price)))
+      ) {
+        throw new Error(
+          "Conflict error. The result price does not match the order's payment terms",
         );
       }
       if (
@@ -563,8 +711,8 @@ export class Service {
           );
         }
       }
-      if (input.purchaseQuote) {
-        const total = input.purchaseQuote.charges.reduce(
+      if (purchaseQuote) {
+        const total = purchaseQuote.charges.reduce(
           (sum, charge) => sum + moneyMinorUnits(charge.amount),
           0n,
         );
@@ -616,7 +764,7 @@ export class Service {
         currencyId: input.currencyId,
         price,
         priceBasis: input.priceBasis,
-        purchaseQuote: input.purchaseQuote,
+        purchaseQuote,
       };
       await this.order.repository.patchFulfillment(record.orderId, {
         ...(record.state === "in-progress" && {
@@ -678,14 +826,17 @@ export class Service {
         await this.assertResultQuantitySnapshot(input.orderId, file);
       }
       const acceptedFileId = kind === "accepted" ? file.id : null;
+      let state: IWork["state"] = "awaiting-result";
+      if (acceptedFileId) {
+        const waitsForCompletion =
+          record.workPricing?.mode === "fixed-result" ||
+          isMeteredPaymentMode(record.paymentMode);
+        state = waitsForCompletion ? "accepted" : "awaiting-payment";
+      }
 
       return this.order.repository.patchFulfillment(record.orderId, {
         acceptedFileId,
-        state: acceptedFileId
-          ? isMeteredPaymentMode(record.paymentMode)
-            ? "accepted"
-            : "awaiting-payment"
-          : "awaiting-result",
+        state,
         decisions: [
           ...record.decisions,
           {
@@ -744,12 +895,37 @@ export class Service {
         "Conflict error. This work order cannot be checked out by the current customer",
       );
     }
-    if (!record.acceptedFileId) {
+    const fixedResult =
+      record.workPricing?.mode === "fixed-result"
+        ? record.workPricing
+        : undefined;
+    if (fixedResult && record.state !== "awaiting-payment") {
+      throw new Error("Conflict error. The fixed work is not complete");
+    }
+    if (
+      !record.acceptedFileId &&
+      !(
+        fixedResult &&
+        !record.files.length &&
+        record.state === "awaiting-payment"
+      )
+    ) {
       throw new Error("Conflict error. Accept a result file before checkout");
     }
 
-    const file = this.file(record, record.acceptedFileId);
-    const savedLines = file.purchaseQuote?.lines;
+    const file = record.acceptedFileId
+      ? this.file(record, record.acceptedFileId)
+      : undefined;
+    const purchaseQuote = fixedResult
+      ? record.workPurchaseQuote
+      : file?.purchaseQuote;
+    const terms = fixedResult ?? file;
+    if (!terms || (fixedResult && !purchaseQuote)) {
+      throw new Error(
+        "Conflict error. The fixed result has no accepted order quote",
+      );
+    }
+    const savedLines = purchaseQuote?.lines;
     if (
       savedLines &&
       (savedLines.length !== input.lines.length ||
@@ -773,11 +949,11 @@ export class Service {
         customerId: record.customerId,
         taskId: record.taskId,
         storeId: record.storeId,
-        fileId: file.id,
-        price: file.price,
-        currencyId: file.currencyId,
+        fileId: file?.id ?? null,
+        price: terms.price,
+        currencyId: terms.currencyId,
       },
-      purchaseQuote: file.purchaseQuote,
+      purchaseQuote,
     };
   }
 
@@ -912,13 +1088,21 @@ export class Service {
     if (snapshot.fileId) {
       const file = this.file(work, snapshot.fileId);
       if (
-        file.price !== snapshot.price ||
+        moneyMinorUnits(file.price) !== moneyMinorUnits(snapshot.price) ||
         file.currencyId !== snapshot.currencyId
       ) {
         return null;
       }
     } else if (work.kind === "individual-service") {
-      return null;
+      const pricing = work.workPricing;
+      if (
+        pricing?.mode !== "fixed-result" ||
+        work.files.length ||
+        pricing.currencyId !== snapshot.currencyId ||
+        moneyMinorUnits(pricing.price) !== moneyMinorUnits(snapshot.price)
+      ) {
+        return null;
+      }
     }
 
     const invoiceLinks =

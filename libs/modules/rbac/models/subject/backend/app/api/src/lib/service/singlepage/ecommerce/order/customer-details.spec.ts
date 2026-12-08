@@ -11,7 +11,7 @@ function fixture() {
   const paymentLinks = { find: jest.fn().mockResolvedValue([]) };
   const ecommerce = {
     order: {
-      walletSettlement: { paidCheckouts: jest.fn().mockResolvedValue([]) },
+      walletSettlement: { paidCheckouts: jest.fn().mockResolvedValue([]), history: jest.fn() },
       work: {
         tariff: EcommerceOrderWork.prototype.tariff,
         statesForCustomer: jest.fn().mockResolvedValue([]),
@@ -580,7 +580,7 @@ describe("Customer order details", () => {
     }
   });
 
-  it("shows the delivered token-funded brief and its discussion without a checkout charge", async () => {
+  it("shows the metered order payment total from its receipts alongside the delivered brief", async () => {
     const { reader, ecommerce, service } = fixture();
     const file = {
       id: "second-draft",
@@ -613,40 +613,9 @@ describe("Customer order details", () => {
       mimeType: "application/pdf",
       savedToKnowledge: false,
     };
-    service.module.subjectsToBillingModuleTransactions.forTasks.mockResolvedValue([
-      {
-        taskId: "order-task",
-        currencyId: "wallet",
-        kind: "reserve",
-        state: "settled",
-        amount: "16",
-        settlement: { workAmount: "14.562500000000000001" },
-      },
-      {
-        taskId: "order-task",
-        currencyId: "wallet",
-        kind: "transfer",
-        state: "posted",
-        amount: "10.562500000000000001",
-        reservationId: "partially-advanced",
-      },
-      {
-        taskId: "order-task",
-        currencyId: "wallet",
-        kind: "reserve",
-        state: "held",
-        amount: "5",
-      },
-      {
-        taskId: "order-task",
-        currencyId: "wallet",
-        kind: "reserve",
-        state: "settled",
-        amount: "25",
-        workFunding: { payer: "store-owner" },
-        settlement: { workAmount: "20" },
-      },
-    ]);
+    ecommerce.order.walletSettlement.history.mockResolvedValue({
+      totals: { wallet: { paid: "14.562500000000000001", refunded: "4", expenses: "20" } },
+    });
     service.orderWork.profileKnowledgeResult.mockResolvedValue(deliveredResult);
     const result = await reader.execute({
       subjectId,

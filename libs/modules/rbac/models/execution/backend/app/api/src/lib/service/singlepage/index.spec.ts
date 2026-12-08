@@ -691,6 +691,7 @@ async function prepareStageReply(
   };
   jest.spyOn(service, "transactionLinks", "get").mockReturnValue({
     find: jest.fn().mockResolvedValue([reservation]),
+    create: jest.fn(),
   } as never);
   const reserve = jest.fn().mockResolvedValue({ id: "reservation" });
   const createStageLink = jest.fn();
@@ -733,7 +734,7 @@ async function prepareStageReply(
         workParticipants: { create: createParticipant },
         customerWork: {
           contextForRun: jest.fn().mockResolvedValue(context),
-          effectiveWorkFunding: jest.fn().mockResolvedValue(funding),
+          workFunding: jest.fn().mockResolvedValue(funding),
           reserveRequest: jest.fn().mockResolvedValue({
             id: "original-hold",
             actorId: originalRequesterId,

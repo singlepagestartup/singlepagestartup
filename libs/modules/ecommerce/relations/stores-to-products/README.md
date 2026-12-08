@@ -17,15 +17,16 @@ Each record is a seller’s offer for one Product. The generated `sku` identifie
 
 ## Price, delivery and inventory
 
-For a commissioned service, the seller can choose **After accepting the result** in the offer editor and configure an individual-service CRM funnel for that offer. The offer stores this choice in `settings.requiresResultAcceptance`. The cart opens the order discussion while the work is in progress. Once the buyer accepts a version, checkout uses its agreed price and currency. Other offers keep their usual checkout terms.
+To price a one-time service, select its SKU in **Products → Edit → Details and prices → Store offer**. Open **Pricing formula** and select **Per action** or **Fixed price for the result**. The offer saves the mode in `settings.workPaymentMode`. Configure the service workflow for the same SKU. The Order captures the terms when the buyer places it.
+
+For **Fixed price for the result**, choose the currency and enter one positive result price. The price and its currency come from the SKU's existing price attribute. If the SKU has several prices, use **Details and prices** to retain the one for the result. The Order uses the agreed price after the buyer accepts the result, or when work that produces no file completes. The store can configure a USD reserve for its own work costs.
 
 ### Usage pricing for an agent service
 
-1. In the seller workspace select **Products → Edit → Details and prices → Store offer**. Choose the service SKU and save one checkout price of zero in USD.
-2. Set the product’s numeric attribute `work_request_reserve_usd` to the amount to hold for one incoming request. The framework brief reserves 2 USD.
-3. Set the numeric store attribute `work_markup_percent`, then open **Pricing formula** for the offer. Enter `provider_usd * (1 + work_markup_percent / 100)`. Set the formula version to `2`. At a markup of 20% the customer pays $1.20 for $1.00 of work. The framework brief uses a 100% markup. For a $0.12 run, the customer pays the store $0.24 and the store pays $0.12 to the assigned agent’s own USD account.
-4. Publish the USD stage and its order formula. The order records the reserve, formula, and markup accepted by the buyer.
-5. The store pays each executor as their costs arrive. After the request completes, the buyer’s wallet pays the store once and the hold is released. The final price can exceed the reserve.
+1. Select **Per action**. The editor saves a checkout price of zero in USD.
+2. Enter the reserve per request in USD. The value comes from the Product attribute `work_request_reserve_usd`. The framework brief reserves 2 USD.
+3. Enter the store's percentage markup and the offer formula. The markup comes from the Store attribute `work_markup_percent`. With `provider_usd * (1 + work_markup_percent / 100)` and a 20% markup, the customer pays $1.20 for $1.00 of work.
+4. The Order stores the reserve, formula, and markup accepted by the buyer. Each paid execution charges the buyer according to that formula. The store pays the executor in USD. The final price can exceed the reserve.
 
 The storefront and chat show USD per million model tokens for input, output and supported cache operations. The order captures the offer terms, and the buyer’s USD wallet funds measured usage. Numeric literals use a decimal point. A metered tariff must be proportional to provider cost and equal zero when that cost is zero.
 

@@ -21,6 +21,7 @@ function setup() {
   const ecommerce = {
     order: {
       findById: jest.fn().mockResolvedValue({ id: "order", type: "cart" }),
+      walletSettlement: { history: jest.fn() },
       findByIdTotal,
       work: {
         tariff: EcommerceOrderWork.prototype.tariff,
@@ -141,7 +142,7 @@ it("uses the order's saved purchase price when history has a snapshot", async ()
 });
 
 it.each(["cart", "history"])(
-  "shows posted buyer charges across all order tasks in %s",
+  "shows payments of the selected order in %s",
   async (type) => {
     const { service, ecommerce, findByIdTotal, transactions, tasks } = setup();
     ecommerce.order.work.findByOrder.mockResolvedValue({
@@ -152,58 +153,24 @@ it.each(["cart", "history"])(
       orderId: "order",
       workTariff: { currencyId: "rub" },
     });
-    const links = [
-      { taskId: "main", orderId: "order" },
-      { taskId: "extra", orderId: "order" },
-    ];
-    tasks.find.mockResolvedValue(links);
-    transactions.forTasks.mockResolvedValue([
-      {
-        amount: "0.055",
-        currencyId: "rub",
-        taskId: "main",
-        kind: "transfer",
-        state: "posted",
-      },
-      {
-        id: "partially-advanced",
-        amount: "0.12",
-        currencyId: "rub",
-        taskId: "extra",
-        kind: "reserve",
-        state: "settled",
-        settlement: { workAmount: "0.06" },
-      },
-      {
-        reservationId: "partially-advanced",
-        amount: "0.02",
-        currencyId: "rub",
-        taskId: "extra",
-        kind: "transfer",
-        state: "posted",
-      },
-    ]);
+    ecommerce.order.walletSettlement.history.mockResolvedValue({
+      totals: { rub: { paid: "0.055", refunded: "0.015", expenses: "12" } },
+    });
     await expect(service.total("order", type)).resolves.toEqual({
-      amount: 0.115,
-      exactAmount: "0.115",
+      amount: 0.055,
+      exactAmount: "0.055",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,
     });
-    expect(transactions.forTasks).toHaveBeenCalledWith(
-      "store",
-      ["main", "extra"],
-      { senderId: "buyer" },
-    );
+    expect(ecommerce.order.walletSettlement.history).toHaveBeenCalledWith({
+      orderId: "order",
+      includeExpenses: false,
+    });
+    expect(tasks.find).not.toHaveBeenCalled();
+    expect(transactions.forTasks).not.toHaveBeenCalled();
     expect(findByIdTotal).not.toHaveBeenCalled();
-    tasks.find
-      .mockResolvedValueOnce(links)
-      .mockResolvedValueOnce([
-        ...links,
-        { taskId: "extra", orderId: "other-order" },
-      ]);
-    await expect(service.total("order", type)).resolves.toBeUndefined();
-    transactions.forTasks.mockResolvedValue([]);
+    ecommerce.order.walletSettlement.history.mockResolvedValue({ totals: {} });
     await expect(service.total("order", type)).resolves.toEqual({
       amount: 0,
       exactAmount: "0",

@@ -113,19 +113,41 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   async workTariff(offerId: string, proposedFormula?: string) {
+    return this.readWorkOffer(offerId, (quote, offer) =>
+      quote.workTariff(offer, proposedFormula),
+    );
+  }
+
+  async workPricing(offerId: string) {
+    return this.readWorkOffer(offerId, (quote, offer) =>
+      quote.workPricing(offer),
+    );
+  }
+
+  async workFunding(offerId: string) {
+    return this.readWorkOffer(offerId, (quote, offer) =>
+      quote.workFunding(offer),
+    );
+  }
+
+  private async readWorkOffer<T>(
+    offerId: string,
+    read: (quote: Quote, offer: typeof Table.$inferSelect) => T,
+  ) {
     const catalog = await this.catalog.catalog(offerId);
     const offer = catalog.offers.get(offerId);
     if (!offer) {
       return undefined;
     }
     try {
-      return new Quote({
+      const quote = new Quote({
         catalog,
         held: {},
         routing: () => this.resolveDeliveryRouting(),
         precision: currencyPrecision,
         now: new Date(),
-      }).workTariff(offer, proposedFormula);
+      });
+      return read(quote, offer);
     } catch (error) {
       throw new Error(
         `Configuration error. ${error instanceof Error ? error.message : "Invalid work tariff"}`,

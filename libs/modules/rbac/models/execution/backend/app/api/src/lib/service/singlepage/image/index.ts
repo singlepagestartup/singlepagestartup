@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
-  customerPaysForWork,
   isAutomaticCoverStage,
   stageWorkModelSelection,
 } from "@sps/crm/models/funnel/sdk/model";
@@ -11,7 +10,6 @@ import type {
 } from "@sps/rbac/models/subject/sdk/model";
 import type { IProviderType } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { StageSkillsUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/knowledge";
-import { assertApprovedWorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
 import type {
   IImageWorkCoverArtwork,
   IImageWorkStyleReference,
@@ -213,15 +211,12 @@ export class CoverWork {
   ): Promise<
     IConfirmedCover | ICoverReply | ICoverSkip | ICoverConversation | null
   > {
-    const {
-      task,
-      stage,
-      funding: stageFunding,
-    } = await this.service.modules.crm.task.getWork({
-      ...input,
-      ...(input.stageEntry && { eventId: undefined }),
-      expectedAssignmentRevision: input.assignmentRevision,
-    });
+    const { task, stage, maintenanceSourceId } =
+      await this.service.modules.crm.task.getWork({
+        ...input,
+        ...(input.stageEntry && { eventId: undefined }),
+        expectedAssignmentRevision: input.assignmentRevision,
+      });
     if (stage.output !== "image" || stage.imageBrief !== "marketplace-cover") {
       return null;
     }
@@ -337,11 +332,11 @@ export class CoverWork {
     }
 
     const subject = this.service.modules.rbac.subject;
-    const funding =
-      stageFunding?.orderFormula ||
-      (task.orderId && stageFunding?.payer === "customer")
-        ? await subject.customerWork.effectiveWorkFunding(task, stageFunding)
-        : stageFunding;
+    const funding = await subject.customerWork.workFunding(
+      task,
+      { maintenanceSourceId },
+      stage,
+    );
     if (!funding) {
       throw new Error("Permission error. No funded AI assignment");
     }
@@ -356,9 +351,6 @@ export class CoverWork {
         reasoning: context.requestedReasoning,
       }),
     );
-    if (customerPaysForWork(funding)) {
-      assertApprovedWorkRate(context.approvedRates, "image", binding);
-    }
     const useProviderArtwork =
       preferProviderArtwork && binding.provider === "openai";
     if (preferProviderArtwork && !useProviderArtwork) {

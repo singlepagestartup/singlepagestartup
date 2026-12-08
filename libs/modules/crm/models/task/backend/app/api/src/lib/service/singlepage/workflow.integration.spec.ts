@@ -597,9 +597,8 @@ it("keeps relation IDs, entry points and open tasks consistent when linear stage
   });
 });
 
-it("continues an open task on its original stage ID when a saved delivery graph becomes editable agent work", async () => {
+it("continues assigned work on the original stage ID when a funnel becomes linear", async () => {
   const employee = randomUUID();
-  const currencyId = randomUUID();
   const { workflow, scope, task, funnel, actorId } = await fixture(
     {
       initialStageId: "deliver",
@@ -607,22 +606,14 @@ it("continues an open task on its original stage ID when a saved delivery graph 
         {
           id: "deliver",
           name: "Выдача",
-          behavior: "order-file-delivery",
           defaultAssigneeSubjectId: employee,
-          workFunding: {
-            payer: "customer",
-            multiplier: "0",
-            currencyId,
-            maxStageAmount: "0",
-            maxRunAmount: "0",
-          },
+          evidenceInstruction: "Результат прикреплён к сообщению.",
           actions: [
             {
-              id: "legacy",
+              id: "deliver",
               name: "Original released",
-              actors: ["system"],
-              evidence: ["delivery"],
-              deliveryStage: "delivered",
+              actors: ["ai"],
+              evidence: ["model-result"],
               nextStageId: "follow-up",
             },
           ],
@@ -1032,9 +1023,9 @@ it("keeps a linear work stage waiting with no reminders configured", async () =>
   });
 });
 
-it("does not advance an order payment stage on a work decision", async () => {
+it("does not advance a stage waiting on another module when work is complete", async () => {
   const { workflow, input, stageStates } = await stageDecisionFixture([
-    { ...workStage("payment"), behavior: "ecommerce-module-order-payment" },
+    { ...workStage("payment"), behavior: "external-event" },
   ]);
   await expect(workflow.task.applyStageDecision(input)).rejects.toThrow(
     "This stage cannot advance by a work decision",
@@ -1052,13 +1043,12 @@ it("edits funnel parts independently and moves unfinished work without recording
       {
         id: "payment",
         name: "Payment",
-        behavior: "ecommerce-module-order-payment",
+        behavior: "external-event",
         actions: [],
       },
       {
         id: "delivery",
         name: "Delivery",
-        behavior: "order-file-delivery",
         actions: [],
       },
     ],

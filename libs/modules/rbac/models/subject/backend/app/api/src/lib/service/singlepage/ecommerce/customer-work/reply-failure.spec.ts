@@ -129,7 +129,14 @@ function fixture() {
   jest.spyOn(service, "workFunding").mockResolvedValue({
     payer: "customer",
     currencyId: "usd",
-    multiplier: "2",
+    workTariff: {
+      currencyId: "usd",
+      settlementCurrency: "usd",
+      reserveUsd: "2",
+      formula: "provider_usd * (1 + work_markup_percent / 100)",
+      formulaVersion: "1",
+      inputs: { work_markup_percent: "100" },
+    },
   });
   const scope = {
     taskId: task.id,

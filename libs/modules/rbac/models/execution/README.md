@@ -7,7 +7,7 @@ reply writes to the chat. The reply model receives the triggering message’s
 attachments directly. Legacy vision and transcription flags no longer schedule
 a second model to read these files.
 
-Store-funded work runs under the server's `OPEN_AI_API_KEY`. The worker records the model, provider request ID and external USD cost
+Consultations can use an active provider connection assigned by the store. Store-funded work using the server’s OpenAI connection takes its credentials from `OPEN_AI_API_KEY`. The worker records the model, provider request ID and external USD cost
 calculated from actual usage. The store assigns a bank-serviced USD
 work-funding account. The assigned agent receives the measured fee in its own
 USD account at the same bank. For agents with several eligible accounts, mark
@@ -22,9 +22,10 @@ revenue account. Before the first paid call for a customer request, the worker
 places one hold on that account. The same hold covers model rounds and
 automatic stage checks for that request. The store pays each assigned agent
 its measured cost from the store’s USD work-funding account as usage arrives.
-When the request finishes, the worker adds the markup to the total paid,
-posts one buyer payment to the store, and releases the hold. A completed
-request can leave a negative USD balance. The next request needs sufficient
+After each payout the worker charges the buyer according to the order’s
+formula and links that payment to the execution and the order. Completing
+the request releases any unused reserve. A completed execution can leave
+a negative USD balance. The next request needs sufficient
 available USD for a new hold.
 
 Each execution links the requester and executor as RBAC Subjects. Its task-stage

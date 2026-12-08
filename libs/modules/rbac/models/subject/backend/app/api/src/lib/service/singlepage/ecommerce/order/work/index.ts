@@ -3,8 +3,6 @@ import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src
 import { randomUUID } from "node:crypto";
 import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
 import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
-import { isOrderPaymentStage } from "@sps/crm/models/funnel/sdk/model";
-import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import {
   deliveredOrderWorkFile,
   orderStatusLabel,
@@ -38,11 +36,9 @@ import {
 import type { Service as Subject } from "../../../index";
 import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
 import {
-  calculateConfirmedResultPrice,
   imageOrderResult,
   pdfChatDocument,
   pdfOrderResult,
-  priceResultCharges,
   readOrderPdfText,
 } from "./utils";
 import { LegacyReceipts } from "./receipts";
@@ -315,28 +311,11 @@ export class Service {
     if (!work || work.paid) {
       return;
     }
-    const tasks = this.subject.modules.crm.task;
-    const funnel = await tasks.getFunnel(work);
-    const stages = funnel.definition.stages;
     if (
-      !stages.some(
-        (stage) =>
-          !stage.archived &&
-          stage.behavior === "ecommerce-module-order-payment",
-      )
+      work.customerId !== customerId ||
+      (work.kind === "individual-service" && work.state !== "awaiting-payment")
     ) {
-      return;
-    }
-    const task = await tasks.get(work);
-    const stage = stages.find((entry) => entry.id === task.stageId);
-    if (
-      task.customerId !== customerId ||
-      task.orderId !== orderId ||
-      task.status === "closed" ||
-      !stage ||
-      !isOrderPaymentStage(stage)
-    ) {
-      throw new Error("Conflict error. The order is not at its payment stage");
+      throw new Error("Conflict error. The order is not awaiting payment");
     }
   }
 
@@ -389,6 +368,22 @@ export class Service {
               purchaseQuote: previous.purchaseQuote,
             });
           }
+          const stageBasis = {
+            publicationId: task.publicationId,
+            stageId: stage.id,
+            quotedAt: new Date().toISOString(),
+          };
+          const pricing = existing.workPricing;
+          if (pricing?.mode === "fixed-result") {
+            const result = await this.work.publishResult({
+              ...artifact,
+              currencyId: pricing.currencyId,
+              price: pricing.price,
+              priceBasis: { ...stageBasis, kind: "fixed-result" },
+            });
+            await this.ownPublishedFiles(assigneeId, result);
+            return result;
+          }
           const cart = await ecommerce.order.findByIdCartDetails({
             id: scope.orderId,
           });
@@ -398,12 +393,6 @@ export class Service {
               "Conflict error. Choose a currency for this work order",
             );
           }
-          const quotedAt = new Date().toISOString();
-          const stageBasis = {
-            publicationId: task.publicationId,
-            stageId: stage.id,
-            quotedAt,
-          };
           let price: string;
           let purchaseQuote: IOrderWorkPurchaseQuote | undefined;
           let priceBasis: TOrderWorkPriceBasis = {
@@ -481,55 +470,13 @@ export class Service {
             price = total.total.toFixed(8);
           }
 
-          const tariff = stage.resultPricing;
           if (isMeteredPaymentMode(existing.paymentMode)) {
-            if (!isMeteredPaymentMode(tariff?.kind) || Number(price) !== 0) {
+            if (Number(price) !== 0) {
               throw new Error(
-                "Conflict error. A metered result requires metered work and a zero checkout price",
+                "Conflict error. A metered result requires a zero checkout price",
               );
             }
             priceBasis = { ...stageBasis, kind: "metered" };
-          }
-          if (tariff?.kind === "confirmed-cost") {
-            const currency =
-              await this.subject.modules.billing.currency.findById({
-                id: currencyId,
-              });
-            if (!currency) {
-              throw new Error(
-                "Not Found error. Result sale currency is unavailable",
-              );
-            }
-            const reservations =
-              await this.subject.module.subjectsToBillingModuleTransactions.forTasks(
-                storeId,
-                [taskId],
-                { settledOnly: true },
-              );
-            const precision = currencyPrecision(currency);
-            const result = calculateConfirmedResultPrice({
-              reservations,
-              tariff,
-              currencyId,
-              precision,
-              quotedAt,
-            });
-            price = result.price;
-            priceBasis = {
-              ...stageBasis,
-              kind: "confirmed-cost",
-              multiplier: tariff.multiplier,
-              precision,
-              rounding: "half-up",
-              costs: result.costs,
-            };
-            if (purchaseQuote) {
-              purchaseQuote = priceResultCharges(
-                purchaseQuote,
-                price,
-                task.publicationId,
-              );
-            }
           }
 
           const result = await this.work.publishResult({
@@ -539,24 +486,30 @@ export class Service {
             priceBasis,
             purchaseQuote,
           });
-          const ownership =
-            this.subject.module.subjectsToFileStorageModuleFiles;
-          for (const fileStorageModuleFileId of [
-            result.originalFileId,
-            result.previewFileId,
-          ]) {
-            await ownership.create({
-              data: {
-                subjectId: assigneeId,
-                fileStorageModuleFileId,
-                variant: "owner",
-              },
-            });
-          }
+          await this.ownPublishedFiles(assigneeId, result);
           return result;
         });
       },
     );
+  }
+
+  private async ownPublishedFiles(
+    assigneeId: string,
+    result: Pick<IOrderWorkFile, "originalFileId" | "previewFileId">,
+  ) {
+    const ownership = this.subject.module.subjectsToFileStorageModuleFiles;
+    for (const fileStorageModuleFileId of [
+      result.originalFileId,
+      result.previewFileId,
+    ]) {
+      await ownership.create({
+        data: {
+          subjectId: assigneeId,
+          fileStorageModuleFileId,
+          variant: "owner",
+        },
+      });
+    }
   }
 
   async decision(
@@ -650,73 +603,102 @@ export class Service {
         ) {
           await this.work.assertResultQuantitySnapshot(orderId, file);
           const crm = this.subject.modules.crm;
-          const task = await crm.task.get(scope);
-          if (
-            task.customerId !== customerId ||
-            task.orderId !== orderId ||
-            task.status === "closed"
-          ) {
-            throw new Error(
-              "Permission error. Result task does not belong to the purchase",
+          return crm.task.withTask(scope, async (task) => {
+            if (
+              task.customerId !== customerId ||
+              task.orderId !== orderId ||
+              (task.status === "closed" && task.outcome !== "completed")
+            ) {
+              throw new Error(
+                "Permission error. Result task does not belong to the purchase",
+              );
+            }
+            const fixedResult = work.workPricing?.mode === "fixed-result";
+            const funnel = await crm.task.getFunnel(scope);
+            const stage = funnel.definition.stages.find(
+              (entry) => entry.id === task.stageId,
             );
-          }
-          const funnel = await crm.task.getFunnel(scope);
-          const stage = funnel.definition.stages.find(
-            (entry) => entry.id === task.stageId,
-          );
-          const acceptance =
-            stage?.actions.filter(
-              (entry) =>
-                entry.actors.includes("system") &&
-                entry.evidence.includes("result-accepted"),
-            ) ?? [];
-          if (
-            acceptance.length === 0 &&
-            work.decisions.some((entry) => entry.kind === "accepted")
-          ) {
+            if (task.status === "closed") {
+              if (!fixedResult || !stage) {
+                throw new Error(
+                  "Conflict error. The result task is already closed",
+                );
+              }
+              await this.work.accept(request);
+              await this.completeTask(task);
+              return this.describe(customerId, await this.work.read(scope));
+            }
+            const acceptance =
+              stage?.actions.filter(
+                (entry) =>
+                  entry.actors.includes("system") &&
+                  entry.evidence.includes("result-accepted"),
+              ) ?? [];
+            if (
+              acceptance.length === 0 &&
+              work.decisions.some((entry) => entry.kind === "accepted")
+            ) {
+              const revised = await this.work.accept(request);
+              return this.describe(customerId, revised);
+            }
+            if (acceptance.length !== 1) {
+              throw new Error(
+                "Conflict error. The current stage needs one result acceptance action",
+              );
+            }
+            if (
+              isMeteredPaymentMode(work.paymentMode) &&
+              acceptance[0].outcome !== "completed"
+            ) {
+              throw new Error(
+                "Conflict error. Accepting a metered result must complete the task",
+              );
+            }
             const revised = await this.work.accept(request);
-            return this.describe(customerId, revised);
-          }
-          if (acceptance.length !== 1) {
-            throw new Error(
-              "Conflict error. The current stage needs one result acceptance action",
+            const moved = await crm.task.transition({
+              ...scope,
+              actorId: customerId,
+              actorKind: "system",
+              expectedRevision: task.revision,
+              operationKey: `result-accepted:${command.operationKey}`,
+              actionId: acceptance[0].id,
+              evidence: {
+                kind: "result-accepted",
+                orderId,
+                fileId: file.id,
+              },
+            });
+            const next = funnel.definition.stages.find(
+              (entry) => entry.id === moved.stageId,
             );
-          }
-          if (
-            isMeteredPaymentMode(work.paymentMode) &&
-            (!isMeteredPaymentMode(stage?.resultPricing?.kind) ||
-              acceptance[0].outcome !== "completed")
-          ) {
-            throw new Error(
-              "Conflict error. Accepting a metered result must complete the task",
-            );
-          }
-          const moved = await crm.task.transition({
-            ...scope,
-            actorId: customerId,
-            actorKind: "system",
-            expectedRevision: task.revision,
-            operationKey: `result-accepted:${command.operationKey}`,
-            actionId: acceptance[0].id,
-            evidence: {
-              kind: "result-accepted",
-              orderId,
-              fileId: file.id,
-            },
+            if (isMeteredPaymentMode(revised.paymentMode)) {
+              return this.deliverIncludedResult(request, moved);
+            }
+            if (next) {
+              if (moved.status === "closed") {
+                if (fixedResult) {
+                  await this.completeTask(moved);
+                } else {
+                  await this.subject.customerWork.beginOrderCheckout(
+                    moved,
+                    next,
+                  );
+                }
+              } else {
+                const assigned =
+                  await this.subject.customerWork.assignStageEmployee(
+                    moved,
+                    next,
+                  );
+                await this.subject.customerWork.queueStageEntry(assigned);
+              }
+            }
+            const current =
+              fixedResult && moved.status === "closed"
+                ? await this.work.read(scope)
+                : revised;
+            return this.describe(customerId, current);
           });
-          const next = funnel.definition.stages.find(
-            (entry) => entry.id === moved.stageId,
-          );
-          const revised = await this.work.accept(request);
-          if (isMeteredPaymentMode(revised.paymentMode)) {
-            return this.deliverIncludedResult(request, moved);
-          }
-          if (moved.status !== "closed" && next) {
-            const assigned =
-              await this.subject.customerWork.assignStageEmployee(moved, next);
-            await this.subject.customerWork.queueStageEntry(assigned);
-          }
-          return this.describe(customerId, revised);
         }
         const revised = await this.work.accept(request);
         if (isMeteredPaymentMode(revised.paymentMode)) {
@@ -850,6 +832,33 @@ export class Service {
     });
   }
 
+  async completeTask(task: ITask) {
+    if (
+      !task.orderId ||
+      task.status !== "closed" ||
+      task.outcome !== "completed"
+    ) {
+      return;
+    }
+    const work = await this.work.findByOrder(task.orderId);
+    if (
+      work?.workPricing?.mode !== "fixed-result" ||
+      work.taskId !== task.id ||
+      work.storeId !== task.storeId ||
+      work.customerId !== task.customerId
+    ) {
+      return;
+    }
+    await this.work.completeFixedDiscussion(work);
+    const funnel = await this.subject.modules.crm.task.getFunnel(work);
+    const stage = funnel.definition.stages.find(
+      ({ id }) => id === task.stageId,
+    );
+    if (stage) {
+      await this.subject.customerWork.beginOrderCheckout(task, stage);
+    }
+  }
+
   async consumePayment(input: { orderId: string; eventId: string }) {
     const record = await this.work.findByOrder(input.orderId);
     if (!record) {
@@ -886,6 +895,23 @@ export class Service {
             payment,
           ),
         );
+      }
+      if (
+        payment.fileId &&
+        (task.status === "closed" || moved?.status === "closed")
+      ) {
+        const released = await this.work.releasePaidFile(
+          { ...work, eventId: payment.id, fileId: payment.fileId },
+          (scope, ids) => this.grantFiles(scope, ids),
+        );
+        if (released.originalFileId) {
+          await conversation.postOrderNotice(task, {
+            key: `order-result:${released.originalFileId}`,
+            source: "order-result",
+            text: "Оплата подтверждена. Оригинал доступен для скачивания.",
+            documentId: released.originalFileId,
+          });
+        }
       }
       const recorded = await this.work.issueReceipt(
         { ...work, eventId: payment.id },
@@ -957,13 +983,10 @@ export class Service {
       (action) =>
         action.outcome === "completed" &&
         action.actors.includes("system") &&
-        action.evidence.includes("payment"),
+        action.evidence.includes("external-event"),
     );
     if (paymentAction) {
       return this.recordPayment(work, task, [stage], payment);
-    }
-    if (stage.behavior !== "order-file-delivery") {
-      return undefined;
     }
     const action = stage.actions.find(
       (entry) =>
@@ -1071,7 +1094,8 @@ export class Service {
     const stage = stages.find((entry) => entry.id === task.stageId);
     const action = stage?.actions.find(
       (entry) =>
-        entry.actors.includes("system") && entry.evidence.includes("payment"),
+        entry.actors.includes("system") &&
+        entry.evidence.includes("external-event"),
     );
     if (!action) {
       return;
@@ -1101,11 +1125,9 @@ export class Service {
       causeId: payment.id,
       operationKey: key,
       actionId: action.id,
-      evidenceReference: "order-payment",
       evidence: {
-        kind: "payment",
-        orderId: work.orderId,
-        paymentId: this.work.paymentId(payment),
+        kind: "external-event",
+        referenceId: payment.id,
       },
     });
   }

@@ -130,8 +130,6 @@ function fixture() {
     canManageEmployees: true,
     participants: [{ id: assigneeId, name: "Редактор", kind: "ai" }],
     employees: [],
-    payers: [],
-    currencies: [],
     skillsByAssignee: {},
   });
   const assignment = {

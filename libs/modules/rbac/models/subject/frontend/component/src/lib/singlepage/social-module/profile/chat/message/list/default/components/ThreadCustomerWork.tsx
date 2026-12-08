@@ -61,7 +61,7 @@ export function ThreadOrderStage({
   const { order, orderResult } = useThreadOrder(subjectId, work);
   const step = work.workflow?.orderStep;
   if (!step || !order || orderResult.isError) return null;
-  if (prompt && work.status !== "closed")
+  if (prompt && step === "review")
     return (
       <ResultReview
         subjectId={subjectId}
@@ -75,7 +75,6 @@ export function ThreadOrderStage({
   const payable =
     step === "ecommerce-module-order-payment" &&
     !work.storeTest &&
-    work.status !== "closed" &&
     order.state === "awaiting-payment" &&
     (!order.files?.length ||
       order.files.some(
@@ -83,8 +82,7 @@ export function ThreadOrderStage({
           file.id === order.acceptedFileId && !file.invalidatedByCartEdit,
       ));
   if (payable) {
-    return work.assignment === "assistant" &&
-      !work.workflow?.checkoutPromptId ? (
+    return !work.workflow?.checkoutPromptId ? (
       <StartOrderPayment
         subjectId={subjectId}
         work={work}

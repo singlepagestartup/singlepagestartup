@@ -417,7 +417,11 @@ export class WalletReceipt {
     } = row;
     const denomination = this.denomination(data, row.id);
     if (row.kind === "movement" || row.kind === "charge") {
-      if (data.parentsByChild.get(row.id) !== row.kind) {
+      const zeroWorkCharge =
+        row.kind === "charge" &&
+        row.purpose === "customer-work-payment" &&
+        new Decimal(row.amount).isZero();
+      if (!zeroWorkCharge && data.parentsByChild.get(row.id) !== row.kind) {
         invalid(row.id, "missing parent wallet operation");
       }
       if (row.kind === "movement") {

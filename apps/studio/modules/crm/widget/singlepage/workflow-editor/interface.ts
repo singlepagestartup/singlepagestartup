@@ -6,7 +6,6 @@ export interface IComponentProps {
   variant?: typeof variant;
   initialWorkflow: Workflow;
   people: WorkflowPerson[];
-  payers: { id: string; title: string }[];
   language?: string;
   onSave?: (draft: Workflow) => void;
 }

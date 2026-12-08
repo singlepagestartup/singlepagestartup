@@ -204,7 +204,10 @@ export class Service {
         orderId: task.orderId,
       });
     }
-    if (canDiscussCompletedOrder(task)) {
+    if (
+      canDiscussCompletedOrder(task) &&
+      !(await this.subject.customerWork.pendingOrderCheckout(task))
+    ) {
       const threadId =
         await this.subject.customerWork.orderSupport.ensure(task);
       if (threadId) {

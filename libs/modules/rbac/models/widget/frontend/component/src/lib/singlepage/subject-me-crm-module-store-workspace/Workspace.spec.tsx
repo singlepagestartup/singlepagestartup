@@ -64,8 +64,6 @@ const options: ICrmWorkspaceOptions = {
   participants: [],
   employees: [],
   canManageEmployees: true,
-  payers: [],
-  currencies: [],
   skillsByAssignee: {},
 };
 type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];

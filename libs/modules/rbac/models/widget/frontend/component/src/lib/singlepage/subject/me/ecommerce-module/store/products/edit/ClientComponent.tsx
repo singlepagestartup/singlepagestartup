@@ -30,7 +30,11 @@ import { StoreSection } from "../../StoreSection";
 import { StoreSectionStatus } from "../../StoreSectionStatus";
 import type { IProductPageProps } from "../interface";
 import { ProductStatus } from "../ProductStatus";
-import { priceIdentifier, productName } from "../view-model";
+import {
+  priceIdentifier,
+  productName,
+  storeOfferIsClosed,
+} from "../view-model";
 import {
   newPriceChanges,
   priceChanges,
@@ -218,11 +222,13 @@ function ProductTariff(
   > & {
     productId: string;
     offerId?: string;
+    offerPrices?: IStoreProductOffer["prices"];
     metered?: boolean;
     editableOfferId?: string;
     priceFormula: IStoreProductDetail["priceFormula"];
     onRefresh: IProductEditFormProps["reload"];
     onFormulaDirtyChange: (dirty: boolean) => void;
+    onPaymentDirtyChange: (dirty: boolean) => void;
   },
 ) {
   const catalog = api.ecommerceModuleCatalogContext({ id: props.subjectId });
@@ -234,21 +240,24 @@ function ProductTariff(
       item.storeId === props.storeId &&
       item.productId === props.productId,
   );
+  const canEditWorkPayment = offer && !offer.settings.walletDeposit;
   return (
     <div className={`${settingsFormStyles.panel} grid gap-5`}>
-      {props.priceFormula && (
-        <ProductPriceFormula
-          subjectId={props.subjectId}
-          storeId={props.storeId}
-          productId={props.productId}
-          offerId={props.offerId}
-          priceFormula={props.priceFormula}
-          language={props.language}
-          context={context}
-          onRefresh={props.onRefresh}
-          onDirtyChange={props.onFormulaDirtyChange}
-        />
-      )}
+      {props.priceFormula &&
+        (!canEditWorkPayment ||
+          (!props.metered && !offer.settings.workPaymentMode)) && (
+          <ProductPriceFormula
+            subjectId={props.subjectId}
+            storeId={props.storeId}
+            productId={props.productId}
+            offerId={props.offerId}
+            priceFormula={props.priceFormula}
+            language={props.language}
+            context={context}
+            onRefresh={props.onRefresh}
+            onDirtyChange={props.onFormulaDirtyChange}
+          />
+        )}
       {props.canManageBank && offer && context && (
         <BankOfferEditor
           subjectId={props.subjectId}
@@ -263,12 +272,18 @@ function ProductTariff(
           }))}
         />
       )}
-      {offer && !props.metered && (
+      {canEditWorkPayment && context && (
         <ProductOfferPayment
           key={offer.id}
           subjectId={props.subjectId}
+          storeId={props.storeId}
+          productId={props.productId}
           language={props.language}
           offer={offer}
+          prices={props.offerPrices ?? []}
+          priceFormula={props.priceFormula}
+          context={context}
+          onDirtyChange={props.onPaymentDirtyChange}
           onRefresh={async () => {
             await catalog.refetch();
             await props.onRefresh();
@@ -304,6 +319,7 @@ function ProductEditForm({
   const [tab, setTab] = useState("details");
   const [tariffVisited, setTariffVisited] = useState(false);
   const [formulaDirty, setFormulaDirty] = useState(false);
+  const [paymentDirty, setPaymentDirty] = useState(false);
   const [relationsBusy, setRelationsBusy] = useState(false);
   const [translationDraft, setTranslationDraft] = useState<ITranslationDraft>();
   const [selectedOfferId, setSelectedOfferId] = useState<string>();
@@ -319,8 +335,18 @@ function ProductEditForm({
   const product = translationDraft?.base ?? data.product;
   const translations = translationDraft?.values ?? {};
   const { offers } = data;
+  const openOffers = offers.filter(
+    (candidate) => !storeOfferIsClosed(candidate),
+  );
+  const standardOffers = openOffers.filter(
+    ({ variant }) => variant === "default",
+  );
   const offer =
     offers.find(({ id }) => id === selectedOfferId) ??
+    standardOffers.find(({ editable }) => editable) ??
+    standardOffers[0] ??
+    openOffers.find(({ editable }) => editable) ??
+    openOffers[0] ??
     offers.find(({ editable }) => editable) ??
     offers[0];
   const offerDraft = offer?.editable ? offerDrafts[offer.id] : undefined;
@@ -361,7 +387,7 @@ function ProductEditForm({
   const hasUnsavedChanges =
     localizedChanged ||
     Object.keys(offerDrafts).length > 0 ||
-    (hasTariff && formulaDirty);
+    (hasTariff && (formulaDirty || paymentDirty));
   const catalogCurrencies = data.relations?.currencyOptions;
   const conflict = hasStatus(update.error, 409);
   const offerTitle = ru ? "Предложение магазина" : "Store offer";
@@ -651,6 +677,13 @@ function ProductEditForm({
                   >
                     {offerTitle}
                   </h2>
+                  {offers.length === 1 && storeOfferIsClosed(offer) && (
+                    <p className="text-sm text-muted-foreground">
+                      {ru
+                        ? "Закрыто для новых заказов"
+                        : "Closed to new orders"}
+                    </p>
+                  )}
                   {product.kind === "physical" &&
                     !offer.settings?.requiresResultAcceptance &&
                     billingMode !== "formula" &&
@@ -820,6 +853,7 @@ function ProductEditForm({
                 canManageBank={canManageBank}
                 key={offer?.id}
                 offerId={offer?.id}
+                offerPrices={offer?.prices}
                 metered={billingMode === "formula"}
                 subjectId={subjectId}
                 storeId={storeId}
@@ -829,6 +863,7 @@ function ProductEditForm({
                 language={language}
                 onRefresh={reload}
                 onFormulaDirtyChange={setFormulaDirty}
+                onPaymentDirtyChange={setPaymentDirty}
               />
             )}
           </TabsContent>

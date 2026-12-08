@@ -1,7 +1,6 @@
 import type { Service as SettlementLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
 import type { Service as FundingOrders } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/service";
 import type { Service as FundingAssignments } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/app/api/src/lib/service";
-import type { Service as TaskEvents } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/service";
 import type { Service as ExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/service";
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
@@ -88,7 +87,6 @@ export class WorkLedger {
     private readonly balances: Balances,
     private readonly transactionWallets: Parties,
     private readonly settlements: SettlementLinks,
-    private readonly taskEvents: TaskEvents,
     private readonly fundingOrders: FundingOrders,
     private readonly fundingAssignments: FundingAssignments,
     private readonly owners: IWalletOwnership,
@@ -254,13 +252,18 @@ export class WorkLedger {
       walletId,
       input.currencyId,
     );
-    const obligations = await this.subjects.budgetCommitted(
-      input.storeId,
-      input.taskId,
-      input.currencyId,
-      eventId,
-      stageId,
-    );
+    const obligations =
+      budget !== undefined ||
+      runBudget !== undefined ||
+      taskBudget !== undefined
+        ? await this.subjects.budgetCommitted(
+            input.storeId,
+            input.taskId,
+            input.currencyId,
+            eventId,
+            stageId,
+          )
+        : undefined;
     if (new Money(total).minus(held).lt(input.amount)) {
       if (workFunding?.actualCost) {
         throw new InsufficientStoreWorkBalance();
@@ -270,6 +273,7 @@ export class WorkLedger {
     if (
       stageId &&
       budget !== undefined &&
+      obligations &&
       new Money(obligations.stageCommitted).plus(input.amount).gt(budget)
     ) {
       throw new Error("Payment required. Stage spending limit reached");
@@ -277,12 +281,14 @@ export class WorkLedger {
     const taskLimit = stageId ? taskBudget : budget;
     if (
       taskLimit !== undefined &&
+      obligations &&
       new Money(obligations.committed).plus(input.amount).gt(taskLimit)
     ) {
       throw new Error("Payment required. Task spending limit reached");
     }
     if (
       runBudget &&
+      obligations &&
       new Money(obligations.runCommitted).plus(input.amount).gt(runBudget)
     ) {
       throw new Error("Payment required. Run spending limit reached");
@@ -418,21 +424,6 @@ export class WorkLedger {
           variant: "reservation",
         },
       });
-    } else if (!terms.reservationId) {
-      await this.taskEvents.record({
-        taskId: input.taskId,
-        transactionId: receipt.id,
-        eventId: terms.eventId,
-        budget: terms.budget,
-        runBudget: terms.runBudget,
-      });
-    }
-    if (terms.stageId && !terms.executionId) {
-      await this.taskEvents.recordBudgetStage(
-        input.taskId,
-        terms.stageId,
-        receipt.id,
-      );
     }
     await this.subjects.record({
       storeId: input.storeId,
@@ -453,12 +444,7 @@ export class WorkLedger {
       },
     });
     const saved = await this.receipt(input.storeId, input.operationKey);
-    if (
-      saved.taskId !== input.taskId ||
-      (terms.executionId &&
-        (saved.eventId !== terms.eventId ||
-          saved.stageId !== (terms.stageId ?? null)))
-    ) {
+    if (terms.executionId && saved.taskId !== input.taskId) {
       throw new Error(
         "Conflict error. The work receipt origin does not match the funded task",
       );
@@ -594,9 +580,8 @@ export class WorkLedger {
               prior.workFunding ?? null,
               workFunding ? JSON.parse(JSON.stringify(workFunding)) : null,
             ) ||
-            (prior.eventId ?? undefined) !== eventId ||
+            (executionId && prior.eventId !== eventId) ||
             Boolean(prior.budget) !== Boolean(budget) ||
-            (prior.stageId ?? undefined) !== stageId ||
             Boolean(prior.runBudget) !== Boolean(runBudget) ||
             (prior.runBudget &&
               runBudget &&
@@ -684,7 +669,7 @@ export class WorkLedger {
         const current = await this.reservationById(storeId, hold.id);
         const terms = current.workFunding;
         if (
-          current.eventId !== eventId ||
+          current.operationKey !== requestKey(eventId) ||
           !current.taskId ||
           terms?.requestMarkupPercent === undefined ||
           !terms.orderId
@@ -704,37 +689,126 @@ export class WorkLedger {
         if (work.some(({ state }) => state === "held")) {
           return false;
         }
-        const paid = work.reduce(
-          (sum, row) => sum.plus(row.settlement?.workAmount ?? "0"),
-          new Money(0),
-        );
-        const charged = WorkRate.requestCharge(
-          paid.toFixed(),
-          terms.requestMarkupPercent,
-        )
-          .toDecimalPlaces(terms.precision, Decimal.ROUND_HALF_UP)
-          .toFixed();
-        if (new Money(charged).isZero()) {
-          await this.transactions.update({
-            id: current.id,
-            data: { state: "released", updatedAt: new Date() },
-          });
-          return true;
+        let actionCharges = new Money(0);
+        let unpaidProviderCost = new Money(0);
+        for (const row of work) {
+          const perAction = await this.subjects.byKey(
+            storeId,
+            `settlement:${row.id}:customer`,
+          );
+          if (perAction) {
+            actionCharges = actionCharges.plus(perAction.amount);
+          } else {
+            unpaidProviderCost = unpaidProviderCost.plus(
+              row.settlement?.workAmount ?? "0",
+            );
+          }
         }
-        const settlement = await this.post(
-          { ...payment, amount: charged },
-          current,
+        const amount = WorkRate.requestCharge(
+          unpaidProviderCost.toFixed(),
+          terms.requestMarkupPercent,
+        ).toDecimalPlaces(terms.precision, Decimal.ROUND_HALF_UP);
+        const total = actionCharges.plus(amount);
+        let settlement: IReceipt | undefined;
+        if (amount.gt(0)) {
+          settlement = await this.post(
+            { ...payment, amount: amount.toFixed() },
+            current,
+          );
+        }
+        await this.transactions.update({
+          id: current.id,
+          data: {
+            state: total.isZero() ? "released" : "settled",
+            ...(!total.isZero() && { workAmount: total.toFixed() }),
+            updatedAt: new Date(),
+          },
+        });
+        if (settlement) {
+          await this.allocateWorkExpense?.(settlement, terms.orderId);
+        }
+        return true;
+      },
+    );
+  }
+
+  async recordCustomerCharge(input: {
+    storeId: string;
+    taskId: string;
+    executionId: string;
+    customerId: string;
+    currencyId: string;
+    orderId?: string;
+    holdId?: string;
+    providerReservationId?: string;
+    amount: string;
+  }) {
+    const amount = new Money(input.amount);
+    if (amount.isZero()) {
+      const charge = await this.transactions.createFinancialRecord({
+        data: {
+          kind: "charge",
+          state: "posted",
+          currencyId: input.currencyId,
+          amount: "0",
+          purpose: "customer-work-payment",
+        },
+      });
+      return charge.id;
+    }
+    const reference = input.providerReservationId ?? input.executionId;
+    const operationKey = `settlement:${reference}:customer`;
+    const { holdId, orderId } = input;
+    if (!holdId || !orderId) {
+      throw new Error(
+        "Conflict error. The customer payment has no reservation",
+      );
+    }
+    const hold = await this.reservationById(input.storeId, holdId);
+    const payment: IOperation = {
+      storeId: input.storeId,
+      taskId: input.taskId,
+      actorId: hold.actorId,
+      senderId: input.customerId,
+      recipientId: hold.recipientId,
+      currencyId: input.currencyId,
+      amount: amount.toFixed(),
+      operationKey,
+      purpose: "customer-work-payment",
+    };
+    return this.withLocks(
+      [...this.keys(payment), `request-hold:${hold.id}`],
+      async () => {
+        const current = await this.reservationById(input.storeId, hold.id);
+        const previous = await this.subjects.byKey(input.storeId, operationKey);
+        if (previous) {
+          return this.previous(previous, payment, "transfer").id;
+        }
+        if (
+          current.state !== "held" ||
+          current.senderId !== input.customerId ||
+          current.taskId !== input.taskId ||
+          current.currencyId !== input.currencyId ||
+          current.workFunding?.orderId !== orderId
+        ) {
+          throw new Error(
+            "Conflict error. The customer work reservation is unavailable",
+          );
+        }
+        const charge = await this.post(payment, current);
+        const consumed = Money.min(
+          new Money(current.advanceAmount).plus(amount),
+          current.amount,
         );
         await this.transactions.update({
           id: current.id,
           data: {
-            state: "settled",
-            workAmount: charged,
+            advanceAmount: consumed.toFixed(),
             updatedAt: new Date(),
           },
         });
-        await this.allocateWorkExpense?.(settlement, terms.orderId);
-        return true;
+        await this.allocateWorkExpense?.(charge, orderId);
+        return charge.id;
       },
     );
   }

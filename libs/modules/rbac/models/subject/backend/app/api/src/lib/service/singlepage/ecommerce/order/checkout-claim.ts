@@ -89,11 +89,18 @@ export class Service {
             if (
               work?.kind === "individual-service" &&
               work.customerId === props.subjectId &&
-              work.acceptedFileId &&
+              (work.acceptedFileId ||
+                (work.workPricing?.mode === "fixed-result" &&
+                  work.workPurchaseQuote)) &&
               !work.paid &&
               work.state === "awaiting-payment"
             ) {
               acceptedServiceOrders.add(id);
+              if (work.workPricing?.mode === "fixed-result") {
+                await ecommerce.order.walletSettlement.assertExternalPaymentAvailableForFixedResult(
+                  id,
+                );
+              }
             }
           }
           const payingHistory =

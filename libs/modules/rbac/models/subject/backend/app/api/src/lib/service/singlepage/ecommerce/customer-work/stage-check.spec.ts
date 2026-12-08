@@ -21,18 +21,19 @@ it("checks the actual order, message and paid file before reporting original del
   const preview = randomUUID();
   const file = randomUUID();
   const funding = {
-    payer: "customer" as const,
+    payer: "store-owner" as const,
     currencyId: randomUUID(),
-    multiplier: "0",
-    maxTaskAmount: "0",
-    maxRunAmount: "0",
   };
   const definition = linearFunnelDefinition(
     funnelDefinitionSchema.parse({
       progression: "linear",
       initialStageId: "send",
       stages: [
-        { id: "send", name: "Файл", behavior: "order-file-delivery" },
+        {
+          id: "send",
+          name: "Файл",
+          evidenceInstruction: "The buyer received the original file.",
+        },
         { id: "next", name: "Отзыв" },
       ],
     }),
@@ -99,6 +100,7 @@ it("checks the actual order, message and paid file before reporting original del
       },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
+  jest.spyOn(service, "workFunding").mockResolvedValue(funding);
   const history = [
     {
       profileId: "buyer",
@@ -344,20 +346,12 @@ it("uses only the file shared by the assigned agent in the current formula stage
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   const internals = service as unknown as {
-    price: () => Promise<{ key: string; rates: unknown[] }>;
-    spendingApproval: () => Promise<{ approvedMaximum: string }>;
     requireInputEvent: () => Promise<typeof event>;
     storeWorker: () => Promise<boolean>;
     customerProfiles: () => Promise<Set<string>>;
     replyChannel: () => Promise<typeof channel>;
     messages: () => Promise<(typeof entry)[]>;
   };
-  jest
-    .spyOn(internals, "price")
-    .mockResolvedValue({ key: "agreed", rates: [] });
-  jest
-    .spyOn(internals, "spendingApproval")
-    .mockResolvedValue({ approvedMaximum: "10" });
   jest.spyOn(internals, "requireInputEvent").mockResolvedValue(event);
   jest.spyOn(internals, "storeWorker").mockResolvedValue(true);
   jest.spyOn(internals, "replyChannel").mockResolvedValue(channel);

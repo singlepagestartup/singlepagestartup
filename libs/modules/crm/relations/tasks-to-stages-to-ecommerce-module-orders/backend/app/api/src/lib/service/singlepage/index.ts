@@ -21,11 +21,6 @@ export class Service
     let rest = evidence;
     let variant: string | undefined;
     let evidenceOrder: string | undefined;
-    const internalPayment =
-      input.evidenceReference === "order-payment" &&
-      evidence?.kind === "payment"
-        ? evidence.paymentId
-        : undefined;
     if (
       evidence &&
       "orderId" in evidence &&
@@ -38,10 +33,7 @@ export class Service
       const { orderId: referencedOrder, ...remaining } = evidence;
       evidenceOrder = referencedOrder;
       rest = remaining;
-      variant = internalPayment
-        ? "payment-evidence"
-        : "evidence-" + evidence.kind;
-      if (internalPayment) rest = { kind: "payment" };
+      variant = "evidence-" + evidence.kind;
     }
     if (!orderId && !evidenceOrder) return { data: input };
     return {
@@ -60,15 +52,6 @@ export class Service
           });
         }
         if (!variant || !evidenceOrder) return;
-        if (
-          internalPayment &&
-          (await this.repository.resolvePaidEvidence([evidenceOrder])).get(
-            evidenceOrder,
-          ) !== internalPayment
-        )
-          throw new Error(
-            "Conflict error. The evidence does not match the recorded order payment",
-          );
         await this.create({
           data: {
             taskToStageId,
@@ -91,13 +74,7 @@ export class Service
               {
                 column: "variant",
                 method: "inArray",
-                value: [
-                  "order",
-                  "evidence-payment",
-                  "payment-evidence",
-                  "evidence-delivery",
-                  "evidence-file-access",
-                ],
+                value: ["order", "evidence-delivery", "evidence-file-access"],
               },
             ],
           },
@@ -105,11 +82,6 @@ export class Service
       }),
       this.repository.openingOrders(eventIds),
     ]);
-    const payments = await this.repository.resolvePaidEvidence(
-      links
-        .filter((row) => row.variant === "payment-evidence")
-        .map((row) => row.ecommerceModuleOrderId),
-    );
     for (const {
       taskToStageId: id,
       ecommerceModuleOrderId: orderId,
@@ -119,16 +91,6 @@ export class Service
       switch (variant) {
         case "order":
           detail.orderId = orderId;
-          break;
-        case "evidence-payment":
-          detail.evidence = { kind: "payment", orderId };
-          break;
-        case "payment-evidence":
-          detail.evidence = {
-            kind: "payment",
-            orderId,
-            paymentId: payments.get(orderId),
-          };
           break;
         case "evidence-delivery":
           detail.evidence = { kind: "delivery", orderId };

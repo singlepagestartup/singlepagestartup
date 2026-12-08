@@ -25,8 +25,6 @@ import { Component as TaskForm } from "@sps/crm/models/task/frontend/component";
 import { Component as TasksToEcommerceModuleOrders } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/frontend/component";
 import { Component as TasksToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/frontend/component";
 import { Component as TasksToStages } from "@sps/crm/relations/tasks-to-stages/frontend/component";
-import { Component as TasksToStagesToBillingModuleTransactions } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/frontend/component";
-import { Component as TasksToStagesToBillingModuleWallets } from "@sps/crm/relations/tasks-to-stages-to-billing-module-wallets/frontend/component";
 import { Component as TasksToStagesToEcommerceModuleOrders } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/frontend/component";
 import { Component as TasksToStagesToEcommerceModuleOrdersToFileStorageModuleFiles } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/frontend/component";
 import { Component as TasksToStagesToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/frontend/component";
@@ -76,12 +74,6 @@ export const relationBindings = {
     TasksToEcommerceModuleStoresToProducts,
   ),
   "tasks-to-stages": relationTable(TasksToStages),
-  "tasks-to-stages-to-billing-module-transactions": relationTable(
-    TasksToStagesToBillingModuleTransactions,
-  ),
-  "tasks-to-stages-to-billing-module-wallets": relationTable(
-    TasksToStagesToBillingModuleWallets,
-  ),
   "tasks-to-stages-to-ecommerce-module-orders": relationTable(
     TasksToStagesToEcommerceModuleOrders,
   ),

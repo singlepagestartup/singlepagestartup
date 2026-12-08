@@ -2739,7 +2739,7 @@ paths:
           name: view,
           in: query,
           schema: { type: string, enum: [editor, products] },
-          description: The editor view loads participants and currencies. The products view searches eligible products in this store.,
+          description: The editor view loads participants. The products view searches eligible products in this store.,
         }
       - {
           name: search,

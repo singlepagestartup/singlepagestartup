@@ -24,7 +24,6 @@ const editorCard = "rounded-xl border border-border bg-card p-4 sm:p-5";
 export function Component({
   initialWorkflow,
   people,
-  payers,
   language = "ru",
   onSave,
 }: IComponentProps) {
@@ -275,7 +274,6 @@ export function Component({
                 language={language}
                 newEmployeeHref={`/ru/ecommerce/stores/${encodeURIComponent(draft.shopId)}/employees/new`}
                 people={people}
-                payers={payers}
                 onChange={changeStage}
               />
             </section>

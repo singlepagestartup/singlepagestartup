@@ -202,6 +202,24 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         id: settlement.reservationId,
       });
       if (
+        entry.purpose === "purchase" &&
+        reserved?.kind === "reserve" &&
+        reserved.purpose === "customer-work-hold" &&
+        reserved.currencyId === row.currencyId &&
+        (reserved.state === "held" || reserved.state === "settled")
+      ) {
+        const funding = await this.repository.allocationRecords({
+          receiptIds: [reserved.id],
+          variants: ["work-funding"],
+        });
+        if (funding.length === 1 && funding[0].orderId === entry.orderId) {
+          return row.amount;
+        }
+        throw new Error(
+          "Conflict error. The customer work hold belongs to a different order",
+        );
+      }
+      if (
         reserved?.kind !== "reserve" ||
         reserved.state !== "settled" ||
         reserved.currencyId !== row.currencyId ||

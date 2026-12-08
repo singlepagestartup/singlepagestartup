@@ -63,6 +63,7 @@ export interface IOfferServiceOption {
 }
 export interface IOfferQuote {
   walletDeposit?: boolean;
+  workPricing?: IOfferWorkPricing;
   workTariff?: IOfferWorkTariff;
   workMetered?: boolean;
   offerId: string;
@@ -93,3 +94,26 @@ export interface IOfferWorkTariff {
   formulaVersion: string;
   inputs: Record<string, string>;
 }
+
+export interface IOfferWorkFunding {
+  currencyId: string;
+  reserveUsd: string;
+}
+
+export interface IMeteredOfferWorkPricing
+  extends
+    IOfferWorkFunding,
+    Omit<IOfferWorkTariff, "reserveUsd" | "settlementCurrency"> {
+  mode: "metered";
+  settlementCurrency: "usd";
+}
+
+export interface IFixedResultOfferWorkPricing {
+  mode: "fixed-result";
+  currencyId: string;
+  price: string;
+  reserveUsd?: string;
+}
+
+export type IOfferWorkPricing =
+  IMeteredOfferWorkPricing | IFixedResultOfferWorkPricing;

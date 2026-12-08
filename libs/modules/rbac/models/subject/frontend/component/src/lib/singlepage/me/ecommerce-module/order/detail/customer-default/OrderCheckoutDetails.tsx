@@ -61,7 +61,7 @@ export function OrderCheckoutDetails({
           </Field>
         )}
         {workExpenses && (
-          <Field label={ru ? "Списано за работу" : "Charged for work"}>
+          <Field label={ru ? "Оплачено по заказу" : "Paid for this order"}>
             {workExpenses.exactAmount !== undefined
               ? formatCurrencyAmount(workExpenses.exactAmount, language)
               : workExpenses.currencySlug === "token"

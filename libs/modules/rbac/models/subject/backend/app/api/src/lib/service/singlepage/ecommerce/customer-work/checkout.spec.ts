@@ -23,7 +23,7 @@ function fixture(
   const stage = {
     id: task.stageId,
     name: "Оплата заказа",
-    behavior: "ecommerce-module-order-payment",
+    behavior: "external-event",
     actions: [],
   } as unknown as IFunnelStage;
   const fileId = randomUUID();
@@ -143,7 +143,7 @@ it.each([
 ] as const)("formats the checkout notice for %o", async (currency, display) => {
   const f = fixture(currency, "2.5");
   await f.run({ kind: "begin" });
-  expect(f.saved[0]).toBe(`Файл принят. К оплате ${display}.`);
+  expect(f.saved[0]).toBe(`К оплате ${display}.`);
   expect(f.work.files[0].price).toBe("2.5");
 });
 
@@ -153,10 +153,7 @@ it.each([true, false])(
     const f = fixture();
     await f.run({ kind: "begin" });
     await f.run({ kind: "begin" });
-    expect(f.saved).toEqual([
-      "Файл принят. К оплате 500 ₽.",
-      "Выберите способ оплаты.",
-    ]);
+    expect(f.saved).toEqual(["К оплате 500 ₽.", "Выберите способ оплаты."]);
     const first = f.work.paymentConversation!.promptId;
     expect(
       f.messages
@@ -228,4 +225,33 @@ it("waits for the payment notification once an invoice has already settled", asy
   await f.click("pay", button);
   expect(f.checkout).toHaveBeenCalledTimes(1);
   expect(f.work.paymentConversation!.step).toBe("confirming");
+});
+
+it("opens the fixed invoice once for a completed task without a file or a payment stage", async () => {
+  const f = fixture();
+  f.task.status = "closed";
+  f.task.outcome = "completed";
+  f.work.acceptedFileId = null;
+  f.work.files = [];
+  f.work.workPricing = {
+    mode: "fixed-result",
+    currencyId: "rub",
+    price: "700",
+  };
+  await f.run({ kind: "begin" });
+  await f.run({ kind: "begin" });
+  expect(f.saved).toEqual(["К оплате 700 ₽.", "Выберите способ оплаты."]);
+  await f.click("method:stripe");
+  await f.answer("buyer@example.org");
+  await f.click("skip");
+  await expect(f.click("pay")).resolves.toBe(f.invoice.paymentUrl);
+  expect(f.checkout).toHaveBeenCalledTimes(1);
+});
+
+it("does not begin checkout for a metered order", async () => {
+  const f = fixture();
+  f.work.paymentMode = "metered";
+  await f.run({ kind: "begin" });
+  expect(f.saved).toEqual([]);
+  expect(f.checkout).not.toHaveBeenCalled();
 });

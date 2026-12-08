@@ -1,8 +1,6 @@
 import {
-  customerPaysForWork,
   stageCompletionCondition,
   stageWorkCapabilities,
-  stageWorkFunding,
   stageWorkModelSelection,
   type IFunnelDefinition,
   type IFunnelStage,
@@ -24,7 +22,6 @@ import type {
   ICustomerWorkTariff,
 } from "@sps/rbac/models/subject/sdk/model";
 import Decimal from "decimal.js";
-import type { IWorkFunding } from "@sps/crm/models/funnel/sdk/model";
 import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { WorkRate } from "../../billing/work-rate";
@@ -128,9 +125,20 @@ export function readStorefrontOrderReply(reply: string) {
   return { text, productIds: [...productIds] };
 }
 
-export interface ICustomerWorkFunding extends IWorkFunding {
+export interface ICustomerWorkFunding {
+  currencyId: string;
+  payer: "store-owner" | "customer";
   workTariff?: IOfferWorkTariff;
-  fixedPrice?: true;
+  reserveUsd?: string;
+  multiplier?: string;
+  maxRunAmount?: string;
+  maxTaskAmount?: string;
+}
+
+export function customerPaysForWork(
+  funding?: ICustomerWorkFunding,
+): funding is ICustomerWorkFunding {
+  return funding?.payer === "customer";
 }
 
 export function usesPlatformWorkPricing(funding: ICustomerWorkFunding) {
@@ -166,62 +174,10 @@ export function assertApprovedWorkRate(
   }
 }
 
-export function meteredOrderStages(
-  definition: IFunnelDefinition,
-  pricing: { currencyId: string },
-) {
-  const customerStages: IFunnelStage[] = [];
-  for (const stage of definition.stages) {
-    if (stage.archived || (stage.behavior && !stage.defaultAssigneeSubjectId)) {
-      continue;
-    }
-    const funding = stageWorkFunding(definition, stage);
-    if (!customerPaysForWork(funding)) {
-      continue;
-    }
-    if (!funding.orderFormula || funding.currencyId !== pricing.currencyId) {
-      return undefined;
-    }
-    customerStages.push(stage);
-  }
-  return customerStages.length ? customerStages : undefined;
-}
-
-export function fixedWorkFundingRequired(definition: IFunnelDefinition) {
-  return definition.stages.some((stage) => {
-    if (stage.archived || stage.behavior || !stage.defaultAssigneeSubjectId)
-      return false;
-    const requiresModel =
-      stage.output === "image" ||
-      stage.output === "pdf" ||
-      stage.actions.some((action) => action.evidence?.includes("model-result"));
-    if (!requiresModel) return false;
-    const funding = stageWorkFunding(definition, stage);
-    return (
-      !funding ||
-      (funding.maxRunAmount !== undefined &&
-        new Decimal(funding.maxRunAmount).isZero()) ||
-      (funding.payer === "customer" &&
-        funding.multiplier !== undefined &&
-        new Decimal(funding.multiplier).isZero())
-    );
-  });
-}
-
-export function supportsOrderPricing(
-  definition: IFunnelDefinition,
-  tariff?: IOfferWorkTariff,
-) {
-  if (tariff) {
-    return Boolean(meteredOrderStages(definition, tariff));
-  }
-  return (
-    !fixedWorkFundingRequired(definition) &&
-    definition.stages.every(
-      (stage) =>
-        stage.archived ||
-        !customerPaysForWork(stageWorkFunding(definition, stage)),
-    )
+export function meteredOrderStages(definition: IFunnelDefinition) {
+  return definition.stages.filter(
+    (stage) =>
+      !stage.archived && (!stage.behavior || stage.defaultAssigneeSubjectId),
   );
 }
 

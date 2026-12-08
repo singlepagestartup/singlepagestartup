@@ -1,10 +1,8 @@
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { z } from "zod";
 import { formatWalletTokens } from "@sps/shared-utils";
 import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
-import {
-  isOrderPaymentStage,
-  type IFunnelStage,
-} from "@sps/crm/models/funnel/sdk/model";
+import { type IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type {
   IOrderWork,
   IOrderPaymentConversation,
@@ -25,7 +23,7 @@ type Command = Extract<TCustomerWorkCommand, { operation: "chat-checkout" }>;
 type State = IOrderPaymentConversation;
 type Button =
   { text: string; callback_data: string } | { text: string; url: string };
-interface IContext {
+export interface IOrderChatCheckoutContext {
   task: Task;
   work: IOrderWork;
   ru: boolean;
@@ -51,16 +49,8 @@ export class OrderChatCheckout {
   async context(
     task: Task,
     stage?: IFunnelStage,
-  ): Promise<IContext | undefined> {
-    if (
-      !stage ||
-      !isOrderPaymentStage(stage) ||
-      !task.orderId ||
-      task.assigneeKind !== "ai" ||
-      !task.assigneeId ||
-      task.status === "closed" ||
-      isStoreTest(task.openingKey)
-    ) {
+  ): Promise<IOrderChatCheckoutContext | undefined> {
+    if (!stage || !task.orderId || isStoreTest(task.openingKey)) {
       return;
     }
     const work = await this.subject.modules.ecommerce.order.work.findByOrder(
@@ -72,8 +62,13 @@ export class OrderChatCheckout {
       work.customerId !== task.customerId ||
       work.storeId !== task.storeId ||
       work.state !== "awaiting-payment" ||
+      isMeteredPaymentMode(work.paymentMode) ||
+      (work.workPricing?.mode === "fixed-result" &&
+        (task.status !== "closed" || task.outcome !== "completed")) ||
+      (work.kind === "physical-order" && stage.behavior !== "external-event") ||
       work.paid ||
       (work.kind === "individual-service" &&
+        (work.files.length > 0 || work.workPricing?.mode !== "fixed-result") &&
         !work.files.some(
           (f) => f.id === work.acceptedFileId && !f.invalidatedByCartEdit,
         ))
@@ -123,7 +118,7 @@ export class OrderChatCheckout {
   }
 
   private async prompt(
-    ctx: IContext,
+    ctx: IOrderChatCheckoutContext,
     state: Omit<State, "promptId" | "fileId">,
     text: string,
     buttons: Button[],
@@ -145,7 +140,7 @@ export class OrderChatCheckout {
     );
   }
 
-  private methods(ctx: IContext) {
+  private methods(ctx: IOrderChatCheckoutContext) {
     const buttons = this.providers().map((provider) => ({
       text: orderPaymentProviderLabel(provider, ctx.ru ? "ru" : "en"),
       callback_data: "method:" + provider,
@@ -163,7 +158,7 @@ export class OrderChatCheckout {
     return this.prompt(ctx, { step: "method" }, text, buttons);
   }
 
-  async begin(ctx: IContext) {
+  async begin(ctx: IOrderChatCheckoutContext) {
     const orders = this.subject.modules.ecommerce.order.work;
     await orders.withOrderLock(ctx.work.orderId, async () => {
       const work = await orders.findByOrder(ctx.work.orderId);
@@ -180,11 +175,14 @@ export class OrderChatCheckout {
     });
   }
 
-  private async open(ctx: IContext) {
+  private async open(ctx: IOrderChatCheckoutContext) {
     const file = ctx.work.files.find((f) => f.id === ctx.work.acceptedFileId);
-    if (file) {
+    const pricing = ctx.work.workPricing;
+    const agreed =
+      file ?? (pricing?.mode === "fixed-result" ? pricing : undefined);
+    if (agreed) {
       const currency = await this.subject.modules.billing.currency.findById({
-        id: file.currencyId,
+        id: agreed.currencyId,
       });
       if (!currency) {
         throw new Error(
@@ -194,16 +192,14 @@ export class OrderChatCheckout {
       const language = ctx.ru ? "ru" : "en";
       const amount =
         currency.slug === "token"
-          ? formatWalletTokens(file.price, language, { approximate: true })
+          ? formatWalletTokens(agreed.price, language, { approximate: true })
           : new Intl.NumberFormat(language, {
               maximumFractionDigits: 12,
-            }).format(file.price as `${number}`);
+            }).format(agreed.price as `${number}`);
       const price = `${amount} ${currency.symbol}`;
       await this.post(
         ctx.task,
-        ctx.ru
-          ? `Файл принят. К оплате ${price}.`
-          : `File accepted. Amount due: ${price}.`,
+        ctx.ru ? `К оплате ${price}.` : `Amount due: ${price}.`,
       );
     }
     await this.methods(ctx);
@@ -216,7 +212,11 @@ export class OrderChatCheckout {
     };
   }
 
-  private ready(ctx: IContext, state: State, commentMessageId?: string) {
+  private ready(
+    ctx: IOrderChatCheckoutContext,
+    state: State,
+    commentMessageId?: string,
+  ) {
     return this.prompt(
       ctx,
       {
@@ -237,7 +237,7 @@ export class OrderChatCheckout {
     );
   }
 
-  async answer(ctx: IContext, state: State, message: Message) {
+  async answer(ctx: IOrderChatCheckoutContext, state: State, message: Message) {
     if (state.step === "email") {
       const email = z.email().safeParse(message.description?.trim());
       if (!email.success) {
@@ -275,7 +275,7 @@ export class OrderChatCheckout {
   }
 
   private async click(
-    ctx: IContext,
+    ctx: IOrderChatCheckoutContext,
     input: Extract<Command["input"], { kind: "button" }>,
   ): Promise<IPaymentRequest | undefined> {
     const state = this.current(ctx.work);
@@ -343,10 +343,10 @@ export class OrderChatCheckout {
   async execute(
     customerId: string,
     command: Command,
-    verifyButton?: (context: IContext) => Promise<void>,
+    verifyButton?: (context: IOrderChatCheckoutContext) => Promise<void>,
   ) {
     const locked = <T>(
-      operation: (ctx: IContext) => Promise<T>,
+      operation: (ctx: IOrderChatCheckoutContext) => Promise<T>,
       requireContext = false,
     ) =>
       this.subject.repository.withSubjectLock({ subjectId: customerId }, () =>

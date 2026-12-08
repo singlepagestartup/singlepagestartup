@@ -2,9 +2,7 @@ import { serviceBootstrap as tasksToStagesToEcommerceModuleOrdersToFileStorageMo
 import { serviceBootstrap as tasksToStagesToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as tasksToStagesToEcommerceModuleOrdersApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as requestsToTasksToStagesApp } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as tasksToStagesToBillingModuleWalletsApp } from "@sps/crm/relations/tasks-to-stages-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as tasksToTasksApp } from "@sps/crm/relations/tasks-to-tasks/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as tasksToStagesToBillingModuleTransactionsApp } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToTasksApp } from "@sps/crm/relations/funnels-to-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToStagesApp } from "@sps/crm/relations/funnels-to-stages/backend/app/api/src/lib/bootstrap";
@@ -74,24 +72,8 @@ export class Apps {
     });
     this.apps.push({
       type: "relation",
-      route: "/tasks-to-stages-to-billing-module-wallets",
-      app: createModuleChildApp(
-        tasksToStagesToBillingModuleWalletsApp,
-        this.assembly,
-      ),
-    });
-    this.apps.push({
-      type: "relation",
       route: "/tasks-to-tasks",
       app: createModuleChildApp(tasksToTasksApp, this.assembly),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/tasks-to-stages-to-billing-module-transactions",
-      app: createModuleChildApp(
-        tasksToStagesToBillingModuleTransactionsApp,
-        this.assembly,
-      ),
     });
     this.apps.push({
       type: "relation",

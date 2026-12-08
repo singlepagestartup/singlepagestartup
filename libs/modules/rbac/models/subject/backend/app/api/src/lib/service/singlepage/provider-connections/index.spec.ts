@@ -23,10 +23,19 @@ afterAll(() => {
   }
 });
 
-it.each(["store", "customer", "employee", "fixed-model"])(
+it.each([
+  "store",
+  "customer",
+  "employee",
+  "fixed-model",
+  "consultation",
+  "consultation-server",
+])(
   "lists assigned models with shared favorite identities and actual capabilities for a %s-funded stage",
   async (payer) => {
     const model = "gpt-5.2-2025-12-11";
+    const consultation = payer.startsWith("consultation");
+    const usesAssignedModel = payer === "customer" || payer === "consultation";
     const routerModel = `openai/${model}`;
     const terms = {
       maxInputTokens: 1024,
@@ -75,6 +84,9 @@ it.each(["store", "customer", "employee", "fixed-model"])(
           subjectsToIdentities: {
             providerAssignments: jest.fn(
               async (_store: string, query: { subjectId: string | null }) => {
+                if (payer === "consultation-server") {
+                  return [];
+                }
                 const personal = query.subjectId;
                 return [
                   {
@@ -130,6 +142,7 @@ it.each(["store", "customer", "employee", "fixed-model"])(
                 assigneeKind: "ai",
                 assigneeId: "agent",
                 stageId: "stage",
+                ...(consultation && { offerId: "offer" }),
               }),
               getFunnel: jest.fn().mockResolvedValue({
                 definition: {
@@ -171,18 +184,17 @@ it.each(["store", "customer", "employee", "fixed-model"])(
       expect(stageModelFixed).toBeUndefined();
       const [group] = groups;
       expect(group.id).toBe("text");
-      const expected = payer === "customer" ? model : "gpt-6.2-astra";
+      const expected = usesAssignedModel ? model : "gpt-6.2-astra";
       expect(group.models[0]).toMatchObject({
         id: expected,
         supportsReasoning: true,
         reasoning: {
-          supportedEfforts:
-            payer === "customer"
-              ? ["xhigh", "high", "medium", "low", "none"]
-              : ["medium", "high"],
+          supportedEfforts: usesAssignedModel
+            ? ["xhigh", "high", "medium", "low", "none"]
+            : ["medium", "high"],
         },
       });
-      if (payer === "customer") {
+      if (usesAssignedModel) {
         expect(group.models.map(({ id }) => id)).toEqual([model]);
       } else {
         expect(group.models.map(({ id }) => id)).toEqual([
@@ -593,6 +605,109 @@ it("uses USD directly for the store's USD wallet", async () => {
   });
   await expect(binding("other")).rejects.toThrow("no settlement rate");
 });
+
+it.each(["openrouter", "openai"] as const)(
+  "uses the assigned %s credential and actual USD for a store consultation",
+  async (provider) => {
+    const terms = {
+      maxInputTokens: 1024,
+      maxOutputTokens: 128,
+      maxCostUsd: "0.5",
+      inputUsdPerMillion: "2",
+      outputUsdPerMillion: "4",
+      settlementCurrency: "usd",
+      workMultiplier: "1.5",
+      version: "v1",
+    };
+    const providerAssignments = jest
+      .fn()
+      .mockResolvedValue([
+        {
+          identityId: "identity",
+          executorId: "credential-owner",
+          model: "selected",
+          terms,
+        },
+      ]);
+    const vault = { read: jest.fn().mockResolvedValue("assigned-credential") };
+    const service = new ProviderConnections(
+      {
+        findById: jest.fn().mockResolvedValue({ variant: "agent" }),
+        module: {
+          subjectsToEcommerceModuleStores: {
+            find: jest.fn().mockResolvedValue([{ subjectId: "owner" }]),
+          },
+          subjectsToIdentities: {
+            providerAssignments,
+            providerConnections: jest
+              .fn()
+              .mockResolvedValue([
+                {
+                  id: "connection",
+                  identityId: "identity",
+                  ownerId: "owner",
+                  subjectId: "credential-owner",
+                  version: "version",
+                },
+              ]),
+            withProviderStoreLock: async (
+              _id: string,
+              operation: () => unknown,
+            ) => operation(),
+          },
+          identity: {
+            outboundProvider: async () => ({ provider, usage: "outbound_api" }),
+          },
+        },
+        modules: {
+          billing: { currency: { findById: async () => ({ slug: "usd" }) } },
+        },
+      } as never,
+      vault as never,
+    );
+    const task = { customerId: "buyer", offerId: "offer" };
+    const stage = { output: "chat" as const };
+    const funding = { payer: "store-owner" as const, currencyId: "wallet-usd" };
+    const scope = service.workScope(task, stage, funding);
+    const binding = await service.resolveWork("store", "agent", "text", scope);
+    expect(binding).toMatchObject({
+      mode: "identity",
+      provider,
+      model: "selected",
+      settlementPolicy: "actual-usd",
+      terms,
+    });
+    await expect(
+      service.workCredential("store", "agent", "text", binding),
+    ).resolves.toBe("assigned-credential");
+    expect(
+      service.workScope(
+        { ...task, openingKey: "store-employee-training:example" },
+        stage,
+        funding,
+      ),
+    ).toMatchObject({ preferredOwnerId: task.customerId });
+    expect(
+      service.workScope(
+        { ...task, openingKey: "store-employee-training:example" },
+        stage,
+        funding,
+      ),
+    ).not.toHaveProperty("preferAssignedProvider");
+    expect(
+      service.workScope({ ...task, orderId: "order" }, stage, funding),
+    ).not.toHaveProperty("preferAssignedProvider");
+
+    providerAssignments.mockResolvedValue([]);
+    await expect(
+      service.resolveWork("store", "agent", "text", scope),
+    ).resolves.toMatchObject({
+      mode: "server",
+      provider: "openai",
+      model: "gpt-6.2-astra",
+    });
+  },
+);
 
 const adminActorId = "00000000-0000-4000-8000-000000000001";
 const adminStoreId = "00000000-0000-4000-8000-000000000002";

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { stageWorkFunding } from "@sps/crm/models/funnel/sdk/model";
 import { chunkText } from "@sps/knowledge/backend/app/api/src/lib/indexer/chunker";
 import {
   knowledgeIndexInputSchema,
@@ -78,9 +77,7 @@ export class Maintenance {
       task.assigneeKind !== "ai" ||
       task.customerId !== actorId ||
       task.orderId ||
-      !stage ||
-      stageWorkFunding(funnel.definition, stage)?.payer !== "store-owner" ||
-      (stage.workFunding && stage.workFunding.payerSubjectId !== actorId)
+      !stage
     ) {
       throw new Error(
         "Permission error. Use a separate store-owner-funded maintenance task",

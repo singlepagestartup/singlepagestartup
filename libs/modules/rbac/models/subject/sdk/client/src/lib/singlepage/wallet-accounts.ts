@@ -35,7 +35,6 @@ const workReceiptTopics = [
   "rbac.subjects-to-billing-module-transactions",
   "rbac.executions-to-billing-module-transactions",
   "rbac.executions-to-crm-module-tasks-to-stages",
-  "crm.tasks-to-stages-to-billing-module-transactions",
   "billing.transactions-to-transactions",
 ];
 

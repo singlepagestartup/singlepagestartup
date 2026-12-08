@@ -68,7 +68,9 @@ The worker processes each CRM task’s pending messages in order for the current
 
 Each Execution links the requester and the executor to the CRM task’s stage record and to its Billing receipts. The order records the store’s payouts and the buyer’s payment. [Execution](./models/execution/README.md)
 
-For usage pricing, the first paid operation places one hold for the incoming request. The product attribute `work_request_reserve_usd` supplies the amount recorded in the accepted tariff. As each provider call completes, the store pays that executor. At the end of the request the buyer pays the total of the payouts plus the store’s markup. Billing releases the hold and records any remaining debt on the buyer’s USD account. Each subsequent request needs enough available funds for its own hold. For a fixed-price order, the buyer pays the agreed price at the stage configured in the offer. [Billing transactions](../billing/models/transaction/README.md)
+For usage pricing, the first paid operation reserves the amount in the order’s terms. The offer takes that amount from the product attribute `work_request_reserve_usd`. As each execution completes, the store pays its executor, then charges the buyer according to the order’s formula. The buyer’s executions for one request share a hold. Billing releases the unused amount when the request finishes. If completed work costs more than the buyer’s balance, the balance can become negative. The next request needs enough available funds for its own hold.
+
+For a fixed-price service, the store pays its executors as they work. The buyer receives one payment request for the agreed price after the task completes successfully. [Billing transactions](../billing/models/transaction/README.md)
 
 AI Chat composers accumulate file selections in one horizontally scrolling row
 above the text field. Cards have previews, removal, drag reordering and arrow

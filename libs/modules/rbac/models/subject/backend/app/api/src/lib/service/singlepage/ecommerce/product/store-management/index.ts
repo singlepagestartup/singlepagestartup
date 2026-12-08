@@ -200,7 +200,9 @@ export class Service {
       );
       const attributes = catalog.offerAttributes.get(id) ?? [];
       const expression = Quote.offerFormula(attributes);
-      const metered = Quote.isWorkFormula(attributes);
+      const metered =
+        settings.workPaymentMode === "metered" ||
+        (!settings.workPaymentMode && Quote.isWorkFormula(attributes));
       const workCurrencyId = metered
         ? Quote.workCurrencyId(attributes)
         : undefined;
@@ -210,6 +212,7 @@ export class Service {
         sku,
         variant,
         configurationKey,
+        ...(settings.closedForNewOrders && { closedForNewOrders: true }),
         billingMode: metered ? "formula" : "fixed",
         ...(workCurrencyId && { workCurrencyId }),
         ...(editable && {
@@ -668,14 +671,139 @@ export class Service {
     }
   }
 
-  private async validateMeteredOfferPrices(
+  private async validateWorkOfferPrices(
     offer: IStoreProductOffer,
     changed: { currencyId: string }[],
     removed: IPriceRemoval[],
   ) {
-    if (offer.billingMode === "formula" && (changed.length || removed.length)) {
-      await this.subject.ecommerceCatalog.validateWorkOffer(offer.id);
+    if (!changed.length && !removed.length) {
+      return;
     }
+    if (offer.billingMode === "formula") {
+      await this.subject.ecommerceCatalog.validateWorkOffer(offer.id);
+    } else if (offer.settings?.workPaymentMode === "fixed-result") {
+      await this.validateWorkPayment(offer.id);
+    }
+  }
+
+  private async validateWorkPayment(offerId: string) {
+    try {
+      await this.subject.modules.ecommerce.storesToProducts.workPricing(
+        offerId,
+      );
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith("Configuration error. ")
+      ) {
+        throw new Error(
+          error.message.replace("Configuration error. ", "Validation error. "),
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async updateWorkPayment(
+    subjectId: string,
+    scope: IProductScope,
+    current: IStoreProductDetail,
+    offer: IStoreProductOffer,
+    changes: NonNullable<
+      NonNullable<IStoreProductUpdate["offer"]>["workPayment"]
+    >,
+  ) {
+    const { ecommerce } = this.subject.modules;
+    const settings = offer.settings ?? {};
+    if ((settings.workPaymentMode ?? null) !== changes.expectedMode) {
+      throw new Error("Conflict error. The offer payment terms changed");
+    }
+    if (
+      settings.walletDeposit ||
+      current.product.kind !== "service" ||
+      current.product.type !== "one_off"
+    ) {
+      throw new Error("Validation error. Select a one-time service offer");
+    }
+    const { workPaymentMode, ...otherSettings } = settings;
+    if (changes.mode === "checkout") {
+      if (offer.billingMode === "formula") {
+        throw new Error("Validation error. The offer uses a metered formula");
+      }
+      await ecommerce.storesToProducts.update({
+        id: offer.id,
+        data: {
+          settings: { ...otherSettings, requiresResultAcceptance: false },
+        },
+      });
+      return;
+    }
+
+    if (
+      changes.reserveUsd !== undefined ||
+      changes.markupPercent !== undefined
+    ) {
+      const catalog = await ecommerce.storesToProducts.catalog.catalog(
+        offer.id,
+      );
+      const usd = catalog.currencies.find(({ slug }) => slug === "usd");
+      if (changes.reserveUsd !== undefined) {
+        if (!current.canEditProduct) {
+          throw new Error(
+            "Permission error. Only the product owner can edit the work reserve",
+          );
+        }
+        const key = "work_request_reserve_usd";
+        const existing = (
+          catalog.productAttributes.get(scope.productId) ?? []
+        ).find((attribute) => attribute.key === key);
+        await this.subject.ecommerceCatalog.setAttribute({
+          subjectId,
+          data: {
+            owner: { type: "product", id: scope.productId },
+            key,
+            field: "number",
+            type: existing?.type === "price" ? "price" : "feature",
+            number: changes.reserveUsd,
+            currencyId: existing?.currencyIds[0],
+          },
+        });
+      }
+      if (changes.markupPercent !== undefined && changes.mode === "metered") {
+        const key = "work_markup_percent";
+        const rows = (catalog.storeAttributes.get(scope.storeId) ?? []).filter(
+          (attribute) => attribute.key === key,
+        );
+        const existing =
+          rows.find(
+            ({ currencyIds }) =>
+              currencyIds.length === 1 && currencyIds[0] === usd?.id,
+          ) ?? rows.find(({ currencyIds }) => !currencyIds.length);
+        await this.subject.ecommerceCatalog.setAttribute({
+          subjectId,
+          data: {
+            owner: { type: "store", id: scope.storeId },
+            key,
+            field: "number",
+            type: existing?.type === "price" ? "price" : "feature",
+            number: changes.markupPercent,
+            currencyId: existing?.currencyIds[0],
+          },
+        });
+      }
+    }
+    await ecommerce.storesToProducts.update({
+      id: offer.id,
+      data: {
+        settings: {
+          ...otherSettings,
+          standalone: true,
+          requiresResultAcceptance: changes.mode === "fixed-result",
+          workPaymentMode: changes.mode,
+        },
+      },
+    });
+    await this.validateWorkPayment(offer.id);
   }
 
   private async updateTranslations(
@@ -845,8 +973,12 @@ export class Service {
     const changes = storeProductUpdateSchema.parse(input);
     const ecommerce = this.subject.modules.ecommerce;
     const { stock } = this.subject.ecommerceCatalog.dependencies;
+    const catalogLocks = ["ecommerce-catalog"];
+    if (changes.offer?.workPayment) {
+      catalogLocks.push("attribute-keys");
+    }
     return this.subject.repository.withCatalogLock(
-      ["ecommerce-catalog"],
+      catalogLocks,
       async () => {
         const {
           detail: current,
@@ -981,7 +1113,8 @@ export class Service {
             changes.productNewPrices,
           );
           if (changes.offer && offer) {
-            const { sku, prices, newPrices, removedPrices } = changes.offer;
+            const { sku, prices, newPrices, removedPrices, workPayment } =
+              changes.offer;
             const offerOwner: IPriceOwner = { type: "offer", id: offer.id };
             const removals = [...removedPrices];
             if (
@@ -1066,11 +1199,21 @@ export class Service {
               removals,
               newPrices.length,
             );
-            await this.validateMeteredOfferPrices(
-              offer,
-              [...prices, ...newPrices],
-              removals,
-            );
+            if (workPayment) {
+              await this.updateWorkPayment(
+                subjectId,
+                scope,
+                current,
+                offer,
+                workPayment,
+              );
+            } else {
+              await this.validateWorkOfferPrices(
+                offer,
+                [...prices, ...newPrices],
+                removals,
+              );
+            }
           }
           if (relation?.kind === "remove-price") {
             if (relationOffer && relationOffer.id !== offer?.id) {
@@ -1079,11 +1222,7 @@ export class Service {
                 relationOffer.prices,
                 [relation],
               );
-              await this.validateMeteredOfferPrices(
-                relationOffer,
-                [],
-                [relation],
-              );
+              await this.validateWorkOfferPrices(relationOffer, [], [relation]);
             } else if (!relationOffer) {
               await this.removePrices(
                 productOwner,

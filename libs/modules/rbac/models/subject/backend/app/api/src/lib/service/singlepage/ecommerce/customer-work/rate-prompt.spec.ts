@@ -70,26 +70,16 @@ function chatDecisionFixture() {
       channel: object,
       entry: object,
       fileId: string,
-    ) => Promise<boolean>;
+    ) => boolean;
     assignedAgentProfile: () => Promise<{ id: string }>;
     messagePage: (
       threadId: string,
       page: { limit: number; offset: number },
     ) => Promise<{ entries: object[]; hasNextPage: boolean }>;
-    price: () => Promise<{ key: string; rates: [] }>;
-    spendingApproval: () => Promise<undefined>;
-    assertRatePrompt: () => Promise<void>;
   };
   jest
     .spyOn(internals, "assignedAgentProfile")
     .mockResolvedValue({ id: "agent" });
-  jest
-    .spyOn(internals, "price")
-    .mockResolvedValue({ key: f.priceKey, rates: [] });
-  jest.spyOn(internals, "spendingApproval").mockResolvedValue(undefined);
-  const assertRatePrompt = jest
-    .spyOn(internals, "assertRatePrompt")
-    .mockResolvedValue(undefined);
   const rate = {
     profileId: "agent",
     message: {
@@ -139,50 +129,9 @@ function chatDecisionFixture() {
     messagePage,
     rate,
     status,
-    assertRatePrompt,
     internals,
   };
 }
-
-it.each([
-  "Подтверждаю",
-  "С тарифом ознакомился, условия меня устраивают, подтверждаю",
-])(
-  "binds an explicit approval to the stored rate through an intervening status notice (%s)",
-  async (text) => {
-    const f = chatDecisionFixture();
-    await expect(f.classify(text)).resolves.toMatchObject({
-      operation: "approve-budget",
-      messageId: f.message.id,
-      priceKey: f.priceKey,
-    });
-  },
-);
-
-it("does not infer authorization from a question, a negation, or an unresolved quote", async () => {
-  const f = chatDecisionFixture();
-  await expect(f.classify("А как подтвердить тариф?")).resolves.toMatchObject({
-    operation: "clarify",
-    choices: ["Подтверждаю тариф"],
-  });
-  await expect(f.classify("Подтверждаю", null)).resolves.toBeUndefined();
-  await expect(f.classify("Я ещё думаю")).resolves.toMatchObject({
-    operation: "clarify",
-  });
-  await expect(f.classify("Я не подтверждаю")).resolves.toMatchObject({
-    operation: "clarify",
-  });
-});
-
-it("limits a normalized Social reply to the quoted native work prompt", async () => {
-  const f = chatDecisionFixture();
-  const quote = (messageId: string) => f.classify("Подтверждаю", messageId);
-  await expect(quote(randomUUID())).resolves.toBeUndefined();
-  await expect(quote(f.message.id)).resolves.toMatchObject({
-    operation: "approve-budget",
-    messageId: f.message.id,
-  });
-});
 
 function checkoutReply(
   step: IOrderPaymentConversation["step"],
@@ -261,67 +210,6 @@ it("requires the current payment button and explicit consent before dispatch", a
   });
   await expect(f.answer("Перейдём к оплате")).resolves.toMatchObject({
     input: { value: "pay" },
-  });
-});
-
-it("refuses approval of a replaced tariff", async () => {
-  const f = chatDecisionFixture();
-  f.assertRatePrompt.mockRejectedValue(
-    new Error("Conflict error. The work rate message is no longer current"),
-  );
-  await expect(f.classify("Подтверждаю")).resolves.toBeUndefined();
-});
-
-it("finds the current text prompt beyond a page of status and buyer messages", async () => {
-  const f = chatDecisionFixture();
-  const reply = "Подтверждаю";
-  const buyer = {
-    profileId: "buyer-profile",
-    message: { description: "Краткое описание компании" },
-  };
-  f.messagePage
-    .mockResolvedValueOnce({ entries: [f.status, buyer], hasNextPage: true })
-    .mockResolvedValueOnce({ entries: [f.rate, f.status], hasNextPage: false });
-  await expect(f.classify(reply)).resolves.toMatchObject({
-    operation: "approve-budget",
-    messageId: f.message.id,
-  });
-  expect(f.messagePage).toHaveBeenNthCalledWith(2, f.channel.threadId, {
-    limit: 24,
-    offset: 24,
-  });
-});
-
-it("uses three current agent messages and can retry after a clarification", async () => {
-  const f = chatDecisionFixture();
-  const earlier = { id: randomUUID(), description: "Назовите вашу задачу." };
-  const latest = { id: randomUUID(), description: "Тариф указан выше." };
-  const ignored = { id: randomUUID(), description: "Старое сообщение." };
-  const clarification = {
-    ...f.status.message,
-    metadata: withSocialMessageSystemMetadata({
-      source: "customer-work-decision-clarification",
-    }),
-  };
-  f.messagePage.mockResolvedValue({
-    entries: [
-      { profileId: "agent", message: ignored },
-      { profileId: "agent", message: earlier },
-      f.rate,
-      { profileId: "different-author", message: ignored },
-      { profileId: "agent", message: latest },
-      { profileId: "agent", message: clarification },
-    ],
-    hasNextPage: false,
-  });
-
-  await expect(f.classify("А что дальше")).resolves.toMatchObject({
-    operation: "clarify",
-    choices: ["Подтверждаю тариф"],
-  });
-  await expect(f.classify("С тарифом согласен")).resolves.toMatchObject({
-    operation: "approve-budget",
-    messageId: f.message.id,
   });
 });
 
@@ -530,10 +418,7 @@ function meteredOrderFixture() {
     ) => Promise<unknown>;
     canFundMessageReply: (
       task: ITask,
-      event: ITaskEvent,
-      funding: NonNullable<
-        Awaited<ReturnType<Service["effectiveWorkFunding"]>>
-      >,
+      funding: NonNullable<Awaited<ReturnType<Service["workFunding"]>>>,
     ) => Promise<boolean>;
   };
   jest.spyOn(internals, "channel").mockResolvedValue({
@@ -565,18 +450,16 @@ it("rejects a stale approval command for an issued metered order", async () => {
       priceKey: "c".repeat(64),
       walletId: randomUUID(),
     }),
-  ).rejects.toThrow("The order already has agreed work pricing");
+  ).rejects.toThrow("Work pricing is agreed on the order");
   expect(f.activity).not.toHaveBeenCalled();
   expect(f.holdRequest).not.toHaveBeenCalled();
 });
 
 it("queues ordinary buyer input for metered work and reserves the order snapshot with an authenticated buyer", async () => {
   const f = meteredOrderFixture();
-  const funding = await f.service.effectiveWorkFunding(f.task, f.funding);
+  const funding = await f.service.workFunding(f.task);
   expect(funding?.workTariff).toBe(f.workTariff);
-  await expect(
-    f.internals.canFundMessageReply(f.task, f.event, funding!),
-  ).resolves.toBe(true);
+  expect(f.internals.canFundMessageReply(f.task, funding!)).toBe(true);
   await f.service.reserveRequest(f.task, f.event, funding!);
   expect(f.holdRequest).toHaveBeenCalledWith(f.ledger, {
     storeId: f.task.storeId,
@@ -593,10 +476,33 @@ it("queues ordinary buyer input for metered work and reserves the order snapshot
   await expect(
     f.service.reserveRequest(f.task, f.event, funding!),
   ).rejects.toThrow("Sign in to pay for work on this order");
-  await f.service.reserveRequest(
-    f.task,
-    { ...f.event, actorId: randomUUID() },
-    funding!,
-  );
+  await expect(
+    f.service.reserveRequest(
+      f.task,
+      { ...f.event, actorId: randomUUID() },
+      funding!,
+    ),
+  ).rejects.toThrow("origin belongs to another buyer");
   expect(f.holdRequest).toHaveBeenCalledTimes(1);
+});
+
+it("reserves the metered order on an automatic stage event without a buyer message", async () => {
+  const f = meteredOrderFixture();
+  const funding = await f.service.workFunding(f.task);
+  const event = { ...f.event, kind: "stage-entry" as const, actorId: null };
+  f.authenticationMe.mockResolvedValue({ authenticated: false });
+  await expect(
+    f.service.reserveRequest(f.task, event, funding!),
+  ).resolves.toMatchObject({
+    requesterId: f.task.customerId,
+  });
+  expect(f.holdRequest).toHaveBeenCalledWith(
+    f.ledger,
+    expect.objectContaining({
+      eventId: event.id,
+      amount: "0.10",
+      markupPercent: "15",
+    }),
+  );
+  expect(f.authenticationMe).not.toHaveBeenCalled();
 });

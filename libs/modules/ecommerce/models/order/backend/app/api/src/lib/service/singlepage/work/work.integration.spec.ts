@@ -1,13 +1,18 @@
 import { randomUUID, createHash } from "node:crypto";
 import { PrivateDirectory } from "@sps/providers-file-storage";
 import { eq, sql } from "drizzle-orm";
-import { createAppAssembly } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  createAppAssembly,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import {
   getDrizzle,
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService as createOrder } from "@sps/ecommerce/models/order/backend/app/api/src/lib/bootstrap";
+import { createServices as createCommerce } from "@sps/ecommerce/backend/app/api/src/lib/services";
 import { Table as OrderPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
@@ -26,6 +31,184 @@ afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
 });
+
+it.each([false, true])(
+  "keeps the fixed amount after completion and confirms the same invoice (accepted file: %s)",
+  async (hasResult) => {
+    const commerce = createCommerce(createAppAssembly());
+    const rollback = new Error("Roll back the completed test fixture");
+    await expect(
+      withConsistencyTransaction(getDrizzle({}), async () => {
+        const db = consistencyContext.getStore()!.database!;
+        await db.execute(sql`set local lock_timeout = '10s'`);
+        const store = await commerce.store.create({
+          data: { slug: randomUUID() },
+        });
+        const product = await commerce.product.create({
+          data: { slug: randomUUID(), kind: "service", type: "one_off" },
+        });
+        const offer = await commerce.storesToProducts.create({
+          data: {
+            storeId: store.id,
+            productId: product.id,
+            sku: randomUUID(),
+            settings: { standalone: true, workPaymentMode: "fixed-result" },
+          },
+        });
+        const [currency] = await db
+          .insert(Currency)
+          .values({
+            slug: randomUUID(),
+            symbol: "R",
+            title: "Test denomination",
+            minorUnitDigits: 2,
+          })
+          .returning();
+        const price = await commerce.attribute.create({
+          data: { number: "120", slug: randomUUID() },
+        });
+        const key = await commerce.attributeKey.create({
+          data: { slug: randomUUID(), field: "number", type: "price" },
+        });
+        await commerce.attributeKeysToAttributes.create({
+          data: { attributeId: price.id, attributeKeyId: key.id },
+        });
+        await commerce.attributesToBillingModuleCurrencies.create({
+          data: { attributeId: price.id, billingModuleCurrencyId: currency.id },
+        });
+        await commerce.storesToProductsToAttributes.create({
+          data: { storesToProductsId: offer.id, attributeId: price.id },
+        });
+        const { order } = commerce;
+        const entity = await order.create({ data: {} });
+        const line = await commerce.ordersToProducts.create({
+          data: {
+            orderId: entity.id,
+            productId: product.id,
+            offerId: offer.id,
+          },
+        });
+        const scope = {
+          orderId: entity.id,
+          taskId: randomUUID(),
+          customerId: randomUUID(),
+          storeId: store.id,
+        };
+        const pricing = await commerce.storesToProducts.workPricing(offer.id);
+        expect(pricing).toEqual({
+          mode: "fixed-result",
+          currencyId: currency.id,
+          price: "120",
+        });
+        const input = {
+          ...scope,
+          offerId: offer.id,
+          kind: "individual-service" as const,
+          workPricing: pricing,
+        };
+        await order.work.register(input);
+        await commerce.attribute.update({
+          id: price.id,
+          data: { number: "200" },
+        });
+        const updated = await commerce.storesToProducts.workPricing(offer.id);
+        expect(updated).toMatchObject({ price: "200" });
+        await expect(
+          order.work.register({ ...input, workPricing: updated }),
+        ).resolves.toMatchObject({
+          workPricing: pricing,
+        });
+        const request = { ...scope, lines: [line] };
+        await expect(order.work.acceptedCheckout(request)).rejects.toThrow(
+          "The fixed work is not complete",
+        );
+        let fileId: string | null = null;
+        if (hasResult) {
+          const result = await order.work.publishResult({
+            ...scope,
+            actorId: scope.customerId,
+            operationKey: randomUUID(),
+            currencyId: currency.id,
+            price: "120",
+            original: {
+              name: "result.txt",
+              mimeType: "text/plain",
+              bytes: Buffer.from("The private result"),
+            },
+            preview: {
+              name: "preview.txt",
+              mimeType: "text/plain",
+              bytes: Buffer.from("A protected preview"),
+            },
+          });
+          fileId = result.id;
+          const decision = { ...scope, fileId, operationKey: randomUUID() };
+          await expect(order.work.accept(decision)).resolves.toMatchObject({
+            state: "accepted",
+            acceptedFileId: fileId,
+          });
+          await expect(order.work.accept(decision)).resolves.toMatchObject({
+            state: "accepted",
+            acceptedFileId: fileId,
+          });
+          await expect(order.work.acceptedCheckout(request)).rejects.toThrow(
+            "The fixed work is not complete",
+          );
+        }
+        await order.work.completeFixedDiscussion(scope);
+        await order.work.completeFixedDiscussion(scope);
+        const checkout = await order.work.acceptedCheckout(request);
+        expect(checkout?.checkout).toMatchObject({
+          currencyId: currency.id,
+          fileId,
+          price: "120",
+        });
+        expect(checkout?.purchaseQuote?.charges).toMatchObject([
+          { amount: "120.00", offerId: offer.id },
+        ]);
+
+        const [intent] = await db
+          .insert(PaymentIntent)
+          .values({
+            amount: 120,
+            status: "succeeded",
+            checkoutCurrencyId: currency.id,
+            checkoutMetadata: {
+              ecommerceModule: {
+                orders: [{ id: entity.id, orderWork: checkout?.checkout }],
+              },
+            },
+          })
+          .returning();
+        const [invoice] = await db
+          .insert(Invoice)
+          .values({
+            amount: 120,
+            status: "paid",
+            provider: "dummy",
+          })
+          .returning();
+        await db
+          .insert(InvoiceLink)
+          .values({ paymentIntentId: intent.id, invoiceId: invoice.id });
+        await db.insert(OrderPaymentLink).values({
+          orderId: entity.id,
+          billingModulePaymentIntentId: intent.id,
+        });
+        const paid = await order.work.confirmPayment(entity.id);
+        expect(paid).toMatchObject({
+          invoiceId: invoice.id,
+          price: "120",
+          fileId,
+        });
+        await expect(order.work.confirmPayment(entity.id)).resolves.toEqual(
+          paid,
+        );
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+  },
+);
 
 it("returns only fulfillment states for the requested customer's history orders", async () => {
   const order = createOrder(createAppAssembly());

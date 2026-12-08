@@ -84,6 +84,12 @@ export function assertEvidence(
     throw new Error("Forbidden error. Manual evidence requires a human actor");
   }
 
+  if (evidence.kind === "external-event" && actorKind !== "system") {
+    throw new Error(
+      "Forbidden error. External evidence requires a system actor",
+    );
+  }
+
   if (
     "orderId" in evidence &&
     (actorKind !== "system" ||

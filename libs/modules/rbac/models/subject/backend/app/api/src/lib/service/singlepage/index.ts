@@ -262,7 +262,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.modules.billing.walletsToCurrencies,
       this.modules.billing.transactionsToWallets,
       this.modules.billing.transactionsToTransactions,
-      this.modules.crm.tasksToStagesToBillingModuleTransactions,
       this.modules.ecommerce.ordersToBillingModuleTransactions,
       this.modules.ecommerce
         .storesToBillingModuleWalletsToBillingModuleTransactions,

@@ -9,7 +9,11 @@ import { settingsFormStyles, Button, Input } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import { Plus, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
-import { offerVariantLabel, priceIdentifier } from "../view-model";
+import {
+  offerVariantLabel,
+  priceIdentifier,
+  storeOfferIsClosed,
+} from "../view-model";
 
 type TCurrencies = IStoreProductRelations["currencyOptions"];
 type TCurrency = TCurrencies[number];
@@ -123,7 +127,9 @@ export function storeOfferOptions(
     if (showBillingMode) {
       parts.push(billingLabels[storeOfferBillingMode(offer)]);
     }
-    if (offer.variant === "hidden" || offer.variant === "provider") {
+    if (storeOfferIsClosed(offer)) {
+      parts.push(ru ? "Закрыто для новых заказов" : "Closed to new orders");
+    } else if (offer.variant === "provider") {
       parts.push(offerVariantLabel(offer.variant, ru));
     }
     return parts.join(" · ");

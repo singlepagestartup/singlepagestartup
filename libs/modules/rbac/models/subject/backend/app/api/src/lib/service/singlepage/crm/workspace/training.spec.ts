@@ -120,7 +120,7 @@ function setup() {
   const crm = {
     tasksToStages: { setPending: jest.fn() },
     funnel: {
-      trainingBudget: jest.fn(),
+      trainingFunnel: jest.fn(),
     },
     task: {
       get: jest.fn(async () => task),
@@ -278,7 +278,7 @@ describe("Store employee training", () => {
     );
     expect(social.message.createWorkMessage).toHaveBeenCalledTimes(1);
     expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
-    expect(crm.funnel.trainingBudget).not.toHaveBeenCalled();
+    expect(crm.funnel.trainingFunnel).not.toHaveBeenCalled();
     expect(wake).not.toHaveBeenCalled();
   });
 
@@ -331,7 +331,7 @@ describe("Store employee training", () => {
       input.text,
       "Заметка сохранена и доступна для поиска.",
     ]);
-    expect(crm.funnel.trainingBudget).not.toHaveBeenCalled();
+    expect(crm.funnel.trainingFunnel).not.toHaveBeenCalled();
     expect(indexAuthorizedSource).toHaveBeenCalledTimes(1);
     expect(indexAuthorizedSource).toHaveBeenCalledWith({ sourceId: "source" });
   });
@@ -552,23 +552,21 @@ describe("Store employee training", () => {
     });
   });
 
-  it("explains unavailable AI replies without reading notes when there is no store budget", async () => {
+  it("explains unavailable AI replies when the store has no training funnel", async () => {
     const { service, source, request, messages, searchAuthorizedSources } =
       setup();
     await service.send({
       ...request,
       text: "What do you know about delivery?",
     });
-    expect(messages.at(-1)?.description).toContain(
-      "configured store-owner budget",
-    );
+    expect(messages.at(-1)?.description).toContain("a store funnel");
     expect(source.findSourcesByIds).not.toHaveBeenCalled();
     expect(searchAuthorizedSources).not.toHaveBeenCalled();
   });
 
   it("queues an ordinary question in the private conversation with the current marketplace budget", async () => {
     const { service, subject, social, source, crm, request, wake } = setup();
-    crm.funnel.trainingBudget.mockResolvedValue({
+    crm.funnel.trainingFunnel.mockResolvedValue({
       id: "marketplace-funnel",
       revision: 7,
       kind: "individual-service",
@@ -604,7 +602,7 @@ describe("Store employee training", () => {
 
   it("reuses the private training task when its funnel budget changes", async () => {
     const { service, social, crm, request } = setup();
-    crm.funnel.trainingBudget.mockResolvedValue({
+    crm.funnel.trainingFunnel.mockResolvedValue({
       id: "marketplace-funnel",
       revision: 8,
       kind: "individual-service",
@@ -628,7 +626,7 @@ describe("Store employee training", () => {
 
   it("rejects a task linked from a sibling employee thread", async () => {
     const { service, social, crm, request } = setup();
-    crm.funnel.trainingBudget.mockResolvedValue({
+    crm.funnel.trainingFunnel.mockResolvedValue({
       id: "marketplace-funnel",
       revision: 8,
     });

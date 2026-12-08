@@ -42,7 +42,10 @@ interface IFinancialRecord {
     | "providerConfirmation"
   > & {
     currencyId: string;
-    kind: Extract<IInsertSchema["kind"], "reserve" | "transfer" | "allocation">;
+    kind: Extract<
+      IInsertSchema["kind"],
+      "reserve" | "transfer" | "allocation" | "charge"
+    >;
   };
   precision?: number;
 }
@@ -115,6 +118,15 @@ export class Service extends CRUDService<ITransactionDetails> {
 
   async createFinancialRecord({ data, precision }: IFinancialRecord) {
     const { currencyId, ...fields } = data;
+    if (
+      fields.kind === "charge" &&
+      (fields.purpose !== "customer-work-payment" ||
+        !new Money(fields.amount).isZero())
+    ) {
+      throw new Error(
+        "Validation error. A standalone work charge must be zero",
+      );
+    }
     return this.repository.atomic(async () => {
       const row = await this.insertDenominated({
         data: fields,

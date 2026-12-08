@@ -1,4 +1,3 @@
-import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import Link from "next/link";
 import { Button, Checkbox, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
@@ -8,7 +7,6 @@ import { useId, useState } from "react";
 import { FUNNEL_STAGE_SKILL_LIMIT } from "@sps/crm/models/funnel/sdk/model";
 import type {
   IFunnelStage,
-  IWorkFunding,
   TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
 import type { ICrmWorkspaceOptions } from "@sps/rbac/models/subject/sdk/model";
@@ -17,17 +15,12 @@ import {
   Field,
   TextField,
 } from "../../../../../subject-me-crm-module-store-workspace/Fields";
-import { StageFunding } from "./StageFunding";
-import { OrderAction } from "./OrderAction";
+import { StageTrigger } from "./StageTrigger";
 
 type TWaiting = NonNullable<IFunnelStage["waiting"]>;
 interface IStageEditorProps {
   stage: IFunnelStage;
   options: ICrmWorkspaceOptions;
-  legacyFunding?: IWorkFunding;
-  taskMaximum?: string;
-  onTaskMaximumChange?: (value: string) => void;
-  maintenance: boolean;
   employeesUrl: string;
   kind: TFunnelKind;
   language: string;
@@ -41,10 +34,6 @@ interface IStageEditorProps {
 export function StageEditor({
   stage,
   options,
-  legacyFunding,
-  taskMaximum,
-  onTaskMaximumChange,
-  maintenance,
   employeesUrl,
   kind,
   language,
@@ -57,10 +46,6 @@ export function StageEditor({
   const russian = language === "ru";
   const removeLabel = russian ? "Удалить этап" : "Delete stage";
   const modelLabel = russian ? "Используемая модель" : "Model in use";
-  const metered = isMeteredPaymentMode(stage.resultPricing?.kind);
-  const usesAstraByDefault =
-    stage.output !== "image" &&
-    (Boolean(stage.workFunding) || legacyFunding?.payer !== "customer");
   const autoModelHint = russian
     ? "В режиме «Авто» применяется выбор клиента, если он доступен."
     : "Auto uses the customer's selection when available.";
@@ -139,13 +124,9 @@ export function StageEditor({
         <Field
           label={russian ? "Исполнитель этапа" : "Stage employee"}
           hint={
-            stage.behavior === "ecommerce-module-order-payment"
-              ? russian
-                ? "Можно сохранить текущее назначение или выбрать сотрудника для вопросов об оплате. ИИ-сотрудник видит статус платежа и отвечает по тарифу этого этапа."
-                : "Keep the current assignment or choose an employee for payment questions. An AI employee can see the payment status and answers at this stage’s reply rate."
-              : russian
-                ? "Назначается автоматически при переходе задачи на этот этап."
-                : "Assigned when the task enters this stage."
+            russian
+              ? "Назначается автоматически при переходе задачи на этот этап."
+              : "Assigned when the task enters this stage."
           }
         >
           <Select
@@ -153,9 +134,7 @@ export function StageEditor({
             className={settingsFormStyles.field}
             value={
               stage.defaultAssigneeSubjectId ??
-              (stage.behavior === "ecommerce-module-order-payment"
-                ? "current"
-                : "")
+              (stage.behavior === "external-event" ? "current" : "")
             }
             placeholder={russian ? "Выберите сотрудника" : "Choose an employee"}
             search={{
@@ -169,18 +148,11 @@ export function StageEditor({
                 defaultAssigneeSubjectId:
                   value === "current" ? undefined : value,
                 skillIds: undefined,
-                ...(stage.behavior === "ecommerce-module-order-payment" &&
-                  !options.participants.some(
-                    (person) => person.id === value && person.kind === "ai",
-                  ) && {
-                    workFunding: undefined,
-                    provider: undefined,
-                  }),
               })
             }
             disabled={stage.archived}
             options={
-              stage.behavior === "ecommerce-module-order-payment"
+              stage.behavior === "external-event"
                 ? [
                     {
                       value: "current",
@@ -205,16 +177,7 @@ export function StageEditor({
         <section className="grid gap-4 border-t border-border pt-5">
           <h2 className={settingsFormStyles.title}>Что делает исполнитель</h2>
           {!stage.behavior && (
-            <Field
-              label={russian ? "Формат результата" : "Result format"}
-              hint={
-                metered
-                  ? russian
-                    ? "Покупатель получает PDF после подтверждения результата."
-                    : "The buyer receives the PDF after accepting the result."
-                  : undefined
-              }
-            >
+            <Field label={russian ? "Формат результата" : "Result format"}>
               <Select
                 ui="shadcn"
                 className={settingsFormStyles.field}
@@ -229,7 +192,7 @@ export function StageEditor({
                         : undefined,
                   });
                 }}
-                disabled={stage.archived || metered}
+                disabled={stage.archived}
                 options={[
                   { value: "chat", label: "Ответ в чате" },
                   {
@@ -246,13 +209,6 @@ export function StageEditor({
               />
             </Field>
           )}
-          {!metered && (stage.output === "image" || stage.output === "pdf") && (
-            <p className="text-sm text-muted-foreground">
-              {russian
-                ? "Для предпросмотра в чате сервер создаёт копию с водяным знаком."
-                : "The server creates a watermarked copy for preview in the chat."}
-            </p>
-          )}
           {(!stage.behavior || agent) && (
             <Field
               label={modelLabel}
@@ -262,7 +218,7 @@ export function StageEditor({
                 kind={stage.output === "image" ? "image" : "text"}
                 language={language}
                 modelLabel={modelLabel}
-                useStageTextDefault={usesAstraByDefault}
+                useStageTextDefault={stage.output !== "image"}
                 value={stage.provider}
                 disabled={stage.archived}
                 onChange={(provider) => onChange({ provider })}
@@ -380,32 +336,14 @@ export function StageEditor({
             </fieldset>
           </section>
         )}
-        {!maintenance && agent && (
-          <section className="grid gap-4 border-t border-border pt-5">
-            <h2 className={settingsFormStyles.title}>Оплата</h2>
-            <StageFunding
-              language={language}
-              individualService={kind === "individual-service"}
-              stage={stage}
-              legacyFunding={legacyFunding}
-              taskMaximum={taskMaximum}
-              onTaskMaximumChange={onTaskMaximumChange}
-              options={options}
-              onChange={onChange}
-            />
-          </section>
-        )}
-        {!maintenance && kind !== "consultation" && (
-          <section className="grid gap-4 border-t border-border pt-5">
-            <h2 className={settingsFormStyles.title}>Заказ</h2>
-            <OrderAction
-              stage={stage}
-              kind={kind}
-              language={language}
-              onChange={onChange}
-            />
-          </section>
-        )}
+        <section className="grid gap-4 border-t border-border pt-5">
+          <StageTrigger
+            stage={stage}
+            kind={kind}
+            language={language}
+            onChange={onChange}
+          />
+        </section>
         <div className="grid gap-3">
           {!stage.behavior &&
             (skills.length > 0 || selectedSkillIds.length > 0) && (

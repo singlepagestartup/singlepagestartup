@@ -11,6 +11,9 @@ allOf:
           requiresResultAcceptance:
             type: boolean
             description: A commissioned service requires the customer to accept a result version.
+          workPaymentMode:
+            type: string
+            enum: [metered, fixed-result]
           closedForNewOrders:
             type: boolean
             description: Preserve the offer for existing orders after closing it to new purchases.

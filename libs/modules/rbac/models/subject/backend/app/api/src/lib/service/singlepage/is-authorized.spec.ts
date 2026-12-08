@@ -42,7 +42,6 @@ import { Controller as BillingTransactionsController } from "@sps/billing/models
 import { Controller as SubjectWalletsController } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/app/api/src/lib/controller";
 import { Controller as StoreWalletsController } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/app/api/src/lib/controller";
 import { Controller as SettlementsController } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/controller";
-import { Controller as EventTransactionsController } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as DepositWalletController } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/controller";
 import { Controller as WalletBalancesController } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/controller";
 import { Controller as OrderTransactionAllocationsController } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/controller";
@@ -853,10 +852,6 @@ const administrativeControllers = [
     SubjectTransactionsController,
   ],
   ["/api/billing/transactions-to-transactions", SettlementsController],
-  [
-    "/api/crm/tasks-to-stages-to-billing-module-transactions",
-    EventTransactionsController,
-  ],
   [
     "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets",
     DepositWalletController,

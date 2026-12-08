@@ -105,9 +105,9 @@ export function employeeTrainingThreadId(
   return undefined;
 }
 
-export class EmployeeTrainingBudgetUnavailable extends Error {
+export class EmployeeTrainingUnavailable extends Error {
   constructor() {
-    super("Payment required. The employee training budget changed");
+    super("Permission error. Employee training is unavailable for this configuration");
   }
 }
 
@@ -338,8 +338,8 @@ export class Service {
         );
         if (!taskId) {
           const reply = this.isRussian(text)
-            ? "Для диалога с ИИ нужен текстовый провайдер и настроенный в магазине бюджет с оплатой владельцем."
-            : "AI replies require a text provider and a configured store-owner budget.";
+            ? "Для диалога с ИИ настройте текстового провайдера и воронку магазина."
+            : "Set up a text provider and a store funnel to chat with the AI employee.";
           await this.reply(scope, message.id, reply);
         }
         return { message, taskId };
@@ -449,8 +449,8 @@ export class Service {
     selection?: IProviderModelSelection,
   ) {
     const { crm, social } = this.subject.modules;
-    const [budget, grants] = await Promise.all([
-      crm.funnel.trainingBudget(scope.storeId, actorId),
+    const [funnel, grants] = await Promise.all([
+      crm.funnel.trainingFunnel(scope.storeId),
       this.subject.module.subjectsToEcommerceModuleStores.find(
         criteria({
           subjectId: actorId,
@@ -459,7 +459,7 @@ export class Service {
         }),
       ),
     ]);
-    if (!budget || !grants.length) {
+    if (!funnel || !grants.length) {
       return;
     }
     try {
@@ -500,14 +500,14 @@ export class Service {
         "Conflict error. This thread belongs to another conversation",
       );
     }
-    if (!task || task.funnelId !== budget.id) {
+    if (!task || task.funnelId !== funnel.id) {
       task = await crm.task.openEmployeeTraining({
         storeId: scope.storeId,
-        funnelId: budget.id,
-        expectedFunnelRevision: budget.revision,
+        funnelId: funnel.id,
+        expectedFunnelRevision: funnel.revision,
         customerId: actorId,
         actorId,
-        operationKey: openingKey(scope.threadId, budget.id),
+        operationKey: openingKey(scope.threadId, funnel.id),
       });
       if (link) {
         await social.chatsToCrmModuleTasks.update({

@@ -1,13 +1,9 @@
-import Decimal from "decimal.js";
 import {
   isStoreEmployeeTraining,
   type IModel as ITask,
 } from "@sps/crm/models/task/sdk/model";
 import {
   funnelDefinitionSchema,
-  needsStageWorkFunding,
-  stageWorkFunding,
-  stageWorkModelSelection,
   type IFunnelBindings,
   type IModel as IFunnel,
 } from "@sps/crm/models/funnel/sdk/model";
@@ -501,9 +497,8 @@ export class Service {
     includeCatalogue = true,
   ): Promise<ICrmWorkspaceOptions> {
     const { canManageEmployees } = await this.access(actorId, storeId);
-    const [grants, currencies, catalogue] = await Promise.all([
+    const [grants, catalogue] = await Promise.all([
       this.grants({ storeId }),
-      this.subject.modules.billing.currency.find({ params: { limit: 100 } }),
       includeCatalogue ? this.catalogue(storeId, true) : undefined,
     ]);
     const humanWorkers = new Set<string>();
@@ -542,11 +537,6 @@ export class Service {
         };
       }),
     );
-    const ownerIds = new Set(
-      grants
-        .filter((grant) => grant.variant === "owner")
-        .map((grant) => grant.subjectId),
-    );
     const people = candidates.filter((candidate) => candidate !== undefined);
     const agents = people.filter((person) => person.kind === "ai");
     const [skills, employees] = await Promise.all([
@@ -573,14 +563,7 @@ export class Service {
       canManageEmployees,
       employees,
       ...catalogue,
-      payers: participants.filter((person) => ownerIds.has(person.id)),
       skillsByAssignee: Object.fromEntries(skills),
-      currencies: currencies.map((currency) => ({
-        id: currency.id,
-        slug: currency.slug,
-        title: currency.title,
-        units: currency.minorUnitDigits,
-      })),
     };
   }
 
@@ -1651,71 +1634,13 @@ export class Service {
     return file;
   }
 
-  private async validateFunnelStages(
-    actorId: string,
-    funnel: Pick<IFunnel, "storeId" | "definition">,
+  private validateFunnelStages(
+    definition: IFunnel["definition"],
     current: IFunnel | undefined,
     options: ICrmWorkspaceOptions,
     stageId?: string,
   ) {
-    const taskFunding = funnel.definition.workFunding;
-    const ownerBudgetChanged =
-      (taskFunding?.payer === "store-owner" &&
-        JSON.stringify(taskFunding) !==
-          JSON.stringify(current?.definition.workFunding)) ||
-      funnel.definition.stages.some(
-        (stage) =>
-          stage.workFunding?.payerSubjectId &&
-          JSON.stringify(stage.workFunding) !==
-            JSON.stringify(
-              current?.definition.stages.find(
-                (previous) => previous.id === stage.id,
-              )?.workFunding,
-            ),
-      );
-    if (
-      ownerBudgetChanged &&
-      !(
-        await this.grants({ storeId: funnel.storeId, subjectId: actorId })
-      ).some((row) => row.variant === "owner")
-    ) {
-      throw new Error(
-        "Permission error. Only a store owner can set the store's USD work budget",
-      );
-    }
-    if (taskFunding?.payer === "store-owner") {
-      const currency = options.currencies.find(
-        (row) => row.id === taskFunding.currencyId,
-      );
-      if (
-        currency?.slug !== "usd" ||
-        (taskFunding.maxRunAmount !== undefined &&
-          taskFunding.maxTaskAmount !== undefined &&
-          new Decimal(taskFunding.maxRunAmount).gt(taskFunding.maxTaskAmount))
-      )
-        throw new Error(
-          "Validation error. The USD task budget must cover a run",
-        );
-      for (const stage of funnel.definition.stages) {
-        const funding = stage.workFunding;
-        if (
-          !stage.archived &&
-          funding?.payerSubjectId &&
-          (funding.currencyId !== taskFunding.currencyId ||
-            [funding.maxRunAmount, funding.maxStageAmount].some(
-              (amount) =>
-                amount !== undefined &&
-                taskFunding.maxTaskAmount !== undefined &&
-                new Decimal(amount).gt(taskFunding.maxTaskAmount),
-            ))
-        ) {
-          throw new Error(
-            "Validation error. The USD task budget must cover the stage and run limits",
-          );
-        }
-      }
-    }
-    for (const stage of funnel.definition.stages) {
+    for (const stage of definition.stages) {
       if (stageId && stage.id !== stageId) {
         continue;
       }
@@ -1733,17 +1658,6 @@ export class Service {
         );
       }
       if (
-        stage.behavior !== "order-file-delivery" &&
-        needsStageWorkFunding(stage, existing) &&
-        !taskFunding &&
-        options.participants.some(
-          ({ id, kind }) =>
-            id === stage.defaultAssigneeSubjectId && kind === "ai",
-        )
-      ) {
-        throw new Error("Validation error. Configure the stage work budget");
-      }
-      if (
         stage.defaultAssigneeSubjectId &&
         !options.participants.some(
           (person) => person.id === stage.defaultAssigneeSubjectId,
@@ -1752,49 +1666,6 @@ export class Service {
         throw new Error(
           "Validation error. The assignee must be linked to this store",
         );
-      }
-      if (
-        stage.payerSubjectId &&
-        !options.payers.some((person) => person.id === stage.payerSubjectId)
-      ) {
-        throw new Error("Validation error. The payer must be a store owner");
-      }
-      if (stage.workFunding) {
-        const { payerSubjectId, currencyId } = stage.workFunding;
-        if (
-          stage.workFunding.payer !== "customer" &&
-          !options.payers.some(({ id }) => id === payerSubjectId)
-        ) {
-          throw new Error(
-            "Validation error. The stage payer must be a store owner",
-          );
-        }
-        const currency = options.currencies.find(({ id }) => id === currencyId);
-        if (currency?.slug !== "usd") {
-          throw new Error("Validation error. Choose a supported work currency");
-        }
-      }
-      if (
-        !stage.archived &&
-        stage.provider &&
-        stageWorkFunding(funnel.definition, stage)?.payer === "customer"
-      ) {
-        const agent = options.participants.find(
-          ({ id, kind }) =>
-            id === stage.defaultAssigneeSubjectId && kind === "ai",
-        );
-        if (agent) {
-          const capability = stage.output === "image" ? "image" : "text";
-          const funding = stageWorkFunding(funnel.definition, stage)!;
-          const provider = this.subject.providerConnections;
-          await provider.resolveWork(
-            funnel.storeId,
-            agent.id,
-            capability,
-            provider.workScope({ customerId: actorId }, stage, funding),
-            stageWorkModelSelection(stage, capability),
-          );
-        }
       }
       if (!stage.archived && stage.skillIds?.length) {
         const skills =
@@ -1806,14 +1677,6 @@ export class Service {
           );
         }
       }
-    }
-    if (
-      funnel.definition.workFunding &&
-      !options.currencies.some(
-        (currency) => currency.id === funnel.definition.workFunding?.currencyId,
-      )
-    ) {
-      throw new Error("Validation error. Choose a configured work currency");
     }
   }
 
@@ -1950,14 +1813,8 @@ export class Service {
         const { storeId, stage } = command.funnel;
         const options = await this.options(actorId, storeId, false);
         const saved = await crm.funnel.edit(command, actorId, {
-          validateStage: (definition, previous) =>
-            this.validateFunnelStages(
-              actorId,
-              { storeId, definition },
-              previous,
-              options,
-              stage.id,
-            ),
+          validateStage: async (definition, previous) =>
+            this.validateFunnelStages(definition, previous, options, stage.id),
         });
         const data = await this.withLinkedProducts(saved);
         return { kind: command.kind, data };
@@ -1994,12 +1851,8 @@ export class Service {
               funnel.linkedProductIds !== undefined,
             )
           : undefined;
-        await this.validateFunnelStages(
-          actorId,
-          {
-            storeId: funnel.storeId,
-            definition: funnelDefinitionSchema.parse(funnel.definition),
-          },
+        this.validateFunnelStages(
+          funnelDefinitionSchema.parse(funnel.definition),
           current,
           options,
         );

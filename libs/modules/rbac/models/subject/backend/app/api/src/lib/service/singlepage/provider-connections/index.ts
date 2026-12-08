@@ -10,7 +10,6 @@ import {
 import {
   stageWorkModelSelection,
   type IFunnelStage,
-  type IWorkFunding,
 } from "@sps/crm/models/funnel/sdk/model";
 import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
 import { isStoreTest } from "@sps/rbac/models/subject/sdk/model/src/lib/customer-work";
@@ -26,7 +25,10 @@ import {
 import { WorkRate } from "../billing/work-rate";
 import { ProviderSecretStore } from "./secret-store";
 import type { SubjectServiceDependencies } from "../index";
-import type { ICustomerWorkFunding } from "../ecommerce/customer-work/utils";
+import {
+  isStorefrontConsultation,
+  type ICustomerWorkFunding,
+} from "../ecommerce/customer-work/utils";
 import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   reservationConnectionCommand,
@@ -48,8 +50,9 @@ const providerAgentGrantVariants = ["assistant", "crm-agent"];
 
 interface IWorkProviderScope {
   storeFundingCurrencyId?: string;
+  preferAssignedProvider?: true;
   actualCost?: true;
-  payer: IWorkFunding["payer"];
+  payer: ICustomerWorkFunding["payer"];
   preferredOwnerId?: string;
   customerPricing?: ICustomerPricing;
   stage?: Pick<IFunnelStage, "output" | "provider">;
@@ -305,7 +308,12 @@ export class ProviderConnections {
         continue;
       }
       const { storeId, assigneeId, kind, customerPays } = scope;
-      if (!customerPays) {
+      const bindings =
+        customerPays ||
+        ("preferAssignedProvider" in scope && scope.preferAssignedProvider)
+          ? await this.availableBindings(storeId, assigneeId, kind)
+          : [];
+      if (!customerPays && !bindings.length) {
         if (!process.env.OPEN_AI_API_KEY?.trim()) {
           continue;
         }
@@ -328,7 +336,6 @@ export class ProviderConnections {
         }
         continue;
       }
-      const bindings = await this.availableBindings(storeId, assigneeId, kind);
       for (const binding of bindings) {
         const connection = await this.activeConnection(storeId, binding);
         if (
@@ -462,6 +469,9 @@ export class ProviderConnections {
       assigneeId: task.assigneeId,
       kind,
       customerPays,
+      preferAssignedProvider:
+        !funnel.definition.maintenanceSourceId &&
+        this.workScope(task, stage, funding).preferAssignedProvider,
       fixedModel,
     };
   }
@@ -954,6 +964,20 @@ export class ProviderConnections {
     capability: IProviderCapability,
     selection?: IWorkModelSelection & { defaultOnly?: boolean },
   ) {
+    const bindings = await this.availableBindings(
+      storeId,
+      subjectId,
+      capability,
+    );
+    return this.resolveBindings(storeId, capability, bindings, selection);
+  }
+
+  private async resolveBindings(
+    storeId: string,
+    capability: IProviderCapability,
+    bindings: Awaited<ReturnType<ProviderConnections["availableBindings"]>>,
+    selection?: IWorkModelSelection & { defaultOnly?: boolean },
+  ) {
     const { modelId: requestedModelId, reasoning } = selection ?? {};
     const explicit =
       requestedModelId !== undefined && requestedModelId !== "auto";
@@ -962,11 +986,6 @@ export class ProviderConnections {
         "Validation error. Reasoning effort requires a selected text model",
       );
     }
-    const bindings = await this.availableBindings(
-      storeId,
-      subjectId,
-      capability,
-    );
     const allowed = selection?.defaultOnly ? bindings.slice(0, 1) : bindings;
     const candidates = explicit
       ? allowed.filter(({ model }) => model === requestedModelId)
@@ -1024,15 +1043,37 @@ export class ProviderConnections {
     scope: IWorkProviderScope,
     selection?: IWorkModelSelection,
   ) {
+    const configured =
+      scope.stage && stageWorkModelSelection(scope.stage, capability);
+    let connection:
+      Awaited<ReturnType<ProviderConnections["resolve"]>> | undefined;
     if (scope.payer === "customer" && !scope.customerPricing) {
-      const configured =
-        scope.stage && stageWorkModelSelection(scope.stage, capability);
-      const connection = await this.resolve(
+      connection = await this.resolve(
         storeId,
         subjectId,
         capability,
         configured,
       );
+    } else if (scope.preferAssignedProvider) {
+      const assigned = await this.availableBindings(
+        storeId,
+        subjectId,
+        capability,
+      );
+      const eligible = assigned.filter(
+        ({ model }) => !configured?.modelId || model === configured.modelId,
+      );
+      if (eligible.length) {
+        connection = await this.resolveBindings(
+          storeId,
+          capability,
+          eligible,
+          configured,
+        );
+        await this.assertUsdStoreFunding(scope.storeFundingCurrencyId);
+      }
+    }
+    if (connection) {
       if (
         (selection?.modelId &&
           selection.modelId !== "auto" &&
@@ -1065,6 +1106,9 @@ export class ProviderConnections {
         ...connection,
         mode: "identity" as const,
         reasoning: selection?.reasoning ?? configured?.reasoning,
+        ...(scope.preferAssignedProvider && {
+          settlementPolicy: "actual-usd" as const,
+        }),
       };
     }
 
@@ -1103,16 +1147,8 @@ export class ProviderConnections {
     }
     let fundingTerms = await this.serverWorkFundingTerms(scope.customerPricing);
     if (scope.payer === "store-owner" && scope.storeFundingCurrencyId) {
-      const currency = await this.subject.modules.billing.currency.findById({
-        id: scope.storeFundingCurrencyId,
-      });
-      if (currency?.slug === "usd") {
-        fundingTerms = { settlementCurrency: "usd" };
-      } else {
-        throw new Error(
-          "Configuration error. The store work agreement has no settlement rate",
-        );
-      }
+      await this.assertUsdStoreFunding(scope.storeFundingCurrencyId);
+      fundingTerms = { settlementCurrency: "usd" };
     }
     const terms: IProviderTerms = {
       ...serverTerms,
@@ -1132,6 +1168,17 @@ export class ProviderConnections {
       reasoning,
       terms,
     };
+  }
+
+  private async assertUsdStoreFunding(currencyId: string | undefined) {
+    const currency = currencyId
+      ? await this.subject.modules.billing.currency.findById({ id: currencyId })
+      : undefined;
+    if (currency?.slug !== "usd") {
+      throw new Error(
+        "Configuration error. The store work agreement has no settlement rate",
+      );
+    }
   }
 
   private async serverWorkModel(
@@ -1264,57 +1311,44 @@ export class ProviderConnections {
   }
 
   workScope(
-    task: { customerId: string; openingKey?: string | null },
-    stage: Pick<
-      IFunnelStage,
-      "payerSubjectId" | "workFunding" | "output" | "provider"
-    >,
+    task: {
+      customerId: string;
+      openingKey?: string | null;
+      orderId?: string | null;
+      orderIds?: readonly string[];
+      offerId?: string | null;
+    },
+    stage: Pick<IFunnelStage, "output" | "provider">,
     funding: ICustomerWorkFunding,
     initiatingOwnerId?: string,
-    taskFunding?: IWorkFunding,
   ): IWorkProviderScope {
-    let fallbackOwnerId = initiatingOwnerId;
-    if (
-      isStoreTest(task.openingKey) ||
-      isStoreEmployeeTraining(task.openingKey)
-    ) {
-      fallbackOwnerId = task.customerId;
+    const storeExercise =
+      isStoreTest(task.openingKey) || isStoreEmployeeTraining(task.openingKey);
+    let ownerId = initiatingOwnerId;
+    if (storeExercise) {
+      ownerId = task.customerId;
     }
+    const consultation =
+      !storeExercise &&
+      !initiatingOwnerId &&
+      !task.orderId &&
+      !task.orderIds?.length &&
+      (Boolean(task.offerId) || isStorefrontConsultation(task));
     return {
       payer: funding.payer,
-      ...((funding.fixedPrice || funding.workTariff?.reserveUsd) && {
-        actualCost: true,
-      }),
+      preferredOwnerId: ownerId,
+      actualCost: true,
       ...(funding.payer === "store-owner" && {
         storeFundingCurrencyId: funding.currencyId,
-        ...(!funding.maxRunAmount &&
-          !funding.maxTaskAmount &&
-          !stage.workFunding?.maxStageAmount &&
-          !taskFunding?.maxRunAmount &&
-          !taskFunding?.maxTaskAmount && { actualCost: true }),
+        ...(consultation && { preferAssignedProvider: true }),
       }),
-      ...(funding.payer === "customer" &&
-        !funding.workTariff &&
-        funding.multiplier === undefined && {
-          stage: { output: stage.output, provider: stage.provider },
-        }),
-      ...(funding.workTariff
-        ? {
-            customerPricing: {
-              currencyId: funding.currencyId,
-              workTariff: funding.workTariff,
-            },
-          }
-        : funding.multiplier !== undefined && {
-            customerPricing: {
-              multiplier: funding.multiplier,
-              currencyId: funding.currencyId,
-            },
-          }),
-      preferredOwnerId:
-        stage.workFunding?.payerSubjectId ??
-        stage.payerSubjectId ??
-        fallbackOwnerId,
+      ...(funding.workTariff && {
+        customerPricing: {
+          currencyId: funding.currencyId,
+          workTariff: funding.workTariff,
+        },
+      }),
+      ...(!funding.workTariff && { stage }),
     };
   }
 

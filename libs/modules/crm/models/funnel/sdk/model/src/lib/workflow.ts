@@ -1,14 +1,10 @@
 import { z } from "zod";
-import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
   stageIdSchema,
   stageSchema,
-  workFundingSchema,
   type IFunnelStage,
   type IFunnelAction,
   type TEvidenceKind,
-  type IStageWorkFunding,
-  type IWorkFunding,
 } from "@sps/crm/models/stage/sdk/model/src/lib/workflow";
 export * from "@sps/crm/models/stage/sdk/model/src/lib/workflow";
 
@@ -23,7 +19,6 @@ export const funnelDefinitionSchema = z.object({
   progression: z.literal("linear").optional(),
   applicability: z.string().trim().max(4000).optional(),
   goal: z.string().trim().max(4000).optional(),
-  workFunding: workFundingSchema.optional(),
   maintenanceSourceId: z.uuid().optional(),
   stages: z.array(stageSchema).min(1).max(100),
 });
@@ -40,43 +35,13 @@ export interface IFunnelDefinition extends z.infer<
   typeof funnelDefinitionSchema
 > {}
 
-const commerceEvidence = new Set<TEvidenceKind>([
-  "payment",
+export const systemEvidence: ReadonlySet<TEvidenceKind> = new Set([
+  "external-event",
   "delivery",
   "result-accepted",
   "file-access",
+  "order-created",
 ]);
-
-function handles(stage: IFunnelStage, evidence: TEvidenceKind) {
-  return stage.actions.some(
-    (action) =>
-      action.actors.includes("system") && action.evidence.includes(evidence),
-  );
-}
-
-export function isOrderPaymentStage(stage: IFunnelStage) {
-  return (
-    stage.behavior === "ecommerce-module-order-payment" ||
-    handles(stage, "payment")
-  );
-}
-
-export function orderPaymentStagePatch(
-  stage: IFunnelStage,
-): Partial<IFunnelStage> {
-  return {
-    behavior: "ecommerce-module-order-payment",
-    output: "chat",
-    imageBrief: undefined,
-    imageBriefAutoGenerate: undefined,
-    coverAttachmentRole: undefined,
-    provider: stage.output === "image" ? undefined : stage.provider,
-    ...(stage.waiting &&
-      !["payment", "message"].includes(stage.waiting.expectedEvent) && {
-        waiting: undefined,
-      }),
-  };
-}
 
 export function stageCompletionCondition(stage: IFunnelStage) {
   if (
@@ -95,62 +60,7 @@ export function stageCompletionCondition(stage: IFunnelStage) {
 export function linearFunnelDefinition(
   definition: IFunnelDefinition,
 ): IFunnelDefinition {
-  const fileWork = definition.stages.some(
-    (stage) =>
-      !stage.archived &&
-      (stage.output === "image" ||
-        stage.output === "pdf" ||
-        handles(stage, "result-accepted")),
-  );
-  const stages = definition.stages.map((stage, index): IFunnelStage => {
-    if (stage.archived) {
-      return stage;
-    }
-    const paymentStage = isOrderPaymentStage(stage);
-    const legacyDelivery =
-      !definition.progression &&
-      !paymentStage &&
-      (handles(stage, "file-access") ||
-        (fileWork && handles(stage, "delivery")));
-    if (stage.behavior === "order-file-delivery" || legacyDelivery) {
-      const payment = definition.stages
-        .slice(0, index)
-        .reverse()
-        .find((entry) => !entry.archived && isOrderPaymentStage(entry));
-      const {
-        behavior,
-        waiting,
-        imageBrief,
-        imageBriefAutoGenerate,
-        ...employeeStage
-      } = stage;
-      const russian = /\p{Script=Cyrillic}/u.test(stage.name);
-      return {
-        ...employeeStage,
-        instruction:
-          stage.instruction?.trim() ||
-          (russian
-            ? "Отправь покупателю оплаченный оригинал заказа."
-            : "Send the paid original file to the customer."),
-        evidenceInstruction:
-          stage.evidenceInstruction?.trim() ||
-          (russian
-            ? "Оплаченный оригинал прикреплён к сообщению покупателю в чате заказа."
-            : "The paid original file is attached to a message in the customer's order chat."),
-        output: "chat",
-        provider:
-          (stage.output !== "image" ? stage.provider : undefined) ??
-          (payment?.output !== "image" ? payment?.provider : undefined),
-        defaultAssigneeSubjectId:
-          stage.defaultAssigneeSubjectId ?? payment?.defaultAssigneeSubjectId,
-        actions: [],
-      };
-    }
-    if (paymentStage) {
-      return { ...stage, ...orderPaymentStagePatch(stage) };
-    }
-    return stage;
-  });
+  const stages = definition.stages;
   const active = stages.filter((stage) => !stage.archived);
   return {
     ...definition,
@@ -171,15 +81,9 @@ export function linearFunnelDefinition(
         evidence: ["model-result"],
         ...destination,
       };
-      if (stage.behavior === "ecommerce-module-order-payment") {
-        return {
-          ...stage,
-          actions: [{ ...action, actors: ["system"], evidence: ["payment"] }],
-        };
-      }
       const secured = stage.actions.flatMap((previous): IFunnelAction[] => {
         const evidence = previous.evidence.filter((entry) =>
-          commerceEvidence.has(entry),
+          systemEvidence.has(entry),
         );
         if (!previous.actors.includes("system") || !evidence.length) {
           return [];
@@ -190,19 +94,11 @@ export function linearFunnelDefinition(
       if (secured.length) {
         return { ...stage, actions: secured };
       }
-      const priorAcceptance = active
-        .slice(0, active.indexOf(stage))
-        .some((entry) => handles(entry, "result-accepted"));
-      if (
-        !definition.progression &&
-        fileWork &&
-        next?.behavior === "ecommerce-module-order-payment" &&
-        !priorAcceptance
-      ) {
+      if (stage.behavior === "external-event") {
         return {
           ...stage,
           actions: [
-            { ...action, actors: ["system"], evidence: ["result-accepted"] },
+            { ...action, actors: ["system"], evidence: ["external-event"] },
           ],
         };
       }
@@ -234,81 +130,6 @@ export function linearFunnelDefinition(
       };
     }),
   };
-}
-export function stageWorkFunding(
-  definition: Pick<IFunnelDefinition, "workFunding">,
-  stage: Pick<
-    IFunnelStage,
-    "workFunding" | "behavior" | "defaultAssigneeSubjectId"
-  >,
-): IWorkFunding | undefined {
-  if (
-    stage.behavior === "ecommerce-module-order-payment" &&
-    !stage.defaultAssigneeSubjectId &&
-    !stage.workFunding
-  ) {
-    return undefined;
-  }
-  if (!stage.workFunding) {
-    return definition.workFunding;
-  }
-  return {
-    payer: stage.workFunding.payer ?? "store-owner",
-    currencyId: stage.workFunding.currencyId,
-    ...(stage.workFunding.payer === "customer"
-      ? {
-          multiplier: stage.workFunding.multiplier,
-          ...(stage.workFunding.orderFormula && { orderFormula: true }),
-          ...(stage.workFunding.maxRunAmount !== undefined && {
-            maxRunAmount: stage.workFunding.maxRunAmount,
-          }),
-        }
-      : {
-          maxTaskAmount: stage.workFunding.maxStageAmount,
-          maxRunAmount: stage.workFunding.maxRunAmount,
-        }),
-  };
-}
-
-export function customerStageFunding(
-  stage: Pick<IFunnelStage, "workFunding" | "resultPricing">,
-  defaultCurrencyId: string,
-): IStageWorkFunding & { payer: "customer" } {
-  const existing = stage.workFunding;
-  if (isMeteredPaymentMode(stage.resultPricing?.kind)) {
-    return {
-      payer: "customer",
-      orderFormula: true,
-      currencyId: existing?.currencyId ?? defaultCurrencyId,
-      ...(existing?.maxRunAmount !== undefined && {
-        maxRunAmount: existing.maxRunAmount,
-      }),
-    };
-  }
-  if (existing?.payer === "customer") {
-    const { currencyId, multiplier, orderFormula, maxRunAmount } = existing;
-    return {
-      payer: "customer",
-      currencyId,
-      multiplier,
-      ...(orderFormula && { orderFormula }),
-      ...(maxRunAmount !== undefined && { maxRunAmount }),
-    };
-  }
-  return {
-    payer: "customer",
-    currencyId: defaultCurrencyId,
-    multiplier: "0",
-  };
-}
-
-export function employeeTrainingStageFunding(
-  definition: IFunnelDefinition,
-  ownerId: string,
-): IFunnelStage | undefined {
-  return definition.stages.find(
-    (stage) => !stage.archived && stage.workFunding?.payerSubjectId === ownerId,
-  );
 }
 export interface IFunnelBindings extends z.infer<typeof funnelBindingsSchema> {
   storeWide?: boolean;
@@ -371,9 +192,6 @@ export const funnelEditCommands = [
     funnel: editFunnelScopeSchema
       .extend({
         stage: stageSchema,
-        taskWorkFunding: workFundingSchema
-          .safeExtend({ payer: z.literal("store-owner") })
-          .optional(),
       })
       .strict(),
   }),

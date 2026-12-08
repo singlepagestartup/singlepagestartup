@@ -125,7 +125,7 @@ export class Service {
       this.list(this.dependencies.keyValues, "attributeId", ids),
       this.list(this.dependencies.valueCurrencies, "attributeId", ids),
     ]);
-    const [keys, currencies] = await Promise.all([
+    const [keys, linkedCurrencies, usdCurrencies] = await Promise.all([
       this.list(
         this.dependencies.attributeKeys,
         "id",
@@ -136,7 +136,15 @@ export class Service {
         "id",
         currencyLinks.map((row) => row.billingModuleCurrencyId),
       ),
+      products.some(({ kind }) => kind === "service")
+        ? this.list(this.dependencies.currencies, "slug", ["usd"])
+        : [],
     ]);
+    const currencies = [
+      ...new Map(
+        [...linkedCurrencies, ...usdCurrencies].map((row) => [row.id, row]),
+      ).values(),
+    ];
     const keyById = new Map(keys.map((key) => [key.id, key]));
     const attrById = new Map(attributes.map((attr) => [attr.id, attr]));
     const currenciesByAttribute = new Map<string, string[]>();

@@ -36,7 +36,7 @@ export function ProductForm({
   const ru = language === "ru";
   const router = useRouter();
   const storeId = ecommerceModuleStore.id;
-  const options = api.crmWorkspace.useOptions(subjectId, storeId);
+  const options = api.ecommerceModuleCatalogContext({ id: subjectId });
   const create = api.ecommerceModuleOfferCreate();
   const [texts, setTexts] = useState<TProductTranslations>({});
   const [titleError, setTitleError] = useState(false);

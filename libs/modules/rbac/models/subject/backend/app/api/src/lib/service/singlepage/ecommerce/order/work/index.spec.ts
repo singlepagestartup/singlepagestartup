@@ -553,3 +553,137 @@ it.each([
     }
   },
 );
+
+it("opens checkout only after the stage following fixed result acceptance completes", async () => {
+  const scope = {
+    orderId: "order",
+    storeId: "store",
+    taskId: "task",
+    customerId: "buyer",
+  };
+  const file = {
+    id: "result",
+    previewFileId: "preview",
+    originalFileId: "original",
+    price: "50",
+    currencyId: "currency",
+  };
+  const saved = {
+    ...scope,
+    kind: "individual-service",
+    workPricing: { mode: "fixed-result", currencyId: "currency", price: "50" },
+    state: "awaiting-result",
+    acceptedFileId: null as string | null,
+    files: [file],
+    decisions: [] as { fileId: string; kind: string; operationKey: string }[],
+    fulfillment: [],
+  };
+  const task = {
+    ...scope,
+    id: scope.taskId,
+    stageId: "review",
+    status: "active",
+    revision: 3,
+  };
+  const next = { ...task, stageId: "fulfill", revision: 4 };
+  const terminal = {
+    ...next,
+    status: "closed",
+    outcome: "completed",
+    revision: 5,
+  };
+  const stages = [
+    {
+      id: "review",
+      actions: [
+        {
+          id: "accepted",
+          actors: ["system"],
+          evidence: ["result-accepted"],
+          nextStageId: next.stageId,
+        },
+      ],
+    },
+    { id: next.stageId, actions: [] },
+  ];
+  const beginOrderCheckout = jest.fn(async () => {
+    expect(saved.state).toBe("awaiting-payment");
+    expect(saved.acceptedFileId).toBe(file.id);
+  });
+  const completeFixedDiscussion = jest.fn(async () => {
+    expect(saved.state).toBe("accepted");
+    saved.state = "awaiting-payment";
+  });
+  const queueStageEntry = jest.fn();
+  const transition = jest.fn().mockResolvedValue(next);
+  const service = new Service({
+    repository: {
+      withSubjectLock: async (_: unknown, run: () => Promise<unknown>) => run(),
+    },
+    ecommerceModuleOrderAssertAccess: jest.fn().mockResolvedValue(undefined),
+    authenticationMe: jest.fn().mockResolvedValue({ authenticated: true }),
+    customerWork: {
+      assignStageEmployee: jest.fn().mockResolvedValue(next),
+      queueStageEntry,
+      beginOrderCheckout,
+    },
+    modules: {
+      crm: {
+        task: {
+          withTask: async (
+            _: unknown,
+            run: (current: typeof task) => Promise<unknown>,
+          ) => run(task),
+          getFunnel: jest.fn().mockResolvedValue({ definition: { stages } }),
+          transition,
+        },
+      },
+      ecommerce: {
+        order: {
+          work: {
+            read: async () => saved,
+            assertCurrentFile: jest.fn(),
+            assertResultQuantitySnapshot: jest.fn(),
+            findByOrder: async () => saved,
+            completeFixedDiscussion,
+            accept: async ({ operationKey }: { operationKey: string }) => {
+              saved.state = "accepted";
+              saved.acceptedFileId = file.id;
+              saved.decisions.push({
+                kind: "accepted",
+                fileId: file.id,
+                operationKey,
+              });
+              return saved;
+            },
+          },
+        },
+      },
+    },
+  } as unknown as Subject);
+  const command = {
+    orderId: scope.orderId,
+    taskId: scope.taskId,
+    storeId: scope.storeId,
+    fileId: file.previewFileId,
+    operationKey: "accept",
+  };
+  await expect(
+    service.accept(scope.customerId, command),
+  ).resolves.toMatchObject({
+    state: "accepted",
+    acceptedFileId: file.id,
+  });
+  expect(queueStageEntry).toHaveBeenCalledWith(next);
+  expect(beginOrderCheckout).not.toHaveBeenCalled();
+  await expect(
+    service.assertPaymentStage(scope.customerId, scope.orderId),
+  ).rejects.toThrow("not awaiting payment");
+
+  await service.completeTask(terminal as never);
+  await expect(
+    service.assertPaymentStage(scope.customerId, scope.orderId),
+  ).resolves.toBeUndefined();
+  expect(beginOrderCheckout).toHaveBeenCalledTimes(1);
+  expect(saved.acceptedFileId).toBe(file.id);
+});

@@ -75,7 +75,7 @@ afterAll(async () => {
   }
 });
 
-it("delivers a private answer while the owner edits its budget and stops work when funding is revoked", async () => {
+it("keeps employee training private and reports insufficient store funds in the training thread", async () => {
   const operation = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
       const worker = createService(createAppAssembly());
@@ -125,12 +125,6 @@ it("delivers a private answer while the owner edits its budget and stops work wh
         bindings: { offerIds: [offer.id] },
         definition: {
           initialStageId: "render-cover",
-          workFunding: {
-            payer: "store-owner",
-            currencyId: currency.id,
-            maxRunAmount: "4",
-            maxTaskAmount: "10",
-          },
           stages: [
             {
               id: "render-cover",
@@ -457,12 +451,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
             expect(body).toContain(question);
             const newer = await saveFunnel({
               ...funnel.definition,
-              workFunding: {
-                payer: "store-owner",
-                currencyId: currency.id,
-                maxRunAmount: "5",
-                maxTaskAmount: "11",
-              },
+              goal: "Answer from the manager’s employee reference material.",
             });
             const uploaded = await send("", await imageFile("#0000ff"));
             await expect(
@@ -838,15 +827,15 @@ it("delivers a private answer while the owner edits its budget and stops work wh
         }
         const paidCalls = callsBeforeMcp + 3;
 
-        await saveFunnel({
-          ...funnel.definition,
-          workFunding: {
-            payer: "store-owner",
-            currencyId: currency.id,
-            maxRunAmount: "0.000001",
-            maxTaskAmount: "11",
-          },
-        });
+        const remaining = await billing.walletsToCurrencies.total(
+          storeWallet,
+          currency.id,
+        );
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          currency.id,
+          "-" + remaining,
+        );
         const unaffordable = await send("Уточни размер сиденья.");
         const unaffordableRun = await pendingMessage(unaffordable.id);
         const ordinaryQuestion =
@@ -863,7 +852,7 @@ it("delivers a private answer while the owner edits its budget and stops work wh
         });
         await replyInThread(
           declined.id,
-          "Бюджета или средств на балансе магазина не хватило для ответа ИИ.",
+          "На счёте магазина недостаточно средств для ответа. Пополните счёт магазина в USD и отправьте сообщение ещё раз.",
         );
         expect(
           providerFetch.mock.calls.filter(([url]) =>
@@ -876,32 +865,47 @@ it("delivers a private answer while the owner edits its budget and stops work wh
             .operations,
         ).toEqual(beforeOperations);
 
-        const third = await send("Что ещё известно о М13?");
-        const unfunded = await pendingMessage(third.id);
-        const beforeRevocation = await balance(storeWallet);
-        await saveFunnel({
-          initialStageId: "render-cover",
-          stages: [
-            {
-              id: "render-cover",
-              name: "Manual review",
-              instruction: customerInstruction,
-              actions: [],
-            },
-          ],
-        });
-        const blocked = await worker.dispatch(unfunded);
-        expect(blocked).toEqual({ id: unfunded.eventId, state: "delivered" });
-        await replyInThread(
-          blocked.id,
-          "Бюджет обучения изменён или отключён. Отправьте сообщение заново после настройки бюджета.",
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          currency.id,
+          "1",
         );
-        expect(
-          providerFetch.mock.calls.filter(([url]) =>
-            /\/(?:chat\/completions|responses)$/.test(String(url)),
-          ),
-        ).toHaveLength(paidCalls);
-        expect(await balance(storeWallet)).toBe(beforeRevocation);
+        const third = await send("Что ещё известно о М13?");
+        const resumed = await pendingMessage(third.id);
+        const answer = "Высота сиденья М13 составляет 450 мм.";
+        await providerFetch.withImplementation(
+          async (url, options) => {
+            if (String(url).endsWith("/embeddings")) {
+              return embeddingResponse(url, options);
+            }
+            expect(String(url)).toBe(
+              "https://api.openai.com/v1/chat/completions",
+            );
+            expect(String(options?.body)).toContain("Что ещё известно о М13?");
+            return Response.json({
+              id: "resumed-training-reply",
+              choices: [
+                {
+                  message: { role: "assistant", content: answer },
+                  finish_reason: "stop",
+                },
+              ],
+              usage: { prompt_tokens: 100, completion_tokens: 25 },
+            });
+          },
+          async () => {
+            const firstCall = providerFetch.mock.results.length;
+            const delivered = await worker.dispatch(resumed);
+            await Promise.all(
+              providerFetch.mock.results
+                .slice(firstCall)
+                .map(({ value }) => value),
+            );
+            expect(delivered.state).toBe("delivered");
+            await replyInThread(delivered.id, answer);
+          },
+        );
+        expect(await balance(storeWallet)).toBeLessThan(1);
         expect(
           await subject.customerWork.pendingForMessage({
             messageId: third.id,

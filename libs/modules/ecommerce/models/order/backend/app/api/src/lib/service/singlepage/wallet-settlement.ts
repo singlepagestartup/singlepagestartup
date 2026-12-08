@@ -432,6 +432,10 @@ export class WalletSettlement {
       const attempts = await this.attempts.walletCheckouts({
         orderIds: [input.orderId],
       });
+      const work = quote.work
+        ? await this.order.work.findByOrder(input.orderId)
+        : undefined;
+      const fixedResult = work?.workPricing?.mode === "fixed-result";
       const termsForComparison = (terms: IWalletPurchaseQuote) => {
         const { id, expiresAt, bank, charges, ...purchase } = terms;
         return JSON.parse(
@@ -444,15 +448,27 @@ export class WalletSettlement {
       };
       for (const attempt of attempts) {
         const { terms } = attempt;
-        if (
-          attempt.status !== "requires_confirmation" ||
-          terms.payerWalletId !== input.payerWalletId ||
-          terms.currencyId !== input.currencyId ||
-          terms.bank?.offerId !== input.offerId
-        ) {
+        if (attempt.status !== "requires_confirmation") {
+          continue;
+        }
+        const sameMethod =
+          terms.payerWalletId === input.payerWalletId &&
+          terms.currencyId === input.currencyId &&
+          terms.bank?.offerId === input.offerId;
+        if (!sameMethod && !fixedResult) {
           continue;
         }
         if (
+          fixedResult &&
+          !sameMethod &&
+          Date.parse(terms.expiresAt) > Date.now()
+        ) {
+          throw new Error(
+            "Conflict error. The fixed result already has a pending wallet invoice",
+          );
+        }
+        if (
+          sameMethod &&
           Date.parse(terms.expiresAt) > Date.now() &&
           isDeepStrictEqual(
             termsForComparison(terms),
@@ -472,6 +488,24 @@ export class WalletSettlement {
       await this.attempts.bindWalletCheckout(quote);
       return quote;
     });
+  }
+
+  async assertExternalPaymentAvailableForFixedResult(orderId: string) {
+    const attempts = await this.attempts.walletCheckouts({
+      orderIds: [orderId],
+    });
+    for (const attempt of attempts) {
+      if (attempt.status !== "requires_confirmation") {
+        continue;
+      }
+      if (Date.parse(attempt.terms.expiresAt) > Date.now()) {
+        throw new Error(
+          "Conflict error. The fixed result already has a pending wallet invoice",
+        );
+      }
+      await this.cancelAttempt(attempt.terms, attempt.invoiceId);
+      await this.attempts.releaseWalletCheckoutSelection(attempt.terms.id);
+    }
   }
   private async cancelAttempt(terms: IWalletPurchaseQuote, invoiceId: string) {
     await this.order.paymentIntent.finishWalletPayment({
@@ -510,7 +544,10 @@ export class WalletSettlement {
       order.status === "delivering" &&
       work?.kind === "individual-service" &&
       work.state === "awaiting-payment" &&
-      Boolean(work.acceptedFileId) &&
+      Boolean(
+        work.acceptedFileId ||
+        (work.workPricing?.mode === "fixed-result" && work.workPurchaseQuote),
+      ) &&
       !work.paid;
     const newCart = order?.type === "cart" && order.status === "new";
     return (

@@ -142,7 +142,11 @@ it("processes a linear order discussion, including advancement, refusal and sile
                   kind: "service",
                   formula: "unit_price * quantity",
                 },
-                settings: { standalone: true, requiresResultAcceptance: true },
+                settings: {
+                  standalone: true,
+                  requiresResultAcceptance: true,
+                  workPaymentMode: "fixed-result",
+                },
                 prices: [{ currencyId: usd.id, amount: "3" }],
               },
             },
@@ -155,7 +159,6 @@ it("processes a linear order discussion, including advancement, refusal and sile
             definition: {
               progression: "linear",
               initialStageId: "scope",
-              workFunding: { payer: "store-owner", currencyId: usd.id },
               stages: [
                 {
                   id: "scope",

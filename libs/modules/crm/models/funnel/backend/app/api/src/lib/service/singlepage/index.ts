@@ -7,7 +7,6 @@ import { CRUDService } from "@sps/shared-backend-api";
 import { createModules } from "@sps/crm/backend/app/api/src/lib/modules";
 import { Table } from "@sps/crm/models/funnel/backend/repository/database";
 import {
-  employeeTrainingStageFunding,
   funnelDefinitionSchema,
   funnelEditCommandSchema,
   getFunnelBySlugSchema,
@@ -91,7 +90,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       return undefined;
     }
     try {
-      validateFunnelDefinition(parsed.data, stored.kind, { existing: true });
+      validateFunnelDefinition(parsed.data, stored.kind);
     } catch {
       return undefined;
     }
@@ -235,17 +234,15 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return this.owner().linkedToProduct(input);
   }
 
-  async trainingBudget(storeId: string, ownerId: string) {
-    const candidates = await this.owner().trainingBudget(storeId);
+  async trainingFunnel(storeId: string) {
+    const candidates = await this.owner().trainingFunnels(storeId);
     for (const candidate of candidates) {
-      const definition = candidate.definition;
-      if (
-        definition &&
-        (definition.workFunding?.payer === "store-owner" ||
-          employeeTrainingStageFunding(definition, ownerId)) &&
-        !definition.maintenanceSourceId
-      ) {
-        return this.runtime(candidate);
+      if (candidate.definition.maintenanceSourceId) {
+        continue;
+      }
+      const funnel = this.runtime(candidate);
+      if (funnel) {
+        return funnel;
       }
     }
     return undefined;
@@ -367,12 +364,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       await validateStageAssignments(data.definition);
     }
     await this.validateBindings(data.storeId, data.bindings);
-    const cartOfferIds = new Set(
-      data.definition.stages.flatMap((stage) => stage.cartOfferIds ?? []),
-    );
-    for (const offerId of cartOfferIds) {
-      await this.resolveSelection({ storeId: data.storeId, offerId });
-    }
   }
 
   private async reconcileTasks(
@@ -405,10 +396,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
 
     const sharedWorkChanged =
       current.definition.progression !== definition.progression ||
-      !isDeepStrictEqual(
-        current.definition.workFunding,
-        definition.workFunding,
-      ) ||
       current.definition.maintenanceSourceId !== definition.maintenanceSourceId;
     const changedStages = new Set(
       [...stages.values()]
@@ -674,11 +661,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         const stages = [...definition.stages];
         if (edit.kind === "save-funnel-stage") {
           const stage = edit.funnel.stage;
-          if (edit.funnel.taskWorkFunding)
-            definition = {
-              ...definition,
-              workFunding: edit.funnel.taskWorkFunding,
-            };
           const index = stages.findIndex(({ id }) => id === stage.id);
           if (index < 0) {
             stages.push(stage);

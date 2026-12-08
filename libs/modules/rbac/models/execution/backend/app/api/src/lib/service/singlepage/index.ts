@@ -2,7 +2,6 @@ import { createService as createMessageLinks } from "@sps/rbac/relations/executi
 import { createService as createTransactionLinks } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { IWorkFundingSnapshot } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
-import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
 import {
   InsufficientStoreWorkBalance,
@@ -11,7 +10,6 @@ import {
 import { WorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-rate";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { createHash } from "node:crypto";
-import { assertApprovedWorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
 import type { IWorkReceipt as IWalletOperation } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import type {
   ICustomerWorkReply,
@@ -24,13 +22,12 @@ import {
   type IApplyTimer,
 } from "@sps/crm/models/task/sdk/model";
 import {
-  customerPaysForWork,
   isAutomaticCoverStage,
   stageCompletionCondition,
   stageWorkModelSelection,
 } from "@sps/crm/models/funnel/sdk/model";
 import { StageSkillsUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/knowledge";
-import { EmployeeTrainingBudgetUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
+import { EmployeeTrainingUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
 import { ServerWorkCredentialUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/provider-connections";
 import Decimal from "decimal.js";
 import { inject, injectable } from "inversify";
@@ -699,16 +696,15 @@ export class Service extends CRUDService<IModel> {
           progression,
           event: workEvent,
           eventActorId,
-          funding: stageFunding,
-          taskFunding,
           maintenanceSourceId,
         }) => {
           const event = input.stageEntry
             ? await rbac.customerWork.stageEntryInput(input, task)
             : workEvent;
-          const funding = await rbac.customerWork.effectiveWorkFunding(
+          const funding = await rbac.customerWork.workFunding(
             task,
-            stageFunding,
+            { maintenanceSourceId },
+            stage,
           );
           const meteredRequest = Boolean(funding?.workTariff?.reserveUsd);
           if (
@@ -724,24 +720,15 @@ export class Service extends CRUDService<IModel> {
             isStoreEmployeeTraining(task.openingKey) &&
             funding?.payer !== "store-owner"
           ) {
-            throw new EmployeeTrainingBudgetUnavailable();
+            throw new EmployeeTrainingUnavailable();
           }
           if (task.assigneeKind !== "ai" || !funding) {
             throw new Error("Permission error. No funded AI assignment");
           }
-          if (
-            funding.payer === "customer" &&
-            funding.multiplier !== undefined &&
-            new Money(funding.multiplier).isZero()
-          ) {
-            throw new Error(
-              "Payment required. Configure the store's USD work budget before running a paid model",
-            );
-          }
           const paymentConversation =
-            stage.behavior === "ecommerce-module-order-payment" && !!funding;
+            stage.behavior === "external-event" && !!funding;
           if (
-            stage.behavior === "ecommerce-module-order-payment" &&
+            stage.behavior === "external-event" &&
             (!paymentConversation || step || input.capability !== "text")
           ) {
             throw new Error(
@@ -821,8 +808,6 @@ export class Service extends CRUDService<IModel> {
             );
           }
           let deliverFileInChat = false;
-          let fullTextPreview = false;
-          let draftAwaitingReview = false;
           if (output !== "chat") {
             const order = task.orderId
               ? await this.modules.ecommerce.order.work.findByOrder(
@@ -842,22 +827,7 @@ export class Service extends CRUDService<IModel> {
             }
             deliverFileInChat = Boolean(
               this.modules.ecommerce.order.work.tariff(order) &&
-              funding?.orderFormula &&
-              !stage.resultPricing,
-            );
-            fullTextPreview =
-              !deliverFileInChat &&
-              output === "pdf" &&
-              isMeteredPaymentMode(stage.resultPricing?.kind) &&
-              isMeteredPaymentMode(order.paymentMode);
-            const draft = fullTextPreview ? order.files.at(-1) : undefined;
-            draftAwaitingReview = Boolean(
-              draft &&
-              !draft.invalidatedByCartEdit &&
-              !order.decisions.some(
-                ({ fileId, kind }) =>
-                  fileId === draft.id && kind === "declined",
-              ),
+              funding.workTariff,
             );
           }
 
@@ -909,7 +879,6 @@ export class Service extends CRUDService<IModel> {
               stage,
               funding,
               indexing?.ownerId,
-              taskFunding,
             ),
             selection,
           );
@@ -918,7 +887,15 @@ export class Service extends CRUDService<IModel> {
               "Conflict error. The cover's provider changed after the brief was confirmed",
             );
           }
-          const terms: IProviderTerms = binding.terms;
+          const terms: IProviderTerms =
+            binding.mode === "identity" &&
+            binding.settlementPolicy === "actual-usd"
+              ? {
+                  ...binding.terms,
+                  settlementCurrency: "usd",
+                  settlementPolicy: binding.settlementPolicy,
+                }
+              : binding.terms;
           if (
             indexing &&
             (binding.ownerId !== indexing.ownerId ||
@@ -983,35 +960,6 @@ export class Service extends CRUDService<IModel> {
               );
             }
           }
-          const budgetScope = stage.workFunding ? "stage" : "task";
-          const uncapped = meteredRequest || funding.fixedPrice;
-          const stageBudget =
-            uncapped || stage.workFunding?.payer === "customer"
-              ? undefined
-              : stage.workFunding?.maxStageAmount;
-          const taskBudget = uncapped
-            ? undefined
-            : stage.workFunding
-              ? stage.workFunding.payer !== "customer" &&
-                taskFunding?.currencyId === funding.currencyId
-                ? taskFunding.maxTaskAmount
-                : undefined
-              : funding.maxTaskAmount;
-          if (customerPaysForWork(funding) && !meteredRequest) {
-            if (
-              funding.maxTaskAmount !== undefined &&
-              (!context.approvedMaximum ||
-                new Money(funding.maxTaskAmount).gt(context.approvedMaximum))
-            ) {
-              throw new Error(
-                "Payment required. Customer approval is required for this maximum",
-              );
-            }
-            const rates =
-              "approvedRates" in context ? context.approvedRates : undefined;
-            assertApprovedWorkRate(rates, capability, binding);
-          }
-
           const actions = (
             step || round || paymentConversation || progression === "linear"
               ? []
@@ -1117,15 +1065,6 @@ export class Service extends CRUDService<IModel> {
             } else {
               instructions.push(
                 "Return a JSON object with reply (a question if details are missing), artifactText (the finished PDF content as plain text, or null if required information is missing), and actionId (null or an allowed action).",
-              );
-            }
-            if (draftAwaitingReview) {
-              instructions.push(
-                "The existing draft awaits the buyer's decision. Answer the latest message in reply, and set artifactText and actionId to null. If they ask for changes or accept in a message, direct the buyer to use the matching review button on the current draft.",
-              );
-            } else if (fullTextPreview) {
-              instructions.push(
-                "When revising, apply the buyer's feedback to the previous draft and return the entire revised document in artifactText. Preserve facts and sections unaffected by the feedback. The buyer reviews the exact text before receiving a PDF. Ask for clarification in reply when the requested changes are unclear.",
               );
             }
           } else if (!strictStage && capability !== "image" && actions.length) {
@@ -1324,15 +1263,17 @@ export class Service extends CRUDService<IModel> {
           const estimatedCharge = actualCost
             ? estimate.usd
             : WorkRate.workCharge(estimate.usd.toFixed(), terms);
-          const approvedWallets =
-            "approvedWallets" in context ? context.approvedWallets : undefined;
-          const payer = meteredRequest ? "store-owner" : funding.payer;
-          let payerId =
-            payer === "customer" ? task.customerId : binding.ownerId;
+          const providerReserve =
+            funding.payer === "store-owner" && funding.reserveUsd
+              ? Money.max(estimatedCharge, funding.reserveUsd)
+              : estimatedCharge;
+          const payer = "store-owner";
+          let payerId = binding.ownerId;
           let recipientId = assigneeId;
           let workFunding: IWorkFundingSnapshot | undefined;
           let originalRequesterId: string | undefined;
-          if (estimatedCharge.gt(0)) {
+          let customerReservationId: string | undefined;
+          if (providerReserve.gt(0)) {
             if (!event) {
               throw new Error(
                 "Conflict error. Work must start from a task stage event",
@@ -1341,7 +1282,9 @@ export class Service extends CRUDService<IModel> {
             const hold = meteredRequest
               ? await rbac.customerWork.reserveRequest(task, event, funding)
               : undefined;
-            originalRequesterId = hold?.actorId ?? undefined;
+            originalRequesterId =
+              hold?.requesterId ?? hold?.actorId ?? undefined;
+            customerReservationId = hold?.id;
             const orderIds =
               hold && task.orderId
                 ? [task.orderId]
@@ -1357,7 +1300,6 @@ export class Service extends CRUDService<IModel> {
               recipientId,
               ...(actualCost && { actualCost: true }),
               ...(hold && { requestHoldId: hold.id }),
-              ...(approvedWallets && { approvedWallets }),
               currencyId: funding.currencyId,
             });
             recipientId = selected.recipientId;
@@ -1371,23 +1313,20 @@ export class Service extends CRUDService<IModel> {
           }
           if (
             isStoreEmployeeTraining(task.openingKey) &&
-            (funding.payer !== "store-owner" || payerId !== task.customerId)
+            payerId !== task.customerId
           ) {
             throw new Error(
               "Permission error. Employee training must use the initiating owner's balance",
             );
           }
-          const maximum = estimatedCharge.toDecimalPlaces(
+          const maximum = providerReserve.toDecimalPlaces(
             workFunding?.precision ?? 12,
             Decimal.ROUND_UP,
           );
           if (
             estimate.input > terms.maxInputTokens ||
             (terms.maxCostUsd !== undefined &&
-              estimate.usd.gt(terms.maxCostUsd)) ||
-            (funding.maxRunAmount !== undefined &&
-              maximum.gt(funding.maxRunAmount)) ||
-            maximum.lte(0)
+              estimate.usd.gt(terms.maxCostUsd))
           ) {
             throw new Error(
               "Payment required. Provider operation exceeds its configured limits",
@@ -1436,13 +1375,9 @@ export class Service extends CRUDService<IModel> {
               externalAccount: binding.externalAccount,
               model: binding.model,
               terms,
-              budget: {
-                scope: budgetScope,
-                precision: workFunding?.precision,
-                stageAmount: stageBudget,
-                taskAmount: taskBudget,
-                runAmount: funding.maxRunAmount,
-              },
+              ...(workFunding && {
+                budget: { scope: "task", precision: workFunding.precision },
+              }),
               maximum: maximum.toFixed(),
               state: "dispatching",
             },
@@ -1490,6 +1425,15 @@ export class Service extends CRUDService<IModel> {
               stageOutputMessageId: input.stageOutputMessageId,
             }),
           };
+          if (customerReservationId) {
+            await this.transactionLinks.create({
+              data: {
+                executionId: execution.id,
+                billingModuleTransactionId: customerReservationId,
+                variant: "customer-reservation",
+              },
+            });
+          }
           if (maximum.gt(0)) {
             await rbac.workLedger.reserve({
               executionId: execution.id,
@@ -1503,11 +1447,7 @@ export class Service extends CRUDService<IModel> {
               purpose: "agent-work",
               currencyId: funding.currencyId,
               amount: maximum.toFixed(),
-              budget: budgetScope === "stage" ? stageBudget : taskBudget,
-              stageId: budgetScope === "stage" ? stage.id : undefined,
-              taskBudget: budgetScope === "stage" ? taskBudget : undefined,
               eventId,
-              runBudget: funding.maxRunAmount,
             });
             await this.projectExpense(execution);
             if (!input.stageEntry && event.detail?.replyActionId) {
@@ -1527,8 +1467,6 @@ export class Service extends CRUDService<IModel> {
               deliverableOrderFile,
               cover,
               deliverFileInChat,
-              fullTextPreview,
-              draftAwaitingReview,
               publicationId: task.publicationId,
             },
           };
@@ -1568,6 +1506,7 @@ export class Service extends CRUDService<IModel> {
         throw new Error("Not found. Provider usage");
       if (current.state !== "received") return current;
       if (new Money(current.maximum).isZero()) {
+        await this.recordCustomerCharge(current);
         return this.change({
           id: current.id,
           data: { state: "settled", updatedAt: now() },
@@ -1634,6 +1573,7 @@ export class Service extends CRUDService<IModel> {
             row.purpose === "agent-work" ||
             row.purpose === "provider-work"),
       );
+      await this.recordCustomerCharge(current, reservation);
       if (payout) {
         await this.transactionLinks.create({
           data: {
@@ -1650,6 +1590,57 @@ export class Service extends CRUDService<IModel> {
           updatedAt: now(),
         },
       });
+    });
+  }
+
+  private async recordCustomerCharge(
+    execution: IExecution,
+    reservation?: IWalletOperation,
+  ) {
+    const { crm, ecommerce, rbac } = this.modules;
+    const task = await crm.task.get({
+      storeId: execution.storeId,
+      taskId: execution.taskId,
+    });
+    const orderId =
+      reservation?.workFunding?.orderId ?? task.orderId ?? undefined;
+    if (orderId) {
+      const order = await ecommerce.order.work.findByOrder(orderId);
+      if (
+        order?.taskId !== task.id ||
+        order.storeId !== task.storeId ||
+        order.customerId !== task.customerId
+      ) {
+        throw new Error("Conflict error. The execution's order is unavailable");
+      }
+    }
+    const holdId = reservation?.workFunding?.requestHoldId;
+    let amount = "0";
+    if (holdId && execution.result) {
+      amount = WorkRate.workCharge(execution.result.usage.usd, execution.terms)
+        .toDecimalPlaces(
+          execution.budget?.precision ?? 8,
+          Decimal.ROUND_HALF_UP,
+        )
+        .toFixed();
+    }
+    const transaction = await rbac.subject.workLedger.recordCustomerCharge({
+      storeId: execution.storeId,
+      taskId: execution.taskId,
+      executionId: execution.id,
+      customerId: task.customerId,
+      currencyId: execution.currencyId,
+      orderId,
+      holdId,
+      providerReservationId: reservation?.id,
+      amount,
+    });
+    await this.transactionLinks.create({
+      data: {
+        executionId: execution.id,
+        billingModuleTransactionId: transaction,
+        variant: "customer-payment",
+      },
     });
   }
 
@@ -2037,9 +2028,9 @@ export class Service extends CRUDService<IModel> {
           error.message,
         )
       ) {
-        let reason: "budget-changed" | "payment" | "provider" = "provider";
-        if (error instanceof EmployeeTrainingBudgetUnavailable) {
-          reason = "budget-changed";
+        let reason: "training-unavailable" | "payment" | "provider" = "provider";
+        if (error instanceof EmployeeTrainingUnavailable) {
+          reason = "training-unavailable";
         } else if (error.message.startsWith("Payment required.")) {
           reason = "payment";
         }

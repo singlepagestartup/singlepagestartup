@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { OrderAction } from "./OrderAction";
+import { StageTrigger } from "./StageTrigger";
 import {
   type IFunnelStage,
   linearFunnelDefinition,
@@ -23,7 +23,7 @@ beforeAll(() => {
 
 async function choose(label: string) {
   fireEvent.keyDown(
-    screen.getByRole("combobox", { name: "Действие с заказом" }),
+    screen.getByRole("combobox", { name: "Условие перехода" }),
     { key: "Enter" },
   );
   fireEvent.keyDown(await screen.findByRole("option", { name: label }), {
@@ -31,7 +31,7 @@ async function choose(label: string) {
   });
 }
 
-it("binds customer acceptance of a file and keeps employee instructions and resets the image model for payment", async () => {
+it("binds customer acceptance and system evidence while preserving the previous work settings", async () => {
   const change = jest.fn<void, [Partial<IFunnelStage>]>();
   const props = {
     stage,
@@ -39,8 +39,8 @@ it("binds customer acceptance of a file and keeps employee instructions and rese
     language: "ru",
     onChange: change,
   };
-  const { rerender } = render(<OrderAction {...props} />);
-  await choose("Согласовать результат с покупателем");
+  const { rerender } = render(<StageTrigger {...props} />);
+  await choose("Клиент принял результат");
   const chosen = { ...stage, ...change.mock.calls[0][0] };
   const normalized = linearFunnelDefinition({
     progression: "linear",
@@ -60,27 +60,27 @@ it("binds customer acceptance of a file and keeps employee instructions and rese
       },
     ],
   });
-  rerender(<OrderAction {...props} stage={normalized} />);
+  rerender(<StageTrigger {...props} stage={normalized} />);
   expect(screen.getByRole("combobox")).toHaveTextContent(
-    "Согласовать результат с покупателем",
+    "Клиент принял результат",
   );
-  await choose("Отправить заказ на оплату");
-  const payment = { ...normalized, ...change.mock.calls[1][0] };
-  expect(payment).toMatchObject({
-    behavior: "ecommerce-module-order-payment",
+  await choose("Событие из другого модуля");
+  const external = { ...normalized, ...change.mock.calls[1][0] };
+  expect(external).toMatchObject({
+    behavior: "external-event",
     instruction: stage.instruction,
     defaultAssigneeSubjectId: stage.defaultAssigneeSubjectId,
-    output: "chat",
+    output: "image",
   });
-  expect(payment.provider).toBeUndefined();
-  rerender(<OrderAction {...props} stage={payment} />);
-  await choose("Без действия с заказом");
+  expect(external.provider).toEqual(stage.provider);
+  rerender(<StageTrigger {...props} stage={external} />);
+  await choose("По решению исполнителя");
   const { behavior, actions } = change.mock.calls[2][0];
   expect(behavior).toBeUndefined();
   expect(actions).toEqual([]);
 });
 
-it("presents payment for physical orders and leaves their existing delivery milestone intact", async () => {
+it("offers external events for physical orders and leaves their existing delivery milestone intact", async () => {
   const change = jest.fn();
   const shipping: IFunnelStage = {
     id: "ship",
@@ -98,7 +98,7 @@ it("presents payment for physical orders and leaves their existing delivery mile
     ],
   };
   render(
-    <OrderAction
+    <StageTrigger
       stage={shipping}
       kind="physical-order"
       language="ru"
@@ -106,10 +106,10 @@ it("presents payment for physical orders and leaves their existing delivery mile
     />,
   );
   const select = screen.getByRole("combobox");
-  expect(select).toHaveTextContent("Подтверждение доставки");
+  expect(select).toHaveTextContent("Подтверждена доставка");
   fireEvent.keyDown(select, { key: "Enter" });
   expect(
-    await screen.findByRole("option", { name: "Отправить заказ на оплату" }),
+    await screen.findByRole("option", { name: "Событие из другого модуля" }),
   ).toBeInTheDocument();
   expect(
     screen.queryByRole("option", {
@@ -117,7 +117,7 @@ it("presents payment for physical orders and leaves their existing delivery mile
     }),
   ).toBeNull();
   fireEvent.keyDown(
-    screen.getByRole("option", { name: "Подтверждение доставки" }),
+    screen.getByRole("option", { name: "Подтверждена доставка" }),
     { key: "Enter" },
   );
   expect(change).not.toHaveBeenCalled();

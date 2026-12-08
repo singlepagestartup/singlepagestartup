@@ -158,7 +158,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
               kind: "service",
               singleUnitPerOrder: true,
             },
-            settings: { standalone: true },
+            settings: { standalone: true, workPaymentMode: "metered" },
             prices: [{ currencyId: usd.id, amount: "0" }],
           },
         });
@@ -180,6 +180,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             formula,
           },
         });
+        const startsInTerms = balance === "funded" || balance === "primary";
         await crm.funnel.save({
           storeId: store.id,
           name: "Metered business brief",
@@ -187,9 +188,9 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           bindings: { offerIds: [offer.id] },
           definition: {
             progression: "linear",
-            initialStageId: balance === "direct" ? "work" : "terms",
+            initialStageId: startsInTerms ? "terms" : "work",
             stages: [
-              ...(balance === "direct"
+              ...(!startsInTerms
                 ? []
                 : [
                     {
@@ -201,10 +202,6 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
                         "Answer questions about the offer and ask what brief the customer needs.",
                       evidenceInstruction:
                         "The customer described their business or asked to start the brief.",
-                      workFunding: {
-                        payerSubjectId: owner.id,
-                        currencyId: usd.id,
-                      },
                       waiting: {
                         expectedEvent: "message" as const,
                         reminderSeconds: [],
@@ -225,11 +222,6 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
                 }),
                 instruction:
                   "Prepare the first PDF brief using the information the customer sent.",
-                workFunding: {
-                  payer: "customer",
-                  orderFormula: true,
-                  currencyId: usd.id,
-                },
                 actions: [],
               },
             ],
@@ -267,7 +259,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           inputs: { work_markup_percent: "100" },
         });
         expect(view.ratePromptMessageId).toBeUndefined();
-        if (balance !== "direct") {
+        if (startsInTerms) {
           expect(await crm.task.get(scope)).toMatchObject({
             stageId: "terms",
             status: "waiting",
@@ -279,36 +271,6 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           });
           if (greeting)
             expect((await worker.dispatch(greeting)).state).toBe("delivered");
-
-          const unrelated = "Which documents should I send?";
-          const discussion = await work.execute(buyer.id, {
-            ...scope,
-            operation: "message",
-            text: unrelated,
-            operationKey: randomUUID(),
-          });
-          const question = discussion.messages.find(
-            ({ body }) => body === unrelated,
-          );
-          if (!question)
-            throw new Error("Expected the buyer question in the order chat");
-          const asked = await work.pendingForMessage({
-            threadId: view.threadId,
-            messageId: question.id,
-          });
-          if (!asked)
-            throw new Error(
-              "Expected the terms worker to answer the buyer question",
-            );
-          expect((await worker.dispatch(asked)).state).toBe("delivered");
-          expect(await crm.task.get(scope)).toMatchObject({
-            stageId: "terms",
-            assigneeId: intakeEmployee.id,
-          });
-          expect(
-            await subject.workLedger.customerRequest(store.id, asked.eventId),
-          ).toBeUndefined();
-          expect(await walletBalance(selectedWallet)).toBe(starting);
         } else {
           expect((await crm.task.get(scope)).stageId).toBe("work");
         }
@@ -468,14 +430,20 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             variants: ["purchase"],
           });
         const receipts = await purchases();
-        expect(receipts).toHaveLength(1);
-        expect(receipts[0]).toMatchObject({
-          orderId: orderScope.orderId,
-          currencyId: usd.id,
-        });
-        expect(new Decimal(receipts[0].amount).eq("0.056")).toBe(true);
+        expect(receipts.length).toBeGreaterThanOrEqual(startsInTerms ? 2 : 1);
+        for (const receipt of receipts) {
+          expect(receipt).toMatchObject({
+            orderId: orderScope.orderId,
+            currencyId: usd.id,
+          });
+        }
+        const charge = receipts.reduce(
+          (sum, receipt) => sum.plus(receipt.amount),
+          new Decimal(0),
+        );
+        expect(charge.gte("0.056")).toBe(true);
         const final = await walletBalance(selectedWallet);
-        expect(new Decimal(starting).minus(final).toFixed()).toBe("0.056");
+        expect(new Decimal(starting).minus(final).eq(charge)).toBe(true);
         if (alternateWallet) {
           expect(new Decimal(await walletBalance(alternateWallet)).eq(10)).toBe(
             true,

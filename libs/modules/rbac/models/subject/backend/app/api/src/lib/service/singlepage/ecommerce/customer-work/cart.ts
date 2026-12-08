@@ -10,6 +10,7 @@ import {
   type ICustomerWorkRun,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../index";
+import { criteria } from "./utils";
 
 const proposalSchema = customerWorkCartSelectionSchema.extend({
   id: z.uuid(),
@@ -65,12 +66,15 @@ export class Service {
     };
   }
 
-  async offers(
-    task: Task,
-    stage: IFunnelStage,
-  ): Promise<ICustomerWorkCartOffer[]> {
+  async offers(task: Task): Promise<ICustomerWorkCartOffer[]> {
+    if (task.orderId) {
+      return [];
+    }
     const result: ICustomerWorkCartOffer[] = [];
-    for (const offerId of stage.cartOfferIds ?? []) {
+    const offers = await this.ecommerce.storesToProducts.find(
+      criteria({ storeId: task.storeId }),
+    );
+    for (const { id: offerId } of offers) {
       const scope = await this.offer(task, offerId);
       if (!scope) {
         continue;
@@ -111,10 +115,8 @@ export class Service {
     stage: IFunnelStage,
   ) {
     const selection = customerWorkCartSelectionSchema.parse(input.selection);
-    if (!stage.cartOfferIds?.includes(selection.offerId)) {
-      throw new Error(
-        "Permission error. This offer is unavailable for the current stage",
-      );
+    if (task.orderId) {
+      throw new Error("Permission error. This task already has an order");
     }
     const scope = await this.offer(task, selection.offerId);
     if (!scope) {
@@ -179,7 +181,8 @@ export class Service {
   async verify(task: Task, stage: IFunnelStage, proposal: IStoredProposal) {
     if (
       !this.active(task, proposal) ||
-      !stage.cartOfferIds?.includes(proposal.offerId)
+      task.orderId ||
+      stage.id !== proposal.stageId
     ) {
       throw new Error("Conflict error. This cart suggestion has expired");
     }

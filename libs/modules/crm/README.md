@@ -72,8 +72,8 @@ The workflow models and relations expose a read-only `GET /admin-records` list f
   Each run checks that its current agent can use every selected skill before
   sending work to a provider. Automatic AI assignments follow the configured
   agent when a task enters a stage with skills. Manual assignments and human
-  handoffs stay in place. A change to how an assigned stage runs or how its
-  work is funded invalidates in-flight work under the earlier assignment revision.
+  handoffs stay in place. Changing the assigned stage's work configuration
+  invalidates in-flight work under the earlier assignment revision.
 - `task.open` links the task to its funnel and writes the first stage history entry
   in one transaction. Closing retains the last stage.
 - `task.assign` advances the assignment revision. `task.transition` checks
@@ -99,7 +99,10 @@ cutover retains superseded publication and relation records in the
 `sps_crm_archive` schema. Historical entries keep their IDs so pending jobs
 and existing references continue to resolve.
 
-RBAC Execution links paid agent work to its task stage and Billing transaction. For a customer hold or a transfer made independently of a model call, the [task-stage transaction](./relations/tasks-to-stages-to-billing-module-transactions/README.md) identifies the event that caused the payment. Billing links later movements to the original transaction.
+An order or another module may send a confirmed external event. CRM checks
+the current stage and records the transition. Ecommerce and Billing own
+pricing, payment confirmation and settlement. RBAC Execution links work to
+its task stage.
 
 The [task–order](./relations/tasks-to-ecommerce-module-orders/README.md) and [task–offer](./relations/tasks-to-ecommerce-module-stores-to-products/README.md) links use the `opening` variant for the order and offer selected when the task was created. A submitted form is identified through its request. For a result review, the task event refers to the exact order attachment that was shown to the customer.
 

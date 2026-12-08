@@ -66,6 +66,7 @@ it("refuses new messages in the completed order thread without invoking work", a
   jest
     .spyOn(internals, "channel")
     .mockResolvedValue({ chatId: input.chatId, threadId: input.threadId });
+  jest.spyOn(service, "pendingOrderCheckout").mockResolvedValue(undefined);
   const wake = jest.spyOn(service, "wakePendingWork");
 
   await expect(service.messageFromThread(input)).rejects.toThrow("read-only");
@@ -168,6 +169,10 @@ function resumptionFixture() {
       ecommerce: { order: { work: { findByOrder: findOrderWork } } },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
+  const workFunding = jest.spyOn(service, "workFunding").mockResolvedValue({
+    payer: "store-owner",
+    currencyId: "usd",
+  });
   jest
     .spyOn(service, "workspaceChannel")
     .mockResolvedValue({ threadId: "thread" } as Awaited<
@@ -190,6 +195,7 @@ function resumptionFixture() {
     .mockResolvedValue([placement]);
   return {
     service,
+    workFunding,
     task,
     message,
     placement,
@@ -264,6 +270,9 @@ it("rejects an explicit model override before writing to a fixed stage", async (
   });
   jest.spyOn(internals, "chatDecision").mockResolvedValue(undefined);
 
+  jest
+    .spyOn(service, "workFunding")
+    .mockResolvedValue({ payer: "store-owner", currencyId: "usd" });
   await expect(
     internals.recordActivity(
       task.customerId,
@@ -506,6 +515,7 @@ it("does not queue inactive, unfunded or already paid file work", async () => {
   f.funnel.mockResolvedValueOnce({
     definition: { stages: [{ id: f.task.stageId }] },
   });
+  f.workFunding.mockResolvedValueOnce(undefined);
   await expect(
     f.service.resumeAssignedReply(f.task, "manager"),
   ).resolves.toBeUndefined();
@@ -626,6 +636,25 @@ function ordinaryChat() {
     },
     modules: {
       ecommerce: {
+        storesToProducts: {
+          find: jest.fn().mockResolvedValue([
+            {
+              id: "consulting-offer",
+              storeId: "store",
+              productId: "consulting-product",
+              variant: "default",
+              settings: { standalone: true },
+            },
+          ]),
+          workFunding: jest
+            .fn()
+            .mockResolvedValue({ currencyId: "usd", reserveUsd: "2" }),
+        },
+        product: {
+          findById: jest
+            .fn()
+            .mockResolvedValue({ id: "consulting-product", kind: "service" }),
+        },
         store: {
           findById: jest.fn().mockResolvedValue({ slug: "ordinary-store" }),
         },
@@ -992,7 +1021,13 @@ it("opens a closed offer only for the order that already has the exact saved off
         product: { findById: jest.fn().mockResolvedValue(product) },
         storesToProducts: {
           offersForProduct: jest.fn().mockResolvedValue([offer]),
-          workTariff: jest.fn().mockResolvedValue(undefined),
+          workPricing: jest
+            .fn()
+            .mockResolvedValue({
+              mode: "fixed-result",
+              currencyId: "rub",
+              price: "500",
+            }),
         },
         ordersToProducts: { find: lines },
         storesToOrders: { find: jest.fn().mockResolvedValue([{ storeId }]) },
@@ -1538,6 +1573,7 @@ it.each([true, false])(
     const convert = jest.fn();
     Object.assign(service, {
       selection: jest.fn().mockResolvedValue({
+        workPricing: { mode: "fixed-result", currencyId: "rub", price: "500" },
         product: { id: productId, kind: "service" },
         offer: { id: offerId, settings: { requiresResultAcceptance: true } },
       }),

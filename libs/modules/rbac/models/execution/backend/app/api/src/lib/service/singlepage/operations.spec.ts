@@ -86,20 +86,19 @@ function entryWork(stageEntryKnowledgeQuery?: string, storefront = false) {
                 ? ["knowledge-search"]
                 : ["request-routing", "tool-selection", "knowledge-search"],
             },
-            funding: storefront
-              ? {
-                  payer: "store-owner",
-                  maxRunAmount: "15",
-                  maxTaskAmount: "150",
-                }
-              : { payer: "customer", multiplier: "2" },
           }),
         },
       },
       rbac: {
         subject: {
           providerConnections: { resolveWork, workScope },
-          customerWork: { contextForRun },
+          customerWork: {
+            contextForRun,
+            workFunding: jest.fn().mockResolvedValue({
+              payer: storefront ? "store-owner" : "customer",
+              currencyId: "usd",
+            }),
+          },
         },
       },
       knowledge: { source: {} },

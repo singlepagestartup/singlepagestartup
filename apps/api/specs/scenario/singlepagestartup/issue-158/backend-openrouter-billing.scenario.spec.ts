@@ -59,7 +59,7 @@ afterAll(async () => {
 });
 
 it.each(["openrouter", "openai"] as const)(
-  "settles a customer-funded CRM chat reply and reconciles a historic store-funded %s reservation",
+  "settles a store-funded CRM consultation and reconciles a historic %s reservation",
   async (provider) => {
     const apiHost = "http://provider-settings.test";
     const app = new Hono();
@@ -148,7 +148,7 @@ it.each(["openrouter", "openai"] as const)(
           const currencyId = usd.id;
           const customerWallet = await open(customer.id);
           await service.modules.billing.walletsToCurrencies.applyDelta(
-            customerWallet,
+            storeWallet,
             currencyId,
             "20",
           );
@@ -177,12 +177,6 @@ it.each(["openrouter", "openai"] as const)(
             bindings: { offerIds: [offer.id] },
             definition: {
               initialStageId: "reply",
-              workFunding: {
-                payer: "customer",
-                currencyId,
-                maxTaskAmount: "20",
-                maxRunAmount: "5",
-              },
               stages: [
                 {
                   id: "reply",
@@ -268,40 +262,6 @@ it.each(["openrouter", "openai"] as const)(
               )
             ).status,
           ).toBe(403);
-          const unapproved = await rbac.subject.customerWork.execute(
-            customer.id,
-            {
-              operation: "message",
-              storeId,
-              taskId: initial.taskId,
-              operationKey: randomUUID(),
-              text: "Before agreement",
-            },
-          );
-          const request = unapproved.messages.find(
-            (row) => row.body === "Before agreement",
-          );
-          if (!request) throw new Error("Expected pre-consent message");
-          expect(
-            await rbac.subject.customerWork.pendingForMessage({
-              threadId: initial.threadId,
-              messageId: request.id,
-            }),
-          ).toBeNull();
-          const quote = await rbac.subject.customerWork.viewForThread(
-            customer.id,
-            initial.threadId,
-          );
-          if (!quote?.price)
-            throw new Error("Expected current prices before approval");
-          await rbac.subject.customerWork.execute(customer.id, {
-            operation: "approve-budget",
-            storeId,
-            taskId: task.id,
-            operationKey: randomUUID(),
-            maximum: "20",
-            priceKey: quote.price.key,
-          });
           const posted = await rbac.subject.customerWork.execute(customer.id, {
             operation: "message",
             storeId,
@@ -336,8 +296,36 @@ it.each(["openrouter", "openai"] as const)(
           ).toBe("private, no-store");
           const held = report.operations.find(
             (op) =>
-              op.kind === "reserve" && op.providerWork?.executionId === reply.id,
+              op.kind === "reserve" &&
+              op.providerWork?.executionId === reply.id,
           );
+          await expect(service.findExecution(reply.id)).resolves.toMatchObject({
+            terms: {
+              settlementCurrency: "usd",
+              settlementPolicy: "actual-usd",
+            },
+          });
+          const [customerCharge] = await service.transactionLinks.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "executionId", method: "eq", value: reply.id },
+                  {
+                    column: "variant",
+                    method: "eq",
+                    value: "customer-payment",
+                  },
+                ],
+              },
+            },
+          });
+          const zeroCharge = await service.modules.billing.transaction.findById(
+            {
+              id: customerCharge.billingModuleTransactionId,
+            },
+          );
+          expect(zeroCharge?.kind).toBe("charge");
+          expect(Number(zeroCharge?.amount)).toBe(0);
           const transfers = report.operations.filter(
             (op) => op.kind === "transfer" && op.reservationId === held?.id,
           );
@@ -350,11 +338,8 @@ it.each(["openrouter", "openai"] as const)(
             state: "delivered",
             basis: provider === "openrouter" ? "provider" : "rate-card",
           });
-          expect(transfers).toHaveLength(2);
+          expect(transfers).toHaveLength(1);
           const charge = provider === "openrouter" ? 0.001 : 0.00012;
-          expect(
-            Number(transfers.find((op) => op.senderId === customer.id)?.amount),
-          ).toBeCloseTo(charge * 1.5, 10);
           expect(
             Number(
               transfers.find(
@@ -371,7 +356,7 @@ it.each(["openrouter", "openai"] as const)(
                 currencyId,
               ),
             ),
-          ).toBeCloseTo(20 - charge * 1.5, 10);
+          ).toBe(0);
           expect(
             Number(
               await service.modules.billing.walletsToCurrencies.total(
@@ -387,7 +372,7 @@ it.each(["openrouter", "openai"] as const)(
                 currencyId,
               ),
             ),
-          ).toBeCloseTo(charge * 0.5, 10);
+          ).toBeCloseTo(20 - charge, 10);
           const ambiguous = await rbac.subject.customerWork.execute(
             customer.id,
             {
@@ -433,7 +418,10 @@ it.each(["openrouter", "openai"] as const)(
             storeId,
             connectionId: otherConnection.id,
           };
-          const foreign = await post({ ...wrongScope, executionId: unknown.id });
+          const foreign = await post({
+            ...wrongScope,
+            executionId: unknown.id,
+          });
           const missing = await post({
             ...wrongScope,
             executionId: randomUUID(),
@@ -493,7 +481,6 @@ it.each(["openrouter", "openai"] as const)(
             kind: "consultation",
             definition: {
               initialStageId: "prepare",
-              workFunding: { payer: "store-owner", currencyId },
               stages: [{ id: "prepare", name: "Prepare", actions: [] }],
             },
           });
@@ -582,6 +569,8 @@ it.each(["openrouter", "openai"] as const)(
             senderId: owner.id,
             recipientId: employee.data.id,
             currencyId,
+            executionId: historic.id,
+            eventId: historicEvent.id,
             operationKey: `work:${historic.id}`,
             purpose: "agent-work",
             amount: "1",
@@ -595,13 +584,6 @@ it.each(["openrouter", "openai"] as const)(
                 walletId: providerWallet,
               },
               precision: currencyPrecision(usd),
-            },
-          });
-          await service.transactionLinks.create({
-            data: {
-              executionId: historic.id,
-              billingModuleTransactionId: oldHold.id,
-              variant: "reservation",
             },
           });
           await ledger.changeProviderWorkByReservationId(
@@ -681,16 +663,27 @@ it.each(["openrouter", "openai"] as const)(
                 purpose: "agent-work",
                 senderId: owner.id,
                 recipientId: employee.data.id,
-                amount: "0.000599990000",
               }),
               expect.objectContaining({
                 purpose: "provider-work",
                 senderId: employee.data.id,
                 recipientId: connection.subjectId,
-                amount: "0.000399990000",
               }),
             ]),
           );
+          expect(
+            Number(
+              historicTransfers.find(({ purpose }) => purpose === "agent-work")
+                ?.amount,
+            ),
+          ).toBeCloseTo(0.00059999, 15);
+          expect(
+            Number(
+              historicTransfers.find(
+                ({ purpose }) => purpose === "provider-work",
+              )?.amount,
+            ),
+          ).toBeCloseTo(0.00039999, 15);
           if (provider === "openrouter") {
             const text = "Check a generation with delayed usage";
             const next = await rbac.subject.customerWork.execute(customer.id, {

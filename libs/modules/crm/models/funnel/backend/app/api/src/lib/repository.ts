@@ -40,7 +40,8 @@ import type {
 } from "@sps/crm/models/funnel/sdk/model";
 import {
   linearFunnelDefinition,
-  normalizeStageBehavior,
+  funnelDefinitionSchema,
+  stageSchema,
   readPageCursor,
 } from "@sps/crm/models/funnel/sdk/model";
 
@@ -126,12 +127,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       }
       const { row, stages, offers } = record;
       const definition = {
-        ...row.definition,
-        stages: stages.map((stage) =>
-          stage.behavior
-            ? { ...stage, behavior: normalizeStageBehavior(stage.behavior) }
-            : stage,
-        ),
+        ...funnelDefinitionSchema.omit({ stages: true }).parse(row.definition),
+        stages: stages.map((stage) => stageSchema.parse(stage)),
       };
       return [
         {
@@ -488,7 +485,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .orderBy(desc(Table.updatedAt), desc(Table.id));
   }
 
-  async trainingBudget(storeId: string) {
+  async trainingFunnels(storeId: string) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "storeId", method: "eq", value: storeId }],
     });

@@ -20,7 +20,7 @@ jest.mock("next/navigation", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    crmWorkspace: { useOptions: () => mockOptions() },
+    ecommerceModuleCatalogContext: () => mockOptions(),
     ecommerceModuleOfferCreate: () => ({ mutateAsync: mockCreate }),
     storeCatalogDirectories: { useList: (args: unknown) => mockPage(args) },
   },

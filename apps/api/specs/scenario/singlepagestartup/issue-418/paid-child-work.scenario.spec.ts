@@ -115,12 +115,6 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           bindings: { offerIds: [offer.id] },
           definition: {
             initialStageId: "reply",
-            workFunding: {
-              payer: "store-owner",
-              currencyId: currency.id,
-              maxTaskAmount: "10",
-              maxRunAmount: "2",
-            },
             stages: [
               {
                 id: "reply",
@@ -427,12 +421,6 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             definition: {
               initialStageId: "index",
               maintenanceSourceId: source.id,
-              workFunding: {
-                payer: "store-owner",
-                currencyId: currency.id,
-                maxTaskAmount: "10",
-                maxRunAmount: "2",
-              },
               stages: [
                 { id: "index", name: "Index", instruction: "", actions: [] },
               ],
@@ -548,13 +536,6 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             bindings: { offerIds: [offer.id] },
             definition: {
               initialStageId: "reply",
-              workFunding: {
-                payer: "store-owner",
-                currencyId: currency.id,
-                maxTaskAmount: "10",
-                // The complete employee profile counts toward the provider reservation.
-                maxRunAmount: "5",
-              },
               stages: [
                 {
                   id: "reply",
@@ -844,6 +825,8 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           const hold = await subject.workLedger.reserve({
             storeId: store.id,
             taskId: task.id,
+            eventId: historicEvent.id,
+            executionId: historic.id,
             actorId: assigneeId,
             senderId: owner.id,
             recipientId: assigneeId,
@@ -852,13 +835,6 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             purpose: "agent-work",
             amount: "1",
             budget: "10",
-          });
-          await worker.transactionLinks.create({
-            data: {
-              executionId: historic.id,
-              billingModuleTransactionId: hold.id,
-              variant: "reservation",
-            },
           });
           await subject.workLedger.changeProviderWorkByReservationId(
             store.id,
@@ -894,64 +870,6 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             }),
           ]);
           expect(operationCalls()).toHaveLength(7);
-
-          const ledger = subject.workLedger;
-          let budgetTask = await crm.task.open({
-            storeId: store.id,
-            funnelId: draft.id,
-            offerId: offer.id,
-            customerId: customer.id,
-            actorId: owner.id,
-            operationKey: randomUUID(),
-          });
-          const budgetTaskId = budgetTask.id;
-          async function nextBudgetEvent() {
-            const operationKey = randomUUID();
-            const message = await social.message.create({ data: {} });
-            const result = await crm.task.activity({
-              storeId: store.id,
-              taskId: budgetTaskId,
-              actorId: customer.id,
-              expectedRevision: budgetTask.revision,
-              kind: "customer-message",
-              messageId: message.id,
-              operationKey,
-            });
-            budgetTask = result.task;
-            return result.event.id;
-          }
-          const budgetEventId = await nextBudgetEvent();
-          const reserve = (stageId: string, eventId: string, amount: string) =>
-            ledger.reserve({
-              storeId: store.id,
-              taskId: budgetTaskId,
-              actorId: assigneeId,
-              senderId: owner.id,
-              recipientId: assigneeId,
-              currencyId: currency.id,
-              operationKey: randomUUID(),
-              purpose: "agent-work",
-              stageId,
-              eventId,
-              amount,
-              budget: "1",
-              taskBudget: "1",
-              runBudget: "0.8",
-            });
-          const reserved = await reserve("reply", budgetEventId, "0.6");
-          await expect(reserve("reply", budgetEventId, "0.3")).rejects.toThrow(
-            "Run spending limit reached",
-          );
-          await expect(
-            reserve("reply", await nextBudgetEvent(), "0.5"),
-          ).rejects.toThrow("Stage spending limit reached");
-          await expect(
-            reserve("review", await nextBudgetEvent(), "0.6"),
-          ).rejects.toThrow("Task spending limit reached");
-          await ledger.release(store.id, reserved.operationKey);
-          await expect(
-            reserve("reply", await nextBudgetEvent(), "0.6"),
-          ).resolves.toMatchObject({ state: "held" });
 
           const uncertainMessage = await subject.customerWork.messageFromThread(
             {

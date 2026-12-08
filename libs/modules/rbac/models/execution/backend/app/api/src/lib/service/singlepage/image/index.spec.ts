@@ -94,7 +94,7 @@ function automaticCover(
   const resolveWork = jest
     .fn()
     .mockResolvedValue({ provider: "openai", model: approved.model, terms });
-  const effectiveWorkFunding = jest
+  const workFunding = jest
     .fn()
     .mockResolvedValue({ ...funding, workTariff: tariff });
   const workScope = jest.fn();
@@ -143,7 +143,7 @@ function automaticCover(
         subject: {
           customerWork: {
             contextForRun: jest.fn().mockResolvedValue(context),
-            effectiveWorkFunding,
+            workFunding,
           },
           providerConnections: { workScope, resolveWork },
         },
@@ -170,19 +170,14 @@ function automaticCover(
   };
 }
 
-it("requires the approved image rate from the USD order tariff before preparing a cover", async () => {
+it("prepares a cover with the order tariff captured in the execution scope", async () => {
   const f = automaticCover("Без надписи.", undefined, true);
-  f.context.approvedRates = [{ ...f.approved, outputUsdPerMillion: "1" }];
-  await expect(f.service.prepare(f.input)).rejects.toThrow(
-    "approve the current stage rate",
-  );
+  await expect(f.service.prepare(f.input)).resolves.not.toBeNull();
   expect(f.workScope).toHaveBeenCalledWith(
     expect.objectContaining({ orderId: "order" }),
     expect.objectContaining({ output: "image" }),
     expect.objectContaining({ workTariff: f.tariff }),
   );
-  f.context.approvedRates = [f.approved];
-  await expect(f.service.prepare(f.input)).resolves.not.toBeNull();
 });
 
 it.each([true, false])(

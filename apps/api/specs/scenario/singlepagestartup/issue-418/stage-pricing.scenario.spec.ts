@@ -33,45 +33,11 @@ afterAll(async () => {
 });
 
 it.each([
-  { multiplier: "2", runLimit: "1.50", balance: "100", allowed: true },
-  { multiplier: "1.2", runLimit: "1.50", balance: "100", allowed: true },
-  {
-    multiplier: "2",
-    runLimit: "1.50",
-    balance: "50",
-    allowed: true,
-    changeRecipient: true,
-  },
-  { multiplier: "0", runLimit: "0", balance: "0", allowed: false },
-  { multiplier: "2", runLimit: "0.00001", balance: "100", allowed: false },
-  { multiplier: "2", runLimit: "1.50", balance: "0", allowed: false },
-  {
-    multiplier: "1",
-    runLimit: "0.75",
-    balance: "1",
-    allowed: true,
-    storeFunded: true,
-  },
-  {
-    multiplier: "1",
-    runLimit: undefined,
-    balance: "1",
-    allowed: true,
-    storeFunded: true,
-    actualBill: true,
-  },
+  { balance: "4", actualBill: false },
+  { balance: "1", actualBill: true },
 ])(
-  "bills one reply at coefficient $multiplier, request limit $runLimit and balance $balance",
-  async ({
-    multiplier,
-    runLimit,
-    balance,
-    allowed,
-    changeRecipient = false,
-    storeFunded = false,
-    actualBill = false,
-  }) => {
-    const paid = multiplier !== "0";
+  "the store funds an agent consultation with USD balance $balance",
+  async ({ balance, actualBill }) => {
     const reply = jest.fn(() =>
       Response.json({
         id: "test-receipt",
@@ -130,14 +96,6 @@ it.each([
               variant: "owner",
             },
           });
-          if (storeFunded)
-            await rbac.subjectsToEcommerceModuleStores.create({
-              data: {
-                subjectId: buyer.id,
-                ecommerceModuleStoreId: store.id,
-                variant: "crm-worker",
-              },
-            });
           const {
             usd,
             open: createAccount,
@@ -145,8 +103,6 @@ it.each([
           } = await workAccounts(rbac.subject, store.id, owner.id);
           expect(usd.minorUnitDigits).toBe(8);
           const buyerWallet = await createAccount(buyer.id);
-          const payer = storeFunded ? owner.id : buyer.id;
-          const payerWallet = storeFunded ? storeWallet : buyerWallet;
           const product = await ecommerce.product.create({ data: {} });
           const offer = await ecommerce.storesToProducts.create({
             data: {
@@ -180,7 +136,6 @@ it.each([
               throw new Error("No assigned agent USD wallet");
             return result.data.walletId;
           };
-          if (!storeFunded) agentWallet = await selectAgentWallet();
           await rbac.subjectsToEcommerceModuleProducts.create({
             data: {
               subjectId: expert.data.id,
@@ -194,16 +149,6 @@ it.each([
             name: "Reply",
             instruction: "Answer the question",
             actions: [],
-            workFunding: {
-              ...(storeFunded
-                ? { payerSubjectId: owner.id }
-                : { payer: "customer" as const, multiplier }),
-              currencyId: usd.id,
-              ...(runLimit !== undefined && {
-                maxStageAmount: runLimit,
-                maxRunAmount: runLimit,
-              }),
-            },
           };
           await crm.funnel.save({
             storeId: store.id,
@@ -214,7 +159,7 @@ it.each([
           });
           if (balance !== "0") {
             await billing.walletsToCurrencies.applyDelta(
-              payerWallet,
+              storeWallet,
               usd.id,
               balance,
             );
@@ -227,76 +172,7 @@ it.each([
             productId: product.id,
             operationKey: randomUUID(),
           });
-          const order =
-            multiplier === "1.2"
-              ? await ecommerce.order.create({ data: {} })
-              : undefined;
-          if (order)
-            await crm.tasksToEcommerceModuleOrders.create({
-              data: { orderId: order.id, taskId: initial.taskId },
-            });
           const scope = { storeId: store.id, taskId: initial.taskId };
-          const quote = await work.view(buyer.id, scope);
-          if (paid && !storeFunded) {
-            expect(quote.price?.rates[0]).toMatchObject({
-              settlementCurrency: "usd",
-              workMultiplier: multiplier,
-            });
-            if (!quote.price) {
-              throw new Error("Missing customer quote");
-            }
-            expect(quote.ratePromptMessageId).toBeDefined();
-            await expect(
-              work.execute(buyer.id, {
-                ...scope,
-                operation: "approve-budget",
-                walletId: storeWallet,
-                priceKey: quote.price.key,
-                operationKey: randomUUID(),
-              }),
-            ).rejects.toThrow("Select an eligible USD account");
-            expect(quote.requiredMaximum).toBeUndefined();
-            await expect(
-              work.execute(buyer.id, {
-                ...scope,
-                operation: "approve-budget",
-                maximum: "100",
-                priceKey: quote.price.key,
-                operationKey: randomUUID(),
-              }),
-            ).rejects.toThrow("Reload the current work price");
-            const approvalText = "I approve the rate";
-            const approved = await work.execute(buyer.id, {
-              ...scope,
-              operation: "message",
-              text: approvalText,
-              operationKey: randomUUID(),
-            });
-            expect(approved.messages).toEqual(
-              expect.arrayContaining([
-                expect.objectContaining({ body: approvalText }),
-              ]),
-            );
-            expect(approved.ratePromptMessageId).toBeUndefined();
-            if (changeRecipient) {
-              await ecommerce.storesToBillingModuleWallets.assign({
-                storeId: store.id,
-                walletId: await createAccount(owner.id),
-                currencyId: usd.id,
-                role: "revenue",
-              });
-              const changed = await work.view(buyer.id, scope);
-              expect(changed.ratePromptMessageId).toBe(
-                quote.ratePromptMessageId,
-              );
-              expect(
-                await billing.walletsToCurrencies.total(buyerWallet, usd.id),
-              ).toBe(balance);
-              throw rollback;
-            }
-          } else {
-            expect(quote.price).toBeUndefined();
-          }
           const posted = await work.execute(buyer.id, {
             ...scope,
             operation: "message",
@@ -316,48 +192,35 @@ it.each([
           if (!event) {
             throw new Error("Missing work event");
           }
-          if (!allowed) {
-            await expect(worker.dispatch(event)).rejects.toThrow(
-              /Payment required/,
-            );
-            expect(reply).not.toHaveBeenCalled();
-            expect(
-              (await rbac.subject.providerConnections.list(owner.id, store.id))
-                .operations,
-            ).toHaveLength(0);
-            throw rollback;
-          }
-          if (storeFunded) {
-            await expect(worker.dispatch(event)).rejects.toThrow(
-              "Select one bank-serviced USD account",
-            );
-            expect(reply).not.toHaveBeenCalled();
-            expect(
-              await billing.walletsToCurrencies.total(payerWallet, usd.id),
-            ).toBe(balance);
-            await expect(selectAgentWallet(buyerWallet)).rejects.toThrow(
-              "owned by this agent",
-            );
-            await expect(
-              rbac.subject.crmWorkspace.execute(buyer.id, {
-                kind: "set-employee-work-wallet",
-                employee: { storeId: store.id, subjectId: expert.data.id },
-              }),
-            ).rejects.toThrow("Store ownership");
-            const one = await createAccount(expert.data.id);
-            const two = await createAccount(expert.data.id);
-            await expect(worker.dispatch(event)).rejects.toThrow(
-              "Select one bank-serviced USD account",
-            );
-            agentWallet = await selectAgentWallet(two);
-            expect(await billing.walletsToCurrencies.total(one, usd.id)).toBe(
-              "0",
-            );
-          }
+          await expect(worker.dispatch(event)).rejects.toThrow(
+            "Select one bank-serviced USD account",
+          );
+          expect(reply).not.toHaveBeenCalled();
+          expect(
+            await billing.walletsToCurrencies.total(storeWallet, usd.id),
+          ).toBe(balance);
+          await expect(selectAgentWallet(buyerWallet)).rejects.toThrow(
+            "owned by this agent",
+          );
+          await expect(
+            rbac.subject.crmWorkspace.execute(buyer.id, {
+              kind: "set-employee-work-wallet",
+              employee: { storeId: store.id, subjectId: expert.data.id },
+            }),
+          ).rejects.toThrow("Store ownership");
+          const one = await createAccount(expert.data.id);
+          const two = await createAccount(expert.data.id);
+          await expect(worker.dispatch(event)).rejects.toThrow(
+            "Select one bank-serviced USD account",
+          );
+          agentWallet = await selectAgentWallet(two);
+          expect(await billing.walletsToCurrencies.total(one, usd.id)).toBe(
+            "0",
+          );
           if (actualBill) {
-            await expect(worker.dispatch(event)).rejects.toThrow(
-              /Insufficient|insufficient/,
-            );
+            await expect(worker.dispatch(event)).resolves.toMatchObject({
+              state: "awaiting-funds",
+            });
             const executions = (
               await worker.findForTask({ taskId: event.taskId })
             ).filter(({ eventId }) => eventId === event.eventId);
@@ -371,7 +234,7 @@ it.each([
               await billing.walletsToCurrencies.total(agentWallet!, usd.id),
             ).toBe("0");
             await billing.walletsToCurrencies.applyDelta(
-              payerWallet,
+              storeWallet,
               usd.id,
               "2",
             );
@@ -380,95 +243,36 @@ it.each([
           expect(first.state).toBe("delivered");
           expect(await worker.dispatch(event)).toEqual(first);
           expect(reply).toHaveBeenCalledTimes(1);
-          const execution = await worker.findExecution(first.id);
-          const reservationId = (await worker.transactionIds(first.id)).get(
-            "reservation",
-          );
-          if (paid) {
-            expect(reservationId).toBeDefined();
-            expect(
-              await rbac.subject.workLedger.reservationById(
-                store.id,
-                reservationId!,
-              ),
-            ).toMatchObject({
-              senderId: payer,
-            });
-          }
+          const links = await worker.transactionIds(first.id);
+          const reservationId = links.get("reservation");
+          expect(reservationId).toBeDefined();
+          expect(
+            await rbac.subject.workLedger.reservationById(
+              store.id,
+              reservationId!,
+            ),
+          ).toMatchObject({ senderId: owner.id });
           const charges = (
             await rbac.subject.providerConnections.list(owner.id, store.id)
-          ).operations.filter((it) => it.kind === "transfer");
-          const feeUsd = actualBill ? "1.601" : "0.0018";
-          const expected = new Decimal(feeUsd).times(multiplier);
-          expect(charges).toHaveLength(paid ? (storeFunded ? 1 : 2) : 0);
-          if (paid) {
-            const payee = storeFunded ? expert.data.id : owner.id;
-            const payment = charges.find(
-              (row) => row.senderId === payer && row.recipientId === payee,
-            );
-            expect(
-              payment && new Decimal(payment.amount).equals(expected),
-            ).toBe(true);
-            expect(payment?.actorId).toBe(buyer.id);
-            expect(
-              await billing.walletsToCurrencies.total(agentWallet!, usd.id),
-            ).toBe(feeUsd);
-            if (!storeFunded) {
-              const fee = charges.find(
-                (row) =>
-                  row.senderId === owner.id &&
-                  row.recipientId === expert.data.id,
-              );
-              expect(fee && new Decimal(fee.amount).equals("0.0018")).toBe(
-                true,
-              );
-              expect(
-                await billing.walletsToCurrencies.total(storeWallet, usd.id),
-              ).toBe(expected.minus("0.0018").toFixed());
-            } else {
-              expect(
-                await billing.walletsToCurrencies.total(buyerWallet, usd.id),
-              ).toBe("0");
-            }
-            if (order) {
-              const history = await ecommerce.order.walletSettlement.history({
-                orderId: order.id,
-                sellerStoreId: store.id,
-                includeExpenses: true,
-                permittedWorkReceiptIds: charges.map((row) => row.id),
-              });
-              expect(
-                history.items
-                  .filter((item) => item.purpose === "purchase")
-                  .map((row) => row.amount),
-              ).toEqual([expected.toFixed()]);
-              expect(
-                history.items
-                  .filter((item) => item.purpose === "work-expense")
-                  .map((row) => row.amount),
-              ).toEqual(["0.0018"]);
-              expect(history.totals[usd.id]).toMatchObject({
-                paid: "0.00216",
-                expenses: "0.0018",
-                refunded: "0",
-              });
-              expect(
-                history.items.some((row) => row.purpose === "refund"),
-              ).toBe(false);
-            }
-            expect(
-              new Decimal(
-                await billing.walletsToCurrencies.total(payerWallet, usd.id),
-              ).equals(
-                new Decimal(balance).plus(actualBill ? 2 : 0).minus(expected),
-              ),
-            ).toBe(true);
-          } else {
-            expect((await worker.transactionIds(first.id)).has("payout")).toBe(
-              false,
-            );
-            expect(execution?.terms.workMultiplier).toBe("0");
-          }
+          ).operations.filter((row) => row.kind === "transfer");
+          const cost = actualBill ? "1.601" : "0.0018";
+          expect(charges).toHaveLength(1);
+          expect(charges[0]).toMatchObject({
+            senderId: owner.id,
+            recipientId: expert.data.id,
+          });
+          expect(new Decimal(charges[0].amount).eq(cost)).toBe(true);
+          expect(
+            await billing.walletsToCurrencies.total(agentWallet!, usd.id),
+          ).toBe(cost);
+          expect(
+            await billing.walletsToCurrencies.total(buyerWallet, usd.id),
+          ).toBe("0");
+          expect(
+            new Decimal(
+              await billing.walletsToCurrencies.total(storeWallet, usd.id),
+            ).eq(new Decimal(balance).plus(actualBill ? 2 : 0).minus(cost)),
+          ).toBe(true);
           throw rollback;
         }),
       );

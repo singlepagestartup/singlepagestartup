@@ -372,12 +372,6 @@ export interface ICrmWorkspaceEmployeeTraining extends Omit<
   actorProfile: ISocialProfile;
   threads: Array<{ id: string; title: string }>;
 }
-export interface ICrmWorkspaceCurrency {
-  slug?: string;
-  id: string;
-  title: string;
-  units: number | null;
-}
 export interface ICrmWorkspaceSkill {
   id: string;
   title: string;
@@ -386,8 +380,6 @@ export interface ICrmWorkspaceOptions {
   participants: ICrmWorkspaceParticipant[];
   canManageEmployees: boolean;
   employees: ICrmWorkspaceEmployee[];
-  payers: ICrmWorkspaceParticipant[];
-  currencies: ICrmWorkspaceCurrency[];
   skillsByAssignee: Record<string, ICrmWorkspaceSkill[]>;
   offers?: ICrmWorkspaceOffer[];
   products?: ICrmWorkspaceProduct[];

@@ -23,9 +23,7 @@ const auditSchema = z.object({
     .refine((key) => !key.startsWith("timer:")),
   causeId: z.string().trim().min(1).max(180).optional(),
   causeType: z.enum(["task-event", "request"]).optional(),
-  evidenceReference: z
-    .enum(["order-file", "order-payment", "message"])
-    .optional(),
+  evidenceReference: z.enum(["order-file", "message"]).optional(),
 });
 const changeSchema = taskScopeSchema.extend({
   ...auditSchema.shape,
@@ -47,9 +45,8 @@ export const taskEvidenceSchema = z.discriminatedUnion("kind", [
     fileId: z.uuid(),
   }),
   z.object({
-    kind: z.literal("payment"),
-    orderId: z.uuid(),
-    paymentId: referenceSchema,
+    kind: z.literal("external-event"),
+    referenceId: referenceSchema,
   }),
   z.object({
     kind: z.literal("delivery"),
@@ -151,30 +148,6 @@ export const customerTaskActivitySchema = z.discriminatedUnion("kind", [
         quoteVersion: z.string().trim().min(1).max(180),
       })
       .strict(),
-  }),
-  changeSchema.extend({
-    kind: z.literal("customer-budget-approved"),
-    bankTerms: z
-      .strictObject({
-        payerWalletId: z.uuid(),
-        key: z.string().regex(/^[a-f0-9]{64}$/),
-      })
-      .optional(),
-    approvedMaximum: z
-      .string()
-      .regex(/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/)
-      .refine((value) => /[1-9]/.test(value))
-      .optional(),
-    priceKey: z.string().regex(/^[a-f0-9]{64}$/),
-    rates: z
-      .array(
-        z.record(
-          z.string().max(60),
-          z.union([z.string().max(150), z.number().nonnegative()]),
-        ),
-      )
-      .min(1)
-      .max(20),
   }),
 ]);
 export const transferTaskCustomerSchema = changeSchema.extend({

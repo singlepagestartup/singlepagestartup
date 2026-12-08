@@ -1,32 +1,14 @@
 import type { IOpenAIWorkModelSelection } from "@sps/shared-utils/provider-models";
 
 export type TaskState = "active" | "waiting" | "completed" | "closed";
-export type WorkflowOperation =
-  "reply" | "request-revision" | "checkout" | "handoff";
+export type WorkflowOperation = "reply" | "request-revision" | "handoff";
 export type WorkflowEvent =
   | "none"
   | "customer-response"
   | "preview-accepted"
-  | "payment-confirmed"
+  | "external-event"
   | "delivery-confirmed"
   | "run-completed";
-
-export interface WorkflowExchangeRate {
-  id: string;
-  fromCurrencyId: string;
-  toCurrencyId: string;
-  rate: string;
-  source: string;
-  observedAt: string;
-}
-
-export type WorkflowResultPricing =
-  | { kind: "offer" }
-  | {
-      kind: "confirmed-cost";
-      multiplier: string;
-      conversions: WorkflowExchangeRate[];
-    };
 
 export const workflowMaterialOptions = {
   "request-routing": {
@@ -130,12 +112,6 @@ export interface WorkflowStage {
   materials?: TWorkflowMaterial[];
   transitions?: IWorkflowTransition[];
   assignee: string;
-  payer: string;
-  maxStageAmount?: string;
-  maxRunAmount?: string;
-  settlementEvent: WorkflowEvent;
-  settlementInstruction?: string;
-  resultPricing?: WorkflowResultPricing;
   archived?: boolean;
 }
 
@@ -208,7 +184,6 @@ export interface WorkflowFixture {
   workflows: Workflow[];
   tasks: WorkflowTask[];
   people: WorkflowPerson[];
-  payers: { id: string; title: string }[];
 }
 
 export interface RequestMove {
@@ -226,7 +201,6 @@ export const taskStateLabels: Record<TaskState, string> = {
 export const workflowOperationLabels: Record<WorkflowOperation, string> = {
   reply: "Ответить в треде",
   "request-revision": "Запросить правку",
-  checkout: "Предложить оплату",
   handoff: "Передать исполнителю",
 };
 
@@ -234,7 +208,7 @@ export const workflowEventLabels: Record<WorkflowEvent, string> = {
   none: "Без ожидания",
   "customer-response": "Ответ клиента",
   "preview-accepted": "Клиент принял превью",
-  "payment-confirmed": "Платёж подтверждён",
+  "external-event": "Событие подтверждено другим модулем",
   "delivery-confirmed": "Результат выдан",
   "run-completed": "Работа исполнителя завершена",
 };
@@ -263,8 +237,6 @@ export function newStage(id: string): WorkflowStage {
     silenceOutcome: "",
     operations: [],
     assignee: "",
-    payer: "",
-    settlementEvent: "none",
   };
 }
 

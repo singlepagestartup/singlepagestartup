@@ -6,9 +6,6 @@ import { CRUDService, parseFilterGroups } from "@sps/shared-backend-api";
 import { createModules } from "@sps/crm/backend/app/api/src/lib/modules";
 import { Table } from "@sps/crm/models/task/backend/repository/database";
 import {
-  customerPaysForWork,
-  employeeTrainingStageFunding,
-  stageWorkFunding,
   stageCompletionCondition,
   type TActorKind,
   type IFunnelDefinition,
@@ -416,13 +413,7 @@ export class Service extends CRUDService<TTask> {
     const funnel = await this.funnel(task);
     const employeeTraining = isStoreEmployeeTraining(task.openingKey);
     const stage = employeeTraining
-      ? {
-          ...trainEmployeeStage(task.stageId),
-          workFunding: employeeTrainingStageFunding(
-            funnel.definition,
-            task.customerId,
-          )?.workFunding,
-        }
+      ? trainEmployeeStage(task.stageId)
       : getStage(funnel.definition, task.stageId);
     if (task.status !== "active") {
       const currentWorkDecision =
@@ -474,8 +465,6 @@ export class Service extends CRUDService<TTask> {
       event: entry,
       eventActorId: entry?.actorId ?? undefined,
       progression: employeeTraining ? undefined : funnel.definition.progression,
-      funding: stageWorkFunding(funnel.definition, stage),
-      taskFunding: funnel.definition.workFunding,
       maintenanceSourceId: employeeTraining
         ? undefined
         : funnel.definition.maintenanceSourceId,
@@ -719,15 +708,10 @@ export class Service extends CRUDService<TTask> {
           data.offerId ||
           data.orderId ||
           data.formId ||
-          (funnel.definition.workFunding?.payer !== "store-owner" &&
-            !employeeTrainingStageFunding(
-              funnel.definition,
-              data.customerId,
-            )) ||
           funnel.definition.maintenanceSourceId
         ) {
           throw new Error(
-            "Validation error. Employee training requires a store budget",
+            "Validation error. Employee training requires a store funnel without products or orders",
           );
         }
       } else {
@@ -1318,27 +1302,25 @@ export class Service extends CRUDService<TTask> {
     );
   }
 
-  async queuePaidOrderReply(
+  async queueSystemReply(
     task: TTask,
     input: {
       eventId: string;
-      orderId: string;
-      paymentId: string;
       messageId: string;
     },
   ) {
     const resumesWaiting =
       task.status === "waiting" &&
-      (task.expectedEvent === "payment" || task.expectedEvent === "message");
+      (task.expectedEvent === "external-event" ||
+        task.expectedEvent === "message");
     if (
-      task.orderId !== input.orderId ||
       (task.status !== "active" && !resumesWaiting) ||
       task.assigneeKind !== "ai" ||
       !task.assigneeId
     ) {
       return;
     }
-    const operationKey = `paid-order-reply:${input.eventId}:${task.stageId}:${task.assignmentRevision}`;
+    const operationKey = `system-reply:${input.eventId}:${task.stageId}:${task.assignmentRevision}`;
     const previous = await this.module.tasksToStages.byOperation(
       task.id,
       operationKey,
@@ -1352,7 +1334,6 @@ export class Service extends CRUDService<TTask> {
         storeId: task.storeId,
         actorId: task.customerId,
         operationKey,
-        evidenceReference: "order-payment",
         causeId: input.eventId,
         expectedRevision: task.revision,
       },
@@ -1367,9 +1348,8 @@ export class Service extends CRUDService<TTask> {
           messageId: input.messageId,
           publicationId: task.publicationId,
           evidence: {
-            kind: "payment",
-            orderId: input.orderId,
-            paymentId: input.paymentId,
+            kind: "external-event",
+            referenceId: input.eventId,
           },
         },
       }),
@@ -1379,7 +1359,7 @@ export class Service extends CRUDService<TTask> {
       operationKey,
     );
     if (!event) {
-      throw new Error("Internal error. The paid order reply was not recorded");
+      throw new Error("Internal error. The system reply was not recorded");
     }
     await this.module.tasksToStages.setPending(event.id, true);
     return event;
@@ -1466,8 +1446,7 @@ export class Service extends CRUDService<TTask> {
     const stage = getStage(funnel.definition, task.stageId);
     if (
       funnel.definition.progression !== "linear" ||
-      !stageCompletionCondition(stage) ||
-      !stageWorkFunding(funnel.definition, stage)
+      !stageCompletionCondition(stage)
     ) {
       return;
     }
@@ -1530,31 +1509,6 @@ export class Service extends CRUDService<TTask> {
         }
       }
 
-      if (data.kind === "customer-budget-approved") {
-        const funnel = await this.funnel(current);
-        const stage = getStage(funnel.definition, current.stageId);
-        const funding = stageWorkFunding(funnel.definition, stage);
-        if (!customerPaysForWork(funding)) {
-          throw new Error(
-            "Forbidden error. The customer does not fund this task",
-          );
-        }
-        return {
-          patch: {},
-          detail: {
-            publicationId: current.publicationId,
-            customerId: current.customerId,
-            budgetPriceKey: data.priceKey,
-            budgetRates: data.rates,
-            ...(data.bankTerms && {
-              budgetPayerWalletId: data.bankTerms.payerWalletId,
-              bankTermsKey: data.bankTerms.key,
-            }),
-            approvedMaximum: data.approvedMaximum,
-          },
-          actorKind: "human",
-        };
-      }
       if (data.kind === "customer-service-selected") {
         const funnel = await this.funnel(current);
         if (funnel.kind !== "consultation" || current.orderId) {
@@ -1581,13 +1535,6 @@ export class Service extends CRUDService<TTask> {
         };
       }
       if (data.kind === "customer-cart-approved") {
-        const funnel = await this.funnel(current);
-        const stage = getStage(funnel.definition, current.stageId);
-        if (!stage.cartOfferIds?.includes(data.cartSelection.offerId)) {
-          throw new Error(
-            "Forbidden error. The offer is unavailable for this stage",
-          );
-        }
         return {
           patch: {},
           detail: { orderId: data.orderId, cartSelection: data.cartSelection },

@@ -106,7 +106,11 @@ async function verifyCover({
               singleUnitPerOrder: true,
               formula: "unit_price * quantity",
             },
-            settings: { standalone: true, requiresResultAcceptance: true },
+            settings: {
+              standalone: true,
+              requiresResultAcceptance: true,
+              workPaymentMode: "fixed-result",
+            },
             prices: [{ currencyId: usd.id, amount: "3" }],
           },
         });
@@ -231,12 +235,6 @@ async function verifyCover({
           (await subject.crmWorkspace.options(owner.id, store.id))
             .skillsByAssignee[employee.id],
         ).toContainEqual({ id: skill.id, title: skill.title });
-        const stageFunding = {
-          payerSubjectId: owner.id,
-          currencyId: usd.id,
-          maxStageAmount: "50",
-          maxRunAmount: "15",
-        };
         const attachmentStages = autoGenerate
           ? (
               [
@@ -258,7 +256,6 @@ async function verifyCover({
               name,
               coverAttachmentRole: role,
               defaultAssigneeSubjectId: employeeId,
-              workFunding: stageFunding,
               instruction: "Примите изображение покупателя.",
               actions: [
                 {
@@ -280,14 +277,6 @@ async function verifyCover({
             ...(linear && { progression: "linear" as const }),
             initialStageId:
               attachmentStages[0]?.id ?? (startsInIntake ? "intake" : "design"),
-            workFunding: startsInIntake
-              ? undefined
-              : {
-                  payer: "store-owner",
-                  currencyId: usd.id,
-                  maxTaskAmount: "50",
-                  maxRunAmount: "15",
-                },
             stages: [
               ...attachmentStages,
               ...(startsInIntake
@@ -295,7 +284,6 @@ async function verifyCover({
                     {
                       id: "intake",
                       name: "Бриф",
-                      workFunding: stageFunding,
                       defaultAssigneeSubjectId: employeeId,
                       instruction:
                         "Поприветствуйте покупателя и уточните детали для обложки.",
@@ -318,7 +306,6 @@ async function verifyCover({
               {
                 id: "design",
                 name: "Обложка",
-                workFunding: startsInIntake ? stageFunding : undefined,
                 defaultAssigneeSubjectId: employeeId,
                 skillIds: [skill.id],
                 instruction: "Подготовить обложку товара.",
@@ -1835,10 +1822,10 @@ async function verifyCover({
   }
 }
 
-it("creates a direct OpenAI cover with task funding in USD and no store provider configuration", () =>
+it("creates a direct OpenAI cover with store funding in USD and no store provider configuration", () =>
   verifyCover({ startsInIntake: false }));
 
-it("takes an ordinary cart order through an employee intake and stage-funded cover delivery", () =>
+it("takes an ordinary cart order through an employee intake and store-funded cover delivery", () =>
   verifyCover({ startsInIntake: true }));
 
 it("queues the opted-in cover after the final title on a regular cart order", () =>

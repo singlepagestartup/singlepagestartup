@@ -53,14 +53,6 @@ export const catalog = [
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "stageId", module: "crm", name: "stage", kind: "model", label: "Stage" },
   ] },
-  { module: "crm", name: "tasks-to-stages-to-billing-module-transactions", kind: "relation", left: "taskToStageId", right: "transactionId", title: "Tasks to Stages to Transactions", roleColumn: "variant", fields: [
-    { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
-    { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
-  ] },
-  { module: "crm", name: "tasks-to-stages-to-billing-module-wallets", kind: "relation", left: "taskToStageId", right: "billingModuleWalletId", title: "Tasks to Stages to Wallets", roleColumn: "variant", fields: [
-    { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
-    { column: "billingModuleWalletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
-  ] },
   { module: "crm", name: "tasks-to-stages-to-ecommerce-module-orders", kind: "relation", left: "taskToStageId", right: "ecommerceModuleOrderId", title: "Tasks to Stages to Orders", roleColumn: "variant", fields: [
     { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
     { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },

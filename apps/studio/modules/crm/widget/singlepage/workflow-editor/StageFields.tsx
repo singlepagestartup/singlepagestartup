@@ -12,7 +12,6 @@ import {
 } from "../../../shared/workflows";
 import type { IComponentProps } from "./interface";
 import { Field } from "./Fields";
-import { ResultPricing } from "./ResultPricing";
 
 export function EventOptions({
   emptyLabel,
@@ -35,7 +34,7 @@ export function EventOptions({
   );
 }
 
-interface StageFieldsProps extends Pick<IComponentProps, "people" | "payers"> {
+interface StageFieldsProps extends Pick<IComponentProps, "people"> {
   stage: WorkflowStage;
   stages: WorkflowStage[];
   newEmployeeHref: string;
@@ -47,7 +46,6 @@ export function StageFields({
   stage,
   stages,
   people,
-  payers,
   newEmployeeHref,
   language,
   onChange,
@@ -248,8 +246,8 @@ export function StageFields({
               className="text-sm text-muted-foreground"
             >
               {russian
-                ? "Дополнительные операции перед ответом ИИ. Если снять все флажки, они пропускаются. Расходы считаются по фактическому использованию модели и входят в лимиты сообщения и этапа."
-                : "These are optional steps before an AI reply. Clear all checkboxes to skip them. Charges are based on actual model usage and count toward both the message and stage limits."}
+                ? "Выберите, как ИИ обрабатывает материалы перед ответом."
+                : "Choose how AI processes materials before replying."}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {(
@@ -382,52 +380,6 @@ export function StageFields({
           </div>
         )}
       </section>
-      {agent && (
-        <fieldset className="grid gap-3 rounded-xl border border-border p-4">
-          <legend className="px-1 text-sm font-semibold">Оплата работы</legend>
-          <Field label="Кто оплачивает этап">
-            <select
-              className={fieldClass}
-              value={stage.payer}
-              onChange={(event) =>
-                onChange({ payer: event.currentTarget.value })
-              }
-            >
-              <option value="">Выберите владельца магазина</option>
-              {payers.map((payer) => (
-                <option key={payer.id} value={payer.id}>
-                  {payer.title}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="На этап в одной задаче, Token">
-              <input
-                className={fieldClass}
-                inputMode="decimal"
-                value={stage.maxStageAmount ?? ""}
-                onChange={(event) =>
-                  onChange({ maxStageAmount: event.currentTarget.value })
-                }
-              />
-            </Field>
-            <Field label="На одно сообщение, Token">
-              <input
-                className={fieldClass}
-                inputMode="decimal"
-                value={stage.maxRunAmount ?? ""}
-                onChange={(event) =>
-                  onChange({ maxRunAmount: event.currentTarget.value })
-                }
-              />
-            </Field>
-          </div>
-        </fieldset>
-      )}
-      {(stage.output === "image" || stage.output === "pdf") && (
-        <ResultPricing stage={stage} onChange={onChange} />
-      )}
       <section className="grid gap-3 border-t border-border pt-5">
         <h4 className="text-sm font-semibold">Переходы между этапами</h4>
         {transitions.map((transition) => (

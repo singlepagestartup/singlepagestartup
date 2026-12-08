@@ -127,7 +127,6 @@ async function prepareConsultant(
   subject: ReturnType<typeof createService>,
   storeId: string,
   ownerId: string,
-  currencyId: string,
   training?: {
     managerId: string;
     services: Parameters<
@@ -243,12 +242,6 @@ async function prepareConsultant(
           ].join(" "),
           defaultAssigneeSubjectId: employee.data.id,
           skillIds: [skillId],
-          workFunding: {
-            payerSubjectId: ownerId,
-            currencyId,
-            maxRunAmount: "0.75",
-            maxStageAmount: "7.50",
-          },
           provider: OPEN_AI_STAGE_TEXT_SOL,
           operations: ["knowledge-search"],
           output: "chat",
@@ -294,16 +287,6 @@ async function prepareConsultant(
           oldModel === OPEN_AI_STAGE_TEXT_DEFAULT.modelId);
       return {
         ...stage,
-        ...(stage.workFunding?.currencyId !== currencyId &&
-          stage.workFunding?.maxRunAmount === "15" &&
-          stage.workFunding.maxStageAmount === "150" && {
-            workFunding: {
-              ...stage.workFunding,
-              currencyId,
-              maxRunAmount: "0.75",
-              maxStageAmount: "7.50",
-            },
-          }),
         instruction: seedPrompts.includes(stage.instruction)
           ? initial.instruction
           : stage.instruction,
@@ -372,10 +355,8 @@ async function setup(
 ) {
   const assembly = createAppAssembly();
   const subject = createService(assembly);
-  const { ecommerce, social, billing, knowledge, crm } = subject.modules;
+  const { ecommerce, social, knowledge, crm } = subject.modules;
   const slug = "framework-agent-services";
-  const [usd] = await billing.currency.find(by("slug", "usd"));
-  if (!usd) throw new Error("Seed the USD currency first.");
   if (!(await subject.findById({ id: ownerId })))
     throw new Error("Unknown seller Subject.");
   if (!["localhost", "127.0.0.1", "::1"].includes(DATABASE_HOST)) {
@@ -431,7 +412,6 @@ async function setup(
         subject,
         store.id,
         ownerId,
-        usd.id,
         !options.skipIndex
           ? {
               managerId: options.consultantManagerId ?? ownerId,
@@ -538,16 +518,7 @@ async function setup(
       defaultAssigneeSubjectId: employee.id,
       skillIds: [skill.id],
     };
-    const metered = await ecommerce.storesToProducts.workTariff(offer.id);
-    const meteredBrief = metered && service.slug === "business-brief";
-    const orderFormula = Boolean(metered);
-    const workFunding = orderFormula
-      ? {
-          payer: "customer" as const,
-          orderFormula: true as const,
-          currencyId: usd.id,
-        }
-      : { payerSubjectId: ownerId, currencyId: usd.id };
+    const isBrief = service.slug === "business-brief";
     const payout = await subject.workPayment.agentPayoutOptions(
       store.id,
       employee.id,
@@ -562,66 +533,18 @@ async function setup(
         },
       });
     }
-    const paidWork = metered
-      ? {
-          provider: meteredBrief
-            ? briefProvider
-            : { modelId: "gpt-5.4-mini-2026-03-17" },
-          operations: ["knowledge-search"] as const,
-        }
-      : undefined;
-    const cashStages: IFunnelStage[] = [
-      {
-        id: "payment",
-        name: "Оплата",
-        instruction: "",
-        behavior: "ecommerce-module-order-payment",
-        ...employeeStage,
-        workFunding,
-        actions: [
-          {
-            id: "paid",
-            name: "Оплачено",
-            actors: ["system"],
-            evidence: ["payment"],
-            nextStageId: "delivery",
-          },
-        ],
-      },
-      {
-        id: "delivery",
-        name: "Выдача оригинала",
-        instruction: "",
-        behavior: "order-file-delivery",
-        ...employeeStage,
-        workFunding,
-        actions: [
-          {
-            id: "release",
-            name: "Выдать результат",
-            actors: ["system"],
-            evidence: ["delivery"],
-            deliveryStage: "delivered",
-            outcome: "completed",
-          },
-        ],
-      },
-    ];
     const collaborativeStage: IFunnelStage = {
       id: "work",
       name: "Работа с экспертом",
       ...employeeStage,
-      workFunding,
-      provider: paidWork?.provider,
-      operations: paidWork && [...paidWork.operations],
+      provider: briefProvider,
+      operations: ["knowledge-search"],
       instruction: [
         service.method,
         "Работай над задачей в чате. Если данных достаточно для части работы, покажи её и уточни то, что ещё нужно. Учитывай предыдущие ответы и правки клиента. По просьбе клиента прикрепи рабочий документ и укажи в нём открытые вопросы.",
       ].join(" "),
-      ...(meteredBrief && {
-        evidenceInstruction:
-          "Клиент прямо просит завершить работу в последнем сообщении и не просит внести правки.",
-      }),
+      evidenceInstruction:
+        "Клиент прямо просит завершить работу в последнем сообщении и не просит внести правки.",
       output: service.visual ? "image" : "pdf",
       actions: [
         {
@@ -641,7 +564,6 @@ async function setup(
       defaultAssigneeSubjectId: employee.id,
       output: "chat",
       provider: briefProvider,
-      workFunding: { payerSubjectId: ownerId, currencyId: usd.id },
       instruction:
         "Уточни, какой бриф нужен клиенту. Если клиент спрашивает о цене, объясни условия его заказа. Если он уже описал задачу или попросил начать, передай её эксперту.",
       evidenceInstruction:
@@ -655,31 +577,22 @@ async function setup(
       },
       actions: [],
     };
-    const meteredStages = meteredBrief
-      ? [termsStage, collaborativeStage]
-      : [collaborativeStage];
     const funnelInput = {
-      operationKey: metered ? productSlug + "-metered-usd" : productSlug,
+      operationKey: isBrief ? productSlug + "-metered-usd" : productSlug,
       storeId: store.id,
-      name: metered ? service.title[0] + " в USD" : service.title[0],
+      name: service.title[0],
       kind: "individual-service",
       bindings: { offerIds: [offer.id] },
       definition: {
-        initialStageId: orderFormula ? meteredStages[0].id : "intake",
-        ...(meteredBrief && { progression: "linear" as const }),
-        ...(!orderFormula && {
-          workFunding: { payer: "store-owner" as const, currencyId: usd.id },
-        }),
-        stages: orderFormula
-          ? meteredStages
+        initialStageId: isBrief ? termsStage.id : "intake",
+        ...(isBrief && { progression: "linear" as const }),
+        stages: isBrief
+          ? [termsStage, collaborativeStage]
           : [
               {
                 id: "intake",
                 name: "Уточнение задачи",
                 ...employeeStage,
-                workFunding,
-                provider: paidWork?.provider,
-                operations: paidWork && [...paidWork.operations],
                 instruction:
                   "Выясни вводные и согласуй результат с клиентом. " +
                   service.method,
@@ -697,16 +610,7 @@ async function setup(
                 id: "prepare",
                 name: "Результат и правки",
                 ...employeeStage,
-                workFunding,
-                provider: paidWork?.provider,
-                operations: paidWork && [...paidWork.operations],
-                resultPricing: metered ? { kind: "metered" } : undefined,
-                instruction: metered
-                  ? [
-                      service.method,
-                      "Составь полный рабочий бриф на русском. Зафиксируй цели, проверенные факты, ограничения и открытые вопросы. Открытые вопросы отметь в самом брифе. Если недостающие сведения не мешают подготовке полезного брифа, выпусти черновик.",
-                    ].join(" ")
-                  : service.method,
+                instruction: service.method,
                 output: service.visual ? "image" : "pdf",
                 actions: [
                   {
@@ -714,13 +618,10 @@ async function setup(
                     name: "Принять версию",
                     actors: ["system"],
                     evidence: ["result-accepted"],
-                    ...(metered
-                      ? { outcome: "completed" as const }
-                      : { nextStageId: "payment" }),
+                    outcome: "completed",
                   },
                 ],
               },
-              ...(metered ? [] : cashStages),
             ],
       },
     } satisfies ISaveFunnel;

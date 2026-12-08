@@ -9,7 +9,6 @@ import { useAdminRecords as useTasksToStages } from "@sps/crm/relations/tasks-to
 import { useAdminRecords as useFunnelsToEcommerceModuleStoresToProducts } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/sdk/client";
 import { useAdminRecords as useTasksToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/sdk/client";
 import { useAdminRecords as useTasksToEcommerceModuleOrders } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/sdk/client";
-import { useAdminRecords as useEventTransactions } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/sdk/client";
 import { workflowModelComponents } from "./models";
 import type { WorkflowModel, WorkflowRelation } from "./resources";
 
@@ -57,7 +56,6 @@ const readers = {
   "tasks-to-ecommerce-module-stores-to-products":
     useTasksToEcommerceModuleStoresToProducts,
   "tasks-to-ecommerce-module-orders": useTasksToEcommerceModuleOrders,
-  "tasks-to-stages-to-billing-module-transactions": useEventTransactions,
 } satisfies Record<WorkflowRelation, unknown>;
 
 const fields = {
@@ -71,11 +69,6 @@ const fields = {
     "variant",
   ],
   "tasks-to-ecommerce-module-orders": ["taskId", "orderId", "variant"],
-  "tasks-to-stages-to-billing-module-transactions": [
-    "taskToStageId",
-    "transactionId",
-    "variant",
-  ],
 } satisfies Record<WorkflowRelation, string[]>;
 
 interface IWorkflowRelationDetailProps {

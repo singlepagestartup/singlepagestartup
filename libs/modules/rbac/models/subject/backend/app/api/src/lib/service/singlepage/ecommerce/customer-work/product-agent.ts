@@ -18,18 +18,10 @@ export class ProductAgent {
           taskId: task.id,
         })
       ).definition;
-    const active = current.stages.filter((stage) => !stage.archived);
-    const index = active.findIndex((stage) => stage.id === task.stageId);
-    if (current.progression === "linear") {
-      return active[index]?.defaultAssigneeSubjectId;
-    }
-    const paymentIndex = active.findIndex(
-      (stage) => stage.behavior === "ecommerce-module-order-payment",
+    const stage = current.stages.find(
+      ({ id, archived }) => id === task.stageId && !archived,
     );
-    if (paymentIndex >= 0 && index >= paymentIndex) {
-      return active[index]?.defaultAssigneeSubjectId;
-    }
-    return undefined;
+    return stage?.defaultAssigneeSubjectId;
   }
 
   async resolve(task: Task, definition?: IFunnelDefinition) {

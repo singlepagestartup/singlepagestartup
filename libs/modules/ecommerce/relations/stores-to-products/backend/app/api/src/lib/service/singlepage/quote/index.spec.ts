@@ -282,6 +282,42 @@ describe("per-offer quote", () => {
     expect(deposit.version).not.toBe(ordinary.version);
   });
 
+  it("quotes the fixed result in its offer currency without a customer reserve", async () => {
+    const { attr, catalog, formula, service } = fixture();
+    const offer = catalog.offers.get("assembly")!;
+    offer.settings = { standalone: true, workPaymentMode: "fixed-result" };
+    catalog.products.get(offer.productId)!.type = "one_off";
+    catalog.offerAttributes.set(offer.id, [
+      attr("price", "120.50", "rub"),
+      ...formula("provider_usd * (1 + work_markup_percent / 100)"),
+    ]);
+
+    expect(service.workFunding(offer)).toBeUndefined();
+    await expect(
+      service.execute({ offerId: offer.id, currencyId: "rub", quantity: 1 }),
+    ).resolves.toMatchObject({
+      amount: "120.50",
+      currencyIds: ["rub"],
+      workMetered: false,
+      workPricing: { mode: "fixed-result", currencyId: "rub", price: "120.5" },
+      issues: [],
+    });
+
+    catalog.productAttributes.set(offer.productId, [
+      attr("work_request_reserve_usd", "2"),
+    ]);
+    expect(service.workFunding(offer)).toEqual({
+      currencyId: "usd",
+      reserveUsd: "2",
+    });
+    expect(service.workPricing(offer)).toEqual({
+      mode: "fixed-result",
+      currencyId: "rub",
+      price: "120.5",
+      reserveUsd: "2",
+    });
+  });
+
   it("keeps the wallet token conversion out of fixed checkout prices", async () => {
     const { attr, catalog, formula, service } = fixture();
     const expression = "unit_price / usd_per_million_wallet_tokens";

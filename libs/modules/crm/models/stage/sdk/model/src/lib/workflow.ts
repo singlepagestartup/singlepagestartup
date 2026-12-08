@@ -1,4 +1,3 @@
-import Decimal from "decimal.js";
 import { z } from "zod";
 import {
   openAIStageTextModel,
@@ -14,7 +13,7 @@ export const evidenceKindSchema = z.enum([
   "message",
   "model-result",
   "result-accepted",
-  "payment",
+  "external-event",
   "delivery",
   "file-access",
   "order-created",
@@ -62,98 +61,14 @@ export const coverAttachmentRoleSchema = z.enum([
 ]);
 export type TCoverAttachmentRole = z.infer<typeof coverAttachmentRoleSchema>;
 
-const nonnegativeAmount = z
-  .string()
-  .regex(/^(?:0|[1-9][0-9]{0,25})(?:\.[0-9]{1,18})?$/);
-const positiveAmount = nonnegativeAmount.refine((amount) =>
-  /[1-9]/.test(amount),
-);
-
-const resultConversionSchema = z
-  .object({
-    id: z.uuid().optional(),
-    fromCurrencyId: z.uuid(),
-    toCurrencyId: z.uuid(),
-    rate: positiveAmount,
-    source: z.string().trim().min(1).max(300),
-    observedAt: z.iso.datetime({ offset: true }),
-  })
-  .refine((value) => value.fromCurrencyId !== value.toCurrencyId);
-
-const resultPricingSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("offer") }),
-  z.object({ kind: z.literal("metered") }),
-  z.object({
-    kind: z.literal("confirmed-cost"),
-    multiplier: positiveAmount,
-    conversions: z
-      .array(resultConversionSchema)
-      .max(20)
-      .refine(
-        (rates) =>
-          new Set(
-            rates.map(
-              ({ fromCurrencyId, toCurrencyId }) =>
-                `${fromCurrencyId}:${toCurrencyId}`,
-            ),
-          ).size === rates.length,
-      ),
-  }),
-]);
-
 export const FUNNEL_STAGE_SKILL_LIMIT = 6;
-
-export const stageWorkFundingSchema = z
-  .object({
-    payer: z.literal("customer").optional(),
-    multiplier: nonnegativeAmount.optional(),
-    orderFormula: z.literal(true).optional(),
-    payerSubjectId: z.uuid().optional(),
-    currencyId: z.uuid(),
-    maxStageAmount: nonnegativeAmount.optional(),
-    maxRunAmount: nonnegativeAmount.optional(),
-  })
-  .refine((value) =>
-    value.payer === "customer"
-      ? (value.multiplier !== undefined) !== Boolean(value.orderFormula) &&
-        !value.payerSubjectId
-      : Boolean(value.payerSubjectId) &&
-        value.multiplier === undefined &&
-        !value.orderFormula,
-  )
-  .refine(
-    ({ payer, maxStageAmount, maxRunAmount }) =>
-      payer === "customer" ||
-      ((maxRunAmount === undefined ||
-        positiveAmount.safeParse(maxRunAmount).success) &&
-        (maxStageAmount === undefined ||
-          positiveAmount.safeParse(maxStageAmount).success) &&
-        (maxRunAmount === undefined ||
-          maxStageAmount === undefined ||
-          new Decimal(maxRunAmount).lte(maxStageAmount))),
-    { path: ["maxRunAmount"] },
-  );
-
-const storedStageBehavior = z.enum([
-  "ecommerce-module-order-payment",
-  "order-file-delivery",
-  "order-payment",
-]);
-
-export function normalizeStageBehavior(
-  behavior: z.infer<typeof storedStageBehavior>,
-) {
-  return behavior === "order-payment"
-    ? "ecommerce-module-order-payment"
-    : behavior;
-}
 
 export const stageSchema = z
   .object({
     id: stageIdSchema,
     name: z.string().trim().min(1).max(150),
     instruction: z.string().trim().max(4000).default(""),
-    behavior: storedStageBehavior.transform(normalizeStageBehavior).optional(),
+    behavior: z.literal("external-event").optional(),
     output: z.enum(["chat", "pdf", "image"]).optional(),
     provider: z
       .object({
@@ -170,25 +85,15 @@ export const stageSchema = z
       .max(6)
       .refine((values) => new Set(values).size === values.length)
       .optional(),
-    cartOfferIds: z
-      .array(z.uuid())
-      .max(12)
-      .refine((ids) => new Set(ids).size === ids.length)
-      .optional(),
     archived: z.boolean().optional(),
     evidenceInstruction: z.string().trim().max(4000).optional(),
     missingDataInstruction: z.string().trim().max(4000).optional(),
-    payerSubjectId: z.uuid().optional(),
-    workFunding: stageWorkFundingSchema.optional(),
     defaultAssigneeSubjectId: z.uuid().optional(),
     skillIds: z
       .array(z.uuid())
       .max(FUNNEL_STAGE_SKILL_LIMIT)
       .refine((ids) => new Set(ids).size === ids.length)
       .optional(),
-    settlementEvent: z.string().trim().max(150).optional(),
-    settlementInstruction: z.string().trim().max(4000).optional(),
-    resultPricing: resultPricingSchema.optional(),
     actions: z.array(actionSchema).max(100).default([]),
     waiting: waitingSchema.optional(),
   })
@@ -240,30 +145,10 @@ export const stageSchema = z
     },
   );
 
-export const workFundingSchema = z
-  .object({
-    payer: z.enum(["store-owner", "customer"]),
-    currencyId: z.uuid(),
-    maxTaskAmount: positiveAmount.optional(),
-    maxRunAmount: positiveAmount.optional(),
-  })
-  .refine(
-    (f) =>
-      (f.payer === "store-owner" ||
-        (f.maxTaskAmount !== undefined && f.maxRunAmount !== undefined)) &&
-      (f.maxTaskAmount === undefined ||
-        f.maxRunAmount === undefined ||
-        new Decimal(f.maxRunAmount).lte(f.maxTaskAmount)),
-    { path: ["maxRunAmount"] },
-  );
-
 export interface IFunnelAction extends z.infer<typeof actionSchema> {}
 export interface IFunnelStage extends z.infer<typeof stageSchema> {}
-export interface IStageWorkFunding extends z.infer<
-  typeof stageWorkFundingSchema
-> {}
 
-const paidOperationCapabilities = {
+const operationCapabilities = {
   "request-routing": "decision",
   "tool-selection": "decision",
   "knowledge-search": "embedding",
@@ -273,7 +158,7 @@ const paidOperationCapabilities = {
 } as const satisfies Record<TWorkOperation, string>;
 
 export type TStageWorkCapability =
-  "text" | "image" | (typeof paidOperationCapabilities)[TWorkOperation];
+  "text" | "image" | (typeof operationCapabilities)[TWorkOperation];
 
 export function stageWorkModelSelection(
   stage: Pick<IFunnelStage, "output" | "provider">,
@@ -317,7 +202,7 @@ export function stageWorkCapabilities(
           (operation) =>
             operation !== "vision" && operation !== "transcription",
         )
-        .map((operation) => paidOperationCapabilities[operation]),
+        .map((operation) => operationCapabilities[operation]),
     ]),
   ];
 }
@@ -329,47 +214,6 @@ export function isAutomaticCoverStage(
     stage.output === "image" &&
     stage.imageBrief === "marketplace-cover" &&
     stage.imageBriefAutoGenerate === true
-  );
-}
-
-export interface IResultConversion extends z.infer<
-  typeof resultConversionSchema
-> {}
-export interface IWorkFunding extends Omit<
-  z.infer<typeof workFundingSchema>,
-  "maxTaskAmount" | "maxRunAmount"
-> {
-  maxTaskAmount?: string;
-  maxRunAmount?: string;
-  multiplier?: string;
-  orderFormula?: true;
-}
-
-export function customerPaysForWork(
-  funding?: IWorkFunding,
-): funding is IWorkFunding {
-  return (
-    funding?.payer === "customer" &&
-    (funding.multiplier === undefined || /[1-9]/.test(funding.multiplier))
-  );
-}
-
-type TStageFundingSetup = Pick<
-  IFunnelStage,
-  "archived" | "workFunding" | "defaultAssigneeSubjectId"
->;
-
-export function needsStageWorkFunding(
-  stage: TStageFundingSetup,
-  previousStage?: TStageFundingSetup,
-) {
-  return (
-    !stage.archived &&
-    !stage.workFunding &&
-    (!previousStage ||
-      previousStage.archived ||
-      Boolean(previousStage.workFunding) ||
-      previousStage.defaultAssigneeSubjectId !== stage.defaultAssigneeSubjectId)
   );
 }
 

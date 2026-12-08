@@ -180,14 +180,24 @@ export const storeProductUpdateSchema = z
           })
           .strict()
           .optional(),
+        workPayment: z
+          .object({
+            mode: z.enum(["checkout", "metered", "fixed-result"]),
+            expectedMode: z.enum(["metered", "fixed-result"]).nullable(),
+            reserveUsd: money.optional(),
+            markupPercent: money.optional(),
+          })
+          .strict()
+          .optional(),
         prices: priceUpdates,
         newPrices,
         removedPrices,
       })
       .strict()
       .refine(
-        ({ sku, prices, newPrices, removedPrices }) =>
+        ({ sku, workPayment, prices, newPrices, removedPrices }) =>
           Boolean(sku) ||
+          Boolean(workPayment) ||
           prices.length > 0 ||
           newPrices.length > 0 ||
           removedPrices.length > 0,
@@ -233,6 +243,7 @@ export interface IStoreProductOffer {
   sku: string;
   variant: IOffer["variant"];
   configurationKey: string;
+  closedForNewOrders?: boolean;
   billingMode?: "fixed" | "formula";
   priceFormula?: { expression: string | null; editable: boolean };
   workCurrencyId?: string;

@@ -1,13 +1,14 @@
 {
   "id": "b5bcf5ee-824a-4f90-a28c-47798bb0324e",
   "createdAt": "2026-11-26T14:03:05.685Z",
-  "updatedAt": "2026-11-26T14:11:45.238Z",
+  "updatedAt": "2026-12-08T13:27:49.460Z",
   "variant": "default",
   "orderIndex": 7,
   "className": null,
   "configurationKey": "",
   "settings": {
     "standalone": true,
+    "workPaymentMode": "fixed-result",
     "requiresResultAcceptance": true
   },
   "sku": "db5e7cd9-f93b-40f3-a600-977507dd0e4d",

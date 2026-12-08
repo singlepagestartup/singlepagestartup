@@ -184,13 +184,14 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             stages: [
               {
                 id: "payment",
-                name: "Awaiting payment",
+                name: "Awaiting confirmation",
+                behavior: "external-event",
                 actions: [
                   {
                     id: "paid",
                     name: "Paid",
                     actors: ["system"],
-                    evidence: ["payment"],
+                    evidence: ["external-event"],
                     outcome: "completed",
                   },
                 ],
@@ -205,6 +206,15 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           offerId: unrelatedOffer.offer.id,
           billingModuleCurrencyId: rub.id,
           quantity: 2,
+        });
+        await ecommerce.storesToProducts.update({
+          id: unrelatedOffer.offer.id,
+          data: {
+            settings: {
+              ...unrelatedOffer.offer.settings,
+              closedForNewOrders: true,
+            },
+          },
         });
         const form = await crm.form.create({
           data: { title: { en: "Account top-up enquiry" } },
@@ -233,17 +243,10 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           bindings: { offerIds: [topUp.offer.id], formIds: [form.id] },
           definition: {
             initialStageId: "choose",
-            workFunding: {
-              payer: "store-owner",
-              currencyId: credits.id,
-              maxTaskAmount: "20",
-              maxRunAmount: "5",
-            },
             stages: [
               {
                 id: "choose",
                 name: "Choose amount",
-                cartOfferIds: [topUp.offer.id],
                 actions: [],
               },
             ],
@@ -448,7 +451,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             text: "Other store",
             cartSelection: { ...selection, offerId: foreign.offer.id },
           }),
-        ).rejects.toThrow(/unavailable for the current stage/);
+        ).rejects.toThrow(/unavailable in this store/);
 
         const fixtureResponse = async (
           request: RequestInfo | URL,

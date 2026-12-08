@@ -51,7 +51,7 @@ export function TaskMoveDialog({
   const selected = nextStages.find((stage) => stage.id === toStageId);
   const evidenceRequired = Boolean(currentStage?.evidence);
   const domainConfirmationRequired =
-    currentStage?.waitFor === "payment-confirmed" ||
+    currentStage?.waitFor === "external-event" ||
     currentStage?.waitFor === "delivery-confirmed";
 
   return (
@@ -159,8 +159,8 @@ export function TaskMoveDialog({
                 role="status"
                 className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950"
               >
-                {currentStage.waitFor === "payment-confirmed"
-                  ? "Переход доступен после подтверждения платежа платёжным доменом."
+                {currentStage.waitFor === "external-event"
+                  ? "Для перехода нужно подтверждение из связанного модуля."
                   : "Переход доступен после подтверждения выдачи результата."}
               </p>
             )}

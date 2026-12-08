@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   createAppAssembly,
   consistencyContext,
@@ -16,13 +16,12 @@ import { Table as TaskOrder } from "@sps/crm/relations/tasks-to-ecommerce-module
 import { Table as TaskEvent } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as OrderFile } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/backend/repository/database";
-import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import type { TTaskEvidence } from "@sps/crm/models/task/sdk/model";
 
 afterAll(() => getPostgresClient().end());
 
-it("restores accepted and delivered files and the original payment on a repeated CRM history read", async () => {
+it("restores accepted and delivered files and a confirmed external event on a repeated CRM history read", async () => {
   const rollback = new Error("Rollback CRM evidence fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
@@ -45,16 +44,9 @@ it("restores accepted and delivered files and the original payment on a repeated
           openingDigest: randomUUID(),
         })
         .returning();
-      const [intent] = await tx
-        .insert(PaymentIntent)
-        .values({ amount: 100, status: "succeeded" })
-        .returning();
       const [order] = await tx
         .insert(Order)
-        .values({
-          type: "history",
-          fulfillmentWork: sql`jsonb_build_object('paid',jsonb_build_object('paymentIntentId',${intent.id}::text))`,
-        })
+        .values({ type: "history" })
         .returning();
       await tx.insert(TaskOrder).values({ taskId: task.id, orderId: order.id });
       const [preview, original] = await tx
@@ -134,20 +126,13 @@ it("restores accepted and delivered files and the original payment on a repeated
         },
         {
           evidence: {
-            kind: "payment",
-            orderId: order.id,
-            paymentId: intent.id,
+            kind: "external-event",
+            referenceId: "external-confirmation",
           },
-          reference: "order-payment",
-          persisted: { kind: "payment" },
-        },
-        {
-          evidence: {
-            kind: "payment",
-            orderId: order.id,
-            paymentId: "acquirer-test-003",
+          persisted: {
+            kind: "external-event",
+            referenceId: "external-confirmation",
           },
-          persisted: { kind: "payment", paymentId: "acquirer-test-003" },
         },
         {
           evidence: {
@@ -190,12 +175,6 @@ it("restores accepted and delivered files and the original payment on a repeated
           "order-file",
         ),
       ).rejects.toThrow("result file");
-      await expect(
-        append(
-          { kind: "payment", orderId: order.id, paymentId: randomUUID() },
-          "order-payment",
-        ),
-      ).rejects.toThrow();
       throw rollback;
     }),
   ).rejects.toBe(rollback);

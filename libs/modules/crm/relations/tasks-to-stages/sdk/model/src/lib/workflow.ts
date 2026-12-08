@@ -19,7 +19,6 @@ export type TTaskEventKind =
   | "customer-work-resumed"
   | "customer-handoff-requested"
   | "customer-transferred"
-  | "customer-budget-approved"
   | "customer-cart-approved"
   | "migrated"
   | "offer-attached"
@@ -49,11 +48,6 @@ export interface ITaskEventDetail {
   sourceRevision?: number;
   customerId?: string;
   previousCustomerId?: string;
-  approvedMaximum?: string;
-  budgetPayerWalletId?: string;
-  bankTermsKey?: string;
-  budgetPriceKey?: string;
-  budgetRates?: Record<string, string | number>[];
   cartSelection?: {
     proposalId: string;
     offerId: string;

@@ -149,12 +149,6 @@ it.each([
         ...detail.funnel,
         definition: {
           ...detail.funnel.definition,
-          workFunding: {
-            payer: "store-owner",
-            currencyId: "currency",
-            maxRunAmount: "2",
-            maxTaskAmount: "10",
-          },
           stages: detail.funnel.definition.stages.map((stage) => ({
             ...stage,
             provider: modelId ? { modelId } : undefined,

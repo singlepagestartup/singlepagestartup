@@ -7,6 +7,7 @@ const measurement = z
 export const offerSettingsSchema = z
   .object({
     requiresResultAcceptance: z.boolean().optional(),
+    workPaymentMode: z.enum(["metered", "fixed-result"]).optional(),
     closedForNewOrders: z.boolean().optional(),
     fullTextDraftPreview: z.literal(true).optional(),
     walletDeposit: z.literal(true).optional(),

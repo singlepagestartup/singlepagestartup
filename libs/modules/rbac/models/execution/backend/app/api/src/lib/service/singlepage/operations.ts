@@ -98,11 +98,7 @@ export class Operations {
     perform: (step: IWorkStep) => Promise<IModel>,
   ): Promise<IWorkPlan> {
     const { crm, rbac, knowledge } = this.service.modules;
-    const {
-      stage,
-      task,
-      funding: stageFunding,
-    } = await crm.task.getWork({
+    const { stage, task, maintenanceSourceId } = await crm.task.getWork({
       ...input,
       ...(input.stageEntry && { eventId: undefined }),
       expectedAssignmentRevision: input.assignmentRevision,
@@ -135,14 +131,11 @@ export class Operations {
     } else {
       return {};
     }
-    const funding =
-      stageFunding?.orderFormula ||
-      (task.orderId && stageFunding?.payer === "customer")
-        ? await rbac.subject.customerWork.effectiveWorkFunding(
-            task,
-            stageFunding,
-          )
-        : stageFunding;
+    const funding = await rbac.subject.customerWork.workFunding(
+      task,
+      { maintenanceSourceId },
+      stage,
+    );
     if (!funding) {
       throw new Error("Permission error. No funded AI assignment");
     }

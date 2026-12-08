@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { createService as createOrderFiles } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createOrders } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { createService as createOffers } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
-import { createService as createBudgetWallet } from "@sps/crm/relations/tasks-to-stages-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { createService as createRequests } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import type {
   ITaskEventDetail,
@@ -21,7 +20,7 @@ import {
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import {
-  normalizeStageBehavior,
+  stageSchema,
   type IPageInput,
   type TEvidenceKind,
 } from "@sps/crm/models/funnel/sdk/model";
@@ -53,7 +52,6 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
       createOrderFiles(this.appAssembly),
       createOrders(this.appAssembly),
       createOffers(this.appAssembly),
-      createBudgetWallet(this.appAssembly),
       createRequests(this.appAssembly),
     ];
   }
@@ -87,7 +85,6 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
           "customer-work-resumed",
           "stage-entry",
           "stage-check",
-          "customer-budget-approved",
           "reminder-due",
         ].includes(context.kind)
           ? context.publication
@@ -300,12 +297,11 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
       closed,
     );
     return rows.map(({ stage }) => ({
-      ...stage.configuration,
-      ...(stage.configuration.behavior && {
-        behavior: normalizeStageBehavior(stage.configuration.behavior),
+      ...stageSchema.parse({
+        ...stage.configuration,
+        id: stage.key,
+        name: stage.name,
       }),
-      id: stage.key,
-      name: stage.name,
       archived: true,
     }));
   }
@@ -470,7 +466,6 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
       input.detail.assigneeId ||
       input.detail.customerId ||
       input.detail.previousCustomerId ||
-      input.detail.budgetPayerWalletId ||
       input.detail.cartSelection?.proposalId ||
       input.detail.messageId ||
       input.detail.replyActionId ||

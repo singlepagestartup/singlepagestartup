@@ -1,5 +1,6 @@
 import type {
   IOfferQuote,
+  IOfferWorkPricing,
   IOfferWorkTariff,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
@@ -27,6 +28,8 @@ export interface IRegisterOrderWork extends IOrderWorkScope {
   kind: TWorkKind;
   paymentMode?: "metered";
   workTariff?: IOfferWorkTariff;
+  workPricing?: IOfferWorkPricing;
+  offerId?: string;
 }
 
 export interface IOrderWorkArtifact {
@@ -75,6 +78,7 @@ export type TOrderWorkPriceBasis = {
 } & (
   | { kind: "offer"; quoteVersion: string }
   | { kind: "cart-price" }
+  | { kind: "fixed-result" }
   | { kind: "metered" }
   | {
       kind: "confirmed-cost";
@@ -202,7 +206,8 @@ export interface IOrderWorkSharedDocument {
   publicationId: string;
 }
 
-export interface IOrderWork extends IRegisterOrderWork {
+export interface IOrderWork extends Omit<IRegisterOrderWork, "offerId"> {
+  workPurchaseQuote?: IOrderWorkPurchaseQuote;
   workFundingWallets?: {
     assignmentId: string;
     walletId: string;

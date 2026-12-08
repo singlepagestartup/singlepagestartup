@@ -1,13 +1,9 @@
-import Decimal from "decimal.js";
-import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { storeSectionHref } from "../../../ecommerce-module/store/paths";
 import { Select } from "@sps/ui-adapter";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   linearFunnelDefinition,
-  customerStageFunding,
-  stageWorkFundingSchema,
   type IFunnelDefinition,
   type IFunnelStage,
   type TFunnelKind,
@@ -124,7 +120,6 @@ export function Editor({
     ];
   }, [drafts, savedDefinition, savedStageIds]);
   const selected = stages.find((stage) => stage.id === selectedId) ?? stages[0];
-  const [taskMaximum, setTaskMaximum] = useState<string>();
   const [removing, setRemoving] = useState<IFunnelStage>();
   const [pending, setPending] = useState<TFunnelCommand["kind"]>();
   const [feedback, setFeedback] = useState<TFeedback>();
@@ -172,78 +167,11 @@ export function Editor({
     ) {
       throw new Error("Выберите сотрудника для этапа.");
     }
-    if (
-      stage.archived ||
-      (funnel ? savedDefinition?.maintenanceSourceId : maintenanceSourceId)
-    )
-      return stage;
-    const {
-      operations,
-      payerSubjectId,
-      imageBrief,
-      imageBriefAutoGenerate,
-      coverAttachmentRole,
-      ...editable
-    } = stage;
-    if (!isMeteredPaymentMode(editable.resultPricing?.kind)) {
-      delete editable.resultPricing;
+    if (stage.coverAttachmentRole && !stage.imageBrief) {
+      const { coverAttachmentRole, ...configuration } = stage;
+      return configuration;
     }
-    const ai = options.participants.some(
-      (person) =>
-        person.id === stage.defaultAssigneeSubjectId && person.kind === "ai",
-    );
-    if (stage.behavior === "ecommerce-module-order-payment" && !ai) {
-      return { ...editable, workFunding: undefined };
-    }
-    if (!ai && !stage.workFunding && !savedDefinition?.workFunding)
-      return editable;
-    const previousStoreFunding =
-      (stage.workFunding && stage.workFunding.payer !== "customer") ||
-      (!stage.workFunding &&
-        savedDefinition?.workFunding?.payer === "store-owner");
-    if (
-      previousStoreFunding &&
-      !isMeteredPaymentMode(stage.resultPricing?.kind)
-    ) {
-      if (
-        stage.workFunding &&
-        stage.workFunding !== original?.workFunding &&
-        (!stageWorkFundingSchema.safeParse(stage.workFunding).success ||
-          [
-            stage.workFunding.maxRunAmount,
-            stage.workFunding.maxStageAmount,
-          ].some(
-            (amount) => amount !== undefined && new Decimal(amount).dp() > 8,
-          ))
-      ) {
-        throw new Error(
-          "Выберите владельца. Каждый заданный лимит должен быть положительной суммой в USD. Укажите не более восьми знаков после запятой. Лимит запуска не может превышать лимит этапа.",
-        );
-      }
-      return stage;
-    }
-    const defaultCurrency = options.currencies.find(
-      ({ slug }) => slug?.toLowerCase() === "usd",
-    );
-    if (
-      stage.workFunding?.maxRunAmount !== undefined &&
-      stage.workFunding.currencyId !== defaultCurrency?.id
-    ) {
-      throw new Error("Укажите лимит одного запуска в USD.");
-    }
-    const workFunding = {
-      ...customerStageFunding(stage, defaultCurrency?.id ?? ""),
-      currencyId: defaultCurrency?.id ?? "",
-    };
-    if (!stageWorkFundingSchema.safeParse(workFunding).success) {
-      throw new Error("Проверьте валюту и условия оплаты этапа.");
-    }
-    return {
-      ...editable,
-      ...(original?.workFunding?.payer === "customer" &&
-        operations && { operations }),
-      workFunding,
-    };
+    return stage;
   }
 
   const persist = useCallback(
@@ -289,42 +217,6 @@ export function Editor({
     [execute, locked, refresh],
   );
 
-  function taskFundingFor(stage: IFunnelStage) {
-    const stageFunding = stage.workFunding;
-    if (
-      taskMaximum === undefined ||
-      !stageFunding ||
-      stageFunding.payer === "customer"
-    )
-      return undefined;
-    const previous = savedDefinition?.workFunding;
-    const inheritedRun =
-      previous?.payer === "store-owner" &&
-      previous.currencyId === stageFunding.currencyId
-        ? previous.maxRunAmount
-        : undefined;
-    if (
-      taskMaximum &&
-      (!/^\d+(?:\.\d{1,8})?$/u.test(taskMaximum) ||
-        new Decimal(taskMaximum).lte(0) ||
-        [
-          inheritedRun,
-          stageFunding.maxRunAmount,
-          stageFunding.maxStageAmount,
-        ].some((value) => value && new Decimal(taskMaximum).lt(value)))
-    ) {
-      throw new Error(
-        "Общий лимит задачи в USD должен быть положительной суммой и покрывать заданные лимиты запуска и этапа.",
-      );
-    }
-    return {
-      payer: "store-owner" as const,
-      currencyId: stageFunding.currencyId,
-      ...(taskMaximum && { maxTaskAmount: taskMaximum }),
-      ...(inheritedRun && { maxRunAmount: inheritedRun }),
-    };
-  }
-
   async function submitSettings() {
     if (!name.trim()) {
       setFeedback({
@@ -357,11 +249,9 @@ export function Editor({
       );
     } else {
       const prepared: IFunnelStage[] = [];
-      let taskWorkFunding: ReturnType<typeof taskFundingFor>;
       for (const stage of stages) {
         try {
           prepared.push(prepareStage(stage));
-          taskWorkFunding ??= taskFundingFor(stage);
         } catch (error) {
           setSelectedId(stage.id);
           setFeedback({
@@ -380,7 +270,6 @@ export function Editor({
         maintenanceSourceId: settings.maintenanceSourceId,
         initialStageId: prepared.find((stage) => !stage.archived)!.id,
         stages: prepared,
-        ...(taskWorkFunding && { workFunding: taskWorkFunding }),
       });
       saved = await persist(
         {
@@ -416,10 +305,8 @@ export function Editor({
   async function saveStage() {
     if (!scope) return;
     let stage: IFunnelStage;
-    let taskWorkFunding: ReturnType<typeof taskFundingFor>;
     try {
       stage = prepareStage(selected);
-      taskWorkFunding = taskFundingFor(stage);
     } catch (error) {
       setFeedback({
         scope: "stage",
@@ -434,14 +321,12 @@ export function Editor({
         funnel: {
           ...scope,
           stage,
-          ...(taskWorkFunding && { taskWorkFunding }),
         },
       },
       "stage",
       "Этап сохранён.",
     );
     if (saved) {
-      if (taskWorkFunding) setTaskMaximum(undefined);
       setDrafts((current) => current.filter((item) => item.id !== stage.id));
     }
   }
@@ -640,20 +525,13 @@ export function Editor({
             multiline
             onChange={setGoal}
           />
-          {kind === "consultation" &&
-            (maintenanceSourceId ||
-              savedDefinition?.maintenanceSourceId ||
-              stages.some(
-                (stage) =>
-                  stage.workFunding && stage.workFunding.payer !== "customer",
-              ) ||
-              savedDefinition?.workFunding?.payer === "store-owner") && (
-              <TextField
-                label="ID источника для фоновой индексации"
-                value={maintenanceSourceId}
-                onChange={setMaintenanceSourceId}
-              />
-            )}
+          {kind === "consultation" && (
+            <TextField
+              label="ID источника для фоновой индексации"
+              value={maintenanceSourceId}
+              onChange={setMaintenanceSourceId}
+            />
+          )}
         </fieldset>
         <fieldset
           disabled={locked}
@@ -685,14 +563,6 @@ export function Editor({
           <fieldset disabled={locked} className="grid min-w-0 gap-4">
             <StageEditor
               employeesUrl={employeesUrl}
-              legacyFunding={savedDefinition?.workFunding}
-              taskMaximum={taskMaximum}
-              onTaskMaximumChange={setTaskMaximum}
-              maintenance={Boolean(
-                funnel
-                  ? savedDefinition?.maintenanceSourceId
-                  : maintenanceSourceId,
-              )}
               kind={kind}
               language={language}
               key={selected.id}

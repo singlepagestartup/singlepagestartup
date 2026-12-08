@@ -8,9 +8,9 @@ import { StageList } from "./StageList";
 
 function editorProps(): ComponentProps<typeof StageEditor> {
   const stage = {
-    id: "pay",
-    name: "Оплата заказа",
-    behavior: "ecommerce-module-order-payment" as const,
+    id: "confirmation",
+    name: "Подтверждение события",
+    behavior: "external-event" as const,
     defaultAssigneeSubjectId: "agent",
     actions: [],
   };
@@ -20,11 +20,8 @@ function editorProps(): ComponentProps<typeof StageEditor> {
       participants: [{ id: "agent", name: "Алиса", kind: "ai" }],
       canManageEmployees: true,
       employees: [],
-      payers: [],
-      currencies: [],
       skillsByAssignee: {},
     },
-    maintenance: false,
     kind: "individual-service",
     language: "ru",
     employeesUrl: "/ru/shop/employees",
@@ -59,7 +56,7 @@ it("shows the stage name once and places delete before save", () => {
   expect(remove).toBeDisabled();
 });
 
-it("keeps an outlined model control for automatic and fixed payment-stage selections", () => {
+it("keeps an outlined model control for automatic and fixed model selections", () => {
   const props = editorProps();
   const { rerender } = render(<StageEditor {...props} />);
   const model = screen.getByRole("button", { name: "Используемая модель" });
@@ -99,7 +96,7 @@ it("keeps keyboard reordering on each stage handle and highlights the entire row
     name: "Изменить позицию этапа «Доставка»",
   });
   fireEvent.keyDown(handle, { key: "ArrowUp" });
-  expect(onMove).toHaveBeenCalledWith("delivery", "pay");
+  expect(onMove).toHaveBeenCalledWith("delivery", props.stage.id);
   fireEvent.click(within(row!).getByRole("button", { name: "Доставка" }));
   expect(onSelect).toHaveBeenCalledWith("delivery");
   expect(screen.queryByRole("group", { name: /Действия с этапом/ })).toBeNull();
@@ -187,11 +184,7 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
   expect(
     screen.queryByText(/фотографии для обложки|обложка товара по брифу/i),
   ).toBeNull();
-  for (const name of [
-    "Что делает исполнитель",
-    "Напоминания клиенту",
-    "Оплата",
-  ]) {
+  for (const name of ["Что делает исполнитель", "Напоминания клиенту"]) {
     expect(screen.getByRole("heading", { name })).toBeVisible();
   }
   const toggle = screen.getByRole("checkbox", {
@@ -224,31 +217,4 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
   expect(toggle).not.toBeChecked();
   expect(deadline).toBeDisabled();
   expect(screen.getByText("Задача остаётся открытой")).toBeVisible();
-});
-
-it("lets a manager fund an individual service stage using its order formula", () => {
-  const props = editorProps();
-  const { rerender } = render(<StageEditor {...props} />);
-  HTMLElement.prototype.scrollIntoView = jest.fn();
-  fireEvent.keyDown(
-    screen.getByRole("combobox", { name: "Как рассчитывать стоимость работы" }),
-    { key: "Enter" },
-  );
-  expect(
-    screen.queryByRole("option", { name: "Коэффициент этапа" }),
-  ).toBeNull();
-  fireEvent.keyDown(
-    screen.getByRole("option", { name: "По формуле предложения" }),
-    { key: "Enter" },
-  );
-  const patch = (props.onChange as jest.Mock).mock.lastCall[0];
-  expect(patch.workFunding).toMatchObject({
-    payer: "customer",
-    orderFormula: true,
-  });
-  expect(patch.workFunding.multiplier).toBeUndefined();
-  rerender(<StageEditor {...props} stage={{ ...props.stage, ...patch }} />);
-  expect(
-    screen.queryByLabelText("Коэффициент стоимости для клиента"),
-  ).toBeNull();
 });

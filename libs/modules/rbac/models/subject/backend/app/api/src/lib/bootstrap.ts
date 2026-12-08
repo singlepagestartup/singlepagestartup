@@ -107,9 +107,9 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
           SubjectDI.IEcommerceOrderProceedService,
         )
         .completeDeliveredTask(task);
-      await container
-        .get<Service>(DI.IService)
-        .customerWork.orderSupport.ensure(task);
+      const subject = container.get<Service>(DI.IService);
+      await subject.orderWork.completeTask(task);
+      await subject.customerWork.orderSupport.ensure(task);
     });
     container
       .bind<EcommerceCatalog>(SubjectDI.IEcommerceCatalogService)

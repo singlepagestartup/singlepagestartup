@@ -7,7 +7,6 @@ import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
  * Then: the response gives the wallet rates for the published model selections.
  */
 import { OPEN_AI_STAGE_TEXT_DEFAULT } from "@sps/shared-utils";
-import type { IStageWorkFunding } from "@sps/crm/models/stage/sdk/model";
 import type { IModel as CrmTaskEvent } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import {
   AI_EXECUTION_ACTION_VARIANT,
@@ -21,17 +20,11 @@ import { Service } from "./index";
 import { assertApprovedWorkRate } from "./utils";
 
 const scope = { productId: "product", storeId: "store", offerId: "offer" };
-const pricingFallback = { currencyId: "usd", orderFormula: true } as const;
 
 function fixture(
   formulaPricing = false,
   currency = { slug: "usd", symbol: "$" },
 ) {
-  const pricing: IStageWorkFunding = {
-    currencyId: currency.slug,
-    payer: "customer",
-    orderFormula: true,
-  };
   const settings = {
     standalone: true,
     requiresResultAcceptance: !formulaPricing,
@@ -47,10 +40,7 @@ function fixture(
         modelId: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
         reasoning: "medium",
       },
-      workFunding: { ...pricing },
       operations: ["knowledge-search"],
-      resultPricing:
-        !formulaPricing && id === "prepare" ? { kind: "metered" } : undefined,
     })),
   };
   const catalogTariff = {
@@ -78,7 +68,9 @@ function fixture(
         },
         storesToProducts: {
           offersForProduct: jest.fn().mockResolvedValue(offers),
-          workTariff: jest.fn().mockResolvedValue(catalogTariff),
+          workPricing: jest
+            .fn()
+            .mockResolvedValue({ ...catalogTariff, mode: "metered" }),
         },
       },
       crm: {
@@ -101,7 +93,7 @@ function fixture(
     offers,
     vault,
     catalogTariff,
-    readTariff: subject.modules.ecommerce.storesToProducts.workTariff,
+    readTariff: subject.modules.ecommerce.storesToProducts.workPricing,
     providerConnections,
   };
 }
@@ -194,30 +186,20 @@ it("quotes the configured model and retrieval rates in USD", async () => {
   expect(vault.read).not.toHaveBeenCalled();
 });
 
-it("quotes only the customer-funded model in a workflow with a store-funded stage", async () => {
+it("quotes the models available in the active stages using a single offer tariff", async () => {
   const { service, definition } = fixture(true);
-  const storeFunding = {
-    payerSubjectId: "store-owner",
-    currencyId: "usd",
-    maxStageAmount: "100",
-    maxRunAmount: "10",
-  };
-  Object.assign(definition.stages[1], { workFunding: storeFunding });
-  Object.assign(definition.stages[1].provider, { modelId: "store-only-model" });
+  Object.assign(definition.stages[1], { archived: true });
+  Object.assign(definition.stages[1].provider, { modelId: "archived-model" });
   const availability = await service.availability(scope);
   expect(availability.order).toBe(true);
-  expect(availability.workTariff?.rates.length).toBeGreaterThan(0);
   expect(
     availability.workTariff?.rates.map(({ model }) => model),
-  ).not.toContain("store-only-model");
-  Object.assign(definition.stages[0], { workFunding: storeFunding });
-  await expect(service.availability(scope)).resolves.toMatchObject({
-    order: false,
-  });
+  ).not.toContain("archived-model");
+  expect(availability.workTariff?.reserveUsd).toBe("2");
 });
 
-it("withholds the rate when the offer or workflow cannot be used", async () => {
-  const { service, definition, readTariff } = fixture();
+it("withholds the rate when the offer or tariff cannot be used", async () => {
+  const { service, readTariff } = fixture();
   await expect(
     service.availability({ ...scope, storeId: "different-store" }),
   ).resolves.toEqual({
@@ -225,32 +207,10 @@ it("withholds the rate when the offer or workflow cannot be used", async () => {
     order: false,
     payAfterAcceptance: false,
   });
-
-  definition.stages[1].workFunding = {
-    ...pricingFallback,
-    payer: "customer",
-    currencyId: "other-wallet",
-  };
-  const invalidWorkflow = await service.availability(scope);
-  expect(invalidWorkflow.workTariff).toBeUndefined();
-
-  definition.stages[1].workFunding.currencyId = "usd";
   readTariff.mockResolvedValue(undefined);
   await expect(service.availability(scope)).resolves.toMatchObject({
     order: false,
     payAfterAcceptance: false,
-  });
-  for (const stage of definition.stages) {
-    stage.workFunding = {
-      payer: "customer",
-      multiplier: "0",
-      currencyId: "usd",
-    };
-  }
-  await expect(service.availability(scope)).resolves.toEqual({
-    consultation: false,
-    order: true,
-    payAfterAcceptance: true,
   });
 });
 
@@ -317,7 +277,7 @@ it("describes only complete quotes and actual per-token rates in the storefront"
   expect(catalogUsagePriceLabel().en).toContain("rates are unavailable");
 });
 
-it("uses the accepted reserve and markup after a stage-rate edit", async () => {
+it("uses the order's frozen tariff and rejects terms from another order", async () => {
   const { catalogTariff } = fixture();
   const task = {
     id: "task",
@@ -342,63 +302,35 @@ it("uses the accepted reserve and markup after a stage-rate edit", async () => {
       },
     },
   } as never);
-  const oldStage = {
-    payer: "customer" as const,
+  await expect(service.workFunding(task as never)).resolves.toEqual({
+    payer: "customer",
     currencyId: "usd",
-    multiplier: "8",
-  };
-  const effective = await service.effectiveWorkFunding(task as never, oldStage);
-  expect(effective).toMatchObject({
-    orderFormula: true,
+    reserveUsd: "2",
     workTariff: catalogTariff,
   });
-  expect(effective?.multiplier).toBeUndefined();
-  const free = { ...oldStage, multiplier: "0" };
-  await expect(
-    service.effectiveWorkFunding(task as never, free),
-  ).resolves.toEqual(free);
-  await expect(
-    service.effectiveWorkFunding(task as never, {
-      ...oldStage,
-      currencyId: "different",
-    }),
-  ).rejects.toThrow("agreed USD work reserve");
-  findByOrder.mockResolvedValue({
-    ...order,
-    paymentMode: "metered",
-    workTariff: undefined,
-  });
-  await expect(
-    service.effectiveWorkFunding(task as never, oldStage),
-  ).resolves.toEqual(oldStage);
+  findByOrder.mockResolvedValue({ ...order, customerId: "other-customer" });
+  await expect(service.workFunding(task as never)).resolves.toBeUndefined();
+  findByOrder.mockResolvedValue({ ...order, workTariff: undefined });
+  await expect(service.workFunding(task as never)).rejects.toThrow(
+    "agreed USD work tariff",
+  );
 });
 
-it("pauses model-dependent fixed orders until the store funds the stage, including an uncapped USD agreement", async () => {
-  const { service, definition, readTariff } = fixture();
+it("opens fixed-result orders when the store offer has accepted commercial terms", async () => {
+  const { service, readTariff } = fixture();
   readTariff.mockResolvedValue(undefined);
-  for (const stage of definition.stages)
-    Object.assign(stage, {
-      actions: [],
-      output: "pdf",
-      defaultAssigneeSubjectId: "expert",
-      workFunding: {
-        payer: "customer",
-        multiplier: "0",
-        currencyId: "token",
-        maxRunAmount: "0",
-      },
-    });
   await expect(service.availability(scope)).resolves.toMatchObject({
     order: false,
     workFundingRequired: true,
   });
   await expect(service.assertOrderFunding(scope)).rejects.toThrow(
-    "Set up USD funding",
+    "store offer work pricing",
   );
-  for (const stage of definition.stages)
-    Object.assign(stage, {
-      workFunding: { payerSubjectId: "owner", currencyId: "usd" },
-    });
+  readTariff.mockResolvedValue({
+    mode: "fixed-result",
+    currencyId: "rub",
+    price: "500",
+  });
   await expect(service.availability(scope)).resolves.toEqual({
     consultation: false,
     order: true,
@@ -417,6 +349,7 @@ it("uses one persistent funding-delay message per event for fixed and metered or
   };
   const task = {
     id: scope.taskId,
+    storeId: scope.storeId,
     orderId: "order",
     stageId: "file",
     assigneeId: scope.assigneeId,
@@ -425,6 +358,7 @@ it("uses one persistent funding-delay message per event for fixed and metered or
   };
   const order = {
     taskId: task.id,
+    storeId: task.storeId,
     kind: "individual-service",
     paymentMode: "fixed",
   };
@@ -465,7 +399,6 @@ it("uses one persistent funding-delay message per event for fixed and metered or
           ) => run(task),
           getFunnel: async () => ({
             definition: {
-              workFunding: { payer: "store-owner", currencyId: "usd" },
               stages: [
                 { id: "file", name: "Подготовка результата", actions: [] },
               ],

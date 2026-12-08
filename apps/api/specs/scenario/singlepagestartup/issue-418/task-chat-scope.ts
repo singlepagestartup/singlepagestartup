@@ -16,6 +16,8 @@ import { Handler as Knowledge } from "@sps/rbac/models/subject/backend/app/api/s
 interface IScope {
   storeId: string;
   funnelId: string;
+  offerId: string;
+  productId: string;
   ownerId: string;
   ownerProfileId: string;
   buyerId: string;
@@ -135,6 +137,8 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
   const task = await crm.task.open({
     storeId: scope.storeId,
     funnelId: scope.funnelId,
+    offerId: scope.offerId,
+    productId: scope.productId,
     actorId: scope.buyerId,
     customerId: scope.buyerId,
     operationKey: "channel-intake:" + workThread.id,

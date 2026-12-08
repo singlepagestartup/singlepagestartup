@@ -644,7 +644,7 @@ knowledge and open the support thread to speak with the store.
 
 To set the store’s markup on measured provider cost, open **Products → Edit → Pricing formula**,
 select the store rates and edit `work_markup_percent`. Enter `100` for twice the cost. The product formula,
-the per-offer checkout price, and the stage funding settings are described in
+the fixed result price, and the payment terms saved with each order are described in
 the [store offer pricing guide](libs/modules/ecommerce/relations/stores-to-products/README.md).
 
 ## Testing Convention (BDD Required)
