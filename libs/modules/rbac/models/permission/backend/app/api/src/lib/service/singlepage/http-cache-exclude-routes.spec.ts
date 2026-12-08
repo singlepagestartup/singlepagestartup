@@ -26,7 +26,6 @@ it.each([
   "/api/rbac/subjects-to-ecommerce-module-orders",
   "/api/rbac/subjects-to-file-storage-module-files",
   "/api/rbac/subjects-to-billing-module-transactions/admin-records",
-  "/api/crm/tasks-to-billing-module-transactions/admin-records",
   "/api/crm/tasks-to-stages-to-billing-module-transactions/admin-records",
   "/api/rbac/executions/admin-records",
   "/api/rbac/subjects-to-executions/admin-records",

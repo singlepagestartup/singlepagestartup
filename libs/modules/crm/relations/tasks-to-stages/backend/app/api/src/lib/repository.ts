@@ -29,7 +29,6 @@ import type {
 } from "@sps/crm/models/funnel/sdk/model";
 
 import { alias } from "drizzle-orm/pg-core";
-import { Table as TaskEventLink } from "@sps/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
 import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
 import { Table as FunnelStage } from "@sps/crm/relations/funnels-to-stages/backend/repository/database";
@@ -46,12 +45,37 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await trackRepositoryRead(Stage, this.db);
     await trackRepositoryRead(Table, this.db);
     await trackRepositoryRead(FunnelTask, this.db);
+    const history = alias(Table, "earlier_task_history");
+    const previous = this.db
+      .select({ stageId: history.stageId })
+      .from(history)
+      .where(
+        and(
+          eq(history.taskId, Table.taskId),
+          eq(history.variant, "history"),
+          lt(history.revision, Table.revision),
+          inArray(Table.kind, ["transitioned", "migrated"]),
+        ),
+      )
+      .orderBy(desc(history.revision))
+      .limit(1)
+      .as("previous_task_history");
+    const previousStage = alias(Stage, "previous_task_history_stage");
+    const stageState = alias(Table, "event_stage_state");
+    const request = alias(Table, "event_work_request");
+    const cause = alias(Table, "event_cause");
     return this.db
       .select({
         id: Table.id,
         key: Stage.key,
         kind: Table.kind,
         publication: FunnelTask.funnelId,
+        previousStageId: sql<string | null>`case
+          when ${Table.kind} = 'transitioned' and ${Table.status} = 'closed' then ${Stage.key}
+          when ${Table.kind} in ('transitioned', 'migrated') then ${previousStage.key}
+        end`,
+        workRequestEventId: request.id,
+        causeId: sql<string | null>`coalesce(${stageState.id}, ${cause.id})`,
       })
       .from(Table)
       .innerJoin(Stage, eq(Stage.id, Table.stageId))
@@ -62,7 +86,61 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(FunnelTask.variant, "primary"),
         ),
       )
+      .leftJoinLateral(previous, sql`true`)
+      .leftJoin(previousStage, eq(previousStage.id, previous.stageId))
+      .leftJoin(
+        stageState,
+        and(
+          eq(Table.kind, "stage-entry"),
+          eq(stageState.taskId, Table.taskId),
+          eq(stageState.stageId, Table.stageId),
+          ne(stageState.variant, "history"),
+        ),
+      )
+      .leftJoin(
+        request,
+        and(
+          eq(request.taskId, Table.taskId),
+          eq(request.variant, "history"),
+          eq(request.revision, this.workRequestRevision()),
+          lt(request.revision, Table.revision),
+        ),
+      )
+      .leftJoin(
+        cause,
+        and(
+          eq(cause.taskId, Table.taskId),
+          eq(cause.variant, "history"),
+          eq(
+            cause.revision,
+            sql`case when ${Table.kind} = 'customer-work-resumed'
+            then (${Table.detail}->>'sourceRevision')::integer
+            else (${Table.detail}->>'causeRevision')::integer end`,
+          ),
+          lt(cause.revision, Table.revision),
+        ),
+      )
       .where(inArray(Table.id, eventIds));
+  }
+
+  async eventRevision(taskId: string, id: string, beforeRevision: number) {
+    const [row] = await this.db
+      .select({ revision: Table.revision })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          eq(Table.taskId, taskId),
+          eq(Table.variant, "history"),
+          lt(Table.revision, beforeRevision),
+        ),
+      );
+    if (!row) {
+      throw new Error(
+        "Conflict error. The source event must belong to this task",
+      );
+    }
+    return row.revision;
   }
 
   async funnelStages(funnelId: string, keys: string[]) {
@@ -260,16 +338,30 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  private workRequestLinks(requestId: string) {
-    return this.db
-      .select({ id: TaskEventLink.sourceTaskToStageId })
-      .from(TaskEventLink)
+  private workRequestRevision() {
+    return sql<number>`case when ${Table.kind} = 'customer-work-resumed'
+      then (${Table.detail}->>'sourceRevision')::integer
+      else (${Table.detail}->>'workRequestRevision')::integer
+    end`;
+  }
+
+  private workRequestMatches(taskId: string, requestId: string) {
+    const request = alias(Table, "work_request_origin");
+    const revision = this.db
+      .select({ revision: request.revision })
+      .from(request)
       .where(
         and(
-          eq(TaskEventLink.targetTaskToStageId, requestId),
-          eq(TaskEventLink.variant, "work-request"),
+          eq(request.id, requestId),
+          eq(request.taskId, taskId),
+          eq(request.variant, "history"),
+          lt(request.revision, Table.revision),
         ),
       );
+    return and(
+      eq(Table.variant, "history"),
+      inArray(this.workRequestRevision(), revision),
+    );
   }
 
   async hasOtherPendingWork(
@@ -287,7 +379,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ne(Table.id, eventId),
           or(
             eq(Table.id, requestId),
-            inArray(Table.id, this.workRequestLinks(requestId)),
+            this.workRequestMatches(taskId, requestId),
           ),
         ),
       )
@@ -313,7 +405,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(Table.taskId, taskId),
           or(
             eq(Table.id, requestId),
-            inArray(Table.id, this.workRequestLinks(requestId)),
+            this.workRequestMatches(taskId, requestId),
           ),
           sql`${Table.detail}->>'workReplyCompleted' = 'true'`,
         ),
@@ -336,7 +428,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(Table.pending, true),
           eq(Table.kind, "stage-check"),
           ne(Table.id, eventId),
-          inArray(Table.id, this.workRequestLinks(requestId)),
+          this.workRequestMatches(taskId, requestId),
         ),
       );
   }
@@ -427,7 +519,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async page(taskId: string, { cursor, limit = 50 }: IPageInput) {
-    const predicates = [eq(Table.taskId, taskId), eq(Table.variant, "history")];
+    const predicates = [
+      eq(Table.taskId, taskId),
+      eq(Table.variant, "history"),
+      ne(Table.kind, "stage-state"),
+    ];
     if (cursor) {
       const revision = Number(cursor);
       if (
@@ -489,41 +585,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
       and: [{ column: "taskId", method: "eq", value: taskId }],
     });
     await trackRepositoryRead(Stage, this.db);
-    await trackRepositoryRead(TaskEventLink, this.db);
-    const previousState = alias(Table, "previous_task_stage_state");
-    const previousStage = alias(Stage, "previous_task_stage");
     const visits = await this.db
-      .selectDistinct({
-        stageId: Stage.key,
-        previousStageId: previousStage.key,
-      })
+      .selectDistinct({ stageId: Stage.key })
       .from(Table)
       .innerJoin(Stage, eq(Stage.id, Table.stageId))
-      .leftJoin(
-        TaskEventLink,
-        and(
-          eq(TaskEventLink.sourceTaskToStageId, Table.id),
-          eq(TaskEventLink.variant, "previous-stage"),
-        ),
-      )
-      .leftJoin(
-        previousState,
-        eq(previousState.id, TaskEventLink.targetTaskToStageId),
-      )
-      .leftJoin(previousStage, eq(previousStage.id, previousState.stageId))
       .where(
         and(
           eq(Table.taskId, taskId),
           lte(Table.revision, revision),
-          inArray(Table.kind, ["opened", "transitioned", "migrated"]),
+          or(
+            eq(Table.variant, "history"),
+            inArray(Table.variant, ["current", "completed", "closed"]),
+          ),
         ),
       );
-    return [
-      ...new Set(
-        visits.flatMap(({ stageId, previousStageId }) =>
-          previousStageId ? [previousStageId, stageId] : [stageId],
-        ),
-      ),
-    ];
+    return visits.map(({ stageId }) => stageId);
   }
 }

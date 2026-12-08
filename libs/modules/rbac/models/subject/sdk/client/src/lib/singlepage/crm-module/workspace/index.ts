@@ -63,7 +63,10 @@ const topics = [
   "social.profiles-to-skills",
   "billing.transactions",
   "rbac.subjects-to-billing-module-transactions",
-  "crm.tasks-to-billing-module-transactions",
+  "rbac.executions-to-billing-module-transactions",
+  "rbac.executions-to-crm-module-tasks-to-stages",
+  "crm.tasks-to-stages-to-billing-module-transactions",
+  "billing.transactions-to-transactions",
 ];
 
 function workspaceRoute(id: string) {

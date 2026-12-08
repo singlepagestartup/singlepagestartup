@@ -5,13 +5,20 @@ import type {
   IWorkFundingSnapshot,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import type { SubjectServiceDependencies } from "../index";
-import type { ITaskEventDetail } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 
 import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
 import type { WorkLedger } from "./work-ledger";
 import { criteria, inIds } from "../ecommerce/customer-work/utils";
 
 const Money = Decimal.clone({ precision: 96 });
+
+export interface IWorkWallets {
+  payerWalletId: string;
+  recipientWalletId: string;
+  recipientSubjectId: string;
+  revenueAssignmentId: string;
+  bankStoreId: string;
+}
 
 interface IRequestHold {
   storeId: string;
@@ -22,7 +29,7 @@ interface IRequestHold {
   currencyId: string;
   amount: string;
   markupPercent: string;
-  approvedWallets?: ITaskEventDetail["budgetWallets"];
+  approvedWallets?: IWorkWallets;
 }
 
 interface IAcceptedWork {
@@ -35,7 +42,7 @@ interface IAcceptedWork {
   currencyId: string;
   actualCost?: true;
   requestHoldId?: string;
-  approvedWallets?: ITaskEventDetail["budgetWallets"];
+  approvedWallets?: IWorkWallets;
 }
 
 export class WorkPayment {

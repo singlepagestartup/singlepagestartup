@@ -140,22 +140,13 @@
             "command": "nx run @sps/crm:relations:funnels-to-ecommerce-module-stores-to-products:repository-generate"
           },
           {
-            "command": "nx run @sps/crm:relations:tasks-to-billing-module-transactions:repository-generate"
-          },
-          {
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-billing-module-transactions:repository-generate"
           },
           {
             "command": "nx run @sps/crm:relations:tasks-to-tasks:repository-generate"
           },
           {
-            "command": "nx run @sps/crm:relations:tasks-to-stages-to-tasks-to-stages:repository-generate"
-          },
-          {
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-billing-module-wallets:repository-generate"
-          },
-          {
-            "command": "nx run @sps/crm:relations:tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets:repository-generate"
           },
           {
             "command": "nx run @sps/crm:relations:requests-to-tasks-to-stages:repository-generate"
@@ -167,16 +158,10 @@
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-ecommerce-module-stores-to-products:repository-generate"
           },
           {
-            "command": "nx run @sps/crm:relations:tasks-to-stages-to-billing-module-currencies:repository-generate"
-          },
-          {
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files:repository-generate"
           },
           {
             "command": "nx run @sps/crm:relations:tasks-to-tasks-to-stages:repository-generate"
-          },
-          {
-            "command": "nx run @sps/crm:relations:forms-to-tasks-to-stages:repository-generate"
           }
         ]
       }
@@ -263,22 +248,13 @@
             "command": "nx run @sps/crm:relations:funnels-to-ecommerce-module-stores-to-products:repository-migrate"
           },
           {
-            "command": "nx run @sps/crm:relations:tasks-to-billing-module-transactions:repository-migrate"
-          },
-          {
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-billing-module-transactions:repository-migrate"
           },
           {
             "command": "nx run @sps/crm:relations:tasks-to-tasks:repository-migrate"
           },
           {
-            "command": "nx run @sps/crm:relations:tasks-to-stages-to-tasks-to-stages:repository-migrate"
-          },
-          {
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-billing-module-wallets:repository-migrate"
-          },
-          {
-            "command": "nx run @sps/crm:relations:tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets:repository-migrate"
           },
           {
             "command": "nx run @sps/crm:relations:requests-to-tasks-to-stages:repository-migrate"
@@ -290,16 +266,10 @@
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-ecommerce-module-stores-to-products:repository-migrate"
           },
           {
-            "command": "nx run @sps/crm:relations:tasks-to-stages-to-billing-module-currencies:repository-migrate"
-          },
-          {
             "command": "nx run @sps/crm:relations:tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files:repository-migrate"
           },
           {
             "command": "nx run @sps/crm:relations:tasks-to-tasks-to-stages:repository-migrate"
-          },
-          {
-            "command": "nx run @sps/crm:relations:forms-to-tasks-to-stages:repository-migrate"
           }
         ]
       }
@@ -1022,36 +992,6 @@
         ]
       }
     },
-    "relations:tasks-to-billing-module-transactions:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/crm/relations/tasks-to-billing-module-transactions/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:tasks-to-billing-module-transactions:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/crm/relations/tasks-to-billing-module-transactions/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
     "relations:tasks-to-stages-to-billing-module-transactions:repository-generate": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -1112,36 +1052,6 @@
         ]
       }
     },
-    "relations:tasks-to-stages-to-tasks-to-stages:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:tasks-to-stages-to-tasks-to-stages:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
     "relations:tasks-to-stages-to-billing-module-wallets:repository-generate": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -1165,36 +1075,6 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/crm/relations/tasks-to-stages-to-billing-module-wallets/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
-    "relations:tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
@@ -1292,36 +1172,6 @@
         ]
       }
     },
-    "relations:tasks-to-stages-to-billing-module-currencies:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/crm/relations/tasks-to-stages-to-billing-module-currencies/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:tasks-to-stages-to-billing-module-currencies:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/crm/relations/tasks-to-stages-to-billing-module-currencies/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
     "relations:tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files:repository-generate": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -1375,36 +1225,6 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/crm/relations/tasks-to-tasks-to-stages/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
-    "relations:forms-to-tasks-to-stages:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/crm/relations/forms-to-tasks-to-stages/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
-    "relations:forms-to-tasks-to-stages:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/crm/relations/forms-to-tasks-to-stages/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

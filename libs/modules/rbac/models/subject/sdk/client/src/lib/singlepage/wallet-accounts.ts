@@ -31,6 +31,14 @@ function authorized(props: IAccountRequest) {
   };
 }
 const path = (id: string) => `${route}/${id}/billing-module/accounts`;
+const workReceiptTopics = [
+  "rbac.subjects-to-billing-module-transactions",
+  "rbac.executions-to-billing-module-transactions",
+  "rbac.executions-to-crm-module-tasks-to-stages",
+  "crm.tasks-to-stages-to-billing-module-transactions",
+  "billing.transactions-to-transactions",
+];
+
 export function walletAccounts(props: IAccountRequest & { enabled?: boolean }) {
   const location = path(props.id);
   const enabled = props.enabled !== false && Boolean(props.id);
@@ -47,8 +55,7 @@ export function walletAccounts(props: IAccountRequest & { enabled?: boolean }) {
         "billing.wallets",
         "billing.wallets-to-currencies",
         "billing.transactions",
-    "rbac.subjects-to-billing-module-transactions",
-    "crm.tasks-to-billing-module-transactions",
+        ...workReceiptTopics,
         "ecommerce.stores",
         "ecommerce.stores-to-products",
         "ecommerce.stores-to-billing-module-wallets",
@@ -84,8 +91,7 @@ export async function walletCommand<C extends IWalletCommand>(
 const readTopics = {
   history: [
     "billing.transactions",
-    "rbac.subjects-to-billing-module-transactions",
-    "crm.tasks-to-billing-module-transactions",
+    ...workReceiptTopics,
     "billing.transactions-to-wallets",
     "rbac.subjects-to-billing-module-wallets",
   ],
@@ -111,8 +117,7 @@ const readTopics = {
   orderPayments: [
     "ecommerce.orders",
     "billing.transactions",
-    "rbac.subjects-to-billing-module-transactions",
-    "crm.tasks-to-billing-module-transactions",
+    ...workReceiptTopics,
     "billing.invoices",
     "ecommerce.orders-to-billing-module-transactions",
     "rbac.subjects-to-ecommerce-module-orders",
@@ -123,8 +128,7 @@ const readTopics = {
     "billing.wallets",
     "billing.wallets-to-currencies",
     "billing.transactions",
-    "rbac.subjects-to-billing-module-transactions",
-    "crm.tasks-to-billing-module-transactions",
+    ...workReceiptTopics,
     "ecommerce.stores-to-products",
     "ecommerce.stores-to-billing-module-wallets",
     "rbac.subjects-to-billing-module-wallets",

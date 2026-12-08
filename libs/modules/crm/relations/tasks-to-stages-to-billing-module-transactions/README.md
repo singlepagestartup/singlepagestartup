@@ -1,3 +1,5 @@
 # Task event transactions
 
-The `work` variant connects a Billing transaction to the CRM task history entry that triggered the run. The writer checks that the history entry belongs to the same task as the funded work. The run budget uses this link to count all paid steps in that run.
+A customer hold or independent transfer uses the `work` variant to link its transaction to the triggering task event. A task-wide operation uses `task-scope` on its opening event. The writer verifies that the referenced event belongs to the task. An independent reservation can carry its approved spending limits on this link. The `budget-stage` variant links a stage-funded independent reservation to its stage.
+
+For agent calls RBAC Execution owns the budget scope and the links to the originating stage and reservation. Later payouts, collections and releases can be traced through Billing to their reservation.

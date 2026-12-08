@@ -35,6 +35,13 @@ afterAll(async () => {
 it.each([
   { multiplier: "2", runLimit: "1.50", balance: "100", allowed: true },
   { multiplier: "1.2", runLimit: "1.50", balance: "100", allowed: true },
+  {
+    multiplier: "2",
+    runLimit: "1.50",
+    balance: "50",
+    allowed: true,
+    changeRecipient: true,
+  },
   { multiplier: "0", runLimit: "0", balance: "0", allowed: false },
   { multiplier: "2", runLimit: "0.00001", balance: "100", allowed: false },
   { multiplier: "2", runLimit: "1.50", balance: "0", allowed: false },
@@ -60,6 +67,7 @@ it.each([
     runLimit,
     balance,
     allowed,
+    changeRecipient = false,
     storeFunded = false,
     actualBill = false,
   }) => {
@@ -265,6 +273,24 @@ it.each([
               priceKey: quote.price.key,
               operationKey: randomUUID(),
             });
+            if (changeRecipient) {
+              expect((await work.view(buyer.id, scope)).rateApproved).toBe(
+                true,
+              );
+              await ecommerce.storesToBillingModuleWallets.assign({
+                storeId: store.id,
+                walletId: await createAccount(owner.id),
+                currencyId: usd.id,
+                role: "revenue",
+              });
+              const changed = await work.view(buyer.id, scope);
+              expect(changed.rateApproved).toBe(false);
+              expect(changed.approvedWalletId).toBeUndefined();
+              expect(
+                await billing.walletsToCurrencies.total(buyerWallet, usd.id),
+              ).toBe(balance);
+              throw rollback;
+            }
           } else {
             expect(quote.price).toBeUndefined();
           }

@@ -29,6 +29,7 @@ import {
 
 import { Table as TaskOrder } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/backend/repository/database";
 import { Table as TaskOffer } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/backend/repository/database";
+import { Table as TaskLink } from "@sps/crm/relations/tasks-to-tasks/backend/repository/database";
 import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 
@@ -221,6 +222,25 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         inArray(column === "productId" ? Offer.productId : Offer.id, values),
       );
+  }
+
+  async consultationForOrderTask(
+    orderTaskId: string,
+    consultationTaskId: string,
+  ) {
+    await trackRepositoryRead(TaskLink, this.db);
+    const [link] = await this.db
+      .select({ id: TaskLink.id })
+      .from(TaskLink)
+      .where(
+        and(
+          eq(TaskLink.taskId, orderTaskId),
+          eq(TaskLink.relatedTaskId, consultationTaskId),
+          eq(TaskLink.variant, "consultation"),
+        ),
+      )
+      .limit(1);
+    return link;
   }
 
   async attachOffer(taskId: string, offerId: string) {

@@ -1,11 +1,10 @@
 import "reflect-metadata";
+import { randomUUID } from "node:crypto";
 import { createService as createOrderFiles } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createOrders } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { createService as createOffers } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
-import { createService as createCurrencies } from "@sps/crm/relations/tasks-to-stages-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
-import { createService as createSourceEvents } from "@sps/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { createService as createBudgetWallet } from "@sps/crm/relations/tasks-to-stages-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { createService as createRequests } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { createService as createForms } from "@sps/crm/relations/forms-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createRelatedTasks } from "@sps/crm/relations/tasks-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import type {
   ITaskEventDetail,
@@ -27,7 +26,10 @@ import {
   type IPageInput,
   type TEvidenceKind,
 } from "@sps/crm/models/funnel/sdk/model";
-import { taskEvidenceSchema } from "@sps/crm/models/task/sdk/model";
+import {
+  taskEvidenceSchema,
+  type TTaskStatus,
+} from "@sps/crm/models/task/sdk/model";
 import type { IModel } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import type { Repository } from "../../repository";
 
@@ -52,11 +54,9 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
       createOrderFiles(this.appAssembly),
       createOrders(this.appAssembly),
       createOffers(this.appAssembly),
-      createCurrencies(this.appAssembly),
+      createBudgetWallet(this.appAssembly),
       createRelatedTasks(this.appAssembly),
-      createSourceEvents(this.appAssembly),
       createRequests(this.appAssembly),
-      createForms(this.appAssembly),
     ];
   }
 
@@ -67,7 +67,7 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
   async projectReferences<
     Row extends {
       id: string;
-      detail: ITaskEventReferenceDetail;
+      detail: typeof Table.$inferSelect.detail;
       externalCause?: string | null;
     },
   >(rows: Row[]) {
@@ -94,18 +94,30 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
         ].includes(context.kind)
           ? context.publication
           : undefined;
+      const { causeRevision, workRequestRevision, ...storedDetail } =
+        row.detail;
+      const previousStageId =
+        context?.kind === "customer-handoff-requested"
+          ? context.key
+          : context?.previousStageId;
       let detail: ITaskEventReferenceDetail = {
-        ...row.detail,
+        ...storedDetail,
+        ...(previousStageId && { previousStageId }),
+        ...(context?.workRequestEventId && {
+          workRequestEventId: context.workRequestEventId,
+        }),
         stageId: context?.key,
         ...(publication && { publicationId: publication }),
       };
       let actorId: string | null = null;
-      let causeId = externalCause ?? null;
+      let causeId = context?.causeId ?? externalCause ?? null;
       for (const references of projections) {
         const values = references.get(row.id);
         if (!values) continue;
         actorId = values.actorId ?? actorId;
-        causeId = values.causeId ?? causeId;
+        if (causeRevision === undefined) {
+          causeId = values.causeId ?? causeId;
+        }
         const patch = values.detail;
         if (!patch) continue;
         detail = {
@@ -322,6 +334,22 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
     );
   }
 
+  async recordStageVisit(task: IStageStateTask & { status: TTaskStatus }) {
+    const stage = await this.stageForTask(task.id, task.stageId);
+    await this.owner().insert({
+      taskId: task.id,
+      stageId: stage.id,
+      status: task.status,
+      revision: task.revision,
+      assignmentRevision: task.assignmentRevision,
+      variant: "history",
+      kind: "stage-state",
+      operationKey: randomUUID(),
+      operationDigest: "",
+      detail: {},
+    });
+  }
+
   setPending(id: string, pending: boolean) {
     return this.owner().setPending(id, pending);
   }
@@ -429,7 +457,12 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
     data: typeof Table.$inferInsert &
       ITaskEventReferenceInput & { detail: ITaskEventDetail },
   ) {
-    const { stageId: stageKey, publicationId, ...detail } = data.detail;
+    const {
+      stageId: stageKey,
+      publicationId,
+      previousStageId,
+      ...detail
+    } = data.detail;
     let input: ITaskEventReferenceInput = { ...data, detail };
     const writes: ((eventId: string) => Promise<void>)[] = [];
     for (const store of this.eventStores) {
@@ -442,11 +475,11 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
       input.detail.assigneeId ||
       input.detail.customerId ||
       input.detail.previousCustomerId ||
-      input.detail.budgetWallets ||
+      input.detail.budgetPayerWalletId ||
       input.detail.cartSelection?.proposalId ||
       input.detail.messageId ||
       input.detail.replyActionId ||
-      (input.causeType && input.causeId) ||
+      (input.causeType === "request" && input.causeId) ||
       (input.evidenceReference &&
         input.detail.evidence?.kind === "model-result" &&
         input.detail.evidence.resultId)
@@ -455,12 +488,47 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
         "Configuration error. Task event references require their owning module",
       );
     }
-    const { actorId, causeId, causeType, evidenceReference, ...fields } = data;
+    const {
+      actorId,
+      causeId,
+      causeType,
+      causeExecutionId,
+      evidenceReference,
+      ...fields
+    } = data;
     return this.owner().transaction(async () => {
+      const { workRequestEventId, ...storedDetail } = input.detail;
+      let workRequestRevision: number | undefined;
+      if (workRequestEventId && data.kind !== "customer-work-resumed") {
+        workRequestRevision = await this.owner().eventRevision(
+          data.taskId,
+          workRequestEventId,
+          data.revision,
+        );
+      }
+      let causeRevision: number | undefined;
+      let storedExternalCause = input.causeId ?? null;
+      if (input.causeType === "task-event" && input.causeId) {
+        storedExternalCause = null;
+        if (
+          data.kind !== "stage-entry" &&
+          data.kind !== "customer-work-resumed"
+        ) {
+          causeRevision = await this.owner().eventRevision(
+            data.taskId,
+            input.causeId,
+            data.revision,
+          );
+        }
+      }
       const row = await this.owner().insert({
         ...fields,
-        externalCause: input.causeId ?? null,
-        detail: input.detail,
+        externalCause: storedExternalCause,
+        detail: {
+          ...storedDetail,
+          ...(causeRevision !== undefined && { causeRevision }),
+          ...(workRequestRevision !== undefined && { workRequestRevision }),
+        },
       });
       for (const attach of writes) await attach(row.id);
       const { externalCause, ...event } = row;

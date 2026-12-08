@@ -25,7 +25,6 @@ import { Table as Settlements } from "@sps/billing/relations/transactions-to-tra
 import { Table as Operation } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
-import { Table as StoreWallet } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
@@ -33,10 +32,10 @@ import { Table as Funnel } from "@sps/crm/models/funnel/backend/repository/datab
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
 import { Table as FunnelTasks } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
-import { Table as TaskEventLinks } from "@sps/crm/relations/tasks-to-stages-to-tasks-to-stages/backend/repository/database";
 import { Table as TaskStages } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import { Table as WalletOwners } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
-import { Table as TaskTransactions } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/repository/database";
+import { Table as StageTransactions } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/repository/database";
+import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
 import { Table as SubjectTransactions } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 
 const service = createService(createAppAssembly());
@@ -85,6 +84,19 @@ async function createTask(scope: string, id = randomUUID()) {
   await db
     .insert(FunnelTasks)
     .values({ taskId: id, funnelId: funnel.id, variant: "primary" });
+  await db.insert(TaskStages).values({
+    taskId: id,
+    stageId,
+    variant: "current",
+    kind: "stage-state",
+    status: "unknown",
+    revision: 0,
+    assignmentRevision: 0,
+    operationKey: "work",
+    operationDigest: "",
+    detail: {},
+  });
+  await createEvent(id, 0, undefined, "opened");
   fixtureTasks.push(id);
   fixtureFunnels.push(funnel.id);
   return id;
@@ -98,6 +110,17 @@ async function createEvent(
     : "customer-message",
 ) {
   const db = consistencyContext.getStore()?.database ?? getDrizzle({});
+  const [request] = workRequestEventId
+    ? await db
+        .select({ revision: TaskStages.revision })
+        .from(TaskStages)
+        .where(eq(TaskStages.id, workRequestEventId))
+    : [];
+  const detail = request
+    ? kind === "customer-work-resumed"
+      ? { sourceRevision: request.revision }
+      : { workRequestRevision: request.revision }
+    : {};
   const [event] = await db
     .insert(TaskStages)
     .values({
@@ -110,32 +133,32 @@ async function createEvent(
       assignmentRevision: 0,
       operationKey: randomUUID(),
       operationDigest: randomUUID(),
-      detail: {},
+      detail,
     })
     .returning();
-  if (workRequestEventId) {
-    await db.insert(TaskEventLinks).values({
-      sourceTaskToStageId: event.id,
-      targetTaskToStageId: workRequestEventId,
-      variant: "work-request",
-    });
-  }
   return event.id;
 }
 
-async function unlinkSettlements(taskIds: string[]) {
+async function deleteTaskTransactions(taskIds: string[]) {
   const db = getDrizzle({});
+  const roots = await db
+    .selectDistinct({ id: StageTransactions.transactionId })
+    .from(StageTransactions)
+    .innerJoin(TaskStages, eq(TaskStages.id, StageTransactions.taskToStageId))
+    .where(inArray(TaskStages.taskId, taskIds));
+  if (!roots.length) {
+    return;
+  }
+  const ids = roots.map(({ id }) => id);
+  const movements = await db
+    .selectDistinct({ id: Settlements.sourceTransactionId })
+    .from(Settlements)
+    .where(inArray(Settlements.targetTransactionId, ids));
+  const allIds = [...new Set([...ids, ...movements.map(({ id }) => id)])];
   await db
     .delete(Settlements)
-    .where(
-      inArray(
-        Settlements.sourceTransactionId,
-        db
-          .select({ id: TaskTransactions.transactionId })
-          .from(TaskTransactions)
-          .where(inArray(TaskTransactions.taskId, taskIds)),
-      ),
-    );
+    .where(inArray(Settlements.sourceTransactionId, allIds));
+  await db.delete(Operation).where(inArray(Operation.id, allIds));
 }
 async function openTestWallet(subjectId: string, amount?: string) {
   const walletId =
@@ -189,28 +212,14 @@ beforeAll(async () => {
   await openTestWallet(recipientId);
   await openTestWallet(providerSubjectId);
 });
-it("restores the approved work accounts from event participants and wallet assignments", async () => {
+it("reads the approved payer from its relation and keeps the bank terms digest on the approval", async () => {
   const rollback = new Error("Roll back the approved accounts fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
       const db = consistencyContext.getStore()!.database!;
       const wallets = service.module.subjectsToBillingModuleWallets;
       const payerWalletId = await wallets.ensureDefaultWallet(senderId);
-      const recipientWalletId = await wallets.ensureDefaultWallet(recipientId);
-      const [revenue] = await db
-        .insert(StoreWallet)
-        .values([
-          { storeId, walletId: recipientWalletId, variant: "revenue" },
-          { storeId, walletId: recipientWalletId, variant: "servicing" },
-        ])
-        .returning();
-      const budgetWallets = {
-        payerWalletId,
-        recipientWalletId,
-        recipientSubjectId: recipientId,
-        revenueAssignmentId: revenue.id,
-        bankStoreId: storeId,
-      };
+      const bankTermsKey = "a".repeat(64);
       const events = service.modules.crm.tasksToStages;
       const event = await events.append({
         taskId,
@@ -225,21 +234,21 @@ it("restores the approved work accounts from event participants and wallet assig
         operationDigest: randomUUID(),
         detail: {
           customerId: senderId,
-          budgetWallets,
-          budgetCurrencyId: currencyId,
+          budgetPayerWalletId: payerWalletId,
+          bankTermsKey,
         },
       });
       const [raw] = await db
         .select()
         .from(TaskStages)
         .where(eq(TaskStages.id, event.id));
-      expect(raw.detail).toEqual({});
+      expect(raw.detail).toEqual({ bankTermsKey });
       expect(await events.findById({ id: event.id })).toMatchObject({
         actorId: senderId,
         detail: {
           customerId: senderId,
-          budgetWallets,
-          budgetCurrencyId: currencyId,
+          budgetPayerWalletId: payerWalletId,
+          bankTermsKey,
         },
       });
       const actorQuery = {
@@ -266,6 +275,10 @@ it("pages through every receipt even when wallet operations share a timestamp", 
   await db.insert(Store).values({ id: historyStore });
   const historyTask = await createTask(historyStore);
   try {
+    const [stage] = await db
+      .select()
+      .from(TaskStages)
+      .where(eq(TaskStages.taskId, historyTask));
     const receipts = await db
       .insert(Operation)
       .values(
@@ -280,18 +293,23 @@ it("pages through every receipt even when wallet operations share a timestamp", 
     await db
       .insert(Denominations)
       .values(receipts.map(({ id }) => ({ transactionId: id, currencyId })));
-    await db.insert(TaskTransactions).values(
+    await db.insert(StageTransactions).values(
       receipts.map(({ id }) => ({
         id,
         transactionId: id,
-        taskId: historyTask,
+        taskToStageId: stage.id,
+        variant: "task-scope",
       })),
     );
-    await db.insert(TaskTransactions).values([
-      { transactionId: receipts[0].id, taskId: historyTask, variant: "work" },
+    await db.insert(StageTransactions).values([
       {
         transactionId: receipts[0].id,
-        taskId: historyTask,
+        taskToStageId: stage.id,
+        variant: "task-scope",
+      },
+      {
+        transactionId: receipts[0].id,
+        taskToStageId: stage.id,
         variant: "reference",
       },
     ]);
@@ -348,34 +366,13 @@ it("pages through every receipt even when wallet operations share a timestamp", 
       true,
     );
   } finally {
-    await db
-      .delete(Operation)
-      .where(
-        inArray(
-          Operation.id,
-          db
-            .select({ id: TaskTransactions.transactionId })
-            .from(TaskTransactions)
-            .where(eq(TaskTransactions.taskId, historyTask)),
-        ),
-      );
+    await deleteTaskTransactions([historyTask]);
     await db.delete(Store).where(eq(Store.id, historyStore));
   }
 });
 afterAll(async () => {
   const db = getDrizzle({});
-  await unlinkSettlements(fixtureTasks);
-  await db
-    .delete(Operation)
-    .where(
-      inArray(
-        Operation.id,
-        db
-          .select({ id: TaskTransactions.transactionId })
-          .from(TaskTransactions)
-          .where(inArray(TaskTransactions.taskId, fixtureTasks)),
-      ),
-    );
+  await deleteTaskTransactions(fixtureTasks);
   await deleteTestSubjects([senderId, recipientId, providerSubjectId]);
   await db.delete(TaskStages).where(inArray(TaskStages.taskId, fixtureTasks));
   await db.delete(FunnelTasks).where(inArray(FunnelTasks.taskId, fixtureTasks));
@@ -388,6 +385,157 @@ afterAll(async () => {
   resetPostgresClient();
   const kv = new KvProvider({ type: KV_PROVIDER }).client;
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
+});
+
+const executionBudgets = [
+  {
+    label: "a stage cap",
+    scope: "stage",
+    stageAmount: "4",
+    taskAmount: "6",
+    runAmount: "5",
+  },
+  {
+    label: "stage funding without a cap",
+    scope: "stage",
+    stageAmount: undefined,
+    taskAmount: undefined,
+    runAmount: undefined,
+  },
+  {
+    label: "a task cap",
+    scope: "task",
+    stageAmount: undefined,
+    taskAmount: "6",
+    runAmount: "5",
+  },
+] as const;
+
+it.each(executionBudgets)("reads work with $label", async (fixture) => {
+  const { scope, stageAmount, taskAmount, runAmount } = fixture;
+  const rollback = new Error("Roll back the execution reservation fixture");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const db = consistencyContext.getStore()!.database!;
+      const eventId = await createEvent(taskId, 20);
+      const stage = await service.modules.crm.tasksToStages.stateForTask(
+        taskId,
+        "work",
+      );
+      if (!stage) {
+        throw new Error("Expected the fixture's current stage");
+      }
+      const [execution] = await db
+        .insert(Execution)
+        .values({
+          assignmentRevision: 0,
+          capability: "text",
+          currencyId,
+          provider: "openai",
+          externalAccount: "test",
+          model: "test",
+          maximum: "3",
+          state: "dispatching",
+          terms: {
+            maxInputTokens: 2,
+            maxOutputTokens: 2,
+            inputUsdPerMillion: "1",
+            outputUsdPerMillion: "1",
+            workMultiplier: "1",
+            version: "test",
+          },
+          budget: { scope, stageAmount, taskAmount, runAmount },
+        })
+        .returning();
+      await service.executionStages.link({
+        executionId: execution.id,
+        crmModuleTaskStageId: stage.id,
+        crmModuleTaskStageEventId: eventId,
+      });
+      const ledger = service.workLedger;
+      const stageKey = scope === "stage" ? "work" : undefined;
+      const budget = scope === "stage" ? stageAmount : taskAmount;
+      const terms = {
+        ...input,
+        executionId: execution.id,
+        operationKey: `work:${execution.id}`,
+        amount: "3",
+        budget,
+        taskBudget: scope === "stage" ? taskAmount : undefined,
+        runBudget: runAmount,
+        eventId,
+        stageId: stageKey,
+      };
+      const held = await ledger.reserve(terms);
+      expect(await ledger.reserve(terms)).toMatchObject({
+        id: held.id,
+        taskId,
+        eventId,
+        stageId: stageKey ?? null,
+      });
+      expect(held.budget === null ? null : Number(held.budget)).toBe(
+        budget === undefined ? null : Number(budget),
+      );
+      expect(
+        await db
+          .select({ variant: StageTransactions.variant })
+          .from(StageTransactions)
+          .where(eq(StageTransactions.transactionId, held.id)),
+      ).toEqual([]);
+      expect(
+        await service.module.subjectsToBillingModuleTransactions.budgetCommitted(
+          storeId,
+          taskId,
+          currencyId,
+          eventId,
+          "work",
+        ),
+      ).toEqual({ committed: "3", stageCommitted: "3", runCommitted: "3" });
+      expect(
+        await service.module.subjectsToBillingModuleTransactions.budgetCommitted(
+          storeId,
+          taskId,
+          currencyId,
+          eventId,
+          "other-stage",
+        ),
+      ).toEqual({
+        committed: "3",
+        stageCommitted: scope === "stage" ? "0" : "3",
+        runCommitted: "3",
+      });
+      if (stageAmount) {
+        await expect(
+          ledger.reserve({
+            ...terms,
+            executionId: undefined,
+            operationKey: randomUUID(),
+            amount: "2",
+          }),
+        ).rejects.toThrow("Stage spending limit reached");
+      }
+      const [payout] = await ledger.settleByReservationId({
+        storeId,
+        reservationId: held.id,
+        recipientId,
+        workAmount: "2",
+        providerSubjectId,
+        providerAmount: "1",
+      });
+      expect(payout).toMatchObject({
+        taskId,
+        reservationId: held.id,
+        eventId: null,
+      });
+      expect(
+        await db
+          .select()
+          .from(StageTransactions)
+          .where(eq(StageTransactions.transactionId, payout.id)),
+      ).toEqual([]);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
 });
 
 it("serializes last-balance reservations, posts each transfer once and releases the unused amount", async () => {
@@ -1152,8 +1300,9 @@ it("credits a targeted advance once and returns its unused part on settlement", 
       actorId: payer,
       taskId: task,
       operationKey: "prepaid",
+      stageId: "work",
     };
-    await ledger.reserve(attempt);
+    expect(await ledger.reserve(attempt)).toMatchObject({ stageId: "work" });
     const transfer = {
       storeId,
       currencyId,
@@ -1192,18 +1341,7 @@ it("credits a targeted advance once and returns its unused part on settlement", 
       ),
     ).toBe(19);
   } finally {
-    await unlinkSettlements([task]);
-    await db
-      .delete(Operation)
-      .where(
-        inArray(
-          Operation.id,
-          db
-            .select({ id: TaskTransactions.transactionId })
-            .from(TaskTransactions)
-            .where(eq(TaskTransactions.taskId, task)),
-        ),
-      );
+    await deleteTaskTransactions([task]);
     await deleteTestSubjects([payer]);
   }
 });
@@ -1277,18 +1415,7 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
       }),
     ).rejects.toThrow("Task spending limit");
   } finally {
-    await unlinkSettlements([task]);
-    await db
-      .delete(Operation)
-      .where(
-        inArray(
-          Operation.id,
-          db
-            .select({ id: TaskTransactions.transactionId })
-            .from(TaskTransactions)
-            .where(eq(TaskTransactions.taskId, task)),
-        ),
-      );
+    await deleteTaskTransactions([task]);
     await deleteTestSubjects(payers);
   }
 });

@@ -8,7 +8,6 @@ export const workflowResources = [
   "funnels-to-ecommerce-module-stores-to-products",
   "tasks-to-ecommerce-module-stores-to-products",
   "tasks-to-ecommerce-module-orders",
-  "tasks-to-billing-module-transactions",
   "tasks-to-stages-to-billing-module-transactions",
 ] as const;
 

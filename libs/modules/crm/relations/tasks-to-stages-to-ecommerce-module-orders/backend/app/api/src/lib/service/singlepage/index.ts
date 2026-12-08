@@ -52,7 +52,7 @@ export class Service
         detail: { ...detail, ...(rest && { evidence: rest }) },
       },
       attach: async (taskToStageId: string) => {
-        if (orderId)
+        if (orderId) {
           await this.create({
             data: {
               taskToStageId,
@@ -60,6 +60,7 @@ export class Service
               variant: "order",
             },
           });
+        }
         if (!variant || !evidenceOrder) return;
         if (
           internalPayment &&
@@ -83,7 +84,7 @@ export class Service
   async read(eventIds: string[]) {
     const values = new Map<string, ITaskEventReferenceValues>();
     if (!eventIds.length) return values;
-    const [links, openingOrders] = await Promise.all([
+    const [links, openingOrders, evidenceOrders] = await Promise.all([
       this.find({
         params: {
           filters: {
@@ -105,7 +106,8 @@ export class Service
           },
         },
       }),
-      this.repository.ordersFromOpeningEvents(eventIds),
+      this.repository.openingOrders(eventIds),
+      this.repository.ordersForEvidenceTasks(eventIds),
     ]);
     const payments = await this.repository.resolvePaidEvidence(
       links
@@ -145,6 +147,13 @@ export class Service
       values.set(id, { detail });
     }
     for (const { eventId, orderId } of openingOrders) {
+      const detail = values.get(eventId)?.detail ?? {};
+      values.set(eventId, { detail: { ...detail, orderId } });
+    }
+    for (const { eventId, orderId } of evidenceOrders) {
+      if (!orderId) {
+        continue;
+      }
       const detail = values.get(eventId)?.detail ?? {};
       values.set(eventId, {
         detail: { ...detail, evidence: { kind: "order-created", orderId } },

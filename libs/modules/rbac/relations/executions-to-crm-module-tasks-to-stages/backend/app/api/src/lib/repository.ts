@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { and, asc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, like, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   consistencyContext,
@@ -71,6 +71,66 @@ export class Repository extends DatabaseRepository<typeof Table> {
       )
       .orderBy(asc(origin.queuedAt), asc(origin.revision))
       .limit(input.limit);
+  }
+
+  async proposalSelections(executionIds: string[]) {
+    if (!executionIds.length) {
+      return [];
+    }
+    await trackRepositoryRead(Execution, this.db, {
+      and: [{ column: "id", method: "inArray", value: executionIds }],
+    });
+    return this.db
+      .select({ executionId: Execution.id, result: Execution.result })
+      .from(Execution)
+      .where(
+        and(
+          inArray(Execution.id, executionIds),
+          eq(Execution.state, "delivered"),
+        ),
+      );
+  }
+
+  async eventCauses(eventIds: string[]) {
+    const originLink = alias(Table, "originating_execution_event");
+    const origin = alias(TaskStage, "originating_work_event");
+    await trackRepositoryRead(Table, this.db);
+    await trackRepositoryRead(TaskStage, this.db);
+    return this.db
+      .select({ id: Table.crmModuleTaskStageId, causeId: origin.id })
+      .from(Table)
+      .innerJoin(TaskStage, eq(TaskStage.id, Table.crmModuleTaskStageId))
+      .innerJoin(
+        originLink,
+        and(
+          eq(originLink.executionId, Table.executionId),
+          eq(originLink.variant, "event"),
+        ),
+      )
+      .innerJoin(
+        origin,
+        and(
+          eq(origin.id, originLink.crmModuleTaskStageId),
+          eq(origin.taskId, TaskStage.taskId),
+          eq(origin.variant, "history"),
+          lt(origin.revision, TaskStage.revision),
+        ),
+      )
+      .where(
+        and(
+          inArray(Table.crmModuleTaskStageId, eventIds),
+          or(
+            and(
+              eq(Table.variant, "cart-proposal"),
+              eq(TaskStage.kind, "customer-cart-approved"),
+            ),
+            and(
+              inArray(Table.variant, ["model-result", "transition"]),
+              eq(TaskStage.kind, "transitioned"),
+            ),
+          ),
+        ),
+      );
   }
 
   async withExecutionLock<T>(executionId: string, operation: () => Promise<T>) {

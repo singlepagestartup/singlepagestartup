@@ -291,6 +291,104 @@ it("uses one saved configuration for existing and new tasks", async () => {
   ).rejects.toThrow("does not exist in this store");
 });
 
+it.each(["intake", "review"])(
+  "keeps the previous stage when a graph transition enters %s after a revision gap",
+  async (destination) => {
+    const definition: ISaveFunnel["definition"] = {
+      initialStageId: "intake",
+      stages: [
+        {
+          id: "intake",
+          name: "Intake",
+          actions: [
+            {
+              id: "continue",
+              name: "Continue",
+              actors: ["manager"],
+              evidence: ["manual"],
+              nextStageId: destination,
+            },
+          ],
+        },
+        {
+          id: "review",
+          name: "Review",
+          actions: [
+            {
+              id: "return",
+              name: "Return",
+              actors: ["manager"],
+              evidence: ["manual"],
+              nextStageId: "intake",
+            },
+          ],
+        },
+      ],
+    };
+    const { workflow, scope, actorId, funnel, task, saveInput } =
+      await fixture(definition);
+    const taskScope = { ...scope, taskId: task.id };
+    const assigned = await workflow.task.assign({
+      ...taskScope,
+      actorId,
+      assigneeId: actorId,
+      assigneeKind: "human",
+      expectedRevision: task.revision,
+      operationKey: randomUUID(),
+    });
+    await workflow.funnel.save({
+      ...saveInput,
+      funnelId: funnel.id,
+      expectedRevision: funnel.revision,
+      definition: {
+        ...definition,
+        stages: definition.stages.map((stage) =>
+          stage.id === "intake"
+            ? { ...stage, instruction: "Check the updated requirements" }
+            : stage,
+        ),
+      },
+    });
+    const revised = await workflow.task.get(taskScope);
+    expect(revised).toMatchObject({
+      stageId: "intake",
+      revision: assigned.revision + 1,
+    });
+    expect(
+      (await workflow.task.history(taskScope)).items.map(({ kind }) => kind),
+    ).toEqual(["assigned", "opened"]);
+    const operationKey = randomUUID();
+    const transition = {
+      ...taskScope,
+      actorId,
+      actorKind: "manager" as const,
+      expectedRevision: revised.revision,
+      actionId: "continue",
+      operationKey,
+      evidence: { kind: "manual" as const, reason: "Verified" },
+    };
+    const moved = await workflow.task.transition(transition);
+    expect(moved.stageId).toBe(destination);
+    if (destination === "review") {
+      await workflow.task.transition({
+        ...transition,
+        actionId: "return",
+        expectedRevision: moved.revision,
+        operationKey: randomUUID(),
+      });
+      expect((await workflow.task.get(taskScope)).stageId).toBe("intake");
+    }
+    const saved = await workflow.tasksToStages.byOperation(
+      task.id,
+      operationKey,
+    );
+    expect(saved?.detail).toMatchObject({
+      stageId: destination,
+      previousStageId: "intake",
+    });
+  },
+);
+
 it("applies a published first stage to new linear tasks", async () => {
   const { workflow, scope, actorId, funnel, task, openInput } = await fixture({
     progression: "linear",
@@ -634,11 +732,83 @@ it("applies a work decision once and reads progress from the stage relations", a
   );
 });
 
-it("rolls back the task when saving the next stage state fails", async () => {
+it("retains a silent linear stage visit after the task revisits that stage", async () => {
+  const { workflow, input, history, stageStates } = await stageDecisionFixture([
+    workStage("brief"),
+    workStage("review"),
+    workStage("done"),
+  ]);
+  const originalHistory = await history();
+  const advanced = await workflow.task.applyStageDecision(input);
+  expect(advanced).toMatchObject({
+    applied: true,
+    task: { stageId: "review" },
+  });
+  expect(await history()).toEqual(originalHistory);
+
+  const operationKey = randomUUID();
+  const taskScope = { storeId: input.storeId, taskId: input.taskId };
+  const actorId = input.assigneeId!;
+  const moved = await workflow.task.transition({
+    ...taskScope,
+    actorId,
+    actorKind: "manager",
+    expectedRevision: advanced.task.revision,
+    operationKey,
+    actionId: "advance-manually",
+    evidence: { kind: "manual", reason: "Approved review" },
+  });
+  expect(moved.stageId).toBe("done");
+  const funnel = await workflow.task.getFunnel(taskScope);
+  await workflow.funnel.edit(
+    {
+      kind: "delete-funnel-stage",
+      funnel: {
+        storeId: input.storeId,
+        funnelId: funnel.id,
+        expectedRevision: funnel.revision,
+        stageId: "done",
+        targetStageId: "review",
+      },
+    },
+    actorId,
+  );
+  expect(await stageStates()).toEqual({
+    brief: "completed",
+    review: "current",
+    done: "closed",
+  });
+  const saved = await workflow.tasksToStages.byOperation(
+    input.taskId,
+    operationKey,
+  );
+  expect(saved?.detail).toMatchObject({
+    stageId: "done",
+    previousStageId: "review",
+  });
+  expect((await history()).items.map(({ kind }) => kind)).toEqual([
+    "migrated",
+    "transitioned",
+    "assigned",
+    "opened",
+  ]);
+});
+
+it("rolls back the task when saving the next stage state or visit fails", async () => {
   const { workflow, input, stageStates } = await stageDecisionFixture([
     workStage("brief"),
     workStage("review"),
   ]);
+  const expectUnchanged = async () => {
+    expect(await workflow.task.get(input)).toMatchObject({
+      stageId: "brief",
+      revision: input.expectedRevision,
+    });
+    expect(await stageStates()).toEqual({
+      brief: "current",
+      review: "pending",
+    });
+  };
   const progress = workflow.tasksToStages;
   const updateStage = progress.setStageState.bind(progress);
   const patch = jest
@@ -653,16 +823,20 @@ it("rolls back the task when saving the next stage state fails", async () => {
     await expect(workflow.task.applyStageDecision(input)).rejects.toThrow(
       "Stage state write failed",
     );
-    expect(await workflow.task.get(input)).toMatchObject({
-      stageId: "brief",
-      revision: input.expectedRevision,
-    });
-    expect(await stageStates()).toEqual({
-      brief: "current",
-      review: "pending",
-    });
+    await expectUnchanged();
   } finally {
     patch.mockRestore();
+  }
+  const visit = jest
+    .spyOn(progress, "recordStageVisit")
+    .mockRejectedValueOnce(new Error("Stage visit write failed"));
+  try {
+    await expect(workflow.task.applyStageDecision(input)).rejects.toThrow(
+      "Stage visit write failed",
+    );
+    await expectUnchanged();
+  } finally {
+    visit.mockRestore();
   }
 });
 
@@ -1459,7 +1633,7 @@ it("serializes revision races, cancels replaced timers, and applies a repeated n
   ]);
 });
 
-it("links multiple orders and offers and finds each task through either association", async () => {
+it("reads the opening order and offer from the task links after later attachments", async () => {
   const { workflow, scope, actorId, task, openInput } = await fixture();
   const sql = getPostgresClient();
   const suffix = randomUUID();
@@ -1497,9 +1671,37 @@ it("links multiple orders and offers and finds each task through either associat
         orderId: order.id,
       });
     }
+    const openingKey = randomUUID();
     const other = await workflow.task.open({
       ...openInput,
+      operationKey: openingKey,
+      offerId: offers[1].id,
+      orderId: orders[1].id,
+    });
+    await workflow.task.attachOrder({
+      ...scope,
+      taskId: other.id,
+      actorId,
       operationKey: randomUUID(),
+      expectedRevision: other.revision,
+      orderId: orders[0].id,
+    });
+    const opened = await workflow.tasksToStages.byOperation(
+      other.id,
+      openingKey,
+    );
+    expect(opened?.detail).toMatchObject({
+      offerId: offers[1].id,
+      productId: product.id,
+      orderId: orders[1].id,
+    });
+    const storedOpeningOrders =
+      await sql`select id from sps_cm_task_event_order where task_to_stage_id=${opened?.id}`;
+    const storedOpeningOffers =
+      await sql`select id from sps_cm_task_event_offer where task_to_stage_id=${opened?.id}`;
+    expect(storedOpeningOrders).toHaveLength(0);
+    expect(storedOpeningOffers).toHaveLength(0);
+    expect(await workflow.task.findById({ id: other.id })).toMatchObject({
       offerId: offers[1].id,
       orderId: orders[1].id,
     });
@@ -1522,6 +1724,146 @@ it("links multiple orders and offers and finds each task through either associat
   } finally {
     await sql`delete from sps_ee_order where id=any(${orders.map((o) => o.id)}::uuid[])`;
     await sql`delete from sps_ee_product where id=${product.id}`;
+  }
+});
+
+it("reads the intake form from the request's submission link", async () => {
+  const { workflow, funnel, saveInput, openInput } = await fixture();
+  const form = await workflow.form.create({ data: { slug: randomUUID() } });
+  let requestId: string | undefined;
+  try {
+    await workflow.funnel.save({
+      ...saveInput,
+      operationKey: randomUUID(),
+      funnelId: funnel.id,
+      expectedRevision: funnel.revision,
+      bindings: { formIds: [form.id] },
+    });
+    await expect(
+      workflow.task.open({
+        ...openInput,
+        operationKey: randomUUID(),
+        formId: form.id,
+      }),
+    ).rejects.toThrow("Form intake requires a submitted request");
+    const openingKey = randomUUID();
+    let taskId: string | undefined;
+    const submission = await workflow.form.submit(
+      { key: randomUUID(), digest: randomUUID(), formId: form.id, payload: {} },
+      async (id) => {
+        const opened = await workflow.task.open({
+          ...openInput,
+          operationKey: openingKey,
+          formId: form.id,
+          causeType: "request",
+          causeId: id,
+        });
+        taskId = opened.id;
+      },
+    );
+    requestId = submission.request.id;
+    const event = await workflow.tasksToStages.byOperation(taskId!, openingKey);
+    expect(event).toMatchObject({
+      causeId: requestId,
+      detail: { formId: form.id },
+    });
+    const [persisted] =
+      await getPostgresClient()`select detail from sps_cm_tasks_to_stages where id=${event?.id}`;
+    expect(persisted.detail).not.toHaveProperty("formId");
+  } finally {
+    if (requestId) {
+      await workflow.request.delete({ id: requestId });
+    }
+    await workflow.form.delete({ id: form.id });
+  }
+});
+
+it("keeps converted consultation evidence for both canonical and older opening order links", async () => {
+  const { workflow, scope, task, openInput, actorId } = await fixture({
+    initialStageId: "consultation",
+    stages: [
+      {
+        id: "consultation",
+        name: "Consultation",
+        actions: [
+          {
+            id: "convert",
+            name: "Convert to an order",
+            actors: ["system"],
+            evidence: ["order-created"],
+            outcome: "completed",
+          },
+        ],
+      },
+    ],
+  });
+  const ecommerce = workflow.task.modules.ecommerce;
+  const order = await ecommerce.order.create({
+    data: { type: "cart", status: "new" },
+  });
+  try {
+    await ecommerce.storesToOrders.create({
+      data: { storeId: scope.storeId, orderId: order.id },
+    });
+    const openingKey = randomUUID();
+    const orderTask = await workflow.task.open({
+      ...openInput,
+      operationKey: openingKey,
+      orderId: order.id,
+    });
+    const operationKey = randomUUID();
+    const evidence = {
+      kind: "order-created" as const,
+      orderId: order.id,
+      orderTaskId: orderTask.id,
+    };
+    const conversion = {
+      ...scope,
+      taskId: task.id,
+      actorId,
+      actorKind: "system" as const,
+      expectedRevision: task.revision,
+      operationKey,
+      causeId: orderTask.id,
+      actionId: "convert",
+      evidence,
+    };
+    await expect(workflow.task.transition(conversion)).rejects.toThrow(
+      "The order does not belong to this consultation",
+    );
+    await workflow.tasksToTasks.create({
+      data: {
+        taskId: orderTask.id,
+        relatedTaskId: task.id,
+        variant: "consultation",
+      },
+    });
+    const converted = await workflow.task.transition(conversion);
+    expect(converted.outcome).toBe("completed");
+    const event = await workflow.tasksToStages.byOperation(
+      task.id,
+      operationKey,
+    );
+    expect(event).toMatchObject({
+      causeId: orderTask.id,
+      detail: { evidence },
+    });
+
+    const opened = await workflow.tasksToStages.byOperation(
+      orderTask.id,
+      openingKey,
+    );
+    const sql = getPostgresClient();
+    await sql`update sps_cm_tasks_to_orders set variant='default' where task_id=${orderTask.id}`;
+    await sql`insert into sps_cm_task_event_order (task_to_stage_id, ecommerce_module_order_id) values (${opened?.id}, ${order.id})`;
+    expect(
+      await workflow.tasksToStages.byOperation(task.id, operationKey),
+    ).toMatchObject({
+      causeId: orderTask.id,
+      detail: { evidence },
+    });
+  } finally {
+    await ecommerce.order.delete({ id: order.id });
   }
 });
 
@@ -1548,6 +1890,76 @@ it("does not reopen acknowledged work when deferral or enqueue is retried", asyn
     id: event.id,
     pending: false,
   });
+});
+
+it("keeps queued work on the original request within the same task", async () => {
+  const { workflow, scope, task, openInput } = await fixture();
+  const activity = {
+    ...scope,
+    actorId: openInput.customerId,
+    kind: "customer-message" as const,
+  };
+  const { event } = await workflow.task.activity({
+    ...activity,
+    taskId: task.id,
+    expectedRevision: task.revision,
+    operationKey: randomUUID(),
+    messageId: randomUUID(),
+  });
+  const other = await workflow.task.open({
+    ...openInput,
+    operationKey: randomUUID(),
+  });
+  const { event: foreignEvent } = await workflow.task.activity({
+    ...activity,
+    taskId: other.id,
+    expectedRevision: other.revision,
+    operationKey: randomUUID(),
+    messageId: randomUUID(),
+  });
+  expect(foreignEvent.revision).toBe(event.revision);
+
+  const history = workflow.tasksToStages;
+  const stageCheck = {
+    taskId: task.id,
+    stageId: event.stageId,
+    status: event.status,
+    kind: "stage-check" as const,
+    revision: event.revision + 1,
+    assignmentRevision: event.assignmentRevision,
+    operationKey: randomUUID(),
+    operationDigest: randomUUID(),
+  };
+  await expect(
+    history.append({
+      ...stageCheck,
+      detail: { workRequestEventId: foreignEvent.id },
+    }),
+  ).rejects.toThrow("The source event must belong to this task");
+  const check = await history.append({
+    ...stageCheck,
+    causeId: event.id,
+    causeType: "task-event",
+    detail: { workRequestEventId: event.id },
+  });
+  const restored = await history.findById({ id: check.id });
+  expect(restored).toMatchObject({
+    causeId: event.id,
+    detail: { workRequestEventId: event.id },
+  });
+  expect(restored?.detail).not.toHaveProperty("causeRevision");
+  expect(restored?.detail).not.toHaveProperty("workRequestRevision");
+  await history.setPending(check.id, true);
+  expect(await history.hasOtherPendingWork(task.id, event.id, event.id)).toBe(
+    true,
+  );
+  expect(
+    await history.hasOtherPendingWork(task.id, foreignEvent.id, event.id),
+  ).toBe(false);
+  await history.completeWorkReply(check.id);
+  expect(await history.hasCompletedWorkReply(task.id, event.id)).toBe(true);
+  await history.cancelPendingWorkChecks(task.id, event.id, event.id);
+  expect((await history.findById({ id: check.id }))?.pending).toBe(false);
 });
 
 it("links every stage once, resumes earlier inserted work, and freezes completed tasks", async () => {
@@ -1631,6 +2043,22 @@ it("links every stage once, resumes earlier inserted work, and freezes completed
     stageId: "materials",
     status: "active",
     timer: null,
+  });
+  const [visit] = await workflow.tasksToStages.find({
+    params: {
+      filters: {
+        and: [
+          { column: "taskId", method: "eq", value: task.id },
+          { column: "kind", method: "eq", value: "stage-state" },
+          { column: "variant", method: "eq", value: "history" },
+          { column: "revision", method: "eq", value: current.revision },
+        ],
+      },
+    },
+  });
+  expect(visit).toMatchObject({
+    detail: { stageId: "materials" },
+    pending: false,
   });
   await expect(
     workflow.task.transition(step(waiting.revision, "reply")),

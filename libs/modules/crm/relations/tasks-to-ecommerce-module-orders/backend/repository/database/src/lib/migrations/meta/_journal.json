@@ -15,6 +15,13 @@
       "when": 1795524309528,
       "tag": "0001_dear_king_cobra",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796690953368,
+      "tag": "0002_lively_blockbuster",
+      "breakpoints": true
     }
   ]
 }

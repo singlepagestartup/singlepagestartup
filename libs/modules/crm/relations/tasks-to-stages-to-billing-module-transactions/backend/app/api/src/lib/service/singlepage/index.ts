@@ -22,17 +22,42 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
   }
 
-  async record(taskId: string, taskToStageId: string, transactionId: string) {
-    const event = await createTaskStages(this.appAssembly).findById({
-      id: taskToStageId,
+  async record(input: {
+    taskId: string;
+    transactionId: string;
+    eventId?: string;
+    budget?: string;
+    runBudget?: string;
+  }) {
+    const { taskId, transactionId, eventId, budget, runBudget } = input;
+    const originFilter = eventId
+      ? { column: "id", method: "eq" as const, value: eventId }
+      : { column: "kind", method: "eq" as const, value: "opened" };
+    const [origin] = await createTaskStages(this.appAssembly).find({
+      params: {
+        filters: {
+          and: [
+            { column: "taskId", method: "eq", value: taskId },
+            { column: "variant", method: "eq", value: "history" },
+            originFilter,
+          ],
+        },
+        limit: 1,
+      },
     });
-    if (event?.variant !== "history" || event.taskId !== taskId) {
+    if (!origin) {
       throw new Error(
         "Conflict error. The work event must belong to the funded task",
       );
     }
     return this.create({
-      data: { taskToStageId, transactionId, variant: "work" },
+      data: {
+        taskToStageId: origin.id,
+        transactionId,
+        variant: eventId ? "work" : "task-scope",
+        budget,
+        runBudget,
+      },
     });
   }
 }

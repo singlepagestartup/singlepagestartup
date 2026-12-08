@@ -50,14 +50,8 @@ export interface ITaskEventDetail {
   customerId?: string;
   previousCustomerId?: string;
   approvedMaximum?: string;
-  budgetCurrencyId?: string;
-  budgetWallets?: {
-    payerWalletId: string;
-    recipientWalletId: string;
-    recipientSubjectId: string;
-    revenueAssignmentId: string;
-    bankStoreId: string;
-  };
+  budgetPayerWalletId?: string;
+  bankTermsKey?: string;
   budgetPriceKey?: string;
   budgetRates?: Record<string, string | number>[];
   cartSelection?: {
@@ -94,6 +88,7 @@ export interface ITaskEventReferenceInput {
   actorId?: string | null;
   causeId?: string | null;
   causeType?: "task-event" | "request";
+  causeExecutionId?: string;
   evidenceReference?: string;
   detail: ITaskEventReferenceDetail;
 }

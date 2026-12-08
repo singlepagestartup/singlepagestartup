@@ -18,6 +18,8 @@ import {
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { workAccounts } from "../../test-utils/work-accounts";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+import { Table as TaskStageOffer } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
@@ -448,40 +450,44 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           }),
         ).rejects.toThrow(/unavailable for the current stage/);
 
+        const fixtureResponse = async (
+          request: RequestInfo | URL,
+          options?: RequestInit,
+        ) => {
+          if (String(request).endsWith("/embeddings")) {
+            return embeddingResponse(request, options);
+          }
+          expect(String(request)).toBe(
+            "https://api.openai.com/v1/chat/completions",
+          );
+          expect(
+            new Headers(options?.headers).get("Authorization") ===
+              "Bearer cart-fixture-openai-key",
+          ).toBe(true);
+          expect(JSON.parse(String(options?.body))).toMatchObject({
+            model: "gpt-6.2-astra",
+            reasoning_effort: "high",
+            response_format: { type: "json_object" },
+          });
+          return Response.json({
+            id: randomUUID(),
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    reply: "Предлагаю пополнение на 300 рублей.",
+                    actionId: null,
+                    cartSelection: selection,
+                  }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 30, completion_tokens: 10 },
+          });
+        };
         const external = jest
           .spyOn(globalThis, "fetch")
-          .mockImplementation(async (request, options) => {
-            if (String(request).endsWith("/embeddings")) {
-              return embeddingResponse(request, options);
-            }
-            expect(String(request)).toBe(
-              "https://api.openai.com/v1/chat/completions",
-            );
-            expect(
-              new Headers(options?.headers).get("Authorization") ===
-                "Bearer cart-fixture-openai-key",
-            ).toBe(true);
-            expect(JSON.parse(String(options?.body))).toMatchObject({
-              model: "gpt-6.2-astra",
-              reasoning_effort: "high",
-              response_format: { type: "json_object" },
-            });
-            return Response.json({
-              id: "cart-fixture-result",
-              choices: [
-                {
-                  message: {
-                    content: JSON.stringify({
-                      reply: "Предлагаю пополнение на 300 рублей.",
-                      actionId: null,
-                      cartSelection: selection,
-                    }),
-                  },
-                },
-              ],
-              usage: { prompt_tokens: 30, completion_tokens: 10 },
-            });
-          });
+          .mockImplementation(fixtureResponse);
         try {
           const execution = await worker.dispatch(run);
           expect(execution.state).toBe("delivered");
@@ -526,6 +532,31 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         const accepted = await subject.customerWork.execute(buyer.id, command);
         const orderId = accepted.cartProposal?.orderId;
         expect(orderId).toBeTruthy();
+        const approval = await crm.tasksToStages.byOperation(
+          consultation.taskId,
+          `cart-consent:${proposal!.id}`,
+        );
+        expect(approval?.detail).toMatchObject({
+          orderId,
+          cartSelection: {
+            ...selection,
+            proposalId: proposal!.id,
+            amount: "300.00",
+          },
+        });
+        const [savedApproval] = await tx
+          .select({ detail: TaskStage.detail })
+          .from(TaskStage)
+          .where(eq(TaskStage.id, approval!.id));
+        expect(savedApproval.detail.cartSelection).toEqual({
+          quoteVersion: approval!.detail.cartSelection!.quoteVersion,
+          amount: "300.00",
+        });
+        const savedOffers = await tx
+          .select({ id: TaskStageOffer.id })
+          .from(TaskStageOffer)
+          .where(eq(TaskStageOffer.taskToStageId, approval!.id));
+        expect(savedOffers).toHaveLength(0);
         expect(
           (
             await subject.customerWork.execute(buyer.id, {
@@ -712,15 +743,29 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           .join("\n");
         expect(currentContext).toContain("Top-up conditions version B");
         expect(currentContext).not.toContain("Top-up conditions version A");
-        const expiryId = randomUUID();
-        const delivered = await subject.customerWork.deliverReply({
-          ...expiryRun,
-          executionId: expiryId,
-          text: "This quote will expire",
-          cartSelection: selection,
+        const expiryMock = jest
+          .spyOn(globalThis, "fetch")
+          .mockImplementation(fixtureResponse);
+        let expiryExecution: Awaited<ReturnType<typeof worker.dispatch>>;
+        try {
+          expiryExecution = await worker.dispatch(expiryRun);
+        } finally {
+          expiryMock.mockRestore();
+        }
+        expect(expiryExecution.state).toBe("delivered");
+        const expiryId = expiryExecution.id;
+        const [delivered] = await subject.executionMessages.find({
+          params: {
+            filters: {
+              and: [
+                { column: "executionId", method: "eq", value: expiryId },
+                { column: "variant", method: "eq", value: "output" },
+              ],
+            },
+          },
         });
         const message = await social.message.findById({
-          id: delivered.messageId,
+          id: delivered.socialModuleMessageId,
         });
         const expiredProposal = {
           ...message?.metadata?.customerWorkCartProposal,
@@ -734,7 +779,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
               customerWorkCartProposal: expiredProposal,
             },
           })
-          .where(eq(SocialMessage.id, delivered.messageId));
+          .where(eq(SocialMessage.id, delivered.socialModuleMessageId));
         await expect(
           subject.customerWork.execute(buyer.id, {
             ...command,

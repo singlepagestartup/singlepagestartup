@@ -15,6 +15,13 @@
       "when": 1796335570874,
       "tag": "0001_wakeful_captain_america",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796690990801,
+      "tag": "0002_petite_jean_grey",
+      "breakpoints": true
     }
   ]
 }

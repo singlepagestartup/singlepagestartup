@@ -18,24 +18,19 @@ import { Component as StepsToInputs } from "@sps/crm/relations/steps-to-inputs/f
 import { Component as WidgetForm } from "@sps/crm/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
 import { Component as WidgetsToForms } from "@sps/crm/relations/widgets-to-forms/frontend/component";
 import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/crm/relations/widgets-to-website-builder-module-widgets/frontend/component";
-import { useAdminRecords as useFormsToTasksToStagesRecords } from "@sps/crm/relations/forms-to-tasks-to-stages/sdk/client";
 import { useAdminRecords as useFunnelRecords } from "@sps/crm/models/funnel/sdk/client";
 import { useAdminRecords as useFunnelsToEcommerceModuleStoresToProductsRecords } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/sdk/client";
 import { useAdminRecords as useFunnelsToStagesRecords } from "@sps/crm/relations/funnels-to-stages/sdk/client";
 import { useAdminRecords as useFunnelsToTasksRecords } from "@sps/crm/relations/funnels-to-tasks/sdk/client";
 import { useAdminRecords as useRequestsToTasksToStagesRecords } from "@sps/crm/relations/requests-to-tasks-to-stages/sdk/client";
-import { useAdminRecords as useTasksToBillingModuleTransactionsRecords } from "@sps/crm/relations/tasks-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useTasksToEcommerceModuleOrdersRecords } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/sdk/client";
 import { useAdminRecords as useTasksToEcommerceModuleStoresToProductsRecords } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/sdk/client";
 import { useAdminRecords as useTasksToStagesRecords } from "@sps/crm/relations/tasks-to-stages/sdk/client";
-import { useAdminRecords as useTasksToStagesToBillingModuleCurrenciesRecords } from "@sps/crm/relations/tasks-to-stages-to-billing-module-currencies/sdk/client";
 import { useAdminRecords as useTasksToStagesToBillingModuleTransactionsRecords } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useTasksToStagesToBillingModuleWalletsRecords } from "@sps/crm/relations/tasks-to-stages-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useTasksToStagesToEcommerceModuleOrdersRecords } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/sdk/client";
 import { useAdminRecords as useTasksToStagesToEcommerceModuleOrdersToFileStorageModuleFilesRecords } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/sdk/client";
-import { useAdminRecords as useTasksToStagesToEcommerceModuleStoresToBillingModuleWalletsRecords } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useTasksToStagesToEcommerceModuleStoresToProductsRecords } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/sdk/client";
-import { useAdminRecords as useTasksToStagesToTasksToStagesRecords } from "@sps/crm/relations/tasks-to-stages-to-tasks-to-stages/sdk/client";
 import { useAdminRecords as useTasksToTasksRecords } from "@sps/crm/relations/tasks-to-tasks/sdk/client";
 import { useAdminRecords as useTasksToTasksToStagesRecords } from "@sps/crm/relations/tasks-to-tasks-to-stages/sdk/client";
 
@@ -55,9 +50,6 @@ export const relationBindings = {
   "forms-to-steps": relationTable(FormsToSteps, {
     renderForm: relationForm(FormsToSteps),
   }),
-  "forms-to-tasks-to-stages": readOnlyRelationTable(
-    useFormsToTasksToStagesRecords,
-  ),
   funnel: readOnlyRelationTable(useFunnelRecords),
   "funnels-to-ecommerce-module-stores-to-products": readOnlyRelationTable(
     useFunnelsToEcommerceModuleStoresToProductsRecords,
@@ -75,9 +67,6 @@ export const relationBindings = {
     useRequestsToTasksToStagesRecords,
   ),
   "steps-to-inputs": relationTable(StepsToInputs),
-  "tasks-to-billing-module-transactions": readOnlyRelationTable(
-    useTasksToBillingModuleTransactionsRecords,
-  ),
   "tasks-to-ecommerce-module-orders": readOnlyRelationTable(
     useTasksToEcommerceModuleOrdersRecords,
   ),
@@ -85,9 +74,6 @@ export const relationBindings = {
     useTasksToEcommerceModuleStoresToProductsRecords,
   ),
   "tasks-to-stages": readOnlyRelationTable(useTasksToStagesRecords),
-  "tasks-to-stages-to-billing-module-currencies": readOnlyRelationTable(
-    useTasksToStagesToBillingModuleCurrenciesRecords,
-  ),
   "tasks-to-stages-to-billing-module-transactions": readOnlyRelationTable(
     useTasksToStagesToBillingModuleTransactionsRecords,
   ),
@@ -101,17 +87,10 @@ export const relationBindings = {
     readOnlyRelationTable(
       useTasksToStagesToEcommerceModuleOrdersToFileStorageModuleFilesRecords,
     ),
-  "tasks-to-stages-to-ecommerce-module-stores-to-billing-module-wallets":
-    readOnlyRelationTable(
-      useTasksToStagesToEcommerceModuleStoresToBillingModuleWalletsRecords,
-    ),
   "tasks-to-stages-to-ecommerce-module-stores-to-products":
     readOnlyRelationTable(
       useTasksToStagesToEcommerceModuleStoresToProductsRecords,
     ),
-  "tasks-to-stages-to-tasks-to-stages": readOnlyRelationTable(
-    useTasksToStagesToTasksToStagesRecords,
-  ),
   "tasks-to-tasks": readOnlyRelationTable(useTasksToTasksRecords),
   "tasks-to-tasks-to-stages": readOnlyRelationTable(
     useTasksToTasksToStagesRecords,

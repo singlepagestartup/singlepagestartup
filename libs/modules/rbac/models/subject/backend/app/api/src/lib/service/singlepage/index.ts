@@ -1,5 +1,6 @@
 import { createService as createExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "./billing/work-payment";
 import { ProtectedFile } from "./protected-file";
@@ -257,7 +258,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new WorkLedger(
       this.modules.billing.transaction,
       this.module.subjectsToBillingModuleTransactions,
-      this.modules.crm.tasksToBillingModuleTransactions,
+      createExecutionTransactions(this.appAssembly),
       this.modules.billing.walletsToCurrencies,
       this.modules.billing.transactionsToWallets,
       this.modules.billing.transactionsToTransactions,

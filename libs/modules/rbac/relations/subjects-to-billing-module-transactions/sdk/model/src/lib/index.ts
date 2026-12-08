@@ -1,6 +1,5 @@
 import type { z } from "zod";
 import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
-import type { IModel as TaskLink } from "@sps/crm/relations/tasks-to-billing-module-transactions/sdk/model";
 import type {
   adminRecordSchema,
   IProviderWork,
@@ -30,6 +29,9 @@ export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
   recipientId: string;
   advanceRecipientId: string | null;
   reservationId: string | null;
+  taskId: string;
+  budget: string | null;
+  runBudget: string | null;
   eventId: string | null;
   stageId: string | null;
   providerWalletId: string | null;
@@ -37,4 +39,4 @@ export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
   settlement:
     | (NonNullable<Transaction["settlement"]> & { providerSubjectId?: string })
     | null;
-} & Pick<TaskLink, "taskId" | "budget" | "runBudget">;
+};

@@ -7,6 +7,7 @@ import type {
   ITaskEventReferenceInput,
   ITaskEventReferenceValues,
 } from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
+import { customerWorkCartSelectionSchema } from "@sps/rbac/models/subject/sdk/model";
 import type { Repository } from "../../repository";
 
 @injectable()
@@ -26,17 +27,40 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       evidence?.kind === "model-result"
         ? evidence.resultId
         : undefined;
-    if (!proposalId && !resultId) return { data: input };
+    const causeExecutionId =
+      input.causeType === "task-event" && input.causeId
+        ? (input.causeExecutionId ??
+          (input.kind === "customer-cart-approved" ? proposalId : undefined))
+        : undefined;
+    if (!proposalId && !resultId && !causeExecutionId) {
+      return { data: input };
+    }
     const detail = { ...input.detail };
     if (cartSelection) {
-      const { proposalId: _, ...selection } = cartSelection;
-      detail.cartSelection = selection;
+      const { quoteVersion, amount } = cartSelection;
+      detail.cartSelection = { quoteVersion, amount };
     }
     if (resultId) detail.evidence = { kind: "model-result" };
     return {
-      data: { ...input, detail },
+      data: { ...input, ...(causeExecutionId && { causeId: null }), detail },
       attach: async (id: string) => {
-        if (proposalId)
+        if (proposalId && cartSelection) {
+          const [proposal] = await this.repository.proposalSelections([
+            proposalId,
+          ]);
+          const selection = customerWorkCartSelectionSchema.safeParse(
+            proposal?.result?.cartSelection,
+          );
+          if (
+            !selection.success ||
+            selection.data.offerId !== cartSelection.offerId ||
+            selection.data.currencyId !== cartSelection.currencyId ||
+            selection.data.quantity !== cartSelection.quantity
+          ) {
+            throw new Error(
+              "Conflict error. The cart selection does not match the delivered proposal",
+            );
+          }
           await this.create({
             data: {
               executionId: proposalId,
@@ -44,7 +68,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
               variant: "cart-proposal",
             },
           });
-        if (resultId)
+        }
+        if (resultId) {
           await this.create({
             data: {
               executionId: resultId,
@@ -52,6 +77,28 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
               variant: "model-result",
             },
           });
+        }
+        if (
+          causeExecutionId &&
+          causeExecutionId !== resultId &&
+          causeExecutionId !== proposalId
+        ) {
+          await this.create({
+            data: {
+              executionId: causeExecutionId,
+              crmModuleTaskStageId: id,
+              variant: "transition",
+            },
+          });
+        }
+        if (causeExecutionId) {
+          const causes = await this.repository.eventCauses([id]);
+          if (!causes.some(({ causeId }) => causeId === input.causeId)) {
+            throw new Error(
+              "Conflict error. The source event must belong to this execution and task",
+            );
+          }
+        }
       },
     };
   }
@@ -59,37 +106,59 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   async read(eventIds: string[]) {
     const result = new Map<string, ITaskEventReferenceValues>();
     if (!eventIds.length) return result;
-    const links = await this.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "variant",
-              method: "inArray",
-              value: ["cart-proposal", "model-result"],
-            },
-            {
-              column: "crmModuleTaskStageId",
-              method: "inArray",
-              value: eventIds,
-            },
-          ],
+    const [links, causes] = await Promise.all([
+      this.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "variant",
+                method: "inArray",
+                value: ["cart-proposal", "model-result"],
+              },
+              {
+                column: "crmModuleTaskStageId",
+                method: "inArray",
+                value: eventIds,
+              },
+            ],
+          },
         },
-      },
-    });
+      }),
+      this.repository.eventCauses(eventIds),
+    ]);
+    const proposals = await this.repository.proposalSelections(
+      links
+        .filter(({ variant }) => variant === "cart-proposal")
+        .map(({ executionId }) => executionId),
+    );
+    const selections = new Map(
+      proposals.map(({ executionId, result }) => [
+        executionId,
+        result?.cartSelection,
+      ]),
+    );
     for (const { crmModuleTaskStageId: id, variant, executionId } of links) {
       const row = result.get(id) ?? { detail: {} };
-      if (variant === "cart-proposal")
-        row.detail = {
-          ...row.detail,
-          cartSelection: { proposalId: executionId },
-        };
-      else
+      if (variant === "cart-proposal") {
+        const selection = customerWorkCartSelectionSchema.safeParse(
+          selections.get(executionId),
+        );
+        if (selection.success) {
+          row.detail = {
+            ...row.detail,
+            cartSelection: { proposalId: executionId, ...selection.data },
+          };
+        }
+      } else
         row.detail = {
           ...row.detail,
           evidence: { kind: "model-result", resultId: executionId },
         };
       result.set(id, row);
+    }
+    for (const { id, causeId } of causes) {
+      result.set(id, { ...result.get(id), causeId });
     }
     return result;
   }

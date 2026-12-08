@@ -25,6 +25,8 @@ export const Table = pg.pgTable(
       .uuid("transaction_id")
       .notNull()
       .references(() => Transaction.id, { onDelete: "cascade" }),
+    budget: pg.numeric("budget", { precision: 44, scale: 18 }),
+    runBudget: pg.numeric("run_budget", { precision: 44, scale: 18 }),
   },
   (t) => [
     pg.index("cm_transaction_for_task_event").on(t.taskToStageId),

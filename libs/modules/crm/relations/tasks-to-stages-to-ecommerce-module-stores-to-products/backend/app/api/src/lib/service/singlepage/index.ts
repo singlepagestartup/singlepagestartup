@@ -17,64 +17,50 @@ export class Service
 {
   declare repository: Repository;
   prepare(input: ITaskEventReferenceInput) {
-    const { offerId, productId, cartSelection, ...detail } = input.detail;
-    const { offerId: cartOfferId, ...cart } = cartSelection ?? {};
-    if (!offerId && !cartOfferId && !productId) return { data: input };
-    if (productId && !offerId)
-      throw new Error(
-        "Validation error. A task selection needs its store offer",
-      );
+    const { offerId, productId, ...detail } = input.detail;
+    if (!offerId) {
+      if (productId) {
+        throw new Error(
+          "Validation error. A task selection needs its store offer",
+        );
+      }
+      return { data: input };
+    }
     return {
-      data: {
-        ...input,
-        detail: { ...detail, ...(cartSelection && { cartSelection: cart }) },
-      },
+      data: { ...input, detail },
       attach: async (taskToStageId: string) => {
         if (
-          offerId &&
           productId &&
           !(await this.repository.matchesProduct(offerId, productId))
-        )
+        ) {
           throw new Error(
             "Validation error. The task offer does not belong to this product",
           );
-        if (offerId)
-          await this.create({
-            data: {
-              taskToStageId,
-              ecommerceModuleStoresToProductsId: offerId,
-              variant: "offer",
-            },
-          });
-        if (cartOfferId)
-          await this.create({
-            data: {
-              taskToStageId,
-              ecommerceModuleStoresToProductsId: cartOfferId,
-              variant: "cart",
-            },
-          });
+        }
+        await this.create({
+          data: {
+            taskToStageId,
+            ecommerceModuleStoresToProductsId: offerId,
+            variant: "offer",
+          },
+        });
       },
     };
   }
   async read(eventIds: string[]) {
     const values = new Map<string, ITaskEventReferenceValues>();
-    if (!eventIds.length) return values;
-    for (const {
-      eventId,
-      offerId,
-      productId,
-      variant,
-    } of await this.repository.selectedOffers(eventIds)) {
-      const current = values.get(eventId)?.detail ?? {};
-      values.set(eventId, {
-        detail: {
-          ...current,
-          ...(variant === "offer"
-            ? { offerId, productId }
-            : { cartSelection: { offerId } }),
-        },
-      });
+    if (!eventIds.length) {
+      return values;
+    }
+    const [selections, openingOffers] = await Promise.all([
+      this.repository.selectedOffers(eventIds),
+      this.repository.openingOffers(eventIds),
+    ]);
+    for (const { eventId, offerId, productId } of [
+      ...selections,
+      ...openingOffers,
+    ]) {
+      values.set(eventId, { detail: { offerId, productId } });
     }
     return values;
   }

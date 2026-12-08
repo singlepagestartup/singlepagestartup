@@ -2,13 +2,13 @@ import type { Service as SettlementLinks } from "@sps/billing/relations/transact
 import type { Service as FundingOrders } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/service";
 import type { Service as FundingAssignments } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/app/api/src/lib/service";
 import type { Service as TaskEvents } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/service";
+import type { Service as ExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/service";
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import { z } from "zod";
 import { WorkRate } from "./work-rate";
 import type { Service as Transactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/service";
 import type { Service as Subjects } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/service";
-import type { Service as Tasks } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/service";
 
 import type { Service as Balances } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/service";
 import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
@@ -36,6 +36,7 @@ const operation = z
   .strict();
 type IOperation = z.infer<typeof operation>;
 interface IReservation extends IOperation {
+  executionId?: string;
   workFunding?: IWorkFundingSnapshot;
   eventId?: string;
   stageId?: string;
@@ -77,7 +78,7 @@ export class WorkLedger {
   constructor(
     private readonly transactions: Transactions,
     private readonly subjects: Subjects,
-    private readonly tasks: Tasks,
+    private readonly executionTransactions: ExecutionTransactions,
     private readonly balances: Balances,
     private readonly transactionWallets: Parties,
     private readonly settlements: SettlementLinks,
@@ -337,7 +338,12 @@ export class WorkLedger {
     },
     terms: Pick<
       IReservation,
-      "budget" | "runBudget" | "eventId" | "stageId" | "workFunding"
+      | "budget"
+      | "runBudget"
+      | "eventId"
+      | "stageId"
+      | "workFunding"
+      | "executionId"
     > & { reserved?: boolean; reservationId?: string },
   ) {
     let fundingPrecision = terms.workFunding?.precision;
@@ -398,25 +404,30 @@ export class WorkLedger {
         },
       });
     }
-    if (terms.eventId) {
-      await this.taskEvents.record(input.taskId, terms.eventId, receipt.id);
+    if (terms.executionId) {
+      await this.executionTransactions.create({
+        data: {
+          executionId: terms.executionId,
+          billingModuleTransactionId: receipt.id,
+          variant: "reservation",
+        },
+      });
+    } else if (!terms.reservationId) {
+      await this.taskEvents.record({
+        taskId: input.taskId,
+        transactionId: receipt.id,
+        eventId: terms.eventId,
+        budget: terms.budget,
+        runBudget: terms.runBudget,
+      });
     }
-    if (terms.stageId) {
+    if (terms.stageId && !terms.executionId) {
       await this.taskEvents.recordBudgetStage(
         input.taskId,
         terms.stageId,
         receipt.id,
       );
     }
-    await this.tasks.create({
-      data: {
-        variant: "work",
-        transactionId: receipt.id,
-        taskId: input.taskId,
-        budget: terms.budget,
-        runBudget: terms.runBudget,
-      },
-    });
     await this.subjects.record({
       storeId: input.storeId,
       data: {
@@ -435,7 +446,18 @@ export class WorkLedger {
           : undefined,
       },
     });
-    return this.receipt(input.storeId, input.operationKey);
+    const saved = await this.receipt(input.storeId, input.operationKey);
+    if (
+      saved.taskId !== input.taskId ||
+      (terms.executionId &&
+        (saved.eventId !== terms.eventId ||
+          saved.stageId !== (terms.stageId ?? null)))
+    ) {
+      throw new Error(
+        "Conflict error. The work receipt origin does not match the funded task",
+      );
+    }
+    return saved;
   }
 
   private async receipt(storeId: string, key: string) {
@@ -474,6 +496,7 @@ export class WorkLedger {
 
   async reserve(data: IReservation) {
     const {
+      executionId,
       budget,
       taskBudget,
       runBudget,
@@ -483,6 +506,7 @@ export class WorkLedger {
       ...input
     } = operation
       .extend({
+        executionId: z.uuid().optional(),
         workFunding: z
           .object({
             payer: z.enum(["customer", "store-owner"]),
@@ -527,6 +551,11 @@ export class WorkLedger {
     }
     const holdId = workFunding?.requestHoldId;
     const isRequestHold = workFunding?.requestMarkupPercent !== undefined;
+    if (executionId && (!eventId || isRequestHold)) {
+      throw new Error(
+        "Validation error. An execution reservation requires its originating work event",
+      );
+    }
     if (
       (holdId &&
         (!workFunding?.actualCost || !workFunding.orderId || !eventId)) ||
@@ -596,6 +625,7 @@ export class WorkLedger {
         );
         const parties = await this.parties(input, workFunding);
         return this.createReceipt(input, parties, {
+          executionId,
           reserved: true,
           budget,
           runBudget,
@@ -612,7 +642,10 @@ export class WorkLedger {
   }
 
   reserveCustomerRequest(
-    data: Omit<IReservation, "operationKey" | "purpose" | "eventId"> & {
+    data: Omit<
+      IReservation,
+      "operationKey" | "purpose" | "eventId" | "executionId"
+    > & {
       eventId: string;
     },
   ) {

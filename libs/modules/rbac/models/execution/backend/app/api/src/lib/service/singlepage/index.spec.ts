@@ -491,6 +491,7 @@ it.each([undefined, "finish"])(
     if (actionId) {
       expect(transition).toHaveBeenCalledWith(
         expect.objectContaining({ actionId }),
+        "execution",
       );
     } else {
       expect(transition).not.toHaveBeenCalled();
@@ -685,9 +686,7 @@ async function prepareStageReply(
     variant: "reservation",
     billingModuleTransactionId: "reservation",
   };
-  const createLink = jest.fn().mockResolvedValue(reservation);
   jest.spyOn(service, "transactionLinks", "get").mockReturnValue({
-    create: createLink,
     find: jest.fn().mockResolvedValue([reservation]),
   } as never);
   const reserve = jest.fn().mockResolvedValue({ id: "reservation" });
@@ -763,8 +762,14 @@ async function prepareStageReply(
     undefined,
     mcpAdvice ? { mcpAdvice } : undefined,
   );
+  expect(created).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      budget: expect.objectContaining({ scope: "task" }),
+    }),
+  });
   expect(reserve).toHaveBeenCalledWith(
     expect.objectContaining({
+      executionId: "execution",
       operationKey: "work:execution",
       storeId: input.storeId,
       actorId: originalRequesterId ?? task.customerId,
@@ -797,7 +802,6 @@ async function prepareStageReply(
       },
     ],
   ]);
-  expect(createLink).toHaveBeenCalledWith({ data: reservation });
   expect(changeProviderWorkByReservationId).toHaveBeenCalledWith(
     input.storeId,
     "reservation",

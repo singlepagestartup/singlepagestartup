@@ -75,6 +75,11 @@
   through the transaction endpoint. A DTO may expose that value on a read.
   For an immutable snapshot, specify the event and the historical question it
   answers. Test that changing the source preserves the accepted result.
+- Before introducing an association for task history, trace the originating
+  event, execution, order and submitted request. Read a value from its owner
+  when that path identifies the exact record. Keep a direct link when the
+  user chose a specific version, participant or payment that the path cannot
+  distinguish. Test a second choice or a later change to the source.
 - Billing Transaction stores scalar facts about that transaction. Resolve its
   originating order or line through the owning module's relation. Give the
   operation its own retry key and each fee a receipt-local label. Resolve its

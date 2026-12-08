@@ -1,5 +1,6 @@
 import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { McpCatalogUnavailable } from "../../social-module/profile/mcp/catalog";
+import type { IWorkWallets } from "../../billing/work-payment";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -204,6 +205,11 @@ interface IMessageEntry {
   profileId: string | null;
   profile: SocialProfile | null;
   linkedAt: Date;
+}
+
+interface ISpendingApproval {
+  approvedMaximum?: string;
+  budgetWallets?: IWorkWallets;
 }
 
 interface IWorkTariffGate {
@@ -3113,7 +3119,7 @@ export class Service {
     task: CrmTask,
     event: CrmTaskEvent,
     funding: ICustomerWorkFunding,
-    approvedWallets?: CrmTaskEvent["detail"]["budgetWallets"],
+    approvedWallets?: IWorkWallets,
   ) {
     const tariff = funding.workTariff;
     const markupPercent = tariff?.inputs.work_markup_percent;
@@ -3234,9 +3240,7 @@ export class Service {
     };
   }
 
-  private tariffBankTermsKey(
-    wallets: NonNullable<CrmTaskEvent["detail"]["budgetWallets"]>,
-  ) {
+  private tariffBankTermsKey(wallets: IWorkWallets) {
     return createHash("sha256")
       .update(
         JSON.stringify([
@@ -3272,13 +3276,30 @@ export class Service {
     ) {
       return undefined;
     }
-    let budgetWallets: NonNullable<CrmTaskEvent["detail"]["budgetWallets"]>;
+    const budgetWallets = await this.confirmedWorkWallets(
+      task,
+      funding,
+      approval.payerWalletId,
+      approval.bankTermsKey,
+    );
+    return budgetWallets
+      ? { budgetWallets, approvedMaximum: funding.maxTaskAmount }
+      : undefined;
+  }
+
+  private async confirmedWorkWallets(
+    task: CrmTask,
+    funding: IWorkFunding,
+    payerWalletId: string,
+    bankTermsKey: string,
+  ) {
+    let budgetWallets: IWorkWallets;
     try {
       budgetWallets = await this.subject.workPayment.approveWallets(
         task.storeId,
         task.customerId,
         funding.currencyId,
-        approval.payerWalletId,
+        payerWalletId,
       );
     } catch (error) {
       const { status } = getHttpErrorType(error);
@@ -3287,10 +3308,10 @@ export class Service {
       }
       throw error;
     }
-    if (approval.bankTermsKey !== this.tariffBankTermsKey(budgetWallets)) {
+    if (bankTermsKey !== this.tariffBankTermsKey(budgetWallets)) {
       return undefined;
     }
-    return { budgetWallets, approvedMaximum: funding.maxTaskAmount };
+    return budgetWallets;
   }
 
   private async price(
@@ -3404,7 +3425,7 @@ export class Service {
     funding: IWorkFunding,
     revision: number,
     priceKey: string,
-  ) {
+  ): Promise<ISpendingApproval | undefined> {
     if (task.orderId && funding.orderFormula) {
       const { definition } = await this.crm.task.getFunnel({
         taskId: task.id,
@@ -3429,18 +3450,34 @@ export class Service {
         orderBy: { and: [{ column: "revision", method: "desc" }] },
       },
     });
-    return approvals.find(
+    const approval = approvals.find(
       ({ detail }) =>
         detail.publicationId === task.publicationId &&
         detail.stageId === task.stageId &&
         detail.customerId === task.customerId &&
-        detail.budgetCurrencyId === funding.currencyId &&
         detail.budgetPriceKey === priceKey &&
         (funding.maxTaskAmount === undefined
           ? detail.approvedMaximum === undefined
           : detail.approvedMaximum !== undefined &&
             new Decimal(detail.approvedMaximum).eq(funding.maxTaskAmount)),
     )?.detail;
+    if (!approval) return undefined;
+    if (
+      !approval.budgetRates?.some((rate) => rate.settlementCurrency === "usd")
+    ) {
+      return { approvedMaximum: approval.approvedMaximum };
+    }
+    if (!approval.budgetPayerWalletId || !approval.bankTermsKey)
+      return undefined;
+    const budgetWallets = await this.confirmedWorkWallets(
+      task,
+      funding,
+      approval.budgetPayerWalletId,
+      approval.bankTermsKey,
+    );
+    return budgetWallets
+      ? { approvedMaximum: approval.approvedMaximum, budgetWallets }
+      : undefined;
   }
 
   private async createConversation(
@@ -6067,8 +6104,7 @@ export class Service {
               (event.detail.approvedMaximum !== command.maximum ||
                 event.detail.budgetPriceKey !== command.priceKey ||
                 (command.walletId !== undefined &&
-                  event.detail.budgetWallets?.payerWalletId !==
-                    command.walletId))
+                  event.detail.budgetPayerWalletId !== command.walletId))
             ) {
               throw new Error(
                 "Conflict error. This request key belongs to another spending limit",
@@ -6148,7 +6184,7 @@ export class Service {
                 command.messageId,
               );
             }
-            let budgetWallets: CrmTaskEvent["detail"]["budgetWallets"];
+            let budgetWallets: IWorkWallets | undefined;
             if (price.rates.some((rate) => rate.settlementCurrency === "usd")) {
               budgetWallets = await this.subject.workPayment.approveWallets(
                 task.storeId,
@@ -6233,7 +6269,12 @@ export class Service {
               ...activity,
               kind: "customer-budget-approved",
               approvedMaximum: command.maximum,
-              ...(budgetWallets && { budgetWallets }),
+              ...(budgetWallets && {
+                bankTerms: {
+                  payerWalletId: budgetWallets.payerWalletId,
+                  key: this.tariffBankTermsKey(budgetWallets),
+                },
+              }),
               priceKey: price.key,
               rates: price.rates.map(
                 ({ workTariff: _tariff, ...rate }) => rate,
@@ -7747,7 +7788,7 @@ export class Service {
     }
     let approvedMaximum: string | undefined;
     let approvedRates: ICustomerWorkPrice["rates"] | undefined;
-    let approvedWallets: CrmTaskEvent["detail"]["budgetWallets"];
+    let approvedWallets: IWorkWallets | undefined;
     if (customerPaysForWork(funding)) {
       const price = await this.price(task, funding);
       const session = await this.subject.authenticationMe({
@@ -8361,7 +8402,7 @@ export class Service {
     messages: { role: "system" | "user" | "assistant"; content: string }[];
     approvedMaximum?: string;
     approvedRates?: ICustomerWorkPrice["rates"];
-    approvedWallets?: CrmTaskEvent["detail"]["budgetWallets"];
+    approvedWallets?: IWorkWallets;
     sourceVersions: ICustomerWorkSourceVersion[];
     knowledgeCandidateVersions?: ICustomerWorkSourceVersion[];
     knowledgeSourceIds?: string[];

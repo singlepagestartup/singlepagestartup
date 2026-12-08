@@ -149,13 +149,10 @@ export const customerTaskActivitySchema = z.discriminatedUnion("kind", [
   }),
   changeSchema.extend({
     kind: z.literal("customer-budget-approved"),
-    budgetWallets: z
+    bankTerms: z
       .strictObject({
         payerWalletId: z.uuid(),
-        recipientWalletId: z.uuid(),
-        recipientSubjectId: z.uuid(),
-        revenueAssignmentId: z.uuid(),
-        bankStoreId: z.uuid(),
+        key: z.string().regex(/^[a-f0-9]{64}$/),
       })
       .optional(),
     approvedMaximum: z

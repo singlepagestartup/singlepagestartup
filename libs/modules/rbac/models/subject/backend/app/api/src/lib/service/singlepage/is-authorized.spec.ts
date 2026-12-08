@@ -44,7 +44,6 @@ import { Controller as StoreWalletsController } from "@sps/ecommerce/relations/s
 import { Controller as SettlementsController } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/controller";
 import { Controller as EventTransactionsController } from "@sps/crm/relations/tasks-to-stages-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as DepositWalletController } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/controller";
-import { Controller as TaskTransactionsController } from "@sps/crm/relations/tasks-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as WalletBalancesController } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/controller";
 import { Controller as OrderTransactionAllocationsController } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as SubjectTaskParticipantsController } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/controller";
@@ -862,7 +861,6 @@ const administrativeControllers = [
     "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets",
     DepositWalletController,
   ],
-  ["/api/crm/tasks-to-billing-module-transactions", TaskTransactionsController],
 ] as const;
 describe.each(administrativeControllers)(
   "routes for %s",

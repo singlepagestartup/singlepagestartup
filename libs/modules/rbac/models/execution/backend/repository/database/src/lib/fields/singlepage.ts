@@ -44,6 +44,7 @@ export interface IWorkResult {
 }
 
 export interface IWorkBudget {
+  scope: "task" | "stage";
   precision?: number;
   stageAmount?: string;
   taskAmount?: string;

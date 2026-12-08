@@ -99,4 +99,6 @@ cutover retains superseded publication and relation records in the
 `sps_crm_archive` schema. Historical entries keep their IDs so pending jobs
 and existing references continue to resolve.
 
-CRM links each funded task to its Billing transactions, including the stage and run budgets accepted on reservation. [Task transaction associations](./relations/tasks-to-billing-module-transactions/README.md)
+RBAC Execution links paid agent work to its task stage and Billing transaction. For a customer hold or a transfer made independently of a model call, the [task-stage transaction](./relations/tasks-to-stages-to-billing-module-transactions/README.md) identifies the event that caused the payment. Billing links later movements to the original transaction.
+
+The [task–order](./relations/tasks-to-ecommerce-module-orders/README.md) and [task–offer](./relations/tasks-to-ecommerce-module-stores-to-products/README.md) links use the `opening` variant for the order and offer selected when the task was created. A submitted form is identified through its request. For a result review, the task event refers to the exact order attachment that was shown to the customer.

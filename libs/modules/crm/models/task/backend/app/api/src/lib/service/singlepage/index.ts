@@ -96,6 +96,7 @@ interface ICommand extends ITaskScope {
   operationKey: string;
   causeId?: string;
   causeType?: "task-event" | "request";
+  causeExecutionId?: string;
   evidenceReference?: string;
 }
 
@@ -106,6 +107,7 @@ interface IAudit {
   actorKind?: TActorKind;
   causeId?: string;
   causeType?: "task-event" | "request";
+  causeExecutionId?: string;
   evidenceReference?: string;
 }
 
@@ -750,12 +752,16 @@ export class Service extends CRUDService<TTask> {
       await this.participants.setCustomer(row.id, data.customerId);
       if (selection.offerId) {
         await this.module.tasksToEcommerceModuleStoresToProducts.create({
-          data: { taskId: row.id, offerId: selection.offerId },
+          data: {
+            taskId: row.id,
+            offerId: selection.offerId,
+            variant: "opening",
+          },
         });
       }
       if (data.orderId) {
         await this.module.tasksToEcommerceModuleOrders.create({
-          data: { taskId: row.id, orderId: data.orderId },
+          data: { taskId: row.id, orderId: data.orderId, variant: "opening" },
         });
       }
       const [task] = await this.project([row]);
@@ -777,10 +783,7 @@ export class Service extends CRUDService<TTask> {
         },
         {
           publicationId: funnel.id,
-          productId: selection.productId,
-          offerId: selection.offerId,
           stageId: stage.id,
-          orderId: data.orderId,
           formId: data.formId,
         },
       );
@@ -794,7 +797,8 @@ export class Service extends CRUDService<TTask> {
     action: (task: TTask, now: Date) => Promise<IAction>,
     options?: { allowClosed?: boolean },
   ) {
-    const digest = operationDigest(kind, data);
+    const { causeExecutionId, ...command } = data;
+    const digest = operationDigest(kind, command);
     const owner = this.owner();
     return owner.transaction(async () => {
       const task = await this.requireTask(data, true);
@@ -832,6 +836,7 @@ export class Service extends CRUDService<TTask> {
           actorKind,
           causeId: data.causeId,
           causeType: data.causeType,
+          causeExecutionId,
           evidenceReference: data.evidenceReference,
           operationKey: data.operationKey,
           operationDigest: digest,
@@ -953,10 +958,11 @@ export class Service extends CRUDService<TTask> {
       return;
     }
     const { orderTaskId, orderId } = evidence;
-    const [funnel, orderTask, order] = await Promise.all([
+    const [funnel, orderTask, order, consultation] = await Promise.all([
       this.funnel(task),
       this.findById({ id: orderTaskId }),
       this.modules.ecommerce.order.findById({ id: orderId }),
+      this.owner().consultationForOrderTask(orderTaskId, task.id),
     ]);
     if (
       funnel.kind !== "consultation" ||
@@ -977,7 +983,7 @@ export class Service extends CRUDService<TTask> {
     );
     if (
       opened?.kind !== "opened" ||
-      opened.causeId !== task.id ||
+      (!consultation && opened.causeId !== task.id) ||
       opened.detail.orderId !== orderId
     ) {
       throw new Error(
@@ -986,8 +992,8 @@ export class Service extends CRUDService<TTask> {
     }
   }
 
-  async transition(input: ITransitionTask) {
-    const data = transitionTaskSchema.parse(input);
+  async transition(input: ITransitionTask, causeExecutionId?: string) {
+    const data = { ...transitionTaskSchema.parse(input), causeExecutionId };
     return this.change(data, "transitioned", async (task, now) => {
       const { definition } = await this.funnel(task);
       const stage = getStage(definition, task.stageId);
@@ -1177,6 +1183,7 @@ export class Service extends CRUDService<TTask> {
       );
       if (destination) {
         await progress.setStageState(updated, destination, "current");
+        await progress.recordStageVisit(updated);
       }
       if (updated.orderId && updated.outcome === "completed") {
         await this.onOrderTaskCompleted?.(updated);
@@ -1558,10 +1565,12 @@ export class Service extends CRUDService<TTask> {
           detail: {
             publicationId: current.publicationId,
             customerId: current.customerId,
-            budgetCurrencyId: funding.currencyId,
             budgetPriceKey: data.priceKey,
             budgetRates: data.rates,
-            ...(data.budgetWallets && { budgetWallets: data.budgetWallets }),
+            ...(data.bankTerms && {
+              budgetPayerWalletId: data.bankTerms.payerWalletId,
+              bankTermsKey: data.bankTerms.key,
+            }),
             approvedMaximum: data.approvedMaximum,
           },
           actorKind: "human",

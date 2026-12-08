@@ -983,6 +983,7 @@ export class Service extends CRUDService<IModel> {
               );
             }
           }
+          const budgetScope = stage.workFunding ? "stage" : "task";
           const uncapped = meteredRequest || funding.fixedPrice;
           const stageBudget =
             uncapped || stage.workFunding?.payer === "customer"
@@ -1443,6 +1444,7 @@ export class Service extends CRUDService<IModel> {
               model: binding.model,
               terms,
               budget: {
+                scope: budgetScope,
                 precision: workFunding?.precision,
                 stageAmount: stageBudget,
                 taskAmount: taskBudget,
@@ -1496,7 +1498,8 @@ export class Service extends CRUDService<IModel> {
             }),
           };
           if (maximum.gt(0)) {
-            const reservation = await rbac.workLedger.reserve({
+            await rbac.workLedger.reserve({
+              executionId: execution.id,
               storeId,
               taskId,
               actorId: requesterId,
@@ -1507,18 +1510,11 @@ export class Service extends CRUDService<IModel> {
               purpose: "agent-work",
               currencyId: funding.currencyId,
               amount: maximum.toFixed(),
-              budget: stage.workFunding ? stageBudget : taskBudget,
-              stageId: stage.workFunding ? stage.id : undefined,
-              taskBudget: stage.workFunding ? taskBudget : undefined,
+              budget: budgetScope === "stage" ? stageBudget : taskBudget,
+              stageId: budgetScope === "stage" ? stage.id : undefined,
+              taskBudget: budgetScope === "stage" ? taskBudget : undefined,
               eventId,
               runBudget: funding.maxRunAmount,
-            });
-            await this.transactionLinks.create({
-              data: {
-                executionId: execution.id,
-                billingModuleTransactionId: reservation.id,
-                variant: "reservation",
-              },
             });
             await this.projectExpense(execution);
             if (!input.stageEntry && event.detail?.replyActionId) {
@@ -1879,20 +1875,23 @@ export class Service extends CRUDService<IModel> {
                 storeId,
                 taskId,
               });
-              const transitioned = await this.modules.crm.task.transition({
-                storeId,
-                taskId,
-                expectedRevision: latest.revision,
-                expectedAssignmentRevision: assignmentRevision,
-                actorId: assigneeId,
-                actorKind: "ai",
-                actionId: action.id,
-                operationKey: `work-transition:${id}`,
-                causeId: eventId,
-                causeType: "task-event",
-                evidenceReference: resultId === id ? "execution" : "file",
-                evidence: { kind: "model-result", resultId },
-              });
+              const transitioned = await this.modules.crm.task.transition(
+                {
+                  storeId,
+                  taskId,
+                  expectedRevision: latest.revision,
+                  expectedAssignmentRevision: assignmentRevision,
+                  actorId: assigneeId,
+                  actorKind: "ai",
+                  actionId: action.id,
+                  operationKey: `work-transition:${id}`,
+                  causeId: eventId,
+                  causeType: "task-event",
+                  evidenceReference: resultId === id ? "execution" : "file",
+                  evidence: { kind: "model-result", resultId },
+                },
+                id,
+              );
               if (nextStage && transitioned.status !== "closed") {
                 const assigned = await subject.customerWork.assignStageEmployee(
                   transitioned,

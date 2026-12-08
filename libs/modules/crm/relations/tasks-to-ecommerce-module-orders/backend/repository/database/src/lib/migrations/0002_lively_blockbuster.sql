@@ -1,0 +1,1 @@
+ALTER TABLE "sps_cm_tasks_to_orders" ADD COLUMN "variant" text DEFAULT 'default' NOT NULL;

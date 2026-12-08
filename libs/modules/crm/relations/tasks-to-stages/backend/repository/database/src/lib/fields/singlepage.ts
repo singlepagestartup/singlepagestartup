@@ -10,6 +10,12 @@ import { Table as Task } from "@sps/crm/models/task/backend/repository/database/
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database/src/lib/schema";
 import type { TTaskStatus } from "@sps/crm/models/task/sdk/model/src/lib/workflow";
 
+export interface IStoredTaskEventDetail extends ITaskEventReferenceDetail {
+  causeRevision?: number;
+  // The original request position within the same task, available before an execution starts.
+  workRequestRevision?: number;
+}
+
 export const fields = {
   id: pgCore.uuid("id").primaryKey().defaultRandom(),
   createdAt: pgCore
@@ -40,5 +46,5 @@ export const fields = {
   externalCause: pgCore.text("external_cause"),
   operationKey: pgCore.text("operation_key").notNull(),
   operationDigest: pgCore.text("operation_digest").notNull(),
-  detail: pgCore.jsonb("detail").$type<ITaskEventReferenceDetail>().notNull(),
+  detail: pgCore.jsonb("detail").$type<IStoredTaskEventDetail>().notNull(),
 };

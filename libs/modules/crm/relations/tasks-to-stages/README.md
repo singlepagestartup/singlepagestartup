@@ -16,9 +16,12 @@ write CRM history also use the operation key to identify retries.
 
 The task-stage row identifies the task and the stage on which the work ran.
 History reads resolve the stage key from Stage and the funnel from the task's
-primary funnel relation. When one event causes another, a relation between
-the two task-stage rows records their roles. The `work-request` variant links
-a reply to the request that initiated it.
+primary funnel relation. A stage move without a command record leaves an
+internal visit at that task revision. History reads the previous stage from
+the latest earlier record, including those visits. Visits stay out of the
+customer and manager timelines. Queued work identifies its original request
+by the request's revision within the same task. The queue can use that revision
+before an RBAC Execution exists.
 
 RBAC links Subjects to events as actors, assignees or customers. Social links
 the incoming Message and the reply Action to the event. The API assembles

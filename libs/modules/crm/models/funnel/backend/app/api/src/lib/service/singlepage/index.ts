@@ -532,19 +532,21 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           const updated = { ...task, revision, assignmentRevision };
           await progress.setStageState(updated, task.stageId, "required");
           await progress.setStageState(updated, prerequisite, "current");
+          const entered = enterStage(
+            task.id,
+            stages.get(prerequisite)!,
+            revision,
+            assignmentRevision,
+            now,
+            definition.progression,
+          );
           await owner.reviseTask(task.id, {
-            ...enterStage(
-              task.id,
-              stages.get(prerequisite)!,
-              revision,
-              assignmentRevision,
-              now,
-              definition.progression,
-            ),
+            ...entered,
             assignmentRevision,
             revision,
             updatedAt: now,
           });
+          await progress.recordStageVisit({ ...updated, ...entered });
           continue;
         }
       }

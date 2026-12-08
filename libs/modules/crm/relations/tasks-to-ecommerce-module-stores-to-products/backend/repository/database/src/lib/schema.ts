@@ -14,6 +14,7 @@ export const Table = pgTable(
       .timestamp("created_at", { precision: 3 })
       .notNull()
       .defaultNow(),
+    variant: pgCore.text("variant").notNull().default("default"),
     taskId: pgCore
       .uuid("task_id")
       .notNull()
