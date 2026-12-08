@@ -1,5 +1,5 @@
 ---
-description: Set up worktree for reviewing colleague's branch
+description: Review a branch in the current project directory
 ---
 
 # Claude workflow adapter

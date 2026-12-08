@@ -66,8 +66,7 @@ These commands serve specific needs outside the main linear cycle:
 | `debug.md`                | Investigate logs, database state, and git history |
 | `founder_mode.md`         | Post-hoc workflow for experimental features       |
 | `linear.md`               | Linear ticket management                          |
-| `create_worktree.md`      | Create git worktree for implementation            |
-| `local_review.md`         | Setup worktree for reviewing colleague's branch   |
+| `local_review.md`         | Review a branch in the current project directory  |
 | `review_pr.md`            | Review a PR or local diff using shared SPS rules  |
 | `validate_plan.md`        | Validate implementation against plan              |
 | `create_handoff.md`       | Create handoff document                           |
