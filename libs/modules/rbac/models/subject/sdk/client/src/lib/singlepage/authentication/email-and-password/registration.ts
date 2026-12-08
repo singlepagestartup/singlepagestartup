@@ -16,7 +16,13 @@ import {
   type IResult as IParentResult,
 } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import { persistAuthenticationTokens } from "../persist-authentication-tokens";
+import {
+  clearRejectedAccessToken,
+  persistAuthenticationTokens,
+} from "../persist-authentication-tokens";
+
+const rejectedVisitorSession =
+  /^Authentication error\. (Invalid token(?: type)?|Token expired|Token revoked|No subject provided in the token|Subject not found|The visitor session is unavailable)$/i;
 
 export type IProps = {
   reactQueryOptions?: Partial<UseMutationOptions<any, DefaultError, any>>;
@@ -37,14 +43,38 @@ export function action(props: IProps) {
     mutationFn: async (
       mutationFunctionProps: IParentProps["IAuthenticationEmailAndPasswordRegistrationProps"],
     ) => {
-      try {
-        const result = await api.authenticationEmailAndPasswordRegistration({
+      const headers = new Headers(
+        saturateHeaders(mutationFunctionProps.options?.headers),
+      );
+      const authorization = headers.get("Authorization");
+      const register = () =>
+        api.authenticationEmailAndPasswordRegistration({
           ...mutationFunctionProps,
           options: {
             ...mutationFunctionProps.options,
-            headers: saturateHeaders(mutationFunctionProps.options?.headers),
+            headers: Object.fromEntries(headers),
           },
           host: clientHost,
+          // Registration can fail with 401 for reasons other than the visitor token.
+          onUnauthorized: () => undefined,
+        });
+
+      try {
+        const result = await register().catch((error: unknown) => {
+          if (
+            !authorization ||
+            !(error instanceof Error) ||
+            !("status" in error) ||
+            error.status !== 401 ||
+            !rejectedVisitorSession.test(error.message)
+          ) {
+            throw error;
+          }
+
+          // The API rejected the optional visitor session before creating an account.
+          clearRejectedAccessToken(authorization);
+          headers.delete("Authorization");
+          return register();
         });
 
         persistAuthenticationTokens(result);
