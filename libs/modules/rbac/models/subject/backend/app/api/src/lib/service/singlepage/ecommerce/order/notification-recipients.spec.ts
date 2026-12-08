@@ -80,7 +80,14 @@ function fixture(Ctor: typeof Service) {
     comment: "",
     ordersToProducts: [],
     ordersToFileStorageModuleFiles: [
-      { fileStorageModuleFile: { id: "receipt", file: "/receipt.png" } },
+      {
+        variant: "default",
+        fileStorageModuleFile: { id: "attachment", file: "/attachment.png" },
+      },
+      {
+        variant: "receipt-private",
+        fileStorageModuleFile: { id: "receipt", file: "/receipt.png" },
+      },
     ],
   };
   return { service, order, modules };
@@ -143,7 +150,7 @@ it("allows channel selection without promoting that subject to admin", async () 
     expect.objectContaining({
       id: "channel-subject",
       data: expect.objectContaining({
-        fileStorage: { files: [{ id: "receipt", file: "/receipt.png" }] },
+        fileStorage: { files: [{ id: "attachment", file: "/attachment.png" }] },
       }),
     }),
   );

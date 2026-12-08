@@ -205,7 +205,11 @@ function fixture(withDesignHistory = false) {
       subjectsToSocialModuleProfiles: { find: jest.fn().mockResolvedValue([]) },
     },
     modules: {
+      billing: {
+        currency: { find: jest.fn().mockResolvedValue([{ id: "usd" }]) },
+      },
       ecommerce: {
+        storesToProducts: { find: jest.fn().mockResolvedValue([]) },
         order: {
           work: {
             tariff: EcommerceOrderWork.prototype.tariff,
@@ -452,6 +456,7 @@ it("continues from the text and attachments that the customer sent before metere
     storeId: f.task.storeId,
     customerId: f.task.customerId,
     paymentMode: "metered",
+    workTariff: { currencyId: "usd", reserveUsd: "2" },
   });
 
   const context = await f.service.contextForRun(f.input);
@@ -508,7 +513,6 @@ it("loads the exact declined draft when its message is outside the history windo
     task: f.task,
     stage: {
       output: "pdf",
-      resultPricing: { kind: "metered" },
       actions: [],
     },
   });
@@ -517,7 +521,7 @@ it("loads the exact declined draft when its message is outside the history windo
     taskId: f.task.id,
     storeId: f.task.storeId,
     customerId: f.task.customerId,
-    paymentMode: "metered",
+    workPricing: { mode: "fixed-result", currencyId: "usd", price: "25" },
     files: [
       { id: previewFileId, previewFileId, previewMimeType: "text/plain" },
       { id: "newer", previewFileId: "newer", previewMimeType: "text/plain" },

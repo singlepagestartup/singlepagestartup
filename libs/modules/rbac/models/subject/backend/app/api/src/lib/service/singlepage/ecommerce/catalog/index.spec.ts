@@ -35,6 +35,8 @@ function setup(onCommit?: () => void) {
       "subjects-to-ecommerce-module-products",
       "subjects-to-ecommerce-module-orders",
       "orders-to-billing-module-payment-intents",
+      "orders-to-billing-module-payment-intents-to-stores-to-products",
+      "orders-to-products-to-stores-to-products",
       "orders-to-products",
     ].map((name) => [name, []]),
   );
@@ -463,10 +465,12 @@ describe("seller catalogue ownership and atomic writes", () => {
     const { service, tables, held, dependencies } = setup();
     stock(tables, "invalid");
     held[offerId] = 2;
-    tables["orders-to-billing-module-payment-intents"].push({
+    tables[
+      "orders-to-billing-module-payment-intents-to-stores-to-products"
+    ].push({
       id: randomUUID(),
       offerId,
-      reservationStatus: "held",
+      orderPaymentAllocationId: randomUUID(),
     });
     await service.mutate(
       {

@@ -655,9 +655,9 @@ it("offers only the image model for an image stage", async () => {
   } as unknown as ReturnType<typeof workspace.useFunnel>);
   render(edit);
 
-  expect(
-    screen.getByText(/сервер создаёт копию с водяным знаком/),
-  ).toBeVisible();
+  expect(screen.getByLabelText("Формат результата")).toHaveTextContent(
+    "Изображение",
+  );
   const model = screen.getByRole("button", { name: "Используемая модель" });
   expect(model).toHaveTextContent(/^Авто$/);
   fireEvent.click(model);

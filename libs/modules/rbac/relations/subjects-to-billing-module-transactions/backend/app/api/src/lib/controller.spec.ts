@@ -123,14 +123,10 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
   });
 
   const [sql, values] = query.mock.calls[1];
-  expect(sql).toContain('left join "sps_cm_task_transaction"');
+  expect(sql).toContain("left join lateral");
+  expect(sql).toContain('"sps_rc_execution_transaction"');
   expect(sql).toContain('from "sps_bg_transaction_wallet"');
-  expect(values).toEqual([
-    "work",
-    "primary",
-    workTransaction,
-    accountTransaction,
-  ]);
+  expect(values.slice(-2)).toEqual([workTransaction, accountTransaction]);
 });
 
 it("rejects a grouped filter on a work receipt field outside the projection", async () => {

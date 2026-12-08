@@ -68,6 +68,9 @@ function fixture() {
     executionMessages: { link: linkOutput },
     storefront: { catalogForStore },
     modules: {
+      ecommerce: {
+        storesToProducts: { find: jest.fn().mockResolvedValue([]) },
+      },
       crm: {
         task: {
           withWork: jest.fn(async (_, run) => run({ task, stage })),
