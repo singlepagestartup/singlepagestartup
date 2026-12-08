@@ -1049,6 +1049,15 @@ Portainer Docker API and waits for extraction to finish. This prevents API,
 Host, LLM, MCP, and Telegram Swarm tasks from concurrently extracting the same
 large image before their webhooks run.
 
+The release passes the published manifest digest to both the preparation job
+and the service webhooks. Both pulls use that digest. When given a tag alone,
+the standalone preparation job and the Ansible playbook resolve it in the
+registry before pulling. If cleanup runs between preparation and service
+startup, the webhook can fetch the same digest again. After the last container
+using an image is removed, the server's regular `docker image prune` can
+reclaim it. Release tags remain available in the registry. Local tags created
+by earlier deployments still retain their images.
+
 The preparation job removes stopped containers and dangling images before the
 pull. A failed pull is retried up to three times. When Docker reports
 `no space left on device`, cleanup escalates from unused images older than one

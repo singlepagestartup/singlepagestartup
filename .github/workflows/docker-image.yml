@@ -18,6 +18,10 @@ on:
         default: true
         type: boolean
   workflow_call:
+    outputs:
+      tag_with_digest:
+        description: Published release tag and manifest digest
+        value: ${{ jobs.build-docker-image.outputs.tag_with_digest }}
     inputs:
       TAG:
         required: true
@@ -37,6 +41,8 @@ jobs:
   build-docker-image:
     name: Build Docker image
     runs-on: ubuntu-latest
+    outputs:
+      tag_with_digest: ${{ !inputs.VERIFY_ONLY && format('{0}@{1}', inputs.TAG, steps.release.outputs.digest || steps.preview.outputs.digest) || '' }}
     defaults:
       run:
         working-directory: ./
@@ -174,6 +180,7 @@ jobs:
 
       - if: ${{ inputs.PRERELEASE == true }}
         name: Build image for pre-release
+        id: preview
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./
@@ -188,6 +195,7 @@ jobs:
 
       - if: ${{ inputs.PRERELEASE == false }}
         name: Build image for release
+        id: release
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./
