@@ -19,6 +19,7 @@ export const Table = pg.pgTable(
     variant: pg.text("variant").notNull().default("stage"),
     executionId: pg.uuid("execution_id").notNull(),
     crmModuleTaskStageId: pg.uuid("crm_task_stage_id").notNull(),
+    appliedRevision: pg.integer("applied_revision"),
   },
   (t) => [
     pg

@@ -1102,14 +1102,7 @@ async function verifyCover({
               }),
             ).rejects.toThrow("requires the current message's stage check");
             await submit("Какой нужен размер?");
-            for (let index = 0; index < 2; index += 1) {
-              const [check] = await taskWork();
-              expect(check).toMatchObject({ purpose: "stage-check" });
-              await expect(worker.dispatch(check)).resolves.toMatchObject({
-                state: "delivered",
-              });
-              expect((await crm.task.get(scope)).stageId).toBe("intake");
-            }
+            expect((await crm.task.get(scope)).stageId).toBe("intake");
             expect(await taskWork()).toHaveLength(0);
             const writeStaff = async (text: string) => {
               const message = await subject.crmWorkspace.send(
@@ -1123,18 +1116,17 @@ async function verifyCover({
                 threadId: view.threadId,
               });
               expect(reply).toBeTruthy();
-              await subject.customerWork.ack(reply!);
+              return reply!;
             };
-            await writeStaff("Размер подтверждён.");
-            await writeStaff("Исправление: размер ещё нужно проверить.");
-            for (let index = 0; index < 2; index += 1) {
-              const [outdated] = await taskWork();
-              await worker.dispatch(outdated);
+            const first = await writeStaff("Размер подтверждён.");
+            const correction = await writeStaff(
+              "Исправление: размер ещё нужно проверить.",
+            );
+            for (const queued of [first, correction]) {
+              await worker.dispatch(queued);
               expect((await crm.task.get(scope)).stageId).toBe("intake");
             }
-            await writeStaff("Размер подтверждён.");
-            const [check] = await taskWork();
-            expect(check).toMatchObject({ purpose: "stage-check" });
+            const check = await writeStaff("Размер подтверждён.");
             const checked = await worker.dispatch(check);
             expect(checked.state).toBe("delivered");
             const next = await crm.task.get(scope);
@@ -1345,12 +1337,7 @@ async function verifyCover({
                 .where(eq(Task.id, view.taskId));
               const scheduled = await crm.task.get(scope);
               const timer = { ...scope, timerKey: scheduled.timer!.key };
-              const result = await crm.task.applyTimer(timer, (event) =>
-                subject.customerWork.deliverReminder({
-                  ...scope,
-                  eventId: event.id,
-                }),
-              );
+              const result = await worker.processTaskTimer(timer);
               expect(result).toMatchObject({
                 applied: true,
                 event: { kind: "reminder-due" },

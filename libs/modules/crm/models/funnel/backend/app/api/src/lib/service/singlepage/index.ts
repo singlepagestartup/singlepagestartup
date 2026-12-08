@@ -423,6 +423,13 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const added = activeKeys.filter(
       (key) => !previousStages.has(key) || previousStages.get(key)?.archived,
     );
+    // A new entry stage applies to tasks opened after this configuration is saved.
+    const addedToOpenTasks = added.filter(
+      (key) =>
+        definition.progression !== "linear" ||
+        key !== definition.initialStageId ||
+        previousStages.has(key),
+    );
     const previousKeys = [...previousStages.values()]
       .filter((stage) => !stage.archived && stages.has(stage.id))
       .map((stage) => stage.id);
@@ -435,7 +442,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const affected = occupied.filter(
       ({ stageId }) =>
         stageId === removal?.stageId ||
-        added.length > 0 ||
+        addedToOpenTasks.length > 0 ||
         reordered ||
         sharedWorkChanged ||
         changedStages.has(stageId),
@@ -451,10 +458,14 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     for (const { task } of tasks) {
       if (removal?.stageId === task.stageId && removal.targetStageId) {
         const progress = this.module.tasksToStages;
-        if (added.length) {
-          await progress.addStages(task, current.id, added, new Set(added));
-        }
         const target = stages.get(removal.targetStageId)!;
+        const required = new Set(addedToOpenTasks);
+        if (!(await progress.stateForTask(task.id, target.id))) {
+          required.add(target.id);
+        }
+        if (required.size) {
+          await progress.addStages(task, current.id, [...required], required);
+        }
         const revision = task.revision + 1;
         const assignmentRevision = task.assignmentRevision + 1;
         const moved = { ...task, revision, assignmentRevision };
@@ -466,6 +477,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           revision,
           assignmentRevision,
           now,
+          definition.progression,
         );
         await owner.reviseTask(task.id, {
           ...patch,
@@ -491,23 +503,28 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         await removal.onMigrated?.(task.id, target);
         continue;
       }
-      if (added.length || reordered) {
+      if (addedToOpenTasks.length || reordered) {
         const progress = this.module.tasksToStages;
-        if (added.length) {
-          await progress.addStages(task, current.id, added, new Set(added));
+        if (addedToOpenTasks.length) {
+          await progress.addStages(
+            task,
+            current.id,
+            addedToOpenTasks,
+            new Set(addedToOpenTasks),
+          );
         }
         const states = await progress.stageStates(task.id);
-        for (const key of added) {
+        for (const key of addedToOpenTasks) {
           if (states[key] === "pending") {
             await progress.setStageState(task, key, "required");
           }
         }
         const earlier = activeKeys.slice(0, activeKeys.indexOf(task.stageId));
         const prerequisite = earlier.find((key) => {
-          if (states[key] === "completed") {
+          if (!states[key] || states[key] === "completed") {
             return false;
           }
-          return added.includes(key) || reordered;
+          return addedToOpenTasks.includes(key) || reordered;
         });
         if (prerequisite) {
           const assignmentRevision = task.assignmentRevision + 1;
@@ -522,6 +539,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
               revision,
               assignmentRevision,
               now,
+              definition.progression,
             ),
             assignmentRevision,
             revision,
@@ -575,9 +593,17 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           assignmentRevision,
           remindersSent,
           now,
+          definition.progression,
         );
       } else if (waitingChanged) {
-        waiting = enterStage(task.id, stage, revision, assignmentRevision, now);
+        waiting = enterStage(
+          task.id,
+          stage,
+          revision,
+          assignmentRevision,
+          now,
+          definition.progression,
+        );
       }
       await owner.reviseTask(task.id, {
         ...waiting,

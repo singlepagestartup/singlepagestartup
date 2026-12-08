@@ -297,6 +297,15 @@ it("requires an explicit payer when owner grants are ambiguous and rejects a rev
     );
     expect(quoted).toEqual({ ...actual.terms, ...topup });
   }
+  const uncapped = service.selectableServerRates("text", {
+    ...terms,
+    ...topup,
+    settlementPolicy: "actual-usd",
+  });
+  for (const quote of uncapped) {
+    expect(quote.settlementPolicy).toBe("actual-usd");
+    expect(quote).not.toHaveProperty("maxCostUsd");
+  }
   await expect(
     service.resolveWork("store", "worker", "text", scope, {
       modelId: "gpt-6.2-astra",

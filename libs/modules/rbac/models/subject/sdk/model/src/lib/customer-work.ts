@@ -401,6 +401,14 @@ export interface IPendingCustomerWork {
   assignmentRevision: number;
   capability: "text";
   purpose?: "stage-check";
+  stageEntry?: ICustomerWorkStageEntry;
+  stageOutputMessageId?: string;
+}
+
+export interface ICustomerWorkStageEntry {
+  stageStateId: string;
+  stageRevision: number;
+  messageId: string;
 }
 
 export interface ICustomerWorkRun extends Omit<

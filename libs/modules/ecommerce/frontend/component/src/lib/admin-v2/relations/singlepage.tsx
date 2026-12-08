@@ -42,6 +42,7 @@ import {
   useAdminRecords as useOrdersToBillingModuleTransactionsRecords,
   Provider as OrdersToBillingModuleTransactionsProvider,
 } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/sdk/client";
+import { useAdminRecords as useOrdersToBillingModuleWalletsRecords } from "@sps/ecommerce/relations/orders-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useOrdersToProductsToBillingModuleTransactionsRecords } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useOrdersToProductsToOrdersToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/sdk/client";
 import { useAdminRecords as useOrdersToProductsToStoresToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/sdk/client";
@@ -148,6 +149,10 @@ export const relationBindings = {
     useOrdersToBillingModuleTransactionsRecords,
     relationOptions["orders-to-billing-module-transactions"],
     OrdersToBillingModuleTransactionsProvider,
+  ),
+  "orders-to-billing-module-wallets": readOnlyRelationTable(
+    useOrdersToBillingModuleWalletsRecords,
+    relationOptions["orders-to-billing-module-wallets"],
   ),
   "orders-to-file-storage-module-files": relationTable(
     OrdersToFileStorageModuleFiles,

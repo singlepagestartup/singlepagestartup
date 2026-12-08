@@ -63,6 +63,10 @@ export const catalog = [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
+  { module: "ecommerce", name: "orders-to-billing-module-wallets", kind: "relation", left: "orderId", right: "billingModuleWalletId", title: "Orders to Wallets", roleColumn: "variant", fields: [
+    { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
+    { column: "billingModuleWalletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
+  ] },
   { module: "ecommerce", name: "orders-to-file-storage-module-files", kind: "relation", left: "orderId", right: "fileStorageModuleFileId", title: "Orders to Files", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },

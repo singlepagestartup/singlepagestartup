@@ -1,3 +1,5 @@
+import { createService as createExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
+import { createService as createExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "./billing/work-payment";
 import { ProtectedFile } from "./protected-file";
@@ -227,6 +229,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   configureCustomerWorkWakeup(wake: (taskId: string) => void) {
     this.customerWorkWakeup = wake;
+  }
+
+  async findWorkExecution(id: string) {
+    const { createService } =
+      await import("@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap");
+    return createService(this.appAssembly).findExecution(id);
+  }
+
+  get executionMessages() {
+    return createExecutionMessages(this.appAssembly);
+  }
+
+  get executionStages() {
+    return createExecutionStages(this.appAssembly);
   }
 
   get workParticipants() {

@@ -33,6 +33,7 @@ import {
 import { useAdminRecords as useExecutionRecords } from "@sps/rbac/models/execution/sdk/client";
 import { useAdminRecords as useExecutionsToBillingModuleTransactionsRecords } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useExecutionsToCrmModuleTasksToStagesRecords } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
+import { useAdminRecords as useExecutionsToSocialModuleMessagesRecords } from "@sps/rbac/relations/executions-to-social-module-messages/sdk/client";
 import { useAdminRecords as useSubjectsToBillingModuleTransactionsRecords } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useSubjectsToBillingModuleWalletsRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useSubjectsToCrmModuleTasksRecords } from "@sps/rbac/relations/subjects-to-crm-module-tasks/sdk/client";
@@ -69,6 +70,10 @@ export const relationBindings = {
   "executions-to-crm-module-tasks-to-stages": readOnlyRelationTable(
     useExecutionsToCrmModuleTasksToStagesRecords,
     relationOptions["executions-to-crm-module-tasks-to-stages"],
+  ),
+  "executions-to-social-module-messages": readOnlyRelationTable(
+    useExecutionsToSocialModuleMessagesRecords,
+    relationOptions["executions-to-social-module-messages"],
   ),
   "permissions-to-billing-module-currencies": relationTable(
     PermissionsToBillingModuleCurrencies,

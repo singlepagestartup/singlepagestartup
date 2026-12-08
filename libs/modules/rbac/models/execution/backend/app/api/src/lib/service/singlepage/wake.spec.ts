@@ -38,6 +38,7 @@ function fixture() {
     ),
     defer: jest.fn(),
     prepareReply: jest.fn(),
+    stageEntryContinuation: jest.fn().mockResolvedValue(undefined),
     notifyStoreFundingDelay: jest.fn().mockResolvedValue(false),
     ack: jest.fn(async () => {
       pending = false;
@@ -49,6 +50,7 @@ function fixture() {
     }),
   };
   jest.spyOn(service, "modules", "get").mockReturnValue({
+    crm: { tasksToStages: { findById: jest.fn().mockResolvedValue(null) } },
     rbac: { subject: { customerWork: intake } },
   } as never);
   const dispatch = jest

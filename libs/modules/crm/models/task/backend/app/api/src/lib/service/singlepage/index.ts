@@ -19,6 +19,7 @@ import type {
   TTaskEventKind,
 } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import {
+  applyTaskStageDecisionSchema,
   applyTimerSchema,
   assignTaskSchema,
   attachTaskFunnelSchema,
@@ -37,6 +38,7 @@ import {
   taskScopeSchema,
   transferTaskCustomerSchema,
   transitionTaskSchema,
+  type IApplyTaskStageDecision,
   type IApplyTimer,
   type IModel,
   type ITaskParticipantStore,
@@ -70,6 +72,7 @@ import {
   getStage,
   nextTimer,
   operationDigest,
+  stageDeadlineSeconds,
   trainEmployeeStage,
 } from "./utils";
 
@@ -396,16 +399,38 @@ export class Service extends CRUDService<TTask> {
         "Conflict error. The work event belongs to a different task",
       );
     }
+    const now = new Date();
+    const funnel = await this.funnel(task);
+    const employeeTraining = isStoreEmployeeTraining(task.openingKey);
+    const stage = employeeTraining
+      ? {
+          ...trainEmployeeStage(task.stageId),
+          workFunding: employeeTrainingStageFunding(
+            funnel.definition,
+            task.customerId,
+          )?.workFunding,
+        }
+      : getStage(funnel.definition, task.stageId);
     if (task.status !== "active") {
-      if (
-        !entry?.pending ||
-        !["stage-entry", "customer-message", "staff-message"].includes(
+      const currentWorkDecision =
+        task.status === "waiting" &&
+        !data.eventId &&
+        funnel.definition.progression === "linear" &&
+        !employeeTraining &&
+        !stage.behavior;
+      const pendingEvent =
+        entry?.pending &&
+        ["stage-entry", "customer-message", "staff-message"].includes(
           entry.kind,
-        ) ||
-        entry.taskId !== task.id ||
-        entry.detail.stageId !== task.stageId ||
-        entry.assignmentRevision !== task.assignmentRevision ||
-        (task.deadlineAt && task.deadlineAt <= new Date())
+        ) &&
+        entry.detail.stageId === task.stageId &&
+        entry.assignmentRevision === task.assignmentRevision;
+      if (
+        (!currentWorkDecision && !pendingEvent) ||
+        (task.deadlineAt &&
+          task.deadlineAt <= now &&
+          stageDeadlineSeconds(stage, funnel.definition.progression) !==
+            undefined)
       ) {
         throw new Error("Conflict error. The task is not accepting work");
       }
@@ -421,31 +446,13 @@ export class Service extends CRUDService<TTask> {
       task,
       data.assigneeId,
       data.expectedAssignmentRevision,
-      new Date(),
+      now,
     );
-    const funnel = await this.funnel(task);
-    const employeeTraining = isStoreEmployeeTraining(task.openingKey);
     const stageStates = await this.module.tasksToStages.stageStates(task.id);
-    let stage;
-    if (employeeTraining) {
-      const budgetStage = employeeTrainingStageFunding(
-        funnel.definition,
-        task.customerId,
+    if (!employeeTraining && stageStates[task.stageId] !== "current") {
+      throw new Error(
+        "Conflict error. Task stage has changed. Reload the task",
       );
-      stage = {
-        ...trainEmployeeStage(task.stageId),
-        workFunding: budgetStage?.workFunding,
-      };
-    } else {
-      const current = Object.keys(stageStates).find(
-        (key) => stageStates[key] === "current",
-      );
-      if (!current || current !== task.stageId) {
-        throw new Error(
-          "Conflict error. Task stage has changed. Reload the task",
-        );
-      }
-      stage = getStage(funnel.definition, current);
     }
     return {
       task,
@@ -734,6 +741,7 @@ export class Service extends CRUDService<TTask> {
           1,
           0,
           new Date(),
+          funnel.definition.progression,
         ),
         openingDigest: digest,
         openingKey: data.operationKey,
@@ -878,6 +886,7 @@ export class Service extends CRUDService<TTask> {
               assignmentRevision,
               remindersSent,
               now,
+              funnel.definition.progression,
             ),
           );
         } else {
@@ -980,7 +989,13 @@ export class Service extends CRUDService<TTask> {
   async transition(input: ITransitionTask) {
     const data = transitionTaskSchema.parse(input);
     return this.change(data, "transitioned", async (task, now) => {
-      if (task.deadlineAt && task.deadlineAt <= now) {
+      const { definition } = await this.funnel(task);
+      const stage = getStage(definition, task.stageId);
+      if (
+        task.deadlineAt &&
+        task.deadlineAt <= now &&
+        stageDeadlineSeconds(stage, definition.progression) !== undefined
+      ) {
         throw new Error("Conflict error. The task deadline has passed");
       }
       assertEvidence(
@@ -1003,11 +1018,9 @@ export class Service extends CRUDService<TTask> {
         );
       }
 
-      const funnel = await this.funnel(task);
-      const stage = getStage(funnel.definition, task.stageId);
       const action = stage.actions.find((entry) => entry.id === data.actionId);
       if (
-        funnel.definition.progression === "linear" &&
+        definition.progression === "linear" &&
         data.evidence.kind === "model-result"
       ) {
         const checkId = z.uuid().safeParse(data.causeId).data;
@@ -1044,21 +1057,18 @@ export class Service extends CRUDService<TTask> {
 
       let destination = action.nextStageId;
       if (destination || action.outcome === "completed") {
-        destination = await this.nextStage(
-          task,
-          funnel.definition,
-          destination,
-        );
+        destination = await this.nextStage(task, definition, destination);
       }
       let patch: TTaskPatch;
       if (destination) {
-        const nextStage = getStage(funnel.definition, destination);
+        const nextStage = getStage(definition, destination);
         patch = enterStage(
           task.id,
           nextStage,
           task.revision + 1,
           task.assignmentRevision,
           now,
+          definition.progression,
         );
       } else if (action.outcome) {
         patch = closeTask(action.outcome);
@@ -1077,6 +1087,101 @@ export class Service extends CRUDService<TTask> {
         },
         actorKind: data.actorKind,
       };
+    });
+  }
+
+  async applyStageDecision(input: IApplyTaskStageDecision) {
+    const data = applyTaskStageDecisionSchema.parse(input);
+    return this.withTask(data, async (task) => {
+      if (
+        task.status === "closed" ||
+        task.stageId !== data.stageId ||
+        task.revision !== data.expectedRevision ||
+        task.assigneeId !== data.assigneeId ||
+        task.assignmentRevision !== data.expectedAssignmentRevision
+      ) {
+        return { task, applied: false };
+      }
+
+      const { definition } = await this.funnel(task);
+      if (definition.progression !== "linear") {
+        throw new Error(
+          "Conflict error. Stage decisions require a linear funnel",
+        );
+      }
+      const stage = getStage(definition, task.stageId);
+      const now = new Date();
+      const overdue =
+        task.deadlineAt &&
+        task.deadlineAt <= now &&
+        stageDeadlineSeconds(stage, definition.progression) !== undefined;
+      if (
+        (data.decision === "deadline" && !overdue) ||
+        (data.decision === "advance" && overdue)
+      ) {
+        return { task, applied: false };
+      }
+
+      const progress = this.module.tasksToStages;
+
+      const advances = data.decision === "advance";
+      let destination: string | undefined;
+      if (advances) {
+        if (!stageCompletionCondition(stage) || !data.assigneeId) {
+          throw new Error(
+            "Forbidden error. This stage cannot advance by a work decision",
+          );
+        }
+        assertAssignment(
+          task,
+          data.assigneeId,
+          data.expectedAssignmentRevision,
+          now,
+        );
+        destination = await this.nextStage(task, definition);
+      } else {
+        const current = await progress.stateForTask(task.id, stage.id);
+        if (current?.variant !== "current") {
+          throw new Error(
+            "Conflict error. The selected stage is no longer current",
+          );
+        }
+        if (data.decision === "deadline" && task.orderId) {
+          await this.modules.ecommerce.order.cancelUnfulfilledAtDeadline(
+            task.orderId,
+            task.id,
+          );
+        }
+      }
+
+      const revision = task.revision + 1;
+      const patch = destination
+        ? enterStage(
+            task.id,
+            getStage(definition, destination),
+            revision,
+            task.assignmentRevision,
+            now,
+            definition.progression,
+          )
+        : closeTask(advances ? "completed" : "closed-without-result");
+      const updated = await this.revise(task.id, {
+        ...patch,
+        revision,
+        updatedAt: now,
+      });
+      await progress.setStageState(
+        updated,
+        stage.id,
+        advances ? "completed" : "closed",
+      );
+      if (destination) {
+        await progress.setStageState(updated, destination, "current");
+      }
+      if (updated.orderId && updated.outcome === "completed") {
+        await this.onOrderTaskCompleted?.(updated);
+      }
+      return { task: updated, applied: true };
     });
   }
 
@@ -1196,6 +1301,7 @@ export class Service extends CRUDService<TTask> {
             assignmentRevision,
             remindersSent,
             now,
+            funnel.definition.progression,
           ),
         );
       } else {
@@ -1431,7 +1537,11 @@ export class Service extends CRUDService<TTask> {
         );
       }
       if (current.deadlineAt && current.deadlineAt <= now) {
-        throw new Error("Conflict error. The task deadline has passed");
+        const { definition } = await this.funnel(current);
+        const stage = getStage(definition, current.stageId);
+        if (stageDeadlineSeconds(stage, definition.progression) !== undefined) {
+          throw new Error("Conflict error. The task deadline has passed");
+        }
       }
 
       if (data.kind === "customer-budget-approved") {
@@ -1587,10 +1697,7 @@ export class Service extends CRUDService<TTask> {
     }));
   }
 
-  async applyTimer(
-    input: IApplyTimer,
-    onReminder?: (event: { id: string }) => Promise<unknown>,
-  ) {
+  async applyTimer(input: IApplyTimer) {
     const data = applyTimerSchema.parse(input);
     const owner = this.owner();
     return owner.transaction(async () => {
@@ -1636,6 +1743,18 @@ export class Service extends CRUDService<TTask> {
         });
         return { task: updated, event: null, applied: false };
       }
+      if (
+        stageDeadlineSeconds(stage, funnel.definition.progression) === undefined
+      ) {
+        const updated = await this.revise(task.id, {
+          deadlineAt: null,
+          nextActionAt: null,
+          timer: null,
+          revision: task.revision + 1,
+          updatedAt: now,
+        });
+        return { task: updated, event: null, applied: false };
+      }
       if (task.timer.kind === "reminder" && task.deadlineAt > now) {
         patch = nextTimer(
           task.id,
@@ -1645,6 +1764,7 @@ export class Service extends CRUDService<TTask> {
           task.assignmentRevision,
           task.timer.number,
           now,
+          funnel.definition.progression,
         );
         kind = "reminder-due";
         detail = {
@@ -1655,6 +1775,20 @@ export class Service extends CRUDService<TTask> {
           publicationId: task.publicationId,
         };
       } else {
+        if (
+          funnel.definition.progression === "linear" &&
+          stageCompletionCondition(stage)
+        ) {
+          const result = await this.applyStageDecision({
+            ...data,
+            stageId: task.stageId,
+            expectedRevision: task.revision,
+            assigneeId: task.assigneeId,
+            expectedAssignmentRevision: task.assignmentRevision,
+            decision: "deadline",
+          });
+          return { ...result, event: null };
+        }
         patch = closeTask("closed-without-result");
         if (task.orderId) {
           await this.modules.ecommerce.order.cancelUnfulfilledAtDeadline(
@@ -1681,9 +1815,6 @@ export class Service extends CRUDService<TTask> {
         detail,
       );
       const { operationDigest: eventDigest, ...event } = eventRecord;
-      if (kind === "reminder-due" && onReminder) {
-        await onReminder(event);
-      }
       return { task: updated, event, applied: true };
     });
   }

@@ -101,3 +101,25 @@ it("cannot choose between two active stage employees without a product expert", 
   ).resolves.toBeUndefined();
   expect(list).toHaveBeenCalledWith("store", ["alice", "other"]);
 });
+
+it("resolves each ordered stage's own eligible employee in a linear service", async () => {
+  const { agent, find, list } = fixture();
+  const linear: IFunnelDefinition = {
+    ...definition,
+    progression: "linear",
+    stages: [
+      { ...definition.stages[0], defaultAssigneeSubjectId: alice.id },
+      { ...definition.stages[1], defaultAssigneeSubjectId: other.id },
+    ],
+  };
+  list
+    .mockResolvedValueOnce([alice])
+    .mockResolvedValueOnce([other])
+    .mockResolvedValueOnce([]);
+  const orderTask = { ...task, orderId: "order", stageId: linear.stages[0].id };
+  expect(await agent.resolve(orderTask, linear)).toEqual(alice);
+  const next = { ...orderTask, stageId: linear.stages[1].id };
+  expect(await agent.resolve(next, linear)).toEqual(other);
+  expect(await agent.resolve(next, linear)).toBeUndefined();
+  expect(find).not.toHaveBeenCalled();
+});

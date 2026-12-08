@@ -1,4 +1,5 @@
 import * as pg from "drizzle-orm/pg-core";
+import type { IWorkRequest } from "@sps/shared-third-parties";
 import type {
   IProviderTerms,
   IProviderCapability,
@@ -66,6 +67,7 @@ export const fields = {
     .notNull(),
   stepKey: pg.text("step_key").notNull().default("reply"),
   requestDigest: pg.text("request_digest"),
+  decisionInput: pg.jsonb("decision_input").$type<IWorkRequest["messages"]>(),
   publicationId: pg.uuid("publication_id"),
   assignmentRevision: pg.integer("assignment_revision").notNull(),
   capability: pg.text("capability").$type<IProviderCapability>().notNull(),

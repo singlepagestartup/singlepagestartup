@@ -4,6 +4,7 @@ import { serviceBootstrap as subjectsToEcommerceModuleStoresToSubjectsApp } from
 import { serviceBootstrap as subjectsToIdentitiesToEcommerceModuleStoresApp } from "@sps/rbac/relations/subjects-to-identities-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as executionsToBillingModuleTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as executionsToCrmModuleTasksToStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as executionsToSocialModuleMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToExecutions } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as execution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as SubjectsToBillingModuleTransactionsApp } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
@@ -99,6 +100,14 @@ export class Apps {
       route: "/executions-to-crm-module-tasks-to-stages",
       app: createModuleChildApp(
         executionsToCrmModuleTasksToStages,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/executions-to-social-module-messages",
+      app: createModuleChildApp(
+        executionsToSocialModuleMessages,
         this.assembly,
       ),
     });

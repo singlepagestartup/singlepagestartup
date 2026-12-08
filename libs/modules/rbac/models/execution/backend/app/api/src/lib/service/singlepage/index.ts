@@ -1,3 +1,4 @@
+import { createService as createMessageLinks } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactionLinks } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import type { IProviderTerms } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { IWorkFundingSnapshot } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
@@ -15,9 +16,13 @@ import type { IWorkReceipt as IWalletOperation } from "@sps/rbac/relations/subje
 import type {
   ICustomerWorkReply,
   ICustomerWorkRunAttachment,
+  ICustomerWorkStageEntry,
 } from "@sps/rbac/models/subject/sdk/model";
 import { isStoreTest } from "@sps/rbac/models/subject/sdk/model";
-import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
+import {
+  isStoreEmployeeTraining,
+  type IApplyTimer,
+} from "@sps/crm/models/task/sdk/model";
 import {
   customerPaysForWork,
   isAutomaticCoverStage,
@@ -82,8 +87,22 @@ const requestSchema = z
     assignmentRevision: z.number().int().positive(),
     capability: z.enum(["text", "image"]),
     purpose: z.literal("stage-check").optional(),
+    stageEntry: z
+      .object({
+        stageStateId: z.uuid(),
+        stageRevision: z.number().int().positive(),
+        messageId: z.uuid(),
+      })
+      .strict()
+      .optional(),
+    stageOutputMessageId: z.uuid().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (input) =>
+      !input.stageOutputMessageId ||
+      (input.stageEntry && input.purpose === "stage-check"),
+  );
 type IDispatch = z.infer<typeof requestSchema>;
 export interface IExecution extends IModel {
   storeId: string;
@@ -92,6 +111,8 @@ export interface IExecution extends IModel {
   eventId: string;
   requesterId: string;
   executorId: string;
+  stageEntry?: ICustomerWorkStageEntry;
+  stageOutputMessageId?: string;
 }
 interface IOutgoingWork {
   request: IWorkRequest | IImageWorkRequest | TNestedWorkRequest;
@@ -139,6 +160,10 @@ export class Service extends CRUDService<IModel> {
     }) as typeof lowerModules & {
       rbac: Subject["module"] & { subject: Subject };
     };
+  }
+
+  get messageLinks() {
+    return createMessageLinks(this.appAssembly);
   }
 
   get stageLinks() {
@@ -260,6 +285,43 @@ export class Service extends CRUDService<IModel> {
     if (!scope?.storeId) {
       throw new Error("Consistency error. Execution task has no store");
     }
+    let stageEntry: ICustomerWorkStageEntry | undefined;
+    let stageOutputMessageId: string | undefined;
+    const visit = /^stage-entry:(\d+):/.exec(execution.stepKey);
+    if (visit) {
+      const [input] = await this.messageLinks.find({
+        params: {
+          filters: {
+            and: [
+              { column: "executionId", method: "eq", value: execution.id },
+              { column: "variant", method: "eq", value: "input" },
+            ],
+          },
+          limit: 1,
+        },
+      });
+      if (!input) {
+        throw new Error("Consistency error. Stage entry has no input message");
+      }
+      let messageId = input.socialModuleMessageId;
+      if (execution.stepKey.endsWith(":stage-check")) {
+        stageOutputMessageId = messageId;
+        const origin = await crm.tasksToStages.findById({
+          id: eventLink.crmModuleTaskStageId,
+        });
+        if (!origin?.detail.messageId) {
+          throw new Error(
+            "Consistency error. Stage decision has no originating message",
+          );
+        }
+        messageId = origin.detail.messageId;
+      }
+      stageEntry = {
+        stageStateId: stageLink.crmModuleTaskStageId,
+        stageRevision: Number(visit[1]),
+        messageId,
+      };
+    }
     return {
       ...execution,
       storeId: scope.storeId,
@@ -268,6 +330,8 @@ export class Service extends CRUDService<IModel> {
       eventId: eventLink.crmModuleTaskStageId,
       requesterId: requester.subjectId,
       executorId: executor.subjectId,
+      ...(stageEntry && { stageEntry }),
+      ...(stageOutputMessageId && { stageOutputMessageId }),
     };
   }
 
@@ -461,6 +525,32 @@ export class Service extends CRUDService<IModel> {
     if (!links.length) {
       return undefined;
     }
+    let executionIds = links.map(({ executionId }) => executionId);
+    if (input.stageEntry) {
+      const stageLinks = await this.stageLinks.find({
+        params: {
+          filters: {
+            and: [
+              { column: "variant", method: "eq", value: "origin-stage" },
+              {
+                column: "crmModuleTaskStageId",
+                method: "eq",
+                value: input.stageEntry.stageStateId,
+              },
+              { column: "executionId", method: "inArray", value: executionIds },
+            ],
+          },
+        },
+      });
+      executionIds = stageLinks.map(({ executionId }) => executionId);
+      if (!executionIds.length) {
+        return;
+      }
+    }
+    const step = input.stepKey ?? "reply";
+    const stepKey = input.stageEntry
+      ? `stage-entry:${input.stageEntry.stageRevision}:${step}`
+      : step;
     const rows = await this.find({
       params: {
         filters: {
@@ -468,13 +558,13 @@ export class Service extends CRUDService<IModel> {
             {
               column: "id",
               method: "inArray",
-              value: links.map(({ executionId }) => executionId),
+              value: executionIds,
             },
             { column: "capability", method: "eq", value: input.capability },
             {
               column: "stepKey",
               method: "eq",
-              value: input.stepKey ?? "reply",
+              value: stepKey,
             },
           ],
         },
@@ -490,7 +580,9 @@ export class Service extends CRUDService<IModel> {
       execution.storeId !== input.storeId ||
       execution.taskId !== input.taskId ||
       execution.executorId !== input.assigneeId ||
-      execution.assignmentRevision !== input.assignmentRevision
+      execution.assignmentRevision !== input.assignmentRevision ||
+      execution.stageEntry?.messageId !== input.stageEntry?.messageId ||
+      execution.stageOutputMessageId !== input.stageOutputMessageId
     ) {
       throw new Error(
         "Conflict error. This event is bound to a different assignment",
@@ -598,19 +690,22 @@ export class Service extends CRUDService<IModel> {
           storeId,
           taskId,
           assigneeId,
-          eventId,
+          eventId: input.stageEntry ? undefined : eventId,
           expectedAssignmentRevision: assignmentRevision,
         },
         async ({
           task,
           stage,
           progression,
-          event,
+          event: workEvent,
           eventActorId,
           funding: stageFunding,
           taskFunding,
           maintenanceSourceId,
         }) => {
+          const event = input.stageEntry
+            ? await rbac.customerWork.stageEntryInput(input, task)
+            : workEvent;
           const funding = await rbac.customerWork.effectiveWorkFunding(
             task,
             stageFunding,
@@ -782,6 +877,10 @@ export class Service extends CRUDService<IModel> {
                   eventId,
                   assignmentRevision,
                   purpose: input.purpose,
+                  ...(input.stageEntry && { stageEntry: input.stageEntry }),
+                  ...(input.stageOutputMessageId && {
+                    stageOutputMessageId: input.stageOutputMessageId,
+                  }),
                 },
                 {
                   requirePending: true,
@@ -1314,13 +1413,20 @@ export class Service extends CRUDService<IModel> {
             indexing?.ownerId ??
             originalRequesterId ??
             eventActorId ??
+            event?.actorId ??
             task.customerId;
           const row = await this.create({
             data: {
               assignmentRevision,
               capability,
-              stepKey,
+              stepKey: input.stageEntry
+                ? `stage-entry:${input.stageEntry.stageRevision}:${stepKey}`
+                : stepKey,
               requestDigest: cover?.digest ?? requestDigest,
+              ...(step?.operation === "stage-check" &&
+                request.capability === "decision" && {
+                  decisionInput: request.messages,
+                }),
               publicationId: task.publicationId,
               sourceVersions: usedSourceVersions ?? context.sourceVersions,
               currencyId: funding.currencyId,
@@ -1351,6 +1457,15 @@ export class Service extends CRUDService<IModel> {
             crmModuleTaskStageId: stageState.id,
             crmModuleTaskStageEventId: eventId,
           });
+          const inputMessageId =
+            input.stageOutputMessageId ?? event.detail?.messageId;
+          if (inputMessageId) {
+            await this.messageLinks.link({
+              executionId: row.id,
+              socialModuleMessageId: inputMessageId,
+              variant: "input",
+            });
+          }
           await rbac.workParticipants.create({
             data: {
               executionId: row.id,
@@ -1375,6 +1490,10 @@ export class Service extends CRUDService<IModel> {
             eventId,
             requesterId,
             executorId: assigneeId,
+            ...(input.stageEntry && { stageEntry: input.stageEntry }),
+            ...(input.stageOutputMessageId && {
+              stageOutputMessageId: input.stageOutputMessageId,
+            }),
           };
           if (maximum.gt(0)) {
             const reservation = await rbac.workLedger.reserve({
@@ -1402,7 +1521,7 @@ export class Service extends CRUDService<IModel> {
               },
             });
             await this.projectExpense(execution);
-            if (event.detail?.replyActionId) {
+            if (!input.stageEntry && event.detail?.replyActionId) {
               await rbac.customerWork.resumeReplyAfterFunding(event);
             }
           }
@@ -1551,7 +1670,10 @@ export class Service extends CRUDService<IModel> {
   ): Promise<{ id: string; state: IModel["state"] }> {
     let current =
       execution.state === "received" ? await this.settle(execution) : execution;
-    if (current.state === "settled" && current.stepKey !== "reply") {
+    const reply =
+      current.stepKey === "reply" ||
+      /^stage-entry:\d+:reply$/.test(current.stepKey);
+    if (current.state === "settled" && !reply) {
       current = await this.repository.atomic(current.id, async () => {
         const latest = await this.findExecution(current.id);
         if (!latest || latest.state !== "settled") {
@@ -1611,7 +1733,7 @@ export class Service extends CRUDService<IModel> {
             storeId,
             taskId,
             assigneeId,
-            eventId,
+            eventId: current.stageEntry ? undefined : eventId,
             expectedAssignmentRevision: assignmentRevision,
           },
           async ({ task, stage, progression, event }) => {
@@ -1654,6 +1776,7 @@ export class Service extends CRUDService<IModel> {
               assigneeId,
               eventId,
               assignmentRevision,
+              stageEntry: current.stageEntry,
             };
             let resultId = id;
             if (result.artifact && !result.artifact.previewFileId) {
@@ -1712,11 +1835,7 @@ export class Service extends CRUDService<IModel> {
                 ? "Тестовое превью готово. Откройте его и проверьте результат."
                 : "The test preview is ready to review.";
               await subject.customerWork.deliverReply({
-                storeId,
-                taskId,
-                assigneeId,
-                eventId,
-                assignmentRevision,
+                ...scope,
                 executionId: id,
                 orderResultFileId: version.previewFileId,
                 sourceVersions: current.sourceVersions,
@@ -1830,7 +1949,27 @@ export class Service extends CRUDService<IModel> {
   }
 
   async dispatch(raw: IDispatch) {
-    const input = requestSchema.parse(raw);
+    let input = requestSchema.parse(raw);
+    const intake = this.modules.rbac.subject.customerWork;
+    if (!input.stageEntry) {
+      const continuation = await intake.stageEntryContinuation(input.eventId);
+      if (continuation) {
+        if (
+          input.storeId !== continuation.storeId ||
+          input.taskId !== continuation.taskId
+        ) {
+          throw new Error(
+            "Conflict error. The stage entry belongs to another task",
+          );
+        }
+        input = continuation;
+      } else {
+        const replay = await this.completedStageEntryReply(input);
+        if (replay) {
+          return replay;
+        }
+      }
+    }
     let result;
     try {
       let replyFailed = false;
@@ -1842,27 +1981,37 @@ export class Service extends CRUDService<IModel> {
         }
         replyFailed = reply?.state === "failed";
       }
-      result = await this.runPending(input, replyFailed);
+      result = await this.runPending(input, replyFailed, (continuation) => {
+        input = continuation;
+      });
     } catch (error) {
-      if (
-        (error instanceof InsufficientStoreWorkBalance ||
-          (error instanceof Error &&
-            error.message.startsWith(
-              "Payment required. Insufficient available wallet balance to settle actual work",
-            ))) &&
-        (await this.modules.rbac.subject.customerWork.notifyStoreFundingDelay(
-          input,
-        ))
-      ) {
-        return { id: input.eventId, state: "awaiting-funds" as const };
-      }
-      if (
-        error instanceof InsufficientWorkBalance &&
-        (await this.modules.rbac.subject.customerWork.failForCustomerWalletBalance(
-          input,
-        ))
-      ) {
-        return { id: input.eventId, state: "failed" as const };
+      const storeFundingError =
+        error instanceof InsufficientStoreWorkBalance ||
+        (error instanceof Error &&
+          error.message.startsWith(
+            "Payment required. Insufficient available wallet balance to settle actual work",
+          ));
+      if (storeFundingError || error instanceof InsufficientWorkBalance) {
+        const continuation = input.stageEntry
+          ? input
+          : await intake.stageEntryContinuation(input.eventId);
+        const affected =
+          continuation?.taskId === input.taskId &&
+          continuation.storeId === input.storeId
+            ? continuation
+            : input;
+        if (
+          storeFundingError &&
+          (await intake.notifyStoreFundingDelay(affected))
+        ) {
+          return { id: input.eventId, state: "awaiting-funds" as const };
+        }
+        if (
+          error instanceof InsufficientWorkBalance &&
+          (await intake.failForCustomerWalletBalance(affected))
+        ) {
+          return { id: input.eventId, state: "failed" as const };
+        }
       }
       if (input.purpose === "stage-check") {
         throw error;
@@ -1915,9 +2064,12 @@ export class Service extends CRUDService<IModel> {
       );
     }
     if (["delivered", "stale", "failed"].includes(result.state)) {
-      const intake = this.modules.rbac.subject.customerWork;
       const finished = await intake.ack({
         eventId: input.eventId,
+        ...(input.stageEntry && {
+          stageEntry: input.stageEntry,
+          assignmentRevision: input.assignmentRevision,
+        }),
         failed: result.state === "failed",
         ...(result.state === "stale" && { stale: true }),
       });
@@ -1926,6 +2078,104 @@ export class Service extends CRUDService<IModel> {
       }
     }
     return result;
+  }
+
+  private async completedStageEntryReply(
+    input: IDispatch,
+  ): Promise<{ id: string; state: IModel["state"] } | undefined> {
+    const event = await this.modules.crm.tasksToStages.findById({
+      id: input.eventId,
+    });
+    if (
+      !event ||
+      event.pending ||
+      event.taskId !== input.taskId ||
+      event.detail.assigneeId !== input.assigneeId ||
+      event.assignmentRevision !== input.assignmentRevision
+    ) {
+      return;
+    }
+    const links = await this.stageLinks.find({
+      params: {
+        filters: {
+          and: [
+            { column: "variant", method: "eq", value: "event" },
+            { column: "crmModuleTaskStageId", method: "eq", value: event.id },
+          ],
+        },
+      },
+    });
+    if (!links.length) {
+      return;
+    }
+    const rows = await this.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: links.map(({ executionId }) => executionId),
+            },
+            { column: "state", method: "eq", value: "delivered" },
+            { column: "stepKey", method: "like", value: "stage-entry:%:reply" },
+          ],
+        },
+      },
+    });
+    const latest = rows.reduce<IModel | undefined>((latest, row) => {
+      const revision = Number(row.stepKey.split(":")[1]);
+      if (!latest || revision > Number(latest.stepKey.split(":")[1])) {
+        return row;
+      }
+      return latest;
+    }, undefined);
+    if (!latest) {
+      const check = await this.previous({
+        ...input,
+        capability: "decision",
+        stepKey: "stage-check",
+        purpose: "stage-check",
+      });
+      if (
+        check?.state !== "delivered" ||
+        !this.stageDecision(check.result?.text)
+      ) {
+        return undefined;
+      }
+      const [destination] = await this.stageLinks.find({
+        params: {
+          filters: {
+            and: [
+              { column: "executionId", method: "eq", value: check.id },
+              { column: "variant", method: "eq", value: "stage" },
+            ],
+          },
+          limit: 1,
+        },
+      });
+      // Specialized stages queue their own reply. Replaying the input returns
+      // the decision that advanced the task while that reply runs separately.
+      if (
+        destination
+          ? destination.appliedRevision == null
+          : (await this.modules.crm.task.get(input)).status === "closed"
+      ) {
+        return { id: check.id, state: check.state };
+      }
+      return undefined;
+    }
+    const execution = await this.withContext(latest);
+    if (
+      execution.taskId !== input.taskId ||
+      execution.storeId !== input.storeId
+    ) {
+      throw new Error(
+        "Conflict error. The stage reply belongs to another task",
+      );
+    }
+    return { id: execution.id, state: execution.state };
+    return undefined;
   }
 
   private async rejectInputFile(
@@ -1938,37 +2188,72 @@ export class Service extends CRUDService<IModel> {
     );
     await this.modules.rbac.subject.customerWork.ack({
       eventId: input.eventId,
+      ...(input.stageEntry && {
+        stageEntry: input.stageEntry,
+        assignmentRevision: input.assignmentRevision,
+      }),
       failed: true,
       replyFailure: "attachment",
       rejectedFile: { name: error.filename, model: error.model },
     });
   }
 
-  private async runPending(input: IDispatch, replyFailed = false) {
-    if (input.purpose === "stage-check") {
-      const check = await this.executeStep(input, {
+  private async runPending(
+    input: IDispatch,
+    replyFailed = false,
+    onContinuation?: (input: IDispatch) => void,
+  ): Promise<{ id: string; state: IModel["state"] }> {
+    if (replyFailed) {
+      const prior =
+        (await this.previous({ ...input, capability: "text" })) ??
+        (await this.previous({ ...input, capability: "image" }));
+      if (prior) {
+        return this.finish(prior);
+      }
+      return { id: input.eventId, state: "failed" as const };
+    }
+    const customerWork = this.modules.rbac.subject.customerWork;
+    if (
+      !input.stageEntry &&
+      (input.purpose === "stage-check" ||
+        (await customerWork.shouldCheckMessageStage(input)))
+    ) {
+      const decision = { ...input, purpose: "stage-check" as const };
+      const check = await this.executeStep(decision, {
         operation: "stage-check",
         input: { capability: "decision", messages: [] },
       });
-      if (
-        check.state === "delivered" &&
-        this.stageCheckPassed(check.result?.text)
-      ) {
-        await this.modules.rbac.subject.customerWork.completeStageCheck(
-          input,
-          check.id,
-        );
+      // An uncertain provider result must be reconciled before the agent replies.
+      if (check.state !== "delivered") {
+        return { id: check.id, state: check.state };
       }
-      return { id: check.id, state: check.state };
+      const verdict = this.stageDecision(check.result?.text);
+      const changed =
+        verdict &&
+        (await customerWork.completeStageCheck(
+          decision,
+          check.id,
+          "refusal" in verdict ? verdict.refusal : undefined,
+        ));
+      if (changed) {
+        const continuation = await customerWork.stageEntryContinuation(
+          input.eventId,
+        );
+        if (!continuation) {
+          return { id: check.id, state: check.state };
+        }
+        input = continuation;
+        onContinuation?.(continuation);
+      } else if (input.purpose === "stage-check") {
+        return { id: check.id, state: check.state };
+      }
     }
     const prior =
       (await this.previous({ ...input, capability: "text" })) ??
       (await this.previous({ ...input, capability: "image" }));
     if (prior) {
-      return this.finish(prior);
-    }
-    if (replyFailed) {
-      return { id: input.eventId, state: "failed" as const };
+      const result = await this.finish(prior);
+      return this.checkStageEntryReply(input, result, onContinuation);
     }
     const cover = await new CoverWork(this).prepare(input);
     if (cover && "skip" in cover) {
@@ -2027,7 +2312,83 @@ export class Service extends CRUDService<IModel> {
       return { id: plan.blocked.id, state: plan.blocked.state };
     }
     const replyPlan = mcp.advice ? { ...plan, mcpAdvice: mcp.advice } : plan;
-    return this.execute(input, undefined, replyPlan, cover ?? undefined);
+    const result = await this.execute(
+      input,
+      undefined,
+      replyPlan,
+      cover ?? undefined,
+    );
+    return this.checkStageEntryReply(input, result, onContinuation);
+  }
+
+  private async checkStageEntryReply(
+    input: IDispatch,
+    result: { id: string; state: IModel["state"] },
+    onContinuation?: (input: IDispatch) => void,
+  ): Promise<{ id: string; state: IModel["state"] }> {
+    if (!input.stageEntry || result.state !== "delivered") {
+      return result;
+    }
+    const customerWork = this.modules.rbac.subject.customerWork;
+    const active = await customerWork.stageEntryContinuation(input.eventId);
+    if (
+      active?.stageEntry?.stageRevision !== input.stageEntry.stageRevision ||
+      active.stageEntry.stageStateId !== input.stageEntry.stageStateId ||
+      active.assignmentRevision !== input.assignmentRevision
+    ) {
+      return result;
+    }
+    const { stage, progression } = await this.modules.crm.task.getWork({
+      storeId: input.storeId,
+      taskId: input.taskId,
+      assigneeId: input.assigneeId,
+      expectedAssignmentRevision: input.assignmentRevision,
+    });
+    if (progression !== "linear" || !stageCompletionCondition(stage)) {
+      return result;
+    }
+    const [output] = await this.messageLinks.find({
+      params: {
+        filters: {
+          and: [
+            { column: "executionId", method: "eq", value: result.id },
+            { column: "variant", method: "eq", value: "output" },
+          ],
+        },
+        limit: 1,
+      },
+    });
+    if (!output) {
+      return result;
+    }
+    const scope = {
+      ...input,
+      purpose: "stage-check" as const,
+      stageOutputMessageId: output.socialModuleMessageId,
+    };
+    const check = await this.executeStep(scope, {
+      operation: "stage-check",
+      input: { capability: "decision", messages: [] },
+    });
+    if (check.state === "failed" || check.state === "stale") {
+      return result;
+    }
+    if (check.state !== "delivered") {
+      return { id: check.id, state: check.state };
+    }
+    const verdict = this.stageDecision(check.result?.text);
+    if (!verdict || !("complete" in verdict)) {
+      return result;
+    }
+    const changed = await customerWork.completeStageCheck(scope, check.id);
+    if (changed) {
+      const next = await customerWork.stageEntryContinuation(input.eventId);
+      if (next) {
+        onContinuation?.(next);
+        return this.runPending(next, false, onContinuation);
+      }
+    }
+    return result;
   }
 
   private async deliverCoverConversation(
@@ -2063,17 +2424,19 @@ export class Service extends CRUDService<IModel> {
     return execution;
   }
 
-  private stageCheckPassed(text?: string) {
+  private stageDecision(text?: string) {
     if (!text) {
-      return false;
+      return;
     }
     try {
       return z
-        .object({ complete: z.literal(true) })
-        .strict()
-        .safeParse(JSON.parse(text)).success;
+        .union([
+          z.object({ complete: z.literal(true) }).strict(),
+          z.object({ refusal: z.string().trim().min(1) }).strict(),
+        ])
+        .safeParse(JSON.parse(text)).data;
     } catch {
-      return false;
+      return;
     }
   }
 
@@ -2082,7 +2445,7 @@ export class Service extends CRUDService<IModel> {
     step?: IWorkStep,
     plan?: Parameters<Service["prepare"]>[2],
     cover?: IConfirmedCover,
-  ) {
+  ): Promise<{ id: string; state: IModel["state"] }> {
     const { execution, outgoing } = await this.prepare(
       input,
       step,
@@ -2489,20 +2852,29 @@ export class Service extends CRUDService<IModel> {
     }
   }
 
+  async processTaskTimer(input: IApplyTimer) {
+    return this.modules.crm.task.withTask(input, async () => {
+      const result = await this.modules.crm.task.applyTimer(input);
+      if (result.applied && result.event?.kind === "reminder-due") {
+        await this.modules.rbac.subject.customerWork.deliverReminder({
+          storeId: input.storeId,
+          taskId: input.taskId,
+          eventId: result.event.id,
+        });
+      }
+      return result;
+    });
+  }
+
   async processTimers(limit = 30) {
     const tasks = await this.modules.crm.task.listDueForWorker({ limit });
     for (const task of tasks) {
       if (task.timer) {
-        const { storeId, id: taskId } = task;
-        await this.modules.crm.task.applyTimer(
-          { storeId, taskId, timerKey: task.timer.key },
-          (event) =>
-            this.modules.rbac.subject.customerWork.deliverReminder({
-              storeId,
-              taskId,
-              eventId: event.id,
-            }),
-        );
+        await this.processTaskTimer({
+          storeId: task.storeId,
+          taskId: task.id,
+          timerKey: task.timer.key,
+        });
       }
     }
   }
@@ -2605,9 +2977,27 @@ export class Service extends CRUDService<IModel> {
           error instanceof Error &&
           /^(Conflict|Validation) error\./.test(error.message)
         ) {
+          const continuation = await intake.stageEntryContinuation(
+            item.eventId,
+          );
+          if (
+            continuation?.stageEntry &&
+            (continuation.stageEntry.stageStateId !==
+              item.stageEntry?.stageStateId ||
+              continuation.stageEntry.stageRevision !==
+                item.stageEntry?.stageRevision ||
+              continuation.assignmentRevision !== item.assignmentRevision)
+          ) {
+            progressed = true;
+            continue;
+          }
           const invalid = error.message.startsWith("Validation error.");
           const finished = await intake.ack({
             eventId: item.eventId,
+            ...(item.stageEntry && {
+              stageEntry: item.stageEntry,
+              assignmentRevision: item.assignmentRevision,
+            }),
             failed: invalid,
             ...(!invalid && { stale: true }),
           });
@@ -2649,7 +3039,14 @@ export class Service extends CRUDService<IModel> {
             item,
             error instanceof McpCatalogUnavailable ? "mcp" : "prepare",
           );
-          await intake.ack({ eventId: item.eventId, failed: true });
+          await intake.ack({
+            eventId: item.eventId,
+            ...(item.stageEntry && {
+              stageEntry: item.stageEntry,
+              assignmentRevision: item.assignmentRevision,
+            }),
+            failed: true,
+          });
           progressed = true;
         });
       }

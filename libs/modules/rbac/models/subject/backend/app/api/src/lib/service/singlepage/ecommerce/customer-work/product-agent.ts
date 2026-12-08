@@ -6,7 +6,7 @@ import { criteria } from "./utils";
 export class ProductAgent {
   constructor(private readonly subject: Subject) {}
 
-  async paidStageEmployee(task: Task, definition?: IFunnelDefinition) {
+  async stageEmployee(task: Task, definition?: IFunnelDefinition) {
     if (!task.orderId) {
       return;
     }
@@ -20,6 +20,9 @@ export class ProductAgent {
       ).definition;
     const active = current.stages.filter((stage) => !stage.archived);
     const index = active.findIndex((stage) => stage.id === task.stageId);
+    if (current.progression === "linear") {
+      return active[index]?.defaultAssigneeSubjectId;
+    }
     const paymentIndex = active.findIndex(
       (stage) => stage.behavior === "ecommerce-module-order-payment",
     );
@@ -35,7 +38,7 @@ export class ProductAgent {
     }
     const { storeId } = task;
     const employees = this.subject.crmWorkspace.employees;
-    const configured = await this.paidStageEmployee(task, definition);
+    const configured = await this.stageEmployee(task, definition);
     if (configured) {
       const [employee] = await employees.list(storeId, [configured]);
       return employee;

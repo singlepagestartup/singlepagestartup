@@ -110,6 +110,14 @@ export const transitionTaskSchema = changeSchema.extend({
   evidence: taskEvidenceSchema,
 });
 
+export const applyTaskStageDecisionSchema = taskScopeSchema.extend({
+  stageId: stageIdSchema,
+  expectedRevision: z.number().int().positive(),
+  assigneeId: z.uuid().nullable(),
+  expectedAssignmentRevision: z.number().int().nonnegative(),
+  decision: z.enum(["advance", "reject", "deadline"]),
+});
+
 export const recordTaskEvidenceSchema = transitionTaskSchema.omit({
   actionId: true,
 });
@@ -209,6 +217,9 @@ export interface IResumeCustomerWork extends z.infer<
   typeof resumeCustomerWorkSchema
 > {}
 export interface ITransitionTask extends z.infer<typeof transitionTaskSchema> {}
+export interface IApplyTaskStageDecision extends z.infer<
+  typeof applyTaskStageDecisionSchema
+> {}
 export interface IRecordTaskEvidence extends z.infer<
   typeof recordTaskEvidenceSchema
 > {}

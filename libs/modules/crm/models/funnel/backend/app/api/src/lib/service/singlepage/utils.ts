@@ -142,7 +142,11 @@ export function validateFunnelDefinition(
     if (waiting) {
       let previousSeconds = 0;
       for (const seconds of waiting.reminderSeconds) {
-        if (seconds <= previousSeconds || seconds >= waiting.deadlineSeconds) {
+        if (
+          waiting.deadlineSeconds === undefined ||
+          seconds <= previousSeconds ||
+          seconds >= waiting.deadlineSeconds
+        ) {
           throw new Error(
             "Validation error. Reminder times must increase and fall before the deadline",
           );

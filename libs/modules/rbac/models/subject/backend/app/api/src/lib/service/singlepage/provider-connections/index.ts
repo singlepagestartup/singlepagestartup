@@ -510,7 +510,9 @@ export class ProviderConnections {
         },
       ),
     );
-    const identityIds = new Set(connections.map(({ identityId }) => identityId));
+    const identityIds = new Set(
+      connections.map(({ identityId }) => identityId),
+    );
     return {
       connections,
       visible,
@@ -796,10 +798,16 @@ export class ProviderConnections {
         terms: command.terms,
       };
       const expectedAssignment = command.expectedAssignment;
-      if (expectedAssignment && expectedAssignment.identityId !== conn.identityId) {
+      if (
+        expectedAssignment &&
+        expectedAssignment.identityId !== conn.identityId
+      ) {
         throw new Error("Conflict error. Provider assignment changed");
       }
-      const updated = await service.setProviderAssignment(data, expectedAssignment);
+      const updated = await service.setProviderAssignment(
+        data,
+        expectedAssignment,
+      );
       if (expectedAssignment && !updated) {
         throw new Error("Conflict error. Provider assignment changed");
       }
@@ -1237,11 +1245,15 @@ export class ProviderConnections {
     capability: IProviderCapability,
     terms: IProviderTerms,
   ) {
+    const { maxCostUsd, ...defaults } = serverTerms;
     return serverModels[capability].map(({ model, ...prices }) => ({
       model,
       provider: "openai" as const,
       capability,
-      ...serverTerms,
+      ...defaults,
+      ...(terms.settlementPolicy === "actual-usd"
+        ? { settlementPolicy: terms.settlementPolicy }
+        : { maxCostUsd: terms.maxCostUsd ?? maxCostUsd }),
       ...prices,
       workMultiplier: terms.workMultiplier,
       ...(terms.settlementCurrency && {

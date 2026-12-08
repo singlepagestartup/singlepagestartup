@@ -147,9 +147,12 @@ function resumptionFixture() {
   const findEvent = jest.fn().mockResolvedValue(resumed);
   const current = jest.fn().mockResolvedValue(task);
   const findOrderWork = jest.fn();
+  const pendingStageEntries = jest.fn().mockResolvedValue([]);
   const service = new Service({
+    executionStages: { pendingStageEntries },
     modules: {
       crm: {
+        funnel: { taskScopes: jest.fn().mockResolvedValue([]) },
         task: {
           getFunnel: funnel,
           queueStageEntry,
@@ -199,6 +202,8 @@ function resumptionFixture() {
     messages,
     current,
     findOrderWork,
+    findEvent,
+    pendingStageEntries,
   };
 }
 
@@ -377,6 +382,117 @@ it("leaves an already queued assignment alone and drops a resumed input when the
     expect.any(Function),
     expect.any(Function),
   );
+});
+
+it("recovers a stage entry from the applied decision and keeps the original request pending", async () => {
+  const f = resumptionFixture();
+  const source = { ...f.source, pending: true };
+  const task = {
+    ...f.task,
+    stageId: "next",
+    assigneeId: randomUUID(),
+    assignmentRevision: 5,
+  };
+  const marker = {
+    eventId: source.id,
+    taskId: task.id,
+    stageStateId: randomUUID(),
+    stageRevision: 11,
+  };
+  f.current.mockResolvedValue(task);
+  f.findEvent.mockResolvedValue(source);
+  f.pendingStageEntries.mockResolvedValue([marker]);
+  // The pending list restricted to the new assignment cannot find the old event.
+  f.queue.pendingEvents.mockResolvedValue([]);
+  const [work] = await f.service.listPendingWork({ taskId: task.id });
+  expect(work).toMatchObject({
+    eventId: source.id,
+    assigneeId: task.assigneeId,
+    assignmentRevision: 5,
+    stageEntry: {
+      stageStateId: marker.stageStateId,
+      stageRevision: marker.stageRevision,
+      messageId: source.detail.messageId,
+    },
+  });
+  await expect(f.service.stageEntryInput(work, task)).resolves.toEqual(source);
+  expect(f.queue.finishPending).not.toHaveBeenCalled();
+  expect(f.queueStageEntry).not.toHaveBeenCalled();
+  f.pendingStageEntries.mockResolvedValue([{ ...marker, stageRevision: 12 }]);
+  await expect(f.service.stageEntryInput(work, task)).rejects.toThrow(
+    "The task has changed since the stage entry",
+  );
+});
+
+it("keeps a continuation published after reading the pending queue", async () => {
+  const f = resumptionFixture();
+  const origin = {
+    ...f.source,
+    pending: true,
+    assignmentRevision: f.task.assignmentRevision,
+    detail: {
+      ...f.source.detail,
+      stageId: f.task.stageId,
+      assigneeId: f.task.assigneeId,
+    },
+  };
+  const task = {
+    ...f.task,
+    stageId: "next",
+    assigneeId: randomUUID(),
+    assignmentRevision: f.task.assignmentRevision + 1,
+  };
+  const marker = {
+    eventId: origin.id,
+    taskId: task.id,
+    stageStateId: randomUUID(),
+    stageRevision: 11,
+  };
+  f.queue.pendingEvents.mockImplementationOnce(async () => {
+    f.current.mockResolvedValue(task);
+    f.pendingStageEntries.mockResolvedValue([marker]);
+    return [origin];
+  });
+  f.findEvent.mockResolvedValue(origin);
+  f.queue.finishPending.mockImplementation(
+    async (_id, onFinish, beforeFinish) => {
+      if (!(await beforeFinish(origin))) return false;
+      origin.pending = false;
+      await onFinish();
+      return true;
+    },
+  );
+  const [work] = await f.service.listPendingWork({ taskId: task.id });
+  expect(f.pendingStageEntries.mock.calls).toEqual([
+    [{ limit: 50, taskId: task.id }],
+    [{ eventId: origin.id, limit: 1, includeDeferred: true }],
+    [{ eventId: origin.id, limit: 1 }],
+  ]);
+  expect(work).toMatchObject({
+    eventId: origin.id,
+    assignmentRevision: task.assignmentRevision,
+    stageEntry: { stageRevision: marker.stageRevision },
+  });
+  expect(origin.pending).toBe(true);
+  await expect(
+    f.service.ack({
+      eventId: origin.id,
+      stageEntry: {
+        ...work.stageEntry!,
+        stageRevision: marker.stageRevision - 1,
+      },
+      assignmentRevision: f.task.assignmentRevision,
+    }),
+  ).resolves.toBe(false);
+  expect(origin.pending).toBe(true);
+  await expect(
+    f.service.ack({
+      eventId: origin.id,
+      stageEntry: work.stageEntry,
+      assignmentRevision: work.assignmentRevision,
+    }),
+  ).resolves.toBe(true);
+  expect(origin.pending).toBe(false);
 });
 
 it("does not queue inactive, unfunded or already paid file work", async () => {

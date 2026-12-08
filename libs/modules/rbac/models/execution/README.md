@@ -32,6 +32,15 @@ link connects it to stable CRM stage state and records the triggering history
 event. The CRM task and funnel determine the store. Provider credentials and
 account references identify the connection used for the call.
 
+A stage check runs with the assigned Subject's decision model. The execution
+stores the decision prompt in `decisionInput` and the model's answer in
+`result.text`. Its origin-stage link identifies the stage being evaluated.
+For a successful move to another stage, a second link identifies the stage
+the task entered. A check that leaves the task on its current stage retains
+its input and result. `executions-to-social-module-messages` identifies the
+message the Subject processed (`input`) and any message it produced
+(`output`). A decision can finish without producing a chat message.
+
 The worker stores the execution and its Billing reservation in one transaction.
 It uses the reservation to recover the same execution and the event and step to
 reuse completed work. An uncertain provider result keeps its reservation until

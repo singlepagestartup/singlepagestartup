@@ -1,5 +1,7 @@
 import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { randomUUID } from "node:crypto";
+import { jsPDF } from "jspdf";
+import { executionReplyKeys } from "@sps/rbac/models/subject/sdk/model";
 import {
   funnelDefinitionSchema,
   linearFunnelDefinition,
@@ -63,10 +65,13 @@ it("checks the actual order, message and paid file before reporting original del
     files: [{ id: file, originalFileId: original }],
   };
   const findByOrder = jest.fn().mockResolvedValue(order);
-  const transition = jest
-    .fn()
-    .mockResolvedValue({ ...task, stageId: next.id, status: "active" });
+  const transition = jest.fn().mockResolvedValue({
+    applied: true,
+    task: { ...task, stageId: next.id, status: "active" },
+  });
+  const link = jest.fn();
   const service = new Service({
+    executionStages: { link },
     modules: {
       crm: {
         task: {
@@ -74,11 +79,11 @@ it("checks the actual order, message and paid file before reporting original del
             .fn()
             .mockResolvedValue({ task, stage, funding, progression: "linear" }),
           withTask: (_: unknown, run: () => Promise<void>) => run(),
-          transition,
+          applyStageDecision: transition,
           getFunnel: jest.fn().mockResolvedValue({ definition }),
         },
         tasksToStages: {
-          byOperation: jest.fn().mockResolvedValue(null),
+          stateForTask: jest.fn().mockResolvedValue({ id: "entered-state" }),
           find: jest.fn().mockResolvedValue([]),
         },
       },
@@ -184,12 +189,16 @@ it("checks the actual order, message and paid file before reporting original del
   expect(transition).toHaveBeenCalledWith(
     expect.objectContaining({
       taskId: task.id,
-      actionId: "advance",
-      actorKind: "ai",
+      decision: "advance",
+      stageId: stage.id,
       expectedRevision: 8,
-      evidence: { kind: "model-result", resultId: verdictId },
+      assigneeId: task.assigneeId,
     }),
   );
+  expect(link).toHaveBeenCalledWith({
+    executionId: verdictId,
+    crmModuleTaskStageId: "entered-state",
+  });
   expect(assign).toHaveBeenCalledWith(
     expect.objectContaining({ stageId: "next" }),
     next,
@@ -285,8 +294,16 @@ it("uses only the file shared by the assigned agent in the current formula stage
     },
   };
   const readFile = jest.fn().mockResolvedValue(attachment);
-  const transition = jest.fn().mockResolvedValue({ status: "closed" });
+  const transition = jest
+    .fn()
+    .mockResolvedValue({ task: { status: "closed" }, applied: true });
+  const output = jest.fn().mockResolvedValue([{ id: "output" }]);
+  const origin = jest.fn().mockResolvedValue([{ id: "origin" }]);
+  const executor = jest.fn().mockResolvedValue([{ id: "executor" }]);
   const service = new Service({
+    executionMessages: { find: output },
+    executionStages: { find: origin },
+    workParticipants: { find: executor },
     authenticationMe: async () => ({ authenticated: true }),
     modules: {
       crm: {
@@ -302,12 +319,13 @@ it("uses only the file shared by the assigned agent in the current formula stage
             },
           }),
           withTask: (_: unknown, run: () => Promise<void>) => run(),
-          transition,
+          applyStageDecision: transition,
         },
         tasksToStages: {
           byOperation: async () => null,
           find: async () => [],
           findById: async () => source,
+          stateForTask: async () => ({ id: "work-state", variant: "current" }),
         },
       },
       ecommerce: {
@@ -369,9 +387,33 @@ it("uses only the file shared by the assigned agent in the current formula stage
   await service.completeStageCheck(input, resultId);
   expect(transition).toHaveBeenCalledWith(
     expect.objectContaining({
-      evidence: { kind: "model-result", resultId },
+      decision: "advance",
+      stageId: stage.id,
     }),
   );
+  // The buyer agreed in the preceding stage. The accountable agent
+  // produced the PDF after the task advanced to the current stage.
+  source.detail.stageId = "terms";
+  source.assignmentRevision = 1;
+  expect(await evidence()).toContain('"sharedDocumentAttached":true');
+  expect(output).toHaveBeenCalledWith(
+    expect.objectContaining({
+      params: expect.objectContaining({
+        filters: {
+          and: expect.arrayContaining([
+            { column: "socialModuleMessageId", method: "eq", value: messageId },
+            { column: "variant", method: "eq", value: "output" },
+          ]),
+        },
+      }),
+    }),
+  );
+  for (const required of [output, origin, executor]) {
+    required.mockResolvedValueOnce([]);
+    expect(await evidence()).toContain('"sharedDocumentAttached":false');
+  }
+  source.detail.stageId = task.stageId;
+  source.assignmentRevision = task.assignmentRevision;
   const followup = {
     profileId: "buyer",
     message: { ...entry.message, id: randomUUID(), workReplyKey: "none" },
@@ -385,7 +427,129 @@ it("uses only the file shared by the assigned agent in the current formula stage
   await service.completeStageCheck(input, followupVerdict);
   expect(transition).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      evidence: { kind: "model-result", resultId: followupVerdict },
+      decision: "advance",
+      stageId: stage.id,
     }),
   );
+});
+
+it("reads the previous published PDF only when the execution and message prove the file", async () => {
+  const task = {
+    id: randomUUID(),
+    storeId: randomUUID(),
+    publicationId: randomUUID(),
+  };
+  const eventId = randomUUID();
+  const decisionExecutionId = randomUUID();
+  const executionId = randomUUID();
+  const messageId = randomUUID();
+  const previousMessageId = randomUUID();
+  const fileId = randomUUID();
+  const digest = "d".repeat(64);
+  const channel = { chatId: randomUUID(), threadId: randomUUID() };
+  const previousText = "The selected audience is independent bookshops.";
+  const pdf = new jsPDF();
+  pdf.text(previousText, 10, 10);
+  const openFile = jest.fn().mockResolvedValue({
+    bytes: new Uint8Array(pdf.output("arraybuffer")),
+  });
+  const executed = {
+    taskId: task.id,
+    storeId: task.storeId,
+    publicationId: task.publicationId,
+    stageId: "outline",
+    eventId,
+    state: "delivered",
+    executorId: randomUUID(),
+  };
+  const findWorkExecution = jest.fn(async ({ id }: { id: string }) =>
+    id === decisionExecutionId
+      ? executed
+      : {
+          ...executed,
+          result: {
+            artifact: {
+              originalFileId: fileId,
+              publicationId: task.publicationId,
+            },
+          },
+        },
+  );
+  const inChat = jest.fn().mockResolvedValue([{}]);
+  const service = new Service({
+    findWorkExecution: (id: string) => findWorkExecution({ id }),
+    executionMessages: {
+      find: jest
+        .fn()
+        .mockResolvedValue([{ socialModuleMessageId: previousMessageId }]),
+    },
+    modules: {
+      crm: {
+        tasksToStages: {
+          stateForTask: async () => ({
+            id: randomUUID(),
+            variant: "completed",
+          }),
+        },
+      },
+      social: { chatsToMessages: { find: inChat } },
+      fileStorage: { file: { privateContent: { findById: openFile } } },
+    },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  const work = service as unknown as {
+    messages: (threadId: string, ids: string[]) => Promise<object[]>;
+    isExecutionOutput: () => Promise<boolean>;
+    previousStageContext: (input: {
+      task: typeof task;
+      channel: typeof channel;
+      eventId: string;
+      messageId: string;
+      decisionExecutionId: string;
+      orderMatches: boolean;
+    }) => Promise<{ role: string; content: string } | undefined>;
+  };
+  const attachment = {
+    id: fileId,
+    digest,
+    mimeType: "application/pdf",
+    name: "brief.pdf",
+  };
+  const previous = {
+    message: {
+      id: previousMessageId,
+      variant: "customer-work",
+      workReplyKey: executionReplyKeys(executionId)[0],
+      description: "The brief is attached.",
+      metadata: { customerWorkAttachments: [attachment] },
+    },
+  };
+  jest.spyOn(work, "messages").mockResolvedValue([previous]);
+  jest.spyOn(work, "isExecutionOutput").mockResolvedValue(true);
+  const input = {
+    task,
+    channel,
+    eventId,
+    messageId,
+    decisionExecutionId,
+    orderMatches: true,
+  };
+  await expect(work.previousStageContext(input)).resolves.toEqual({
+    role: "assistant",
+    content: `Previous stage result:\nThe brief is attached.\n\nPDF shared by the previous stage:\n${previousText}`,
+  });
+  expect(openFile).toHaveBeenCalledWith({
+    id: fileId,
+    digest,
+    mimeType: "application/pdf",
+  });
+
+  openFile.mockClear();
+  attachment.id = randomUUID();
+  await expect(work.previousStageContext(input)).resolves.toEqual({
+    role: "assistant",
+    content: "Previous stage result:\nThe brief is attached.",
+  });
+  inChat.mockResolvedValue([]);
+  await expect(work.previousStageContext(input)).resolves.toBeUndefined();
+  expect(openFile).not.toHaveBeenCalled();
 });

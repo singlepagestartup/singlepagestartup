@@ -12,6 +12,7 @@ import { createServices } from "@sps/crm/backend/app/api/src/lib/services";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import type { ITaskEventReferenceValues } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { type ISaveFunnel } from "@sps/crm/models/funnel/sdk/model";
+import type { IApplyTaskStageDecision } from "@sps/crm/models/task/sdk/model";
 
 const stores: string[] = [];
 const originalStages = new Map<string, string[]>();
@@ -290,6 +291,58 @@ it("uses one saved configuration for existing and new tasks", async () => {
   ).rejects.toThrow("does not exist in this store");
 });
 
+it("applies a published first stage to new linear tasks", async () => {
+  const { workflow, scope, actorId, funnel, task, openInput } = await fixture({
+    progression: "linear",
+    initialStageId: "work",
+    stages: [{ id: "work", name: "Work", actions: [] }],
+  });
+  const revised = await workflow.funnel.save({
+    ...scope,
+    funnelId: funnel.id,
+    name: funnel.name,
+    kind: funnel.kind,
+    expectedRevision: funnel.revision,
+    definition: {
+      ...funnel.definition,
+      stages: [
+        { id: "terms", name: "Terms", actions: [] },
+        ...funnel.definition.stages,
+      ],
+    },
+  });
+  expect(revised.definition.initialStageId).toBe("terms");
+  const taskScope = { ...scope, taskId: task.id };
+  expect(await workflow.task.get(taskScope)).toMatchObject({
+    stageId: "work",
+    revision: task.revision,
+  });
+  expect(await workflow.tasksToStages.stageStates(task.id)).toEqual({
+    work: "current",
+  });
+  const finished = await workflow.task.transition({
+    ...taskScope,
+    actorId,
+    actorKind: "manager",
+    expectedRevision: task.revision,
+    actionId: "advance-manually",
+    operationKey: randomUUID(),
+    evidence: { kind: "manual", reason: "Work complete" },
+  });
+  expect(finished).toMatchObject({ stageId: "work", outcome: "completed" });
+
+  const fresh = await workflow.task.open({
+    ...openInput,
+    expectedFunnelRevision: revised.revision,
+    operationKey: randomUUID(),
+  });
+  expect(fresh.stageId).toBe("terms");
+  expect(await workflow.tasksToStages.stageStates(fresh.id)).toEqual({
+    terms: "current",
+    work: "pending",
+  });
+});
+
 it("keeps relation IDs, entry points and open tasks consistent when linear stages are moved or unlinked", async () => {
   const stage = (id: string) => ({ id, name: id, actions: [] });
   const [intake, design, review, extra] = [
@@ -498,6 +551,250 @@ it("continues an open task on its original stage ID when a saved delivery graph 
     deliver: "completed",
     "follow-up": "current",
   });
+});
+
+const workStage = (id: string) => ({
+  id,
+  name: id,
+  actions: [],
+  evidenceInstruction: "The result is visible in the conversation.",
+});
+
+async function stageDecisionFixture(
+  stages: ISaveFunnel["definition"]["stages"],
+) {
+  const { workflow, scope, task, actorId } = await fixture({
+    progression: "linear",
+    initialStageId: stages[0].id,
+    stages,
+  });
+  const taskScope = { ...scope, taskId: task.id };
+  const assigned = await workflow.task.assign({
+    ...taskScope,
+    actorId,
+    assigneeId: actorId,
+    assigneeKind: "ai",
+    expectedRevision: task.revision,
+    operationKey: randomUUID(),
+  });
+  const input: IApplyTaskStageDecision = {
+    ...taskScope,
+    stageId: assigned.stageId,
+    expectedRevision: assigned.revision,
+    expectedAssignmentRevision: assigned.assignmentRevision,
+    assigneeId: actorId,
+    decision: "advance",
+  };
+  const history = () => workflow.task.history(taskScope);
+  const stageStates = () => workflow.tasksToStages.stageStates(task.id);
+  return { workflow, input, history, stageStates };
+}
+
+it("applies a work decision once and reads progress from the stage relations", async () => {
+  const { workflow, input, history, stageStates } = await stageDecisionFixture([
+    workStage("brief"),
+    workStage("review"),
+  ]);
+  const originalHistory = await history();
+  const stale = await workflow.task.applyStageDecision({
+    ...input,
+    expectedAssignmentRevision: input.expectedAssignmentRevision - 1,
+  });
+  expect(stale.applied).toBe(false);
+  const attempts = await Promise.all([
+    workflow.task.applyStageDecision(input),
+    workflow.task.applyStageDecision(input),
+  ]);
+  expect(attempts.map(({ applied }) => applied).sort()).toEqual([false, true]);
+  expect(attempts.map(({ task }) => task.stageId)).toEqual([
+    "review",
+    "review",
+  ]);
+  expect(await stageStates()).toEqual({
+    brief: "completed",
+    review: "current",
+  });
+
+  const finished = await workflow.task.applyStageDecision({
+    ...input,
+    stageId: "review",
+    expectedRevision: input.expectedRevision + 1,
+  });
+  expect(finished).toMatchObject({
+    applied: true,
+    task: { status: "closed", stageId: "review", outcome: "completed" },
+  });
+  expect(await stageStates()).toEqual({
+    brief: "completed",
+    review: "completed",
+  });
+  expect(await history()).toEqual(originalHistory);
+  expect(await workflow.tasksToStages.pendingHeads(10, input.taskId)).toEqual(
+    [],
+  );
+});
+
+it("rolls back the task when saving the next stage state fails", async () => {
+  const { workflow, input, stageStates } = await stageDecisionFixture([
+    workStage("brief"),
+    workStage("review"),
+  ]);
+  const progress = workflow.tasksToStages;
+  const updateStage = progress.setStageState.bind(progress);
+  const patch = jest
+    .spyOn(progress, "setStageState")
+    .mockImplementation(async (task, key, variant) => {
+      if (key === "review") {
+        throw new Error("Stage state write failed");
+      }
+      await updateStage(task, key, variant);
+    });
+  try {
+    await expect(workflow.task.applyStageDecision(input)).rejects.toThrow(
+      "Stage state write failed",
+    );
+    expect(await workflow.task.get(input)).toMatchObject({
+      stageId: "brief",
+      revision: input.expectedRevision,
+    });
+    expect(await stageStates()).toEqual({
+      brief: "current",
+      review: "pending",
+    });
+  } finally {
+    patch.mockRestore();
+  }
+});
+
+it("closes a rejected stage and leaves subsequent stages pending", async () => {
+  const { workflow, input, history, stageStates } = await stageDecisionFixture([
+    workStage("brief"),
+    workStage("review"),
+  ]);
+  const originalHistory = await history();
+  const reject = { ...input, decision: "reject" as const };
+  await expect(workflow.task.applyStageDecision(reject)).resolves.toMatchObject(
+    {
+      applied: true,
+      task: {
+        status: "closed",
+        stageId: "brief",
+        outcome: "closed-without-result",
+      },
+    },
+  );
+  await expect(workflow.task.applyStageDecision(reject)).resolves.toMatchObject(
+    {
+      applied: false,
+    },
+  );
+  expect(await stageStates()).toEqual({ brief: "closed", review: "pending" });
+  expect(await history()).toEqual(originalHistory);
+});
+
+it("keeps a reminding task open and closes it only when its deadline expires", async () => {
+  const { workflow, input, history, stageStates } = await stageDecisionFixture([
+    {
+      ...workStage("brief"),
+      waiting: {
+        expectedEvent: "message",
+        deadlineSeconds: 600,
+        reminderSeconds: [60],
+        completionEvidence: ["model-result"],
+      },
+    },
+    workStage("review"),
+  ]);
+  const originalHistory = await history();
+  const deadline = { ...input, decision: "deadline" as const };
+  await getDrizzle({})
+    .update(Task)
+    .set({ nextActionAt: new Date(0) })
+    .where(eq(Task.id, input.taskId));
+  await expect(
+    workflow.task.applyStageDecision(deadline),
+  ).resolves.toMatchObject({
+    applied: false,
+    task: { status: "waiting", timer: { kind: "reminder" } },
+  });
+  await getDrizzle({})
+    .update(Task)
+    .set({ deadlineAt: new Date(0) })
+    .where(eq(Task.id, input.taskId));
+  await expect(workflow.task.applyStageDecision(input)).resolves.toMatchObject({
+    applied: false,
+    task: { status: "waiting", timer: { kind: "reminder" } },
+  });
+  const task = await workflow.task.get(input);
+  await expect(
+    workflow.task.applyTimer({ ...input, timerKey: task.timer!.key }),
+  ).resolves.toMatchObject({
+    applied: true,
+    event: null,
+    task: { status: "closed", outcome: "closed-without-result", timer: null },
+  });
+  expect(await stageStates()).toEqual({ brief: "closed", review: "pending" });
+  expect(await history()).toEqual(originalHistory);
+});
+
+it("keeps a linear work stage waiting with no reminders configured", async () => {
+  const { workflow, input, history, stageStates } = await stageDecisionFixture([
+    {
+      ...workStage("brief"),
+      waiting: {
+        expectedEvent: "message",
+        deadlineSeconds: 600,
+        reminderSeconds: [],
+        completionEvidence: ["model-result"],
+      },
+    },
+  ]);
+  const originalHistory = await history();
+  const waiting = {
+    status: "waiting",
+    deadlineAt: null,
+    nextActionAt: null,
+    timer: null,
+  };
+  await expect(
+    workflow.task.getWork({
+      ...input,
+      assigneeId: input.assigneeId!,
+    }),
+  ).resolves.toMatchObject({ task: waiting });
+
+  // An older installation may still have a scheduled deadline with no reminders.
+  const timer = { kind: "deadline" as const, number: 0, key: randomUUID() };
+  await getDrizzle({})
+    .update(Task)
+    .set({ deadlineAt: new Date(0), nextActionAt: new Date(0), timer })
+    .where(eq(Task.id, input.taskId));
+  const result = await workflow.task.applyTimer({
+    ...input,
+    timerKey: timer.key,
+  });
+  expect(result).toMatchObject({ applied: false, event: null, task: waiting });
+  expect(await stageStates()).toEqual({ brief: "current" });
+  expect(await history()).toEqual(originalHistory);
+  await expect(
+    workflow.task.applyStageDecision({
+      ...input,
+      expectedRevision: result.task.revision,
+    }),
+  ).resolves.toMatchObject({
+    applied: true,
+    task: { status: "closed", outcome: "completed" },
+  });
+});
+
+it("does not advance an order payment stage on a work decision", async () => {
+  const { workflow, input, stageStates } = await stageDecisionFixture([
+    { ...workStage("payment"), behavior: "ecommerce-module-order-payment" },
+  ]);
+  await expect(workflow.task.applyStageDecision(input)).rejects.toThrow(
+    "This stage cannot advance by a work decision",
+  );
+  expect(await stageStates()).toEqual({ payment: "current" });
 });
 
 it("edits funnel parts independently and moves unfinished work without recording payment or delivery", async () => {

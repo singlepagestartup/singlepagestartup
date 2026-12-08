@@ -618,6 +618,10 @@ async function setup(
         service.method,
         "Работай над задачей в чате. Если данных достаточно для части работы, покажи её и уточни то, что ещё нужно. Учитывай предыдущие ответы и правки клиента. По просьбе клиента прикрепи рабочий документ и укажи в нём открытые вопросы.",
       ].join(" "),
+      ...(meteredBrief && {
+        evidenceInstruction:
+          "Клиент прямо просит завершить работу в последнем сообщении и не просит внести правки.",
+      }),
       output: service.visual ? "image" : "pdf",
       actions: [
         {
@@ -631,6 +635,29 @@ async function setup(
         },
       ],
     };
+    const termsStage: IFunnelStage = {
+      id: "terms",
+      name: "Согласование условий",
+      defaultAssigneeSubjectId: employee.id,
+      output: "chat",
+      provider: briefProvider,
+      workFunding: { payerSubjectId: ownerId, currencyId: usd.id },
+      instruction:
+        "Объясни, что получает клиент и как оплачивается работа над брифом. Используй условия исходного заказа. Предложи проверить тариф, выбрать кошелёк и подтвердить условия в чате. Ответь на вопросы клиента об условиях.",
+      evidenceInstruction:
+        "Клиент подтвердил показанные ему условия исходного заказа, а выбранный кошелёк проверен системой.",
+      missingDataInstruction:
+        "Дождись подтверждения условий. Вопрос о тарифе или кошельке сам по себе не означает согласия.",
+      waiting: {
+        expectedEvent: "message",
+        reminderSeconds: [],
+        completionEvidence: [],
+      },
+      actions: [],
+    };
+    const meteredStages = meteredBrief
+      ? [termsStage, collaborativeStage]
+      : [collaborativeStage];
     const funnelInput = {
       operationKey: metered ? productSlug + "-metered-usd" : productSlug,
       storeId: store.id,
@@ -638,12 +665,13 @@ async function setup(
       kind: "individual-service",
       bindings: { offerIds: [offer.id] },
       definition: {
-        initialStageId: orderFormula ? collaborativeStage.id : "intake",
+        initialStageId: orderFormula ? meteredStages[0].id : "intake",
+        ...(meteredBrief && { progression: "linear" as const }),
         ...(!orderFormula && {
           workFunding: { payer: "store-owner" as const, currencyId: usd.id },
         }),
         stages: orderFormula
-          ? [collaborativeStage]
+          ? meteredStages
           : [
               {
                 id: "intake",

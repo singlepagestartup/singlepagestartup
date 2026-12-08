@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Service, type IExecution } from "./index";
 import type { ICustomerWorkRunAttachment } from "@sps/rbac/models/subject/sdk/model";
 import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
@@ -42,6 +43,260 @@ it("keeps the settled receipt's executor when delivery follows connection deleti
   });
 });
 
+it.each([
+  { text: '{"complete":true}', expected: "advance" },
+  { text: '{"refusal":"Отмените заказ"}', expected: "reject" },
+  { text: '{"complete":false}', expected: "stay" },
+  { text: "not a decision", expected: "stay" },
+])(
+  "evaluates the incoming message before replying: $expected ($text)",
+  async ({ text, expected }) => {
+    const service = new Service({} as never);
+    const input = { eventId: "customer-message" };
+    const completeStageCheck = jest.fn().mockResolvedValue(true);
+    jest.spyOn(service, "modules", "get").mockReturnValue({
+      rbac: {
+        subject: {
+          customerWork: {
+            shouldCheckMessageStage: jest.fn().mockResolvedValue(true),
+            completeStageCheck,
+            stageEntryContinuation: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+      },
+    } as never);
+    const internals = service as unknown as {
+      executeStep: (scope: unknown, step: IWorkStep) => Promise<unknown>;
+      previous: () => Promise<unknown>;
+      finish: () => Promise<unknown>;
+      runPending: (scope: unknown) => Promise<unknown>;
+    };
+    jest.spyOn(internals, "executeStep").mockResolvedValue({
+      id: "verdict",
+      state: "delivered",
+      result: { text },
+    });
+    const reply = jest
+      .spyOn(internals, "previous")
+      .mockResolvedValue({ id: "reply" });
+    jest
+      .spyOn(internals, "finish")
+      .mockResolvedValue({ id: "reply", state: "delivered" });
+    const result = await internals.runPending(input);
+    if (expected === "stay") {
+      expect(completeStageCheck).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ id: "reply" });
+    } else {
+      expect(completeStageCheck).toHaveBeenCalledWith(
+        { ...input, purpose: "stage-check" },
+        "verdict",
+        expected === "reject" ? "Отмените заказ" : undefined,
+      );
+      expect(reply).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ id: "verdict" });
+    }
+  },
+);
+
+it("resumes a delivered stage entry without another reply or another customer request", async () => {
+  const service = new Service({} as never);
+  const input = {
+    storeId: "store",
+    taskId: "task",
+    assigneeId: "new-assignee",
+    assignmentRevision: 4,
+    eventId: "original-request",
+    capability: "text",
+    stageEntry: {
+      stageStateId: "target",
+      stageRevision: 8,
+      messageId: "original-message",
+    },
+  };
+  const work = {
+    completeStageCheck: jest.fn().mockResolvedValue(true),
+    stageEntryContinuation: jest
+      .fn()
+      .mockResolvedValueOnce(input)
+      .mockResolvedValue(undefined),
+    shouldCheckMessageStage: jest.fn(),
+  };
+  jest.spyOn(service, "modules", "get").mockReturnValue({
+    crm: {
+      task: {
+        getWork: jest.fn().mockResolvedValue({
+          progression: "linear",
+          stage: {
+            evidenceInstruction: "The customer received the document.",
+            actions: [{ actors: ["ai"], evidence: ["model-result"] }],
+          },
+        }),
+      },
+    },
+    rbac: { subject: { customerWork: work } },
+  } as never);
+  jest.spyOn(service, "messageLinks", "get").mockReturnValue({
+    find: jest
+      .fn()
+      .mockResolvedValue([{ socialModuleMessageId: "output-pdf" }]),
+  } as never);
+  const internals = service as unknown as {
+    executeStep: (scope: unknown, step: IWorkStep) => Promise<unknown>;
+    previous: () => Promise<unknown>;
+    finish: () => Promise<unknown>;
+    runPending: (scope: unknown) => Promise<unknown>;
+  };
+  jest.spyOn(internals, "previous").mockResolvedValue({ id: "reply" });
+  jest
+    .spyOn(internals, "finish")
+    .mockResolvedValue({ id: "reply", state: "delivered" });
+  const executeStep = jest.spyOn(internals, "executeStep").mockResolvedValue({
+    id: "verified",
+    state: "delivered",
+    result: { text: '{"complete":true}' },
+  });
+  const result = await internals.runPending(input);
+  expect(result).toEqual({ id: "reply", state: "delivered" });
+  const check = {
+    ...input,
+    purpose: "stage-check",
+    stageOutputMessageId: "output-pdf",
+  };
+  expect(executeStep).toHaveBeenCalledWith(check, {
+    operation: "stage-check",
+    input: { capability: "decision", messages: [] },
+  });
+  expect(work.completeStageCheck).toHaveBeenCalledWith(check, "verified");
+  expect(work.shouldCheckMessageStage).not.toHaveBeenCalled();
+});
+
+it.each(["delivered", "stale"] as const)(
+  "acknowledges the dispatched stage revision after a concurrent advance returns %s",
+  async (state) => {
+    const service = new Service({} as never);
+    const input = {
+      storeId: randomUUID(),
+      taskId: randomUUID(),
+      assigneeId: randomUUID(),
+      assignmentRevision: 4,
+      eventId: randomUUID(),
+      capability: "text" as const,
+      stageEntry: {
+        stageStateId: randomUUID(),
+        stageRevision: 8,
+        messageId: randomUUID(),
+      },
+    };
+    const continuation = {
+      ...input,
+      assigneeId: randomUUID(),
+      assignmentRevision: 5,
+      stageEntry: {
+        ...input.stageEntry,
+        stageStateId: randomUUID(),
+        stageRevision: 10,
+      },
+    };
+    const ack = jest.fn().mockResolvedValue(false);
+    const defer = jest.fn();
+    const stageEntryContinuation = jest.fn().mockResolvedValue(input);
+    jest.spyOn(service, "modules", "get").mockReturnValue({
+      rbac: {
+        subject: {
+          customerWork: {
+            stageEntryContinuation,
+            prepareReply: jest.fn(),
+            ack,
+            defer,
+          },
+        },
+      },
+    } as never);
+    const internals = service as unknown as {
+      previous: () => Promise<unknown>;
+      finish: () => Promise<unknown>;
+    };
+    jest
+      .spyOn(internals, "previous")
+      .mockResolvedValue({ id: "earlier-reply" });
+    jest.spyOn(internals, "finish").mockImplementation(async () => {
+      stageEntryContinuation.mockResolvedValue(continuation);
+      return { id: "earlier-reply", state };
+    });
+    await expect(service.dispatch(input)).resolves.toEqual({
+      id: "earlier-reply",
+      state,
+    });
+    expect(ack).toHaveBeenCalledWith({
+      eventId: input.eventId,
+      stageEntry: input.stageEntry,
+      assignmentRevision: input.assignmentRevision,
+      failed: false,
+      ...(state === "stale" && { stale: true }),
+    });
+    expect(defer).toHaveBeenCalledWith({ eventId: input.eventId });
+  },
+);
+
+it("reconstructs the paid output check with distinct original and delivered messages", async () => {
+  const service = new Service({} as never);
+  jest.spyOn(service, "findById").mockResolvedValue({
+    id: "paid-check",
+    stepKey: "stage-entry:8:stage-check",
+  } as IExecution);
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: jest.fn().mockResolvedValue([
+      { variant: "origin-stage", crmModuleTaskStageId: "work-stage-state" },
+      { variant: "event", crmModuleTaskStageId: "original-request" },
+    ]),
+  } as never);
+  jest.spyOn(service, "messageLinks", "get").mockReturnValue({
+    find: jest
+      .fn()
+      .mockResolvedValue([{ socialModuleMessageId: "output-pdf" }]),
+  } as never);
+  jest.spyOn(service, "modules", "get").mockReturnValue({
+    crm: {
+      tasksToStages: {
+        findById: jest.fn().mockImplementation(async ({ id }) =>
+          id === "work-stage-state"
+            ? {
+                taskId: "task",
+                variant: "completed",
+                detail: { stageId: "work" },
+              }
+            : { detail: { messageId: "original-message" } },
+        ),
+      },
+      funnel: {
+        taskScopes: jest.fn().mockResolvedValue([{ storeId: "store" }]),
+      },
+    },
+    rbac: {
+      subject: {
+        workParticipants: {
+          find: jest.fn().mockResolvedValue([
+            { variant: "requester", subjectId: "requester" },
+            { variant: "executor", subjectId: "worker" },
+          ]),
+        },
+      },
+    },
+  } as never);
+  await expect(service.findExecution("paid-check")).resolves.toMatchObject({
+    taskId: "task",
+    storeId: "store",
+    executorId: "worker",
+    eventId: "original-request",
+    stageEntry: {
+      stageStateId: "work-stage-state",
+      stageRevision: 8,
+      messageId: "original-message",
+    },
+    stageOutputMessageId: "output-pdf",
+  });
+});
+
 it.each(["generate", "wait"] as const)(
   "uses the paid cover JEV decision %s before image dispatch",
   async (decision) => {
@@ -56,7 +311,14 @@ it.each(["generate", "wait"] as const)(
     const reply = "Какой текст оставить на обложке?";
     const deliverReply = jest.fn().mockResolvedValue(undefined);
     jest.spyOn(service, "modules", "get").mockReturnValue({
-      rbac: { subject: { customerWork: { deliverReply } } },
+      rbac: {
+        subject: {
+          customerWork: {
+            deliverReply,
+            shouldCheckMessageStage: jest.fn().mockResolvedValue(false),
+          },
+        },
+      },
     } as unknown as typeof service.modules);
     const review = {
       operation: "request-routing",

@@ -16,6 +16,10 @@ export const catalog = [
     { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
     { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
   ] },
+  { module: "rbac", name: "executions-to-social-module-messages", kind: "relation", left: "executionId", right: "socialModuleMessageId", title: "Executions to Messages", roleColumn: "variant", fields: [
+    { column: "executionId", module: "rbac", name: "execution", kind: "model", label: "Execution" },
+    { column: "socialModuleMessageId", module: "social", name: "message", kind: "model", label: "Message" },
+  ] },
   { module: "rbac", name: "permissions-to-billing-module-currencies", kind: "relation", left: "permissionId", right: "billingModuleCurrencyId", title: "Permissions to Currencies", roleColumn: "variant", fields: [
     { column: "permissionId", module: "rbac", name: "permission", kind: "model", label: "Permission" },
     { column: "billingModuleCurrencyId", module: "billing", name: "currency", kind: "model", label: "Currency" },

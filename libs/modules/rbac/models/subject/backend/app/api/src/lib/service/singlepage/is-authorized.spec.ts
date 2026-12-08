@@ -881,6 +881,7 @@ describe.each([
   "/api/rbac/subjects-to-identities",
   "/api/billing/wallets",
   "/api/rbac/executions-to-billing-module-transactions",
+  "/api/rbac/executions-to-social-module-messages",
 ])("administrative reads of %s", (collection) => {
   it.each([
     ["anonymous", undefined, undefined, false, false],

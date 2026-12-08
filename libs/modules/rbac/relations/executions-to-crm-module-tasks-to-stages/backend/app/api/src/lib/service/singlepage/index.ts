@@ -14,6 +14,10 @@ import type { Repository } from "../../repository";
 export class Service extends CRUDService<typeof Table.$inferSelect> {
   declare repository: Repository;
 
+  pendingStageEntries(input: Parameters<Repository["pendingStageEntries"]>[0]) {
+    return this.repository.pendingStageEntries(input);
+  }
+
   prepare(input: ITaskEventReferenceInput) {
     const { cartSelection, evidence } = input.detail;
     const proposalId = cartSelection?.proposalId;
@@ -94,10 +98,16 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     executionId: string;
     crmModuleTaskStageId: string;
     crmModuleTaskStageEventId?: string;
+    appliedRevision?: number;
   }) {
     return this.repository.withExecutionLock(input.executionId, async () => {
       const { executionId, crmModuleTaskStageId, crmModuleTaskStageEventId } =
         input;
+      if (crmModuleTaskStageEventId && input.appliedRevision !== undefined) {
+        throw new Error(
+          "Validation error. Only a destination stage can record the applied revision",
+        );
+      }
       const links = await this.find({
         params: {
           filters: {
@@ -117,7 +127,17 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           row.variant !== "event" &&
           row.crmModuleTaskStageId === crmModuleTaskStageId,
       );
-      if (!crmModuleTaskStageEventId && stage) return stage;
+      if (!crmModuleTaskStageEventId && stage) {
+        if (
+          input.appliedRevision !== undefined &&
+          stage.appliedRevision !== input.appliedRevision
+        ) {
+          throw new Error(
+            "Conflict error. The execution was applied at another stage revision",
+          );
+        }
+        return stage;
+      }
       const origin = links.find((row) => row.variant === "origin-stage");
       const event = links.find((row) => row.variant === "event");
       if (crmModuleTaskStageEventId) {
@@ -134,6 +154,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       await this.repository.validateTaskStage(
         crmModuleTaskStageId,
         crmModuleTaskStageEventId,
+        input.appliedRevision,
       );
       if (crmModuleTaskStageEventId && !event) {
         await this.create({
@@ -150,6 +171,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           executionId,
           crmModuleTaskStageId,
           variant: crmModuleTaskStageEventId ? "origin-stage" : "stage",
+          appliedRevision: input.appliedRevision,
         },
       });
     });

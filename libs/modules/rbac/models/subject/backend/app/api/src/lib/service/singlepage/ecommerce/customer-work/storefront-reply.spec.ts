@@ -63,7 +63,9 @@ function fixture() {
   const bindWorkReply = jest.fn();
   const findWorkMessage = jest.fn().mockResolvedValue([]);
   const completeWorkReply = jest.fn().mockResolvedValue(undefined);
+  const linkOutput = jest.fn();
   const service = new Service({
+    executionMessages: { link: linkOutput },
     storefront: { catalogForStore },
     modules: {
       crm: {
@@ -103,6 +105,7 @@ function fixture() {
     service,
     services,
     catalogForStore,
+    linkOutput,
     bindWorkReply,
     findWorkMessage,
     completeWorkReply,
@@ -119,6 +122,7 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     service,
     services,
     catalogForStore,
+    linkOutput,
     bindWorkReply,
     completeWorkReply,
     queue,
@@ -140,6 +144,11 @@ it("publishes two distinct order buttons from the current catalog", async () => 
   });
   expect(catalogForStore).toHaveBeenCalledWith(task.storeId);
   const [{ message }] = queue.mock.calls[0];
+  expect(linkOutput).toHaveBeenCalledWith({
+    executionId: input.executionId,
+    socialModuleMessageId: message.id,
+    variant: "output",
+  });
   expect(message.workReplyKey).toBe(`execution:${input.executionId}`);
   expect(bindWorkReply).toHaveBeenCalledWith(message.id, message.workReplyKey);
   expect(completeWorkReply).toHaveBeenCalledWith(input.eventId);

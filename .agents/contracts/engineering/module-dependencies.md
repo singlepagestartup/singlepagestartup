@@ -53,6 +53,12 @@ ownership of values passed at runtime.
 - RBAC Execution runs paid CRM work and links its Subjects, CRM task-stage
   state and Billing reservation or payout. Agent transport commands can
   dispatch to RBAC Execution through the RBAC service registry.
+- For a linear funnel, CRM owns the stage definition and the task's state on
+  each stage. The acting Subject evaluates the stage goal, asks CRM to apply
+  its decision, then reads the new stage for its reply. A decision and a
+  reply are executions by their respective Subjects. Attach their input and
+  output messages, task-stage rows and Billing transactions through the
+  corresponding RBAC relations. The stage instruction defines the work.
 - RBAC owns Subject-to-File ownership and creates the link in the transaction
   that saves the private file. File Storage owns bytes and storage metadata.
 - `libs/modules/startup` is the project widget module. The `startup` extension

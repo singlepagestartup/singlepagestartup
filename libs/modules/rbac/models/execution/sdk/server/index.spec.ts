@@ -2,6 +2,7 @@ import { api as executions } from "@sps/rbac/models/execution/sdk/server";
 import { api as subjects } from "@sps/rbac/relations/subjects-to-executions/sdk/server";
 import { api as stages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/server";
 import { api as transactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/server";
+import { api as messages } from "@sps/rbac/relations/executions-to-social-module-messages/sdk/server";
 import { api as subject } from "@sps/rbac/models/subject/sdk/server";
 
 const host = "http://sps.test";
@@ -17,6 +18,7 @@ it.each([
   ["subjects-to-executions", subjects],
   ["executions-to-crm-module-tasks-to-stages", stages],
   ["executions-to-billing-module-transactions", transactions],
+  ["executions-to-social-module-messages", messages],
 ] as const)(
   "requests only the %s administrator read",
   async (resource, api) => {

@@ -333,10 +333,16 @@ export function catalogUsagePriceLabel(tariff?: ICustomerWorkTariff) {
   };
 }
 
+export interface ICustomerWorkStageRates {
+  stage: IFunnelStage;
+  rates: ICustomerWorkRate[];
+}
+
 export function customerWorkRateNotice(input: {
   stage: IFunnelStage;
   initial: boolean;
   rates: ICustomerWorkRate[];
+  orderStages?: ICustomerWorkStageRates[];
   currency: NonNullable<ICustomerWorkTariff["currency"]>;
   requestReserve?: string;
   requestMaximum?: string;
@@ -346,6 +352,7 @@ export function customerWorkRateNotice(input: {
     stage,
     initial,
     rates,
+    orderStages,
     currency,
     requestReserve,
     requestMaximum,
@@ -353,7 +360,6 @@ export function customerWorkRateNotice(input: {
   } = input;
   const ru = /\p{Script=Cyrillic}/u.test(stage.name);
   const unit = currency.symbol || currency.slug.toUpperCase();
-  const reasoning = stageWorkModelSelection(stage, "text")?.reasoning;
   const labels = {
     text: ru ? "Текст" : "Text",
     image: ru ? "Изображения" : "Images",
@@ -376,29 +382,43 @@ export function customerWorkRateNotice(input: {
     const rounded = exact.toSignificantDigits(8);
     return `${rounded.eq(exact) ? "" : "≈ "}${amount(rounded.toFixed())}`;
   };
-  const detail = workTariff(rates, currency).rates.map((rate) => {
-    const model =
-      rate.model === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
-        ? OPEN_AI_STAGE_TEXT_MODEL_LABEL
-        : rate.model;
-    const effort =
-      rate.capability === "text" && reasoning ? ` · ${reasoning}` : "";
-    const inputs = [`${ru ? "вход" : "input"} ${unitRate(rate.input)}`];
-    if (rate.output !== undefined) {
-      inputs.push(`${ru ? "выход" : "output"} ${unitRate(rate.output)}`);
-    }
-    if (rate.cachedInput !== undefined) {
-      inputs.push(
-        `${ru ? "вход из кэша" : "cached input"} ${unitRate(rate.cachedInput)}`,
-      );
-    }
-    if (rate.cacheWrite !== undefined) {
-      inputs.push(
-        `${ru ? "запись в кэш" : "cache write"} ${unitRate(rate.cacheWrite)}`,
-      );
-    }
-    return `- ${labels[rate.capability]}, ${model}${effort} — ${inputs.join(", ")}`;
-  });
+  const stageRates = ({
+    stage: ratedStage,
+    rates: modelRates,
+  }: ICustomerWorkStageRates) => {
+    const reasoning = stageWorkModelSelection(ratedStage, "text")?.reasoning;
+    return workTariff(modelRates, currency).rates.map((rate) => {
+      const model =
+        rate.model === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
+          ? OPEN_AI_STAGE_TEXT_MODEL_LABEL
+          : rate.model;
+      const effort =
+        rate.capability === "text" && reasoning ? ` · ${reasoning}` : "";
+      const inputs = [`${ru ? "вход" : "input"} ${unitRate(rate.input)}`];
+      if (rate.output !== undefined) {
+        inputs.push(`${ru ? "выход" : "output"} ${unitRate(rate.output)}`);
+      }
+      if (rate.cachedInput !== undefined) {
+        inputs.push(
+          `${ru ? "вход из кэша" : "cached input"} ${unitRate(rate.cachedInput)}`,
+        );
+      }
+      if (rate.cacheWrite !== undefined) {
+        inputs.push(
+          `${ru ? "запись в кэш" : "cache write"} ${unitRate(rate.cacheWrite)}`,
+        );
+      }
+      return `- ${labels[rate.capability]}, ${model}${effort} — ${inputs.join(", ")}`;
+    });
+  };
+  const detail =
+    orderStages && orderStages.length > 1
+      ? orderStages.flatMap((entry) => [
+          entry.stage.name,
+          ...stageRates(entry),
+          "",
+        ])
+      : stageRates(orderStages?.[0] ?? { stage, rates });
   const intro = initial
     ? ru
       ? "Здравствуйте! Помогу разобраться с задачей и подготовить результат. Расскажите, чем занимается ваш бизнес, что вы предлагаете и кому. Пришлите ссылку на сайт или приложите материалы, если они есть."
@@ -409,11 +429,16 @@ export function customerWorkRateNotice(input: {
   const tariff = ru
     ? `Тариф за 1 млн токенов модели в ${unit}`
     : `Rate per 1 million model tokens in ${unit}`;
-  const reserve = requestReserve
+  let reserve = requestReserve
     ? ru
       ? `Перед ответом на вашем счёте резервируется ${amount(requestReserve)} ${unit}. После ответа магазин спишет стоимость выполненной работы и освободит остаток резерва. Если работа стоит дороже, спишется полная сумма.`
       : `Before each reply, your wallet holds ${amount(requestReserve)} ${unit}. After the reply, the store charges the actual cost and releases any unused funds. The charge can exceed the hold.`
     : "";
+  if (requestReserve && orderStages) {
+    reserve = ru
+      ? `На время обработки каждого обращения резервируется ${amount(requestReserve)} ${unit}. После оплачиваемых шагов магазин спишет стоимость работы по указанным ставкам и освободит остаток резерва. Итоговое списание может превысить резерв.`
+      : `Your wallet holds ${amount(requestReserve)} ${unit} for each request. When the paid steps finish, the store charges for the work at the listed rates and releases the rest of the hold. The charge can exceed the hold.`;
+  }
   const cap = requestMaximum
     ? ru
       ? `За одно обращение — до ${amount(requestMaximum)} ${unit}.`
@@ -424,11 +449,24 @@ export function customerWorkRateNotice(input: {
       ? `За всю работу по задаче — до ${amount(taskMaximum)} ${unit}.`
       : `Up to ${amount(taskMaximum)} ${unit} for the whole task.`
     : "";
-  const consent = ru
+  let consent = ru
     ? "Подтвердите тариф. С кошелька спишется стоимость токенов и операций, которые понадобятся для ответа."
     : "Approve the rate to continue. Your wallet pays for the tokens and operations used for the reply.";
+  if (orderStages) {
+    consent = ru
+      ? "Выберите USD-кошелёк и подтвердите тариф для оплачиваемых этапов заказа."
+      : "Choose a USD wallet and approve the rates for the paid stages of the order.";
+  }
   return {
-    text: [intro, tariff, detail.join("\n"), reserve, cap, budget, consent]
+    text: [
+      orderStages ? undefined : intro,
+      tariff,
+      detail.join("\n").trim(),
+      reserve,
+      cap,
+      budget,
+      consent,
+    ]
       .filter(Boolean)
       .join("\n\n"),
     button: ru ? "Подтвердить тариф" : "Approve rate",

@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import type {
-  IFunnelDefinition,
-  IFunnelStage,
-  TActorKind,
-  TTaskOutcome,
+import {
+  stageCompletionCondition,
+  type IFunnelDefinition,
+  type IFunnelStage,
+  type TActorKind,
+  type TTaskOutcome,
 } from "@sps/crm/models/funnel/sdk/model";
 import type {
   IModel as ITask,
@@ -114,6 +115,21 @@ export function closeTask(outcome: TTaskOutcome) {
   };
 }
 
+export function stageDeadlineSeconds(
+  stage: IFunnelStage,
+  progression: IFunnelDefinition["progression"],
+) {
+  const { waiting } = stage;
+  if (
+    progression === "linear" &&
+    stageCompletionCondition(stage) &&
+    waiting?.reminderSeconds.length === 0
+  ) {
+    return undefined;
+  }
+  return waiting?.deadlineSeconds;
+}
+
 export function nextTimer(
   taskId: string,
   stage: IFunnelStage,
@@ -122,15 +138,18 @@ export function nextTimer(
   assignmentRevision: number,
   remindersSent: number,
   now: Date,
+  progression: IFunnelDefinition["progression"],
 ) {
   const waiting = stage.waiting;
   if (!waiting) {
     throw new Error("Internal error. The waiting stage has no timer policy");
   }
 
-  const deadlineAt = new Date(
-    waitingSince.getTime() + waiting.deadlineSeconds * 1000,
-  );
+  const deadline = stageDeadlineSeconds(stage, progression);
+  if (deadline === undefined) {
+    return { deadlineAt: null, nextActionAt: null, timer: null };
+  }
+  const deadlineAt = new Date(waitingSince.getTime() + deadline * 1000);
   const reminderAfter = waiting.reminderSeconds[remindersSent];
   if (reminderAfter !== undefined && deadlineAt > now) {
     const number = remindersSent + 1;
@@ -159,6 +178,7 @@ export function enterStage(
   revision: number,
   assignmentRevision: number,
   now: Date,
+  progression: IFunnelDefinition["progression"],
 ) {
   if (!stage.waiting) {
     return {
@@ -170,7 +190,16 @@ export function enterStage(
   }
 
   return {
-    ...nextTimer(taskId, stage, now, revision, assignmentRevision, 0, now),
+    ...nextTimer(
+      taskId,
+      stage,
+      now,
+      revision,
+      assignmentRevision,
+      0,
+      now,
+      progression,
+    ),
     stageId: stage.id,
     status: "waiting" as const,
     expectedEvent: stage.waiting.expectedEvent,

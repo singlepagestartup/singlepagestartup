@@ -86,6 +86,7 @@ export class McpWork {
       }
       const { task } = await this.service.modules.crm.task.getWork({
         ...input,
+        ...(input.stageEntry && { eventId: undefined }),
         expectedAssignmentRevision: input.assignmentRevision,
       });
       const exchanges: TExchange[] = [];

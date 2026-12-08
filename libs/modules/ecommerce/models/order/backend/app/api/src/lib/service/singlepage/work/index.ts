@@ -21,6 +21,7 @@ import type {
   IOrderWorkPayment,
   IOrderWorkScope,
   IOrderWorkSharedDocument,
+  IOrderWorkTariffApproval,
   IOrderWorkFile,
   IPublishOrderWorkResult,
   IRegisterOrderWork,
@@ -177,6 +178,87 @@ export class Service {
         state,
       };
       return this.order.repository.saveFulfillment(input.orderId, record);
+    });
+  }
+
+  private approvedPayer(orderId: string) {
+    return this.order.module.ordersToBillingModuleWallets.find({
+      params: {
+        filters: {
+          and: [
+            { column: "orderId", method: "eq", value: orderId },
+            { column: "variant", method: "eq", value: "work-payer" },
+          ],
+        },
+      },
+    });
+  }
+
+  async findTariffApproval(
+    input: IOrderWorkScope,
+  ): Promise<
+    (IOrderWorkTariffApproval & { payerWalletId: string }) | undefined
+  > {
+    const work = await this.require(input);
+    if (!work.tariffApproval) {
+      return undefined;
+    }
+    const payers = await this.approvedPayer(input.orderId);
+    if (payers.length !== 1) {
+      return undefined;
+    }
+    return {
+      ...work.tariffApproval,
+      payerWalletId: payers[0].billingModuleWalletId,
+    };
+  }
+
+  async recordTariffApproval(
+    input: IOrderWorkScope,
+    approval: IOrderWorkTariffApproval,
+    payerWalletId: string,
+  ) {
+    return this.withOrderLock(input.orderId, async () => {
+      const work = await this.require(input);
+      if (
+        work.kind !== "individual-service" ||
+        !isMeteredPaymentMode(work.paymentMode) ||
+        !this.tariff(work)?.reserveUsd
+      ) {
+        throw new Error("Conflict error. The order has no USD work tariff");
+      }
+      const payers = await this.approvedPayer(input.orderId);
+      const [payer] = payers;
+      if (payers.length > 1) {
+        throw new Error(
+          "Conflict error. The order has more than one approved payer",
+        );
+      }
+      if (
+        payer?.billingModuleWalletId === payerWalletId &&
+        isDeepStrictEqual(approval, work.tariffApproval)
+      ) {
+        return false;
+      }
+      const wallets = this.order.module.ordersToBillingModuleWallets;
+      if (!payer) {
+        await wallets.create({
+          data: {
+            orderId: input.orderId,
+            billingModuleWalletId: payerWalletId,
+            variant: "work-payer",
+          },
+        });
+      } else if (payer.billingModuleWalletId !== payerWalletId) {
+        await wallets.update({
+          id: payer.id,
+          data: { billingModuleWalletId: payerWalletId },
+        });
+      }
+      await this.order.repository.patchFulfillment(input.orderId, {
+        tariffApproval: approval,
+      });
+      return true;
     });
   }
 

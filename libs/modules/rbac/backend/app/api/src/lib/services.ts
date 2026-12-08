@@ -4,6 +4,7 @@ import { createService as createSubjectsToEcommerceModuleStoresToSubjectsService
 import { createService as createSubjectsToIdentitiesToEcommerceModuleStoresService } from "@sps/rbac/relations/subjects-to-identities-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionsToBillingModuleTransactionsService } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionsToCrmModuleTasksToStagesService } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { createService as createExecutionsToSocialModuleMessagesService } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToExecutionsService } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBillingModuleTransactionsService } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
@@ -57,6 +58,9 @@ export function createServices(assembly: IAppAssembly) {
     },
     get executionsToCrmModuleTasksToStages() {
       return createExecutionsToCrmModuleTasksToStagesService(assembly);
+    },
+    get executionsToSocialModuleMessages() {
+      return createExecutionsToSocialModuleMessagesService(assembly);
     },
     get subjectsToExecutions() {
       return createSubjectsToExecutionsService(assembly);

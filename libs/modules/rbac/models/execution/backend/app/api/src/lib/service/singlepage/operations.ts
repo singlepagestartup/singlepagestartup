@@ -104,6 +104,7 @@ export class Operations {
       funding: stageFunding,
     } = await crm.task.getWork({
       ...input,
+      ...(input.stageEntry && { eventId: undefined }),
       expectedAssignmentRevision: input.assignmentRevision,
     });
     const enabled = new Set(stage.operations);

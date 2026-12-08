@@ -327,6 +327,7 @@ it.each([
   "/api/billing/transactions-to-wallets/admin-records",
   "/api/billing/wallets-to-currencies/admin-records",
   "/api/ecommerce/orders-to-billing-module-transactions/admin-records",
+  "/api/ecommerce/orders-to-billing-module-wallets/admin-records",
   "/api/rbac/subjects-to-crm-module-tasks/admin-records",
   "/api/rbac/subjects-to-identities/admin-records",
   "/api/rbac/subjects-to-social-module-chats/admin-records",
@@ -337,6 +338,7 @@ it.each([
   "/api/rbac/subjects-to-executions/admin-records",
   "/api/rbac/executions-to-billing-module-transactions/admin-records",
   "/api/rbac/executions-to-crm-module-tasks-to-stages/admin-records",
+  "/api/rbac/executions-to-social-module-messages/admin-records",
   "/api/crm/tasks-to-stages-to-billing-module-transactions/admin-records",
   "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets/admin-records",
 ])("requires a granted role to read %s", async (path) => {

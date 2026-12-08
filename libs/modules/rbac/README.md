@@ -253,6 +253,7 @@ may share the `default` variant and remain separate records.
 | [subjects-to-executions](./relations/subjects-to-executions/README.md) | Record requester and executor |
 | [executions-to-billing-module-transactions](./relations/executions-to-billing-module-transactions/README.md) | Link work reservations and payouts |
 | [executions-to-crm-module-tasks-to-stages](./relations/executions-to-crm-module-tasks-to-stages/README.md) | Link CRM stage state and history event |
+| [executions-to-social-module-messages](./relations/executions-to-social-module-messages/README.md) | Link execution inputs and outputs to Social messages |
 
 ---
 

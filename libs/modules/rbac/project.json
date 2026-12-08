@@ -186,6 +186,9 @@
             "command": "nx run @sps/rbac:relations:executions-to-crm-module-tasks-to-stages:repository-generate"
           },
           {
+            "command": "nx run @sps/rbac:relations:executions-to-social-module-messages:repository-generate"
+          },
+          {
             "command": "nx run @sps/rbac:relations:subjects-to-executions:repository-generate"
           },
           {
@@ -301,6 +304,9 @@
           },
           {
             "command": "nx run @sps/rbac:relations:executions-to-crm-module-tasks-to-stages:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/rbac:relations:executions-to-social-module-messages:repository-migrate"
           },
           {
             "command": "nx run @sps/rbac:relations:subjects-to-executions:repository-migrate"
@@ -1151,6 +1157,22 @@
         ]
       }
     },
+    "relations:executions-to-social-module-messages:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/rbac/relations/executions-to-social-module-messages/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
     "relations:subjects-to-executions:repository-generate": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -1202,6 +1224,20 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:executions-to-social-module-messages:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/rbac/relations/executions-to-social-module-messages/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

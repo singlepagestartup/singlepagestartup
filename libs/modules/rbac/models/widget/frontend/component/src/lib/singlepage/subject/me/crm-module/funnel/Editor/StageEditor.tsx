@@ -71,6 +71,8 @@ export function StageEditor({
       action.evidence.includes("result-accepted"),
   );
   const waiting = stage.waiting;
+  const deadlineSeconds = waiting?.deadlineSeconds;
+  const reminderSchedule = deadlineSeconds !== undefined;
   const reminders =
     waiting?.reminderSeconds.map((seconds) => seconds / 3600).join(", ") ?? "";
   const agent = options.participants.find(
@@ -308,7 +310,7 @@ export function StageEditor({
                 id={reminderId}
                 className="size-5 border-input"
                 disabled={stage.archived}
-                checked={Boolean(waiting)}
+                checked={reminderSchedule}
                 onCheckedChange={(checked) =>
                   onChange({
                     waiting:
@@ -320,7 +322,12 @@ export function StageEditor({
                             completionEvidence: [],
                             silenceOutcome: "closed-without-result",
                           }
-                        : undefined,
+                        : {
+                            expectedEvent: "message",
+                            reminderSeconds: [],
+                            completionEvidence:
+                              waiting?.completionEvidence ?? [],
+                          },
                   })
                 }
               />
@@ -332,7 +339,7 @@ export function StageEditor({
               </label>
             </div>
             <fieldset
-              disabled={!waiting}
+              disabled={!reminderSchedule}
               className="grid gap-3 disabled:opacity-60 sm:grid-cols-3"
             >
               <Field label="Срок ожидания, ч">
@@ -341,7 +348,7 @@ export function StageEditor({
                   min={1}
                   step={1}
                   className={settingsFormStyles.field}
-                  value={waiting ? waiting.deadlineSeconds / 3600 || "" : ""}
+                  value={deadlineSeconds ? deadlineSeconds / 3600 : ""}
                   onChange={(event) =>
                     patchWaiting({
                       deadlineSeconds: Number(event.currentTarget.value) * 3600,
@@ -350,7 +357,7 @@ export function StageEditor({
                 />
               </Field>
               <ReminderField
-                key={waiting ? "enabled" : "disabled"}
+                key={reminderSchedule ? "enabled" : "disabled"}
                 initialValue={reminders}
                 onChange={(value) =>
                   patchWaiting({
@@ -364,7 +371,11 @@ export function StageEditor({
               />
               <div className="grid content-start gap-3 text-sm">
                 <span className="font-semibold">Исход при молчании</span>
-                <span>Закрыто без результата</span>
+                <span>
+                  {waiting?.reminderSeconds.length
+                    ? "Закрыто без результата"
+                    : "Задача остаётся открытой"}
+                </span>
               </div>
             </fieldset>
           </section>

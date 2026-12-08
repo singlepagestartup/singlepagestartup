@@ -219,6 +219,7 @@ export class CoverWork {
       funding: stageFunding,
     } = await this.service.modules.crm.task.getWork({
       ...input,
+      ...(input.stageEntry && { eventId: undefined }),
       expectedAssignmentRevision: input.assignmentRevision,
     });
     if (stage.output !== "image" || stage.imageBrief !== "marketplace-cover") {

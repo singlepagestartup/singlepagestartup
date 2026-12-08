@@ -210,7 +210,20 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
     screen.getByRole("textbox", { name: "Напоминания через, ч" }),
   ).toHaveValue("12");
   fireEvent.click(toggle);
-  expect(props.onChange).toHaveBeenLastCalledWith({ waiting: undefined });
+  const withoutReminders = (props.onChange as jest.Mock).mock.lastCall[0];
+  expect(withoutReminders).toEqual({
+    waiting: {
+      expectedEvent: "message",
+      reminderSeconds: [],
+      completionEvidence: [],
+    },
+  });
+  rerender(
+    <StageEditor {...props} stage={{ ...stage, ...withoutReminders }} />,
+  );
+  expect(toggle).not.toBeChecked();
+  expect(deadline).toBeDisabled();
+  expect(screen.getByText("Задача остаётся открытой")).toBeVisible();
 });
 
 it("lets a manager fund an individual service stage using its order formula", () => {
