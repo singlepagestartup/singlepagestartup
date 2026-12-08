@@ -45,6 +45,19 @@
   keys and the reverse direction. Use the existing relation's `variant` for
   roles such as purchase, refund and work expense. Apply the same rule to a
   model whose behavior depends on its variant.
+- Name a reference to a persisted record after its registered model or relation
+  across schema fields, service parameters, SDKs and payloads. In CRM, the ID of
+  a `tasks-to-stages` row is `tasksToStagesId`. A consumer in RBAC calls the same
+  reference `crmModuleTasksToStagesId`. Use the relation's name even when one
+  of its variants represents a history event. Trace terms such as `eventId` and
+  `receiptId` to their actual target before renaming them. External provider
+  identifiers and opaque transport data follow the provider's contract.
+- Every relation exposes its own `id`, its two endpoint IDs, `variant`,
+  `createdAt`, `updatedAt` and `orderIndex` in the effective table and SDK.
+  Use the standard integer `orderIndex` for relation ordering. When an existing
+  field already drives that same order, move its readers and writers to
+  `orderIndex` and preserve the sequence. Check inherited fields before adding
+  columns. Generate schema changes in the owning relation.
 - Store exactly two endpoint identifiers on each relation row, one for each
   side named by the relation. Its own primary key identifies the association.
   If a third entity participates, link it to that row by its primary key in a
