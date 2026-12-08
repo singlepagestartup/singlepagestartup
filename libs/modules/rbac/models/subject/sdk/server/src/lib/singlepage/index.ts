@@ -1,6 +1,5 @@
 import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
-  approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
   customerWorkTelegramFileReview,
   customerWork,
@@ -773,7 +772,6 @@ export type IResult = {
 };
 
 export const api = {
-  approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
   customerWorkTelegramFileReview,
   customerWork,

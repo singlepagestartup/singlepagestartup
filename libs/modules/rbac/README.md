@@ -60,7 +60,7 @@ Knowledge, use the sidebar.
 
 Choose the employee as the assignee in a funnel stage and select the skills that stage needs. An operator can also assign an existing task from its details. Customer replies use the assigned employee’s knowledge. The worker includes the chosen skills for the current stage. Private training messages stay in the operator’s conversation.
 
-A customer's message belongs to a Social thread linked to a CRM task. RBAC verifies the customer and the current assignment. The Execution service claims the message event and calls the provider connection assigned to that assistant and capability. The store funds each executor payout. For usage-priced orders, the buyer approves the rate and selects a USD wallet before sending a paid request.
+A customer's message belongs to a Social thread linked to a CRM task. RBAC verifies the customer and the current assignment. The Execution service claims the message event and calls the provider connection assigned to that assistant and capability. The store funds each executor payout. Ordering a usage-priced offer sets the rate for that order. The buyer can start work by writing to the agent in the order chat.
 
 Store owners can assign provider capabilities to AI Subjects with an `assistant` or `crm-agent` grant in that store. The same grant check applies when the worker resolves a model for the current assignee.
 
@@ -177,7 +177,7 @@ a replay restarts at the first find-or-create and meets the next contended
 insert. A request
 that loses the `subjects-to-identities` insert drops the subject it had just
 created, so a replay never leaves an orphaned subject behind.
-A RUB deposit uses a card payment and the bank wallet selected at checkout. The wallet receives the purchased amount after payment confirmation. The buyer can then request a RUB-to-USD bank quote, confirm it, and approve the USD rate for a service in the order chat. The work ledger reserves and settles the measured cost against the approved wallet.
+A RUB deposit uses a card payment and the bank wallet selected at checkout. The wallet receives the purchased amount after payment confirmation. The buyer can exchange RUB for USD at the bank and order a metered service. The work ledger funds the request from an eligible USD wallet and settles the measured cost under the order’s terms.
 
 ### Repair and rollout
 

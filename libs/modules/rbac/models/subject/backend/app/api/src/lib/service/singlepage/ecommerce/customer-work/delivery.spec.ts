@@ -1,8 +1,12 @@
+import {
+  customerWorkRateCallback,
+  customerWorkRatePromptKey,
+} from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import { Service } from "./delivery";
 
-it("delivers an agent's saved failure message as text to the customer's linked Telegram thread", async () => {
+it("delivers saved wallet and rate notices as text to the customer's linked Telegram thread", async () => {
   const telegramThread = {
     id: "thread",
     variant: "default",
@@ -62,9 +66,35 @@ it("delivers an agent's saved failure message as text to the customer's linked T
     }),
   );
 
+  const taskId = "40e028a9-9f4b-4286-9791-71c299f18524";
+  const priceKey = "a".repeat(64);
+  const ratePrompt = {
+    ...message,
+    description: "Подтвердите тариф.",
+    workReplyKey: customerWorkRatePromptKey(taskId, 1, priceKey),
+    metadata: { customerWorkRatePrompt: { taskId, priceKey } },
+    interaction: {
+      inline_keyboard: [
+        [
+          {
+            text: "Подтвердить тариф",
+            callback_data: customerWorkRateCallback(message.id),
+          },
+        ],
+      ],
+    },
+  };
+  await delivery.queue({ ...input, message: ratePrompt });
+  expect(queueConversationReply).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      description: ratePrompt.description,
+      interaction: undefined,
+    }),
+  );
+
   owner.mockResolvedValue([]);
   await delivery.queue(input);
   thread.mockResolvedValue({ ...telegramThread, metadata: {} });
   await delivery.queue(input);
-  expect(queueConversationReply).toHaveBeenCalledTimes(1);
+  expect(queueConversationReply).toHaveBeenCalledTimes(2);
 });

@@ -245,9 +245,7 @@ it.each([
             if (!quote.price) {
               throw new Error("Missing customer quote");
             }
-            expect(quote.workWallets?.map((wallet) => wallet.id)).toEqual([
-              buyerWallet,
-            ]);
+            expect(quote.ratePromptMessageId).toBeDefined();
             await expect(
               work.execute(buyer.id, {
                 ...scope,
@@ -267,16 +265,20 @@ it.each([
                 operationKey: randomUUID(),
               }),
             ).rejects.toThrow("Reload the current work price");
-            await work.execute(buyer.id, {
+            const approvalText = "I approve the rate";
+            const approved = await work.execute(buyer.id, {
               ...scope,
-              operation: "approve-budget",
-              priceKey: quote.price.key,
+              operation: "message",
+              text: approvalText,
               operationKey: randomUUID(),
             });
+            expect(approved.messages).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({ body: approvalText }),
+              ]),
+            );
+            expect(approved.ratePromptMessageId).toBeUndefined();
             if (changeRecipient) {
-              expect((await work.view(buyer.id, scope)).rateApproved).toBe(
-                true,
-              );
               await ecommerce.storesToBillingModuleWallets.assign({
                 storeId: store.id,
                 walletId: await createAccount(owner.id),
@@ -284,8 +286,9 @@ it.each([
                 role: "revenue",
               });
               const changed = await work.view(buyer.id, scope);
-              expect(changed.rateApproved).toBe(false);
-              expect(changed.approvedWalletId).toBeUndefined();
+              expect(changed.ratePromptMessageId).toBe(
+                quote.ratePromptMessageId,
+              );
               expect(
                 await billing.walletsToCurrencies.total(buyerWallet, usd.id),
               ).toBe(balance);

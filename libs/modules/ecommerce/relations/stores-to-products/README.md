@@ -27,7 +27,7 @@ For a commissioned service, the seller can choose **After accepting the result**
 4. Publish the USD stage and its order formula. The order records the reserve, formula, and markup accepted by the buyer.
 5. The store pays each executor as their costs arrive. After the request completes, the buyer’s wallet pays the store once and the hold is released. The final price can exceed the reserve.
 
-The storefront and chat show USD per million model tokens for input, output and supported cache operations. After approval the selected USD wallet funds measured usage. Numeric literals use a decimal point. A metered tariff must be proportional to provider cost and equal zero when that cost is zero.
+The storefront and chat show USD per million model tokens for input, output and supported cache operations. The order captures the offer terms, and the buyer’s USD wallet funds measured usage. Numeric literals use a decimal point. A metered tariff must be proportional to provider cost and equal zero when that cost is zero.
 
 Orders that already use a published approval or postpayment workflow keep their recorded terms. An offer marked `settings.closedForNewOrders` remains accessible through its existing orders. The optional `settings.fullTextDraftPreview` flag lets those buyers read a generated text draft while the original follows the order’s settlement terms.
 

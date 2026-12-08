@@ -61,8 +61,14 @@ interface IWalletOwnership {
 }
 
 export class InsufficientWorkBalance extends Error {
-  constructor() {
-    super("Payment required. Insufficient available wallet balance");
+  constructor(
+    readonly reason: "wallet-balance" | "wallet-unavailable" = "wallet-balance",
+  ) {
+    super(
+      reason === "wallet-unavailable"
+        ? "Payment required. Select an eligible USD account at the merchant's bank"
+        : "Payment required. Insufficient available wallet balance",
+    );
   }
 }
 

@@ -211,6 +211,11 @@ it("shows token-funded work outside the postpayment section and checkout totals"
   expect(
     screen.getByRole("heading", { name: "Оплата по расходу" }),
   ).toBeTruthy();
+  expect(
+    screen.getByText(
+      "Опишите задачу в чате. Стоимость работы спишется с вашего счёта в USD.",
+    ),
+  ).toBeTruthy();
   expect(screen.getByRole("button", { name: "Перейти в чат" })).toBeTruthy();
   expect(screen.queryByText("Оплата после принятия результата.")).toBeNull();
   expect(screen.getByText("К оплате сейчас")).toBeTruthy();

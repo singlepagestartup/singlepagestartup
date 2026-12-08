@@ -29,26 +29,6 @@ export interface IRegisterOrderWork extends IOrderWorkScope {
   workTariff?: IOfferWorkTariff;
 }
 
-interface IOrderWorkTariffRate {
-  capability: string;
-  model: string;
-  input: string;
-  output?: string;
-  cachedInput?: string;
-  cacheWrite?: string;
-}
-
-interface IOrderWorkStageTariff {
-  priceKey: string;
-  rates: IOrderWorkTariffRate[];
-}
-
-export interface IOrderWorkTariffApproval {
-  priceKey: string;
-  stageTerms: IOrderWorkStageTariff[];
-  bankTermsKey: string;
-}
-
 export interface IOrderWorkArtifact {
   name: string;
   mimeType: string;
@@ -223,7 +203,6 @@ export interface IOrderWorkSharedDocument {
 }
 
 export interface IOrderWork extends IRegisterOrderWork {
-  tariffApproval?: IOrderWorkTariffApproval;
   workFundingWallets?: {
     assignmentId: string;
     walletId: string;

@@ -370,7 +370,7 @@ describe("Social thread context", () => {
   beforeEach(() => resetChatComponentMocks());
 
   const rateMessageId = "9d2123d3-f25a-4aad-9073-52471d9aab84";
-  const meteredOrder = {
+  const fundedWork = {
     chatId: "chat-1",
     threadId: "thread-1",
     storeId: "store-1",
@@ -379,15 +379,13 @@ describe("Social thread context", () => {
     status: "active",
     assignment: "assistant",
     customerPays: true,
-    canApproveRate: true,
-    ratePromptMessageId: rateMessageId,
     price: { key: "a".repeat(64) },
     workflow: { title: "Business brief", stageTitle: "Intake" },
   };
 
   function rateMessage({
     id = rateMessageId,
-    priceKey = meteredOrder.price.key,
+    priceKey = fundedWork.price.key,
     description = "Перед началом работы подтвердите тариф.",
     label = "Подтвердить тариф",
     callback = customerWorkRateCallback(id),
@@ -399,14 +397,10 @@ describe("Social thread context", () => {
         variant: "customer-work",
         createdAt: new Date(),
         description,
-        workReplyKey: customerWorkRatePromptKey(
-          meteredOrder.taskId,
-          1,
-          priceKey,
-        ),
+        workReplyKey: customerWorkRatePromptKey(fundedWork.taskId, 1, priceKey),
         metadata: {
           customerWorkRatePrompt: {
-            taskId: meteredOrder.taskId,
+            taskId: fundedWork.taskId,
             priceKey,
             maximum: "15",
           },
@@ -419,7 +413,7 @@ describe("Social thread context", () => {
   }
 
   it("keeps an empty order conversation empty until the agent sends a message", () => {
-    mockCustomerWork.mockReturnValue({ data: meteredOrder });
+    mockCustomerWork.mockReturnValue({ data: fundedWork });
     renderComponent("customer-work", { language: "ru" });
     expect(screen.getByText("Сообщений пока нет")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Начало работы" })).toBeNull();
@@ -429,135 +423,9 @@ describe("Social thread context", () => {
     expect(mockChangeCustomerWork).not.toHaveBeenCalled();
   });
 
-  it("approves the exact saved message from its inline keyboard", async () => {
-    mockCustomerWork.mockReturnValue({ data: meteredOrder });
-    const thread = renderComponent("customer-work", {
-      language: "ru",
-      socialModuleMessagesAndActionsQuery: [
-        rateMessage({
-          id: "a4ef79ed-f2f7-4db1-87ec-beeb4512d642",
-          priceKey: "b".repeat(64),
-          description: "Предыдущий тариф.",
-        }),
-        rateMessage(),
-        rateMessage({
-          id: "3e19abaf-5e6a-4613-aed9-1090559ebaec",
-          description: "Старое подтверждение по той же ставке.",
-        }),
-        rateMessage({
-          id: "63475bf5-4339-43ad-a5ef-fc7c209f4ef7",
-          description: "Сообщение с неверной кнопкой.",
-          callback: customerWorkRateCallback(rateMessageId),
-        }),
-      ],
-    });
-    const timeline = within(screen.getByRole("log", { name: "Сообщения" }));
-    const message = timeline
-      .getByText("Перед началом работы подтвердите тариф.")
-      .closest("article");
-    expect(message).toBeTruthy();
-    expect(
-      screen.getAllByRole("button", { name: "Подтвердить тариф" }),
-    ).toHaveLength(1);
-    const button = within(message!).getByRole("button", {
-      name: "Подтвердить тариф",
-    });
-    expect(button.getAttribute("type")).toBe("button");
-    expect(Array.from(button.classList)).toEqual(
-      expect.arrayContaining(["w-full", "text-sm", "py-2", "px-4"]),
-    );
-    expect(button.closest("form")).toBeNull();
-    expect(timeline.getByText("Предыдущий тариф.")).toBeTruthy();
-    expect(mockChangeCustomerWork).not.toHaveBeenCalled();
-
-    fireEvent.click(button);
-    await waitFor(() => {
-      expect(mockChangeCustomerWork).toHaveBeenCalledWith({
-        id: "subject-1",
-        data: {
-          operation: "approve-budget",
-          storeId: meteredOrder.storeId,
-          taskId: meteredOrder.taskId,
-          messageId: rateMessageId,
-          priceKey: meteredOrder.price.key,
-          maximum: "15",
-          operationKey: expect.any(String),
-        },
-      });
-      expect(button.hasAttribute("disabled")).toBe(true);
-    });
-
+  it("keeps issued metered orders text-first even in threads with an old rate prompt", async () => {
     mockCustomerWork.mockReturnValue({
-      data: { ...meteredOrder, rateApproved: true },
-    });
-    thread.rerenderThread({ id: meteredOrder.threadId });
-    expect(
-      screen.getByText("Перед началом работы подтвердите тариф."),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Подтвердить тариф" }),
-    ).toBeNull();
-  });
-
-  it("requires a USD wallet when several are available and sends the selected account", async () => {
-    mockCustomerWork.mockReturnValue({
-      data: {
-        ...meteredOrder,
-        workWallets: [
-          { id: "main", title: "Основной" },
-          { id: "second", title: "Резервный" },
-        ],
-      },
-    });
-    renderComponent("customer-work", {
-      language: "ru",
-      socialModuleMessagesAndActionsQuery: [rateMessage()],
-    });
-    const button = screen.getByRole("button", { name: "Подтвердить тариф" });
-    expect(button.hasAttribute("disabled")).toBe(true);
-    (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent =
-      MouseEvent;
-    HTMLElement.prototype.scrollIntoView ??= jest.fn();
-    fireEvent.keyDown(screen.getByLabelText("Кошелёк для оплаты в USD"), {
-      key: "Enter",
-    });
-    fireEvent.click(await screen.findByRole("option", { name: "Резервный" }));
-    fireEvent.click(button);
-    await waitFor(() =>
-      expect(mockChangeCustomerWork).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            operation: "approve-budget",
-            walletId: "second",
-          }),
-        }),
-      ),
-    );
-  });
-
-  it("links to the wallet page when no USD account can pay", () => {
-    mockCustomerWork.mockReturnValue({
-      data: { ...meteredOrder, workWallets: [] },
-    });
-    renderComponent("customer-work", {
-      language: "ru",
-      socialModuleMessagesAndActionsQuery: [rateMessage()],
-    });
-    expect(
-      screen
-        .getByRole("button", { name: "Подтвердить тариф" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-    expect(
-      screen
-        .getByRole("link", { name: "Кошельки и обмен RUB на USD" })
-        .getAttribute("href"),
-    ).toBe("/ru/rbac/subjects/wallets");
-  });
-
-  it("prevents visitors without spending permission from approving a saved rate", () => {
-    mockCustomerWork.mockReturnValue({
-      data: { ...meteredOrder, canApproveRate: false },
+      data: { ...fundedWork, meteredOrder: true },
     });
     renderComponent("customer-work", {
       socialModuleMessagesAndActionsQuery: [
@@ -565,45 +433,79 @@ describe("Social thread context", () => {
           description: "Approve the rate before work starts.",
           label: "Approve rate",
         }),
+        {
+          type: "message",
+          data: {
+            id: "agent-message",
+            variant: "customer-work",
+            description: "Tell me about your business.",
+          },
+        },
+        {
+          type: "message",
+          data: {
+            id: "wallet-message",
+            variant: "customer-work",
+            description:
+              "Work is paused until you add funds to your USD wallet.",
+          },
+        },
       ],
     });
+
+    const timeline = within(screen.getByRole("log", { name: "Messages" }));
+    expect(timeline.getByText("Tell me about your business.")).toBeTruthy();
     expect(
-      screen.getByText("Approve the rate before work starts."),
+      timeline.getByText(
+        "Work is paused until you add funds to your USD wallet.",
+      ),
     ).toBeTruthy();
-    const button = screen.getByRole("button", { name: "Approve rate" });
-    expect(button.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(button);
+    expect(
+      timeline.queryByText("Approve the rate before work starts."),
+    ).toBeNull();
+    expect(timeline.queryByRole("button", { name: "Approve rate" })).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "We build furniture." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(mockMessageCreateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ description: "We build furniture." }),
+        }),
+        expect.anything(),
+      ),
+    );
     expect(mockChangeCustomerWork).not.toHaveBeenCalled();
   });
 
-  it("uses the saved button label and retries a failed approval with the same operation key", async () => {
-    mockCustomerWork.mockReturnValue({ data: meteredOrder });
-    mockChangeCustomerWork.mockRejectedValueOnce(new Error("Request failed"));
+  it("renders the budget prompt as text and sends assent as a message", async () => {
+    const prompt = "Reply in chat with I approve the rate to continue.";
+    mockCustomerWork.mockReturnValue({ data: fundedWork });
     renderComponent("customer-work", {
-      language: "ru",
       socialModuleMessagesAndActionsQuery: [
-        rateMessage({ label: "Принять тариф" }),
+        rateMessage({ description: prompt, label: "Approve rate" }),
       ],
     });
-    const button = screen.getByRole("button", { name: "Принять тариф" });
-    fireEvent.click(button);
-    fireEvent.click(button);
 
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Не удалось подтвердить тариф.",
-    );
-    expect(mockChangeCustomerWork).toHaveBeenCalledTimes(1);
-    expect(button.hasAttribute("disabled")).toBe(false);
+    const timeline = within(screen.getByRole("log", { name: "Messages" }));
+    expect(timeline.getByText(prompt)).toBeTruthy();
+    expect(timeline.queryByRole("button", { name: "Approve rate" })).toBeNull();
 
-    fireEvent.click(button);
-    await waitFor(() => {
-      expect(button.hasAttribute("disabled")).toBe(true);
-      expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "I approve the rate" },
     });
-    expect(mockChangeCustomerWork).toHaveBeenCalledTimes(2);
-    expect(mockChangeCustomerWork.mock.calls[1]).toEqual(
-      mockChangeCustomerWork.mock.calls[0],
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(mockMessageCreateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ description: "I approve the rate" }),
+        }),
+        expect.anything(),
+      ),
     );
+    expect(mockChangeCustomerWork).not.toHaveBeenCalled();
   });
 
   it("renders the persisted payment confirmation and the customer reply as chat messages", async () => {

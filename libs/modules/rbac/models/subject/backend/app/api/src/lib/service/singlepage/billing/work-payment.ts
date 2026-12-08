@@ -7,7 +7,7 @@ import type {
 import type { SubjectServiceDependencies } from "../index";
 
 import type { IAccountOrderMovement } from "@sps/rbac/models/subject/sdk/model";
-import type { WorkLedger } from "./work-ledger";
+import { InsufficientWorkBalance, type WorkLedger } from "./work-ledger";
 import { criteria, inIds } from "../ecommerce/customer-work/utils";
 
 const Money = Decimal.clone({ precision: 96 });
@@ -29,7 +29,6 @@ interface IRequestHold {
   currencyId: string;
   amount: string;
   markupPercent: string;
-  approvedWallets?: IWorkWallets;
 }
 
 interface IAcceptedWork {
@@ -263,19 +262,22 @@ export class WorkPayment {
         "Configuration error. The store revenue wallet must belong to a bank customer",
       );
     }
-    const candidates = await this.eligibleWallets(
+    const eligible = await this.eligibleWallets(
       customerId,
       currencyId,
       bank.storeId,
       true,
     );
+    const candidates = eligible.filter(
+      (row) => row.billingModuleWalletId !== revenue.walletId,
+    );
+    const primary = candidates.find((row) => row.variant === "default");
     return {
-      wallets: candidates
-        .filter((row) => row.billingModuleWalletId !== revenue.walletId)
-        .map((row) => ({
-          id: row.billingModuleWalletId,
-          title: row.title || row.billingModuleWalletId,
-        })),
+      primaryWalletId: primary?.billingModuleWalletId,
+      wallets: candidates.map((row) => ({
+        id: row.billingModuleWalletId,
+        title: row.title || row.billingModuleWalletId,
+      })),
       recipientWalletId: revenue.walletId,
       recipientSubjectId: recipient.subjectId,
       revenueAssignmentId: revenue.id,
@@ -289,20 +291,17 @@ export class WorkPayment {
     currencyId: string,
     selectedId?: string,
   ) {
-    const { wallets, ...recipient } = await this.customerWallets(
-      storeId,
-      customerId,
-      currencyId,
-    );
+    const { wallets, primaryWalletId, ...recipient } =
+      await this.customerWallets(storeId, customerId, currencyId);
     const payerWalletId =
-      selectedId ?? (wallets.length === 1 ? wallets[0].id : undefined);
+      selectedId ??
+      primaryWalletId ??
+      (wallets.length === 1 ? wallets[0].id : undefined);
     if (
       !payerWalletId ||
       !wallets.some((wallet) => wallet.id === payerWalletId)
     ) {
-      throw new Error(
-        "Payment required. Select an eligible USD account at the merchant's bank",
-      );
+      throw new InsufficientWorkBalance("wallet-unavailable");
     }
     return { payerWalletId, ...recipient };
   }
@@ -370,12 +369,20 @@ export class WorkPayment {
         "Conflict error. Customer work request has already finished",
       );
     }
-    const accepted = input.approvedWallets;
-    if (!accepted) {
-      throw new Error(
-        "Payment required. Approve a bank-serviced USD account before starting work",
-      );
-    }
+    const { orderId, taskId, storeId, customerId, currencyId } = input;
+    const selectedId =
+      await this.subject.modules.ecommerce.order.work.selectedWorkPayer({
+        orderId,
+        taskId,
+        storeId,
+        customerId,
+      });
+    const accepted = await this.approveWallets(
+      storeId,
+      customerId,
+      currencyId,
+      selectedId,
+    );
     const precision = await this.validateCustomerWallets(
       { ...input, payerId: input.customerId },
       accepted,

@@ -71,7 +71,8 @@ function Checkout(props: IComponentPropsExtended) {
           postpayment: "Постоплата",
           postpaymentTerms: "Оплата после принятия результата.",
           meteredWork: "Оплата по расходу",
-          meteredWorkTerms: "Подтвердите тариф в чате заказа.",
+          meteredWorkTerms:
+            "Опишите задачу в чате. Стоимость работы спишется с вашего счёта в USD.",
           selectItems: "Выберите товары или услуги.",
           selectedTotal: "К оплате сейчас",
           total: "Итого",
@@ -93,7 +94,8 @@ function Checkout(props: IComponentPropsExtended) {
           postpayment: "Payment after acceptance",
           postpaymentTerms: undefined,
           meteredWork: "Usage-based payment",
-          meteredWorkTerms: "Approve the rate in the order chat.",
+          meteredWorkTerms:
+            "Describe your task in the order chat. Your USD wallet pays for actual usage.",
           selectItems: "Select items to continue.",
           selectedTotal: "Due now",
           total: "Total",

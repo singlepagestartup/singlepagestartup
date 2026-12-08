@@ -1128,8 +1128,8 @@ export function Component(props: IComponentPropsExtended) {
                 {workTariff?.rates.length ? (
                   <p className="text-sm text-muted-foreground">
                     {ru
-                      ? "Подтвердите тариф в чате заказа. За работу спишутся доллары США с выбранного кошелька."
-                      : "Approve the rate in the order chat. Your selected wallet pays for the work in USD."}
+                      ? "После оформления опишите задачу в чате заказа. Стоимость работы спишется с вашего USD-кошелька по фактическим затратам и условиям заказа."
+                      : "Describe your task in the order chat. Your USD wallet is charged for actual usage under the terms of your order."}
                   </p>
                 ) : null}
               </div>

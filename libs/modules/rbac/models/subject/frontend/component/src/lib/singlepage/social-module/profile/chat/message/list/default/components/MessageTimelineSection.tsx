@@ -5,12 +5,10 @@ import type { IChatProfileOpen, IOrderThreadOpen } from "../interface";
 import { MessageEditDialog } from "./MessageEditDialog";
 import { ThreadOrderStage } from "./ThreadCustomerWork";
 import {
-  customerWorkRateCallbackMessageId,
   readCustomerWorkRatePrompt,
   type ICustomerWorkView,
 } from "@sps/rbac/models/subject/sdk/model";
 import { OrderPaymentButtons } from "./OrderPaymentButtons";
-import { OrderWorkRateButton } from "./OrderWorkRateButton";
 import {
   readOrderFileReview,
   readOrderCheckoutButtons,
@@ -142,6 +140,16 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
       socialModuleActions: visibleActions,
     });
   }, [socialModuleMessages, visibleActions]);
+  const timelineItems = useMemo(
+    () =>
+      props.orderWork?.meteredOrder
+        ? socialModuleMessagesAndActionsQuery.filter(
+            (item) =>
+              item.type !== "message" || !readCustomerWorkRatePrompt(item.data),
+          )
+        : socialModuleMessagesAndActionsQuery,
+    [props.orderWork?.meteredOrder, socialModuleMessagesAndActionsQuery],
+  );
 
   const messageActions = useMessageActions({
     subjectId: props.subjectId,
@@ -151,11 +159,8 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
   });
 
   const timelineSignature = useMemo(() => {
-    return getTimelineSignature(
-      props.socialModuleThreadId,
-      socialModuleMessagesAndActionsQuery,
-    );
-  }, [props.socialModuleThreadId, socialModuleMessagesAndActionsQuery]);
+    return getTimelineSignature(props.socialModuleThreadId, timelineItems);
+  }, [props.socialModuleThreadId, timelineItems]);
   const review = useMemo(() => {
     if (props.orderWork?.workflow?.orderStep !== "review") return;
     const latest = socialModuleMessagesAndActionsQuery.findLast(
@@ -208,69 +213,17 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
     props.language,
     socialModuleMessagesAndActionsQuery,
   ]);
+  const checkoutPromptId = props.orderWork?.workflow?.checkoutPromptId;
   const interactionSlots = useMemo(() => {
     const slots = new Map<string, ReactNode>();
-    const work = props.orderWork;
     if (review) {
       slots.set(review.messageId, orderStage);
-    } else if (work?.workflow?.checkoutPromptId && payment) {
-      slots.set(work.workflow.checkoutPromptId, payment);
+    } else if (checkoutPromptId && payment) {
+      slots.set(checkoutPromptId, payment);
     }
-    if (
-      !work?.customerPays ||
-      work.chatId !== props.socialModuleChatId ||
-      work.threadId !== props.socialModuleThreadId ||
-      work.status === "closed" ||
-      work.rateApproved ||
-      work.approvedMaximum ||
-      !work.ratePromptMessageId ||
-      !work.price?.key
-    ) {
-      return slots;
-    }
-    const item = socialModuleMessagesAndActionsQuery.find(
-      (entry) =>
-        entry.type === "message" && entry.data.id === work.ratePromptMessageId,
-    );
-    if (item?.type !== "message") return slots;
-    const message = item.data;
-    const prompt = readCustomerWorkRatePrompt(message);
-    if (prompt?.taskId !== work.taskId || prompt.priceKey !== work.price.key) {
-      return slots;
-    }
-    const messageId = customerWorkRateCallbackMessageId(
-      prompt.button.callback_data,
-    );
-    if (messageId !== message.id) return slots;
-    slots.set(
-      messageId,
-      <OrderWorkRateButton
-        key={`${props.subjectId}:${message.id}:${prompt.priceKey}`}
-        subjectId={props.subjectId}
-        language={props.language}
-        storeId={work.storeId}
-        taskId={prompt.taskId}
-        messageId={messageId}
-        priceKey={prompt.priceKey}
-        maximum={prompt.maximum}
-        wallets={work.workWallets}
-        canApprove={work.canApproveRate === true}
-        button={prompt.button}
-      />,
-    );
     return slots;
-  }, [
-    orderStage,
-    payment,
-    props.language,
-    props.orderWork,
-    props.socialModuleChatId,
-    props.socialModuleThreadId,
-    props.subjectId,
-    review,
-    socialModuleMessagesAndActionsQuery,
-  ]);
-  const timelineItemCount = socialModuleMessagesAndActionsQuery.length;
+  }, [checkoutPromptId, orderStage, payment, review]);
+  const timelineItemCount = timelineItems.length;
   const messageThreadScroll = useMessageThreadScroll({
     socialModuleThreadId: props.socialModuleThreadId,
     timelineItemCount,
@@ -331,7 +284,7 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
       >
         <MessageTimeline
           deletingMessageId={messageActions.deletingMessageId}
-          items={socialModuleMessagesAndActionsQuery}
+          items={timelineItems}
           interactionSlots={interactionSlots}
           subjectId={props.subjectId}
           socialModuleProfileId={props.socialModuleProfileId}

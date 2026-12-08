@@ -9,8 +9,8 @@ export function ServicePaymentTiming({
     return (
       <>
         {language === "ru"
-          ? "Выберите кошелёк в USD и подтвердите тариф в чате заказа. Магазин получит оплату за фактический расход модели."
-          : "Choose a USD wallet and approve the rate in the order chat. Your wallet pays for measured model usage."}
+          ? "Оформите заказ по указанному тарифу и опишите задачу в чате. Стоимость работы спишется с вашего счёта в USD по фактическому расходу модели."
+          : "Book at the listed rates and describe your task in the order chat. Your USD wallet pays for actual model usage."}
       </>
     );
   }

@@ -903,13 +903,47 @@ export class TelegarmBot {
         });
         return;
       }
-      const rateCallback = isCustomerWorkRateCallback(callback.data);
+      if (isCustomerWorkRateCallback(callback.data)) {
+        const { from, message } = callback;
+        const ru = from.language_code?.startsWith("ru");
+        await ctx.answerCallbackQuery({
+          text: ru
+            ? "Эта кнопка больше недоступна. Продолжите в чате."
+            : "This button is no longer available. Continue in chat.",
+          show_alert: true,
+        });
+        const keyboard = message?.date
+          ? message.reply_markup?.inline_keyboard
+          : undefined;
+        const button = keyboard?.[0]?.[0];
+        if (
+          message?.chat.type === "private" &&
+          from.id === message.chat.id &&
+          keyboard?.length === 1 &&
+          keyboard[0]?.length === 1 &&
+          button &&
+          "callback_data" in button &&
+          button.callback_data === callback.data
+        ) {
+          try {
+            await ctx.api.editMessageReplyMarkup(
+              message.chat.id,
+              message.message_id,
+              {
+                reply_markup: { inline_keyboard: [] },
+              },
+            );
+          } catch (error) {
+            console.error(
+              "Could not remove expired Telegram work rate button",
+              getTelegramBackgroundErrorMetadata(error),
+            );
+          }
+        }
+        return;
+      }
       const checkoutCallback = isOrderCheckoutTelegramCallback(callback.data);
-      if (
-        rateCallback ||
-        checkoutCallback ||
-        isOrderFileReviewCallback(callback.data)
-      ) {
+      if (checkoutCallback || isOrderFileReviewCallback(callback.data)) {
         const { from, message } = callback;
         const ru = from.language_code?.startsWith("ru");
         let approved = false;
@@ -921,12 +955,9 @@ export class TelegarmBot {
           from.id === message.chat.id
         ) {
           try {
-            let submit = rbacModuleSubjectApi.customerWorkTelegramFileReview;
-            if (rateCallback) {
-              submit = rbacModuleSubjectApi.approveCustomerWorkTelegramRate;
-            } else if (checkoutCallback) {
-              submit = rbacModuleSubjectApi.customerWorkTelegramCheckout;
-            }
+            const submit = checkoutCallback
+              ? rbacModuleSubjectApi.customerWorkTelegramCheckout
+              : rbacModuleSubjectApi.customerWorkTelegramFileReview;
             await submit({
               data: {
                 callbackData: callback.data,
@@ -945,16 +976,11 @@ export class TelegarmBot {
             );
           }
         }
-        let accepted = ru ? "Готово" : "Done";
+        const accepted = ru ? "Готово" : "Done";
         let rejected = ru
           ? "Действие недоступно. Проверьте последнее сообщение с файлом."
           : "Action unavailable. Check the latest message with the file.";
-        if (rateCallback) {
-          accepted = ru ? "Тариф подтверждён" : "Rate approved";
-          rejected = ru
-            ? "Не удалось подтвердить тариф. Проверьте последнее сообщение с тарифом."
-            : "Could not approve the rate. Check the latest rate message.";
-        } else if (checkoutCallback) {
+        if (checkoutCallback) {
           rejected = ru
             ? "Действие недоступно. Проверьте последнее сообщение об оплате."
             : "Action unavailable. Check the latest payment message.";

@@ -20,7 +20,6 @@ import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
-import { customerWorkTelegramRatePath } from "@sps/rbac/models/subject/sdk/model";
 import {
   customerWorkTelegramCheckoutPath,
   customerWorkTelegramFileReviewPath,
@@ -734,13 +733,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/telegram/storefront",
         handler: (c: Context) =>
           new TelegramStorefront(this.service).execute(c),
-        middlewares: [new RequestOperatorSecret().init()],
-      },
-      {
-        method: "POST",
-        path: customerWorkTelegramRatePath,
-        handler: (c: Context) =>
-          new CustomerWork(this.service).approveTelegramRate(c),
         middlewares: [new RequestOperatorSecret().init()],
       },
       {

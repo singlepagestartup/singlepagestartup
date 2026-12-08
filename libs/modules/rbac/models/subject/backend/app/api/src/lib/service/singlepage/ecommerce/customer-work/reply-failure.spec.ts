@@ -162,59 +162,65 @@ function fixture() {
 
 afterEach(() => jest.restoreAllMocks());
 
-it("records a reservation refusal in the triggering thread under the assigned profile before acknowledging it", async () => {
-  const f = fixture();
-  await expect(f.service.failForCustomerWalletBalance(f.scope)).resolves.toBe(
-    true,
-  );
-  await expect(f.service.failForCustomerWalletBalance(f.scope)).resolves.toBe(
-    true,
-  );
-  await expect(f.service.prepareReply(f.scope)).resolves.toEqual({
-    id: f.event.id,
-    state: "failed",
-  });
-  const key = customerWorkReplyFailureNoticeKey(f.event.id);
-  expect(f.message).toMatchObject({
-    workReplyKey: key,
-    metadata: {
-      customerWorkReplyFailure: "wallet-balance",
-      systemMessage: {
-        source: "rbac.work-reply-failure",
-        excludeFromOpenRouter: true,
+it.each([
+  ["wallet-balance", "Не хватает USD"],
+  ["wallet-unavailable", "нужен счёт в USD в банке магазина"],
+] as const)(
+  "records a reservation refusal in the triggering thread before acknowledging it (%s)",
+  async (reason, summary) => {
+    const f = fixture();
+    await expect(
+      f.service.failForCustomerWalletBalance(f.scope, reason),
+    ).resolves.toBe(true);
+    await expect(
+      f.service.failForCustomerWalletBalance(f.scope, reason),
+    ).resolves.toBe(true);
+    await expect(f.service.prepareReply(f.scope)).resolves.toEqual({
+      id: f.event.id,
+      state: "failed",
+    });
+    const key = customerWorkReplyFailureNoticeKey(f.event.id);
+    expect(f.message).toMatchObject({
+      workReplyKey: key,
+      metadata: {
+        customerWorkReplyFailure: reason,
+        systemMessage: {
+          source: "rbac.work-reply-failure",
+          excludeFromOpenRouter: true,
+        },
       },
-    },
-  });
-  expect(f.message.description).toContain("Не хватает USD");
-  expect(f.message.description).toMatch(
-    /https?:\/\/[^)]+\/ru\/rbac\/subjects\/wallets/,
-  );
-  const id = f.message.id;
-  expect(f.chatLink).toHaveBeenCalledWith({
-    data: { chatId: f.channel.chatId, messageId: id },
-  });
-  expect(f.threadLink).toHaveBeenCalledWith({
-    data: { threadId: f.channel.threadId, messageId: id },
-  });
-  expect(f.authorLink).toHaveBeenCalledWith({
-    data: { profileId: f.profileId, messageId: id },
-  });
-  expect(f.create).toHaveBeenCalledTimes(1);
-  expect(f.delivery).toHaveBeenCalledTimes(1);
-  expect(f.delivery).toHaveBeenCalledWith(
-    expect.objectContaining({
-      ...f.channel,
-      customerId: f.task.customerId,
-      message: expect.objectContaining({
-        id,
-        description: f.message.description,
+    });
+    expect(f.message.description).toContain(summary);
+    expect(f.message.description).toMatch(
+      /https?:\/\/[^)]+\/ru\/rbac\/subjects\/wallets/,
+    );
+    const id = f.message.id;
+    expect(f.chatLink).toHaveBeenCalledWith({
+      data: { chatId: f.channel.chatId, messageId: id },
+    });
+    expect(f.threadLink).toHaveBeenCalledWith({
+      data: { threadId: f.channel.threadId, messageId: id },
+    });
+    expect(f.authorLink).toHaveBeenCalledWith({
+      data: { profileId: f.profileId, messageId: id },
+    });
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.delivery).toHaveBeenCalledTimes(1);
+    expect(f.delivery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...f.channel,
+        customerId: f.task.customerId,
+        message: expect.objectContaining({
+          id,
+          description: f.message.description,
+        }),
       }),
-    }),
-  );
-  expect(f.remove.mock.invocationCallOrder[0]).toBeGreaterThan(
-    f.delivery.mock.invocationCallOrder[0],
-  );
-});
+    );
+    expect(f.remove.mock.invocationCallOrder[0]).toBeGreaterThan(
+      f.delivery.mock.invocationCallOrder[0],
+    );
+  },
+);
 
 it.each([
   ["attachment", "вложение"],

@@ -432,6 +432,11 @@ it("shows a localized wallet tariff and books a USD-metered service in chat", as
   );
   const book = screen.getByRole("button", { name: "Заказать и открыть чат" });
   await waitFor(() => expect(book.hasAttribute("disabled")).toBe(false));
+  expect(
+    screen.getByText(
+      "После оформления опишите задачу в чате заказа. Стоимость работы спишется с вашего USD-кошелька по фактическим затратам и условиям заказа.",
+    ),
+  ).toBeTruthy();
   expect(screen.queryByLabelText("Цена за 1 шт.")).toBeNull();
   expect(screen.queryByText("Итого")).toBeNull();
   const rate = within(

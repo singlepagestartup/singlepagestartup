@@ -997,18 +997,16 @@ export class Service extends CRUDService<IModel> {
                 ? taskFunding.maxTaskAmount
                 : undefined
               : funding.maxTaskAmount;
-          if (
-            customerPaysForWork(funding) &&
-            funding.maxTaskAmount !== undefined &&
-            (!context.approvedMaximum ||
-              new Money(funding.maxTaskAmount).gt(context.approvedMaximum))
-          ) {
-            throw new Error(
-              "Payment required. Customer approval is required for this maximum",
-            );
-          }
-
-          if (customerPaysForWork(funding)) {
+          if (customerPaysForWork(funding) && !meteredRequest) {
+            if (
+              funding.maxTaskAmount !== undefined &&
+              (!context.approvedMaximum ||
+                new Money(funding.maxTaskAmount).gt(context.approvedMaximum))
+            ) {
+              throw new Error(
+                "Payment required. Customer approval is required for this maximum",
+              );
+            }
             const rates =
               "approvedRates" in context ? context.approvedRates : undefined;
             assertApprovedWorkRate(rates, capability, binding);
@@ -1341,12 +1339,7 @@ export class Service extends CRUDService<IModel> {
               );
             }
             const hold = meteredRequest
-              ? await rbac.customerWork.reserveRequest(
-                  task,
-                  event,
-                  funding,
-                  approvedWallets,
-                )
+              ? await rbac.customerWork.reserveRequest(task, event, funding)
               : undefined;
             originalRequesterId = hold?.actorId ?? undefined;
             const orderIds =
@@ -2020,7 +2013,7 @@ export class Service extends CRUDService<IModel> {
         }
         if (
           error instanceof InsufficientWorkBalance &&
-          (await intake.failForCustomerWalletBalance(affected))
+          (await intake.failForCustomerWalletBalance(affected, error.reason))
         ) {
           return { id: input.eventId, state: "failed" as const };
         }

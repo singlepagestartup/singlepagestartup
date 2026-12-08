@@ -620,8 +620,8 @@ profile or send a new note beginning with `Запомни:` in their staff chat.
 
 The consultation stage assigns GPT-6.2 Sol with medium reasoning, the
 consultation skill and Knowledge search. The seller pays for search and
-generation. The initial stage limits spending to 15 wallet tokens per request
-and 150 per consultation.
+generation in USD. The seeded consultation stage allows up to $0.75 per request
+and $7.50 per consultation.
 The consultant uses one CRM task for the conversation. Opening an order from that
 consultation records the order against the lead. The web consultant and private
 Telegram chats use the same project storefront.
@@ -635,16 +635,15 @@ indexed local expert profile. The brief uses GPT-6.2 Astra with medium reasoning
 Existing orders keep their published workflow and agreed terms. Running the
 installer updates the offer binding for future orders.
 
-Sign in as a buyer, fund the Token wallet and book the business brief. Check
-the input and output prices on the purchase form, then confirm the tariff in
-the order chat. The agent charges for measured work and shares the working PDF
-in the conversation. Ask for a change, open the revised file and ask to finish.
+Sign in as a buyer and fund a USD wallet at the store’s bank. Review the prices
+on the offer and order the business brief. Describe the business in the order
+chat. The store charges for measured work and the agent shares the working PDF
+in that conversation. Ask for a change, open the revised file and ask to finish.
 From the completed order, the buyer can save the shared brief in their profile
 knowledge and open the support thread to speak with the store.
 
-The seeded store charges twice the measured provider cost. To change this
-rate, open **Products → Edit → Pricing formula**, select the store rates and edit
-`work_markup_percent`. Enter `200` for twice the cost. The product formula,
+To set the store’s markup on measured provider cost, open **Products → Edit → Pricing formula**,
+select the store rates and edit `work_markup_percent`. Enter `100` for twice the cost. The product formula,
 the per-offer checkout price, and the stage funding settings are described in
 the [store offer pricing guide](libs/modules/ecommerce/relations/stores-to-products/README.md).
 

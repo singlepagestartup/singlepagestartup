@@ -16,7 +16,6 @@ const mockTelegramMessageCreate = jest.fn();
 const mockTelegramThreadCreate = jest.fn();
 const mockTelegramBootstrap = jest.fn();
 const mockTelegramSyncMembership = jest.fn();
-const mockTelegramRateApproval = jest.fn();
 const mockTelegramFileReview = jest.fn();
 const mockTelegramOrderCheckout = jest.fn();
 const mockTelegramSocialAction = jest.fn();
@@ -74,8 +73,6 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => {
       telegramBootstrap: (...args: unknown[]) => mockTelegramBootstrap(...args),
       telegramSyncMembership: (...args: unknown[]) =>
         mockTelegramSyncMembership(...args),
-      approveCustomerWorkTelegramRate: (...args: unknown[]) =>
-        mockTelegramRateApproval(...args),
       customerWorkTelegramFileReview: (...args: unknown[]) =>
         mockTelegramFileReview(...args),
       customerWorkTelegramCheckout: (...args: unknown[]) =>
@@ -139,12 +136,9 @@ import { telegramStorefrontCommands } from "./telegram-storefront";
 import { Middleware as IsAuthorizedMiddleware } from "../../../../libs/middlewares/src/lib/is-authorized";
 import {
   customerWorkRateCallback,
-  customerWorkRatePromptKey,
-  customerWorkTelegramRatePath,
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
-  approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
   customerWorkTelegramFileReview,
 } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/customer-work";
@@ -823,12 +817,10 @@ describe("Private Telegram customer work callbacks", () => {
   const rateId = "198eb432-0ab7-4579-a50c-861bdac4e854";
   const taskId = "3deecf14-bfc4-4459-b478-d52cd0a3bac8";
   const buyerId = "6fc1b594-3fd8-4663-93fa-52451da1df43";
-  const priceKey = "a".repeat(64);
   const checkoutId = "92b7dc52-5a29-4dd0-9976-e0d83640e6c1";
 
   afterEach(() => {
     jest.restoreAllMocks();
-    mockTelegramRateApproval.mockReset();
     mockTelegramOrderCheckout.mockReset();
   });
 
@@ -960,23 +952,7 @@ describe("Private Telegram customer work callbacks", () => {
                 ? checkoutMessage
                 : id === "email"
                   ? { description: "buyer@example.org" }
-                  : {
-                      id: rateId,
-                      variant: "customer-work",
-                      workReplyKey: customerWorkRatePromptKey(
-                        taskId,
-                        1,
-                        priceKey,
-                      ),
-                      metadata: {
-                        customerWorkRatePrompt: { taskId, priceKey },
-                      },
-                      interaction: {
-                        inline_keyboard: [
-                          [{ text: "Approve", callback_data: callbackData }],
-                        ],
-                      },
-                    },
+                  : undefined,
           },
           chat: {
             findById: async () => ({
@@ -1006,10 +982,6 @@ describe("Private Telegram customer work callbacks", () => {
         "get",
       )
       .mockReturnValue(new OrderChatCheckout(subject, post));
-    const approve = jest
-      .spyOn(service, "execute")
-      .mockResolvedValue({} as never);
-    const assertChatAccess = jest.spyOn(service, "assertChatAccess");
     const review = jest
       .spyOn(service, "reviewFileFromTelegram")
       .mockResolvedValue(undefined);
@@ -1038,9 +1010,6 @@ describe("Private Telegram customer work callbacks", () => {
       statuses.push(response.status);
       return response;
     });
-    mockTelegramRateApproval.mockImplementation((props) =>
-      approveCustomerWorkTelegramRate({ ...props, host: "http://api.test" }),
-    );
     mockTelegramFileReview.mockImplementation((props) =>
       customerWorkTelegramFileReview({ ...props, host: "http://api.test" }),
     );
@@ -1095,14 +1064,17 @@ describe("Private Telegram customer work callbacks", () => {
               message_id: options.messageId ?? 23,
               date: 1,
               chat: { id: 1834, type: options.chatType ?? "private" },
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: "Approve rate", callback_data: callbackData }],
+                ],
+              },
             },
           },
         }),
       });
     }
     return {
-      subjects,
-      approve,
       review,
       work,
       checkoutMessage,
@@ -1110,31 +1082,28 @@ describe("Private Telegram customer work callbacks", () => {
       authenticationMe,
       providerCheckout,
       post,
-      assertChatAccess,
       statuses,
       acknowledge,
       update,
-      callbackData,
     };
   }
 
-  it("approves the delivered rate through the bot, server SDK, and protected RBAC route", async () => {
+  it("retires delivered rate buttons without contacting the API", async () => {
     const f = fixture();
     expect((await f.update()).status).toBe(200);
-    expect(f.statuses).toEqual([204]);
-    expect(f.approve).toHaveBeenCalledWith(buyerId, {
-      operation: "approve-budget",
-      operationKey: rateId,
-      messageId: rateId,
-      storeId: "store",
-      taskId,
-      priceKey,
-    });
+    expect(f.statuses).toEqual([]);
     expect(f.acknowledge).toHaveBeenCalledWith(
       "answerCallbackQuery",
-      expect.objectContaining({ text: "Rate approved" }),
+      expect.objectContaining({
+        text: "This button is no longer available. Continue in chat.",
+        show_alert: true,
+      }),
     );
-    expect(f.assertChatAccess).not.toHaveBeenCalled();
+    expect(f.acknowledge).toHaveBeenCalledWith("editMessageReplyMarkup", {
+      chat_id: 1834,
+      message_id: 23,
+      reply_markup: { inline_keyboard: [] },
+    });
     expect(mockTelegramSocialAction).not.toHaveBeenCalled();
   });
 
@@ -1252,67 +1221,19 @@ describe("Private Telegram customer work callbacks", () => {
     expect(f.post).not.toHaveBeenCalled();
   });
 
-  it("rejects the same button when it is used on a different Telegram message", async () => {
-    const f = fixture();
-    expect((await f.update({ messageId: 24 })).status).toBe(200);
-    expect(f.statuses).toEqual([404]);
-    expect(f.approve).not.toHaveBeenCalled();
-    expect(f.acknowledge).toHaveBeenCalledWith(
-      "answerCallbackQuery",
-      expect.objectContaining({ show_alert: true }),
-    );
-  });
-
-  it("rejects an unsigned webhook, mismatched sender, group chat and non-UUID callback", async () => {
+  it("leaves other Telegram messages alone when old rate callback data does not match", async () => {
     const f = fixture();
     expect((await f.update({ webhookSecret: "wrong" })).status).toBe(401);
     expect((await f.update({ fromId: 2222 })).status).toBe(200);
     expect((await f.update({ chatType: "group" })).status).toBe(200);
-    expect(f.statuses).toEqual([]);
     expect((await f.update({ data: "work-rate:not-a-uuid" })).status).toBe(200);
-    expect(f.statuses).toEqual([400]);
-    expect(f.approve).not.toHaveBeenCalled();
+    expect(f.statuses).toEqual([]);
+    expect(f.acknowledge.mock.calls.map(([method]) => method)).toEqual([
+      "answerCallbackQuery",
+      "answerCallbackQuery",
+      "answerCallbackQuery",
+    ]);
     expect(mockTelegramSocialAction).not.toHaveBeenCalled();
-  });
-
-  it("requires an operator header at the RBAC route", async () => {
-    const f = fixture();
-    const response = await f.subjects.request(customerWorkTelegramRatePath, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        cookie: "X-RBAC-SECRET-KEY=rbac-secret",
-      },
-      body: JSON.stringify({
-        callbackData: f.callbackData,
-        fromId: 1834,
-        chatId: 1834,
-        chatType: "private",
-        telegramMessageId: 23,
-      }),
-    });
-    expect(response.status).toBe(403);
-    expect(f.approve).not.toHaveBeenCalled();
-  });
-
-  it("validates the Telegram sender at the RBAC route independently of the bot", async () => {
-    const f = fixture();
-    const response = await f.subjects.request(customerWorkTelegramRatePath, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "X-RBAC-SECRET-KEY": "rbac-secret",
-      },
-      body: JSON.stringify({
-        callbackData: f.callbackData,
-        fromId: 2222,
-        chatId: 1834,
-        chatType: "private",
-        telegramMessageId: 23,
-      }),
-    });
-    expect(response.status).toBe(400);
-    expect(f.approve).not.toHaveBeenCalled();
   });
 });
 

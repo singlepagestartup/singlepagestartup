@@ -112,7 +112,7 @@ it("requires approval of the customer's bank account before a new paid request",
   ).rejects.toThrow("Approve a bank-serviced USD account");
 });
 
-it("requires the customer to choose between eligible USD wallets and retains the selected wallet and merchant accounts", async () => {
+it("uses the selected eligible USD wallet or the eligible primary wallet", async () => {
   const buyer = "buyer";
   const seller = buyer;
   const usd = "usd";
@@ -138,7 +138,12 @@ it("requires the customer to choose between eligible USD wallets and retains the
   };
   const owned = accounts
     .filter((id) => id !== "agent-account")
-    .map((id) => ({ subjectId: buyer, billingModuleWalletId: id, title: id }));
+    .map((id) => ({
+      subjectId: buyer,
+      billingModuleWalletId: id,
+      title: id,
+      variant: id === "checking" ? "default" : "secondary",
+    }));
   const accessible = jest.fn(async (id: string) =>
     id === "assistant"
       ? [
@@ -146,6 +151,7 @@ it("requires the customer to choose between eligible USD wallets and retains the
             subjectId: id,
             billingModuleWalletId: "agent-account",
             title: "USD",
+            variant: "secondary",
           },
         ]
       : owned,
@@ -162,6 +168,7 @@ it("requires the customer to choose between eligible USD wallets and retains the
         .filter((id) => id && id !== "other-bank")
         .map((id) => ({ walletId: id, storeId: "bank", role: "servicing" })),
   );
+  const selectedWorkPayer = jest.fn().mockResolvedValue("savings");
   const service = new WorkPayment({
     module: {
       subjectsToBillingModuleWallets: {
@@ -171,6 +178,7 @@ it("requires the customer to choose between eligible USD wallets and retains the
     },
     modules: {
       ecommerce: {
+        order: { work: { selectedWorkPayer } },
         storesToBillingModuleWallets: {
           settlement: async () => revenue,
           withCurrencies: async (rows: (typeof revenue)[]) => rows,
@@ -199,7 +207,6 @@ it("requires the customer to choose between eligible USD wallets and retains the
     "savings",
   ]);
   for (const selected of [
-    undefined,
     "revenue",
     "other-bank",
     "foreign-currency",
@@ -209,6 +216,15 @@ it("requires the customer to choose between eligible USD wallets and retains the
       service.approveWallets("merchant", buyer, usd, selected),
     ).rejects.toThrow("Select an eligible USD account");
   }
+  await expect(
+    service.approveWallets("merchant", buyer, usd),
+  ).resolves.toMatchObject({ payerWalletId: "checking" });
+  accessible.mockResolvedValueOnce(
+    owned.map((row) => ({ ...row, variant: "secondary" })),
+  );
+  await expect(
+    service.approveWallets("merchant", buyer, usd),
+  ).rejects.toMatchObject({ reason: "wallet-unavailable" });
   const approvedWallets = await service.approveWallets(
     "merchant",
     buyer,
@@ -221,6 +237,42 @@ it("requires the customer to choose between eligible USD wallets and retains the
     recipientSubjectId: seller,
     bankStoreId: "bank",
   });
+  const reserveCustomerRequest = jest.fn();
+  const ledger = {
+    customerRequest: jest.fn().mockResolvedValue(null),
+    reserveCustomerRequest,
+  } as unknown as WorkLedger;
+  const scope = {
+    storeId: "merchant",
+    taskId: "task",
+    orderId: "order",
+    customerId: buyer,
+  };
+  const hold = {
+    ...scope,
+    eventId: "request",
+    currencyId: usd,
+    amount: "2",
+    markupPercent: "20",
+  };
+  await service.holdRequest(ledger, hold);
+  expect(selectedWorkPayer).toHaveBeenCalledWith(scope);
+  expect(reserveCustomerRequest).toHaveBeenCalledWith(
+    expect.objectContaining({
+      amount: "2",
+      senderId: buyer,
+      workFunding: expect.objectContaining({
+        payerWalletId: "savings",
+        requestMarkupPercent: "20",
+      }),
+    }),
+  );
+  selectedWorkPayer.mockResolvedValueOnce("unowned");
+  await expect(service.holdRequest(ledger, hold)).rejects.toMatchObject({
+    reason: "wallet-unavailable",
+  });
+  expect(reserveCustomerRequest).toHaveBeenCalledTimes(1);
+
   const work = {
     storeId: "merchant",
     taskId: "task",
@@ -249,11 +301,15 @@ it("requires the customer to choose between eligible USD wallets and retains the
     "Approved USD work accounts are unavailable",
   );
   accessible.mockResolvedValue(
-    owned.filter((row) => row.billingModuleWalletId !== "savings"),
+    owned.filter((row) => row.billingModuleWalletId !== "checking"),
   );
   await expect(
     service.approveWallets("merchant", buyer, usd),
-  ).resolves.toMatchObject({ payerWalletId: "checking" });
+  ).resolves.toMatchObject({ payerWalletId: "savings" });
+  accessible.mockResolvedValue([]);
+  await expect(
+    service.approveWallets("merchant", buyer, usd),
+  ).rejects.toMatchObject({ reason: "wallet-unavailable" });
 });
 
 it("reuses an open hold and refuses to reopen a terminal customer request", async () => {

@@ -26,11 +26,13 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-it.each(["funded", "selectable", "insufficient"] as const)(
-  "handles the first paid response of a USD brief with a %s wallet",
+it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
+  "handles the first text request for a USD brief (%s)",
   async (balance) => {
     const previousKey = process.env.OPEN_AI_API_KEY;
     process.env.OPEN_AI_API_KEY = "offline-metered-brief";
+    const briefRequest =
+      "My company builds websites. Please start my business brief.";
     let verifyProviderHold: (() => Promise<void>) | undefined;
     const provider = jest
       .spyOn(globalThis, "fetch")
@@ -39,12 +41,14 @@ it.each(["funded", "selectable", "insufficient"] as const)(
         const request = JSON.parse(String(options?.body));
         const context = JSON.stringify(request.messages);
         const isPdf = context.includes("requested PDF content");
-        let content = "Please review the rate and select a USD wallet.";
+        let content = "Tell me about your business and the brief you need.";
         if (
           context.includes("Decide whether the current CRM stage condition")
         ) {
-          // The service must verify the payer agreement even if the classifier says to proceed.
-          content = '{"complete":true}';
+          content = JSON.stringify({
+            complete:
+              context.includes(briefRequest) && !context.includes(pdfReply),
+          });
         } else if (isPdf) {
           expect(request.model).toBe("gpt-6.2-astra");
           await verifyProviderHold?.();
@@ -87,24 +91,42 @@ it.each(["funded", "selectable", "insufficient"] as const)(
             variant: "owner",
           },
         });
-        const { open, usd, storeWallet } = await workAccounts(
+        const { open, usd, storeWallet, bank } = await workAccounts(
           subject,
           store.id,
           owner.id,
         );
-        const alternateWallet = await open(buyer.id);
-        const selectedWallet = await open(buyer.id);
+        const selectedWallet =
+          await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
+            buyer.id,
+          );
+        await billing.wallet.updateCurrencyPolicy(selectedWallet, "single", [
+          usd.id,
+        ]);
+        const alternateWallet =
+          balance === "primary" ? await open(buyer.id) : undefined;
+        if (balance !== "missing") {
+          await ecommerce.storesToBillingModuleWallets.assign({
+            storeId: bank.id,
+            walletId: selectedWallet,
+            role: "servicing",
+          });
+        }
         await billing.walletsToCurrencies.applyDelta(storeWallet, usd.id, "10");
-        await billing.walletsToCurrencies.applyDelta(
-          alternateWallet,
-          usd.id,
-          "10",
-        );
-        await billing.walletsToCurrencies.applyDelta(
-          selectedWallet,
-          usd.id,
-          "10",
-        );
+        if (alternateWallet) {
+          await billing.walletsToCurrencies.applyDelta(
+            alternateWallet,
+            usd.id,
+            "10",
+          );
+        }
+        if (balance !== "insufficient" && balance !== "missing") {
+          await billing.walletsToCurrencies.applyDelta(
+            selectedWallet,
+            usd.id,
+            "10",
+          );
+        }
         const createEmployee = async (name: string) => {
           const result = await subject.crmWorkspace.execute(owner.id, {
             kind: "create-employee",
@@ -165,33 +187,44 @@ it.each(["funded", "selectable", "insufficient"] as const)(
           bindings: { offerIds: [offer.id] },
           definition: {
             progression: "linear",
-            initialStageId: "terms",
+            initialStageId: balance === "direct" ? "work" : "terms",
             stages: [
-              {
-                id: "terms",
-                name: "Terms",
-                output: "chat",
-                defaultAssigneeSubjectId: intakeEmployee.id,
-                instruction: "Explain the USD rate and how to select a wallet.",
-                evidenceInstruction:
-                  "The customer approved the order tariff with a verified USD wallet.",
-                workFunding: { payerSubjectId: owner.id, currencyId: usd.id },
-                waiting: { expectedEvent: "message", reminderSeconds: [] },
-                actions: [],
-              },
+              ...(balance === "direct"
+                ? []
+                : [
+                    {
+                      id: "terms",
+                      name: "Terms",
+                      output: "chat" as const,
+                      defaultAssigneeSubjectId: intakeEmployee.id,
+                      instruction:
+                        "Answer questions about the offer and ask what brief the customer needs.",
+                      evidenceInstruction:
+                        "The customer described their business or asked to start the brief.",
+                      workFunding: {
+                        payerSubjectId: owner.id,
+                        currencyId: usd.id,
+                      },
+                      waiting: {
+                        expectedEvent: "message" as const,
+                        reminderSeconds: [],
+                      },
+                      actions: [],
+                    },
+                  ]),
               {
                 id: "work",
                 name: "Write the brief",
                 output: "pdf",
                 defaultAssigneeSubjectId: workEmployee.id,
-                ...(balance !== "selectable" && {
+                ...(balance !== "primary" && {
                   provider: {
                     modelId: "gpt-6.2-astra",
                     reasoning: "medium" as const,
                   },
                 }),
                 instruction:
-                  "Prepare the first PDF brief as soon as the customer approves the rate.",
+                  "Prepare the first PDF brief using the information the customer sent.",
                 workFunding: {
                   payer: "customer",
                   orderFormula: true,
@@ -211,8 +244,7 @@ it.each(["funded", "selectable", "insufficient"] as const)(
           operationKey: randomUUID(),
           selection: { billingModuleCurrencyId: usd.id },
         });
-        if (!view.orderId || !view.price)
-          throw new Error("Expected a metered order and quoted terms");
+        if (!view.orderId) throw new Error("Expected a metered order");
         const scope = { storeId: store.id, taskId: view.taskId };
         const orderScope = {
           ...scope,
@@ -223,9 +255,6 @@ it.each(["funded", "selectable", "insufficient"] as const)(
         const walletBalance = (id: string) =>
           billing.walletsToCurrencies.total(id, usd.id);
         const starting = await walletBalance(selectedWallet);
-        expect(view.workWallets?.map(({ id }) => id)).toEqual(
-          expect.arrayContaining([selectedWallet, alternateWallet]),
-        );
         const order = await orderWork.findByOrder(view.orderId);
         expect(order).toMatchObject({
           orderId: view.orderId,
@@ -237,85 +266,76 @@ it.each(["funded", "selectable", "insufficient"] as const)(
           formula,
           inputs: { work_markup_percent: "100" },
         });
-        expect(await crm.task.get(scope)).toMatchObject({
-          stageId: "terms",
-          status: "waiting",
-          deadlineAt: null,
-          nextActionAt: null,
-        });
-        const [greeting] = await work.listPendingWork({ taskId: scope.taskId });
-        if (greeting)
-          expect((await worker.dispatch(greeting)).state).toBe("delivered");
+        expect(view.ratePromptMessageId).toBeUndefined();
+        if (balance !== "direct") {
+          expect(await crm.task.get(scope)).toMatchObject({
+            stageId: "terms",
+            status: "waiting",
+            deadlineAt: null,
+            nextActionAt: null,
+          });
+          const [greeting] = await work.listPendingWork({
+            taskId: scope.taskId,
+          });
+          if (greeting)
+            expect((await worker.dispatch(greeting)).state).toBe("delivered");
 
-        const unrelated = "Which documents should I send?";
-        const discussion = await work.execute(buyer.id, {
-          ...scope,
-          operation: "message",
-          text: unrelated,
-          operationKey: randomUUID(),
-        });
-        const question = discussion.messages.find(
-          ({ body }) => body === unrelated,
-        );
-        if (!question)
-          throw new Error("Expected the buyer question in the order chat");
-        const asked = await work.pendingForMessage({
-          threadId: view.threadId,
-          messageId: question.id,
-        });
-        if (!asked)
-          throw new Error(
-            "Expected the terms worker to answer the buyer question",
+          const unrelated = "Which documents should I send?";
+          const discussion = await work.execute(buyer.id, {
+            ...scope,
+            operation: "message",
+            text: unrelated,
+            operationKey: randomUUID(),
+          });
+          const question = discussion.messages.find(
+            ({ body }) => body === unrelated,
           );
-        expect((await worker.dispatch(asked)).state).toBe("delivered");
-        expect(await crm.task.get(scope)).toMatchObject({
-          stageId: "terms",
-          assigneeId: intakeEmployee.id,
-        });
-        expect(
-          await subject.workLedger.customerRequest(store.id, asked.eventId),
-        ).toBeUndefined();
-        expect(await walletBalance(selectedWallet)).toBe(starting);
+          if (!question)
+            throw new Error("Expected the buyer question in the order chat");
+          const asked = await work.pendingForMessage({
+            threadId: view.threadId,
+            messageId: question.id,
+          });
+          if (!asked)
+            throw new Error(
+              "Expected the terms worker to answer the buyer question",
+            );
+          expect((await worker.dispatch(asked)).state).toBe("delivered");
+          expect(await crm.task.get(scope)).toMatchObject({
+            stageId: "terms",
+            assigneeId: intakeEmployee.id,
+          });
+          expect(
+            await subject.workLedger.customerRequest(store.id, asked.eventId),
+          ).toBeUndefined();
+          expect(await walletBalance(selectedWallet)).toBe(starting);
+        } else {
+          expect((await crm.task.get(scope)).stageId).toBe("work");
+        }
 
-        const approve = {
-          ...scope,
-          operation: "approve-budget" as const,
-          priceKey: view.price.key,
-          walletId: selectedWallet,
-          operationKey: randomUUID(),
+        const sendBrief = async (text: string) => {
+          const sent = await work.execute(buyer.id, {
+            ...scope,
+            operation: "message",
+            text,
+            operationKey: randomUUID(),
+          });
+          const message = sent.messages.find(({ body }) => body === text);
+          if (!message)
+            throw new Error("Expected a brief request in the order chat");
+          const pending = await work.pendingForMessage({
+            threadId: view.threadId,
+            messageId: message.id,
+          });
+          if (!pending)
+            throw new Error("Expected work for the incoming message");
+          return pending;
         };
-        await expect(
-          work.execute(buyer.id, { ...approve, priceKey: "f".repeat(64) }),
-        ).rejects.toThrow("Reload the current work price");
-        await expect(
-          work.execute(buyer.id, { ...approve, walletId: storeWallet }),
-        ).rejects.toThrow("Select an eligible USD account");
-        expect(await orderWork.findTariffApproval(orderScope)).toBeFalsy();
-        expect(await walletBalance(selectedWallet)).toBe(starting);
-        expect((await crm.task.get(scope)).stageId).toBe("terms");
-
-        await work.execute(buyer.id, approve);
-        expect(await orderWork.findTariffApproval(orderScope)).toMatchObject({
-          priceKey: approve.priceKey,
-          payerWalletId: selectedWallet,
-        });
-        const [confirmation] = await work.listPendingWork({
-          taskId: scope.taskId,
-        });
-        if (!confirmation)
-          throw new Error(
-            "The verified agreement did not queue the terms decision",
-          );
-        expect(
-          await subject.workLedger.customerRequest(
-            store.id,
-            confirmation.eventId,
-          ),
-        ).toBeUndefined();
+        const request = await sendBrief(briefRequest);
         verifyProviderHold = async () => {
           const hold = await subject.workLedger.customerRequest(
             store.id,
-            confirmation.eventId,
+            request.eventId,
           );
           expect(hold).toMatchObject({
             state: "held",
@@ -326,13 +346,8 @@ it.each(["funded", "selectable", "insufficient"] as const)(
           });
           expect(new Decimal(hold!.amount).eq(2)).toBe(true);
         };
-        if (balance === "insufficient") {
-          await billing.walletsToCurrencies.applyDelta(
-            selectedWallet,
-            usd.id,
-            "-10",
-          );
-          expect((await worker.dispatch(confirmation)).state).toBe("failed");
+        if (balance === "insufficient" || balance === "missing") {
+          expect((await worker.dispatch(request)).state).toBe("failed");
           const [notice] = await worker.modules.social.message.find({
             params: {
               filters: {
@@ -340,20 +355,19 @@ it.each(["funded", "selectable", "insufficient"] as const)(
                   {
                     column: "workReplyKey",
                     method: "eq",
-                    value: customerWorkReplyFailureNoticeKey(
-                      confirmation.eventId,
-                    ),
+                    value: customerWorkReplyFailureNoticeKey(request.eventId),
                   },
                 ],
               },
             },
           });
           expect(
-            (await crm.tasksToStages.findById({ id: confirmation.eventId }))
+            (await crm.tasksToStages.findById({ id: request.eventId }))
               ?.pending,
           ).toBe(false);
           expect(notice?.metadata).toMatchObject({
-            customerWorkReplyFailure: "wallet-balance",
+            customerWorkReplyFailure:
+              balance === "missing" ? "wallet-unavailable" : "wallet-balance",
           });
           expect(await crm.task.get(scope)).toMatchObject({
             stageId: "work",
@@ -362,15 +376,52 @@ it.each(["funded", "selectable", "insufficient"] as const)(
           expect(
             new Decimal(await walletBalance(selectedWallet)).isZero(),
           ).toBe(true);
-          expect(new Decimal(await walletBalance(alternateWallet)).eq(10)).toBe(
-            true,
-          );
           const calls = provider.mock.calls.length;
-          expect((await worker.dispatch(confirmation)).state).toBe("failed");
+          expect((await worker.dispatch(request)).state).toBe("failed");
           expect(provider).toHaveBeenCalledTimes(calls);
+          expect(
+            await ecommerce.ordersToBillingModuleTransactions.findAllocations({
+              orderId: orderScope.orderId,
+              variants: ["purchase"],
+            }),
+          ).toEqual([]);
+          if (balance === "missing") {
+            await ecommerce.storesToBillingModuleWallets.assign({
+              storeId: bank.id,
+              walletId: selectedWallet,
+              role: "servicing",
+            });
+          }
+          await billing.walletsToCurrencies.applyDelta(
+            selectedWallet,
+            usd.id,
+            "10",
+          );
+          const resumed = await sendBrief(
+            "I have funded the wallet. Please continue preparing my brief.",
+          );
+          verifyProviderHold = async () => {
+            const hold = await subject.workLedger.customerRequest(
+              store.id,
+              resumed.eventId,
+            );
+            expect(hold?.state).toBe("held");
+          };
+          const delivered = await worker.dispatch(resumed);
+          expect(delivered.state).toBe("delivered");
+          expect(
+            (await orderWork.findByOrder(view.orderId))?.sharedDocument
+              ?.mimeType,
+          ).toBe("application/pdf");
+          expect(
+            await ecommerce.ordersToBillingModuleTransactions.findAllocations({
+              orderId: orderScope.orderId,
+              variants: ["purchase"],
+            }),
+          ).toHaveLength(1);
           throw rollback;
         }
-        const reply = await worker.dispatch(confirmation);
+        const reply = await worker.dispatch(request);
         expect(reply.state).toBe("delivered");
         const execution = await worker.findExecution(reply.id);
         expect(execution).toMatchObject({
@@ -425,23 +476,22 @@ it.each(["funded", "selectable", "insufficient"] as const)(
         expect(new Decimal(receipts[0].amount).eq("0.056")).toBe(true);
         const final = await walletBalance(selectedWallet);
         expect(new Decimal(starting).minus(final).toFixed()).toBe("0.056");
-        expect(new Decimal(await walletBalance(alternateWallet)).eq(10)).toBe(
-          true,
-        );
+        if (alternateWallet) {
+          expect(new Decimal(await walletBalance(alternateWallet)).eq(10)).toBe(
+            true,
+          );
+        }
         expect(
           new Decimal(await walletBalance(workEmployee.wallet)).eq("0.028"),
         ).toBe(true);
         expect(
-          await subject.workLedger.customerRequest(
-            store.id,
-            confirmation.eventId,
-          ),
+          await subject.workLedger.customerRequest(store.id, request.eventId),
         ).toMatchObject({
           state: "settled",
           workFunding: { orderId: view.orderId, payerWalletId: selectedWallet },
         });
         const calls = provider.mock.calls.length;
-        await expect(worker.dispatch(confirmation)).resolves.toEqual(reply);
+        await expect(worker.dispatch(request)).resolves.toEqual(reply);
         expect(provider).toHaveBeenCalledTimes(calls);
         expect(await walletBalance(selectedWallet)).toBe(final);
         expect(await purchases()).toEqual(receipts);

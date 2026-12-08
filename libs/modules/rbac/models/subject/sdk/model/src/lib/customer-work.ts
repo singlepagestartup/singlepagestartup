@@ -197,7 +197,6 @@ export interface ICustomerWorkPrice {
 }
 
 const customerWorkRateCallbackPrefix = "work-rate:";
-export const customerWorkTelegramRatePath = "/telegram/customer-work-rate";
 const customerWorkRatePromptSchema = z.object({
   taskId: z.uuid(),
   priceKey: z.string().regex(/^[a-f0-9]{64}$/),
@@ -211,44 +210,6 @@ export function customerWorkRateCallback(messageId: string) {
 export function isCustomerWorkRateCallback(value: string) {
   return value.startsWith(customerWorkRateCallbackPrefix);
 }
-
-export function customerWorkRateCallbackMessageId(value: string) {
-  if (!isCustomerWorkRateCallback(value)) {
-    return;
-  }
-  return z.uuid().safeParse(value.slice(customerWorkRateCallbackPrefix.length))
-    .data;
-}
-
-export const customerWorkTelegramRateSchema = z
-  .object({
-    callbackData: z.string().max(64),
-    fromId: z.int().positive(),
-    chatId: z.int().positive(),
-    chatType: z.literal("private"),
-    telegramMessageId: z.int().positive(),
-  })
-  .strict()
-  .refine(({ fromId, chatId }) => fromId === chatId, { path: ["fromId"] })
-  .transform(({ callbackData, chatId, telegramMessageId }, context) => {
-    const messageId = customerWorkRateCallbackMessageId(callbackData);
-    if (!messageId) {
-      context.addIssue({
-        code: "custom",
-        path: ["callbackData"],
-        message: "Invalid work rate message",
-      });
-      return z.NEVER;
-    }
-    return {
-      messageId,
-      telegramChatId: String(chatId),
-      telegramMessageId: String(telegramMessageId),
-    };
-  });
-export interface ICustomerWorkTelegramRateRequest extends z.input<
-  typeof customerWorkTelegramRateSchema
-> {}
 
 export function customerWorkFundingDelayNoticeKey(eventId: string) {
   return `work-funding-delay:${eventId}`;
@@ -282,6 +243,9 @@ export function readCustomerWorkRatePrompt(message: {
     !message.workReplyKey?.startsWith(`customer-work-rate:${prompt.taskId}:`)
   )
     return;
+  if (z.strictObject({}).nullish().safeParse(message.interaction).success) {
+    return prompt;
+  }
   const keyboard = z
     .object({
       inline_keyboard: z.tuple([
@@ -293,7 +257,7 @@ export function readCustomerWorkRatePrompt(message: {
     .safeParse(message.interaction).data;
   const button = keyboard?.inline_keyboard[0][0];
   if (button?.callback_data !== customerWorkRateCallback(message.id)) return;
-  return { ...prompt, button };
+  return prompt;
 }
 
 export interface ICustomerWorkCartSelection extends z.infer<
@@ -343,6 +307,7 @@ export interface ICustomerWorkView {
   chatId: string;
   threadId: string;
   orderId?: string;
+  meteredOrder?: true;
   orderSummary?: ICustomerWorkOrderSummary;
   offerId?: string;
   productSlug?: string;
@@ -368,14 +333,9 @@ export interface ICustomerWorkView {
   storeTest?: { storeSlug: string; funnelId: string; funnelSlug: string };
   customerPays: boolean;
   requiredMaximum?: string;
-  rateApproved?: boolean;
-  canApproveRate?: boolean;
   ratePromptMessageId?: string;
-  fundingCurrency?: string;
   price?: ICustomerWorkPrice;
   approvedMaximum?: string;
-  workWallets?: { id: string; title: string }[];
-  approvedWalletId?: string;
   memory?: ICustomerWorkMemory;
   cartProposal?: ICustomerWorkCartProposal;
   messages: ICustomerWorkMessage[];

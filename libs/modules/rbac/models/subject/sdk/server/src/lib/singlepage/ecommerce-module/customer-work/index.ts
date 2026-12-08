@@ -2,13 +2,11 @@ import {
   route,
   serverHost,
   customerWorkAttachmentPath,
-  customerWorkTelegramRatePath,
   type ICustomerWorkScope,
   type ICustomerWorkView,
   type TCustomerWorkCommand,
   type ICustomerWorkOfferScope,
   type ICustomerWorkOfferAvailability,
-  type ICustomerWorkTelegramRateRequest,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   customerWorkTelegramCheckoutPath,
@@ -44,10 +42,6 @@ export interface IAttachmentProps extends IThreadProps {
 }
 export interface ICommandProps extends IRequest {
   data: TCustomerWorkCommand;
-}
-
-export interface ITelegramRateProps extends Omit<IRequest, "id"> {
-  data: ICustomerWorkTelegramRateRequest;
 }
 
 function endpoint(host: string, id: string, storeId: string) {
@@ -169,7 +163,6 @@ async function submitTelegramCustomerWorkCallback({
   path,
 }: Omit<IRequest, "id"> & {
   data:
-    | ICustomerWorkTelegramRateRequest
     | ICustomerWorkTelegramFileReviewRequest
     | ICustomerWorkTelegramCheckoutRequest;
   path: string;
@@ -186,13 +179,6 @@ async function submitTelegramCustomerWorkCallback({
   if (!res.ok) {
     await responsePipe({ res });
   }
-}
-
-export function approveCustomerWorkTelegramRate(props: ITelegramRateProps) {
-  return submitTelegramCustomerWorkCallback({
-    ...props,
-    path: customerWorkTelegramRatePath,
-  });
 }
 
 export function customerWorkTelegramFileReview(

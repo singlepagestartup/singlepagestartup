@@ -116,9 +116,14 @@ it("leaves an unknown provider outcome to reconciliation", async () => {
   expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
 });
 
-it.each(["dispatch", "drain"])(
-  "publishes a metered reservation refusal through %s before generation",
-  async (entry) => {
+it.each([
+  ["dispatch", "wallet-balance"],
+  ["dispatch", "wallet-unavailable"],
+  ["drain", "wallet-balance"],
+  ["drain", "wallet-unavailable"],
+] as const)(
+  "publishes a metered reservation refusal through %s before generation (%s)",
+  async (entry, reason) => {
     const { service, intake, dispatch } = fixture();
     dispatch.mockRestore();
     const run = jest
@@ -126,7 +131,7 @@ it.each(["dispatch", "drain"])(
         service as unknown as { runPending: () => Promise<never> },
         "runPending",
       )
-      .mockRejectedValue(new InsufficientWorkBalance());
+      .mockRejectedValue(new InsufficientWorkBalance(reason));
     if (entry === "drain") {
       await expect(service.drain()).resolves.toBe(true);
       await expect(service.drain()).resolves.toBe(false);
@@ -138,7 +143,10 @@ it.each(["dispatch", "drain"])(
     }
     expect(run).toHaveBeenCalledTimes(1);
     expect(intake.failForCustomerWalletBalance).toHaveBeenCalledTimes(1);
-    expect(intake.failForCustomerWalletBalance).toHaveBeenCalledWith(item);
+    expect(intake.failForCustomerWalletBalance).toHaveBeenCalledWith(
+      item,
+      reason,
+    );
     expect(intake.retryPreparation).not.toHaveBeenCalled();
     expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
   },
