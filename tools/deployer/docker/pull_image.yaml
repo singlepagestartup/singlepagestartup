@@ -40,10 +40,20 @@
         docker container prune --force || true
         docker image prune --force || true
 
+        pull_image() {
+          local image="$SPS_DOCKER_IMAGE"
+          local digest
+          if [[ "$image" != *@* ]]; then
+            digest=$(docker buildx imagetools inspect --format '{% raw %}{{.Manifest.Digest}}{% endraw %}' "$image") || return 1
+            image="$image@$digest"
+          fi
+          docker image pull "$image"
+        }
+
         for attempt in 1 2 3; do
           echo "Pulling ${SPS_DOCKER_IMAGE} (attempt ${attempt}/3)"
 
-          if pull_output="$(docker image pull "${SPS_DOCKER_IMAGE}" 2>&1)"; then
+          if pull_output="$(pull_image 2>&1)"; then
             printf '%s\n' "$pull_output"
             exit 0
           fi

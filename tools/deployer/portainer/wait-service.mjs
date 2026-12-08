@@ -49,7 +49,8 @@ export async function waitForService({
       "desired-state": ["running"],
     }),
   });
-  const hasTag = (image = "") => image.split("@")[0].endsWith(`:${tag}`);
+  const hasTag = (image = "") =>
+    (tag.includes("@") ? image : image.split("@")[0]).endsWith(`:${tag}`);
   while (Date.now() < deadline) {
     const service = await json(`${docker}/services/${hook.ResourceId}`);
     const update = service.UpdateStatus?.State;

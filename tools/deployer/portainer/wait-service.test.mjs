@@ -97,6 +97,19 @@ test("a completed update with an old task still waits", async () => {
   );
 });
 
+test("a pinned release waits for the published digest even when the tag matches", async () => {
+  const old = snapshot("0.0.313", "completed");
+  old.service.Spec.TaskTemplate.ContainerSpec.Image =
+    "registry/image:0.0.313@sha256:old";
+  await fixture(
+    [old, snapshot("0.0.313", "completed")],
+    async (options, reads) => {
+      await waitForService({ ...options, tag: "0.0.313@sha256:fixture" });
+      assert.equal(reads(), 2);
+    },
+  );
+});
+
 for (const status of ["paused", "rollback_started", "rollback_completed"])
   test(`fails on ${status} instead of releasing dependent services`, async () => {
     await fixture([snapshot("0.0.313", status)], (options) =>

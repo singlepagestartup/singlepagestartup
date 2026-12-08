@@ -27,16 +27,17 @@ jobs:
     needs:
       - docker-image
     with:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ needs.docker-image.outputs.tag_with_digest }}
       PRERELEASE: ${{ github.event.release.prerelease }}
 
   update-api:
     uses: ./.github/workflows/api.yml
     secrets: inherit
     needs:
+      - docker-image
       - prepare-docker-images
     with:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ needs.docker-image.outputs.tag_with_digest }}
       PRERELEASE: ${{ github.event.release.prerelease }}
 
   update-llm:
@@ -46,7 +47,7 @@ jobs:
       - docker-image
       - update-api
     with:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ needs.docker-image.outputs.tag_with_digest }}
       PRERELEASE: ${{ github.event.release.prerelease }}
 
   update-host:
@@ -56,7 +57,7 @@ jobs:
       - docker-image
       - update-api
     with:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ needs.docker-image.outputs.tag_with_digest }}
       PRERELEASE: ${{ github.event.release.prerelease }}
 
   update-mcp:
@@ -66,7 +67,7 @@ jobs:
       - docker-image
       - update-api
     with:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ needs.docker-image.outputs.tag_with_digest }}
       PRERELEASE: ${{ github.event.release.prerelease }}
 
   update-telegram:
@@ -76,5 +77,5 @@ jobs:
       - docker-image
       - update-api
     with:
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ needs.docker-image.outputs.tag_with_digest }}
       PRERELEASE: ${{ github.event.release.prerelease }}
