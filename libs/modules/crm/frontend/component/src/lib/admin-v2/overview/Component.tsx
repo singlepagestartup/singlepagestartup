@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
-import { workflowResources } from "../../admin/workflow/resources";
+import { workflowModels } from "../../admin/workflow/resources";
 import { WorkflowDetail, WorkflowTable } from "../../admin/workflow/client";
 import { IComponentProps } from "./interface";
 import { getAdminRoutePath } from "@sps/shared-frontend-client-utils";
@@ -20,14 +20,14 @@ export function Component(props: IComponentProps) {
   const isOverviewRoute = adminPath === "/crm";
   const resource = remaining.length
     ? undefined
-    : workflowResources.find((name) => name === resourceName);
+    : workflowModels.find((name) => name === resourceName);
 
   return (
     <main className="flex-1 overflow-auto bg-background p-6">
       <div className="mx-auto max-w-7xl space-y-4">
         {isOverviewRoute ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {workflowResources.map((name) => (
+            {workflowModels.map((name) => (
               <Link
                 key={name}
                 className="rounded-md border p-4 font-semibold hover:bg-muted"

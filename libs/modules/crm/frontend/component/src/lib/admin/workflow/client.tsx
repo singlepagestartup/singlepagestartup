@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@sps/shared-ui-shadcn";
 import { ADMIN_BASE_PATH, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { AdditionalRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
-import type { WorkflowResource } from "./resources";
+import { workflowModels, type WorkflowResource } from "./resources";
 import { useAdminRecords as useFunnel } from "@sps/crm/models/funnel/sdk/client";
 import { useAdminRecords as useStage } from "@sps/crm/models/stage/sdk/client";
 import { useAdminRecords as useTask } from "@sps/crm/models/task/sdk/client";
@@ -53,7 +53,7 @@ const pageSize = 25;
 
 interface IWorkflowTableProps {
   language: string;
-  resource: WorkflowResource;
+  resource: (typeof workflowModels)[number];
 }
 
 interface IWorkflowDetailProps {
@@ -228,17 +228,19 @@ export function WorkflowDetail(props: IWorkflowDetailProps) {
   const { language, resource, id } = props;
   const resourceLabel = resource.replaceAll("-", " ");
   const title = resourceLabel.charAt(0).toUpperCase() + resourceLabel.slice(1);
-  const listLabel = resourceLabel === resource ? `${resource}s` : resourceLabel;
+  const model = workflowModels.find((name) => name === resource);
 
   return (
     <section className="grid min-w-0 gap-6" aria-label={title}>
       <header className="grid gap-2">
-        <Link
-          href={workflowPath(language, resource)}
-          className="w-fit text-sm text-muted-foreground hover:underline"
-        >
-          Back to {listLabel}
-        </Link>
+        {model && (
+          <Link
+            href={workflowPath(language, model)}
+            className="w-fit text-sm text-muted-foreground hover:underline"
+          >
+            Back to {model}s
+          </Link>
+        )}
         <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
         <p className="break-all font-mono text-sm text-muted-foreground">
           {id}

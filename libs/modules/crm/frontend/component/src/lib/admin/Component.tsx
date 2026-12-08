@@ -1,7 +1,7 @@
 "use client";
 
 import { WorkflowTable } from "./workflow/client";
-import { workflowResources } from "./workflow/resources";
+import { workflowModels } from "./workflow/resources";
 import { Component as Step } from "./step/Component";
 
 import { Component as Option } from "./option/Component";
@@ -13,7 +13,7 @@ import { Component as Form } from "./form/Component";
 import { Component as Input } from "./input/Component";
 import { Component as Request } from "./request/Component";
 
-const workflowPanels = workflowResources.map((name) => ({
+const workflowPanels = workflowModels.map((name) => ({
   name,
   Comp: ({ language }: { language: string }) => (
     <WorkflowTable language={language} resource={name} />

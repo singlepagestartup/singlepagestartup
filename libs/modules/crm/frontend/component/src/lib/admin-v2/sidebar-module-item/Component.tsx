@@ -1,4 +1,4 @@
-import { workflowResources } from "../../admin/workflow/resources";
+import { workflowModels } from "../../admin/workflow/resources";
 import { cn, isAdminRoute } from "@sps/shared-frontend-client-utils";
 import { Button } from "@sps/shared-ui-shadcn";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -55,7 +55,7 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          {workflowResources.map((name) => (
+          {workflowModels.map((name) => (
             <Button
               asChild
               key={name}

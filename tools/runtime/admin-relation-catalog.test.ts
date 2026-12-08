@@ -64,6 +64,11 @@ test("each mounted association has one table in its owning module", async () => 
   const sources = new Set(
     relationCatalog.map(({ module, name }) => `${module}/${name}`),
   );
+  const crmRelations = new Set<string>(
+    relationCatalog
+      .filter(({ module, kind }) => module === "crm" && kind === "relation")
+      .map(({ name }) => name),
+  );
   for (const [file, content] of Object.entries(generated)) {
     const module = file.match(
       /^libs\/modules\/([^/]+)\/.*\/relations\/singlepage\.tsx$/,
@@ -88,12 +93,21 @@ test("each mounted association has one table in its owning module", async () => 
             throw new Error(`Invalid binding name in ${file}`);
           }
           expect(sources.delete(`${module}/${name.text}`)).toBe(true);
+          if (module === "crm" && crmRelations.delete(name.text)) {
+            if (!ts.isPropertyAssignment(property)) {
+              throw new Error(`Invalid CRM relation binding for ${name.text}`);
+            }
+            expect(property.initializer.getText(sourceFile)).toMatch(
+              /^relationTable\(/,
+            );
+          }
         }
       }
     }
     expect(content).not.toContain("import(");
   }
   expect(sources.size).toBe(0);
+  expect(crmRelations.size).toBe(0);
 });
 
 test("the order file editor permits ordinary attachments and preserves workflow records", () => {

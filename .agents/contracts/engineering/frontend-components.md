@@ -15,6 +15,13 @@ saved relation ID for row keys, editing, selection and removal. Search, field
 selection, pagination and totals must use the same parent filter as the rows.
 Name the tab after the related model and show the relation's variant on the row.
 
+Keep the table variant in the relation's `frontend/component` package even
+when the owning API exposes a list reader only. Bind that reader to the shared
+Admin V2 table. Host composes endpoint actions and supplies the parent filter
+through the relation's public entrypoint.
+Show models in the module overview and sidebar. Open relation tables from
+the Relations tab on their endpoint records.
+
 Compose the forms where both endpoints are available, in the Host admin route
 or its module overview. The Subject form in
 `libs/modules/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form/ClientComponent.tsx`

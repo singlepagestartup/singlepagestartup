@@ -1,7 +1,7 @@
+export const workflowModels = ["funnel", "stage", "task"] as const;
+
 export const workflowResources = [
-  "funnel",
-  "stage",
-  "task",
+  ...workflowModels,
   "funnels-to-stages",
   "funnels-to-tasks",
   "tasks-to-stages",

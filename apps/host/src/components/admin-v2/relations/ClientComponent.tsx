@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { workflowResources } from "@sps/crm/frontend/component/src/lib/admin/workflow/resources";
+import { workflowModels } from "@sps/crm/frontend/component/src/lib/admin/workflow/resources";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import {
   AdminRelationsContext,
@@ -55,7 +55,7 @@ interface IPanelProps {
 const detailRoutes = new Set([
   "billing/transaction",
   "billing/wallet",
-  ...workflowResources.map((name) => "crm/" + name),
+  ...workflowModels.map((name) => "crm/" + name),
   "rbac/execution",
 ]);
 const referencedRelations = new Set(
@@ -106,7 +106,11 @@ function identifier(
 ) {
   if (typeof value !== "string" || !value) return "—";
   const route = entityKey(entity);
+  const Endpoint = showEndpoint
+    ? endpointForm(entity.module, entity.name)
+    : undefined;
   if (
+    !Endpoint &&
     entity.kind === "relation" &&
     referencedRelations.has(route) &&
     !detailRoutes.has(route)
@@ -122,9 +126,6 @@ function identifier(
         {value}
       </Link>
     );
-  const Endpoint = showEndpoint
-    ? endpointForm(entity.module, entity.name)
-    : undefined;
   if (Endpoint) {
     const label = "label" in entity ? String(entity.label) : entity.name;
     return (
