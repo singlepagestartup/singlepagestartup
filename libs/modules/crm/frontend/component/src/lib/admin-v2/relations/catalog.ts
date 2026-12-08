@@ -77,10 +77,6 @@ export const catalog = [
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "relatedTaskId", module: "crm", name: "task", kind: "model", label: "Related Task" },
   ] },
-  { module: "crm", name: "tasks-to-tasks-to-stages", kind: "relation", left: "taskId", right: "taskToStageId", title: "Tasks to Tasks to Stages", roleColumn: "variant", fields: [
-    { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
-    { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
-  ] },
   { module: "crm", name: "widgets-to-forms", kind: "relation", left: "widgetId", right: "formId", title: "Widgets to Forms", roleColumn: "variant", fields: [
     { column: "widgetId", module: "crm", name: "widget", kind: "model", label: "Widget" },
     { column: "formId", module: "crm", name: "form", kind: "model", label: "Form" },

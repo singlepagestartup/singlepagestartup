@@ -38,11 +38,9 @@ export class Service
       const { orderId: referencedOrder, ...remaining } = evidence;
       evidenceOrder = referencedOrder;
       rest = remaining;
-      if (evidence.kind !== "order-created") {
-        variant = internalPayment
-          ? "payment-evidence"
-          : "evidence-" + evidence.kind;
-      }
+      variant = internalPayment
+        ? "payment-evidence"
+        : "evidence-" + evidence.kind;
       if (internalPayment) rest = { kind: "payment" };
     }
     if (!orderId && !evidenceOrder) return { data: input };
@@ -84,7 +82,7 @@ export class Service
   async read(eventIds: string[]) {
     const values = new Map<string, ITaskEventReferenceValues>();
     if (!eventIds.length) return values;
-    const [links, openingOrders, evidenceOrders] = await Promise.all([
+    const [links, openingOrders] = await Promise.all([
       this.find({
         params: {
           filters: {
@@ -95,7 +93,6 @@ export class Service
                 method: "inArray",
                 value: [
                   "order",
-                  "evidence-order-created",
                   "evidence-payment",
                   "payment-evidence",
                   "evidence-delivery",
@@ -107,7 +104,6 @@ export class Service
         },
       }),
       this.repository.openingOrders(eventIds),
-      this.repository.ordersForEvidenceTasks(eventIds),
     ]);
     const payments = await this.repository.resolvePaidEvidence(
       links
@@ -123,9 +119,6 @@ export class Service
       switch (variant) {
         case "order":
           detail.orderId = orderId;
-          break;
-        case "evidence-order-created":
-          detail.evidence = { kind: "order-created", orderId };
           break;
         case "evidence-payment":
           detail.evidence = { kind: "payment", orderId };
@@ -149,15 +142,6 @@ export class Service
     for (const { eventId, orderId } of openingOrders) {
       const detail = values.get(eventId)?.detail ?? {};
       values.set(eventId, { detail: { ...detail, orderId } });
-    }
-    for (const { eventId, orderId } of evidenceOrders) {
-      if (!orderId) {
-        continue;
-      }
-      const detail = values.get(eventId)?.detail ?? {};
-      values.set(eventId, {
-        detail: { ...detail, evidence: { kind: "order-created", orderId } },
-      });
     }
     return values;
   }

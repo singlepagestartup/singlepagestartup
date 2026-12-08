@@ -8,10 +8,8 @@ links a successful decision to the destination with `stage`. On this link,
 assigned Subject can finish the reply for that visit. Retrying the work
 reuses its origin and event. The originating task’s funnel identifies the Store.
 
-CRM reads the trigger for an execution-backed transition through the
-Execution's `event` link. The transition links to the Execution as
-`model-result` when the Execution itself supplies the result and as
-`transition` when a file supplies the evidence.
+If a configured action moves the task, RBAC links the destination stage
+before queuing its next reply. CRM records the stage change within the task.
 
 A `cart-proposal` link identifies the Execution whose delivered result
 contains the selected offer, currency and quantity. Confirmation records the

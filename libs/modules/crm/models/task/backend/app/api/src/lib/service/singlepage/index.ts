@@ -1,7 +1,6 @@
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService, parseFilterGroups } from "@sps/shared-backend-api";
 import { createModules } from "@sps/crm/backend/app/api/src/lib/modules";
@@ -97,7 +96,6 @@ interface ICommand extends ITaskScope {
   operationKey: string;
   causeId?: string;
   causeType?: "task-event" | "request";
-  causeExecutionId?: string;
   evidenceReference?: string;
 }
 
@@ -108,7 +106,6 @@ interface IAudit {
   actorKind?: TActorKind;
   causeId?: string;
   causeType?: "task-event" | "request";
-  causeExecutionId?: string;
   evidenceReference?: string;
 }
 
@@ -811,8 +808,7 @@ export class Service extends CRUDService<TTask> {
     action: (task: TTask, now: Date) => Promise<IAction>,
     options?: { allowClosed?: boolean },
   ) {
-    const { causeExecutionId, ...command } = data;
-    const digest = operationDigest(kind, command);
+    const digest = operationDigest(kind, data);
     const owner = this.owner();
     return owner.transaction(async () => {
       const task = await this.requireTask(data, true);
@@ -850,7 +846,6 @@ export class Service extends CRUDService<TTask> {
           actorKind,
           causeId: data.causeId,
           causeType: data.causeType,
-          causeExecutionId,
           evidenceReference: data.evidenceReference,
           operationKey: data.operationKey,
           operationDigest: digest,
@@ -964,26 +959,23 @@ export class Service extends CRUDService<TTask> {
     return prerequisite?.id ?? requested;
   }
 
-  private async assertOrderCreatedEvidence(
-    task: TTask,
-    evidence: TTaskEvidence,
-  ) {
+  private async stageEvidence(task: TTask, evidence: TTaskEvidence) {
     if (evidence.kind !== "order-created") {
-      return;
+      return evidence;
     }
     const { orderTaskId, orderId } = evidence;
     const [funnel, orderTask, order, consultation] = await Promise.all([
       this.funnel(task),
       this.findById({ id: orderTaskId }),
       this.modules.ecommerce.order.findById({ id: orderId }),
-      this.owner().consultationForOrderTask(orderTaskId, task.id),
+      this.owner().consultationForOrderTask(orderTaskId, task.id, orderId),
     ]);
     if (
       funnel.kind !== "consultation" ||
       task.orderId ||
       !order ||
       !orderTask ||
-      orderTask.orderId !== orderId ||
+      !consultation ||
       orderTask.storeId !== task.storeId ||
       orderTask.customerId !== task.customerId
     ) {
@@ -991,23 +983,11 @@ export class Service extends CRUDService<TTask> {
         "Forbidden error. The order does not belong to this consultation",
       );
     }
-    const opened = await this.module.tasksToStages.byOperation(
-      orderTask.id,
-      orderTask.openingKey,
-    );
-    if (
-      opened?.kind !== "opened" ||
-      (!consultation && opened.causeId !== task.id) ||
-      opened.detail.orderId !== orderId
-    ) {
-      throw new Error(
-        "Forbidden error. The order does not belong to this consultation",
-      );
-    }
+    return { kind: "order-created" } as const;
   }
 
-  async transition(input: ITransitionTask, causeExecutionId?: string) {
-    const data = { ...transitionTaskSchema.parse(input), causeExecutionId };
+  async transition(input: ITransitionTask) {
+    const data = transitionTaskSchema.parse(input);
     return this.change(data, "transitioned", async (task, now) => {
       const { definition } = await this.funnel(task);
       const stage = getStage(definition, task.stageId);
@@ -1026,7 +1006,7 @@ export class Service extends CRUDService<TTask> {
         data.evidence,
         now,
       );
-      await this.assertOrderCreatedEvidence(task, data.evidence);
+      const evidence = await this.stageEvidence(task, data.evidence);
       if (
         task.status === "waiting" &&
         task.expectedEvent !== data.evidence.kind &&
@@ -1043,24 +1023,9 @@ export class Service extends CRUDService<TTask> {
         definition.progression === "linear" &&
         data.evidence.kind === "model-result"
       ) {
-        const checkId = z.uuid().safeParse(data.causeId).data;
-        const check =
-          checkId &&
-          (await this.module.tasksToStages.findById({ id: checkId }));
-        if (
-          !check ||
-          check.kind !== "stage-check" ||
-          !check.pending ||
-          check.taskId !== task.id ||
-          check.detail.stageId !== stage.id ||
-          check.detail.publicationId !== task.publicationId ||
-          check.assignmentRevision !== task.assignmentRevision ||
-          check.detail.assigneeId !== data.actorId
-        ) {
-          throw new Error(
-            "Forbidden error. A linear transition requires the current message's stage check",
-          );
-        }
+        throw new Error(
+          "Forbidden error. Linear model decisions must use applyStageDecision",
+        );
       }
       if (
         !action ||
@@ -1103,7 +1068,7 @@ export class Service extends CRUDService<TTask> {
         detail: {
           previousStageId: task.stageId,
           actionId: action.id,
-          evidence: data.evidence,
+          evidence,
         },
         actorKind: data.actorKind,
       };
@@ -1220,7 +1185,7 @@ export class Service extends CRUDService<TTask> {
         data.evidence,
         now,
       );
-      await this.assertOrderCreatedEvidence(task, data.evidence);
+      const evidence = await this.stageEvidence(task, data.evidence);
       const funnel = await this.funnel(task);
       const stage = getStage(funnel.definition, task.stageId);
       if (task.expectedEvent === data.evidence.kind) {
@@ -1235,7 +1200,7 @@ export class Service extends CRUDService<TTask> {
       }
       return {
         patch: {},
-        detail: { evidence: data.evidence },
+        detail: { evidence },
         actorKind: data.actorKind,
       };
     });

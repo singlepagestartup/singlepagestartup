@@ -31,7 +31,6 @@ import { Component as TasksToStagesToEcommerceModuleOrders } from "@sps/crm/rela
 import { Component as TasksToStagesToEcommerceModuleOrdersToFileStorageModuleFiles } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/frontend/component";
 import { Component as TasksToStagesToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/frontend/component";
 import { Component as TasksToTasks } from "@sps/crm/relations/tasks-to-tasks/frontend/component";
-import { Component as TasksToTasksToStages } from "@sps/crm/relations/tasks-to-tasks-to-stages/frontend/component";
 import { Component as WidgetForm } from "@sps/crm/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
 import { Component as WidgetsToForms } from "@sps/crm/relations/widgets-to-forms/frontend/component";
 import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/crm/relations/widgets-to-website-builder-module-widgets/frontend/component";
@@ -92,7 +91,6 @@ export const relationBindings = {
     TasksToStagesToEcommerceModuleStoresToProducts,
   ),
   "tasks-to-tasks": relationTable(TasksToTasks),
-  "tasks-to-tasks-to-stages": relationTable(TasksToTasksToStages),
   "widgets-to-forms": relationTable(WidgetsToForms, {
     renderForm: relationForm(WidgetsToForms),
   }),

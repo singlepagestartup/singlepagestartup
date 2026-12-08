@@ -66,8 +66,8 @@ export interface ITaskEventDetail {
   timerNumber?: number;
   waitingRevision?: number;
   evidence?:
-    | TTaskEvidence
-    | { kind: "order-created"; orderId: string; orderTaskId?: undefined };
+    | Exclude<TTaskEvidence, { kind: "order-created" }>
+    | { kind: "order-created" };
 }
 
 type TPartialEvidence<T> = T extends { kind: infer K }
@@ -79,7 +79,7 @@ export interface ITaskEventReferenceDetail extends Omit<
   "cartSelection" | "evidence"
 > {
   cartSelection?: Partial<NonNullable<ITaskEventDetail["cartSelection"]>>;
-  evidence?: TPartialEvidence<TTaskEvidence>;
+  evidence?: TPartialEvidence<NonNullable<ITaskEventDetail["evidence"]>>;
 }
 
 export interface ITaskEventReferenceInput {
@@ -88,7 +88,6 @@ export interface ITaskEventReferenceInput {
   actorId?: string | null;
   causeId?: string | null;
   causeType?: "task-event" | "request";
-  causeExecutionId?: string;
   evidenceReference?: string;
   detail: ITaskEventReferenceDetail;
 }

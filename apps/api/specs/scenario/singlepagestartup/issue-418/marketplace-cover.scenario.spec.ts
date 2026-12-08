@@ -1098,9 +1098,9 @@ async function verifyCover({
                 expectedAssignmentRevision: initial.assignmentRevision,
                 actionId: "advance",
                 operationKey: randomUUID(),
-                evidence: { kind: "model-result", resultId: randomUUID() },
+                evidence: { kind: "model-result" },
               }),
-            ).rejects.toThrow("requires the current message's stage check");
+            ).rejects.toThrow("must use applyStageDecision");
             await submit("Какой нужен размер?");
             expect((await crm.task.get(scope)).stageId).toBe("intake");
             expect(await taskWork()).toHaveLength(0);

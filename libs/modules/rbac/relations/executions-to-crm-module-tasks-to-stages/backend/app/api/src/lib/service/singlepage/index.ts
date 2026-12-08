@@ -20,80 +20,50 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   prepare(input: ITaskEventReferenceInput) {
-    const { cartSelection, evidence } = input.detail;
-    const proposalId = cartSelection?.proposalId;
-    const resultId =
-      input.evidenceReference === "execution" &&
-      evidence?.kind === "model-result"
-        ? evidence.resultId
-        : undefined;
-    const causeExecutionId =
-      input.causeType === "task-event" && input.causeId
-        ? (input.causeExecutionId ??
-          (input.kind === "customer-cart-approved" ? proposalId : undefined))
-        : undefined;
-    if (!proposalId && !resultId && !causeExecutionId) {
+    const selection = input.detail.cartSelection;
+    const proposalId = selection?.proposalId;
+    if (!selection || !proposalId) {
       return { data: input };
     }
-    const detail = { ...input.detail };
-    if (cartSelection) {
-      const { quoteVersion, amount } = cartSelection;
-      detail.cartSelection = { quoteVersion, amount };
-    }
-    if (resultId) detail.evidence = { kind: "model-result" };
+    const sourceEventId =
+      input.kind === "customer-cart-approved" &&
+      input.causeType === "task-event"
+        ? input.causeId
+        : undefined;
+    const { quoteVersion, amount } = selection;
     return {
-      data: { ...input, ...(causeExecutionId && { causeId: null }), detail },
+      data: {
+        ...input,
+        ...(sourceEventId && { causeId: null }),
+        detail: { ...input.detail, cartSelection: { quoteVersion, amount } },
+      },
       attach: async (id: string) => {
-        if (proposalId && cartSelection) {
-          const [proposal] = await this.repository.proposalSelections([
-            proposalId,
-          ]);
-          const selection = customerWorkCartSelectionSchema.safeParse(
-            proposal?.result?.cartSelection,
-          );
-          if (
-            !selection.success ||
-            selection.data.offerId !== cartSelection.offerId ||
-            selection.data.currencyId !== cartSelection.currencyId ||
-            selection.data.quantity !== cartSelection.quantity
-          ) {
-            throw new Error(
-              "Conflict error. The cart selection does not match the delivered proposal",
-            );
-          }
-          await this.create({
-            data: {
-              executionId: proposalId,
-              crmModuleTaskStageId: id,
-              variant: "cart-proposal",
-            },
-          });
-        }
-        if (resultId) {
-          await this.create({
-            data: {
-              executionId: resultId,
-              crmModuleTaskStageId: id,
-              variant: "model-result",
-            },
-          });
-        }
+        const [proposal] = await this.repository.proposalSelections([
+          proposalId,
+        ]);
+        const proposed = customerWorkCartSelectionSchema.safeParse(
+          proposal?.result?.cartSelection,
+        );
         if (
-          causeExecutionId &&
-          causeExecutionId !== resultId &&
-          causeExecutionId !== proposalId
+          !proposed.success ||
+          proposed.data.offerId !== selection.offerId ||
+          proposed.data.currencyId !== selection.currencyId ||
+          proposed.data.quantity !== selection.quantity
         ) {
-          await this.create({
-            data: {
-              executionId: causeExecutionId,
-              crmModuleTaskStageId: id,
-              variant: "transition",
-            },
-          });
+          throw new Error(
+            "Conflict error. The cart selection does not match the delivered proposal",
+          );
         }
-        if (causeExecutionId) {
-          const causes = await this.repository.eventCauses([id]);
-          if (!causes.some(({ causeId }) => causeId === input.causeId)) {
+        await this.create({
+          data: {
+            executionId: proposalId,
+            crmModuleTaskStageId: id,
+            variant: "cart-proposal",
+          },
+        });
+        if (sourceEventId) {
+          const causes = await this.repository.proposalCauses([id]);
+          if (!causes.some(({ causeId }) => causeId === sourceEventId)) {
             throw new Error(
               "Conflict error. The source event must belong to this execution and task",
             );
@@ -105,17 +75,15 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
 
   async read(eventIds: string[]) {
     const result = new Map<string, ITaskEventReferenceValues>();
-    if (!eventIds.length) return result;
+    if (!eventIds.length) {
+      return result;
+    }
     const [links, causes] = await Promise.all([
       this.find({
         params: {
           filters: {
             and: [
-              {
-                column: "variant",
-                method: "inArray",
-                value: ["cart-proposal", "model-result"],
-              },
+              { column: "variant", method: "eq", value: "cart-proposal" },
               {
                 column: "crmModuleTaskStageId",
                 method: "inArray",
@@ -125,12 +93,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           },
         },
       }),
-      this.repository.eventCauses(eventIds),
+      this.repository.proposalCauses(eventIds),
     ]);
     const proposals = await this.repository.proposalSelections(
-      links
-        .filter(({ variant }) => variant === "cart-proposal")
-        .map(({ executionId }) => executionId),
+      links.map(({ executionId }) => executionId),
     );
     const selections = new Map(
       proposals.map(({ executionId, result }) => [
@@ -138,24 +104,17 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         result?.cartSelection,
       ]),
     );
-    for (const { crmModuleTaskStageId: id, variant, executionId } of links) {
-      const row = result.get(id) ?? { detail: {} };
-      if (variant === "cart-proposal") {
-        const selection = customerWorkCartSelectionSchema.safeParse(
-          selections.get(executionId),
-        );
-        if (selection.success) {
-          row.detail = {
-            ...row.detail,
+    for (const { crmModuleTaskStageId, executionId } of links) {
+      const selection = customerWorkCartSelectionSchema.safeParse(
+        selections.get(executionId),
+      );
+      if (selection.success) {
+        result.set(crmModuleTaskStageId, {
+          detail: {
             cartSelection: { proposalId: executionId, ...selection.data },
-          };
-        }
-      } else
-        row.detail = {
-          ...row.detail,
-          evidence: { kind: "model-result", resultId: executionId },
-        };
-      result.set(id, row);
+          },
+        });
+      }
     }
     for (const { id, causeId } of causes) {
       result.set(id, { ...result.get(id), causeId });

@@ -23,7 +23,9 @@ const auditSchema = z.object({
     .refine((key) => !key.startsWith("timer:")),
   causeId: z.string().trim().min(1).max(180).optional(),
   causeType: z.enum(["task-event", "request"]).optional(),
-  evidenceReference: z.string().min(1).max(64).optional(),
+  evidenceReference: z
+    .enum(["order-file", "order-payment", "message"])
+    .optional(),
 });
 const changeSchema = taskScopeSchema.extend({
   ...auditSchema.shape,
@@ -35,7 +37,10 @@ const referenceSchema = z.string().trim().min(1).max(180);
 export const taskEvidenceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("manual"), reason: reasonSchema }),
   z.object({ kind: z.literal("message"), messageId: referenceSchema }),
-  z.object({ kind: z.literal("model-result"), resultId: referenceSchema }),
+  z.strictObject({
+    kind: z.literal("model-result"),
+    fileId: z.uuid().optional(),
+  }),
   z.object({
     kind: z.literal("result-accepted"),
     orderId: z.uuid(),

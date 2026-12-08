@@ -824,9 +824,8 @@ export class Service {
         ...scope,
         actorId: consultation.customerId,
         actorKind: "system",
-        operationKey: `consultation-converted:${orderTaskId}`,
+        operationKey: "consultation-converted",
         expectedRevision: current.revision,
-        causeId: orderTaskId,
         actionId: action.id,
         evidence: { kind: "order-created", orderTaskId, orderId },
       });

@@ -1774,7 +1774,7 @@ export class Service extends CRUDService<IModel> {
               assignmentRevision,
               stageEntry: current.stageEntry,
             };
-            let resultId = id;
+            let resultFileId: string | undefined;
             if (result.artifact && !result.artifact.previewFileId) {
               const russian = /\p{Script=Cyrillic}/u.test(
                 stage.name + stage.instruction,
@@ -1822,7 +1822,7 @@ export class Service extends CRUDService<IModel> {
                   bytes: preview.bytes,
                 },
               });
-              resultId = version.id;
+              resultFileId = version.previewFileId;
               const russian = /\p{Script=Cyrillic}/u.test(stage.instruction);
               const previewMessage = russian
                 ? "Черновик готов. Примите результат или запросите правки."
@@ -1875,24 +1875,37 @@ export class Service extends CRUDService<IModel> {
                 storeId,
                 taskId,
               });
-              const transitioned = await this.modules.crm.task.transition(
-                {
-                  storeId,
-                  taskId,
-                  expectedRevision: latest.revision,
-                  expectedAssignmentRevision: assignmentRevision,
-                  actorId: assigneeId,
-                  actorKind: "ai",
-                  actionId: action.id,
-                  operationKey: `work-transition:${id}`,
-                  causeId: eventId,
-                  causeType: "task-event",
-                  evidenceReference: resultId === id ? "execution" : "file",
-                  evidence: { kind: "model-result", resultId },
+              const transitioned = await this.modules.crm.task.transition({
+                storeId,
+                taskId,
+                expectedRevision: latest.revision,
+                expectedAssignmentRevision: assignmentRevision,
+                actorId: assigneeId,
+                actorKind: "ai",
+                actionId: action.id,
+                operationKey: `work-transition:${eventId}:${latest.revision}`,
+                causeId: eventId,
+                causeType: "task-event",
+                evidence: {
+                  kind: "model-result",
+                  ...(resultFileId && { fileId: resultFileId }),
                 },
-                id,
-              );
+              });
               if (nextStage && transitioned.status !== "closed") {
+                const entered =
+                  await this.modules.crm.tasksToStages.stateForTask(
+                    taskId,
+                    transitioned.stageId,
+                  );
+                if (!entered) {
+                  throw new Error(
+                    "Consistency error. The active task stage is missing",
+                  );
+                }
+                await this.stageLinks.link({
+                  executionId: id,
+                  crmModuleTaskStageId: entered.id,
+                });
                 const assigned = await subject.customerWork.assignStageEmployee(
                   transitioned,
                   nextStage,

@@ -1,4 +1,3 @@
-import { createService as createTasksToTasksToStagesService } from "@sps/crm/relations/tasks-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createTasksToStagesToEcommerceModuleOrdersToFileStorageModuleFilesService } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createTasksToStagesToEcommerceModuleStoresToProductsService } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createTasksToStagesToEcommerceModuleOrdersService } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
@@ -33,9 +32,6 @@ import { createService as createTasksToEcommerceModuleOrdersService } from "@sps
 
 export function createServices(assembly: IAppAssembly) {
   return {
-    get tasksToTasksToStages() {
-      return createTasksToTasksToStagesService(assembly);
-    },
     get tasksToStagesToEcommerceModuleOrdersToFileStorageModuleFiles() {
       return createTasksToStagesToEcommerceModuleOrdersToFileStorageModuleFilesService(
         assembly,

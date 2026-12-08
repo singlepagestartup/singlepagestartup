@@ -227,16 +227,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async consultationForOrderTask(
     orderTaskId: string,
     consultationTaskId: string,
+    orderId: string,
   ) {
-    await trackRepositoryRead(TaskLink, this.db);
+    await Promise.all([
+      trackRepositoryRead(TaskLink, this.db),
+      trackRepositoryRead(TaskOrder, this.db),
+    ]);
     const [link] = await this.db
       .select({ id: TaskLink.id })
       .from(TaskLink)
+      .innerJoin(TaskOrder, eq(TaskOrder.taskId, TaskLink.taskId))
       .where(
         and(
           eq(TaskLink.taskId, orderTaskId),
           eq(TaskLink.relatedTaskId, consultationTaskId),
           eq(TaskLink.variant, "consultation"),
+          eq(TaskOrder.orderId, orderId),
+          eq(TaskOrder.variant, "opening"),
         ),
       )
       .limit(1);

@@ -5,7 +5,6 @@ import { createService as createOrders } from "@sps/crm/relations/tasks-to-stage
 import { createService as createOffers } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createBudgetWallet } from "@sps/crm/relations/tasks-to-stages-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import { createService as createRequests } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { createService as createRelatedTasks } from "@sps/crm/relations/tasks-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import type {
   ITaskEventDetail,
   ITaskEventReferenceInput,
@@ -55,7 +54,6 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
       createOrders(this.appAssembly),
       createOffers(this.appAssembly),
       createBudgetWallet(this.appAssembly),
-      createRelatedTasks(this.appAssembly),
       createRequests(this.appAssembly),
     ];
   }
@@ -136,18 +134,15 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
         };
       }
       const { evidence, cartSelection, ...facts } = detail;
-      const parsed = evidence && taskEvidenceSchema.safeParse(evidence);
       const restored: ITaskEventDetail = facts;
-      if (parsed?.success) restored.evidence = parsed.data;
-      else if (
-        evidence?.kind === "order-created" &&
-        evidence.orderId &&
-        !evidence.orderTaskId
-      )
-        restored.evidence = {
-          kind: "order-created",
-          orderId: evidence.orderId,
-        };
+      if (evidence?.kind === "order-created") {
+        restored.evidence = { kind: evidence.kind };
+      } else if (evidence) {
+        const parsed = taskEvidenceSchema.safeParse(evidence);
+        if (parsed.success) {
+          restored.evidence = parsed.data;
+        }
+      }
       if (
         cartSelection?.proposalId &&
         cartSelection.offerId &&
@@ -480,22 +475,14 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
       input.detail.messageId ||
       input.detail.replyActionId ||
       (input.causeType === "request" && input.causeId) ||
-      (input.evidenceReference &&
-        input.detail.evidence?.kind === "model-result" &&
-        input.detail.evidence.resultId)
+      (input.detail.evidence?.kind === "model-result" &&
+        input.detail.evidence.fileId)
     ) {
       throw new Error(
         "Configuration error. Task event references require their owning module",
       );
     }
-    const {
-      actorId,
-      causeId,
-      causeType,
-      causeExecutionId,
-      evidenceReference,
-      ...fields
-    } = data;
+    const { actorId, causeId, causeType, evidenceReference, ...fields } = data;
     return this.owner().transaction(async () => {
       const { workRequestEventId, ...storedDetail } = input.detail;
       let workRequestRevision: number | undefined;

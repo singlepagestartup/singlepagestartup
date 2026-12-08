@@ -91,7 +91,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
   }
 
-  async eventCauses(eventIds: string[]) {
+  async proposalCauses(eventIds: string[]) {
     const originLink = alias(Table, "originating_execution_event");
     const origin = alias(TaskStage, "originating_work_event");
     await trackRepositoryRead(Table, this.db);
@@ -119,16 +119,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           inArray(Table.crmModuleTaskStageId, eventIds),
-          or(
-            and(
-              eq(Table.variant, "cart-proposal"),
-              eq(TaskStage.kind, "customer-cart-approved"),
-            ),
-            and(
-              inArray(Table.variant, ["model-result", "transition"]),
-              eq(TaskStage.kind, "transitioned"),
-            ),
-          ),
+          eq(Table.variant, "cart-proposal"),
+          eq(TaskStage.kind, "customer-cart-approved"),
         ),
       );
   }

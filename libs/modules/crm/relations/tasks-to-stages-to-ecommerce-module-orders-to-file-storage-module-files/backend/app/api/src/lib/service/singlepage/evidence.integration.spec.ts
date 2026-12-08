@@ -110,8 +110,7 @@ it("restores accepted and delivered files and the original payment on a repeated
           persisted: { kind: "result-accepted" },
         },
         {
-          evidence: { kind: "model-result", resultId: preview.id },
-          reference: "file",
+          evidence: { kind: "model-result", fileId: preview.id },
           persisted: { kind: "model-result" },
         },
         {
@@ -163,6 +162,10 @@ it("restores accepted and delivered files and the original payment on a repeated
             stage: "in-transit",
           },
         },
+        {
+          evidence: { kind: "model-result" },
+          persisted: { kind: "model-result" },
+        },
       ];
       for (const { evidence, reference, persisted } of assertions) {
         const row = await append(evidence, reference);
@@ -178,6 +181,9 @@ it("restores accepted and delivered files and the original payment on a repeated
             .evidence,
         ).toEqual(evidence);
       }
+      await expect(
+        append({ kind: "model-result", fileId: original.id }),
+      ).rejects.toThrow("result file");
       await expect(
         append(
           { kind: "file-access", orderId: order.id, grantId: preview.id },

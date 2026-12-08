@@ -693,13 +693,29 @@ it("continues an open task on its original stage ID when a saved delivery graph 
     actionId: "advance",
     causeId: event!.id,
     operationKey: `stage-complete:${event!.id}`,
-    evidence: { kind: "model-result" as const, resultId: randomUUID() },
+    evidence: { kind: "model-result" as const },
   };
-  const completed = await workflow.task.transition(transition);
-  expect(completed).toMatchObject({ stageId: "follow-up", status: "active" });
-  expect((await workflow.task.transition(transition)).revision).toBe(
-    completed.revision,
+  await expect(workflow.task.transition(transition)).rejects.toThrow(
+    "must use applyStageDecision",
   );
+  const decision = {
+    ...taskScope,
+    assigneeId: employee,
+    expectedAssignmentRevision: assigned.assignmentRevision,
+    expectedRevision: latest.revision,
+    stageId: assigned.stageId,
+    decision: "advance" as const,
+  };
+  const completed = await workflow.task.applyStageDecision(decision);
+  expect(completed).toMatchObject({
+    applied: true,
+    task: { stageId: "follow-up", status: "active" },
+  });
+  const replay = await workflow.task.applyStageDecision(decision);
+  expect(replay).toMatchObject({
+    applied: false,
+    task: { revision: completed.task.revision },
+  });
   expect(await workflow.tasksToStages.stageStates(task.id)).toEqual({
     deliver: "completed",
     "follow-up": "current",
@@ -1833,7 +1849,7 @@ it("reads the intake form from the request's submission link", async () => {
   }
 });
 
-it("keeps converted consultation evidence for both canonical and older opening order links", async () => {
+it("closes a consultation using the order task links and stores only the outcome", async () => {
   const { workflow, scope, task, openInput, actorId } = await fixture({
     initialStageId: "consultation",
     stages: [
@@ -1879,7 +1895,6 @@ it("keeps converted consultation evidence for both canonical and older opening o
       actorKind: "system" as const,
       expectedRevision: task.revision,
       operationKey,
-      causeId: orderTask.id,
       actionId: "convert",
       evidence,
     };
@@ -1899,24 +1914,16 @@ it("keeps converted consultation evidence for both canonical and older opening o
       task.id,
       operationKey,
     );
-    expect(event).toMatchObject({
-      causeId: orderTask.id,
-      detail: { evidence },
-    });
-
-    const opened = await workflow.tasksToStages.byOperation(
-      orderTask.id,
-      openingKey,
-    );
+    expect(event?.causeId).toBeNull();
+    expect(event?.detail.evidence).toEqual({ kind: "order-created" });
     const sql = getPostgresClient();
-    await sql`update sps_cm_tasks_to_orders set variant='default' where task_id=${orderTask.id}`;
-    await sql`insert into sps_cm_task_event_order (task_to_stage_id, ecommerce_module_order_id) values (${opened?.id}, ${order.id})`;
-    expect(
-      await workflow.tasksToStages.byOperation(task.id, operationKey),
-    ).toMatchObject({
-      causeId: orderTask.id,
-      detail: { evidence },
-    });
+    const [stored] =
+      await sql`select detail, external_cause from sps_cm_tasks_to_stages where id=${event!.id}`;
+    expect(stored.detail.evidence).toEqual({ kind: "order-created" });
+    expect(stored.external_cause).toBeNull();
+    expect((await workflow.task.transition(conversion)).revision).toBe(
+      converted.revision,
+    );
   } finally {
     await ecommerce.order.delete({ id: order.id });
   }

@@ -59,6 +59,8 @@ ownership of values passed at runtime.
   reply are executions by their respective Subjects. Attach their input and
   output messages, task-stage rows and Billing transactions through the
   corresponding RBAC relations. The stage instruction defines the work.
+  CRM accepts the decision against the task and assignment revisions. RBAC
+  links the Execution to the stage reached by that decision.
 - RBAC owns Subject-to-File ownership and creates the link in the transaction
   that saves the private file. File Storage owns bytes and storage metadata.
 - `libs/modules/startup` is the project widget module. The `startup` extension

@@ -1,4 +1,3 @@
-import { serviceBootstrap as tasksToTasksToStagesApp } from "@sps/crm/relations/tasks-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as tasksToStagesToEcommerceModuleOrdersToFileStorageModuleFilesApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as tasksToStagesToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as tasksToStagesToEcommerceModuleOrdersApp } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
@@ -43,11 +42,6 @@ export class Apps {
   }
 
   bindApps() {
-    this.apps.push({
-      type: "relation",
-      route: "/tasks-to-tasks-to-stages",
-      app: createModuleChildApp(tasksToTasksToStagesApp, this.assembly),
-    });
     this.apps.push({
       type: "relation",
       route:

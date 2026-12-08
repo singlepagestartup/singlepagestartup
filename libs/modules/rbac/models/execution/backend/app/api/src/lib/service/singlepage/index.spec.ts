@@ -490,8 +490,11 @@ it.each([undefined, "finish"])(
     expect(publishResultFromRun).not.toHaveBeenCalled();
     if (actionId) {
       expect(transition).toHaveBeenCalledWith(
-        expect.objectContaining({ actionId }),
-        "execution",
+        expect.objectContaining({
+          actionId,
+          operationKey: "work-transition:event:4",
+          evidence: { kind: "model-result" },
+        }),
       );
     } else {
       expect(transition).not.toHaveBeenCalled();

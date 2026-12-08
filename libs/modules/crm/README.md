@@ -102,3 +102,9 @@ and existing references continue to resolve.
 RBAC Execution links paid agent work to its task stage and Billing transaction. For a customer hold or a transfer made independently of a model call, the [task-stage transaction](./relations/tasks-to-stages-to-billing-module-transactions/README.md) identifies the event that caused the payment. Billing links later movements to the original transaction.
 
 The [task–order](./relations/tasks-to-ecommerce-module-orders/README.md) and [task–offer](./relations/tasks-to-ecommerce-module-stores-to-products/README.md) links use the `opening` variant for the order and offer selected when the task was created. A submitted form is identified through its request. For a result review, the task event refers to the exact order attachment that was shown to the customer.
+
+A storefront consultation and each resulting order have separate tasks.
+The order task links to its consultation through `tasks-to-tasks` and to its
+opening Order through `tasks-to-ecommerce-module-orders`. When the current
+consultation stage accepts a created order as its completion condition, CRM
+verifies both links and the store and customer before closing the consultation.

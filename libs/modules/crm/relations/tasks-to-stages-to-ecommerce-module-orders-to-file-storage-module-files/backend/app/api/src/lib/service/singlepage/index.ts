@@ -29,8 +29,10 @@ export class Service
         orderId = evidence.orderId;
         break;
       case "model-result":
-        if (input.evidenceReference !== "file") return { data: input };
-        fileId = evidence.resultId;
+        if (!evidence.fileId) {
+          return { data: input };
+        }
+        fileId = evidence.fileId;
         break;
       case "delivery":
       case "file-access":
@@ -88,7 +90,7 @@ export class Service
       switch (variant) {
         case "model-result":
           values.set(eventId, {
-            detail: { evidence: { kind: variant, resultId: fileId } },
+            detail: { evidence: { kind: variant, fileId } },
           });
           break;
         case "result-accepted":
