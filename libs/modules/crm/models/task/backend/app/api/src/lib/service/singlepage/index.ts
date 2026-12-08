@@ -38,6 +38,7 @@ import {
   taskScopeSchema,
   transferTaskCustomerSchema,
   transitionTaskSchema,
+  type IAdminRecord,
   type IApplyTaskStageDecision,
   type IApplyTimer,
   type IModel,
@@ -155,6 +156,18 @@ export class Service extends CRUDService<TTask> {
   }
 
   private async project(rows: TRawTask[]): Promise<TTask[]> {
+    return (await this.projectAdminRecords(rows)).map((row) => {
+      const { customerId, funnelId, publicationId, storeId } = row;
+      if (!customerId || !funnelId || !publicationId || !storeId) {
+        throw new Error(
+          `Consistency error. Task ${row.id} has no funnel or customer`,
+        );
+      }
+      return { ...row, customerId, funnelId, publicationId, storeId };
+    });
+  }
+
+  private async projectAdminRecords(rows: TRawTask[]): Promise<IAdminRecord[]> {
     if (!rows.length) {
       return [];
     }
@@ -178,20 +191,16 @@ export class Service extends CRUDService<TTask> {
     return rows.map((row) => {
       const participant = participants.get(row.id);
       const scope = scopesById.get(row.id);
-      if (!participant || !scope) {
-        throw new Error(
-          `Consistency error. Task ${row.id} has no funnel or customer`,
-        );
-      }
       const offers = commerce.offers.filter((offer) => offer.taskId === row.id);
       const orders = commerce.orders.filter((order) => order.taskId === row.id);
       const opening = primaryById.get(row.id);
       return {
         ...row,
-        ...participant,
-        storeId: scope.storeId,
-        funnelId: scope.funnelId,
-        publicationId: scope.funnelId,
+        customerId: participant?.customerId ?? null,
+        assigneeId: participant?.assigneeId ?? null,
+        storeId: scope?.storeId ?? null,
+        funnelId: scope?.funnelId ?? null,
+        publicationId: scope?.funnelId ?? null,
         offerId: opening?.offerId ?? offers[0]?.offerId ?? null,
         productId: opening?.productId ?? offers[0]?.productId ?? null,
         orderId: opening?.orderId ?? orders[0]?.orderId ?? null,
@@ -291,6 +300,11 @@ export class Service extends CRUDService<TTask> {
     const query = await this.query(props);
     const rows = await super.find(query);
     return this.project(rows);
+  }
+
+  async findAdminRecords(props?: Parameters<CRUDService<TTask>["find"]>[0]) {
+    const query = await this.query(props);
+    return this.projectAdminRecords(await super.find(query));
   }
 
   override async count(props?: Parameters<CRUDService<TTask>["count"]>[0]) {

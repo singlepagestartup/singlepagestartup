@@ -29,6 +29,17 @@ export interface IModel extends ISelectSchema, ITaskParticipants {
   offerIds: string[];
   orderIds: string[];
 }
+
+export interface IAdminRecord extends Omit<
+  IModel,
+  "funnelId" | "publicationId" | "storeId" | "customerId"
+> {
+  funnelId: string | null;
+  publicationId: string | null;
+  storeId: string | null;
+  customerId: string | null;
+}
+
 export const selectSchema = taskRecordSchema.extend({
   funnelId: z.uuid(),
   publicationId: z.uuid(),

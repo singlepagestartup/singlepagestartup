@@ -40,7 +40,7 @@ const columns = {
   ],
   funnel: ["name", "kind", "storeId"],
   stage: ["name", "key"],
-  task: ["status", "stageId", "funnelId"],
+  task: ["status", "stageId", "funnelId", "customerId"],
   "funnels-to-stages": ["funnelId", "stageId", "position"],
   "funnels-to-tasks": ["funnelId", "taskId"],
   "tasks-to-stages": ["taskId", "stageId", "revision"],

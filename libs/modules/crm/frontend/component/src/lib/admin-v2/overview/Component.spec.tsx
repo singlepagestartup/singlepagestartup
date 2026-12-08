@@ -1,6 +1,9 @@
 /** @jest-environment jsdom */
 import { render, screen } from "@testing-library/react";
-import { AdminV2Overview } from "@sps/crm/frontend/component";
+import {
+  AdminV2Overview,
+  AdminV2SidebarModuleItem,
+} from "@sps/crm/frontend/component";
 import { useAdminRecords as useFunnels } from "@sps/crm/models/funnel/sdk/client";
 import { useAdminRecords as useStages } from "@sps/crm/models/stage/sdk/client";
 import { useAdminRecords as useTasks } from "@sps/crm/models/task/sdk/client";
@@ -33,7 +36,6 @@ const routes = [
   { resource: "funnel", useRecords: useFunnels },
   { resource: "stage", useRecords: useStages },
   { resource: "task", useRecords: useTasks },
-  { resource: "tasks-to-stages", useRecords: useTasksToStages },
 ] as const;
 
 beforeEach(() => {
@@ -105,11 +107,11 @@ it("avoids reading invalid records and hides relations when a read is denied", (
     <AdminV2Overview
       language="ru"
       isServer={false}
-      url="/admin/crm/tasks-to-stages/invalid"
+      url="/admin/crm/task/invalid"
     />,
   );
   expect(screen.getByText("Record not found.")).toBeTruthy();
-  expect(useTasksToStages).not.toHaveBeenCalled();
+  expect(useTasks).not.toHaveBeenCalled();
   expect(screen.queryByTestId("relations")).toBeNull();
 
   jest.mocked(useTasks).mockReturnValue({
@@ -126,6 +128,19 @@ it("avoids reading invalid records and hides relations when a read is denied", (
   );
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.queryByTestId("relations")).toBeNull();
+});
+
+it("keeps relation tables off the module overview and sidebar", () => {
+  const props = { language: "ru", isServer: false, url: "/admin/crm" };
+  render(
+    <>
+      <AdminV2SidebarModuleItem {...props} />
+      <AdminV2Overview {...props} />
+    </>,
+  );
+  expect(screen.getAllByRole("link", { name: "task" })).toHaveLength(2);
+  expect(screen.queryByRole("link", { name: "tasks-to-stages" })).toBeNull();
+  expect(useTasksToStages).not.toHaveBeenCalled();
 });
 
 it("keeps the saved details mounted after a transient refresh error", () => {

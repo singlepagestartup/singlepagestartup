@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { v5 as stageUuid } from "uuid";
 import { eq } from "drizzle-orm";
+import qs from "qs";
 import { createAppAssembly } from "@sps/shared-backend-api";
 import {
   getDrizzle,
@@ -10,6 +11,7 @@ import {
 import { createService as createStore } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
 import { createServices } from "@sps/crm/backend/app/api/src/lib/services";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
+import { bootstrap as bootstrapTask } from "../../bootstrap";
 import type { ITaskEventReferenceValues } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { type ISaveFunnel } from "@sps/crm/models/funnel/sdk/model";
 import type { IApplyTaskStageDecision } from "@sps/crm/models/task/sdk/model";
@@ -175,6 +177,7 @@ async function fixture(
   };
   const task = await workflow.task.open(openInput);
   return {
+    assembly,
     workflow,
     scope,
     actorId,
@@ -217,6 +220,58 @@ afterEach(async () => {
 afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
+});
+
+it("lists and opens incomplete tasks in admin without allowing workflow reads", async () => {
+  const { assembly, workflow, task } = await fixture();
+  const incompleteId = randomUUID();
+  const db = getDrizzle({});
+  await db.insert(Task).values({
+    id: incompleteId,
+    stageId: task.stageId,
+    status: "active",
+    openingKey: randomUUID(),
+    openingDigest: "incomplete-task-fixture",
+  });
+  try {
+    const { app } = await bootstrapTask(assembly);
+    const read = async (ids: string[]) => {
+      const query = qs.stringify({
+        filters: {
+          and: [{ column: "id", method: "inArray", value: ids }],
+        },
+        limit: ids.length,
+      });
+      const response = await app.hono.request(`/admin-records?${query}`);
+      expect(response.status).toBe(200);
+      return (await response.json()).data;
+    };
+    const incomplete = {
+      id: incompleteId,
+      funnelId: null,
+      customerId: null,
+    };
+    const records = await read([task.id, incompleteId]);
+    expect(records).toHaveLength(2);
+    expect(records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining(incomplete),
+        expect.objectContaining({
+          id: task.id,
+          funnelId: task.funnelId,
+          customerId: task.customerId,
+        }),
+      ]),
+    );
+    expect(await read([incompleteId])).toEqual([
+      expect.objectContaining(incomplete),
+    ]);
+    await expect(workflow.task.findById({ id: incompleteId })).rejects.toThrow(
+      "has no funnel or customer",
+    );
+  } finally {
+    await db.delete(Task).where(eq(Task.id, incompleteId));
+  }
 });
 
 it("uses one saved configuration for existing and new tasks", async () => {
