@@ -244,6 +244,10 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
     created: (id) => messageDelivery.publish(id),
     linked: (id) => messageDelivery.linked(id),
   });
+  const channel = {
+    name: "Test channel",
+    link: "https://example.invalid/channel",
+  };
   const configuration = jest
     .spyOn(
       agent as unknown as {
@@ -255,8 +259,7 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
       isConfigured: true,
       isPartiallyConfigured: false,
       id: "-1",
-      name: "Test channel",
-      link: "https://example.invalid/channel",
+      ...channel,
     });
   const native = jest
     .spyOn(TelegramMessageDelivery.prototype, "deliver")
@@ -356,9 +359,8 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
             author: request.socialModuleProfileId,
             chat: request.socialModuleChatId,
             thread: request.socialModuleThreadId,
-            hasChannel: request.data.description?.includes(
-              "https://example.invalid/channel",
-            ),
+            channelLink: request.data.description?.split("\n\n").at(-1),
+            interaction: request.data.interaction,
             source: request.data.sourceSystemId,
           }));
           expect(replies).toEqual([
@@ -367,7 +369,10 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
               author: botProfile.id,
               chat: chat.id,
               thread: thread.id,
-              hasChannel: true,
+              channelLink: `[${channel.name}](${channel.link})`,
+              interaction: {
+                inline_keyboard: [[{ text: channel.name, url: channel.link }]],
+              },
               source: expect.stringMatching(/^telegram-reply:/),
             },
           ]);
