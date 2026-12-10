@@ -437,9 +437,10 @@ it.each([
         }
         const request = JSON.parse(String(options?.body));
         const context = JSON.stringify(request.messages);
-        const decision = context.includes(
-          "Decide whether the current CRM stage condition",
-        );
+        const [decisionPrompt, offeredResults] = (
+          request.messages[0]?.content ?? ""
+        ).split("\nReturn only the JSON result for the applicable choice: ");
+        const decision = offeredResults !== undefined;
         expect(request.model).toBe(decision ? "gpt-6.2-sol" : "gpt-6.2-astra");
         if (!decision && moveDuringTextReply) {
           const move = moveDuringTextReply;
@@ -448,6 +449,16 @@ it.each([
         }
         let output: string;
         if (decision) {
+          const [decisionContext] = decisionPrompt.split("\n", 1);
+          const state: {
+            currentStage: { onEntryOrWork: string };
+            verifiedState: { paid: boolean; trigger: { kind: string } };
+          } = JSON.parse(decisionContext);
+          const routes = new Set<string>(
+            (JSON.parse(offeredResults) as { result: string }[]).map(
+              ({ result }) => JSON.parse(result).route,
+            ),
+          );
           const transcript: { messageId: string; text?: string }[] =
             request.messages
               .filter((message: { role: string }) => message.role === "user")
@@ -460,9 +471,7 @@ it.each([
               transcript.some(({ text }) => text === questions.clarify),
             ).toBe(true);
           }
-          const handback = context.includes(
-            "Control has returned from a human manager",
-          );
+          const handback = state.verifiedState.trigger.kind === "handback";
           if (handback && expectHandbackHistory) {
             expect(transcript.map((t) => t.text)).toEqual(
               expect.arrayContaining([
@@ -473,15 +482,27 @@ it.each([
             );
             expect(context).toContain(outlineEvidence);
           }
-          output = JSON.stringify(
-            !handback && triggering?.text?.endsWith(questions.refuse)
-              ? { refusalMessageId: triggering.messageId }
-              : {
-                  complete: context.includes(outlineEvidence)
-                    ? context.includes(outlineOutput)
-                    : context.includes(questions.confirm),
-                },
-          );
+          let route = routes.has("stay_reply") ? "stay_reply" : "stay";
+          const currentInstruction = state.currentStage.onEntryOrWork;
+          if (!handback && triggering?.text?.endsWith(questions.refuse)) {
+            route = "cancel";
+          } else if (currentInstruction === reviewInstruction) {
+            if (state.verifiedState.paid) {
+              route = "complete";
+            }
+          } else if (currentInstruction === nextStageInstruction) {
+            if (
+              !handback &&
+              triggering?.text === "Please review the outline." &&
+              transcript.some(({ text }) => text === outlineOutput)
+            ) {
+              route = "advance_reply";
+            }
+          } else if (!handback && triggering?.text === questions.confirm) {
+            route = "advance_reply";
+          }
+          expect(routes).toContain(route);
+          output = JSON.stringify({ route });
         } else if (
           context.includes("The human manager has returned control") &&
           expectHandbackHistory
@@ -608,6 +629,9 @@ it.each([
               kind: "message",
               id: messageId,
             });
+            if (providerFailure) {
+              throw providerFailure;
+            }
             if (!result) throw new Error("Expected an assigned message");
             return result;
           };
@@ -958,7 +982,7 @@ it.each([
               subject.customerWork.completeStageCheck(stale, randomUUID(), {
                 stageId: original.stageId,
                 publicationId: original.publicationId,
-                stay: false,
+                outcome: "advance_reply",
               }),
             ).resolves.toBe("stale");
             const input = await chat.post("Is the manager here?");
@@ -1067,7 +1091,7 @@ it.each([
             expect(
               assessmentRuns.find((row) => row.stepKey === "stage-check")
                 ?.result,
-            ).toMatchObject({ text: '{"complete":false}' });
+            ).toMatchObject({ text: '{"route":"stay_reply"}' });
             expect(provider.mock.calls.length).toBe(beforeAssessment + 2);
             const afterAssessment = await billing.walletsToCurrencies.total(
               storeWallet,
@@ -1109,7 +1133,8 @@ it.each([
             await subject.processCustomerMessage(fresh);
             await expect(readsFor(fresh)).resolves.toHaveLength(1);
             expect(await worker.findExecution(canceled.id)).toMatchObject({
-              result: { text: JSON.stringify({ refusalMessageId: fresh }) },
+              eventId: fresh,
+              result: { text: '{"route":"cancel"}' },
             });
             expect(await crm.task.get(scope)).toMatchObject({
               status: "closed",
@@ -1691,7 +1716,7 @@ it.each([
               stageId: "scope",
               executorId: workEmployee,
               requesterId: discussion.buyer.id,
-              result: { text: '{"complete":false}' },
+              result: { text: '{"route":"stay_reply"}' },
             });
             for (const execution of firstResults) {
               expect(await links(execution.id)).toContainEqual(
@@ -1776,7 +1801,7 @@ it.each([
             expect(advanced).toMatchObject({
               stageId: "scope",
               stepKey: "stage-check",
-              result: { text: '{"complete":true}' },
+              result: { text: '{"route":"advance_reply"}' },
             });
             expect(await crm.task.get(discussion.scope)).toMatchObject({
               stageId: "outline",
@@ -2220,8 +2245,9 @@ it.each([
             expect(provider).toHaveBeenCalledTimes(callsAfterRefusal);
             expect(await worker.findExecution(refused.id)).toMatchObject({
               stepKey: "stage-check",
+              eventId: refusalMessage,
               result: {
-                text: JSON.stringify({ refusalMessageId: refusalMessage }),
+                text: '{"route":"cancel"}',
               },
             });
             expect(await crm.task.get(declining.scope)).toMatchObject({
