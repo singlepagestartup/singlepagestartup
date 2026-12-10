@@ -1,5 +1,6 @@
 import {
   systemEvidence,
+  serviceFunnelAssignee,
   type IFunnelDefinition,
   type TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
@@ -25,6 +26,11 @@ export function validateFunnelDefinition(
   if (!activeStageIds.has(definition.initialStageId)) {
     throw new Error(
       "Validation error. The initial stage must be in the funnel",
+    );
+  }
+  if (kind === "individual-service" && !serviceFunnelAssignee(definition)) {
+    throw new Error(
+      "Validation error. Select one store AI employee for the entire service funnel",
     );
   }
   for (const stage of definition.stages) {
@@ -98,8 +104,7 @@ export function validateFunnelDefinition(
       }
       if (
         !(
-          definition.progression === "linear" &&
-          waiting.expectedEvent === "message"
+          kind === "individual-service" && waiting.expectedEvent === "message"
         ) &&
         !stage.actions.some((action) =>
           action.evidence.includes(waiting.expectedEvent),

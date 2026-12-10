@@ -70,6 +70,8 @@ describe("Given: the payment-intent provider handler", () => {
       markCheckoutExposed: jest.fn(),
       settleFreePayment: jest.fn(),
       module: {
+        paymentIntentsToInvoices: { find: jest.fn() },
+        invoice: { find: jest.fn() },
         currency: {
           findById: jest.fn().mockResolvedValue({
             id: "currency-1",
@@ -126,6 +128,54 @@ describe("Given: the payment-intent provider handler", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+
+  it.each(["0xprocessing", "telegram-star"])(
+    "rejects a wrong currency before sending a positive %s checkout",
+    async (provider) => {
+      const service = createService({ allowedProviders: [provider] });
+      service.module.currency.findById.mockResolvedValue({
+        id: "currency-1",
+        slug: "eur",
+      });
+      const response = await createPayment({ service, provider });
+      expect(response.status).toBe(400);
+      expect(service.claimCheckoutDispatch).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns an already delivered Telegram invoice without sending a second message", async () => {
+    const service = createService({ allowedProviders: ["telegram-star"] });
+    service.findById.mockResolvedValue({
+      ...paymentIntent,
+      checkoutProvider: "telegram-star",
+      checkoutDispatchState: "exposed",
+      checkoutMetadata: { account: "channel" },
+      checkoutCurrencyId: "currency-1",
+    });
+    service.claimCheckoutDispatch.mockResolvedValue(false);
+    service.module.currency.findById.mockResolvedValue({
+      id: "currency-1",
+      slug: "xtr",
+    });
+    const invoice = {
+      id: "invoice-1",
+      provider: "telegram-star",
+      status: "open",
+      paymentUrl: "",
+    };
+    service.module.paymentIntentsToInvoices.find.mockResolvedValue([
+      { invoiceId: invoice.id },
+    ]);
+    service.module.invoice.find.mockResolvedValue([invoice]);
+    const response = await createPayment({
+      service,
+      provider: "telegram-star",
+    });
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toEqual({ data: invoice });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
   it("uses frozen checkout terms and omits recovery fields from a durable provider response", async () => {
     const service = createService({ allowedProviders: ["stripe"] });

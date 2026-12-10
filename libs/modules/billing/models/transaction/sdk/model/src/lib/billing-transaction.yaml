@@ -20,7 +20,10 @@ properties:
   currencyId: { type: string, format: uuid }
   purpose: { type: string }
   kind:
-    { type: string, enum: [reserve, transfer, allocation, movement, charge] }
+    {
+      type: string,
+      enum: [reserve, transfer, allocation, movement, charge, payment, payment-application],
+    }
   state: { type: string, enum: [held, released, settled, posted] }
   amount:
     type: string
@@ -31,6 +34,10 @@ properties:
   fundingPrecision: { type: integer, nullable: true }
   chargeLabel: { type: string }
   providerConfirmation: { type: string }
+  provider: { type: string, nullable: true }
+  providerInvoicePaymentId: { type: string, nullable: true }
+  providerChargeId: { type: string, nullable: true }
+  providerBalanceTransactionId: { type: string, nullable: true }
   settlement:
     type: object
     nullable: true

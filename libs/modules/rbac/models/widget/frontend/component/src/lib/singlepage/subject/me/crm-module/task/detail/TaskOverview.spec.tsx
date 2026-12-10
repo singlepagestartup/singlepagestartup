@@ -100,7 +100,7 @@ const detail: ICrmWorkspaceTaskDetail = {
     storeId: "store-1",
     revision: 5,
     name: "Обложки",
-    kind: "individual-service",
+    kind: "consultation",
     definition: {
       initialStageId: "intake",
       stages: [
@@ -614,4 +614,74 @@ it("keeps the same participant rows and profile links when a task closes", () =>
   }
   expect(section.queryByRole("button", { name: "Назначить" })).toBeNull();
   expect(onAssign).not.toHaveBeenCalled();
+});
+
+it("lets the store manager take over a service chat and return it to its original agent", async () => {
+  const agentTask = {
+    ...detail.task,
+    assigneeId: employee.id,
+    assigneeKind: "ai" as const,
+    assignedAgentId: employee.id,
+  };
+  const service = {
+    ...detail,
+    thread: {
+      id: "thread-1",
+      chatId: "chat-1",
+      actorProfileId: "actor-profile",
+      canSend: false,
+      title: "Чат",
+    },
+    funnel: { ...detail.funnel, kind: "individual-service" as const },
+  };
+  mockCommand.mockReset().mockResolvedValue(undefined);
+  const store = { id: "store-1", slug: "shop" } as ComponentProps<
+    typeof ClientComponent
+  >["ecommerceModuleStore"];
+  const view = () => (
+    <ClientComponent
+      widgetId="store-widget"
+      crmModuleTaskId={agentTask.id}
+      ecommerceModuleStore={store}
+      language="ru"
+    />
+  );
+  mockUseDetail.mockReturnValue({ data: { ...service, task: agentTask } });
+  const first = render(view());
+  expect(screen.getByRole("radio", { name: employee.name })).toBeChecked();
+  expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "Сменить этап" }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("radio", { name: "Мария" }));
+  expect(mockCommand).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() =>
+    expect(mockCommand).toHaveBeenCalledWith({
+      kind: "assign",
+      assignment: expect.objectContaining({ assigneeId: "manager-1" }),
+    }),
+  );
+  mockUseDetail.mockReturnValue({
+    data: {
+      ...service,
+      task: {
+        ...agentTask,
+        assigneeId: "manager-1",
+        assigneeKind: "human",
+        assignmentRevision: 2,
+      },
+    },
+  });
+  first.rerender(view());
+  expect(screen.getByRole("button", { name: "Сменить этап" })).toBeVisible();
+  expect(screen.getByRole("radio", { name: "Мария" })).toBeChecked();
+  await userEvent.click(screen.getByRole("radio", { name: employee.name }));
+  await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() =>
+    expect(mockCommand).toHaveBeenLastCalledWith({
+      kind: "assign",
+      assignment: expect.objectContaining({ assigneeId: employee.id }),
+    }),
+  );
 });

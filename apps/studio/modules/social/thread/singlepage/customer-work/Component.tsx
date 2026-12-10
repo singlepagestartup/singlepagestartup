@@ -53,7 +53,7 @@ export function Component(props: IComponentProps) {
       ),
       timelineFooter: props.resultStatus ? (
         <>
-          <ResultReview {...props} resultId={resultId} />
+          <OrderResult {...props} resultId={resultId} />
           {props.delivery}
         </>
       ) : (
@@ -71,10 +71,8 @@ export function Component(props: IComponentProps) {
   });
 }
 
-function ResultReview(props: IComponentProps & { resultId: string }) {
-  const active =
-    props.files?.find((file) => file.id === props.acceptedFileId) ??
-    props.files?.at(-1);
+function OrderResult(props: IComponentProps & { resultId: string }) {
+  const active = props.files?.at(-1);
   const status = props.resultStatus;
 
   return (
@@ -86,7 +84,7 @@ function ResultReview(props: IComponentProps & { resultId: string }) {
       <h2 className="text-lg font-semibold">Результат работы</h2>
       {status === "preparing" && (
         <p role="status" className="mt-3 rounded-xl bg-muted p-3 text-sm">
-          Готовим превью. Оплата откроется после подтверждения файла.
+          Готовим черновик.
         </p>
       )}
       {status === "declined" && (
@@ -95,57 +93,19 @@ function ResultReview(props: IComponentProps & { resultId: string }) {
         </p>
       )}
       {active && <FilePreview file={active} />}
-      {status === "review" && active && (
-        <>
-          <p className="mt-4 text-sm font-medium">
-            К оплате после принятия · {props.price.toLocaleString("ru-RU")} ₽
-          </p>
-          <button
-            type="button"
-            className={`${primaryClass} mt-3 w-full`}
-            onClick={() => props.onAccept(active.id)}
-          >
-            Подтвердить файл
-          </button>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {props.onRevision && (
-              <button
-                type="button"
-                className={actionClass}
-                onClick={props.onRevision}
-              >
-                Попросить правку
-              </button>
-            )}
-            <button
-              type="button"
-              className={actionClass}
-              onClick={props.onDecline}
-            >
-              Отказаться
-            </button>
-          </div>
-        </>
+      {status === "awaiting-payment" && (
+        <button
+          type="button"
+          className={`${primaryClass} mt-3 w-full`}
+          onClick={props.onCheckout}
+        >
+          Оплатить заказ · {props.price.toLocaleString("ru-RU")} ₽
+        </button>
       )}
-      {(status === "accepted" || status === "paid") && active && (
-        <>
-          <p
-            role="status"
-            className="mt-4 flex items-center gap-2 text-sm font-medium"
-          >
-            <SharedIcon variant="phosphor" name="check-circle" size={20} />
-            {status === "accepted" ? "Файл подтверждён" : "Файл оплачен"}
-          </p>
-          <button
-            type="button"
-            className={`${primaryClass} mt-3 w-full`}
-            onClick={props.onCheckout}
-          >
-            {status === "accepted"
-              ? "Перейти к оплате"
-              : "Открыть файлы заказа"}
-          </button>
-        </>
+      {status === "paid" && (
+        <p role="status" className="mt-4 text-sm">
+          Заказ оплачен. Напишите в чат, если нужны правки.
+        </p>
       )}
     </aside>
   );

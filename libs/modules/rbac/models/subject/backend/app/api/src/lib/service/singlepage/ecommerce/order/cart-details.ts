@@ -58,7 +58,7 @@ export class Service {
     if (customerWork?.kind === "individual-service") {
       const workMetered = isMeteredPaymentMode(customerWork.paymentMode);
       work = {
-        paymentTiming: workMetered ? "metered" : "after-acceptance",
+        paymentTiming: workMetered ? "metered" : "fixed-result",
         state:
           !workMetered && details.fixedResultPrice
             ? "awaiting-payment"
@@ -128,7 +128,7 @@ export class Service {
                 offerId: current.id,
               })));
           work = {
-            paymentTiming: workTariff ? "metered" : "after-acceptance",
+            paymentTiming: workTariff ? "metered" : "fixed-result",
             state: canOpenDiscussion
               ? "requires-discussion"
               : "discussion-unavailable",

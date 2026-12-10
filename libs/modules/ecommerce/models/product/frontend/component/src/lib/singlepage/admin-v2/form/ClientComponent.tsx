@@ -147,7 +147,6 @@ export function Component(props: IComponentPropsExtended) {
       status={status}
     >
       <div className="flex flex-col gap-6">
-        <MetadataField form={form} />
         <FormField
           ui="shadcn"
           type="text"
@@ -244,6 +243,7 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Select variant"
           options={variants.map((variant) => [variant, variant])}
         />
+        <MetadataField form={form} />
       </div>
     </ParentAdminForm>
   );

@@ -12,37 +12,25 @@ import {
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as Identity } from "@sps/rbac/models/identity/frontend/component";
 import { ProviderDetails } from "@sps/rbac/models/identity/frontend/component/src/lib/singlepage/admin-v2/form/ProviderDetails";
-import { ProviderAssociationForm } from "../form/ProviderAssociationForm";
 
 const providerVariants: ReadonlySet<string> = new Set(
   providerIdentityRelationVariants,
 );
 
 function Row<M extends IAdminRecord>(props: ISubjectsToIdentitiesRowProps<M>) {
-  const { data, onDelete, provider } = props;
+  const { data, onDelete } = props;
   const isProvider = providerVariants.has(data.variant);
-  const canEdit =
-    !props.readOnly &&
-    (!isProvider ||
-      (provider && (!provider.assignment || provider.connection.active)));
+  const canEdit = !props.readOnly && !isProvider;
   const renderEditForm = useCallback(
-    () =>
-      provider ? (
-        <ProviderAssociationForm
-          key={provider.assignment?.id ?? provider.connection.version}
-          language={props.language}
-          id={data.id}
-          provider={provider}
-        />
-      ) : (
-        <AdminForm
-          language={props.language}
-          isServer={false}
-          variant="admin-v2-form"
-          data={{ id: data.id }}
-        />
-      ),
-    [props.language, data.id, provider],
+    () => (
+      <AdminForm
+        language={props.language}
+        isServer={false}
+        variant="admin-v2-form"
+        data={{ id: data.id }}
+      />
+    ),
+    [props.language, data.id],
   );
   const renderSubject = useCallback(
     () => (
@@ -97,16 +85,6 @@ function Row<M extends IAdminRecord>(props: ISubjectsToIdentitiesRowProps<M>) {
           { label: "Variant", value: data.variant },
           { label: "Subject ID", value: data.subjectId },
           { label: "Identity ID", value: data.identityId },
-          ...(data.ownerId ? [{ label: "Owner ID", value: data.ownerId }] : []),
-          ...(data.storeId ? [{ label: "Store ID", value: data.storeId }] : []),
-          ...(provider && !provider.assignment
-            ? [
-                {
-                  label: "Status",
-                  value: provider.connection.active ? "Active" : "Revoked",
-                },
-              ]
-            : []),
         ]}
       />
     </ParentComponent>

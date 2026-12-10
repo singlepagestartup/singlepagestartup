@@ -3,10 +3,8 @@ import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/d
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
 
 export interface IOfferSettings {
-  requiresResultAcceptance?: boolean;
   workPaymentMode?: "metered" | "fixed-result";
   closedForNewOrders?: boolean;
-  fullTextDraftPreview?: true;
   walletDeposit?: true;
   standalone?: boolean;
   requiredDelivery?: boolean;

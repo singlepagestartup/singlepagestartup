@@ -2,7 +2,7 @@ import type { IServicePaymentTimingProps } from "./interface";
 
 export function ServicePaymentTiming({
   language,
-  afterAcceptance,
+  fixedResult,
   workMetered,
 }: IServicePaymentTimingProps) {
   if (workMetered) {
@@ -17,13 +17,13 @@ export function ServicePaymentTiming({
   const labels =
     language === "ru"
       ? {
-          acceptance: "Оплата после того, как вы примете версию в чате заказа.",
+          acceptance: "Посмотрите черновик и оплатите счёт в чате заказа.",
           checkout: "Оплата при оформлении заказа.",
         }
       : {
           acceptance:
-            "Payment is due after you accept a version in the order chat.",
+            "Preview the draft and pay the invoice in the order chat.",
           checkout: "Payment is due at checkout.",
         };
-  return <>{afterAcceptance ? labels.acceptance : labels.checkout}</>;
+  return <>{fixedResult ? labels.acceptance : labels.checkout}</>;
 }

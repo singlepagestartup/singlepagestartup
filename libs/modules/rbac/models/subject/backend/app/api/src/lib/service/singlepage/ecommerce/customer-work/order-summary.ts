@@ -4,7 +4,7 @@ import { currencyPrecision } from "@sps/shared-utils";
 import type { ICustomerWorkOrderSummary } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../index";
 import { Service as WorkExpenses } from "../order/work-expenses";
-import { criteria } from "./utils";
+import { criteria, inIds } from "./utils";
 
 interface IFindProps {
   subjectId: string;
@@ -13,8 +13,108 @@ interface IFindProps {
   offerId?: string;
 }
 
+interface IOrderItemContext {
+  product: string;
+  variant?: string;
+  quantity: number;
+  description?: string;
+}
+
 export class Service {
   constructor(readonly subject: SubjectService) {}
+
+  async forRun(task: {
+    id: string;
+    customerId: string;
+    storeId: string;
+    orderId?: string | null;
+    orderIds?: string[];
+  }) {
+    const { ecommerce } = this.subject.modules;
+    const ids = [
+      ...new Set([
+        ...(task.orderIds ?? []),
+        ...(task.orderId ? [task.orderId] : []),
+      ]),
+    ];
+    const orders: {
+      orderId: string;
+      status: string;
+      items: IOrderItemContext[];
+    }[] = [];
+    for (const orderId of ids) {
+      try {
+        await this.subject.ecommerceModuleOrderAssertAccess({
+          subjectId: task.customerId,
+          orderId,
+        });
+      } catch (error) {
+        if ([403, 404].includes(getHttpErrorType(error).status)) {
+          continue;
+        }
+        throw error;
+      }
+      const stores = await ecommerce.storesToOrders.find(criteria({ orderId }));
+      if (
+        !stores.length ||
+        stores.some((link) => link.storeId !== task.storeId)
+      ) {
+        continue;
+      }
+      const [order, lines] = await Promise.all([
+        ecommerce.order.findById({ id: orderId }),
+        ecommerce.ordersToProducts.find(criteria({ orderId })),
+      ]);
+      if (!order || order.variant === "hidden") {
+        continue;
+      }
+      const productIds = [...new Set(lines.map((line) => line.productId))];
+      const offerIds = [
+        ...new Set(
+          lines.flatMap((line) => (line.offerId ? [line.offerId] : [])),
+        ),
+      ];
+      const [products, offers] = await Promise.all([
+        productIds.length
+          ? ecommerce.product.find(inIds("id", productIds))
+          : [],
+        offerIds.length
+          ? ecommerce.storesToProducts.find(
+              inIds("id", offerIds, { storeId: task.storeId }),
+            )
+          : [],
+      ]);
+      const items: IOrderItemContext[] = [];
+      for (const line of lines) {
+        const product = products.find(
+          (candidate) => candidate.id === line.productId,
+        );
+        if (
+          !product ||
+          product.variant === "hidden" ||
+          line.orderId !== orderId ||
+          line.variant === "hidden"
+        ) {
+          continue;
+        }
+        const offer = offers.find(
+          (candidate) =>
+            candidate.id === line.offerId &&
+            candidate.productId === product.id &&
+            candidate.storeId === task.storeId,
+        );
+        items.push({
+          product: product.title?.ru || product.title?.en || product.adminTitle,
+          variant: offer?.configurationKey || undefined,
+          quantity: line.quantity,
+          description:
+            product.shortDescription?.ru || product.shortDescription?.en,
+        });
+      }
+      orders.push({ orderId, status: order.status, items });
+    }
+    return orders;
+  }
 
   async find(
     props: IFindProps,

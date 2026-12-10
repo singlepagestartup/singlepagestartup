@@ -1,4 +1,9 @@
 import {
+  ProviderRejected,
+  startWorkRequest,
+  type TWorkRequestAuthorization,
+} from "@sps/shared-third-parties";
+import {
   getKnowledgeConfiguration,
   KNOWLEDGE_EMBEDDING_DIMENSIONS,
 } from "../configuration";
@@ -28,11 +33,12 @@ export interface LlmEmbeddingClientProps {
 }
 
 export interface OpenRouterEmbeddingClientProps extends LlmEmbeddingClientProps {
-  apiKey: string;
+  apiKey: TWorkRequestAuthorization;
 }
 
 interface OpenAiCompatibleEmbeddingClientProps extends LlmEmbeddingClientProps {
   headers?: Record<string, string>;
+  authorization?: TWorkRequestAuthorization;
   requestBody?: Record<string, unknown>;
   requestName: string;
   providerName: string;
@@ -43,6 +49,7 @@ interface OpenAiCompatibleEmbeddingClientProps extends LlmEmbeddingClientProps {
 }
 
 class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
+  private readonly authorization?: TWorkRequestAuthorization;
   private baseUrl: string;
   private model: string;
   private dimensions: number;
@@ -57,6 +64,7 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
   private createNetworkError: (error: unknown) => Error;
 
   constructor(props: OpenAiCompatibleEmbeddingClientProps) {
+    this.authorization = props.authorization;
     this.baseUrl = props.baseUrl.replace(/\/+$/, "");
     this.model = props.model;
     this.dimensions = props.dimensions || KNOWLEDGE_EMBEDDING_DIMENSIONS;
@@ -88,42 +96,69 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
     }
 
     let res: Response;
+    const agentAuthorization = typeof this.authorization === "function";
 
     try {
-      res = await this.fetcher(`${this.baseUrl}${this.endpointPath}`, {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(60_000),
-        headers: {
-          "content-type": "application/json",
-          ...this.headers,
-          ...(options?.sessionId && { "x-session-id": options.sessionId }),
-        },
-        body: JSON.stringify({
-          model: this.model,
-          input: inputs,
-          ...this.requestBody,
-        }),
-      });
+      const send = (secret?: string) =>
+        this.fetcher(`${this.baseUrl}${this.endpointPath}`, {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(60_000),
+          headers: {
+            "content-type": "application/json",
+            ...this.headers,
+            ...(secret && { authorization: `Bearer ${secret}` }),
+            ...(options?.sessionId && { "x-session-id": options.sessionId }),
+          },
+          body: JSON.stringify({
+            model: this.model,
+            input: inputs,
+            ...this.requestBody,
+          }),
+        });
+      res =
+        this.authorization === undefined
+          ? await send()
+          : await startWorkRequest(this.authorization, send);
     } catch (error) {
+      if (agentAuthorization) {
+        if (error instanceof ProviderRejected) {
+          throw new Error(
+            "Conflict error. The agent provider credential changed before Knowledge indexing.",
+          );
+        }
+        throw new Error(
+          `${this.providerName} could not index the agent's Knowledge.`,
+        );
+      }
       throw this.createNetworkError(error);
     }
 
     if (!res.ok) {
       let body;
-      if (this.verifyResponseIdentity) {
+      if (this.verifyResponseIdentity || agentAuthorization) {
         await res.body?.cancel().catch(() => undefined);
       } else {
         body = await res.text();
       }
       const details = body ? ` Response: ${body.slice(0, 500)}` : "";
 
+      const hint = agentAuthorization
+        ? "Check the agent's provider connection and embedding model."
+        : this.failureHint;
       throw new Error(
-        `${this.requestName} failed with status ${res.status}.${details} ${this.failureHint}`,
+        `${this.requestName} failed with status ${res.status}.${details} ${hint}`,
       );
     }
 
-    const json = (await res.json()) as {
+    const json = (await res.json().catch((error) => {
+      if (agentAuthorization) {
+        throw new Error(
+          `${this.providerName} returned an invalid embedding response.`,
+        );
+      }
+      throw error;
+    })) as {
       model?: string;
       data?: {
         embedding?: number[];
@@ -164,35 +199,46 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
     embedding: unknown,
     index = 0,
   ): asserts embedding is number[] {
-    if (!Array.isArray(embedding)) {
-      throw new Error(`Embedding ${index} is not an array.`);
-    }
+    validateKnowledgeEmbedding(embedding, this.dimensions, index);
+  }
+}
 
-    if (embedding.length !== this.dimensions) {
-      throw new Error(
-        `Embedding ${index} has ${embedding.length} dimensions; expected ${this.dimensions}.`,
-      );
-    }
+export function validateKnowledgeEmbedding(
+  embedding: unknown,
+  dimensions: number,
+  index = 0,
+): asserts embedding is number[] {
+  if (!Array.isArray(embedding)) {
+    throw new Error(`Embedding ${index} is not an array.`);
+  }
 
-    const invalidIndex = embedding.findIndex((value) => {
-      return typeof value !== "number" || !Number.isFinite(value);
-    });
+  if (embedding.length !== dimensions) {
+    throw new Error(
+      `Embedding ${index} has ${embedding.length} dimensions; expected ${dimensions}.`,
+    );
+  }
 
-    if (invalidIndex !== -1) {
-      throw new Error(`Embedding ${index} contains a non-numeric value.`);
-    }
+  const invalidIndex = embedding.findIndex((value) => {
+    return typeof value !== "number" || !Number.isFinite(value);
+  });
+
+  if (invalidIndex !== -1) {
+    throw new Error(`Embedding ${index} contains a non-numeric value.`);
   }
 }
 
 export class OpenAiEmbeddingClient extends OpenAiCompatibleEmbeddingClient {
   private static readonly batchSize = 64;
-  private readonly apiKey: string;
+  private readonly apiKey: TWorkRequestAuthorization;
 
-  constructor(props: LlmEmbeddingClientProps & { apiKey: string }) {
-    const apiKey = props.apiKey.trim();
+  constructor(
+    props: LlmEmbeddingClientProps & { apiKey: TWorkRequestAuthorization },
+  ) {
+    const apiKey =
+      typeof props.apiKey === "string" ? props.apiKey.trim() : props.apiKey;
     super({
       ...props,
-      headers: { authorization: `Bearer ${apiKey}` },
+      authorization: apiKey,
       requestBody: {
         dimensions: props.dimensions ?? KNOWLEDGE_EMBEDDING_DIMENSIONS,
         encoding_format: "float",
@@ -261,7 +307,8 @@ export class LlmEmbeddingClient extends OpenAiCompatibleEmbeddingClient {
 export class OpenRouterEmbeddingClient extends OpenAiCompatibleEmbeddingClient {
   constructor(props: OpenRouterEmbeddingClientProps) {
     const baseUrl = props.baseUrl.replace(/\/+$/, "");
-    const apiKey = props.apiKey.trim();
+    const apiKey =
+      typeof props.apiKey === "string" ? props.apiKey.trim() : props.apiKey;
 
     if (!apiKey) {
       throw new Error(
@@ -272,8 +319,8 @@ export class OpenRouterEmbeddingClient extends OpenAiCompatibleEmbeddingClient {
     super({
       ...props,
       baseUrl,
+      authorization: apiKey,
       headers: {
-        authorization: `Bearer ${apiKey}`,
         "x-title": "SinglePageStartup Knowledge",
       },
       requestBody: {
@@ -296,11 +343,16 @@ export class OpenRouterEmbeddingClient extends OpenAiCompatibleEmbeddingClient {
   }
 }
 
-export function createKnowledgeEmbeddingClient(): IKnowledgeEmbeddingClient {
-  const config = getKnowledgeConfiguration().embedding;
-
+export function createKnowledgeEmbeddingClient(
+  config = getKnowledgeConfiguration().embedding,
+  authorization: TWorkRequestAuthorization = config.apiKey,
+): IKnowledgeEmbeddingClient {
   if (config.provider === "openai") {
-    return new OpenAiEmbeddingClient({ ...config, baseUrl: config.url });
+    return new OpenAiEmbeddingClient({
+      ...config,
+      baseUrl: config.url,
+      apiKey: authorization,
+    });
   }
 
   if (config.provider === "openrouter") {
@@ -308,7 +360,7 @@ export function createKnowledgeEmbeddingClient(): IKnowledgeEmbeddingClient {
       baseUrl: config.url,
       model: config.model,
       dimensions: config.dimensions,
-      apiKey: config.apiKey,
+      apiKey: authorization,
     });
   }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { Component as WalletComponent } from "@sps/billing/models/wallet/frontend/component";
+
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
 import {
   Provider,
@@ -13,7 +15,7 @@ import {
   type IReadOnlyTableColumn,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useCallback } from "react";
 import { Component as View } from "./Component";
 import type { IComponentProps } from "./interface";
 
@@ -24,12 +26,31 @@ const currencyModes = {
 
 interface IWalletRowsProps extends Pick<
   IComponentProps,
-  "language" | "walletHref"
+  "language" | "walletHref" | "transactionHref"
 > {
   rows: readonly Wallet[];
 }
 
-function WalletRows({ language, walletHref, rows }: IWalletRowsProps) {
+function WalletRows({
+  language,
+  walletHref,
+  transactionHref,
+  rows,
+}: IWalletRowsProps) {
+  const detailsForm = useCallback(
+    ({ data }: { data?: { id: string } }) =>
+      data && (
+        <WalletComponent
+          variant="admin-v2-details"
+          isServer={false}
+          language={language}
+          walletHref={walletHref}
+          transactionHref={transactionHref}
+          walletId={data.id}
+        />
+      ),
+    [language, walletHref, transactionHref],
+  );
   const currencyIds = [
     ...new Set(
       rows.flatMap(({ allowedCurrencyIds }) => allowedCurrencyIds ?? []),
@@ -98,6 +119,7 @@ function WalletRows({ language, walletHref, rows }: IWalletRowsProps) {
       language={language}
       isServer={false}
       columns={columns}
+      detailsForm={detailsForm}
       rows={rows}
     />
   );
@@ -106,6 +128,7 @@ function WalletRows({ language, walletHref, rows }: IWalletRowsProps) {
 export function Component({
   language,
   walletHref,
+  transactionHref,
   variant,
   relationTable,
 }: IComponentProps) {
@@ -150,6 +173,7 @@ export function Component({
               <WalletRows
                 language={language}
                 walletHref={walletHref}
+                transactionHref={transactionHref}
                 rows={rows}
               />
             )}

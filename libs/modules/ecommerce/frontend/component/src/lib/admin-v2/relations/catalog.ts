@@ -22,10 +22,6 @@ export const catalog = [
     { column: "categoryId", module: "ecommerce", name: "category", kind: "model", label: "Category" },
     { column: "websiteBuilderModuleWidgetId", module: "website-builder", name: "widget", kind: "model", label: "Widget" },
   ] },
-  { module: "ecommerce", name: "offers-to-offers", kind: "relation", left: "sourceOfferId", right: "targetOfferId", title: "Offers to Offers", roleColumn: "variant", fields: [
-    { column: "sourceOfferId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Source Offer" },
-    { column: "targetOfferId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Target Offer" },
-  ] },
   { module: "ecommerce", name: "order", kind: "model", title: "Order", fields: [
     { column: "subscriptionPeriodInvoiceId", module: "billing", name: "invoice", kind: "model", label: "Subscription Period Invoice" },
     { column: "subscriptionSourceOrderId", module: "ecommerce", name: "order", kind: "model", label: "Subscription Source Order" },
@@ -63,13 +59,21 @@ export const catalog = [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
-  { module: "ecommerce", name: "orders-to-billing-module-wallets", kind: "relation", left: "orderId", right: "billingModuleWalletId", title: "Orders to Wallets", roleColumn: "variant", fields: [
+  { module: "ecommerce", name: "orders-to-crm-module-tasks", kind: "relation", left: "orderId", right: "taskId", title: "Orders to Tasks", roleColumn: "variant", fields: [
+    { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
-    { column: "billingModuleWalletId", module: "billing", name: "wallet", kind: "model", label: "Wallet" },
+  ] },
+  { module: "ecommerce", name: "orders-to-crm-module-tasks-to-stages", kind: "relation", left: "ecommerceModuleOrderId", right: "taskToStageId", title: "Orders to Tasks to Stages", roleColumn: "variant", fields: [
+    { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
+    { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
   ] },
   { module: "ecommerce", name: "orders-to-file-storage-module-files", kind: "relation", left: "orderId", right: "fileStorageModuleFileId", title: "Orders to Files", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
+  ] },
+  { module: "ecommerce", name: "orders-to-file-storage-module-files-to-crm-module-tasks-to-stages", kind: "relation", left: "orderFileId", right: "taskStageId", title: "Orders to Files to Tasks to Stages", roleColumn: "variant", fields: [
+    { column: "taskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
+    { column: "orderFileId", module: "ecommerce", name: "orders-to-file-storage-module-files", kind: "relation", label: "Order File" },
   ] },
   { module: "ecommerce", name: "orders-to-products", kind: "relation", left: "orderId", right: "productId", title: "Orders to Products", roleColumn: "variant", fields: [
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
@@ -115,6 +119,10 @@ export const catalog = [
     { column: "storesToBillingModuleWalletsId", module: "ecommerce", name: "stores-to-billing-module-wallets", kind: "relation", label: "Wallets" },
     { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
   ] },
+  { module: "ecommerce", name: "stores-to-crm-module-funnels", kind: "relation", left: "storeId", right: "funnelId", title: "Stores to Funnels", fields: [
+    { column: "funnelId", module: "crm", name: "funnel", kind: "model", label: "Funnel" },
+    { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
+  ] },
   { module: "ecommerce", name: "stores-to-orders", kind: "relation", left: "storeId", right: "orderId", title: "Stores to Orders", roleColumn: "variant", fields: [
     { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
     { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
@@ -126,6 +134,22 @@ export const catalog = [
   { module: "ecommerce", name: "stores-to-products-to-attributes", kind: "relation", left: "storesToProductsId", right: "attributeId", title: "Stores to Products to Attributes", roleColumn: "variant", fields: [
     { column: "storesToProductsId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Stores To Products" },
     { column: "attributeId", module: "ecommerce", name: "attribute", kind: "model", label: "Attribute" },
+  ] },
+  { module: "ecommerce", name: "stores-to-products-to-crm-module-funnels", kind: "relation", left: "offerId", right: "funnelId", title: "Stores to Products to Funnels", fields: [
+    { column: "funnelId", module: "crm", name: "funnel", kind: "model", label: "Funnel" },
+    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
+  ] },
+  { module: "ecommerce", name: "stores-to-products-to-crm-module-tasks", kind: "relation", left: "offerId", right: "taskId", title: "Stores to Products to Tasks", roleColumn: "variant", fields: [
+    { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
+    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
+  ] },
+  { module: "ecommerce", name: "stores-to-products-to-crm-module-tasks-to-stages", kind: "relation", left: "ecommerceModuleStoresToProductsId", right: "taskToStageId", title: "Stores to Products to Tasks to Stages", roleColumn: "variant", fields: [
+    { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
+    { column: "ecommerceModuleStoresToProductsId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Stores To Products" },
+  ] },
+  { module: "ecommerce", name: "stores-to-products-to-stores-to-products", kind: "relation", left: "sourceStoresToProductsId", right: "targetStoresToProductsId", title: "Stores to Products to Stores to Products", roleColumn: "variant", fields: [
+    { column: "sourceStoresToProductsId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Source Stores To Products" },
+    { column: "targetStoresToProductsId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Target Stores To Products" },
   ] },
   { module: "ecommerce", name: "widgets-to-categories", kind: "relation", left: "widgetId", right: "categoryId", title: "Widgets to Categories", roleColumn: "variant", fields: [
     { column: "widgetId", module: "ecommerce", name: "widget", kind: "model", label: "Widget" },

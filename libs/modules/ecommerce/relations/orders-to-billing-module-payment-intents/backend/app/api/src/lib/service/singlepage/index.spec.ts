@@ -24,6 +24,9 @@ function fixture() {
   };
   const repository = {
     inTransaction: jest.fn(async (run: () => Promise<unknown>) => run()),
+    lockAllocation: jest
+      .fn<Promise<void>, [string]>()
+      .mockResolvedValue(undefined),
     isWalletCheckoutLink: jest.fn(async () => false),
     currenciesForIntents: jest.fn(
       async (ids: string[]) => new Map(ids.map((id) => [id, "currency"])),
@@ -148,6 +151,7 @@ it("settles through Attribute's service after removing its active hold", async (
   await expect(
     f.service.settleReservations({ paymentIntentIds: ["intent"] }),
   ).resolves.toEqual({ reconciliationPaymentIntentIds: [] });
+  expect(f.repository.lockAllocation).toHaveBeenCalledWith("relation");
   expect(f.attribute.update).toHaveBeenCalledWith({
     id: "stock",
     data: { number: "1" },

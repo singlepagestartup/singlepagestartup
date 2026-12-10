@@ -146,7 +146,7 @@ export function SpendOverview({
           <h3 className="text-sm font-semibold">Подготовить превью</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {budget.status === "waiting-provider"
-              ? "Выберите активное подключение или обновите ключ."
+              ? "Проверьте API-ключ в карточке сотрудника."
               : budget.status === "waiting-budget"
                 ? `Для нового запуска требуется ${budget.required} SPS. Доступно ${available} SPS.`
                 : budget.status === "reconciling"

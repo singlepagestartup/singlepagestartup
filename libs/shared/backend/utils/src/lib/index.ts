@@ -17,6 +17,7 @@ export { util as verifyJwt } from "./jwt-verify";
 export { util as signJwt, type TJwtType } from "./jwt-sign";
 export { util as isUniqueConstraintError } from "./unique-constraint-error";
 export { getFileContentHeaders } from "./file-content-headers";
+export { parseJsonFormData } from "./json-form-data";
 export { parseSingleFileUpload } from "./single-file-upload";
 export { util as blobifyFiles } from "./blobify-files";
 export { util as telegramMarkdownFormatter } from "./telegram-markdown-formatter";

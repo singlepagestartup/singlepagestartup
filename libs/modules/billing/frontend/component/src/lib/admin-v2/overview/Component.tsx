@@ -1,3 +1,4 @@
+import { RecordSheet } from "@sps/shared-frontend-components/singlepage/admin-v2/form/RecordSheet";
 import type { IComponentProps } from "./interface";
 import { Component as PaymentIntent } from "./payment-intent";
 import { Component as Invoice } from "./invoice";
@@ -27,41 +28,55 @@ export function Component({
 
   switch (model) {
     case "wallet":
-      content = walletId ? (
-        <Wallet
-          language={language}
-          isServer={false}
-          variant="admin-v2-details"
-          walletId={walletId}
-          walletListHref={modelHrefs.wallet}
-          walletHref={walletHref}
-          transactionHref={transactionHref}
-        />
-      ) : (
-        <Wallet
-          language={language}
-          isServer={false}
-          variant="admin-v2-table"
-          walletHref={walletHref}
-        />
+      content = (
+        <>
+          <Wallet
+            language={language}
+            isServer={false}
+            variant="admin-v2-table"
+            transactionHref={transactionHref}
+            walletHref={walletHref}
+          />
+          {walletId && (
+            <RecordSheet listHref={modelHrefs.wallet} title="View Wallet">
+              <Wallet
+                language={language}
+                isServer={false}
+                variant="admin-v2-details"
+                walletId={walletId}
+                walletListHref={modelHrefs.wallet}
+                walletHref={walletHref}
+                transactionHref={transactionHref}
+              />
+            </RecordSheet>
+          )}
+        </>
       );
       break;
     case "transaction":
-      content = transactionId ? (
-        <Transaction
-          language={language}
-          isServer={false}
-          variant="admin-v2-details"
-          transactionId={transactionId}
-          transactionListHref={modelHrefs.transaction}
-        />
-      ) : (
-        <Transaction
-          language={language}
-          isServer={false}
-          variant="admin-v2-table"
-          transactionHref={transactionHref}
-        />
+      content = (
+        <>
+          <Transaction
+            language={language}
+            isServer={false}
+            variant="admin-v2-table"
+            transactionHref={transactionHref}
+          />
+          {transactionId && (
+            <RecordSheet
+              listHref={modelHrefs.transaction}
+              title="View Transaction"
+            >
+              <Transaction
+                language={language}
+                isServer={false}
+                variant="admin-v2-details"
+                transactionId={transactionId}
+                transactionListHref={modelHrefs.transaction}
+              />
+            </RecordSheet>
+          )}
+        </>
       );
       break;
     case undefined:

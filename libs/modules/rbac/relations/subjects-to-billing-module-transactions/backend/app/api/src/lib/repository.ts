@@ -5,7 +5,7 @@ import {
   desc,
   eq,
   inArray,
-  isNull,
+  isNotNull,
   sql,
   type SQL,
   type SQLWrapper,
@@ -15,8 +15,9 @@ import { Table as WalletLinks } from "@sps/billing/relations/transactions-to-wal
 import { walletParties as Wallets } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/repository";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
 import { Table as ExecutionLinks } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/repository/database";
+import { Table as ExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/repository/database";
 import { Table as ExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/repository/database";
-import { Table as IndependentConnections } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/repository/database";
+import { Table as Participants } from "@sps/rbac/relations/subjects-to-executions/backend/repository/database";
 import { Table as ProviderConnections } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
 import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
@@ -26,7 +27,7 @@ import "reflect-metadata";
 import { Table as Reservations } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as FunnelTasks } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
-import { Table as Funnels } from "@sps/crm/models/funnel/backend/repository/database";
+import { Table as StoreFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
@@ -38,6 +39,8 @@ import { Table as Owners } from "@sps/rbac/relations/subjects-to-billing-module-
 const Sender = alias(Owners, "work_sender");
 const Recipient = alias(Owners, "work_recipient");
 const OriginTransaction = alias(Transaction, "work_origin_transaction");
+const ExecutionInput = alias(ExecutionMessages, "work_execution_input");
+const OriginInput = alias(ExecutionMessages, "work_origin_input");
 const ExecutionEvent = alias(ExecutionStages, "work_execution_event");
 const OriginOrderLink = alias(FundingOrders, "work_origin_order_link");
 const Reconciler = alias(Table, "work_resolving_subject");
@@ -59,6 +62,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       Stage,
       ExecutionLinks,
       ExecutionStages,
+      ExecutionMessages,
       Execution,
     ]) {
       await trackRepositoryRead(table, this.db);
@@ -81,9 +85,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
         executionId: sql<string | null>`
           case when ${isRoot} then ${Execution.id} end
         `.as("work_receipt_execution_id"),
+        providerIdentityId: Execution.providerIdentityId,
+        providerMode: Execution.providerMode,
         stageId: Stage.key,
         eventId: sql<string | null>`
-          ${ExecutionEvent.crmModuleTaskStageId}
+          coalesce(${ExecutionEvent.crmModuleTaskStageId}, ${OriginInput.socialModuleMessageId}, ${ExecutionInput.socialModuleMessageId})
         `.as("work_origin_event_id"),
         budget: sql<string | null>`
           case when ${executionUsesStageBudget} then (${Execution.budget} ->> 'stageAmount')::numeric(44,18)
@@ -129,6 +135,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .leftJoin(
+        OriginInput,
+        and(
+          eq(OriginInput.executionId, Execution.id),
+          eq(OriginInput.variant, "origin-input"),
+        ),
+      )
+      .leftJoin(
+        ExecutionInput,
+        and(
+          eq(ExecutionInput.executionId, Execution.id),
+          eq(ExecutionInput.variant, "input"),
+        ),
+      )
+      .leftJoin(
         OriginOrderLink,
         and(
           eq(OriginOrderLink.transactionId, rootId),
@@ -156,7 +176,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       WalletLinks,
       Owners,
       FunnelTasks,
-      Funnels,
+      StoreFunnels,
     ]) {
       await trackRepositoryRead(table, this.db);
     }
@@ -165,7 +185,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.db
       .selectDistinct({
         transactionId: Transaction.id,
-        storeId: Funnels.storeId,
+        storeId: StoreFunnels.storeId,
         senderId: Sender.subjectId,
         recipientId: Recipient.subjectId,
         advanceRecipientId: AdvanceRecipient.subjectId,
@@ -195,7 +215,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(FunnelTasks.variant, "primary"),
         ),
       )
-      .leftJoin(Funnels, eq(Funnels.id, FunnelTasks.funnelId))
+      .leftJoin(StoreFunnels, eq(StoreFunnels.funnelId, FunnelTasks.funnelId))
       .where(inArray(Transaction.id, transactionIds));
   }
 
@@ -207,10 +227,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       Reservations,
       FundingOrders,
       FundingAssignments,
-      IndependentConnections,
+      Participants,
       ProviderConnections,
       FunnelTasks,
-      Funnels,
+      StoreFunnels,
       Owners,
     ]) {
       await trackRepositoryRead(table, this.db);
@@ -224,7 +244,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           transactionCreatedAt: Transaction.createdAt,
           subjectTransactionId: Table.id,
           subjectTransactionUpdatedAt: Table.updatedAt,
-          storeId: Funnels.storeId,
+          storeId: StoreFunnels.storeId,
           actorId: Table.subjectId,
           senderId: Sender.subjectId,
           recipientId: Recipient.subjectId,
@@ -232,6 +252,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
           advanceRecipientId: AdvanceRecipient.subjectId,
           workFunding: Table.workFunding,
           providerWork: Table.providerWork,
+          executionId: context.executionId,
+          providerMode: context.providerMode,
           connectionId: ProviderConnections.id,
           providerExecutorId: ProviderConnections.subjectId,
           resolutionActorId: Reconciler.subjectId,
@@ -284,24 +306,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ),
         )
         .leftJoin(
-          IndependentConnections,
+          Participants,
           and(
-            isNull(context.executionId),
-            eq(
-              IndependentConnections.billingModuleTransactionId,
-              Transaction.id,
-            ),
-            eq(IndependentConnections.variant, "provider-connection"),
+            eq(Participants.executionId, context.executionId),
+            eq(Participants.variant, "executor"),
+            eq(Participants.origin, true),
           ),
         )
         .leftJoin(
           ProviderConnections,
           and(
-            eq(
-              ProviderConnections.id,
-              sql`coalesce(${context.providerConnectionId}, ${IndependentConnections.subjectsToIdentitiesId})`,
-            ),
-            eq(ProviderConnections.variant, "provider-connection"),
+            eq(ProviderConnections.id, context.providerConnectionId),
+            eq(ProviderConnections.subjectId, Participants.subjectId),
+            eq(ProviderConnections.identityId, context.providerIdentityId),
+            inArray(ProviderConnections.variant, [
+              "provider-connection",
+              "provider-connection-history",
+            ]),
           ),
         )
         .leftJoin(
@@ -351,12 +372,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(FunnelTasks.variant, "primary"),
           ),
         )
-        .innerJoin(Funnels, eq(Funnels.id, FunnelTasks.funnelId)),
+        .innerJoin(
+          StoreFunnels,
+          eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+        ),
     };
   }
 
   async principals(transactionId: string) {
-    for (const table of [WalletLinks, Owners, FunnelTasks, Funnels]) {
+    for (const table of [WalletLinks, Owners, FunnelTasks, StoreFunnels]) {
       await trackRepositoryRead(table, this.db);
     }
     const context = await this.taskContext(Wallets.transactionId);
@@ -364,7 +388,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .select({
         senderId: Sender.subjectId,
         recipientId: Recipient.subjectId,
-        storeId: Funnels.storeId,
+        storeId: StoreFunnels.storeId,
         providerSubjectId: FundingProvider.subjectId,
       })
       .from(Wallets)
@@ -388,7 +412,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(FunnelTasks.variant, "primary"),
         ),
       )
-      .innerJoin(Funnels, eq(Funnels.id, FunnelTasks.funnelId))
+      .innerJoin(StoreFunnels, eq(StoreFunnels.funnelId, FunnelTasks.funnelId))
       .where(eq(Wallets.transactionId, transactionId))
       .for("key share", { of: [Sender, Recipient] });
     return row;
@@ -397,7 +421,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
   async byKey(storeId: string, key: string) {
     const { query } = await this.receipts();
     const [row] = await query
-      .where(and(eq(Funnels.storeId, storeId), eq(Table.operationKey, key)))
+      .where(
+        and(eq(StoreFunnels.storeId, storeId), eq(Table.operationKey, key)),
+      )
       .limit(1);
     return row;
   }
@@ -412,7 +438,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { query } = await this.receipts();
     return query.where(
       and(
-        storeId ? eq(Funnels.storeId, storeId) : undefined,
+        storeId ? eq(StoreFunnels.storeId, storeId) : undefined,
         inArray(Table.transactionId, transactionIds),
       ),
     );
@@ -435,7 +461,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return query
       .where(
         and(
-          eq(Funnels.storeId, storeId),
+          eq(StoreFunnels.storeId, storeId),
           inArray(context.taskId, taskIds),
           inArray(Transaction.purpose, filters.purposes),
           filters.senderId ? eq(Sender.subjectId, filters.senderId) : undefined,
@@ -467,15 +493,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
             eq(FunnelTasks.variant, "primary"),
           ),
         )
-        .innerJoin(Funnels, eq(Funnels.id, FunnelTasks.funnelId))
-        .where(and(eq(Funnels.storeId, storeId), eq(anchor.id, before)));
+        .innerJoin(
+          StoreFunnels,
+          eq(StoreFunnels.funnelId, FunnelTasks.funnelId),
+        )
+        .where(and(eq(StoreFunnels.storeId, storeId), eq(anchor.id, before)));
       earlier = sql`(${Transaction.createdAt}, ${Transaction.id}) < (${timestamp})`;
     }
     const { query, context } = await this.receipts();
     return query
       .where(
         and(
-          eq(Funnels.storeId, storeId),
+          eq(StoreFunnels.storeId, storeId),
           taskId ? eq(context.taskId, taskId) : undefined,
           earlier,
         ),
@@ -488,7 +517,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { query, context } = await this.receipts();
     return query.where(
       and(
-        eq(Funnels.storeId, storeId),
+        eq(StoreFunnels.storeId, storeId),
         eq(context.taskId, taskId),
         eq(Transaction.kind, "reserve"),
       ),
@@ -499,7 +528,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const { query, context } = await this.receipts();
     return query.where(
       and(
-        eq(Funnels.storeId, storeId),
+        eq(StoreFunnels.storeId, storeId),
         eq(context.taskId, taskId),
         eq(Transaction.kind, "reserve"),
         eq(RequestHolds.targetTransactionId, holdId),
@@ -512,9 +541,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
     storeId: string | undefined,
     eligible: SQL,
   ) {
-    const { query } = await this.receipts();
+    const { query, context } = await this.receipts();
     return query
-      .where(and(storeId ? eq(Funnels.storeId, storeId) : undefined, eligible))
+      .where(
+        and(
+          isNotNull(context.executionId),
+          storeId ? eq(StoreFunnels.storeId, storeId) : undefined,
+          eligible,
+        ),
+      )
       .orderBy(Table.updatedAt, Transaction.id)
       .limit(limit);
   }

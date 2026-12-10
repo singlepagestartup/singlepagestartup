@@ -1,5 +1,4 @@
 import { serviceBootstrap as actionsToCrmModuleTasksToStagesApp } from "@sps/social/relations/actions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as messagesToCrmModuleTasksToStagesApp } from "@sps/social/relations/messages-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as profilesToKnowledgeModuleSourcesToThreadsApp } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-threads/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as profilesToKnowledgeModuleSourcesToEcommerceModuleStoresToProductsApp } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as profilesToKnowledgeModuleSourcesToEcommerceModuleStoresApp } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
@@ -55,14 +54,6 @@ export class Apps {
       route: "/actions-to-crm-module-tasks-to-stages",
       app: createModuleChildApp(
         actionsToCrmModuleTasksToStagesApp,
-        this.assembly,
-      ),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/messages-to-crm-module-tasks-to-stages",
-      app: createModuleChildApp(
-        messagesToCrmModuleTasksToStagesApp,
         this.assembly,
       ),
     });

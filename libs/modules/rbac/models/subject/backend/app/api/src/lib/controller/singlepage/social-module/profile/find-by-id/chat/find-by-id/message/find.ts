@@ -129,7 +129,12 @@ export class Handler {
             },
           });
 
-        const messages = await reader.enrich(socialModuleMessages);
+        const messages = await reader.enrich(socialModuleMessages, {
+          subjectId: id,
+          profileId: socialModuleProfileId,
+          chatId: socialModuleChatId,
+          threadId: socialModuleThreadId,
+        });
 
         return c.json({
           data: messages,

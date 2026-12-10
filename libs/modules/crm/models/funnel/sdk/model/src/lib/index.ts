@@ -1,4 +1,3 @@
-import { z } from "zod";
 import {
   selectSchema as funnelRecordSchema,
   type ISelectSchema,
@@ -18,7 +17,7 @@ export {
 
 export const selectSchema = funnelRecordSchema.extend({
   definition: funnelDefinitionSchema,
-  bindings: funnelBindingsSchema.extend({ storeWide: z.boolean().optional() }),
+  bindings: funnelBindingsSchema,
 });
 
 export interface IModel extends Omit<ISelectSchema, "definition" | "bindings"> {

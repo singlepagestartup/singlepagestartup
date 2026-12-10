@@ -387,6 +387,33 @@ export class AccountOverview {
             row.purpose === "agent-work" &&
             row.kind === "transfer" &&
             Boolean(reservation.workFunding.assignmentId));
+        let reservationAmounts: IAccountReceipt["reservationAmounts"];
+        if (row.kind === "reserve") {
+          const chargedAmount =
+            row.purpose === "customer-work-hold" && row.state === "settled"
+              ? row.settlement?.workAmount
+              : undefined;
+          reservationAmounts = walletIds.map((walletId) => ({
+            walletId,
+            amount: row.amount,
+            currencyId: row.currencyId,
+            chargedAmount,
+          }));
+          const advanceWallet = row.advanceRecipientWalletId;
+          if (
+            advanceWallet &&
+            ownedIds.has(advanceWallet) &&
+            !walletIds.includes(advanceWallet)
+          ) {
+            walletIds.push(advanceWallet);
+            reservationAmounts.push({
+              walletId: advanceWallet,
+              amount: row.advanceAmount,
+              currencyId: row.currencyId,
+              advance: true,
+            });
+          }
+        }
         receipts.push({
           id: row.id,
           storeId,
@@ -398,6 +425,7 @@ export class AccountOverview {
           createdAt: new Date(row.createdAt).toISOString(),
           kind: row.kind,
           status: row.state,
+          reservationAmounts,
           purpose: row.purpose,
           walletIds,
           movements,

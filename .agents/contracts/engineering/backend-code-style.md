@@ -28,9 +28,9 @@
   data. For artifacts, use the format selected by the producing operation.
 - Trace a configurable rule from its editor through the service that applies
   it. Give the rule one writable source. For example, take an offer's tariff
-  from its configured formula and capture the accepted terms on the order.
-  Check that changing the formula affects a new order and that an existing
-  order retains its agreed terms. Keep transport-specific identifiers at the
+  from the current offer formula when an Execution starts. Record the charged
+  amount on its transaction. Check that the next Execution in an open order
+  uses a revised formula and a retry preserves the recorded amount. Keep transport-specific identifiers at the
   adapter boundary when multiple channels share the operation.
 - Distinguish shared schema changes from a repair to one installation's
   records. Use the owning admin or SDK and the standard dump for project data.
@@ -105,6 +105,11 @@
   Preserve the transaction, lock order and idempotency when moving a rule.
   Keep calculations on the API. SDK methods call the shared transport and
   preserve the operation's input and response contract.
+- Resolve task skills through the effective RBAC Execution service. Put a
+  project's selection rule in its Startup override. Keep the assignee's Social
+  profile as the source of eligible skills and preserve assignment and retry
+  checks. See
+  [automatic task skill selection](../../../libs/modules/rbac/models/execution/README.md#automatic-task-skill-selection).
 - Apply the [module order](module-dependencies.md) to identifiers and payloads.
   Name the entity, module and role where needed to distinguish different IDs.
   Prefer wallet movement to an unexplained term such as `leg`. Use established

@@ -1,0 +1,152 @@
+import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
+import type { Service as Payments } from "./index";
+
+export class ProviderCheckoutRejected extends Error {}
+
+type InvoiceTerms = Pick<IInvoice, "provider" | "amount" | "status"> &
+  Partial<Pick<IInvoice, "successUrl" | "cancelUrl">>;
+type ProviderResult = Partial<Pick<IInvoice, "providerId" | "paymentUrl">>;
+
+export class ProviderCheckout {
+  constructor(private readonly payments: Payments) {}
+
+  async open(intent: { id: string }, terms: InvoiceTerms) {
+    return this.payments.repository.withPaymentIntentLock(
+      intent.id,
+      async () => {
+        const current = await this.payments.findById({ id: intent.id });
+        if (!current || ["failed", "canceled"].includes(current.status)) {
+          throw new Error("Conflict error. The payment attempt is closed");
+        }
+        const { invoice, paymentIntentsToInvoices } = this.payments.module;
+        const links = await paymentIntentsToInvoices.find({
+          params: {
+            filters: {
+              and: [
+                { column: "paymentIntentId", method: "eq", value: intent.id },
+              ],
+            },
+          },
+        });
+        if (links.length) {
+          const previous = await invoice.findById({ id: links[0].invoiceId });
+          if (
+            links.length === 1 &&
+            previous?.provider === terms.provider &&
+            (previous.status === "paid" ||
+              (["open", "draft"].includes(previous.status) &&
+                (previous.paymentUrl ||
+                  current.checkoutDispatchState === "exposed")))
+          ) {
+            return { invoice: previous, send: false };
+          }
+          throw new Error(
+            "Conflict error. Payment dispatch is already in progress or its outcome is unknown",
+          );
+        }
+        if (["succeeded", "requires_reconciliation"].includes(current.status)) {
+          throw new Error("Conflict error. The payment attempt is closed");
+        }
+        const issued = current.checkoutMetadata?.issuedInvoiceId;
+        const saved =
+          typeof issued === "string"
+            ? await invoice.bindServiceInvoice(issued, terms)
+            : await invoice.create({ data: terms });
+        await paymentIntentsToInvoices.create({
+          data: { paymentIntentId: current.id, invoiceId: saved.id },
+        });
+        return { invoice: saved, send: true };
+      },
+    );
+  }
+
+  async reject(intentId: string, invoiceId: string, provider: string) {
+    return this.payments.repository.withPaymentIntentLock(
+      intentId,
+      async () => {
+        const { invoice, paymentIntentsToInvoices } = this.payments.module;
+        await invoice.lockForSettlement(invoiceId);
+        const current = await invoice.findById({ id: invoiceId });
+        const intent = await this.payments.findById({ id: intentId });
+        if (!current || !intent) return;
+        const links = await paymentIntentsToInvoices.find({
+          params: {
+            filters: {
+              and: [{ column: "invoiceId", method: "eq", value: invoiceId }],
+            },
+          },
+        });
+        if (
+          links.length !== 1 ||
+          links[0].paymentIntentId !== intentId ||
+          current.provider !== provider
+        )
+          return;
+        if (current.status === "paid") return current;
+        if (
+          intent.status === "succeeded" ||
+          current.providerId ||
+          current.paymentUrl ||
+          !["open", "draft"].includes(current.status)
+        )
+          return;
+        if (current.variant === "service-result") {
+          const reopened = await invoice.reopenServiceInvoice(
+            invoiceId,
+            provider,
+            current.status,
+          );
+          if (!reopened)
+            throw new Error(
+              "Conflict error. The issued service invoice changed",
+            );
+          await paymentIntentsToInvoices.delete({ id: links[0].id });
+        } else {
+          await invoice.update({ id: current.id, data: { status: "failed" } });
+        }
+        await this.payments.failUnpaidIntent(intent.id, intent.status);
+        return;
+      },
+    );
+  }
+
+  async run(
+    intent: { id: string },
+    terms: InvoiceTerms & { provider: string },
+    send: (invoice: IInvoice) => Promise<ProviderResult>,
+  ) {
+    const attempt = await this.open(intent, terms);
+    if (!attempt.send) return attempt.invoice;
+    let result: ProviderResult;
+    try {
+      result = await send(attempt.invoice);
+    } catch (error) {
+      if (error instanceof ProviderCheckoutRejected) {
+        const settled = await this.reject(
+          intent.id,
+          attempt.invoice.id,
+          terms.provider,
+        );
+        if (settled) return settled;
+      }
+      throw error;
+    }
+    return this.payments.repository.withPaymentIntentLock(
+      intent.id,
+      async () => {
+        const invoices = this.payments.module.invoice;
+        await invoices.lockForSettlement(attempt.invoice.id);
+        const current = await invoices.findById({ id: attempt.invoice.id });
+        if (!current || current.provider !== terms.provider)
+          throw new Error("Conflict error. Invoice provider changed");
+        if (current.status === "paid" || !Object.keys(result).length)
+          return current;
+        if (current.status !== "open")
+          throw new Error("Conflict error. Invoice is no longer open");
+        const updated = await invoices.update({ id: current.id, data: result });
+        if (!updated) throw new Error("Not Found error. Invoice not found");
+        return updated;
+      },
+    );
+  }
+}

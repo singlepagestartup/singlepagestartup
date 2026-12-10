@@ -1,5 +1,4 @@
 import { createService as createActionsToCrmModuleTasksToStagesService } from "@sps/social/relations/actions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { createService as createMessagesToCrmModuleTasksToStagesService } from "@sps/social/relations/messages-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createProfilesToKnowledgeModuleSourcesToThreadsService } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-threads/backend/app/api/src/lib/bootstrap";
 import { createService as createProfilesToKnowledgeModuleSourcesToEcommerceModuleStoresToProductsService } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createProfilesToKnowledgeModuleSourcesToEcommerceModuleStoresService } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
@@ -42,9 +41,6 @@ export function createServices(assembly: IAppAssembly) {
   return {
     get actionsToCrmModuleTasksToStages() {
       return createActionsToCrmModuleTasksToStagesService(assembly);
-    },
-    get messagesToCrmModuleTasksToStages() {
-      return createMessagesToCrmModuleTasksToStagesService(assembly);
     },
     get profilesToKnowledgeModuleSourcesToThreads() {
       return createProfilesToKnowledgeModuleSourcesToThreadsService(assembly);

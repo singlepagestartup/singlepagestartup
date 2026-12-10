@@ -22,7 +22,7 @@ import { crmWorkspace } from "./crm-module/workspace";
 import { walletAccounts, walletCommand, walletRead } from "./wallet-accounts";
 import {
   providerConnections,
-  useProviderAssociationSettings,
+  useSubjectProviderConnection,
   changeProviderConnection,
   type IProps as IProviderConnectionsProps,
   type IChangeProps as IChangeProviderConnectionProps,
@@ -449,6 +449,11 @@ import {
   type IResult as ISocialModuleChatFindByIdThreadUpdateResult,
 } from "./social-module/chat/find-by-id/thread/update";
 import {
+  action as socialModuleChatFindByIdThreadPresence,
+  type IProps as ISocialModuleChatFindByIdThreadPresenceProps,
+  type IResult as ISocialModuleChatFindByIdThreadPresenceResult,
+} from "./social-module/chat/find-by-id/thread/presence";
+import {
   action as socialModuleChatFindByIdThreadTyping,
   type IProps as ISocialModuleChatFindByIdThreadTypingProps,
   type IResult as ISocialModuleChatFindByIdThreadTypingResult,
@@ -583,6 +588,7 @@ export type IProps = {
   ISocialModuleChatFindByIdThreadUpdateProps: ISocialModuleChatFindByIdThreadUpdateProps;
   ISocialModuleChatFindByIdThreadDeleteProps: ISocialModuleChatFindByIdThreadDeleteProps;
   ISocialModuleChatFindByIdThreadMarkReadProps: ISocialModuleChatFindByIdThreadMarkReadProps;
+  ISocialModuleChatFindByIdThreadPresenceProps: ISocialModuleChatFindByIdThreadPresenceProps;
   ISocialModuleChatFindByIdThreadTypingProps: ISocialModuleChatFindByIdThreadTypingProps;
   ISocialModuleChatFindByIdProfileCreateProps: ISocialModuleChatFindByIdProfileCreateProps;
   ISocialModuleChatFindByIdProfileSearchProps: ISocialModuleChatFindByIdProfileSearchProps;
@@ -676,6 +682,7 @@ export type IResult = {
   ISocialModuleChatFindByIdThreadUpdateResult: ISocialModuleChatFindByIdThreadUpdateResult;
   ISocialModuleChatFindByIdThreadDeleteResult: ISocialModuleChatFindByIdThreadDeleteResult;
   ISocialModuleChatFindByIdThreadMarkReadResult: ISocialModuleChatFindByIdThreadMarkReadResult;
+  ISocialModuleChatFindByIdThreadPresenceResult: ISocialModuleChatFindByIdThreadPresenceResult;
   ISocialModuleChatFindByIdThreadTypingResult: ISocialModuleChatFindByIdThreadTypingResult;
   ISocialModuleChatFindByIdProfileCreateResult: ISocialModuleChatFindByIdProfileCreateResult;
   ISocialModuleChatFindByIdProfileSearchResult: ISocialModuleChatFindByIdProfileSearchResult;
@@ -699,7 +706,7 @@ export const api = {
   socialModuleProfileChatCoverContent,
   crmWorkspace,
   providerConnections,
-  useProviderAssociationSettings,
+  useSubjectProviderConnection,
   changeProviderConnection,
   walletAccounts,
   walletCommand,
@@ -804,6 +811,7 @@ export const api = {
   socialModuleChatFindByIdThreadUpdate,
   socialModuleChatFindByIdThreadDelete,
   socialModuleChatFindByIdThreadMarkRead,
+  socialModuleChatFindByIdThreadPresence,
   socialModuleChatFindByIdThreadTyping,
   socialModuleChatFindByIdProfileCreate,
   socialModuleChatFindByIdProfileSearch,

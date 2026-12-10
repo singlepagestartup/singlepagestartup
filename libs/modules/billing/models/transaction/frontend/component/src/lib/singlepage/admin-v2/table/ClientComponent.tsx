@@ -1,5 +1,7 @@
 "use client";
 
+import { Component as TransactionComponent } from "@sps/billing/models/transaction/frontend/component";
+
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
 import {
   Provider,
@@ -14,7 +16,7 @@ import {
   type IReadOnlyTableColumn,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useCallback } from "react";
 import { Component as View } from "./Component";
 import type { IComponentProps } from "./interface";
 
@@ -30,6 +32,18 @@ function TransactionRows({
   transactionHref,
   rows,
 }: ITransactionRowsProps) {
+  const detailsForm = useCallback(
+    ({ data }: { data?: { id: string } }) =>
+      data && (
+        <TransactionComponent
+          variant="admin-v2-details"
+          isServer={false}
+          language={language}
+          transactionId={data.id}
+        />
+      ),
+    [language],
+  );
   const currencyIds = [...new Set(rows.map(({ currencyId }) => currencyId))];
   const currencies = currencyApi.find({
     params: {
@@ -87,6 +101,7 @@ function TransactionRows({
       language={language}
       isServer={false}
       columns={columns}
+      detailsForm={detailsForm}
       rows={rows}
     />
   );

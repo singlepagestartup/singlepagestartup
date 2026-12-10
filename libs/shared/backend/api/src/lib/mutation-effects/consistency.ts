@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { recipientSockets, type ISocketPrincipal } from "./recipient-sockets";
 import {
   authorization,
   readRbacSecret,
@@ -45,7 +46,9 @@ interface IClient {
 export interface IConsistencyRuntimeProps {
   store?: ConsistencyStore;
   cache?: Pick<KVProvider, "get" | "set" | "delByPrefix">;
-  verifyAuthorization: (authorization: string) => Promise<void>;
+  verifyAuthorization: (
+    authorization: string,
+  ) => Promise<void | ISocketPrincipal>;
   invalidateTags?: (tags: string[]) => Promise<void>;
   publishLegacy?: (topics: string[]) => Promise<void>;
 }
@@ -72,6 +75,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
   let stopped = false;
   const unlisten: (() => Promise<void>)[] = [];
   const subscriptions = new WeakMap<IConnection, Promise<unknown>>();
+  const subscriptionRevisions = new WeakMap<IConnection, number>();
   let legacyCursor: string | undefined;
   const queryRequests = new Map<string, number>();
   const metrics = {
@@ -114,6 +118,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         try {
           await props.verifyAuthorization(client.authorization);
         } catch {
+          recipientSockets.disconnect(client.socket);
           clients.delete(client.socket);
           client.socket.close();
           return;
@@ -522,14 +527,38 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       });
     },
     receive(socket: IConnection, input: unknown): Promise<void> {
+      if (typeof input !== "string" || input.length > 32768) {
+        recipientSockets.disconnect(socket);
+        return Promise.reject(new Error("Invalid consistency frame"));
+      }
+      let message;
+      try {
+        message = JSON.parse(input);
+      } catch (error) {
+        recipientSockets.disconnect(socket);
+        return Promise.reject(error);
+      }
+      if (message?.type === "heartbeat") {
+        recipientSockets.confirm(socket);
+        return Promise.resolve();
+      }
+      const revision = (subscriptionRevisions.get(socket) ?? 0) + 1;
+      subscriptionRevisions.set(socket, revision);
+      const authorization =
+        typeof message?.authorization === "string" ? message.authorization : "";
+      if (clients.get(socket)?.authorization !== authorization) {
+        recipientSockets.disconnect(socket);
+      }
       const previous = subscriptions.get(socket) || Promise.resolve();
       const operation = previous
         .catch(() => undefined)
-        .then(() => receive(socket, input));
+        .then(() => receive(socket, message, authorization, revision));
       subscriptions.set(socket, operation);
       return operation;
     },
     disconnect(socket: IConnection) {
+      subscriptionRevisions.delete(socket);
+      recipientSockets.disconnect(socket);
       clients.delete(socket);
     },
     async check(refs: string[], authorization: string) {
@@ -543,12 +572,19 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       };
     },
   };
-  async function receive(socket: IConnection, input: unknown) {
-    if (typeof input !== "string" || input.length > 32768)
-      throw new Error("Invalid consistency frame");
-    const message = JSON.parse(input);
+  async function receive(
+    socket: IConnection,
+    message: {
+      type?: string;
+      refs?: unknown;
+      cursor?: string;
+      epoch?: string;
+    } | null,
+    authorization: string,
+    revision: number,
+  ) {
     if (
-      message.type !== "subscribe" ||
+      message?.type !== "subscribe" ||
       !Array.isArray(message.refs) ||
       message.refs.length > 100 ||
       !message.refs.every(
@@ -556,15 +592,15 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       )
     )
       throw new Error("Invalid consistency subscriptions");
-    const authorization =
-      typeof message.authorization === "string" ? message.authorization : "";
-    await props.verifyAuthorization(authorization);
+    const principal = await props.verifyAuthorization(authorization);
     const auth = consistencyAuth(authorization);
     const status = await store.status();
     const refs = [...new Set(message.refs)] as string[];
     const valid = await store.queries(refs, auth);
     const cursor =
-      /^\d{1,19}$/.test(message.cursor) && message.cursor !== "0"
+      message.cursor &&
+      /^\d{1,19}$/.test(message.cursor) &&
+      message.cursor !== "0"
         ? String(message.cursor)
         : status.cursor;
     const client: IClient = {
@@ -580,7 +616,9 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
     // Always check each ref's baseline: the connection cursor can be newer
     // than a GET that finished after another query advanced that cursor.
     const changed = await store.changed(refs, auth);
+    if (subscriptionRevisions.get(socket) !== revision) return;
     clients.set(socket, client);
+    if (principal) await recipientSockets.connect(socket, principal);
     if (changed.length)
       send(client, {
         protocol: 1,
@@ -598,5 +636,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       cursor: client.cursor,
       degraded: status.degraded,
     });
+    if (subscriptionRevisions.get(socket) === revision)
+      recipientSockets.ready(socket);
   }
 }

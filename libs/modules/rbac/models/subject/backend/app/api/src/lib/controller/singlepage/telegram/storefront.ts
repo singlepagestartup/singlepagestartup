@@ -59,8 +59,16 @@ export class Handler {
       const storefront = new Storefront(this.subject, chatId);
       c.header("Cache-Control", "private, no-store");
       c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
-      const customer = await this.subject.telegramStorefrontCustomer(fromId);
-      const data = await storefront.turn(customer.id, turn, files);
+      const customer = await this.subject.telegramStorefrontCustomer(
+        fromId,
+        turn.kind === "text",
+      );
+      const data = await storefront.turn(
+        customer.id,
+        turn,
+        files,
+        customer.senderAccessToken,
+      );
       return c.json({ data });
     } catch (error) {
       if (error instanceof HTTPException) {

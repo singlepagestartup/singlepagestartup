@@ -1,9 +1,9 @@
 import {
   OPEN_AI_CHAT_REASONING,
-  OPEN_AI_STAGE_TEXT_DEFAULT,
-  OPEN_AI_STAGE_TEXT_SOL,
   OPEN_AI_STAGE_TEXT_MODELS,
-  OPEN_AI_STAGE_TEXT_MODEL_LABEL,
+  OPEN_AI_WORK_IMAGE_MODELS,
+  OPEN_AI_WORK_MODELS,
+  OPEN_AI_WORK_TEXT_MODELS,
   PROVIDER_MODEL_FAVORITE_ALIASES,
   type TProviderReasoningEffort,
 } from "../constants/provider-models";
@@ -14,6 +14,10 @@ export {
   OPEN_AI_STAGE_TEXT_MODELS,
   OPEN_AI_STAGE_TEXT_MODEL_LABEL,
   OPEN_AI_STAGE_TEXT_REASONING,
+  OPEN_AI_IMAGE_WORK_DEFAULT,
+  OPEN_AI_IMAGE_WORK_RATES,
+  OPEN_AI_WORK_IMAGE_MODELS,
+  OPEN_AI_WORK_TEXT_MODELS,
   OPEN_AI_WORK_MODELS,
 } from "../constants/provider-models";
 export type { TProviderReasoningEffort } from "../constants/provider-models";
@@ -36,12 +40,40 @@ export function openAIStageTextModel(modelId?: string) {
 }
 
 export function providerModelDisplayName(modelId: string) {
-  if (modelId === OPEN_AI_STAGE_TEXT_SOL.modelId) {
-    return "GPT-6.2 Sol";
-  }
-  return modelId === OPEN_AI_STAGE_TEXT_DEFAULT.modelId
-    ? OPEN_AI_STAGE_TEXT_MODEL_LABEL
-    : modelId;
+  const nativeId = modelId.replace(/^openai\//, "");
+  const image = OPEN_AI_WORK_IMAGE_MODELS.find(
+    ({ modelIds, openRouterId }) =>
+      openRouterId === modelId || modelIds.includes(nativeId),
+  );
+  return image?.name ?? openAIWorkTextModel(nativeId)?.name ?? modelId;
+}
+
+export function openAIWorkTextModel(modelId: string) {
+  return OPEN_AI_WORK_TEXT_MODELS.find(({ modelIds }) =>
+    modelIds.includes(modelId),
+  );
+}
+
+// Shutdown dates are published by OpenAI and compared as calendar dates in UTC.
+// https://developers.openai.com/api/docs/deprecations
+export function isOpenAIWorkModelAvailable(modelId: string, now = new Date()) {
+  const model =
+    openAIWorkTextModel(modelId) ??
+    OPEN_AI_WORK_IMAGE_MODELS.find(({ modelIds }) =>
+      modelIds.includes(modelId),
+    );
+  return (
+    !model?.shutdownDate || now.toISOString().slice(0, 10) < model.shutdownDate
+  );
+}
+
+export function openAIWorkModelIds(
+  kind: keyof typeof OPEN_AI_WORK_MODELS,
+  now = new Date(),
+) {
+  return OPEN_AI_WORK_MODELS[kind].filter((modelId) =>
+    isOpenAIWorkModelAvailable(modelId, now),
+  );
 }
 
 export function openAIChatReasoning(

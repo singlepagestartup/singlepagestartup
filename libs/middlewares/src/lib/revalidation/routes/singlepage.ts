@@ -8,6 +8,28 @@ import { IRouteRule } from "@sps/shared-utils";
  * constructor options.
  */
 export const notRevalidatingRoutes: IRouteRule[] = [
+  // These writes reach subscription holders through PostgreSQL Consistency.
+  // The legacy collection bridge also refreshes old clients without exposing
+  // a participant, chat, thread or message ID in a public frame.
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/(?:profiles\/[^/]+\/)?chats(?:\/|$)/,
+    methods: ["POST", "PUT", "PATCH", "DELETE"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[^/]+\/(?:stores\/[^/]+\/customer-work|ecommerce-module\/stores\/[^/]+\/conversations|crm-module\/workspace\/(?:command|thread))\/?$/,
+    methods: ["POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/social\/(?:messages|threads|chats|actions|profiles-to-(?:messages|actions|chats)|chats-to-(?:messages|actions|threads)|threads-to-(?:messages|actions)|messages-to-file-storage-module-files)\/[^/]+(?:\/|$)/,
+    methods: ["POST", "PUT", "PATCH", "DELETE"],
+  },
+  {
+    regexPath: /^\/api\/notification\/notifications\/[^/]+(?:\/|$)/,
+    methods: ["POST", "PUT", "PATCH", "DELETE"],
+  },
   {
     regexPath: /^\/api\/rbac\/subjects\/host-cache\/revalidate\/?$/,
     methods: ["POST"],

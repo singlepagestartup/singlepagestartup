@@ -99,9 +99,6 @@ export interface WorkflowStage {
   instruction: string;
   output?: "chat" | "pdf" | "image";
   provider?: IOpenAIWorkModelSelection;
-  imageBrief?: "marketplace-cover";
-  imageBriefAutoGenerate?: boolean;
-  coverAttachmentRole?: "product-photo" | "style-reference";
   evidence: string;
   missingData: string;
   waitFor: WorkflowEvent;

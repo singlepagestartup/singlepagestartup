@@ -55,6 +55,7 @@ function fixture() {
     order,
   }));
   const catalogForStore = jest.fn().mockResolvedValue({ products: services });
+  const triggeringMessage = jest.fn().mockResolvedValue(null);
   const createWorkMessage = jest.fn(async (data) => ({
     ...data,
     id: randomUUID(),
@@ -64,6 +65,8 @@ function fixture() {
   const findWorkMessage = jest.fn().mockResolvedValue([]);
   const completeWorkReply = jest.fn().mockResolvedValue(undefined);
   const linkOutput = jest.fn();
+  const profileId = randomUUID();
+  const markRead = jest.fn();
   const service = new Service({
     executionMessages: { link: linkOutput },
     storefront: { catalogForStore },
@@ -82,13 +85,14 @@ function fixture() {
       },
       social: {
         message: {
+          findById: triggeringMessage,
           createWorkMessage,
           bindWorkReply,
           find: findWorkMessage,
         },
-        profilesToMessages: { create: jest.fn() },
+        profilesToMessages: { create: jest.fn(), markRead },
         chatsToMessages: { create: jest.fn() },
-        threadsToMessages: { create: jest.fn() },
+        threadsToMessages: { append: jest.fn() },
       },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
@@ -97,21 +101,25 @@ function fixture() {
       chatId: randomUUID(),
       threadId: randomUUID(),
     }),
-    assignedAgentProfile: jest.fn().mockResolvedValue({ id: randomUUID() }),
+    assignedAgentProfile: jest.fn().mockResolvedValue({ id: profileId }),
     storeWorker: jest.fn().mockResolvedValue(true),
   });
   const queue = jest.spyOn(CustomerDelivery.prototype, "queue");
   queue.mockResolvedValue(undefined);
   return {
     task,
+    event,
+    profileId,
     input,
     service,
     services,
+    triggeringMessage,
     catalogForStore,
     linkOutput,
     bindWorkReply,
     findWorkMessage,
     completeWorkReply,
+    markRead,
     queue,
   };
 }
@@ -121,6 +129,8 @@ afterEach(() => jest.restoreAllMocks());
 it("publishes two distinct order buttons from the current catalog", async () => {
   const {
     task,
+    event,
+    profileId,
     input,
     service,
     services,
@@ -128,6 +138,7 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     linkOutput,
     bindWorkReply,
     completeWorkReply,
+    markRead,
     queue,
   } = fixture();
   const [brief, strategy, brand, unavailable] = services;
@@ -152,11 +163,18 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     socialModuleMessageId: message.id,
     variant: "output",
   });
+  expect(markRead).toHaveBeenCalledWith({
+    profileId,
+    messageId: event.detail.messageId,
+  });
+  expect(markRead.mock.invocationCallOrder[0]).toBeGreaterThan(
+    queue.mock.invocationCallOrder[0],
+  );
   expect(message.workReplyKey).toBe(`execution:${input.executionId}`);
   expect(bindWorkReply).toHaveBeenCalledWith(message.id, message.workReplyKey);
-  expect(completeWorkReply).toHaveBeenCalledWith(input.eventId);
+  expect(completeWorkReply).not.toHaveBeenCalled();
   expect(bindWorkReply.mock.invocationCallOrder[0]).toBeLessThan(
-    completeWorkReply.mock.invocationCallOrder[0],
+    linkOutput.mock.invocationCallOrder[0],
   );
   expect(message.description).toBe(text);
   expect(message.metadata?.[storefrontOrderButtonsMetadataKey]).toBe(true);
@@ -169,6 +187,52 @@ it("publishes two distinct order buttons from the current catalog", async () => 
       },
     ]),
   );
+});
+
+it("keeps the offered configuration and label on a recommendation from an attached snapshot", async () => {
+  const {
+    task,
+    input,
+    service,
+    services,
+    triggeringMessage,
+    catalogForStore,
+    queue,
+  } = fixture();
+  const product = {
+    ...services[0],
+    storeId: task.storeId,
+    offerId: randomUUID(),
+    kind: "physical",
+    type: "one_off",
+    slug: "old-coffee",
+    sku: "COF-BLUE",
+    title: { en: "Original coffee" },
+    configurationKey: "Blue",
+  };
+  triggeringMessage.mockResolvedValue({
+    metadata: { attachedProduct: product },
+  });
+  await service.deliverReply({
+    ...input,
+    text: [
+      "Order this configuration.",
+      storefrontOrderReference(product.productId),
+      storefrontOrderReference(services[1].productId),
+    ].join("\n"),
+  });
+  const [{ message }] = queue.mock.calls[0];
+  expect(catalogForStore).not.toHaveBeenCalled();
+  expect(message.metadata?.storefrontOrderOffer).toEqual({
+    storeId: task.storeId,
+    productId: product.productId,
+    offerId: product.offerId,
+  });
+  expect(
+    readStorefrontOrderButtons(message)
+      ?.flat()
+      .map(({ text }) => text),
+  ).toEqual(["Order · Original coffee"]);
 });
 
 it.each([
@@ -230,4 +294,14 @@ it("publishes the reply without a keyboard when the recommended service is unava
   const [{ message }] = queue.mock.calls[0];
   expect(message.description).toBe(text);
   expect(readStorefrontOrderButtons(message)).toBeUndefined();
+});
+
+it("keeps the input unread when delivery fails or the published message reports a failure", async () => {
+  const { input, service, markRead, queue } = fixture();
+  queue.mockRejectedValueOnce(new Error("delivery unavailable"));
+  await expect(
+    service.deliverReply({ ...input, text: "Answer" }),
+  ).rejects.toThrow("delivery unavailable");
+  await service.deliverReply({ ...input, text: "Provider unavailable" }, true);
+  expect(markRead).not.toHaveBeenCalled();
 });

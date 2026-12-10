@@ -1,4 +1,8 @@
 import Decimal from "decimal.js";
+import {
+  ProviderCheckout,
+  ProviderCheckoutRejected,
+} from "./provider-checkout";
 import { createModule } from "../module";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import { z } from "zod";
@@ -11,11 +15,10 @@ import type {
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI, consistencyContext } from "@sps/shared-backend-api";
-import {
-  Table,
-} from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Repository } from "../../repository";
 import { Service as CheckoutDispatch } from "../startup/checkout-dispatch";
+import { Service as StripeConfirmation } from "../startup/stripe-confirmation";
 import { Service as StripePeriod } from "../startup/stripe-period";
 import type { IPrepareCheckoutDispatch } from "./checkout-dispatch";
 import Stripe from "stripe";
@@ -40,7 +43,6 @@ import {
   NEXT_PUBLIC_HOST_SERVICE_URL,
   ALLOWED_BILLING_SERVICE_PROVIDERS,
 } from "@sps/shared-utils";
-import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import * as crypto from "crypto";
@@ -69,6 +71,7 @@ interface IStripeInvoiceProps {
   currency?: string;
   firstPeriodOnly?: boolean;
   usePreparedInvoice?: boolean;
+  requireIssuedInvoice?: boolean;
   paymentUrl?: string;
   successUrl?: string | null;
   cancelUrl?: string | null;
@@ -187,6 +190,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new Settlement({ repository: this.repository, service: this });
   }
 
+  recordPaidInvoice(props: { invoiceId: string; provider: string }) {
+    return this.settlement.recordPaidInvoice(props);
+  }
+
   settlePayment(props: ISettlementProps) {
     return this.settlement.execute(props);
   }
@@ -223,7 +230,30 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async prepareWalletPayment(props: { amount: string; currencyId: string }) {
+  private issueInvoice(
+    intent: { checkoutMetadata?: Record<string, unknown> | null },
+    data: Partial<IInvoice> & { amount: number },
+  ): Promise<IInvoice> {
+    const id = intent.checkoutMetadata?.issuedInvoiceId;
+    return typeof id === "string"
+      ? this.module.invoice.bindServiceInvoice(id, data)
+      : this.module.invoice.create({ data });
+  }
+
+  async prepareWalletPayment(props: {
+    amount: string;
+    currencyId: string;
+    invoiceId?: string;
+  }) {
+    const { intent } = await this.prepareWalletDocuments(props);
+    return intent;
+  }
+
+  private async prepareWalletDocuments(props: {
+    amount: string;
+    currencyId: string;
+    invoiceId?: string;
+  }) {
     if (!consistencyContext.getStore()?.database) {
       throw new Error(
         "Conflict error. Preparing wallet payment requires an owner transaction",
@@ -233,17 +263,77 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     await this.module.paymentIntentsToCurrencies.create({
       data: { paymentIntentId: intent.id, currencyId: props.currencyId },
     });
-    const invoice = await this.module.invoice.createWalletInvoice(props.amount);
+    const invoice = props.invoiceId
+      ? await this.module.invoice.bindServiceInvoice(props.invoiceId, {
+          amount: props.amount,
+          provider: "wallet",
+          status: "draft",
+        })
+      : await this.module.invoice.createWalletInvoice(props.amount);
     await this.module.paymentIntentsToInvoices.create({
       data: { paymentIntentId: intent.id, invoiceId: invoice.id },
     });
-    return intent;
+    return { intent, invoice };
+  }
+
+  async recordWalletPayment(props: {
+    transactionId: string;
+    currencyId: string;
+    amount: string;
+    paidInvoiceId?: string;
+    checkout?: { invoiceId: string; paymentIntentId: string; amount: string };
+  }) {
+    let payment = props.checkout;
+    if (!payment && props.paidInvoiceId) {
+      return this.settlement.withInvoice(
+        { invoiceId: props.paidInvoiceId, provider: "wallet" },
+        async (invoice, intents) => {
+          const [intent] = intents;
+          if (
+            intents.length !== 1 ||
+            intent.status !== "succeeded" ||
+            intent.checkoutCurrencyId !== props.currencyId ||
+            invoice.status !== "paid" ||
+            invoice.providerId !== props.transactionId
+          ) {
+            throw new Error(
+              "Conflict error. Wallet transaction does not match the confirmed invoice",
+            );
+          }
+          const amount = await this.module.invoice.walletAmount(invoice.id);
+          if (!amount) {
+            throw new Error("Conflict error. Paid invoice is unavailable");
+          }
+          await this.settlement.validate(
+            { invoiceId: invoice.id, provider: "wallet", amount },
+            invoice,
+            intents,
+          );
+          return invoice.id;
+        },
+      );
+    }
+    if (!payment) {
+      const { intent, invoice } = await this.prepareWalletDocuments(props);
+      payment = {
+        invoiceId: invoice.id,
+        paymentIntentId: intent.id,
+        amount: props.amount,
+      };
+    }
+    await this.finishWalletPayment({
+      ...payment,
+      currencyId: props.currencyId,
+      receiptId: props.transactionId,
+    });
+    return payment.invoiceId;
   }
 
   async finishWalletPayment(props: {
     paymentIntentId: string;
     invoiceId: string;
     amount: string;
+    currencyId?: string;
     receiptId: string | null;
   }) {
     if (!consistencyContext.getStore()?.database) {
@@ -263,9 +353,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           this.repository.walletAmount(intent.id),
         ]);
         if (
-          invoice.status !== "draft" ||
           intent.checkoutProvider !== "wallet" ||
-          intent.status !== "requires_confirmation" ||
+          (props.currencyId &&
+            props.currencyId !== intent.checkoutCurrencyId) ||
           !invoiceAmount ||
           !intentAmount ||
           !new Decimal(invoiceAmount).eq(props.amount) ||
@@ -273,10 +363,46 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         ) {
           throw new Error("Conflict error. Wallet payment terms changed");
         }
-        const updated = await this.module.invoice.updateWalletInvoice(
-          invoice.id,
-          props.receiptId,
-        );
+        if (
+          props.receiptId &&
+          invoice.status === "paid" &&
+          intent.status === "succeeded" &&
+          invoice.providerId === props.receiptId
+        ) {
+          return invoice;
+        }
+        if (
+          invoice.status !== "draft" ||
+          intent.status !== "requires_confirmation"
+        ) {
+          throw new Error("Conflict error. Wallet payment terms changed");
+        }
+        const release =
+          !props.receiptId && invoice.variant === "service-result";
+        const updated = release
+          ? await this.module.invoice.reopenServiceInvoice(
+              invoice.id,
+              "wallet",
+              "draft",
+            )
+          : await this.module.invoice.updateWalletInvoice(
+              invoice.id,
+              props.receiptId,
+            );
+        if (release && updated) {
+          const links = await this.module.paymentIntentsToInvoices.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "paymentIntentId", method: "eq", value: intent.id },
+                  { column: "invoiceId", method: "eq", value: invoice.id },
+                ],
+              },
+            },
+          });
+          for (const link of links)
+            await this.module.paymentIntentsToInvoices.delete({ id: link.id });
+        }
         if (!updated) {
           throw new Error(
             "Conflict error. Wallet invoice is no longer available",
@@ -488,8 +614,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         freeInvoice = matches[0];
       }
       if (!freeInvoice) {
-        freeInvoice = await invoice.create({
-          data: { amount: 0, status: "open", provider },
+        freeInvoice = await this.issueInvoice(intent, {
+          amount: 0,
+          status: "open",
+          provider,
         });
         await paymentIntentsToInvoices.create({
           data: { paymentIntentId: id, invoiceId: freeInvoice.id },
@@ -557,6 +685,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (!intent) {
           throw new Error("Not Found error. Payment intent not found");
         }
+        const issuedId = intent.checkoutMetadata?.issuedInvoiceId;
+        if (
+          props.requireIssuedInvoice &&
+          (typeof issuedId !== "string" ||
+            intent.checkoutProvider !== "stripe" ||
+            ["failed", "canceled"].includes(intent.status))
+        )
+          throw new Error("Not Found error. Pending Stripe invoice not found");
         if (!props.providerId || parseExactMonetaryAmount(props.amount) < 0) {
           throw new Error("Validation error. Invalid Stripe invoice");
         }
@@ -603,7 +739,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         }
         if (
           !invoice &&
-          (props.usePreparedInvoice || this.usesPreparedCheckoutInvoice)
+          (props.usePreparedInvoice ||
+            this.usesPreparedCheckoutInvoice ||
+            typeof intent.checkoutMetadata?.issuedInvoiceId === "string")
         ) {
           if (intent.status === "canceled") {
             throw new Error(
@@ -689,16 +827,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           }
         }
         if (!invoice) {
-          invoice = await this.module.invoice.create({
-            data: {
-              provider: "stripe",
-              providerId: props.providerId,
-              amount: props.amount,
-              status: "open",
-              paymentUrl: props.paymentUrl || "",
-              successUrl: props.successUrl || "",
-              cancelUrl: props.cancelUrl || "",
-            },
+          if (props.requireIssuedInvoice)
+            throw new Error(
+              "Conflict error. No bound Stripe invoice for this session",
+            );
+          invoice = await this.issueInvoice(intent, {
+            provider: "stripe",
+            providerId: props.providerId,
+            amount: props.amount,
+            status: "open",
+            paymentUrl: props.paymentUrl || "",
+            successUrl: props.successUrl || "",
+            cancelUrl: props.cancelUrl || "",
           });
         }
         if (
@@ -714,6 +854,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             },
           },
         });
+        if (
+          props.requireIssuedInvoice &&
+          (invoice.id !== issuedId || !links.length)
+        )
+          throw new Error(
+            "Conflict error. Stripe session does not match the issued invoice",
+          );
         if (links?.length) {
           if (links.length !== 1 || links[0].paymentIntentId !== intent.id) {
             throw new Error(
@@ -739,7 +886,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private async applyStripePaymentStatus(
     invoice: IInvoice,
     remote: Stripe.Checkout.Session | Stripe.Invoice,
-    options: { failedAsyncPayment?: boolean; paymentIntentId?: string } = {},
+    options: {
+      failedAsyncPayment?: boolean;
+      paymentIntentId?: string;
+      facts?: Awaited<ReturnType<StripeConfirmation["read"]>>;
+    } = {},
   ) {
     if (invoice.provider !== "stripe" || invoice.providerId !== remote.id) {
       throw new Error("Conflict error. Stripe invoice reference changed");
@@ -757,12 +908,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           remote.payment_status === "no_payment_required")) ||
       (!session && remote.status === "paid")
     ) {
-      const amount = session ? remote.amount_total : remote.amount_paid;
+      const amount = session
+        ? remote.amount_total
+        : StripeConfirmation.invoiceAmount(remote);
       if (amount === null) {
         throw new Error("Validation error. Stripe amount is missing");
       }
+      const facts =
+        options.facts ??
+        (await new StripeConfirmation(new Stripe(STRIPE_SECRET_KEY!)).read(
+          remote,
+        ));
       return this.settlePayment({
         ...reference,
+        ...facts,
         amount: amount / 10 ** currencyPrecision(remote.currency ?? "usd"),
         paymentIntentId: options.paymentIntentId,
       });
@@ -829,7 +988,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "checkout.session.async_payment_failed",
         "checkout.session.expired",
       ].includes(event.type);
-    if (invoice || checkout) {
+    if (
+      invoice ||
+      checkout ||
+      (object === "charge" && event.type === "charge.updated")
+    ) {
       if (
         !("id" in event.data.object) ||
         typeof event.data.object.id !== "string" ||
@@ -840,6 +1003,66 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return event;
     }
     return;
+  }
+
+  private async updateStripeCharge(charge: Stripe.Charge) {
+    if (charge.status !== "succeeded" || !charge.balance_transaction) return;
+    return this.module.transaction.enrichProviderPayment({
+      provider: "stripe",
+      paymentId:
+        typeof charge.payment_intent === "string"
+          ? charge.payment_intent
+          : (charge.payment_intent?.id ?? charge.id),
+      currency: charge.currency,
+      amount: new Decimal(charge.amount_captured)
+        .div(new Decimal(10).pow(currencyPrecision(charge.currency)))
+        .toFixed(),
+      chargeId: charge.id,
+      balanceTransactionId:
+        typeof charge.balance_transaction === "string"
+          ? charge.balance_transaction
+          : charge.balance_transaction.id,
+    });
+  }
+
+  async needsStripeConfirmation(invoiceId: string) {
+    const links = await this.module.invoicesToTransactions.find({
+      params: {
+        filters: {
+          and: [{ column: "invoiceId", method: "eq", value: invoiceId }],
+        },
+      },
+    });
+    const applications = links.filter(
+      (row) => row.variant === "provider-payment",
+    );
+    const relevant = applications.length
+      ? applications
+      : links.filter((row) => row.variant === "payment");
+    if (!relevant.length) return true;
+    const receipts = await this.module.transaction.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: relevant.map((link) => link.transactionId),
+            },
+          ],
+        },
+      },
+    });
+    return (
+      receipts.length !== relevant.length ||
+      receipts.some(
+        (row) =>
+          !row.providerConfirmation ||
+          ((row.providerChargeId ||
+            row.providerConfirmation.startsWith("pi_")) &&
+            !row.providerBalanceTransactionId),
+      )
+    );
   }
 
   async checkStripeInvoice(invoice: IInvoice) {
@@ -853,7 +1076,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async checkStripeInvoiceStatus(invoice: IInvoice) {
-    if (invoice.status !== "open" || !invoice.providerId) {
+    if (!["open", "paid"].includes(invoice.status) || !invoice.providerId) {
       return;
     }
     if (!STRIPE_SECRET_KEY) {
@@ -932,8 +1155,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         const contractId =
           intent?.checkoutMetadata?.providerContractPaymentIntentId ??
           intent?.id;
-        const remoteAmount =
-          remote.status === "paid" ? remote.amount_paid : remote.amount_due;
+        const remoteAmount = StripeConfirmation.invoiceAmount(remote);
         if (
           intent?.status === "succeeded" &&
           contractId === paymentIntentId &&
@@ -990,7 +1212,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const { paymentIntentId, recorded } =
       await this.readStripeSubscriptionInvoice(stripe, remote);
     if (recorded) {
-      return recorded.invoice;
+      return this.reconcileRecordedStripeInvoice(
+        recorded.invoice,
+        remote,
+        recorded.paymentIntentId,
+      );
     }
     if (remote.billing_reason !== "subscription_create") {
       throw new Error(
@@ -1000,24 +1226,40 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.settleStripeSubscriptionInvoice(remote, paymentIntentId, false);
   }
 
+  reconcileRecordedStripeInvoice(
+    invoice: IInvoice,
+    remote: Stripe.Invoice,
+    paymentIntentId: string,
+  ) {
+    if (remote.status !== "paid") return invoice;
+    return this.applyStripePaymentStatus(invoice, remote, { paymentIntentId });
+  }
+
   async settleStripeSubscriptionInvoice(
     remote: Stripe.Invoice,
     paymentIntentId: string,
     preparedPeriod: boolean,
   ) {
+    const facts = await new StripeConfirmation(
+      new Stripe(STRIPE_SECRET_KEY!),
+    ).read(remote);
     return this.withStripeInvoice(
       {
         paymentIntentId,
         providerId: remote.id,
         amount:
-          remote.amount_due / 10 ** currencyPrecision(remote.currency ?? "usd"),
+          StripeConfirmation.invoiceAmount(remote) /
+          10 ** currencyPrecision(remote.currency ?? "usd"),
         currency: remote.currency,
         firstPeriodOnly: !preparedPeriod,
         usePreparedInvoice: preparedPeriod,
         paymentUrl: remote.hosted_invoice_url ?? "",
       },
       (invoice) =>
-        this.applyStripePaymentStatus(invoice, remote, { paymentIntentId }),
+        this.applyStripePaymentStatus(invoice, remote, {
+          paymentIntentId,
+          facts,
+        }),
     );
   }
 
@@ -1088,6 +1330,37 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           yield { stripe, remote, subscription };
         }
       }
+    }
+  }
+
+  private async createStripeCheckout<T>(
+    intent: typeof Table.$inferSelect,
+    send: () => Promise<T>,
+  ): Promise<T | IInvoice> {
+    if (typeof intent.checkoutMetadata?.issuedInvoiceId !== "string")
+      return send();
+    const provider = new ProviderCheckout(this);
+    const attempt = await provider.open(intent, {
+      provider: "stripe",
+      status: "draft",
+      amount: intent.amount,
+    });
+    if (!attempt.send) return attempt.invoice;
+    try {
+      return await send();
+    } catch (error) {
+      if (
+        error instanceof Stripe.errors.StripeInvalidRequestError &&
+        error.statusCode === 400
+      ) {
+        const settled = await provider.reject(
+          intent.id,
+          attempt.invoice.id,
+          "stripe",
+        );
+        if (settled) return settled;
+      }
+      throw error;
     }
   }
 
@@ -1166,6 +1439,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       let checkout:
         | Stripe.Response<Stripe.Checkout.Session>
         | Stripe.Response<Stripe.Subscription>
+        | IInvoice
         | undefined;
 
       if (props.entity.type === "subscription") {
@@ -1242,31 +1516,33 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           throw new Error("Not Found error. Customer not found");
         }
 
-        checkout = await stripe.subscriptions.create(
-          {
-            customer: customer.id,
-            items: [{ price: stripePrice.id }],
-            payment_behavior: "default_incomplete",
-            expand: ["latest_invoice.payment_intent"],
-            metadata: {
-              ...props.metadata,
-            },
-            ...(firstOnlyMinorAmount > 0
-              ? {
-                  add_invoice_items: [
-                    {
-                      price_data: {
-                        currency: props.currency,
-                        product: stripeProduct.id,
-                        unit_amount: firstOnlyMinorAmount,
+        checkout = await this.createStripeCheckout(props.entity, () =>
+          stripe.subscriptions.create(
+            {
+              customer: customer.id,
+              items: [{ price: stripePrice.id }],
+              payment_behavior: "default_incomplete",
+              expand: ["latest_invoice.payment_intent"],
+              metadata: {
+                ...props.metadata,
+              },
+              ...(firstOnlyMinorAmount > 0
+                ? {
+                    add_invoice_items: [
+                      {
+                        price_data: {
+                          currency: props.currency,
+                          product: stripeProduct.id,
+                          unit_amount: firstOnlyMinorAmount,
+                        },
+                        quantity: 1,
                       },
-                      quantity: 1,
-                    },
-                  ],
-                }
-              : {}),
-          },
-          { idempotencyKey: `sps:${props.entity.id}:subscription` },
+                    ],
+                  }
+                : {}),
+            },
+            { idempotencyKey: `sps:${props.entity.id}:subscription` },
+          ),
         );
       } else {
         stripeProduct = await stripe.products.search({
@@ -1302,19 +1578,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           });
         }
 
-        checkout = await stripe.checkout.sessions.create(
-          {
-            line_items: [{ price: stripePrice.id, quantity: 1 }],
-            mode: "payment",
-            customer_email: props.email,
-            success_url: `${STRIPE_RETURN_URL}`,
-            cancel_url: `${STRIPE_RETURN_URL}`,
-            metadata: {
-              email: props.metadata.email,
-              paymentIntentId: props.metadata.paymentIntentId,
+        checkout = await this.createStripeCheckout(props.entity, () =>
+          stripe.checkout.sessions.create(
+            {
+              line_items: [{ price: stripePrice.id, quantity: 1 }],
+              mode: "payment",
+              customer_email: props.email,
+              success_url: `${STRIPE_RETURN_URL}`,
+              cancel_url: `${STRIPE_RETURN_URL}`,
+              metadata: {
+                email: props.metadata.email,
+                paymentIntentId: props.metadata.paymentIntentId,
+              },
             },
-          },
-          { idempotencyKey: `sps:${props.entity.id}:checkout` },
+            { idempotencyKey: `sps:${props.entity.id}:checkout` },
+          ),
         );
       }
 
@@ -1322,6 +1600,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         throw new Error("Not Found error. Checkout not found");
       }
 
+      if ("provider" in checkout) return checkout;
       if ("url" in checkout && checkout.url)
         return this.withStripeInvoice(
           {
@@ -1354,6 +1633,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     } else {
       const data = props.data.data.object;
 
+      if (data.object === "charge" && props.data.type === "charge.updated") {
+        return this.updateStripeCharge(data);
+      }
       if (data.object === "checkout.session") {
         const invoices = await this.module.invoice.find({
           params: {
@@ -1367,7 +1649,25 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         });
 
         if (!invoices?.length) {
-          throw new Error("Not Found error. Invoice not found");
+          const attemptId = data.metadata?.paymentIntentId;
+          if (!attemptId || !data.currency || data.amount_total == null)
+            throw new Error("Not Found error. Invoice not found");
+          return this.withStripeInvoice(
+            {
+              paymentIntentId: attemptId,
+              providerId: data.id,
+              currency: data.currency,
+              amount:
+                data.amount_total / 10 ** currencyPrecision(data.currency),
+              requireIssuedInvoice: true,
+            },
+            (saved) =>
+              this.applyStripePaymentStatus(saved, data, {
+                paymentIntentId: attemptId,
+                failedAsyncPayment:
+                  props.data.type === "checkout.session.async_payment_failed",
+              }),
+          );
         }
 
         if (invoices.length !== 1)
@@ -1394,19 +1694,34 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error("Configuration error. RBAC secret key not found");
     }
     const provider = new Cloudpayments({
+      invoices: this.module.invoice,
+      checkout: new ProviderCheckout(this),
       settle: (input) => this.settlePayment(input),
     });
     const payment = await provider.findCompletedPayment(invoice);
     if (payment) {
       await this.settlePayment({
+        ...(payment.paymentIntentId && {
+          paymentIntentId: payment.paymentIntentId,
+        }),
         invoiceId: invoice.id,
         provider: "cloudpayments",
         providerId: invoice.providerId,
         amount: payment.Amount,
+        confirmation: {
+          paymentId: String(payment.TransactionId),
+          currency: payment.Currency,
+        },
       });
       return;
     }
 
+    if (
+      invoice.variant === "service-result" &&
+      !invoice.providerId &&
+      !invoice.paymentUrl
+    )
+      return;
     const expiresBefore = new Date(Date.now() - 24 * 60 * 60 * 1000);
     if (
       ["open", "failed"].includes(invoice.status) &&
@@ -1437,6 +1752,27 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     ) {
       return false;
     }
+    if (
+      current.checkoutDispatchState === "dispatching" &&
+      current.checkoutMetadata?.issuedInvoiceId
+    ) {
+      const issued = await this.module.invoice.findById({
+        id: String(current.checkoutMetadata.issuedInvoiceId),
+      });
+      if (issued?.provider && ["open", "draft"].includes(issued.status)) {
+        const links = await this.module.paymentIntentsToInvoices.find({
+          params: {
+            filters: {
+              and: [
+                { column: "paymentIntentId", method: "eq", value: id },
+                { column: "invoiceId", method: "eq", value: issued.id },
+              ],
+            },
+          },
+        });
+        if (links.length) return false;
+      }
+    }
     await this.repository.consumeFirstByField(
       "id",
       id,
@@ -1450,6 +1786,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async cloudpayments(props: ICloudpaymentsProceedProps) {
     const cloudpayments = new Cloudpayments({
+      invoices: this.module.invoice,
+      checkout: new ProviderCheckout(this),
       settle: (input) => this.settlePayment(input),
     });
     return cloudpayments.proceed(props);
@@ -1457,6 +1795,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async tiptoppay(props: ITiptippayProceedProps) {
     const tiptoppay = new Tiptoppay({
+      invoices: this.module.invoice,
+      checkout: new ProviderCheckout(this),
       settle: (input) => this.settlePayment(input),
     });
     return tiptoppay.proceed(props);
@@ -1524,50 +1864,32 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         formData.append("test", `${true}`);
       }
 
-      const response = await fetch("https://app.0xProcessing.com/Payment", {
-        method: "POST",
-        body: formData,
-      });
-      const checkout = z
-        .object({ redirectUrl: z.httpUrl(), id: z.number() })
-        .parse(await response.json());
-
-      logger.debug("🚀 ~ checkout:", checkout);
-
-      const invoice = await invoiceApi.create({
-        data: {
-          amount: props.entity.amount,
+      return new ProviderCheckout(this).run(
+        props.entity,
+        {
+          provider: "0xprocessing",
           status: "open",
-          providerId: `${checkout.id}`,
-          paymentUrl: checkout.redirectUrl,
+          amount: props.entity.amount,
           successUrl: O_X_PROCESSING_RETURN_URL,
           cancelUrl: O_X_PROCESSING_RETURN_URL,
-          provider: "0xprocessing",
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
+        async () => {
+          const response = await fetch("https://app.0xProcessing.com/Payment", {
+            method: "POST",
+            body: formData,
+          });
+          const checkout = z
+            .object({ redirectUrl: z.httpUrl(), id: z.number() })
+            .parse(await response.json());
 
-      if (!invoice) {
-        throw new Error("Not Found error. Invoice not found");
-      }
+          logger.debug("🚀 ~ checkout:", checkout);
 
-      await paymentIntentsToInvoicesApi.create({
-        data: {
-          paymentIntentId: props.entity.id,
-          invoiceId: invoice.id,
+          return {
+            providerId: String(checkout.id),
+            paymentUrl: checkout.redirectUrl,
+          };
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      return invoice;
+      );
     } else {
       const { Signature, PaymentId, Email, Currency } = props.data;
 
@@ -1615,6 +1937,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           provider: "0xprocessing",
           providerId: String(PaymentId),
           amount: Number(props.data.AmountUSD),
+          confirmation: { paymentId: String(PaymentId), currency: "USD" },
         });
       }
 
@@ -1663,16 +1986,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           }
           let invoiceId = links[0]?.invoiceId;
           if (!invoiceId) {
-            const invoice = await this.module.invoice.create({
-              data: {
-                amount: props.entity.amount,
-                status: "open",
-                providerId: crypto.randomUUID(),
-                paymentUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
-                successUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
-                cancelUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
-                provider: "dummy",
-              },
+            const invoice = await this.issueInvoice(props.entity, {
+              amount: props.entity.amount,
+              status: "open",
+              providerId: crypto.randomUUID(),
+              paymentUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
+              successUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
+              cancelUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
+              provider: "dummy",
             });
             if (!invoice) {
               throw new Error("Not Found error. Invoice not found");
@@ -1742,6 +2063,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       | {
           entity: (typeof Table)["$inferSelect"];
           credentialsType: "INT" | "RUB";
+          currency?: string;
           action: "create";
           email: string;
         }
@@ -1968,105 +2290,74 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         throw new Error("Validation error. Amount cannot be negative");
       }
 
-      const invoice = await invoiceApi.create({
-        data: {
+      return new ProviderCheckout(this).run(
+        props.entity,
+        {
           provider: "payselection",
           status: "open",
           amount: props.entity.amount,
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      const payload = JSON.stringify({
-        PaymentRequest: {
-          OrderId: invoice.id,
-          Amount: `${props.entity.amount}`,
-          Currency: "RUB",
-          Description: `Checkout invoice id: ${invoice.id}`,
-          RebillFlag: false,
-          CustomerInfo: {
-            Email: props.email,
-            ReceiptEmail: props.email,
-          },
-          ExtendedData: {
-            Email: {
-              enabled: true,
-              required: true,
+        async (invoice) => {
+          const payload = JSON.stringify({
+            PaymentRequest: {
+              OrderId: invoice.id,
+              Amount: `${props.entity.amount}`,
+              Currency: (props.currency ?? "rub").toUpperCase(),
+              Description: `Checkout invoice id: ${invoice.id}`,
+              RebillFlag: false,
+              CustomerInfo: {
+                Email: props.email,
+                ReceiptEmail: props.email,
+              },
+              ExtendedData: {
+                Email: {
+                  enabled: true,
+                  required: true,
+                },
+              },
             },
-          },
-        },
-      });
+          });
 
-      const method = "POST";
-      const signature = crypto
-        .createHmac("sha256", PAYSELECTION_PUBLIC_KEY)
-        .update(
-          `${method}\n${PAYSELECTION_SITE_NAME}\n${PAYSELECTION_SITE_ID}\n${invoice.id}\n${payload}`,
-        )
-        .digest("hex");
+          const method = "POST";
+          const signature = crypto
+            .createHmac("sha256", PAYSELECTION_PUBLIC_KEY)
+            .update(
+              `${method}\n${PAYSELECTION_SITE_NAME}\n${PAYSELECTION_SITE_ID}\n${invoice.id}\n${payload}`,
+            )
+            .digest("hex");
 
-      const response = await fetch(
-        "https://webform.payselection.com/webpayments/paylink_create",
-        {
-          method,
-          headers: {
-            "X-SITE-ID": PAYSELECTION_SITE_ID,
-            "X-REQUEST-ID": invoice.id,
-            "X-REQUEST-SIGNATURE": signature,
-            "Content-Type": "application/json",
-          },
-          body: payload,
-        },
-      );
-      const checkout = z
-        .union([
-          z.object({ Id: z.string(), Url: z.httpUrl() }),
-          z.object({ Code: z.string(), Description: z.string() }),
-        ])
-        .parse(await response.json());
-
-      if ("Id" in checkout) {
-        const updated = await invoiceApi.update({
-          id: invoice.id,
-          data: {
-            ...invoice,
-            status: "open",
-            providerId: checkout.Id,
-            paymentUrl: checkout.Url,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+          const response = await fetch(
+            "https://webform.payselection.com/webpayments/paylink_create",
+            {
+              method,
+              headers: {
+                "X-SITE-ID": PAYSELECTION_SITE_ID,
+                "X-REQUEST-ID": invoice.id,
+                "X-REQUEST-SIGNATURE": signature,
+                "Content-Type": "application/json",
+              },
+              body: payload,
             },
-          },
-        });
+          );
+          const checkout = z
+            .union([
+              z.object({ Id: z.string(), Url: z.httpUrl() }),
+              z.object({ Code: z.string(), Description: z.string() }),
+            ])
+            .parse(await response.json());
 
-        if (!updated) {
-          throw new Error("Not Found error. Invoice not found");
-        }
-
-        await paymentIntentsToInvoicesApi.create({
-          data: {
-            paymentIntentId: props.entity.id,
-            invoiceId: invoice.id,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-              "Cache-Control": "no-store",
-            },
-          },
-        });
-
-        return updated;
-      }
-
-      throw new Error(
-        `Internal error. Payselection error ${checkout.Code} ${checkout.Description}`,
+          if ("Id" in checkout) {
+            return { providerId: checkout.Id, paymentUrl: checkout.Url };
+          }
+          if ([400, 401, 403, 422].includes(response.status)) {
+            throw new ProviderCheckoutRejected(
+              `Payselection rejected invoice creation: ${checkout.Code}`,
+            );
+          }
+          throw new Error(
+            `Payselection did not confirm invoice creation: ${checkout.Code}`,
+          );
+        },
       );
     } else {
       if (!PAYSELECTION_WEBHOOK_URL) {
@@ -2108,6 +2399,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           provider: "payselection",
           providerId: invoice.providerId,
           amount: Number(props.data.Amount),
+          confirmation: {
+            paymentId: String(props.data.TransactionId ?? ""),
+            currency: props.data.Currency,
+          },
         });
       }
 
@@ -2117,6 +2412,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async paykeeper(props: IPaykeeperProceedProps) {
     const paykeeper = new Paykeeper({
+      checkout: new ProviderCheckout(this),
       invoice: this.module.invoice,
       paymentIntentsToInvoices: this.module.paymentIntentsToInvoices,
       settle: (input) => new PaykeeperSettlement(this).execute(input),
@@ -2126,6 +2422,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async telegramStar(props: ITelegramStarProps) {
     const telegramStar = new TelegramStar({
+      checkout: new ProviderCheckout(this),
       settle: (input) => this.settlePayment(input),
     });
     return telegramStar.proceed(props);

@@ -1,4 +1,7 @@
+import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -12,7 +15,10 @@ import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/
 import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/personal";
 import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
 import { Service as Training } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
-import { useFixtureEmbeddings } from "../../test-utils/knowledge-embeddings";
+import {
+  embeddingResponse,
+  useFixtureEmbeddings,
+} from "../../test-utils/knowledge-embeddings";
 
 useFixtureEmbeddings();
 const rollback = new Error("Roll back personal knowledge scenario");
@@ -42,6 +48,14 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
         name: "Training rollback",
         operationKey: randomUUID(),
       });
+      const employeeKey = "fixture-training-notes-key";
+      await connectAgentProvider(
+        subject,
+        owner.id,
+        store.id,
+        employee.id,
+        employeeKey,
+      );
       const chat = await social.chat.findById({ id: employee.chatId });
       if (!chat) {
         throw new Error("Missing training chat");
@@ -188,7 +202,17 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
       );
       const learned = await staff.create(owner.id, staffNote);
       const updatedStaff = await staff.knowledge.updateSource(staffEdit);
-      const message = await training.send(request);
+      const retry = jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementationOnce(async (url, init) =>
+          embeddingResponse(url, init, {
+            secret: employeeKey,
+            model: "text-embedding-3-large",
+          }),
+        );
+      const message = await training
+        .send(request)
+        .finally(() => retry.mockRestore());
       for (const { source } of [saved, edited, learned, updatedStaff]) {
         expect(source.indexedContentHash).toBe(source.contentHash);
       }
@@ -215,6 +239,8 @@ afterAll(async () => {
   }
   await getPostgresClient().end();
   resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 it("creates and reindexes the owner's note, rejects shared sources, and preserves order memory scope", async () => {

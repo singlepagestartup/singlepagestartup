@@ -8,6 +8,7 @@ export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   isServer: false;
   relationTable?: IScopedRelationTable;
+  transactionHref?: (id: string) => string;
   walletHref?: (id: string) => string;
 }
 

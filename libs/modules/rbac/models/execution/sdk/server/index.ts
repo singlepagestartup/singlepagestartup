@@ -58,11 +58,15 @@ async function runCron({
   }
 }
 
+const adminRecords = factory<IModel>({
+  host: API_SERVICE_URL,
+  route: adminRecordsRoute,
+});
+
 export const api = {
-  findAdminRecords: factory<IModel>({
-    host: API_SERVICE_URL,
-    route: adminRecordsRoute,
-  }).find,
+  findAdminRecords: adminRecords.find,
+  updateAdminRecord: adminRecords.update,
+  deleteAdminRecord: adminRecords.delete,
   queueKnowledgeIndex,
   runCron,
 };

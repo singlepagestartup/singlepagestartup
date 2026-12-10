@@ -37,15 +37,12 @@ import { useAdminRecords as useExecutionsToSocialModuleMessagesRecords } from "@
 import { useAdminRecords as useSubjectsToBillingModuleTransactionsRecords } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useSubjectsToBillingModuleWalletsRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useSubjectsToCrmModuleTasksRecords } from "@sps/rbac/relations/subjects-to-crm-module-tasks/sdk/client";
-import { useAdminRecords as useSubjectsToCrmModuleTasksToStagesRecords } from "@sps/rbac/relations/subjects-to-crm-module-tasks-to-stages/sdk/client";
 import { useAdminRecords as useSubjectsToEcommerceModuleStoresToSubjectsRecords } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/sdk/client";
 import { useAdminRecords as useSubjectsToExecutionsRecords } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
 import {
   useAdminRecords as useSubjectsToIdentitiesRecords,
   Provider as SubjectsToIdentitiesProvider,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
-import { useAdminRecords as useSubjectsToIdentitiesToBillingModuleTransactionsRecords } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/sdk/client";
-import { useAdminRecords as useSubjectsToIdentitiesToEcommerceModuleStoresRecords } from "@sps/rbac/relations/subjects-to-identities-to-ecommerce-module-stores/sdk/client";
 import { useAdminRecords as useSubjectsToSocialModuleChatsRecords } from "@sps/rbac/relations/subjects-to-social-module-chats/sdk/client";
 import { relationOptions } from "./options";
 
@@ -123,10 +120,6 @@ export const relationBindings = {
     useSubjectsToCrmModuleTasksRecords,
     relationOptions["subjects-to-crm-module-tasks"],
   ),
-  "subjects-to-crm-module-tasks-to-stages": readOnlyRelationTable(
-    useSubjectsToCrmModuleTasksToStagesRecords,
-    relationOptions["subjects-to-crm-module-tasks-to-stages"],
-  ),
   "subjects-to-ecommerce-module-orders": relationTable(
     SubjectsToEcommerceModuleOrders,
     {
@@ -165,15 +158,6 @@ export const relationBindings = {
     useSubjectsToIdentitiesRecords,
     relationOptions["subjects-to-identities"],
     SubjectsToIdentitiesProvider,
-  ),
-  "subjects-to-identities-to-billing-module-transactions":
-    readOnlyRelationTable(
-      useSubjectsToIdentitiesToBillingModuleTransactionsRecords,
-      relationOptions["subjects-to-identities-to-billing-module-transactions"],
-    ),
-  "subjects-to-identities-to-ecommerce-module-stores": readOnlyRelationTable(
-    useSubjectsToIdentitiesToEcommerceModuleStoresRecords,
-    relationOptions["subjects-to-identities-to-ecommerce-module-stores"],
   ),
   "subjects-to-notification-module-topics": relationTable(
     SubjectsToNotificationModuleTopics,

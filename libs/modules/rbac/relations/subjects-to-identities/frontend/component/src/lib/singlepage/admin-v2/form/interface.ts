@@ -1,5 +1,4 @@
 export { type IModel } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
-import type { IProviderAssociationSettings } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { IModel } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import {
   IComponentProps as IParentComponentProps,
@@ -24,10 +23,3 @@ export type IComponentPropsExtended = IParentComponentPropsExtended<
   typeof variant
 > &
   IAssociationEndpoints;
-
-export interface IProviderAssociation {
-  actorSubjectId: string;
-  storeId: string;
-  connection: IProviderAssociationSettings["connections"][number];
-  assignment?: IProviderAssociationSettings["assignments"][number];
-}

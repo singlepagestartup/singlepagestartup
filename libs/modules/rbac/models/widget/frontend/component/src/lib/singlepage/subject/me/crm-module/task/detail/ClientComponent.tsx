@@ -79,7 +79,23 @@ export function TaskForStore({
   const stages = data.funnel.definition.stages;
   const stage = stages.find(({ id }) => id === task.stageId);
   const canManageOpenTask = data.canManageTasks && task.status !== "closed";
-  const canMove = canManageOpenTask && manualActions(stage).length > 0;
+  const serviceChat = data.funnel.kind === "individual-service";
+  const canMove =
+    canManageOpenTask &&
+    (serviceChat
+      ? task.assigneeKind === "human" &&
+        task.assigneeId === subjectId &&
+        data.assignmentCandidates?.some(({ id }) => id === subjectId) &&
+        (!task.expectedEvent || task.expectedEvent === "message")
+      : manualActions(stage).length > 0);
+  const nextStage = serviceChat
+    ? stages.find(
+        ({ id, archived }) =>
+          !archived &&
+          (data.stageStates?.[id] === "pending" ||
+            data.stageStates?.[id] === "required"),
+      )
+    : undefined;
   const conversation = (
     <TaskConversation
       key={`${store.id}:${taskId}:${subjectId}`}
@@ -139,6 +155,9 @@ export function TaskForStore({
         <MoveDialog
           task={task}
           stages={stages}
+          serviceAdvance={
+            serviceChat ? { nextStageName: nextStage?.name } : undefined
+          }
           onClose={() => setMoveOpen(false)}
           onRestoreFocus={() => moveButton.current?.focus()}
           onSubmit={(transition) => {

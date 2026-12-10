@@ -2,10 +2,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { HTTPException } from "hono/http-exception";
 import { getHttpErrorType } from "@sps/backend-utils";
-import {
-  connectionCommand,
-  reservationConnectionCommand,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
+import { connectionCommand } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { Service } from "../../../service";
 
 export class Handler {
@@ -18,10 +15,7 @@ export class Handler {
     >,
   ) {}
 
-  private async readRequest<T extends { storeId: string }>(
-    c: Context,
-    schema: z.ZodType<T>,
-  ) {
+  private async readRequest(c: Context) {
     c.header("Cache-Control", "private, no-store");
     c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
     const id = c.req.param("id");
@@ -29,13 +23,12 @@ export class Handler {
     const token = c.req.header("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
     if (
       !id ||
-      !storeId ||
       !token ||
       (await this.service.isAuthorizedService.getSubjectId(token)) !== id ||
       !(await this.service.authenticationMe({ subjectId: id }))?.authenticated
     ) {
       throw new HTTPException(401, {
-        message: "A signed-in store owner is required",
+        message: "Sign in to manage agent provider keys",
       });
     }
     if (c.req.method === "GET") {
@@ -45,16 +38,21 @@ export class Handler {
           message: "Invalid wallet history cursor",
         });
       }
+      const subject = z.uuid().optional().safeParse(c.req.query("subjectId"));
+      if (!subject.success || (!storeId && !subject.data)) {
+        throw new HTTPException(422, { message: "Select an agent Subject" });
+      }
       return {
         method: "GET" as const,
         id,
         storeId,
         before: cursor.data,
+        subjectId: subject.data,
         associationsOnly: c.req.query("view") === "associations",
       };
     }
     const body = await c.req.json().catch(() => null);
-    const parsed = schema.safeParse(body?.data);
+    const parsed = connectionCommand.safeParse(body?.data);
     if (!parsed.success || parsed.data.storeId !== storeId) {
       throw new HTTPException(400, {
         message: "Invalid provider connection command",
@@ -65,10 +63,7 @@ export class Handler {
 
   async execute(c: Context) {
     try {
-      const request = await this.readRequest(
-        c,
-        z.union([reservationConnectionCommand, connectionCommand]),
-      );
+      const request = await this.readRequest(c);
       const operations = this.service.providerConnectionOperations;
       if (!operations) {
         throw new Error(
@@ -76,10 +71,11 @@ export class Handler {
         );
       }
       if (request.method === "GET") {
-        if (request.associationsOnly) {
+        if (!request.storeId || request.associationsOnly) {
           const data = await operations.associations(
             request.id,
             request.storeId,
+            request.subjectId,
           );
           return c.json({ data });
         }

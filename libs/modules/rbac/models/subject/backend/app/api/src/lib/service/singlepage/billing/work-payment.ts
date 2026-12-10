@@ -12,14 +12,6 @@ import { criteria, inIds } from "../ecommerce/customer-work/utils";
 
 const Money = Decimal.clone({ precision: 96 });
 
-export interface IWorkWallets {
-  payerWalletId: string;
-  recipientWalletId: string;
-  recipientSubjectId: string;
-  revenueAssignmentId: string;
-  bankStoreId: string;
-}
-
 interface IRequestHold {
   storeId: string;
   taskId: string;
@@ -28,20 +20,15 @@ interface IRequestHold {
   customerId: string;
   currencyId: string;
   amount: string;
-  markupPercent: string;
 }
 
-interface IAcceptedWork {
+interface IStoreWork {
   storeId: string;
-  taskId: string;
   orderIds: string[];
-  payer: "store-owner" | "customer";
-  payerId: string;
   recipientId: string;
   currencyId: string;
   actualCost?: true;
   requestHoldId?: string;
-  approvedWallets?: IWorkWallets;
 }
 
 export class WorkPayment {
@@ -53,7 +40,6 @@ export class WorkPayment {
     subjectId: string,
     currencyId: string,
     bankStoreId: string,
-    personalOnly = false,
   ) {
     const { billing, ecommerce } = this.subject.modules;
     const owned = (
@@ -67,10 +53,10 @@ export class WorkPayment {
       billing.wallet.find(inIds("id", ids)),
       ecommerce.storesToBillingModuleWallets.current({ walletIds: ids }),
     ]);
-    const supported = new Map(
+    const supported = new Set(
       wallets
         .filter((wallet) => wallet.allowedCurrencyIds?.includes(currencyId))
-        .map((wallet) => [wallet.id, wallet]),
+        .map((wallet) => wallet.id),
     );
     const serviced = new Set(
       assignments
@@ -88,7 +74,7 @@ export class WorkPayment {
       (row) =>
         supported.has(row.billingModuleWalletId) &&
         serviced.has(row.billingModuleWalletId) &&
-        (!personalOnly || !businessWallets.has(row.billingModuleWalletId)),
+        !businessWallets.has(row.billingModuleWalletId),
     );
   }
 
@@ -101,7 +87,6 @@ export class WorkPayment {
       agentId,
       currencyId,
       bankStoreId,
-      true,
     );
     const designated = accounts.filter((row) => row.workPayout);
     const available = designated.length ? designated : accounts;
@@ -135,7 +120,6 @@ export class WorkPayment {
       agentId,
       bank.currencyId,
       bank.bankStoreId,
-      true,
     );
     const designated = accounts.filter((row) => row.workPayout);
     const selected =
@@ -171,7 +155,6 @@ export class WorkPayment {
           agentId,
           bank.currencyId,
           bank.bankStoreId,
-          true,
         );
         const { billing, ecommerce } = this.subject.modules;
         let walletId =
@@ -230,7 +213,7 @@ export class WorkPayment {
     );
   }
 
-  async customerWallets(
+  private async customerWallets(
     storeId: string,
     customerId: string,
     currencyId: string,
@@ -248,12 +231,14 @@ export class WorkPayment {
         "Configuration error. The store has no revenue wallet for work in this currency",
       );
     }
-    const [recipient, [bank], merchantWallet] = await Promise.all([
+    const [recipient, [bank], merchantWallet, currency] = await Promise.all([
       ownership.forWallet(revenue.walletId),
       assignments.current({ walletId: revenue.walletId, role: "servicing" }),
       billing.wallet.findById({ id: revenue.walletId }),
+      billing.currency.findById({ id: currencyId }),
     ]);
     if (
+      currency?.slug !== "usd" ||
       !recipient ||
       !bank ||
       !merchantWallet?.allowedCurrencyIds?.includes(currencyId)
@@ -266,89 +251,21 @@ export class WorkPayment {
       customerId,
       currencyId,
       bank.storeId,
-      true,
     );
     const candidates = eligible.filter(
       (row) => row.billingModuleWalletId !== revenue.walletId,
     );
     const primary = candidates.find((row) => row.variant === "default");
+    const payer =
+      primary ?? (candidates.length === 1 ? candidates[0] : undefined);
+    if (!payer) throw new InsufficientWorkBalance("wallet-unavailable");
     return {
-      primaryWalletId: primary?.billingModuleWalletId,
-      wallets: candidates.map((row) => ({
-        id: row.billingModuleWalletId,
-        title: row.title || row.billingModuleWalletId,
-      })),
+      payerWalletId: payer.billingModuleWalletId,
       recipientWalletId: revenue.walletId,
       recipientSubjectId: recipient.subjectId,
       revenueAssignmentId: revenue.id,
-      bankStoreId: bank.storeId,
+      precision: currencyPrecision(currency),
     };
-  }
-
-  async approveWallets(
-    storeId: string,
-    customerId: string,
-    currencyId: string,
-    selectedId?: string,
-  ) {
-    const { wallets, primaryWalletId, ...recipient } =
-      await this.customerWallets(storeId, customerId, currencyId);
-    const payerWalletId =
-      selectedId ??
-      primaryWalletId ??
-      (wallets.length === 1 ? wallets[0].id : undefined);
-    if (
-      !payerWalletId ||
-      !wallets.some((wallet) => wallet.id === payerWalletId)
-    ) {
-      throw new InsufficientWorkBalance("wallet-unavailable");
-    }
-    return { payerWalletId, ...recipient };
-  }
-
-  private async validateCustomerWallets(
-    input: { storeId: string; payerId: string; currencyId: string },
-    accepted: NonNullable<IAcceptedWork["approvedWallets"]>,
-  ) {
-    const { billing, ecommerce } = this.subject.modules;
-    const ownership = this.subject.module.subjectsToBillingModuleWallets;
-    const assignments = ecommerce.storesToBillingModuleWallets;
-    const ids = [accepted.payerWalletId, accepted.recipientWalletId];
-    const [payer, recipient, revenueRecord, currency, wallets, servicing] =
-      await Promise.all([
-        ownership.forWallet(accepted.payerWalletId),
-        ownership.forWallet(accepted.recipientWalletId),
-        assignments.findById({ id: accepted.revenueAssignmentId }),
-        billing.currency.findById({ id: input.currencyId }),
-        billing.wallet.find(inIds("id", ids)),
-        assignments.current({
-          walletIds: ids,
-          role: "servicing",
-          storeId: accepted.bankStoreId,
-        }),
-      ]);
-    const [revenue] = await assignments.withCurrencies(
-      revenueRecord ? [revenueRecord] : [],
-    );
-    if (
-      payer?.subjectId !== input.payerId ||
-      recipient?.subjectId !== accepted.recipientSubjectId ||
-      revenue?.walletId !== accepted.recipientWalletId ||
-      revenue.variant !== "revenue" ||
-      revenue.storeId !== input.storeId ||
-      revenue.currencyId !== input.currencyId ||
-      currency?.slug !== "usd" ||
-      wallets.length !== 2 ||
-      servicing.length !== 2 ||
-      wallets.some(
-        (wallet) => !wallet.allowedCurrencyIds?.includes(input.currencyId),
-      )
-    ) {
-      throw new Error(
-        "Conflict error. Approved USD work accounts are unavailable",
-      );
-    }
-    return currencyPrecision(currency);
   }
 
   async holdRequest(ledger: WorkLedger, input: IRequestHold) {
@@ -369,23 +286,10 @@ export class WorkPayment {
         "Conflict error. Customer work request has already finished",
       );
     }
-    const { orderId, taskId, storeId, customerId, currencyId } = input;
-    const selectedId =
-      await this.subject.modules.ecommerce.order.work.selectedWorkPayer({
-        orderId,
-        taskId,
-        storeId,
-        customerId,
-      });
-    const accepted = await this.approveWallets(
-      storeId,
-      customerId,
-      currencyId,
-      selectedId,
-    );
-    const precision = await this.validateCustomerWallets(
-      { ...input, payerId: input.customerId },
-      accepted,
+    const accepted = await this.customerWallets(
+      input.storeId,
+      input.customerId,
+      input.currencyId,
     );
     return ledger.reserveCustomerRequest({
       storeId: input.storeId,
@@ -400,48 +304,14 @@ export class WorkPayment {
         payer: "customer",
         payerWalletId: accepted.payerWalletId,
         recipientWalletId: accepted.recipientWalletId,
-        precision,
+        precision: accepted.precision,
         assignmentId: accepted.revenueAssignmentId,
         orderId: input.orderId,
-        requestMarkupPercent: input.markupPercent,
       },
     });
   }
 
-  private async customerPayment(
-    input: IAcceptedWork,
-    accepted: NonNullable<IAcceptedWork["approvedWallets"]>,
-  ) {
-    const precision = await this.validateCustomerWallets(input, accepted);
-    const provider = await this.agentWallet(
-      input.recipientId,
-      input.currencyId,
-      accepted.bankStoreId,
-    );
-    if (
-      provider.walletId === accepted.payerWalletId ||
-      provider.walletId === accepted.recipientWalletId
-    )
-      throw new Error(
-        "Configuration error. The assigned agent needs a distinct receiving USD account",
-      );
-    const workFunding: IWorkFundingSnapshot = {
-      provider,
-      payer: "customer",
-      payerWalletId: accepted.payerWalletId,
-      recipientWalletId: accepted.recipientWalletId,
-      precision,
-      assignmentId: accepted.revenueAssignmentId,
-      ...(input.orderIds.length === 1 && { orderId: input.orderIds[0] }),
-    };
-    return {
-      payerId: input.payerId,
-      recipientId: accepted.recipientSubjectId,
-      workFunding,
-    };
-  }
-
-  private async storePayment(input: IAcceptedWork) {
+  async storePayment(input: IStoreWork) {
     const { billing, ecommerce } = this.subject.modules;
     const assignments = ecommerce.storesToBillingModuleWallets;
     const owners = this.subject.module.subjectsToBillingModuleWallets;
@@ -523,25 +393,13 @@ export class WorkPayment {
     });
   }
 
-  async select(input: IAcceptedWork) {
-    if (input.payer === "store-owner") {
-      return this.storePayment(input);
-    }
-    if (!input.approvedWallets) {
-      throw new Error(
-        "Payment required. Approve a bank-serviced USD account before starting work",
-      );
-    }
-    return this.customerPayment(input, input.approvedWallets);
-  }
-
   async legacyExpenses(
     storeId: string,
     orderId: string,
   ): Promise<IAccountOrderMovement[]> {
-    const { crm, ecommerce, billing } = this.subject.modules;
+    const { ecommerce, billing } = this.subject.modules;
     const [links, work] = await Promise.all([
-      crm.tasksToEcommerceModuleOrders.find(criteria({ orderId })),
+      ecommerce.ordersToCrmModuleTasks.find(criteria({ orderId })),
       ecommerce.order.work.findByOrder(orderId),
     ]);
     const taskIds = links.map((link) => link.taskId);
@@ -598,7 +456,7 @@ export class WorkPayment {
         (allocated.get(group) ?? new Money(0)).plus(row.amount),
       );
     }
-    const allOrders = await crm.tasksToEcommerceModuleOrders.find(
+    const allOrders = await ecommerce.ordersToCrmModuleTasks.find(
       inIds("taskId", taskIds),
     );
     const shared = new Set(

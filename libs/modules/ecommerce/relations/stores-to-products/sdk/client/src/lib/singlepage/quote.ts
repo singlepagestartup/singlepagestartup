@@ -25,7 +25,7 @@ export function action(props: IProps) {
       topics: [
         "ecommerce.products",
         "ecommerce.stores-to-products",
-        "ecommerce.offers-to-offers",
+        "ecommerce.stores-to-products-to-stores-to-products",
         "ecommerce.attributes",
         "ecommerce.orders-to-billing-module-payment-intents",
       ],

@@ -11,6 +11,10 @@ const pureEntries = new Map([
     "@sps/shared-utils/chat-scroll",
     "libs/shared/utils/src/lib/constants/chat-scroll.ts",
   ],
+  [
+    "@sps/ui-adapter/metadata-editor",
+    "libs/shared/ui/adapter/src/lib/metadata-editor/index.tsx",
+  ],
   ["@sps/ui-adapter/toast", "libs/shared/ui/adapter/src/lib/toast/index.tsx"],
   [
     "@sps/ui-adapter/openai-work-model-picker",
@@ -38,6 +42,7 @@ const pureEntries = new Map([
     "dropdown-menu",
     "formula-editor",
     "input",
+    "textarea",
     "popover",
   ].map(
     (control) =>

@@ -55,13 +55,11 @@ export interface IWorkFundingSnapshot {
   precision: number;
   assignmentId?: string;
   orderId?: string;
-  requestMarkupPercent?: string;
   requestHoldId?: string;
 }
 export interface IWorkFundingSource {
   payer: IWorkFundingSnapshot["payer"];
   actualCost?: true;
-  requestMarkupPercent?: string;
 }
 
 export const moduleName = "sps_rc";

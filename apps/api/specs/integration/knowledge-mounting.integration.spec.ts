@@ -24,7 +24,7 @@ describe("api/knowledge mounting integration", () => {
     );
 
     expect(appSource).toContain("knowledge: knowledgeApp");
-    expect(appSource).toContain('app.route("/api/" + name, module.hono)');
+    expect(appSource).toContain("mountApiModules(app, apiModules)");
   });
 
   /**

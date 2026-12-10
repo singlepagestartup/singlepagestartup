@@ -22,11 +22,15 @@ import {
   taskHref,
 } from "../../../../../../subject-me-crm-module-store-workspace/view-model";
 import { StoreSectionStatus } from "../../StoreSectionStatus";
-import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import {
+  Component as Subject,
+  SubjectProviderKey,
+} from "@sps/rbac/models/subject/frontend/component";
 import { useSearchParams } from "next/navigation";
 
 interface IEmployeeProfileProps {
   actor: ISubject;
+  canManageProviderKey: boolean;
   subjectId: string;
   storeId: string;
   storeSlug: string;
@@ -387,6 +391,15 @@ export function EmployeeProfile(props: IEmployeeProfileProps) {
           </h1>
         </div>
       </header>
+      {employee.kind === "ai" && props.canManageProviderKey && (
+        <SubjectProviderKey
+          key={actor.id + ":" + storeId + ":" + subjectId}
+          actorId={actor.id}
+          subjectId={subjectId}
+          storeId={storeId}
+          language={language}
+        />
+      )}
       {employee.workPayout && (
         <EmployeePayout {...props} payout={employee.workPayout} />
       )}

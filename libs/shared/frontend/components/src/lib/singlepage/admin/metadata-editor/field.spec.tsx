@@ -2,7 +2,13 @@
 /** Given existing JSON sections, invalid editing must block submission without losing them. */
 import { TextEncoder } from "node:util";
 Object.assign(globalThis, { TextEncoder });
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -11,7 +17,10 @@ import { MetadataField } from "./field";
 jest.mock("@sps/shared-configuration", () => ({
   internationalization: {
     defaultLanguage: { code: "en" },
-    languages: [{ code: "en" }, { code: "ru" }],
+    languages: [
+      { code: "ru", title: "Russian" },
+      { code: "en", title: "English" },
+    ],
   },
 }));
 const save = jest.fn();
@@ -40,13 +49,17 @@ it("preserves adjacent sections when recovering from invalid JSON through the ti
   fireEvent.click(screen.getByText("Save"));
   await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
   expect(save).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("title"), {
+  const titles = within(screen.getByRole("group", { name: "Title" }));
+  fireEvent.change(titles.getByLabelText("Russian"), {
+    target: { value: "Заголовок" },
+  });
+  fireEvent.change(titles.getByLabelText("English"), {
     target: { value: "Updated" },
   });
   fireEvent.click(screen.getByText("Save"));
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][0].metadata).toEqual({
     campaign: { name: "keep" },
-    seo: { title: { en: "Updated" } },
+    seo: { title: { en: "Updated", ru: "Заголовок" } },
   });
 });

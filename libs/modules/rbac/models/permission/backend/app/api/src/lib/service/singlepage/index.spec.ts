@@ -191,7 +191,7 @@ describe.each([
   "/api/rbac/subjects-to-identities",
   "/api/rbac/subjects-to-social-module-chats",
   "/api/social/chats-to-crm-module-tasks",
-  "/api/crm/tasks-to-stages-to-ecommerce-module-orders",
+  "/api/ecommerce/orders-to-crm-module-tasks-to-stages",
   "/api/ecommerce/orders-to-products-to-billing-module-transactions",
 ])("administrative relation permission for %s", (collection) => {
   it("uses the exact admin route or the root grant and preserves ordinary item grants", async () => {

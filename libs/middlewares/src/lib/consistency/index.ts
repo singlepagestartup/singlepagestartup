@@ -10,6 +10,7 @@ import { Middleware as OperatorSecretMiddleware } from "../operator-secret";
 
 export interface IMiddlewareOptions {
   revalidation: Pick<RevalidationMiddleware, "revalidateTags">;
+  resolveSubjectId?: (accessToken: string) => Promise<string>;
   runtime?: ReturnType<typeof createConsistencyRuntime>;
 }
 
@@ -24,10 +25,25 @@ export class Middleware {
           if (!authorization) return;
           if (!RBAC_JWT_SECRET)
             throw new Error("JWT verification is not configured");
-          await verifyJwt(
-            authorization.replace(/^Bearer\s+/i, ""),
-            RBAC_JWT_SECRET,
-          );
+          const token = authorization.replace(/^Bearer\s+/i, "");
+          const claims = await verifyJwt(token, RBAC_JWT_SECRET, {
+            type: "access",
+          });
+          const subject = claims.subject as { id?: unknown } | undefined;
+          const resolveSubjectId = options.resolveSubjectId;
+          if (
+            resolveSubjectId &&
+            typeof subject?.id === "string" &&
+            typeof claims.exp === "number"
+          ) {
+            const id = await resolveSubjectId(token);
+            return {
+              id,
+              expiresAt: claims.exp * 1000,
+              isCurrent: async () => (await resolveSubjectId(token)) === id,
+            };
+          }
+          return undefined;
         },
         invalidateTags: (tags) => options.revalidation.revalidateTags(tags),
         publishLegacy: async (topics) => {
@@ -92,13 +108,17 @@ export class Middleware {
       upgradeWebSocket((c) => {
         const clientId = c.req.header("X-Client-ID") || uuidv4();
         let socket:
-          | { send: (message: string) => void; close: () => void }
-          | undefined;
+          { send: (message: string) => void; close: () => void } | undefined;
         return {
           onOpen: (_event, ws) => {
             websocketManager.addClient(clientId, ws);
             socket = {
-              send: (message) => ws.send(message),
+              send: (message) => {
+                const raw = ws.raw;
+                if (!raw || raw.readyState !== 1 || raw.send(message) === 0) {
+                  throw new Error("WebSocket write failed");
+                }
+              },
               close: () => ws.close(),
             };
           },

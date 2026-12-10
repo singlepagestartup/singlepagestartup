@@ -8,7 +8,6 @@ import {
   crmWorkspaceFunnelListSchema,
   crmWorkspaceStoreListSchema,
   crmWorkspaceStorePageSchema,
-  crmWorkspaceFunnelProductsSchema,
   crmWorkspaceOrdersSchema,
   crmWorkspaceCustomerSchema,
   crmWorkspaceOrderSchema,
@@ -141,16 +140,7 @@ export class Handler {
         return this.service.stores(actorId, store.storeSlug, store.tasks);
       }
       case "options": {
-        const view = z
-          .enum(["editor", "products"])
-          .optional()
-          .parse(query["view"]);
-        if (view === "products") {
-          return this.service.funnelProducts(
-            actorId,
-            crmWorkspaceFunnelProductsSchema.parse(query),
-          );
-        }
+        const view = z.literal("editor").optional().parse(query["view"]);
         return this.service.options(
           actorId,
           z.uuid().parse(query["storeId"]),

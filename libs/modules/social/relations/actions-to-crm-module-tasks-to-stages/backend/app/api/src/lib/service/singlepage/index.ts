@@ -6,7 +6,7 @@ import { Table } from "@sps/social/relations/actions-to-crm-module-tasks-to-stag
 import type {
   ITaskEventReferenceInput,
   ITaskEventReferenceValues,
-} from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
+} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 
 @injectable()
 @injectFromBase()

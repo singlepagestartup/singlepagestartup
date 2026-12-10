@@ -56,8 +56,7 @@ function setup() {
   const service = new Service({
     module: { subjectsToBillingModuleTransactions: transactions },
     modules: {
-      ecommerce,
-      crm: { tasksToEcommerceModuleOrders: tasks },
+      ecommerce: { ...ecommerce, ordersToCrmModuleTasks: tasks },
       billing,
     },
     ecommerceModuleOrderAssertAccess: assertAccess,
@@ -151,7 +150,7 @@ it.each(["cart", "history"])(
       storeId: "store",
       customerId: "buyer",
       orderId: "order",
-      workTariff: { currencyId: "rub" },
+      workPricing: { mode: "metered", currencyId: "rub" },
     });
     ecommerce.order.walletSettlement.history.mockResolvedValue({
       totals: { rub: { paid: "0.055", refunded: "0.015", expenses: "12" } },
@@ -195,4 +194,79 @@ it("omits a different offer and reads no order data for an unrelated subject", a
   );
   await expect(service.find(scope)).resolves.toBeUndefined();
   expect(ecommerce.order.findById).not.toHaveBeenCalled();
+});
+
+it("reads each accessible order in the task store with the purchased variants and quantities", async () => {
+  const ecommerce = {
+    storesToOrders: {
+      find: jest.fn(async ({ params }) => [
+        {
+          storeId:
+            params.filters.and[0].value === "elsewhere"
+              ? "other-store"
+              : "store",
+        },
+      ]),
+    },
+    order: { findById: jest.fn(async ({ id }) => ({ id, status: "new" })) },
+    ordersToProducts: {
+      find: jest.fn(async () => [
+        { orderId: "order", productId: "desk", offerId: "oak", quantity: 2 },
+        { orderId: "order", productId: "desk", offerId: "pine", quantity: 1 },
+      ]),
+    },
+    product: {
+      find: jest.fn(async () => [
+        {
+          id: "desk",
+          title: { en: "Desk" },
+          shortDescription: { en: "120 cm" },
+          metadata: { credential: "excluded" },
+        },
+      ]),
+    },
+    storesToProducts: {
+      find: jest.fn(async () =>
+        ["oak", "pine"].map((id) => ({
+          id,
+          productId: "desk",
+          storeId: "store",
+          configurationKey: id,
+        })),
+      ),
+    },
+  };
+  const service = new Service({
+    ecommerceModuleOrderAssertAccess: jest.fn(async ({ orderId }) => {
+      if (orderId === "foreign") {
+        throw new Error(
+          "Permission error. Order does not belong to the current subject",
+        );
+      }
+    }),
+    modules: { ecommerce },
+  } as never);
+  const scope = {
+    id: "task",
+    customerId: "buyer",
+    storeId: "store",
+    orderId: "order",
+    orderIds: ["order", "foreign", "elsewhere"],
+  };
+  expect(await service.forRun(scope)).toEqual([
+    {
+      orderId: "order",
+      status: "new",
+      items: [
+        { product: "Desk", variant: "oak", quantity: 2, description: "120 cm" },
+        {
+          product: "Desk",
+          variant: "pine",
+          quantity: 1,
+          description: "120 cm",
+        },
+      ],
+    },
+  ]);
+  expect(ecommerce.ordersToProducts.find).toHaveBeenCalledTimes(1);
 });

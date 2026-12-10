@@ -630,10 +630,24 @@ project with a single `default` store can use it without further configuration.
 The catalog includes retail products and standalone services offered by that
 store. Any visible store’s catalog is available by store UUID at `GET /api/ecommerce/stores/:uuid/products`, subject to the project’s RBAC permissions.
 
-Add `--brief-only` to prepare only the business brief. Use `--skip-index` when reusing an already
-indexed local expert profile. The brief uses GPT-6.2 Astra with medium reasoning.
-Existing orders keep their published workflow and agreed terms. Running the
-installer updates the offer binding for future orders.
+Add `--brief-only` to prepare only the business brief. Use `--skip-index` to
+reuse indexed Knowledge sources. The example brief uses GPT-6.2 Astra with
+medium reasoning.
+
+On an existing local installation, run `npx nx run api:db:migrate` from the
+repository root, then run the installer above with the current store owner's
+Subject ID. It upgrades the seven fixed-price examples and the metered brief.
+It also moves the brief's existing USD reserve attribute to the store. A
+configured store reserve takes precedence. The two retired brief offers stay
+closed. If an edited funnel has an ambiguous employee assignment or needs a
+Decision model or invoice stage, the command names the funnel to edit before
+retrying.
+
+The fixed-price examples keep the stage keys used by open orders. An order
+already at `payment` receives an invoice for its existing draft or queues its
+employee to make the draft. The `delivery` stage handles revisions until the
+buyer approves. Repeat runs preserve the owner's stage settings and the
+invoice already issued.
 
 Sign in as a buyer and fund a USD wallet at the store’s bank. Review the prices
 on the offer and order the business brief. Describe the business in the order
@@ -644,7 +658,7 @@ knowledge and open the support thread to speak with the store.
 
 To set the store’s markup on measured provider cost, open **Products → Edit → Pricing formula**,
 select the store rates and edit `work_markup_percent`. Enter `100` for twice the cost. The product formula,
-the fixed result price, and the payment terms saved with each order are described in
+the fixed result price, and the amount recorded on an issued invoice are described in
 the [store offer pricing guide](libs/modules/ecommerce/relations/stores-to-products/README.md).
 
 ## Testing Convention (BDD Required)

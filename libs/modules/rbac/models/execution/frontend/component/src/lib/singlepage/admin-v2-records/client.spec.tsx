@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 import { useAdminRecords as useExecutions } from "@sps/rbac/models/execution/sdk/client";
@@ -9,8 +9,17 @@ import { useAdminRecords as useSubjects } from "@sps/rbac/relations/subjects-to-
 import { useAdminRecords as useCrmTaskStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
 import { useAdminRecords as useTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
 
+const mockReplace = jest.fn();
+const mockDelete = jest.fn();
+const mockUpdate = jest.fn();
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mockReplace }),
+}));
+
 jest.mock("@sps/rbac/models/execution/sdk/client", () => ({
   useAdminRecords: jest.fn(),
+  useUpdateAdminRecord: () => ({ mutate: mockUpdate, status: "idle" }),
+  useDeleteAdminRecord: () => ({ mutateAsync: mockDelete }),
 }));
 jest.mock("@sps/rbac/relations/subjects-to-executions/sdk/client", () => ({
   useAdminRecords: jest.fn(),
@@ -26,9 +35,9 @@ jest.mock(
 
 const execution: IModel = {
   id: "277056de-476c-410f-a716-104788914b62",
-  state: "settled",
-  stepKey: "reply",
-  capability: "text",
+  state: "delivered",
+  stepKey: "stage-check",
+  capability: "decision",
   model: "gpt-test",
   provider: "openai",
   providerMode: "server",
@@ -38,6 +47,7 @@ const execution: IModel = {
   credentialVersion: null,
   createdAt: new Date("2026-12-03T00:00:00.000Z"),
   updatedAt: new Date("2026-12-03T00:00:00.000Z"),
+  decisionInput: [{ role: "user", content: "Send the brief" }],
   result: null,
   terms: {
     maxInputTokens: 100,
@@ -61,7 +71,8 @@ beforeEach(() => {
   jest.resetAllMocks();
 });
 
-it("opens executions from a paginated administrative list", () => {
+it("opens executions from a paginated administrative list", async () => {
+  const user = userEvent.setup();
   const data = Array.from({ length: 101 }, (_, index) => ({
     ...execution,
     id: index ? `execution-${index}` : execution.id,
@@ -81,14 +92,31 @@ it("opens executions from a paginated administrative list", () => {
     />,
   );
 
+  const row = screen.getByText(execution.id).closest("article")!;
+  fireEvent.click(within(row).getByRole("button", { name: "Preview" }));
+  const preview = screen.getByRole("dialog");
   expect(
-    screen.getByRole("link", { name: execution.id }).getAttribute("href"),
-  ).toBe(`/custom/record/${execution.id}/execution`);
-  const request = jest.mocked(useExecutions).mock.lastCall?.[0];
+    (within(preview).getByLabelText("Decision input") as HTMLTextAreaElement)
+      .value,
+  ).toContain("Send the brief");
+  fireEvent.keyDown(preview, { key: "Escape" });
+  fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(
+    (screen.getByLabelText("Decision input") as HTMLTextAreaElement).value,
+  ).toContain("Send the brief");
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  const request = jest.mocked(useExecutions).mock.calls[0][0];
   const limit = Number(request?.params?.limit);
   expect(screen.getAllByRole("article")).toHaveLength(limit - 1);
   expect(screen.getByPlaceholderText("Search entities...")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+  const confirmation = screen.getByRole("alertdialog");
+  expect(mockDelete).not.toHaveBeenCalled();
+  await user.click(
+    within(confirmation).getByRole("button", { name: "Delete" }),
+  );
+  expect(mockDelete).toHaveBeenCalledWith({ id: execution.id });
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
   expect(useExecutions).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -150,6 +178,8 @@ it("opens each relationship tab with records scoped to the execution", async () 
       limit: 1,
     },
   });
+  expect(useSubjects).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("tab", { name: /^Relations/ }));
   expect(screen.getByText("requester")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Execution" }));
   expect(screen.getByRole("dialog", { name: "Execution" })).toBeTruthy();
@@ -244,4 +274,61 @@ it("hides cached admin records when a refresh is denied", () => {
 
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.queryByRole("link", { name: execution.id })).toBeNull();
+});
+
+it("opens a bookmarked execution over its list and closes to the supplied list URL", async () => {
+  const user = userEvent.setup();
+  jest
+    .mocked(useExecutions)
+    .mockReturnValue({ status: "success", data: [execution] } as ReturnType<
+      typeof useExecutions
+    >);
+  render(
+    <Execution
+      language="ru"
+      variant="admin-v2-records"
+      isServer={false}
+      executionId={execution.id}
+      executionListHref="/custom/executions"
+    />,
+  );
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByLabelText("Decision input")).toBeTruthy();
+  expect(within(dialog).getByLabelText("Result")).toBeTruthy();
+  expect(screen.getAllByRole("article", { hidden: true })).toHaveLength(1);
+  await user.keyboard("{Escape}");
+  expect(mockReplace).toHaveBeenCalledWith("/custom/executions", {
+    scroll: false,
+  });
+});
+
+it("validates the edited decision input and sends only the edited field when saving", async () => {
+  const user = userEvent.setup();
+  jest
+    .mocked(useExecutions)
+    .mockReturnValue({ status: "success", data: [execution] } as ReturnType<
+      typeof useExecutions
+    >);
+  render(
+    <Execution
+      language="ru"
+      variant="admin-v2-records"
+      isServer={false}
+      executionId={execution.id}
+    />,
+  );
+  const field = screen.getByLabelText("Decision input");
+  fireEvent.change(field, { target: { value: "{" } });
+  await user.click(screen.getByRole("button", { name: "Save Changes" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Enter valid JSON",
+  );
+  expect(mockUpdate).not.toHaveBeenCalled();
+  const decisionInput = [{ role: "user", content: "Updated note" }];
+  fireEvent.change(field, { target: { value: JSON.stringify(decisionInput) } });
+  await user.click(screen.getByRole("button", { name: "Save Changes" }));
+  expect(mockUpdate).toHaveBeenCalledWith({
+    id: execution.id,
+    data: { decisionInput },
+  });
 });

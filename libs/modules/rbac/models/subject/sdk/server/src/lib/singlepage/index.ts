@@ -1,7 +1,6 @@
 import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
   customerWorkTelegramCheckout,
-  customerWorkTelegramFileReview,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -26,6 +25,7 @@ import {
   providerAssociationSettings,
   changeProviderConnection,
   type IProps as IProviderConnectionsProps,
+  type ISubjectProps as ISubjectProviderConnectionProps,
   type IChangeProps as IChangeProviderConnectionProps,
 } from "./provider-connections";
 import {
@@ -501,6 +501,11 @@ import {
   type IResult as ISocialModuleChatFindByIdThreadUpdateResult,
 } from "./social-module/chat/find-by-id/thread/update";
 import {
+  action as socialModuleChatFindByIdThreadPresence,
+  type IProps as ISocialModuleChatFindByIdThreadPresenceProps,
+  type IResult as ISocialModuleChatFindByIdThreadPresenceResult,
+} from "./social-module/chat/find-by-id/thread/presence";
+import {
   action as socialModuleChatFindByIdThreadTyping,
   type IProps as ISocialModuleChatFindByIdThreadTypingProps,
   type IResult as ISocialModuleChatFindByIdThreadTypingResult,
@@ -549,6 +554,7 @@ import {
 
 export type IProps = {
   IProviderConnectionsProps: IProviderConnectionsProps;
+  ISubjectProviderConnectionProps: ISubjectProviderConnectionProps;
   IChangeProviderConnectionProps: IChangeProviderConnectionProps;
   IOrderPaymentProviderProps: IOrderPaymentProviderProps;
   IOrderPaymentCheckProps: IOrderPaymentCheckProps;
@@ -652,6 +658,7 @@ export type IProps = {
   ISocialModuleChatFindByIdThreadUpdateProps: ISocialModuleChatFindByIdThreadUpdateProps;
   ISocialModuleChatFindByIdThreadDeleteProps: ISocialModuleChatFindByIdThreadDeleteProps;
   ISocialModuleChatFindByIdThreadMarkReadProps: ISocialModuleChatFindByIdThreadMarkReadProps;
+  ISocialModuleChatFindByIdThreadPresenceProps: ISocialModuleChatFindByIdThreadPresenceProps;
   ISocialModuleChatFindByIdThreadTypingProps: ISocialModuleChatFindByIdThreadTypingProps;
   ISocialModuleChatFindByIdProfileCreateProps: ISocialModuleChatFindByIdProfileCreateProps;
   ISocialModuleChatFindByIdProfileSearchProps: ISocialModuleChatFindByIdProfileSearchProps;
@@ -764,6 +771,7 @@ export type IResult = {
   ISocialModuleChatFindByIdThreadUpdateResult: ISocialModuleChatFindByIdThreadUpdateResult;
   ISocialModuleChatFindByIdThreadDeleteResult: ISocialModuleChatFindByIdThreadDeleteResult;
   ISocialModuleChatFindByIdThreadMarkReadResult: ISocialModuleChatFindByIdThreadMarkReadResult;
+  ISocialModuleChatFindByIdThreadPresenceResult: ISocialModuleChatFindByIdThreadPresenceResult;
   ISocialModuleChatFindByIdThreadTypingResult: ISocialModuleChatFindByIdThreadTypingResult;
   ISocialModuleChatFindByIdProfileCreateResult: ISocialModuleChatFindByIdProfileCreateResult;
   ISocialModuleChatFindByIdProfileSearchResult: ISocialModuleChatFindByIdProfileSearchResult;
@@ -773,7 +781,6 @@ export type IResult = {
 
 export const api = {
   customerWorkTelegramCheckout,
-  customerWorkTelegramFileReview,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -905,6 +912,7 @@ export const api = {
   socialModuleChatFindByIdThreadUpdate,
   socialModuleChatFindByIdThreadDelete,
   socialModuleChatFindByIdThreadMarkRead,
+  socialModuleChatFindByIdThreadPresence,
   socialModuleChatFindByIdThreadTyping,
   socialModuleChatFindByIdProfileCreate,
   socialModuleChatFindByIdProfileSearch,

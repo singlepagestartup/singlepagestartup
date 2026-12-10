@@ -50,10 +50,11 @@ export function StageFields({
   language,
   onChange,
 }: StageFieldsProps) {
-  const modelLabel = "Модель OpenAI";
-  const autoModelHint =
-    "В режиме «Авто» применяется выбор клиента, если он доступен.";
   const russian = language === "ru";
+  const modelLabel = russian ? "Используемая модель" : "Model in use";
+  const autoModelHint = russian
+    ? "В режиме «Авто» применяется выбор клиента, если он доступен."
+    : "Auto uses the customer's selection when available.";
   const materialsLanguage = russian ? "ru" : "en";
   const materialsId = useId();
   const agent = people.find(
@@ -128,9 +129,6 @@ export function StageFields({
                   (output === "image") === (stage.output === "image")
                     ? stage.provider
                     : undefined,
-                imageBrief: output === "image" ? stage.imageBrief : undefined,
-                imageBriefAutoGenerate:
-                  output === "image" ? stage.imageBriefAutoGenerate : undefined,
               });
             }}
           >
@@ -145,82 +143,13 @@ export function StageFields({
         >
           <OpenAIWorkModelPicker
             kind={stage.output === "image" ? "image" : "text"}
-            language="ru"
+            language={language}
             modelLabel={modelLabel}
             useStageTextDefault={stage.output !== "image"}
             value={stage.provider}
             disabled={stage.archived}
             onChange={(provider) => onChange({ provider })}
           />
-        </Field>
-        {stage.output === "image" && (
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={stage.imageBrief === "marketplace-cover"}
-              onChange={(event) =>
-                onChange({
-                  imageBrief: event.currentTarget.checked
-                    ? "marketplace-cover"
-                    : undefined,
-                  imageBriefAutoGenerate: undefined,
-                })
-              }
-            />
-            Обложка товара по брифу
-          </label>
-        )}
-        {stage.imageBrief === "marketplace-cover" && (
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={stage.imageBriefAutoGenerate === true}
-              onChange={(event) =>
-                onChange({
-                  imageBriefAutoGenerate:
-                    event.currentTarget.checked || undefined,
-                })
-              }
-            />
-            Начинать генерацию, когда все материалы получены
-          </label>
-        )}
-        <Field
-          label={
-            russian
-              ? "Назначение изображений для обложки"
-              : "How to use cover images"
-          }
-          hint={
-            russian
-              ? "Применяется к изображениям, которые покупатель отправит на этом этапе. Референс задаёт оформление обложки."
-              : "Applies to images the customer sends during this stage. The design reference guides the look of the cover."
-          }
-        >
-          <select
-            className={fieldClass}
-            value={stage.coverAttachmentRole ?? "default"}
-            onChange={({ currentTarget: { value } }) =>
-              onChange({
-                coverAttachmentRole:
-                  value === "product-photo" || value === "style-reference"
-                    ? value
-                    : undefined,
-              })
-            }
-          >
-            <option value="default">
-              {russian
-                ? "По общим правилам"
-                : "Use standard attachment handling"}
-            </option>
-            <option value="product-photo">
-              {russian ? "Фото товара" : "Product photo"}
-            </option>
-            <option value="style-reference">
-              {russian ? "Референс оформления" : "Design reference"}
-            </option>
-          </select>
         </Field>
         <Field label="Инструкция">
           <textarea
@@ -229,10 +158,10 @@ export function StageFields({
             onChange={(event) =>
               onChange({ instruction: event.currentTarget.value })
             }
-            placeholder="Покажи превью и узнай, какую версию клиент принимает."
+            placeholder="Опишите задачу агента на этом этапе."
           />
         </Field>
-        {agent && stage.imageBrief !== "marketplace-cover" && (
+        {agent && (
           <fieldset
             lang={materialsLanguage}
             aria-describedby={`${materialsId}-hint`}

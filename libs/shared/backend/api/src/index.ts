@@ -43,6 +43,7 @@ export {
   resourceIdentity,
   scopeDependencyKey,
 } from "./lib/repository/database/context";
+export { recipientSockets } from "./lib/mutation-effects/recipient-sockets";
 export {
   clearHttpResponseCache,
   createConsistencyRuntime,

@@ -8,6 +8,7 @@ export function Component(props: IComponentProps) {
       isServer={false}
       variant={props.variant}
       relationTable={props.relationTable}
+      transactionHref={props.transactionHref}
       walletHref={props.walletHref}
     />
   );

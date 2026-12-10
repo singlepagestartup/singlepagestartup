@@ -48,6 +48,7 @@ jest.mock(
         walletAccounts?: {
           selector: React.ReactNode;
           balance: React.ReactNode;
+          history: React.ReactNode;
           operation?: React.ReactNode;
         };
       };
@@ -58,6 +59,7 @@ jest.mock(
         <>
           {slots?.walletAccounts?.selector}
           {slots?.walletAccounts?.balance}
+          {slots?.walletAccounts?.history}
           {slots?.walletAccounts?.operation}
           {typeof children === "function" ? null : children}
         </>
@@ -177,6 +179,88 @@ beforeEach(() => {
     refetch: mockRefetch,
   }));
 });
+
+it.each([
+  {
+    language: "ru",
+    settled: "Резерв закрыт",
+    active: "Резерв открыт",
+    released: "Резерв снят",
+    original: "Исходная сумма резерва",
+    cost: "Стоимость обращения",
+    decimal: ",",
+  },
+  {
+    language: "en",
+    settled: "Settled hold",
+    active: "Active hold",
+    released: "Released hold",
+    original: "Original hold amount",
+    cost: "Request cost",
+    decimal: ".",
+  },
+])(
+  "shows the recorded hold amount, state and request cost in $language",
+  ({ language, settled, active, released, original, cost, decimal }) => {
+    window.history.replaceState(null, "", "/");
+    const walletId = overview.preferredWalletId!;
+    const reservation = {
+      walletId,
+      amount: "2.000000000000000000",
+      currencyId: "usd",
+    };
+    const receipt = {
+      id: "closed",
+      status: "settled",
+      kind: "reserve",
+      createdAt: "2026-12-08",
+      walletIds: [walletId],
+      movements: [],
+      reservationAmounts: [{ ...reservation, chargedAmount: "0.03966738" }],
+    };
+    mockWalletRead.mockReturnValue({
+      data: {
+        items: [
+          receipt,
+          {
+            ...receipt,
+            id: "open",
+            status: "held",
+            reservationAmounts: [
+              { ...reservation, amount: "1.25", currencyId: "rub" },
+              { ...reservation, walletId: "other", amount: "9" },
+            ],
+          },
+          {
+            ...receipt,
+            id: "released",
+            status: "released",
+            reservationAmounts: [reservation],
+          },
+        ],
+      },
+    });
+    render(
+      <Component
+        data={{ id: "widget" } as ComponentProps<typeof Component>["data"]}
+        language={language}
+        isServer={false}
+        variant="subject-me-wallet-accounts"
+      />,
+    );
+    const closed = screen.getByRole("button", { name: new RegExp(settled) });
+    expect(closed).toHaveTextContent("2 USD");
+    expect(closed).not.toHaveTextContent("-2 USD");
+    const open = screen.getByRole("button", { name: new RegExp(active) });
+    expect(open).toHaveTextContent(`1${decimal}25 RUB`);
+    expect(open).not.toHaveTextContent("9 USD");
+    fireEvent.click(closed);
+    expect(screen.getByText(`${original} · 2 USD`)).toBeVisible();
+    expect(screen.getByText(`${cost} · 0${decimal}03966738 USD`)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(released) }));
+    expect(screen.queryByText(new RegExp(cost))).toBeNull();
+  },
+);
 
 it("preselects the funded personal account and only transfers after confirming the quote", async () => {
   mockWalletCommand

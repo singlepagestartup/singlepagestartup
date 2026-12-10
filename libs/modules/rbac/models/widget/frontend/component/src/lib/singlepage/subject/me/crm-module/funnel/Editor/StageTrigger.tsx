@@ -29,22 +29,6 @@ export function StageTrigger({
         : "Event from another module",
     },
   ];
-  if (kind === "individual-service") {
-    allowed.push(
-      {
-        value: "result-accepted",
-        label: russian
-          ? "Клиент принял результат"
-          : "Customer accepted the result",
-      },
-      {
-        value: "file-access",
-        label: russian
-          ? "Клиенту открыт доступ к файлу"
-          : "File released to the customer",
-      },
-    );
-  }
   if (kind === "physical-order") {
     allowed.push({
       value: "delivery",

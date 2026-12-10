@@ -82,7 +82,7 @@ export function context(props: IContextProps) {
         "ecommerce.stores",
         "ecommerce.products",
         "ecommerce.stores-to-products",
-        "ecommerce.offers-to-offers",
+        "ecommerce.stores-to-products-to-stores-to-products",
         "ecommerce.attributes",
         "ecommerce.attribute-keys",
         "ecommerce.stores-to-attributes",

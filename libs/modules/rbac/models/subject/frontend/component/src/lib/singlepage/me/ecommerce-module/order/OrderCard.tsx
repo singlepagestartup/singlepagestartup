@@ -71,8 +71,8 @@ export const OrderCard = memo(function OrderCard({
                     ? `${formatCurrencyAmount(line.price.exactAmount ?? line.price.amount, language)} ${line.price.symbol}`
                     : displayStatus === "awaiting-result"
                       ? ru
-                        ? "Цена при согласовании результата"
-                        : "Price at result review"
+                        ? "Сумма в счёте заказа"
+                        : "Amount on the order invoice"
                       : undefined
                 }
               />

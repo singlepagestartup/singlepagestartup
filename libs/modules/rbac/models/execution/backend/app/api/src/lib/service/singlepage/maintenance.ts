@@ -121,7 +121,10 @@ export class Maintenance {
       task.id,
       task.openingKey,
     );
-    if (opening?.kind !== "opened" || opening.actorId !== actorId) {
+    if (
+      opening?.kind !== "opened" ||
+      (await crm.task.openingSubjectId(task)) !== actorId
+    ) {
       throw new Error(
         "Permission error. The maintenance task was opened by a different actor",
       );

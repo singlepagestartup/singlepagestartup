@@ -1,8 +1,7 @@
 import * as React from "react";
-import { cn } from "@sps/shared-frontend-client-utils";
+import { cn } from "@sps/shared-frontend-client-utils/cn";
 
-export interface TextareaProps
-  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {}
+export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {}
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ className, ...props }, ref) => {

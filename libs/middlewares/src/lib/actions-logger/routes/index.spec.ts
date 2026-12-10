@@ -17,21 +17,21 @@ describe("actions-logger logging routes", () => {
   const matcher = createLoggingRoutesMatcher();
 
   /**
-   * BDD Scenario: Chat message/action mutations are logged for their methods.
+   * BDD Scenario: Only distinct chat Actions are recorded.
    */
-  it("logs chat message and action mutations", () => {
+  it("keeps Social messages out of RBAC Action and records explicit chat actions", () => {
     expect(
       matcher.matches(
         `/api/rbac/subjects/${SID}/social-module/profiles/${PID}/chats/${CID}/messages`,
         "POST",
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       matcher.matches(
         `/api/rbac/subjects/${SID}/social-module/profiles/${PID}/chats/${CID}/threads/${TID}/messages`,
         "POST",
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       matcher.matches(
         `/api/rbac/subjects/${SID}/social-module/profiles/${PID}/chats/${CID}/actions`,

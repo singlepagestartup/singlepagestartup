@@ -30,7 +30,7 @@ async function taskForDelivery(
   return undefined;
 }
 
-async function ownsTelegramAccount(
+export async function ownsTelegramAccount(
   subject: SubjectService,
   customerId: string,
   account: string,
@@ -45,10 +45,15 @@ async function ownsTelegramAccount(
   if (identities.length !== 1 || identity.usage === "outbound_api") {
     return false;
   }
-  const [owner] = await subject.module.subjectsToIdentities.find(
-    criteria({ subjectId: customerId, identityId: identity.id }),
+  const owners = await subject.module.subjectsToIdentities.find(
+    criteria({ identityId: identity.id }),
   );
-  return Boolean(owner);
+  const subjects = new Set(
+    owners
+      .filter((row) => row.variant !== "hidden")
+      .map((row) => row.subjectId),
+  );
+  return subjects.size === 1 && subjects.has(customerId);
 }
 
 export async function bindTelegramCustomerWorkThread(

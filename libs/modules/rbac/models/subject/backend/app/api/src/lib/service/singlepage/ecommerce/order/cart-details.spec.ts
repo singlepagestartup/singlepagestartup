@@ -203,7 +203,7 @@ it.each([
     });
     expect(details).toMatchObject({
       work: {
-        paymentTiming: "after-acceptance",
+        paymentTiming: "fixed-result",
         state,
         orderId: "order",
         storeId: "seller",
@@ -230,13 +230,16 @@ it.each([false, true])(
       variant: "default",
       settings: {
         standalone: true,
-        requiresResultAcceptance: true,
+        workPaymentMode: "fixed-result" as const,
       },
     };
     const retired = {
       ...offer,
       id: "brief-closed",
-      settings: { closedForNewOrders: true, requiresResultAcceptance: true },
+      settings: {
+        closedForNewOrders: true,
+        workPaymentMode: "fixed-result" as const,
+      },
     };
     const order = { subjectId: "subject", orderId: "order" };
     const service: any = {
@@ -310,7 +313,7 @@ it.each([false, true])(
     const saved = await new Service({ service }).execute(order);
     expect(saved.offers?.map(({ id }) => id)).toContain(retired.id);
     expect(saved.totals[0]?.total).toBe(900);
-    expect(saved.work?.paymentTiming).toBe("after-acceptance");
+    expect(saved.work?.paymentTiming).toBe("fixed-result");
   },
 );
 
@@ -324,7 +327,7 @@ it.each([
       id: "offer",
       storeId: "seller",
       variant: "default",
-      settings: { requiresResultAcceptance: true },
+      settings: { workPaymentMode: "fixed-result" as const },
     };
     const service: any = {
       ecommerceModuleOrderAssertAccess: jest.fn(),
@@ -364,7 +367,7 @@ it.each([
       orderId: "order",
     });
     expect(details.work).toEqual({
-      paymentTiming: "after-acceptance",
+      paymentTiming: "fixed-result",
       state,
       orderId: "order",
       storeId: "seller",

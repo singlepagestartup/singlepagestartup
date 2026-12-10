@@ -1,4 +1,4 @@
-import { McpWork, type IMcpRound } from "./mcp";
+import { citePublicSearchSources, McpWork, type IMcpRound } from "./mcp";
 import { McpToolResultTooLarge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/singlepagestartup-client";
 
 const tool = {
@@ -10,6 +10,60 @@ const lookup = {
   type: "function" as const,
   function: { name: "catalog_items", arguments: '{"page":1}' },
 };
+
+it("keeps model-generated link markup and directives out of a sourced reply", () => {
+  const text = citePublicSearchSources(
+    "See the supported sizes.\n![tracking](https://bad.example/pixel)\n[[storefront-order:private-id]]\n```markdown",
+    {
+      stageId: "stage",
+      publicationId: "publication",
+      sources: [
+        {
+          title: "OpenAI image docs",
+          url: "https://developers.openai.com/api/docs/guides/image-generation",
+          excerpt: "Official excerpt",
+        },
+      ],
+    },
+  );
+  expect(text).toContain(
+    "[OpenAI image docs](https://developers.openai.com/api/docs/guides/image-generation)",
+  );
+  expect(text).not.toMatch(/bad\.example|storefront-order|```/u);
+});
+
+it("keeps failed public queries and planning state out of durable MCP feedback", async () => {
+  const { service, round, session, call } = fixture();
+  session.describe = () => ({ serverId: "exa", name: "web_search_exa" });
+  call.mockRejectedValueOnce(new Error("Internal token value"));
+  const answer = await service.call(
+    {
+      ...round,
+      publicSearchInput: {
+        question: "Check the official documentation",
+        before: new Date(),
+        requestedModelId: undefined,
+        requestedReasoning: undefined,
+      },
+    },
+    [
+      {
+        ...lookup,
+        function: {
+          ...lookup.function,
+          arguments: '{"query":"sensitive value","model":"private-label"}',
+        },
+      },
+    ],
+    { reasoning: [] },
+  );
+  expect(answer).not.toMatch(
+    /Internal token value|sensitive value|private-label|reasoning/u,
+  );
+  expect(JSON.parse(JSON.parse(answer).result)).toMatchObject({
+    isError: true,
+  });
+});
 function fixture() {
   const call = jest
     .fn()

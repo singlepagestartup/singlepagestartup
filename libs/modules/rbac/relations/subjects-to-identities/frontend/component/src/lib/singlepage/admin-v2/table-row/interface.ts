@@ -5,8 +5,6 @@ import {
   IComponentPropsExtended as IParentComponentPropsExtended,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/interface";
 
-import type { IProviderAssociation } from "../form/interface";
-
 export const variant = "admin-v2-table-row" as const;
 
 export interface IComponentProps extends IParentComponentProps<
@@ -27,5 +25,4 @@ export interface ISubjectsToIdentitiesRowProps<
   "module" | "name"
 > {
   onDelete?: (id: string) => unknown;
-  provider?: IProviderAssociation;
 }

@@ -3,7 +3,10 @@
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
 import { SubjectFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component";
-import { Component as ParentComponent } from "@sps/rbac/models/subject/frontend/component";
+import {
+  Component as ParentComponent,
+  SubjectProviderKey,
+} from "@sps/rbac/models/subject/frontend/component";
 import { Component as SubjectsToActions } from "@sps/rbac/relations/subjects-to-actions/frontend/component";
 import { Component as SubjectsToBillingModulePaymentIntents } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/frontend/component";
 import { Component as SubjectsToBlogModuleArticles } from "@sps/rbac/relations/subjects-to-blog-module-articles/frontend/component";
@@ -63,15 +66,13 @@ function renderLinkedExecution({
     return null;
   }
   return (
-    <div className="p-6">
-      <Execution
-        language={language}
-        isServer={false}
-        variant="admin-v2-records"
-        executionId={data.executionId}
-        subjectAdminForm={renderLinkedSubject}
-      />
-    </div>
+    <Execution
+      language={language}
+      isServer={false}
+      variant="admin-v2-records"
+      executionId={data.executionId}
+      subjectAdminForm={renderLinkedSubject}
+    />
   );
 }
 
@@ -136,50 +137,72 @@ export function Component(props: IComponentProps) {
         }
 
         return (
-          <SubjectsToIdentities
-            subjectId={data.id}
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-table"
-            leftModelAdminFormLabel="Subject"
-            rightModelAdminFormLabel="Identity"
-            leftModelAdminForm={({ data }) => {
-              if (!data) {
-                return;
-              }
+          <>
+            {data.variant === "agent" && (
+              <ParentComponent
+                language={props.language}
+                isServer={false}
+                variant="authentication-me-default"
+              >
+                {({ data: actor, authenticated }) =>
+                  authenticated && actor ? (
+                    <SubjectProviderKey
+                      key={actor.id + ":" + data.id}
+                      actorId={actor.id}
+                      subjectId={data.id}
+                      language={props.language}
+                    />
+                  ) : null
+                }
+              </ParentComponent>
+            )}
+            <SubjectsToIdentities
+              subjectId={data.id}
+              language={props.language}
+              isServer={false}
+              variant="admin-v2-table"
+              leftModelAdminFormLabel="Subject"
+              rightModelAdminFormLabel="Identity"
+              leftModelAdminForm={({ data }) => {
+                if (!data) {
+                  return;
+                }
 
-              return (
-                <Subject
-                  language={props.language}
-                  isServer={false}
-                  variant="admin-v2-form"
-                  data={{ id: data.subjectId }}
-                />
-              );
-            }}
-            rightModelAdminForm={({ data }) => {
-              if (!data) {
-                return;
-              }
+                return (
+                  <Subject
+                    language={props.language}
+                    isServer={false}
+                    variant="admin-v2-form"
+                    data={{ id: data.subjectId }}
+                  />
+                );
+              }}
+              rightModelAdminForm={({ data }) => {
+                if (!data) {
+                  return;
+                }
 
-              return (
-                <Identity
-                  language={props.language}
-                  isServer={false}
-                  variant="admin-v2-form"
-                  data={{ id: data.identityId }}
-                  providerIdentity={providerVariants.has(data.variant)}
-                />
-              );
-            }}
-            apiProps={{
-              params: {
-                filters: {
-                  and: [{ column: "subjectId", method: "eq", value: data.id }],
+                return (
+                  <Identity
+                    language={props.language}
+                    isServer={false}
+                    variant="admin-v2-form"
+                    data={{ id: data.identityId }}
+                    providerIdentity={providerVariants.has(data.variant)}
+                  />
+                );
+              }}
+              apiProps={{
+                params: {
+                  filters: {
+                    and: [
+                      { column: "subjectId", method: "eq", value: data.id },
+                    ],
+                  },
                 },
-              },
-            }}
-          />
+              }}
+            />
+          </>
         );
       }}
       subjectsToRoles={({ data }) => {

@@ -1,5 +1,5 @@
 import type { IModel as Chat } from "@sps/social/models/chat/sdk/model";
-import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
@@ -11,6 +11,7 @@ export interface IScope {
   mainThreadId: string;
   customerId: string;
   assigneeId: ITask["assigneeId"];
+  assignedAgentId?: string | null;
   sharedCustomerChannel: boolean;
 }
 
@@ -28,6 +29,29 @@ export class Service {
       mainThreadId: scope.mainThreadId,
       protectedProfileIds,
     };
+  }
+
+  async canSendServiceChat(actorId: string, chatId: string) {
+    const [link] = await this.subject.modules.social.chatsToCrmModuleTasks.find(
+      criteria({ chatId }),
+    );
+    const task =
+      link &&
+      (await this.subject.modules.crm.task.findById({
+        id: link.crmModuleTaskId,
+      }));
+    if (!task) return undefined;
+    const funnel = await this.subject.modules.crm.task.getFunnel({
+      storeId: task.storeId,
+      taskId: task.id,
+    });
+    if (funnel.kind !== "individual-service") return undefined;
+    return this.subject.crmWorkspace.canSendTaskChat(
+      actorId,
+      task,
+      false,
+      funnel.kind,
+    );
   }
 
   async sharedCustomerThread(task: ITask, chatId: string) {
@@ -75,9 +99,15 @@ export class Service {
     if (sharedCustomerChannel && task.customerId !== subjectId) {
       return null;
     }
+    const funnel = await this.subject.modules.crm.task.getFunnel({
+      storeId: task.storeId,
+      taskId: task.id,
+    });
     return {
       taskId: task.id,
       storeId: task.storeId,
+      assignedAgentId:
+        funnel.kind === "individual-service" ? task.assignedAgentId : undefined,
       chatId,
       mainThreadId: channel.threadId,
       sharedCustomerChannel,
@@ -121,10 +151,13 @@ export class Service {
   }
 
   async protectedProfiles(
-    task: Pick<ITask, "customerId" | "assigneeId">,
+    task: Pick<ITask, "customerId" | "assigneeId"> & {
+      assignedAgentId?: string | null;
+    },
     chatId: string,
   ) {
     const subjectIds = [task.customerId];
+    if (task.assignedAgentId) subjectIds.push(task.assignedAgentId);
     if (task.assigneeId) {
       subjectIds.push(task.assigneeId);
     }
@@ -175,14 +208,17 @@ export class Service {
       const messages = await social.threadsToMessages.find(
         criteria({ threadId }),
       );
-      const events = await this.subject.modules.crm.tasksToStages.forMessages(
-        scope.taskId,
-        messages.map(({ messageId }) => messageId),
-      );
-      if (events.some(({ pending }) => pending)) {
-        throw new Error(
-          "Conflict error. A task reply is pending in this discussion",
-        );
+      for (const { messageId } of messages) {
+        if (
+          await this.subject.customerWork.pendingForMessage({
+            messageId,
+            threadId,
+          })
+        ) {
+          throw new Error(
+            "Conflict error. A task reply is pending in this discussion",
+          );
+        }
       }
     }
   }
@@ -196,6 +232,7 @@ export class Service {
       await this.assertOwnerScope(scope, actorId);
       const candidates = await this.subject.crmWorkspace.taskChatCandidates(
         scope.storeId,
+        scope.assignedAgentId,
       );
       const candidate = candidates.find((item) =>
         selection.agentSubjectId

@@ -96,10 +96,23 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
   (container, assembly) => {
     const modules = assembly.getOrCreate(createModules);
     const module = assembly.getOrCreate(createModule);
+    modules.ecommerce.order.configureStatusDelivery((order, previousStatus) =>
+      container
+        .get<Service>(DI.IService)
+        .orderWork.postStatusChange(order, previousStatus),
+    );
+    modules.ecommerce.order.configurePaymentDelivery((event) =>
+      container.get<Service>(DI.IService).orderWork.consumePayment(event),
+    );
     modules.ecommerce.attribute.configureHttpUpdateGuard((props, update) =>
       container
         .get<Service>(DI.IService)
         .ecommerceCatalog.guardHttpAttributeUpdate(props, update),
+    );
+    modules.crm.task.configureServiceManager((actorId, task) =>
+      container
+        .get<Service>(DI.IService)
+        .crmWorkspace.serviceChatManager(actorId, task),
     );
     modules.crm.task.configureOrderCompletion(async (task) => {
       await container
@@ -108,7 +121,6 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
         )
         .completeDeliveredTask(task);
       const subject = container.get<Service>(DI.IService);
-      await subject.orderWork.completeTask(task);
       await subject.customerWork.orderSupport.ensure(task);
     });
     container
@@ -145,8 +157,8 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
             get "stores-to-products"() {
               return ecommerce.storesToProducts;
             },
-            get "offers-to-offers"() {
-              return ecommerce.offersToOffers;
+            get "stores-to-products-to-stores-to-products"() {
+              return ecommerce.storesToProductsToStoresToProducts;
             },
             get "stores-to-attributes"() {
               return ecommerce.storesToAttributes;

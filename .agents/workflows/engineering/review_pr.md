@@ -293,6 +293,8 @@ by code and which still needs reproduction.
 
 ## Other applicable repository rules
 
+Verify database changes and fixture cleanup using the [connected development database](../../contracts/engineering/repository-context.md#connected-development-database).
+
 Load the source that governs the change rather than copying its whole checklist:
 
 | Change                           | Source and review focus                                                                                                                                                                                                                                                                                                                        |

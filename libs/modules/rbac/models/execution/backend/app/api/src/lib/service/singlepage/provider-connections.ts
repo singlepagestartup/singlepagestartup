@@ -1,8 +1,6 @@
 import Decimal from "decimal.js";
-import { reservationConnectionCommand } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type {
   IConnectionCommand,
-  IReservationConnectionCommand,
   IProviderSettings,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { Service as Executions } from "../index";
@@ -12,7 +10,6 @@ function reportedAmount(value: string) {
   return amount.toFixed(Math.max(12, amount.decimalPlaces()));
 }
 
-/** The original provider settings API names the execution associated with each reservation. */
 export class ProviderConnections {
   constructor(private readonly executions: Executions) {}
 
@@ -20,8 +17,12 @@ export class ProviderConnections {
     return this.executions.modules.rbac.subject.providerConnections;
   }
 
-  associations(actorId: string, storeId: string) {
-    return this.connections.associations(actorId, storeId);
+  associations(
+    actorId: string,
+    storeId: string | undefined,
+    subjectId?: string,
+  ) {
+    return this.connections.associations(actorId, storeId, subjectId);
   }
 
   async list(
@@ -43,6 +44,7 @@ export class ProviderConnections {
     const operations = settings.operations.map(
       ({
         subjectTransactionId,
+        executionId,
         providerWalletId,
         fundingPrecision,
         providerWork,
@@ -60,7 +62,7 @@ export class ProviderConnections {
           return { ...receipt, providerWork: null };
         }
         const execution = byReservation.get(receipt.id);
-        if (!execution) {
+        if (!execution || execution.id !== executionId) {
           throw new Error(
             "Conflict error. Provider receipt has no linked execution",
           );
@@ -80,39 +82,7 @@ export class ProviderConnections {
     return { ...settings, operations };
   }
 
-  async change(
-    actorId: string,
-    command: IConnectionCommand | IReservationConnectionCommand,
-  ) {
-    if (!("executionId" in command) || !command.executionId) {
-      return this.connections.change(
-        actorId,
-        reservationConnectionCommand.parse(command),
-      );
-    }
-    const { executionId, ...terms } = command;
-    await this.connections.assertConnectionAccess(
-      actorId,
-      terms.storeId,
-      terms.connectionId,
-    );
-    const execution = await this.executions.findExecution(executionId);
-    if (
-      !execution ||
-      execution.storeId !== terms.storeId ||
-      execution.providerConnectionId !== terms.connectionId
-    ) {
-      throw new Error("Not found. Provider reservation");
-    }
-    const reservationId = (
-      await this.executions.transactionIds(execution.id)
-    ).get("reservation");
-    if (!reservationId) {
-      throw new Error("Not found. Provider reservation");
-    }
-    return this.connections.change(actorId, {
-      ...terms,
-      reservationId,
-    });
+  change(actorId: string, command: IConnectionCommand) {
+    return this.connections.change(actorId, command);
   }
 }

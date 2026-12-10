@@ -76,7 +76,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     crmWorkspace: {
       useStores: jest.fn(),
       useOptions: jest.fn(),
-      useFunnelProducts: jest.fn(),
       useFunnels: jest.fn(),
       useFunnel: jest.fn(),
       useDetail: jest.fn(),
@@ -88,8 +87,14 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
 const workspace = jest.mocked(api.crmWorkspace);
 type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];
 const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();
-const refetchFunnel = jest.fn().mockResolvedValue(undefined);
+function showFunnel(data: ICrmWorkspaceFunnel) {
+  workspace.useFunnel.mockReturnValue({
+    data,
+    refetch: async () => ({ data }),
+  } as unknown as ReturnType<typeof workspace.useFunnel>);
+}
 const date = "2026-11-20T10:00:00.000Z";
+const agentId = "10ebbf67-6ecb-4cdf-ac05-b7ef640ab544";
 const funnel: ICrmWorkspaceFunnel = {
   id: "funnel-1",
   slug: "persisted-slug",
@@ -105,7 +110,7 @@ const funnel: ICrmWorkspaceFunnel = {
       { id: "intake", name: "Подготовка", instruction: "", actions: [] },
     ],
   },
-  bindings: { productIds: [], offerIds: [], formIds: [] },
+  bindings: { formIds: [] },
 };
 const path = "/ru/ecommerce/stores/shop/crm/funnels";
 const widgetProps = {
@@ -129,21 +134,25 @@ it("uses the instruction for image handling when editing a former cover stage", 
     kind: "individual-service",
     definition: {
       ...funnel.definition,
-      stages: [
-        {
-          ...funnel.definition.stages[0],
-          coverAttachmentRole: "product-photo",
-        },
-      ],
+      stages: funnel.definition.stages.map((stage) => ({
+        ...stage,
+        defaultAssigneeSubjectId: agentId,
+      })),
     },
   };
-  workspace.useFunnel.mockReturnValue({ data: current } as ReturnType<
-    typeof workspace.useFunnel
-  >);
+  showFunnel(current);
   execute.mockResolvedValue({ kind: "save-funnel-stage", data: current });
   render(edit);
+  expect(
+    screen.queryByRole("combobox", { name: "Исполнитель этапа" }),
+  ).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Модель проверки этапа" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: /GPT-4\.1 mini.*gpt-4\.1-mini/ }),
+  );
 
-  expect(screen.queryByText("Фотографии для обложки")).toBeNull();
   const instruction = "Опиши назначение полученного документа.";
   fireEvent.change(screen.getByRole("textbox", { name: "Инструкция" }), {
     target: { value: instruction },
@@ -154,7 +163,10 @@ it("uses the instruction for image handling when editing a former cover stage", 
   expect(command.kind).toBe("save-funnel-stage");
   if (command.kind === "save-funnel-stage") {
     expect(command.funnel.stage.instruction).toBe(instruction);
-    expect(command.funnel.stage).not.toHaveProperty("coverAttachmentRole");
+    expect(command.funnel.stage).toMatchObject({
+      defaultAssigneeSubjectId: agentId,
+      decisionModelId: "gpt-4.1-mini",
+    });
   }
 });
 
@@ -187,19 +199,33 @@ beforeEach(() => {
   } as ReturnType<typeof workspace.useStores>);
   workspace.useOptions.mockReturnValue({
     data: {
-      participants: [{ id: "owner", name: "Владелец", kind: "human" }],
+      stageModelsByAssignee: {
+        [agentId]: {
+          text: ["gpt-6.2-astra"],
+          image: [
+            "gpt-image-2.5-flare-2026-09-08",
+            "gpt-image-2.6-sunburst",
+            "gpt-image-2.6-flare",
+          ],
+          decision: ["gpt-4.1-mini"],
+        },
+      },
+      participants: [
+        { id: agentId, name: "Алиса", kind: "ai" },
+        {
+          id: "606b8573-2d55-4766-a197-42dac827ad1c",
+          name: "Владелец",
+          kind: "human",
+        },
+      ],
       employees: [],
       canManageEmployees: true,
-      skillsByAssignee: {},
     },
-  } as ReturnType<typeof workspace.useOptions>);
+  } as unknown as ReturnType<typeof workspace.useOptions>);
   workspace.useFunnels.mockReturnValue({
     data: { items: [funnel], total: 1, nextCursor: null },
   } as ReturnType<typeof workspace.useFunnels>);
-  workspace.useFunnel.mockReturnValue({
-    data: funnel,
-    refetch: refetchFunnel,
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
+  showFunnel(funnel);
   workspace.useDetail.mockReturnValue(
     {} as ReturnType<typeof workspace.useDetail>,
   );
@@ -267,229 +293,9 @@ it("opens a direct edit by store and slug and saves the loaded revision", async 
   });
 });
 
-it("keeps the draft until the user loads a newer revision", () => {
-  const { rerender } = render(edit);
-  const name = screen.getByRole("textbox", { name: "Название воронки" });
-  fireEvent.change(name, { target: { value: "Мой черновик" } });
-  workspace.useFunnel.mockReturnValue({
-    data: { ...funnel, name: "Версия коллеги", revision: 6 },
-  } as ReturnType<typeof workspace.useFunnel>);
-  rerender(
-    <Edit
-      variant={editVariant}
-      crmModuleFunnelSlug={funnel.slug}
-      {...widgetProps}
-    />,
-  );
-
-  expect(name).toHaveValue("Мой черновик");
-  expect(
-    screen.getByRole("button", { name: "Сохранить настройки" }),
-  ).toBeDisabled();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Загрузить новую версию" }),
-  );
-  expect(name).toHaveValue("Версия коллеги");
-  expect(
-    screen.getByRole("button", { name: "Сохранить настройки" }),
-  ).toBeEnabled();
-});
-
-it("keeps linked products across paged searches and saves edits to legacy offer links", async () => {
-  const legacy = { id: "legacy-product", title: "Старый товар" };
-  const unavailable = { id: "unlisted-id" };
-  const current = { id: "new-product", title: "Новый товар" };
-  const later = { id: "on-second-page", title: "Товар со второй страницы" };
-  const firstPage = [
-    legacy,
-    ...Array.from({ length: 9 }, (_, i) => ({
-      id: String(i),
-      title: `Изделие ${i}`,
-    })),
-  ];
-  workspace.useFunnelProducts.mockImplementation(({ params }) => {
-    const data = params.search
-      ? { items: [current], total: 1 }
-      : { items: params.offset ? [later] : firstPage, total: 11 };
-    return { data, isPending: false, isError: false } as ReturnType<
-      typeof workspace.useFunnelProducts
-    >;
-  });
-  const read = workspace.useFunnel({
-    id: "owner",
-    params: { storeId: funnel.storeId, funnelSlug: funnel.slug },
-  });
-  workspace.useFunnel.mockReturnValue({
-    ...read,
-    data: {
-      ...funnel,
-      bindings: { ...funnel.bindings, offerIds: ["legacy-offer"] },
-      linkedProducts: [legacy, unavailable],
-    },
-  });
-  const saved = {
-    ...funnel,
-    revision: 6,
-    bindings: { ...funnel.bindings, productIds: [later.id, current.id] },
-    linkedProducts: [later, current],
-  };
-  execute.mockResolvedValue({ kind: "save-funnel-settings", data: saved });
-  const { unmount } = render(edit);
-  expect(workspace.useOptions).toHaveBeenCalledWith(
-    "owner",
-    funnel.storeId,
-    "editor",
-  );
-  expect(workspace.useFunnelProducts).not.toHaveBeenCalled();
-  expect(
-    screen.getByRole("link", { name: `Открыть товар «${legacy.title}»` }),
-  ).toHaveAttribute("href", `/ru/ecommerce/stores/shop/products/${legacy.id}`);
-  fireEvent.click(screen.getByRole("button", { name: "Выбрать товары" }));
-  expect(screen.getByRole("option", { name: legacy.title })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Следующая страница" }));
-  fireEvent.click(screen.getByRole("option", { name: later.title }));
-  expect(workspace.useFunnelProducts).toHaveBeenCalledWith({
-    id: "owner",
-    params: {
-      storeId: funnel.storeId,
-      language: "ru",
-      offset: 10,
-      limit: 10,
-      search: undefined,
-    },
-  });
-  const search = screen.getByRole("combobox", {
-    name: "Поиск по названию товара",
-  });
-  fireEvent.change(search, { target: { value: "Новый" } });
-  const result = await screen.findByRole("option", { name: current.title });
-  fireEvent.keyDown(search, { key: "ArrowDown", code: "ArrowDown" });
-  fireEvent.keyDown(search, { key: "Enter", code: "Enter" });
-  expect(result).toHaveAttribute("aria-checked", "true");
-  expect(workspace.useFunnelProducts).toHaveBeenCalledWith({
-    id: "owner",
-    params: {
-      storeId: funnel.storeId,
-      language: "ru",
-      offset: 0,
-      limit: 10,
-      search: "Новый",
-    },
-  });
-  fireEvent.keyDown(search, { key: "Escape", code: "Escape" });
-  fireEvent.click(
-    screen.getByRole("button", { name: `Убрать «${legacy.title}»` }),
-  );
-  expect(screen.getByText("Недоступный товар · unlisted")).toBeVisible();
-  expect(screen.queryByRole("link", { name: /Недоступный товар/ })).toBeNull();
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: "Убрать «Недоступный товар · unlisted»",
-    }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
-  expect(
-    await screen.findByText("Настройки воронки сохранены."),
-  ).toBeInTheDocument();
-  expect(execute).toHaveBeenCalledWith({
-    kind: "save-funnel-settings",
-    funnel: expect.objectContaining({
-      storeId: funnel.storeId,
-      expectedRevision: funnel.revision,
-      linkedProductIds: [later.id, current.id],
-    }),
-  });
-  unmount();
-  workspace.useFunnel.mockReturnValue({ ...read, data: saved });
+it("edits the workflow independently of the store product's selection", () => {
   render(edit);
-  expect(
-    screen.queryByRole("link", { name: `Открыть товар «${legacy.title}»` }),
-  ).not.toBeInTheDocument();
-  for (const product of [later, current]) {
-    expect(
-      screen.getByRole("link", { name: `Открыть товар «${product.title}»` }),
-    ).toHaveAttribute(
-      "href",
-      `/ru/ecommerce/stores/shop/products/${product.id}`,
-    );
-  }
-});
-
-it("opens the localized product badge before loading any page of choices", () => {
-  workspace.useFunnel.mockReturnValue({
-    data: {
-      ...funnel,
-      linkedProducts: [
-        {
-          id: "canvas",
-          title: "Картина",
-          localizedTitle: { ru: "Картина", en: "Canvas" },
-        },
-      ],
-    },
-    refetch: refetchFunnel,
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
-  render(
-    <Edit
-      {...widgetProps}
-      language="en"
-      variant={editVariant}
-      crmModuleFunnelSlug={funnel.slug}
-    />,
-  );
-  expect(
-    screen.getByRole("link", { name: "Open product “Canvas”" }),
-  ).toHaveAttribute("href", "/en/ecommerce/stores/shop/products/canvas");
-  expect(workspace.useFunnelProducts).not.toHaveBeenCalled();
-});
-
-it("keeps selected options removable at the funnel binding limit", () => {
-  const selected = Array.from({ length: 100 }, (_, index) => ({
-    id: `product-${index}`,
-    title: `Товар ${index}`,
-  }));
-  const extra = { id: "extra-product", title: "Ещё один товар" };
-  workspace.useFunnel.mockReturnValue({
-    data: { ...funnel, linkedProducts: selected },
-    refetch: refetchFunnel,
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
-  workspace.useFunnelProducts.mockReturnValue({
-    data: { items: [selected[0], extra], total: 2 },
-    isPending: false,
-    isError: false,
-  } as ReturnType<typeof workspace.useFunnelProducts>);
-  render(edit);
-  fireEvent.click(screen.getByRole("button", { name: "Выбрать товары" }));
-  const alreadySelected = screen.getByRole("option", {
-    name: selected[0].title,
-  });
-  const newChoice = screen.getByRole("option", { name: extra.title });
-  expect(newChoice).toHaveAttribute("aria-disabled", "true");
-  expect(alreadySelected).toHaveAttribute("aria-checked", "true");
-  fireEvent.click(alreadySelected);
-  expect(newChoice).not.toHaveAttribute("aria-disabled", "true");
-  fireEvent.click(newChoice);
-  expect(newChoice).toHaveAttribute("aria-checked", "true");
-});
-
-it.each([
-  [403, "Нет доступа к воронкам этого магазина."],
-  [404, "Воронка в этом магазине не найдена."],
-])("hides cached edit data after a %s response", (status, message) => {
-  workspace.useFunnel.mockReturnValue({
-    data: funnel,
-    error: { status },
-    isError: true,
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
-  render(edit);
-
-  expect(screen.getByRole("alert")).toHaveTextContent(message);
-  expect(
-    screen.queryByRole("textbox", { name: "Название воронки" }),
-  ).toBeNull();
+  expect(screen.queryByText("Товары воронки")).not.toBeInTheDocument();
 });
 
 it("waits for sign-in before reading shop data", () => {
@@ -517,6 +323,11 @@ it("retries with the same creation key and opens the saved funnel route", async 
   fireEvent.change(screen.getByRole("textbox", { name: "Название воронки" }), {
     target: { value: name },
   });
+  fireEvent.click(
+    screen.getByRole("combobox", { name: "ИИ-сотрудник воронки" }),
+  );
+  expect(screen.queryByRole("option", { name: "Владелец" })).toBeNull();
+  fireEvent.click(await screen.findByRole("option", { name: "Алиса" }));
   const create = screen.getByRole("button", { name: "Создать воронку" });
   fireEvent.click(create);
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -548,14 +359,14 @@ it("links to employee creation when no one can be assigned to the stage", () => 
   workspace.useOptions.mockReturnValue({
     ...current,
     data: { ...current?.data, participants: [] },
-  } as ReturnType<typeof workspace.useOptions>);
+  } as unknown as ReturnType<typeof workspace.useOptions>);
   render(<Create variant={createVariant} {...widgetProps} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Название воронки" }), {
     target: { value: "Обложки" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Создать воронку" }));
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Выберите сотрудника для этапа.",
+    "Выберите ИИ-сотрудника для воронки.",
   );
   expect(
     screen.getByRole("link", { name: "Добавить сотрудника" }),
@@ -575,8 +386,12 @@ it("defaults to Astra High and saves an explicit Medium selection", async () => 
   ).toBeNull();
   fireEvent.click(model);
   const search = await screen.findByRole("searchbox", { name: "Поиск модели" });
-  fireEvent.change(search, { target: { value: "mini" } });
+  fireEvent.change(search, { target: { value: "unknown-model" } });
   expect(screen.getByRole("status")).toHaveTextContent("Модели не найдены");
+  fireEvent.change(search, { target: { value: "gpt-5.4-mini-2026-03-17" } });
+  expect(
+    screen.getByRole("button", { name: /GPT-5\.4 mini.*gpt-5\.4-mini-2026/ }),
+  ).toBeInTheDocument();
   fireEvent.change(search, { target: { value: "astra" } });
   fireEvent.click(screen.getByRole("button", { name: /^GPT-6\.2 Astra/ }));
 
@@ -586,11 +401,10 @@ it("defaults to Astra High and saves an explicit Medium selection", async () => 
   fireEvent.keyDown(reasoning, { key: "Enter" });
   const medium = await screen.findByRole("menuitemradio", {
     name: "Средний",
-    exact: true,
   });
   expect(screen.getAllByRole("menuitemradio")).toHaveLength(2);
   expect(
-    screen.getByRole("menuitemradio", { name: "Высокий", exact: true }),
+    screen.getByRole("menuitemradio", { name: "Высокий" }),
   ).toHaveAttribute("aria-checked", "true");
   fireEvent.click(medium);
   expect(reasoning).toHaveTextContent("Средний");
@@ -619,10 +433,7 @@ it("keeps the saved legacy model and effort when editing an existing funnel", as
       stages: [{ ...funnel.definition.stages[0], provider }],
     },
   };
-  workspace.useFunnel.mockReturnValue({
-    data: saved,
-    refetch: refetchFunnel,
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
+  showFunnel(saved);
   execute.mockResolvedValue({ kind: "save-funnel-stage", data: saved });
   render(edit);
 
@@ -642,17 +453,23 @@ it("keeps the saved legacy model and effort when editing an existing funnel", as
   });
 });
 
-it("offers only the image model for an image stage", async () => {
-  workspace.useFunnel.mockReturnValue({
-    data: {
-      ...funnel,
-      kind: "individual-service",
-      definition: {
-        ...funnel.definition,
-        stages: [{ ...funnel.definition.stages[0], output: "image" }],
-      },
+it("offers the employee's image models and saves the exact API ID", async () => {
+  const imageFunnel: ICrmWorkspaceFunnel = {
+    ...funnel,
+    kind: "individual-service",
+    definition: {
+      ...funnel.definition,
+      stages: [
+        {
+          ...funnel.definition.stages[0],
+          defaultAssigneeSubjectId: agentId,
+          output: "image",
+        },
+      ],
     },
-  } as unknown as ReturnType<typeof workspace.useFunnel>);
+  };
+  showFunnel(imageFunnel);
+  execute.mockResolvedValue({ kind: "save-funnel-stage", data: imageFunnel });
   render(edit);
 
   expect(screen.getByLabelText("Формат результата")).toHaveTextContent(
@@ -662,15 +479,33 @@ it("offers only the image model for an image stage", async () => {
   expect(model).toHaveTextContent(/^Авто$/);
   fireEvent.click(model);
   expect(screen.queryByRole("button", { name: /^GPT-6\.2 Astra/ })).toBeNull();
+  expect(
+    screen.getByRole("button", {
+      name: /GPT-Image-2\.5 Flare.*gpt-image-2\.5-flare-2026-09-08/,
+    }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /GPT-Image-2\.6 Flare/ }),
+  ).toBeInTheDocument();
   fireEvent.click(
     await screen.findByRole("button", {
-      name: "gpt-image-2.5-flare-2026-09-08",
+      name: /GPT-Image-2\.6 Sunburst.*OpenAI API.*gpt-image-2\.6-sunburst/,
     }),
   );
-  expect(model).toHaveTextContent("gpt-image-2.5-flare-2026-09-08");
+  expect(model).toHaveTextContent(
+    /GPT-Image-2\.6 Sunburst.*gpt-image-2\.6-sunburst/,
+  );
   expect(
     screen.queryByRole("button", { name: "Режим рассуждения" }),
   ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));
+  expect(await screen.findByText("Этап сохранён.")).toBeInTheDocument();
+  expect(execute.mock.calls[0][0]).toMatchObject({
+    kind: "save-funnel-stage",
+    funnel: {
+      stage: { provider: { modelId: "gpt-image-2.6-sunburst" } },
+    },
+  });
 });
 
 it("uses the route language for the model picker and hint", async () => {
@@ -705,9 +540,7 @@ function showStages(names: string[], archivedId?: string) {
     ...funnel,
     definition: { initialStageId: stages[0].id, stages },
   };
-  workspace.useFunnel.mockReturnValue({ data: current } as ReturnType<
-    typeof workspace.useFunnel
-  >);
+  showFunnel(current);
   render(edit);
   return {
     current,
@@ -784,6 +617,60 @@ it("saves the stage condition and settings independently while preserving the ne
   expect(screen.getByRole("textbox", { name: "Инструкция" })).toHaveValue(
     instruction,
   );
+});
+
+it("saves a reminder edit alongside changes received from another editor", async () => {
+  const waiting = {
+    expectedEvent: "message" as const,
+    deadlineSeconds: 48 * 3600,
+    reminderSeconds: [12 * 3600],
+    completionEvidence: [],
+  };
+  const initialStage = { ...funnel.definition.stages[0], waiting };
+  const initial = {
+    ...funnel,
+    definition: { ...funnel.definition, stages: [initialStage] },
+  };
+  const updated = {
+    ...initial,
+    revision: 6,
+    definition: {
+      ...initial.definition,
+      stages: [
+        {
+          ...initialStage,
+          instruction: "Новая инструкция",
+          waiting: { ...waiting, deadlineSeconds: 72 * 3600 },
+        },
+      ],
+    },
+  };
+  workspace.useFunnel.mockReturnValue({
+    data: initial,
+    refetch: async () => ({ data: updated }),
+  } as unknown as ReturnType<typeof workspace.useFunnel>);
+  execute.mockResolvedValue({ kind: "save-funnel-stage", data: updated });
+  render(edit);
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Напоминания через, ч" }),
+    { target: { value: "16" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));
+  expect(await screen.findByText("Этап сохранён.")).toBeVisible();
+  expect(execute).toHaveBeenCalledWith({
+    kind: "save-funnel-stage",
+    funnel: expect.objectContaining({
+      expectedRevision: 6,
+      stage: expect.objectContaining({
+        instruction: "Новая инструкция",
+        waiting: {
+          ...waiting,
+          deadlineSeconds: 72 * 3600,
+          reminderSeconds: [16 * 3600],
+        },
+      }),
+    }),
+  });
 });
 
 it("persists keyboard and pointer moves immediately using the latest revision", async () => {
@@ -972,7 +859,7 @@ it("appends a new stage through its own save and treats the returned stage as pe
       ...options.data!,
       participants: [{ id: employeeId, name: "Владелец", kind: "human" }],
     },
-  });
+  } as ReturnType<typeof workspace.useOptions>);
   const { current, stages, sidebar } = showStages(["Приём"]);
   execute.mockImplementationOnce(async (command) => {
     if (command.kind !== "save-funnel-stage")
@@ -1050,14 +937,13 @@ it("preserves work operations when editing an individual service stage", async (
       stages: [
         {
           ...funnel.definition.stages[0],
+          defaultAssigneeSubjectId: agentId,
           operations: ["knowledge-search"],
         },
       ],
     },
   };
-  workspace.useFunnel.mockReturnValue({ data: current } as ReturnType<
-    typeof workspace.useFunnel
-  >);
+  showFunnel(current);
   execute.mockResolvedValue({ kind: "save-funnel-stage", data: current });
   render(edit);
   fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));

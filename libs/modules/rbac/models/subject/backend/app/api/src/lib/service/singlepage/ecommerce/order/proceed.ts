@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
-import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as ISubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/sdk/model";
@@ -771,6 +770,17 @@ export class Service {
         { id: intent.id },
       );
       const amount = new WalletAmount(snapshot.amount);
+      const matchingInvoices = invoices.filter(
+        (invoice) =>
+          invoice &&
+          payment &&
+          invoice.provider ===
+            this.modules.ecommerce.order.paymentIntent.cardInvoiceProvider(
+              payment.checkoutProvider,
+            ) &&
+          new WalletAmount(invoice.amount).gte(payment.amount),
+      );
+      const invoice = matchingInvoices[0];
       if (
         !link.orderLineId ||
         snapshot.charge.role !== "product" ||
@@ -791,15 +801,8 @@ export class Service {
         !amount.eq(snapshot.orderAmount) ||
         !amount.eq(snapshot.charge.amount) ||
         amount.gt(intent.amount) ||
-        !invoices.some(
-          (invoice) =>
-            invoice &&
-            invoice.provider ===
-              this.modules.ecommerce.order.paymentIntent.cardInvoiceProvider(
-                payment.checkoutProvider,
-              ) &&
-            new WalletAmount(invoice.amount).eq(payment.amount),
-        )
+        matchingInvoices.length !== 1 ||
+        !invoice
       ) {
         throw new Error(
           "Conflict error. The confirmed external payment does not match the wallet deposit",
@@ -818,16 +821,24 @@ export class Service {
           link.orderLineId,
         );
       if (claimed) {
-        const deposit = await this.modules.billing.transaction.creditExternal({
-          walletId,
-          currencyId: snapshot.currencyId,
-          amount: amount.toFixed(),
-          operationKey: randomUUID(),
-          purpose:
-            payment.checkoutProvider === "dummy"
-              ? "test-deposit"
-              : "card-deposit",
+        // Older confirmed invoices may predate the invoice-to-transaction relation.
+        await this.modules.billing.paymentIntent.recordPaidInvoice({
+          invoiceId: invoice.id,
+          provider: invoice.provider!,
         });
+        const deposit = await this.modules.billing.transaction.creditExternal(
+          {
+            walletId,
+            currencyId: snapshot.currencyId,
+            amount: amount.toFixed(),
+            operationKey: "wallet-deposit:" + link.orderLineId,
+            purpose:
+              payment.checkoutProvider === "dummy"
+                ? "test-deposit"
+                : "card-deposit",
+          },
+          { invoiceId: invoice.id },
+        );
         await this.modules.ecommerce.ordersToProductsToBillingModuleTransactions.create(
           {
             data: {
@@ -1176,35 +1187,30 @@ export class Service {
     ) {
       return;
     }
-    if (this.modules.ecommerce.order.work.tariff(work)) {
-      await this.modules.ecommerce.order.work.completeMeteredDiscussion(
-        work,
-        async () => {
-          const owners = await this.module.subjectsToEcommerceModuleOrders.find(
-            {
-              params: {
-                filters: {
-                  and: [
-                    {
-                      column: "ecommerceModuleOrderId",
-                      method: "eq",
-                      value: work.orderId,
-                    },
-                  ],
-                },
+    if (work.kind === "individual-service") {
+      const owners = await this.module.subjectsToEcommerceModuleOrders.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "ecommerceModuleOrderId",
+                method: "eq",
+                value: work.orderId,
               },
-            },
-          );
-          return (
-            owners.length > 0 &&
-            owners.every(
-              (owner) =>
-                owner.ecommerceModuleOrderId === work.orderId &&
-                owner.subjectId === task.customerId,
-            )
-          );
+            ],
+          },
         },
-      );
+      });
+      if (
+        owners.length &&
+        owners.every(
+          (owner) =>
+            owner.subjectId === task.customerId &&
+            owner.ecommerceModuleOrderId === work.orderId,
+        )
+      ) {
+        await this.modules.ecommerce.order.work.completeService(work);
+      }
       return;
     }
     if (work.state !== "delivered") {

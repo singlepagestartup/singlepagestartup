@@ -25,7 +25,7 @@ function setup(onCommit?: () => void) {
       "attribute-keys",
       "currencies",
       "stores-to-products",
-      "offers-to-offers",
+      "stores-to-products-to-stores-to-products",
       "stores-to-attributes",
       "products-to-attributes",
       "stores-to-products-to-attributes",
@@ -421,9 +421,17 @@ describe("seller catalogue ownership and atomic writes", () => {
   });
   test("only the product owner or admin can change shared delivery and add-on links", async () => {
     const { service, tables } = setup();
-    const targetOfferId = randomUUID();
-    const data = { sourceOfferId: offerId, targetOfferId, variant: "delivery" };
-    const create = { entity: "offers-to-offers", method: "POST", data };
+    const targetStoresToProductsId = randomUUID();
+    const data = {
+      sourceStoresToProductsId: offerId,
+      targetStoresToProductsId,
+      variant: "delivery",
+    };
+    const create = {
+      entity: "stores-to-products-to-stores-to-products",
+      method: "POST",
+      data,
+    };
     const save = jest.fn(async () => undefined);
     await expect(
       service.mutate({ ...create, subjectId: owner }, save),
@@ -434,7 +442,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     expect(save).toHaveBeenCalledTimes(2);
 
     const id = randomUUID();
-    tables["offers-to-offers"].push({ id, ...data });
+    tables["stores-to-products-to-stores-to-products"].push({ id, ...data });
     await expect(
       service.mutate(
         {

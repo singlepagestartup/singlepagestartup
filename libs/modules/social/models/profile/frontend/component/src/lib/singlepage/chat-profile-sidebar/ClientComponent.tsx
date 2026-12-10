@@ -7,7 +7,10 @@ import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as KnowledgeModuleSource } from "@sps/knowledge/models/source/frontend/component";
 import { Component as Profile } from "@sps/social/models/profile/frontend/component";
 import { Component as Skill } from "@sps/social/models/skill/frontend/component";
-import { resolveMcpServerConfiguration } from "@sps/social/models/profile/sdk/model";
+import {
+  getMcpServerDisplay,
+  resolveMcpServerConfiguration,
+} from "@sps/social/models/profile/sdk/model";
 import { getLocalizedPlainText } from "../plain-text";
 import type { IClientComponentProps } from "./interface";
 
@@ -283,7 +286,7 @@ export function Component(props: IClientComponentProps) {
                     <Icon name="gear-six" className="text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-sm font-medium">
-                        {server.title}
+                        {getMcpServerDisplay(server, props.language).title}
                       </p>
                       <p className="break-all text-xs text-muted-foreground">
                         {server.id}

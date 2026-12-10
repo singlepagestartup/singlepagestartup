@@ -146,7 +146,7 @@
             "command": "nx run @sps/ecommerce:relations:stores-to-products-to-attributes:repository-migrate"
           },
           {
-            "command": "nx run @sps/ecommerce:relations:offers-to-offers:repository-migrate"
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-stores-to-products:repository-migrate"
           },
           {
             "command": "nx run @sps/ecommerce:relations:categories-to-website-builder-module-widgets:repository-migrate"
@@ -189,6 +189,27 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-crm-module-funnels:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-crm-module-funnels:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-crm-module-tasks:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-crm-module-tasks:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-crm-module-tasks-to-stages:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-crm-module-tasks-to-stages:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-file-storage-module-files-to-crm-module-tasks-to-stages:repository-migrate"
           }
         ]
       }
@@ -242,7 +263,7 @@
             "command": "nx run @sps/ecommerce:relations:stores-to-products-to-attributes:repository-generate"
           },
           {
-            "command": "nx run @sps/ecommerce:relations:offers-to-offers:repository-generate"
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-stores-to-products:repository-generate"
           },
           {
             "command": "nx run @sps/ecommerce:relations:stores-to-attributes:repository-generate"
@@ -327,6 +348,27 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-crm-module-funnels:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-crm-module-funnels:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-crm-module-tasks:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-crm-module-tasks:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-crm-module-tasks-to-stages:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:stores-to-products-to-crm-module-tasks-to-stages:repository-generate"
+          },
+          {
+            "command": "nx run @sps/ecommerce:relations:orders-to-file-storage-module-files-to-crm-module-tasks-to-stages:repository-generate"
           }
         ]
       }
@@ -387,9 +429,6 @@
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
-          },
-          {
-            "command": "bun run ../../../../../../../../apps/api/src/db/order-fulfillment-cutover.ts orders"
           }
         ]
       }
@@ -800,12 +839,12 @@
         ]
       }
     },
-    "relations:offers-to-offers:repository-generate": {
+    "relations:stores-to-products-to-stores-to-products:repository-generate": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
         "parallel": false,
-        "cwd": "libs/modules/ecommerce/relations/offers-to-offers/backend/repository/database",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-stores-to-products/backend/repository/database",
         "commands": [
           {
             "command": "drizzle-kit up --config=./src/lib/config.ts"
@@ -833,13 +872,13 @@
         ]
       }
     },
-    "relations:offers-to-offers:repository-migrate": {
+    "relations:stores-to-products-to-stores-to-products:repository-migrate": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
         "parallel": false,
         "envFile": "apps/api/.env",
-        "cwd": "libs/modules/ecommerce/relations/offers-to-offers/backend/repository/database",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-stores-to-products/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
@@ -932,13 +971,7 @@
         "cwd": "libs/modules/ecommerce/relations/orders-to-file-storage-module-files/backend/repository/database",
         "commands": [
           {
-            "command": "bun run ../../../../../../../../apps/api/src/db/order-fulfillment-cutover.ts files"
-          },
-          {
             "command": "bun run ./src/lib/migrate.ts"
-          },
-          {
-            "command": "bun run ../../../../../../../../apps/api/src/db/order-fulfillment-cutover.ts retire-files"
           }
         ]
       }
@@ -1232,22 +1265,6 @@
         ]
       }
     },
-    "relations:orders-to-billing-module-wallets:repository-generate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-wallets/backend/repository/database",
-        "commands": [
-          {
-            "command": "drizzle-kit up --config=./src/lib/config.ts"
-          },
-          {
-            "command": "drizzle-kit generate --config=./src/lib/config.ts"
-          }
-        ]
-      }
-    },
     "relations:orders-to-billing-module-payment-intents-to-billing-module-wallets:repository-migrate": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -1255,20 +1272,6 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/repository/database",
-        "commands": [
-          {
-            "command": "bun run ./src/lib/migrate.ts"
-          }
-        ]
-      }
-    },
-    "relations:orders-to-billing-module-wallets:repository-migrate": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "parallel": false,
-        "envFile": "apps/api/.env",
-        "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-wallets/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
@@ -1539,6 +1542,216 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-products-to-crm-module-funnels:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-crm-module-funnels/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-products-to-crm-module-funnels:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-crm-module-funnels/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-products-to-crm-module-tasks:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-crm-module-tasks/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-products-to-crm-module-tasks:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-crm-module-tasks/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-crm-module-tasks:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-crm-module-tasks:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-crm-module-tasks-to-stages:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-crm-module-tasks-to-stages:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-products-to-crm-module-tasks-to-stages:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-products-to-crm-module-tasks-to-stages:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-products-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-file-storage-module-files-to-crm-module-tasks-to-stages:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/orders-to-file-storage-module-files-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:orders-to-file-storage-module-files-to-crm-module-tasks-to-stages:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/orders-to-file-storage-module-files-to-crm-module-tasks-to-stages/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-crm-module-funnels:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:stores-to-crm-module-funnels:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

@@ -17,7 +17,7 @@ describe("apps/api singlepage contract", () => {
     );
 
     expect(appSource).toContain("ecommerce: ecommerceApp");
-    expect(appSource).toContain('app.route("/api/" + name, module.hono)');
+    expect(appSource).toContain("mountApiModules(app, apiModules)");
   });
 
   it("keeps critical middlewares in expected order", () => {

@@ -67,7 +67,7 @@ export const evidenceLabels: Record<TEvidenceKind, string> = {
   manual: "Запись менеджера",
   message: "Сообщение клиента",
   "model-result": "Результат исполнителя",
-  "result-accepted": "Клиент принял результат",
+
   "external-event": "Событие подтверждено другим модулем",
   delivery: "Доставка подтверждена",
   "file-access": "Доступ к файлу открыт",

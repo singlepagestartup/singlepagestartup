@@ -58,7 +58,7 @@ function Intake({
   const previous = useRef<{ key: string; selection: string }>(null);
   const ru = language === "ru";
   const eligible = offers.data?.filter(
-    (offer) => mode === "ask" || offer.requiresResultAcceptance,
+    (offer) => mode === "ask" || offer.workPaymentMode,
   );
   const offer = eligible?.find(({ id }) => id === offerId);
   return (

@@ -25,10 +25,15 @@ export class Handler {
       }
 
       const data = await readSourceDraft(c);
-      const document = await this.knowledgeService.edit({
-        ...data,
-        sourceId: knowledgeModuleSourceId,
-      });
+      const document = await this.knowledgeService.edit(
+        {
+          ...data,
+          sourceId: knowledgeModuleSourceId,
+        },
+        await this.knowledgeService.knowledgeFor(
+          c.get("storeEmployeeTrainingScope"),
+        ),
+      );
       return c.json({
         data: document.source,
       });

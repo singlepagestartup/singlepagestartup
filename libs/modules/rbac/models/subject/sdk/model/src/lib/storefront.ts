@@ -114,6 +114,7 @@ export interface IStorefrontCategory {
 }
 
 export interface IStorefrontProduct {
+  configurationKey?: string;
   kind: string;
   productId: string;
   offerId: string;
@@ -289,7 +290,10 @@ export function readStorefrontOrderButtons(
 }
 
 export function storefrontOrderInteraction(
-  services: IStorefrontProduct[],
+  services: Pick<
+    IStorefrontProduct,
+    "productId" | "slug" | "title" | "order"
+  >[],
   language: "ru" | "en",
 ) {
   const prefix = language === "ru" ? "Заказать" : "Order";

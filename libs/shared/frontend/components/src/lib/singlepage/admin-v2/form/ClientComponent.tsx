@@ -31,6 +31,7 @@ export function Component<M extends { id: string }, V>(
         id={props.id}
         language={props.language}
         sections={props.relationSections}
+        standaloneSections={props.standaloneRelationSections}
       >
         {props.children}
       </FormRelations>

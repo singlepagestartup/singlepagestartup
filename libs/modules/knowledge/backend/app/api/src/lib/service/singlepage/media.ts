@@ -1,4 +1,4 @@
-import { OpenRouter } from "@sps/shared-third-parties";
+import { OpenRouter, ProviderRejected } from "@sps/shared-third-parties";
 import { OPEN_ROUTER_ASSISTANT_MODEL } from "@sps/shared-utils";
 import type { IModel as IFile } from "@sps/file-storage/models/file/sdk/model";
 import { execFile } from "node:child_process";
@@ -15,10 +15,23 @@ import {
   KNOWLEDGE_MAX_MEDIA_SECONDS,
   KNOWLEDGE_MAX_VIDEO_FRAMES,
   KNOWLEDGE_OPEN_AI_ANALYSIS_MODEL,
+  KNOWLEDGE_PROVIDER_URLS,
+  KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL,
 } from "../../configuration";
+
+export interface IKnowledgeMediaModel {
+  provider: "openai" | "openrouter";
+  model: string;
+  maxOutputTokens?: number;
+  sendRequest(start: (secret: string) => Promise<Response>): Promise<Response>;
+}
+type TMediaCapability = "compression" | "vision" | "transcription";
 
 export interface MediaServiceProps {
   provider?: OpenRouter;
+  resolveModel?: (
+    capability: TMediaCapability,
+  ) => Promise<IKnowledgeMediaModel>;
   run?: typeof runCommand;
   readFile?: (file: { file: string | null }) => Promise<Buffer>;
 }
@@ -40,6 +53,7 @@ const audioTranscript = z.object({
 
 export class Service {
   private run: typeof runCommand;
+  private readonly models = new Map<TMediaCapability, IKnowledgeMediaModel>();
   constructor(private props: MediaServiceProps = {}) {
     this.run = props.run || runCommand;
   }
@@ -47,7 +61,18 @@ export class Service {
     return this.props.provider || new OpenRouter();
   }
 
-  private directOpenAIConfiguration() {
+  private async mediaModel(
+    capability: TMediaCapability,
+  ): Promise<IKnowledgeMediaModel | undefined> {
+    if (this.props.resolveModel) {
+      const current = this.models.get(capability);
+      if (current) {
+        return current;
+      }
+      const selected = await this.props.resolveModel(capability);
+      this.models.set(capability, selected);
+      return selected;
+    }
     const embedding = getKnowledgeConfiguration().embedding;
     if (this.props.provider || embedding.provider !== "openai") {
       return undefined;
@@ -57,7 +82,46 @@ export class Service {
         "Configuration error. OPEN_AI_API_KEY is required for Knowledge analysis.",
       );
     }
-    return { apiKey: embedding.apiKey, url: embedding.url };
+    return {
+      provider: "openai",
+      model:
+        capability === "transcription"
+          ? KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL
+          : KNOWLEDGE_OPEN_AI_ANALYSIS_MODEL,
+      sendRequest: (start) => start(embedding.apiKey),
+    };
+  }
+
+  private sendMediaRequest(
+    binding: IKnowledgeMediaModel,
+    endpoint: "/audio/transcriptions" | "/chat/completions",
+    init: RequestInit,
+  ) {
+    const url = KNOWLEDGE_PROVIDER_URLS[binding.provider] + endpoint;
+    return binding.sendRequest((secret) => {
+      const headers = new Headers(
+        this.props.resolveModel ? undefined : init.headers,
+      );
+      const contentType = new Headers(init.headers).get("content-type");
+      if (contentType) {
+        headers.set("content-type", contentType);
+      }
+      headers.set("authorization", `Bearer ${secret}`);
+      return fetch(url, { ...init, headers, redirect: "error" });
+    });
+  }
+
+  private providerError(error: unknown, message: string) {
+    if (
+      this.props.resolveModel &&
+      (error instanceof ProviderRejected ||
+        (error instanceof Error && error.cause instanceof ProviderRejected))
+    ) {
+      return new Error(
+        "Conflict error. The agent provider credential changed before Knowledge file processing. Retry with the current connection.",
+      );
+    }
+    return new Error(message);
   }
 
   async analyze(file: IFile, userContext: string, attachedBytes?: Buffer) {
@@ -72,6 +136,10 @@ export class Service {
       name: file.extension ? "file." + file.extension : file.adminTitle || "",
       mimeType: file.mimeType || undefined,
     });
+    if (this.props.resolveModel) {
+      // Rebuilding any attachment also synthesizes the combined material.
+      await this.mediaModel("compression");
+    }
     const { fileTypeFromBuffer } = await import("file-type");
     const type = await fileTypeFromBuffer(bytes);
     if (!type) {
@@ -242,9 +310,16 @@ export class Service {
       duration / KNOWLEDGE_MAX_VIDEO_FRAMES,
     );
     const timeline: { at: number; text: string }[] = [];
-    if (
-      info.streams.some((s: { codec_type: string }) => s.codec_type === "video")
-    ) {
+    const hasVideo = info.streams.some(
+      (s: { codec_type: string }) => s.codec_type === "video",
+    );
+    const hasAudio = info.streams.some(
+      (s: { codec_type: string }) => s.codec_type === "audio",
+    );
+    if (hasAudio && this.props.resolveModel) {
+      await this.mediaModel("transcription");
+    }
+    if (hasVideo) {
       await this.command(directory, "ffmpeg", [
         "-nostdin",
         "-filter_threads",
@@ -278,9 +353,7 @@ export class Service {
         });
       }
     }
-    if (
-      info.streams.some((s: { codec_type: string }) => s.codec_type === "audio")
-    ) {
+    if (hasAudio) {
       await this.command(directory, "ffmpeg", [
         "-nostdin",
         ...inputArgs,
@@ -331,13 +404,33 @@ export class Service {
   }
 
   private async transcribe(bytes: Buffer) {
-    const config = this.directOpenAIConfiguration();
-    if (!config) {
+    const binding = await this.mediaModel("transcription");
+    if (!binding) {
       return this.provider().transcribeAudio({
         data: bytes,
         format: "wav",
         model: process.env.KNOWLEDGE_TRANSCRIPTION_MODEL || "openai/whisper-1",
       });
+    }
+    if (binding.provider === "openrouter") {
+      try {
+        const transcript = await OpenRouter.transcribeAudio(
+          { data: bytes, format: "wav", model: binding.model },
+          (body) =>
+            this.sendMediaRequest(binding, "/audio/transcriptions", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              signal: AbortSignal.timeout(120_000),
+              body,
+            }),
+        );
+        return audioTranscript.parse(transcript);
+      } catch (error) {
+        throw this.providerError(
+          error,
+          "OpenRouter could not transcribe the Knowledge audio.",
+        );
+      }
     }
     const form = new FormData();
     form.set(
@@ -345,24 +438,30 @@ export class Service {
       new Blob([Uint8Array.from(bytes)], { type: "audio/wav" }),
       "clip.wav",
     );
-    form.set("model", "whisper-1");
+    form.set("model", binding.model);
     form.set("response_format", "verbose_json");
     form.set("timestamp_granularities[]", "segment");
     try {
-      const response = await fetch(`${config.url}/audio/transcriptions`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${config.apiKey}` },
-        redirect: "error",
-        signal: AbortSignal.timeout(120_000),
-        body: form,
-      });
+      const response = await this.sendMediaRequest(
+        binding,
+        "/audio/transcriptions",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(120_000),
+          body: form,
+        },
+      );
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
         throw new Error("Invalid audio response status");
       }
       return audioTranscript.parse(await response.json());
-    } catch {
-      throw new Error("OpenAI could not transcribe the Knowledge audio.");
+    } catch (error) {
+      throw this.providerError(
+        error,
+        "OpenAI could not transcribe the Knowledge audio.",
+      );
     }
   }
 
@@ -379,20 +478,30 @@ export class Service {
   }
 
   private async generate(prompt: string, image?: string) {
-    const config = this.directOpenAIConfiguration();
-    if (config) {
+    const binding = await this.mediaModel(image ? "vision" : "compression");
+    if (binding) {
+      const provider = binding.provider === "openai" ? "OpenAI" : "OpenRouter";
+      const maxTokens = Math.min(binding.maxOutputTokens ?? 8192, 8192);
       const client = new OpenAI({
-        apiKey: config.apiKey,
-        baseURL: config.url,
+        // The authorized fetch supplies the credential at dispatch.
+        apiKey: "supplied-at-dispatch",
+        baseURL: KNOWLEDGE_PROVIDER_URLS[binding.provider],
+        fetch: (_url, init) =>
+          this.sendMediaRequest(binding, "/chat/completions", init ?? {}),
+        logLevel: "off",
         maxRetries: 0,
         timeout: 120_000,
       });
       let response;
       try {
         response = await client.chat.completions.create({
-          model: KNOWLEDGE_OPEN_AI_ANALYSIS_MODEL,
-          max_completion_tokens: 8192,
-          store: false,
+          model: binding.model,
+          ...(binding.provider === "openrouter"
+            ? {
+                max_tokens: maxTokens,
+                provider: { allow_fallbacks: false, require_parameters: true },
+              }
+            : { max_completion_tokens: maxTokens, store: false }),
           messages: [
             {
               role: "user",
@@ -408,12 +517,17 @@ export class Service {
             },
           ],
         });
-      } catch {
-        throw new Error("OpenAI could not analyze the Knowledge material.");
+      } catch (error) {
+        throw this.providerError(
+          error,
+          `${provider} could not analyze the Knowledge material.`,
+        );
       }
       const choice = response.choices[0];
       if (choice?.finish_reason !== "stop" || !choice.message.content?.trim()) {
-        throw new Error("OpenAI returned an incomplete Knowledge analysis.");
+        throw new Error(
+          `${provider} returned an incomplete Knowledge analysis.`,
+        );
       }
       return choice.message.content;
     }

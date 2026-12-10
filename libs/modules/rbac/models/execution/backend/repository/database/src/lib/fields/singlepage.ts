@@ -1,5 +1,10 @@
 import * as pg from "drizzle-orm/pg-core";
-import type { IWorkRequest } from "@sps/shared-third-parties";
+import type {
+  IWorkRequest,
+  IImageWorkOptions,
+  TWorkDecisionAnswer,
+  workDecisionBody,
+} from "@sps/shared-third-parties";
 import type {
   IProviderTerms,
   IProviderCapability,
@@ -22,6 +27,7 @@ export type TExecutionState =
   | "failed"
   | "stale";
 export interface IWorkResult {
+  decisionAnswer?: TWorkDecisionAnswer;
   providerRequestId: string;
   usage: {
     inputTokens: number;
@@ -33,10 +39,10 @@ export interface IWorkResult {
   text: string;
   actionId?: string;
   cartSelection?: ICustomerWorkCartSelection;
-  releaseOrderFile?: ICustomerWorkReply["releaseOrderFile"];
   embeddings?: { model: string; dimensions: number; values: number[][] };
   indexing?: { sourceId: string; contentHash: string; indexKey: string };
   artifact?: {
+    imageOptions?: IImageWorkOptions;
     originalFileId: string;
     previewFileId?: string;
     publicationId: string;
@@ -68,7 +74,12 @@ export const fields = {
     .notNull(),
   stepKey: pg.text("step_key").notNull().default("reply"),
   requestDigest: pg.text("request_digest"),
-  decisionInput: pg.jsonb("decision_input").$type<IWorkRequest["messages"]>(),
+  decisionInput: pg
+    .jsonb("decision_input")
+    .$type<
+      | IWorkRequest["messages"]
+      | NonNullable<ReturnType<typeof workDecisionBody>>
+    >(),
   publicationId: pg.uuid("publication_id"),
   assignmentRevision: pg.integer("assignment_revision").notNull(),
   capability: pg.text("capability").$type<IProviderCapability>().notNull(),

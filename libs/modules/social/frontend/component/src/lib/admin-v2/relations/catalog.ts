@@ -30,10 +30,6 @@ export const catalog = [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "threadId", module: "social", name: "thread", kind: "model", label: "Thread" },
   ] },
-  { module: "social", name: "messages-to-crm-module-tasks-to-stages", kind: "relation", left: "messageId", right: "crmModuleTaskStageId", title: "Messages to Tasks to Stages", roleColumn: "variant", fields: [
-    { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
-    { column: "crmModuleTaskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
-  ] },
   { module: "social", name: "messages-to-file-storage-module-files", kind: "relation", left: "messageId", right: "fileStorageModuleFileId", title: "Messages to Files", roleColumn: "variant", fields: [
     { column: "messageId", module: "social", name: "message", kind: "model", label: "Message" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },

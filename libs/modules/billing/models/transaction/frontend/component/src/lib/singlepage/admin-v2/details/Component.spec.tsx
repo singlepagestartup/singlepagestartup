@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ContextType } from "react";
 import { AdminRelationsContext } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
 import { Component } from "./Component";
@@ -31,7 +31,7 @@ const props: IComponentPropsExtended = {
   },
 };
 
-it("uses the supplied list link and lets Host render the loaded transaction’s relation tabs", () => {
+it("shows receipt fields and the loaded transaction’s relation tabs", () => {
   const resolve = jest.fn() as jest.MockedFunction<
     ContextType<typeof AdminRelationsContext>
   >;
@@ -49,10 +49,12 @@ it("uses the supplied list link and lets Host render the loaded transaction’s 
     </AdminRelationsContext.Provider>,
   );
   expect(
-    screen
-      .getByRole("link", { name: "Back to transactions" })
-      .getAttribute("href"),
-  ).toBe("/finance/records/transactions");
+    screen.getByRole("heading", { name: "View Transaction" }),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Amount")).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
+    button: 0,
+  });
   expect(screen.getByText("Wallet relation table")).toBeTruthy();
   expect(resolve).toHaveBeenCalledWith(
     {

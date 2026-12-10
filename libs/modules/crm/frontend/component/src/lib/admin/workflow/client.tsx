@@ -6,9 +6,6 @@ import { ReadOnlyForm } from "@sps/shared-frontend-components/singlepage/admin-v
 import { useAdminRecords as useFunnelsToStages } from "@sps/crm/relations/funnels-to-stages/sdk/client";
 import { useAdminRecords as useFunnelsToTasks } from "@sps/crm/relations/funnels-to-tasks/sdk/client";
 import { useAdminRecords as useTasksToStages } from "@sps/crm/relations/tasks-to-stages/sdk/client";
-import { useAdminRecords as useFunnelsToEcommerceModuleStoresToProducts } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/sdk/client";
-import { useAdminRecords as useTasksToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/sdk/client";
-import { useAdminRecords as useTasksToEcommerceModuleOrders } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/sdk/client";
 import { workflowModelComponents } from "./models";
 import type { WorkflowModel, WorkflowRelation } from "./resources";
 
@@ -51,24 +48,12 @@ const readers = {
   "funnels-to-stages": useFunnelsToStages,
   "funnels-to-tasks": useFunnelsToTasks,
   "tasks-to-stages": useTasksToStages,
-  "funnels-to-ecommerce-module-stores-to-products":
-    useFunnelsToEcommerceModuleStoresToProducts,
-  "tasks-to-ecommerce-module-stores-to-products":
-    useTasksToEcommerceModuleStoresToProducts,
-  "tasks-to-ecommerce-module-orders": useTasksToEcommerceModuleOrders,
 } satisfies Record<WorkflowRelation, unknown>;
 
 const fields = {
   "funnels-to-stages": ["funnelId", "stageId", "position"],
   "funnels-to-tasks": ["funnelId", "taskId", "variant"],
   "tasks-to-stages": ["taskId", "stageId", "variant", "revision"],
-  "funnels-to-ecommerce-module-stores-to-products": ["funnelId", "offerId"],
-  "tasks-to-ecommerce-module-stores-to-products": [
-    "taskId",
-    "offerId",
-    "variant",
-  ],
-  "tasks-to-ecommerce-module-orders": ["taskId", "orderId", "variant"],
 } satisfies Record<WorkflowRelation, string[]>;
 
 interface IWorkflowRelationDetailProps {

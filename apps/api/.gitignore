@@ -6,6 +6,7 @@ build
 .env
 .env*.local
 .env*.testing
+.provider-secrets/
 
 ############################
 # Testing

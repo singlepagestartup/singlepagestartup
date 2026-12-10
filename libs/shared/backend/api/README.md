@@ -169,11 +169,11 @@ with the same paths used to mount their Hono routes.
 `configureApps` hook, mounts routes, and installs the exception filter. It
 also delegates dump and seed to children that match the requested type.
 
-The module generator adds new modules to the API's `apiModules` registry.
-The API uses the same module and child registrations to mount HTTP and
-describe resources for Page URL and metadata masks. Page loads those
-descriptions on its first routing operation. The module app and model
-controller use the same Page instance within that assembly.
+The module generator adds each module's public app to the API's `apiModules`
+registry. `mountApiModules` mounts these Hono apps under `/api/<name>` and
+passes the mounted set to modules that implement `configureRouting`. Host
+supplies those route descriptions to Page for URL and metadata masks. Page
+loads them on its first routing operation in its own assembly.
 
 Host consumes resource descriptions for URL and metadata masks. API composition
 never inspects a controller's service repository or passes Drizzle Table objects

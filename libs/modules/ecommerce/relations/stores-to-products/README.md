@@ -17,20 +17,18 @@ Each record is a seller’s offer for one Product. The generated `sku` identifie
 
 ## Price, delivery and inventory
 
-To price a one-time service, select its SKU in **Products → Edit → Details and prices → Store offer**. Open **Pricing formula** and select **Per action** or **Fixed price for the result**. The offer saves the mode in `settings.workPaymentMode`. Configure the service workflow for the same SKU. The Order captures the terms when the buyer places it.
+To price a one-time service, select its SKU in **Products → Edit → Details and prices → Store offer**. Open **Pricing formula** and select **Per action** or **Fixed price for the result**. The offer saves the mode in `settings.workPaymentMode`. Select the service funnel on the store product. The selection applies to its open SKUs in that store.
 
-For **Fixed price for the result**, choose the currency and enter one positive result price. The price and its currency come from the SKU's existing price attribute. If the SKU has several prices, use **Details and prices** to retain the one for the result. The Order uses the agreed price after the buyer accepts the result, or when work that produces no file completes. The store can configure a USD reserve for its own work costs.
+For **Fixed price for the result**, choose the currency and enter one positive result price. The price and its currency come from the SKU's existing price attribute. If the SKU has several prices, use **Details and prices** to retain the one for the result. The invoice stage sends the customer a protected draft and opens checkout at the current SKU price. Subsequent catalog edits leave the issued invoice amount intact. The store pays for revisions after settlement.
 
 ### Usage pricing for an agent service
 
 1. Select **Per action**. The editor saves a checkout price of zero in USD.
-2. Enter the reserve per request in USD. The value comes from the Product attribute `work_request_reserve_usd`. The framework brief reserves 2 USD.
-3. Enter the store's percentage markup and the offer formula. The markup comes from the Store attribute `work_markup_percent`. With `provider_usd * (1 + work_markup_percent / 100)` and a 20% markup, the customer pays $1.20 for $1.00 of work.
-4. The Order stores the reserve, formula, and markup accepted by the buyer. Each paid execution charges the buyer according to that formula. The store pays the executor in USD. The final price can exceed the reserve.
+2. Enter the reserve per request in USD. The value comes from the Store attribute `work_request_reserve_usd`. The framework brief reserves 2 USD.
+3. Set the offer formula and any Store coefficients it uses. The markup comes from the Store attribute `work_markup_percent`. With `provider_usd * (1 + work_markup_percent / 100)` and a 20% markup, the customer pays $1.20 for $1.00 of work.
+4. Each new Execution reads the current formula and Store coefficients, including on an open order. A formula such as `provider_usd * 1.5` sets a rate specific to that SKU. The store pays the executor in USD. The final price can exceed the reserve.
 
-The storefront and chat show USD per million model tokens for input, output and supported cache operations. The order captures the offer terms, and the buyer’s USD wallet funds measured usage. Numeric literals use a decimal point. A metered tariff must be proportional to provider cost and equal zero when that cost is zero.
-
-Orders that already use a published approval or postpayment workflow keep their recorded terms. An offer marked `settings.closedForNewOrders` remains accessible through its existing orders. The optional `settings.fullTextDraftPreview` flag lets those buyers read a generated text draft while the original follows the order’s settlement terms.
+The storefront and chat show USD per million model tokens for input, output and supported cache operations. The buyer’s USD wallet funds measured usage. Numeric literals use a decimal point. A metered tariff must be proportional to provider cost and equal zero when that cost is zero.
 
 The relation service assembles quote and address-suggestion data through injected CRUD readers. The reservation service supplies held quantities. Catalog traversal, attribute grouping and quote rules belong to services; the repository provides ordinary persistence. The bootstrap composes these services without initializing their REST apps.
 
@@ -38,16 +36,16 @@ The offer owns its currency prices through `stores-to-products-to-attributes`. U
 
 ### Formula parameters
 
-| Parameters                                                                                                   | Source and units                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unit_price`, `quantity`                                                                                     | Offer price per unit in the selected currency and the main product quantity from the cart. Metered work uses `0` and `1`.                                             |
-| `serviced_qty`, `serviced_subtotal`                                                                          | Number of main-product units covered by the selected service and their share of the main product charge in the selected currency.                                     |
-| `distance_km`                                                                                                | Road distance from the configured shipping origin to the buyer’s address, in kilometres.                                                                              |
-| `length_cm`, `width_cm`, `height_cm`, `weight_kg`                                                            | Outside dimensions and gross weight from the main offer when it has one package type.                                                                                 |
-| `package_1_length_cm`, `package_1_width_cm`, `package_1_height_cm`, `package_1_weight_kg`, `package_1_count` | Values for a specific package type in the main offer. Number package types from 1. The count is per unit of the main product.                                         |
-| `total_weight_kg`, `total_volume_cm3`                                                                        | Gross weight and total outside volume for all packages across the ordered quantity.                                                                                   |
-| `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                                                       |
-| `work_markup_percent` | Numeric store attribute. Zero passes through the provider cost. A value of 20 adds 20% and 100 doubles the customer price. |
+| Parameters                                                                                                   | Source and units                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `unit_price`, `quantity`                                                                                     | Offer price per unit in the selected currency and the main product quantity from the cart. Metered work uses `0` and `1`.         |
+| `serviced_qty`, `serviced_subtotal`                                                                          | Number of main-product units covered by the selected service and their share of the main product charge in the selected currency. |
+| `distance_km`                                                                                                | Road distance from the configured shipping origin to the buyer’s address, in kilometres.                                          |
+| `length_cm`, `width_cm`, `height_cm`, `weight_kg`                                                            | Outside dimensions and gross weight from the main offer when it has one package type.                                             |
+| `package_1_length_cm`, `package_1_width_cm`, `package_1_height_cm`, `package_1_weight_kg`, `package_1_count` | Values for a specific package type in the main offer. Number package types from 1. The count is per unit of the main product.     |
+| `total_weight_kg`, `total_volume_cm3`                                                                        | Gross weight and total outside volume for all packages across the ordered quantity.                                               |
+| `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                   |
+| `work_markup_percent`                                                                                        | Numeric store attribute. Zero passes through the provider cost. A value of 20 adds 20% and 100 doubles the customer price.        |
 
 Formulas can also reference a numeric attribute of the store. Use a key
 that starts with a lowercase letter and contains only lowercase letters, digits

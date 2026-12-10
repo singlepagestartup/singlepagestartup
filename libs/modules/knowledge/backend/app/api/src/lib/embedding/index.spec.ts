@@ -54,6 +54,35 @@ it("sends direct embeddings with the server key, configured dimensions and verif
   );
 });
 
+it("checks the pinned authorization before each batch of employee embeddings", async () => {
+  const model = "text-embedding-3-large";
+  const fetcher = jest.fn().mockResolvedValueOnce(
+    Response.json({
+      model,
+      data: Array.from({ length: 64 }, (_, index) => ({
+        index,
+        embedding: [1],
+      })),
+    }),
+  );
+  const authorize = jest
+    .fn<Promise<Response>, [(secret: string) => Promise<Response>]>()
+    .mockImplementationOnce((start) => start("synthetic-employee-key"))
+    .mockRejectedValueOnce(new Error("Agent connection changed"));
+  const client = new OpenAiEmbeddingClient({
+    baseUrl: "https://api.openai.com/v1",
+    model,
+    dimensions: 1,
+    apiKey: authorize,
+    fetcher,
+  });
+  await expect(
+    client.embedMany(Array<string>(65).fill("employee note")),
+  ).rejects.toThrow();
+  expect(authorize).toHaveBeenCalledTimes(2);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 it("requires the OpenAI key only when an embedding request is made", async () => {
   const fetcher = jest.fn();
   const client = new OpenAiEmbeddingClient({
@@ -65,6 +94,31 @@ it("requires the OpenAI key only when an embedding request is made", async () =>
   await expect(client.embedMany([])).resolves.toEqual([]);
   await expect(client.embed("Query")).rejects.toThrow("OPEN_AI_API_KEY");
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("discards upstream error content for an agent's OpenRouter embeddings", async () => {
+  const secret = "synthetic-router-credential";
+  const fetcher = jest
+    .fn()
+    .mockResolvedValueOnce(new Response(secret, { status: 401 }))
+    .mockRejectedValueOnce(new Error(secret))
+    .mockResolvedValueOnce(new Response(secret));
+  const client = new OpenRouterEmbeddingClient({
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "openai/text-embedding-3-large",
+    apiKey: (start) => start(secret),
+    dimensions: 1,
+    fetcher,
+  });
+  await expect(client.embed("fixture")).rejects.toThrow(
+    /^OpenRouter embedding request failed with status 401\. Check the agent's provider connection and embedding model\.$/,
+  );
+  await expect(client.embed("fixture")).rejects.toThrow(
+    /^OpenRouter could not index the agent's Knowledge\.$/,
+  );
+  await expect(client.embed("fixture")).rejects.toThrow(
+    /^OpenRouter returned an invalid embedding response\.$/,
+  );
 });
 
 describe("knowledge embedding client", () => {

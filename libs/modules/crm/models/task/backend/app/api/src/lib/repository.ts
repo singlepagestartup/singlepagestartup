@@ -20,18 +20,23 @@ import {
   sql,
 } from "drizzle-orm";
 import { Table } from "@sps/crm/models/task/backend/repository/database";
-import { readPageCursor, updatedPage } from "@sps/crm/models/funnel/sdk/model";
+import {
+  readPageCursor,
+  updatedPage,
+  type IPageInput,
+} from "@sps/crm/models/funnel/sdk/model";
 import {
   STORE_EMPLOYEE_TRAINING_KEY_PREFIX,
-  type IListTasks,
-  type ITaskScope,
+  type TTaskStatus,
 } from "@sps/crm/models/task/sdk/model";
 
-import { Table as TaskOrder } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/backend/repository/database";
-import { Table as TaskOffer } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/backend/repository/database";
-import { Table as TaskLink } from "@sps/crm/relations/tasks-to-tasks/backend/repository/database";
-import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
-import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+interface ITaskQuery extends IPageInput {
+  stageId?: string;
+  current?: boolean;
+  status?: TTaskStatus;
+  search?: string;
+  overdue?: boolean;
+}
 
 @injectable()
 @injectFromBase()
@@ -47,14 +52,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  async lockOrder(storeId: string, orderId: string) {
-    const key = `crm:order:${storeId}:${orderId}`;
-    await this.db.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`,
-    );
-  }
-
-  async scoped({ taskId }: ITaskScope, lock = false) {
+  async scoped({ taskId }: { taskId: string }, lock = false) {
     await trackRepositoryRead(Table, this.db, {
       and: [{ column: "id", method: "eq", value: taskId }],
     });
@@ -69,7 +67,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   async list(
-    input: IListTasks,
+    input: ITaskQuery,
     now: Date,
     ids: string[],
     matchingSearchIds: string[],
@@ -153,115 +151,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(and(eq(Table.status, "waiting"), lte(Table.nextActionAt, now)))
       .orderBy(asc(Table.nextActionAt), asc(Table.id))
       .limit(limit);
-  }
-
-  async commerce(taskIds: string[]) {
-    await Promise.all(
-      [TaskOrder, TaskOffer, TaskStage, Offer].map((t) =>
-        trackRepositoryRead(t, this.db),
-      ),
-    );
-    const [orders, offers, selectionHistory] = await Promise.all([
-      this.db
-        .select()
-        .from(TaskOrder)
-        .where(inArray(TaskOrder.taskId, taskIds))
-        .orderBy(asc(TaskOrder.createdAt), asc(TaskOrder.id)),
-      this.db
-        .select({
-          taskId: TaskOffer.taskId,
-          offerId: Offer.id,
-          productId: Offer.productId,
-        })
-        .from(TaskOffer)
-        .innerJoin(Offer, eq(Offer.id, TaskOffer.offerId))
-        .where(inArray(TaskOffer.taskId, taskIds))
-        .orderBy(asc(TaskOffer.createdAt), asc(TaskOffer.id)),
-      this.db
-        .select({
-          id: TaskStage.id,
-          taskId: TaskStage.taskId,
-          kind: TaskStage.kind,
-          detail: TaskStage.detail,
-        })
-        .from(TaskStage)
-        .where(
-          and(
-            inArray(TaskStage.taskId, taskIds),
-            inArray(TaskStage.kind, [
-              "opened",
-              "offer-attached",
-              "order-attached",
-            ]),
-          ),
-        )
-        .orderBy(asc(TaskStage.revision)),
-    ]);
-    return { orders, offers, selectionHistory };
-  }
-
-  async byCommerce(
-    column: "offerId" | "productId" | "orderId",
-    values: string[],
-  ) {
-    if (column === "orderId") {
-      await trackRepositoryRead(TaskOrder, this.db);
-      return this.db
-        .select({ taskId: TaskOrder.taskId })
-        .from(TaskOrder)
-        .where(inArray(TaskOrder.orderId, values));
-    }
-    await Promise.all([
-      trackRepositoryRead(TaskOffer, this.db),
-      trackRepositoryRead(Offer, this.db),
-    ]);
-    return this.db
-      .select({ taskId: TaskOffer.taskId })
-      .from(TaskOffer)
-      .innerJoin(Offer, eq(Offer.id, TaskOffer.offerId))
-      .where(
-        inArray(column === "productId" ? Offer.productId : Offer.id, values),
-      );
-  }
-
-  async consultationForOrderTask(
-    orderTaskId: string,
-    consultationTaskId: string,
-    orderId: string,
-  ) {
-    await Promise.all([
-      trackRepositoryRead(TaskLink, this.db),
-      trackRepositoryRead(TaskOrder, this.db),
-    ]);
-    const [link] = await this.db
-      .select({ id: TaskLink.id })
-      .from(TaskLink)
-      .innerJoin(TaskOrder, eq(TaskOrder.taskId, TaskLink.taskId))
-      .where(
-        and(
-          eq(TaskLink.taskId, orderTaskId),
-          eq(TaskLink.relatedTaskId, consultationTaskId),
-          eq(TaskLink.variant, "consultation"),
-          eq(TaskOrder.orderId, orderId),
-          eq(TaskOrder.variant, "opening"),
-        ),
-      )
-      .limit(1);
-    return link;
-  }
-
-  async attachOffer(taskId: string, offerId: string) {
-    await this.db
-      .insert(TaskOffer)
-      .values({ taskId, offerId })
-      .onConflictDoNothing({ target: [TaskOffer.taskId, TaskOffer.offerId] });
-  }
-
-  async attachOrder(taskId: string, orderId: string) {
-    await this.db
-      .insert(TaskOrder)
-      .values({ taskId, orderId })
-      .onConflictDoNothing({ target: [TaskOrder.taskId, TaskOrder.orderId] });
   }
 
   async open(data: typeof Table.$inferInsert) {

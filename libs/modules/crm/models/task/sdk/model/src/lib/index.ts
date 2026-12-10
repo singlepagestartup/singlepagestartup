@@ -7,27 +7,31 @@ import {
 export interface ITaskParticipants {
   customerId: string;
   assigneeId: string | null;
+  assignedAgentId: string | null;
+  openedById: string | null;
 }
 
 export interface ITaskParticipantStore {
   getForTasks(taskIds: string[]): Promise<Map<string, ITaskParticipants>>;
   setCustomer(taskId: string, customerId: string): Promise<void>;
-  setAssignee(taskId: string, assigneeId: string | null): Promise<void>;
+  setAssignee(
+    taskId: string,
+    assigneeId: string | null,
+    retainParticipants?: boolean,
+  ): Promise<void>;
+  setOpenedBy(taskId: string, subjectId: string | null): Promise<void>;
+  linkParticipants(taskId: string, subjectIds: string[]): Promise<void>;
   listTaskIds(filter: {
     customerId?: string;
     assigneeId?: string;
   }): Promise<string[]>;
 }
 
-export interface IModel extends ISelectSchema, ITaskParticipants {
+export interface IModel
+  extends ISelectSchema, Omit<ITaskParticipants, "openedById"> {
   funnelId: string;
   publicationId: string;
   storeId: string;
-  productId: string | null;
-  offerId: string | null;
-  orderId: string | null;
-  offerIds: string[];
-  orderIds: string[];
 }
 
 export interface IAdminRecord extends Omit<
@@ -46,11 +50,7 @@ export const selectSchema = taskRecordSchema.extend({
   storeId: z.uuid(),
   customerId: z.uuid(),
   assigneeId: z.uuid().nullable(),
-  productId: z.uuid().nullable(),
-  offerId: z.uuid().nullable(),
-  orderId: z.uuid().nullable(),
-  offerIds: z.array(z.uuid()),
-  orderIds: z.array(z.uuid()),
+  assignedAgentId: z.uuid().nullable(),
 });
 
 export {

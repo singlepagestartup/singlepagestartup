@@ -12,9 +12,7 @@ it("retains the provider's exact PNG bytes and adds a visible watermark to the d
   })
     .png({ compressionLevel: 0 })
     .toBuffer();
-  const result = await imageOrderResult(providerImage, {
-    preserveOriginal: true,
-  });
+  const result = await imageOrderResult(providerImage);
   expect(result.original.bytes).toEqual(providerImage);
   expect(await sharp(result.preview.bytes).metadata()).toMatchObject({
     format: "jpeg",
@@ -40,7 +38,7 @@ it("marks each page of the PDF preview while preserving the complete original", 
     });
     const pdf = await document.promise;
     try {
-      const pages = [];
+      const pages: string[] = [];
       for (let i = 1; i <= pdf.numPages; i += 1) {
         const content = await (await pdf.getPage(i)).getTextContent();
         pages.push(
@@ -63,23 +61,4 @@ it("marks each page of the PDF preview while preserving the complete original", 
   const original = (await pageTexts(result.original.bytes)).join(" ");
   expect(original).toContain("Protected original ending");
   expect(original).not.toContain("ПРЕДПРОСМОТР");
-});
-
-it("uses the complete UTF-8 document draft for explicitly enabled text previews", async () => {
-  const text = "Цели и ограничения проекта.\n".repeat(30) + "Уточнить бюджет.";
-  const result = await pdfOrderResult("business-brief", text, {
-    fullTextPreview: true,
-  });
-  expect(result.preview).toEqual({
-    name: "draft.txt",
-    mimeType: "text/plain",
-    bytes: Buffer.from(text),
-  });
-  expect(result.original).toMatchObject({
-    name: "result.pdf",
-    mimeType: "application/pdf",
-  });
-  expect(Buffer.from(result.original.bytes.subarray(0, 5)).toString()).toBe(
-    "%PDF-",
-  );
 });

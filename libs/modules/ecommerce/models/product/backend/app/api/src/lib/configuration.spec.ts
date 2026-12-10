@@ -33,3 +33,40 @@ describe("ecommerce product configuration", () => {
     ).toBe("product-slug");
   });
 });
+
+it("normalizes legacy short descriptions for reads and writes and preserves the full editor document", () => {
+  const { insertSchema, selectSchema } = new Configuration().getConfiguration()
+    .repository;
+  const legacy = JSON.stringify({
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "First line" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Second line" }] },
+    ],
+  });
+  const descriptions = {
+    shortDescription: {
+      en: legacy,
+      ru: "500 токенов",
+      fr: '{"label":"un texte"}',
+    },
+    description: { en: legacy },
+  };
+  const expected = {
+    shortDescription: {
+      en: "First line\nSecond line",
+      ru: "500 токенов",
+      fr: '{"label":"un texte"}',
+    },
+    description: { en: legacy },
+  };
+  expect(insertSchema.parse(descriptions)).toMatchObject(expected);
+  expect(
+    selectSchema
+      .pick({ shortDescription: true, description: true })
+      .parse(descriptions),
+  ).toEqual(expected);
+  expect(insertSchema.partial().parse({ slug: "example" }).slug).toBe(
+    "example",
+  );
+});

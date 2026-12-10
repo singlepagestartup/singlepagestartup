@@ -53,7 +53,11 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
         consultation: mockConsultationAvailable,
         order: mockServiceAvailable,
         workFundingRequired: mockWorkFundingRequired,
-        payAfterAcceptance: mockServiceAvailable && !mockTokenMeteredService,
+        workPaymentMode: mockServiceAvailable
+          ? mockTokenMeteredService
+            ? "metered"
+            : "fixed-result"
+          : undefined,
         workMetered: mockTokenMeteredService || Boolean(mockTariffs[offerId]),
         workTariff: mockTariffs[offerId],
       },
@@ -254,7 +258,9 @@ it("opens a new thread for the exact offer while the saved cart hides configurat
   fireEvent.click(screen.getByRole("button", { name: "Задать вопрос" }));
   await waitFor(() =>
     expect(mockNavigate).toHaveBeenCalledWith(
-      "/ru/social/chats/private-chat/threads/private-thread",
+      expect.stringMatching(
+        /^\/ru\/social\/chats\/private-chat\/threads\/private-thread\?question=[a-f0-9-]+$/,
+      ),
     ),
   );
   expect(mockChangeWork).toHaveBeenCalledWith({
@@ -342,7 +348,10 @@ it("submits the exact unique store offer with a supported currency", async () =>
 });
 it("adds a postpaid service to the cart before starting its discussion", async () => {
   mockServiceAvailable = true;
-  mockOffers[0].settings = { standalone: true, requiresResultAcceptance: true };
+  mockOffers[0].settings = {
+    standalone: true,
+    workPaymentMode: "fixed-result" as const,
+  };
   render(
     <Component
       {...props}
@@ -359,7 +368,10 @@ it("adds a postpaid service to the cart before starting its discussion", async (
 });
 it("books the pinned service offer and opens its order discussion", async () => {
   mockServiceAvailable = true;
-  const settings = { standalone: true, requiresResultAcceptance: true };
+  const settings = {
+    standalone: true,
+    workPaymentMode: "fixed-result" as const,
+  };
   mockOffers[0].settings = settings;
   mockOffers.push({ ...mockOffers[0], id: "offer-b" });
   mockChangeWork.mockResolvedValue({ chatId: "chat", threadId: "thread" });
@@ -398,7 +410,7 @@ it("shows a localized wallet tariff and books a USD-metered service in chat", as
   mockSingleUnitOffers = ["offer-a"];
   mockOffers[0].settings = {
     standalone: true,
-    requiresResultAcceptance: true,
+    workPaymentMode: "fixed-result" as const,
   };
   mockTariffs["offer-a"] = {
     currency: { slug: "usd", symbol: "$" },
@@ -473,7 +485,7 @@ it("shows a localized wallet tariff and books a USD-metered service in chat", as
 it("switches to the selected offer's English tariff and restores ordinary pricing", async () => {
   const meteredSettings = {
     standalone: true,
-    requiresResultAcceptance: true,
+    workPaymentMode: "fixed-result" as const,
   };
   mockOffers[0].settings = meteredSettings;
   mockOffers.push(
@@ -534,7 +546,7 @@ it("blocks a metered booking while its tariff is unavailable", () => {
   mockAmount = "0";
   mockOffers[0].settings = {
     standalone: true,
-    requiresResultAcceptance: true,
+    workPaymentMode: "fixed-result" as const,
   };
   render(
     <Component
@@ -573,7 +585,10 @@ it("explains that a fixed service lacks a store USD budget and suppresses purcha
   expect(checkoutSlot).not.toHaveBeenCalled();
 });
 it("blocks direct booking when a postpaid service has no available work", async () => {
-  mockOffers[0].settings = { standalone: true, requiresResultAcceptance: true };
+  mockOffers[0].settings = {
+    standalone: true,
+    workPaymentMode: "fixed-result" as const,
+  };
   render(
     <Component
       {...props}

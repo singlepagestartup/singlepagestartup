@@ -57,13 +57,24 @@ export type IModel = ISelectSchema;
 
 export type ITransactionDetails = Omit<
   IModel,
-  "workAmount" | "providerAmount" | "chargeLabel" | "providerConfirmation"
+  | "workAmount"
+  | "providerAmount"
+  | "chargeLabel"
+  | "providerConfirmation"
+  | "provider"
+  | "providerInvoicePaymentId"
+  | "providerChargeId"
+  | "providerBalanceTransactionId"
 > & {
   currencyId: string;
   fundingPrecision: number | null;
   settlement: ISettlementTerms | null;
   walletPosting: IWalletPostingReceipt | null;
   chargeLabel?: string;
+  provider?: string;
+  providerInvoicePaymentId?: string;
+  providerChargeId?: string;
+  providerBalanceTransactionId?: string;
   providerConfirmation?: string;
 };
 

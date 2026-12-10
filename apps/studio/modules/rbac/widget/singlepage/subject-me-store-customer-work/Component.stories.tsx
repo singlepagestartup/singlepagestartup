@@ -30,9 +30,8 @@ interface IConversation {
 interface IDraft {
   id: string;
   conversationId: string;
-  stage: "preparing" | "review" | "accepted" | "declined" | "paid";
+  stage: "preparing" | "awaiting-payment" | "declined" | "paid";
   resultCount: number;
-  acceptedFileId?: string;
   payment: "idle" | "pending" | "failed" | "paid";
   delivered: boolean;
 }
@@ -78,10 +77,8 @@ function Preview({ scenario }: IPreviewProps) {
       ? {
           id: initialOrderId,
           conversationId: initialConversationId,
-          stage: scenario === "declined" ? "declined" : "accepted",
+          stage: scenario === "declined" ? "declined" : "awaiting-payment",
           resultCount: 2,
-          acceptedFileId:
-            scenario === "payment-error" ? "partnerships-file" : undefined,
           payment: scenario === "payment-error" ? "failed" : "idle",
           delivered: false,
         }
@@ -95,9 +92,10 @@ function Preview({ scenario }: IPreviewProps) {
   );
   const orderConversation =
     draft && activeConversationId === draft.conversationId ? draft : undefined;
-  const acceptedFile = strategyFiles.find(
-    ({ id }) => id === draft?.acceptedFileId,
-  );
+  const resultFile =
+    draft && draft.resultCount > 0
+      ? strategyFiles[draft.resultCount - 1]
+      : undefined;
 
   function startConversation() {
     const id = `418-${String(conversations.length * 2 + 1).padStart(2, "0")}`;
@@ -172,15 +170,28 @@ function Preview({ scenario }: IPreviewProps) {
     if (!activeConversation) return;
     const { id, handoff } = activeConversation;
     appendMessage(id, { author: "Вы", kind: "customer", body, attachments });
-    if (orderConversation?.stage === "preparing" && service) {
-      const next = orderConversation.resultCount + 1;
-      setDraft({ ...orderConversation, stage: "review", resultCount: next });
+    if (
+      service &&
+      orderConversation &&
+      (orderConversation.stage === "preparing" ||
+        orderConversation.stage === "paid")
+    ) {
+      const next = Math.min(
+        orderConversation.resultCount + 1,
+        strategyFiles.length,
+      );
+      setDraft({
+        ...orderConversation,
+        stage:
+          orderConversation.payment === "paid" ? "paid" : "awaiting-payment",
+        resultCount: next,
+      });
       appendMessage(id, {
         author: handoff === "manager" ? manager : assistant,
         kind: "operator",
         body:
           next === 1
-            ? "Файл готов. Проверьте основные рекомендации в превью."
+            ? "Прикрепили черновик. Оригинал будет доступен после оплаты счёта."
             : "Прикрепили исправленный файл. Проверьте раздел о партнёрствах и расходы по каналам.",
       });
       return;
@@ -218,47 +229,11 @@ function Preview({ scenario }: IPreviewProps) {
     }, 850);
   }
 
-  function requestRevision() {
-    if (orderConversation?.stage !== "review") return;
-    setDraft({ ...orderConversation, stage: "preparing" });
-    appendMessage(orderConversation.conversationId, {
-      author: "",
-      kind: "event",
-      body: "Запрошена правка. Уточните изменения в сообщении.",
-    });
-  }
-
-  function accept(fileId: string) {
-    if (orderConversation?.stage !== "review") return;
-    const file = strategyFiles.slice(0, orderConversation.resultCount).at(-1);
-    if (!file || file.id !== fileId) return;
-    setDraft({
-      ...orderConversation,
-      stage: "accepted",
-      acceptedFileId: file.id,
-    });
-    appendMessage(orderConversation.conversationId, {
-      author: "",
-      kind: "event",
-      body: `Подтверждён файл ${file.filename}.`,
-    });
-  }
-
-  function decline() {
-    if (orderConversation?.stage !== "review") return;
-    setDraft({ ...orderConversation, stage: "declined" });
-    appendMessage(orderConversation.conversationId, {
-      author: "",
-      kind: "event",
-      body: "Результат отклонён. Заказ закрыт.",
-    });
-  }
-
   function pay() {
     if (
       !draft ||
       (draft.payment !== "idle" && draft.payment !== "failed") ||
-      (service && draft.stage !== "accepted")
+      (service && draft.stage !== "awaiting-payment")
     )
       return;
     const id = draft.id;
@@ -292,12 +267,12 @@ function Preview({ scenario }: IPreviewProps) {
 
   const files: IOrderDownload[] = draft?.delivered
     ? [
-        ...(acceptedFile
+        ...(resultFile
           ? [
               {
-                id: acceptedFile.id,
+                id: resultFile.id,
                 kind: "result" as const,
-                filename: acceptedFile.filename,
+                filename: resultFile.filename,
               },
             ]
           : []),
@@ -317,7 +292,7 @@ function Preview({ scenario }: IPreviewProps) {
           ? "failed"
           : draft?.stage === "declined"
             ? "declined"
-            : service && draft?.stage !== "accepted"
+            : service && draft?.stage !== "awaiting-payment"
               ? "locked"
               : "ready";
   const orderStatus =
@@ -387,7 +362,6 @@ function Preview({ scenario }: IPreviewProps) {
                 ? strategyFiles.slice(0, orderConversation?.resultCount)
                 : undefined
             }
-            acceptedFileId={orderConversation?.acceptedFileId}
             price={offer.price}
             delivery={orderConversation ? delivery : undefined}
             onSend={sendMessage}
@@ -397,14 +371,6 @@ function Preview({ scenario }: IPreviewProps) {
                 ? undefined
                 : () => add(activeConversation.id)
             }
-            onRevision={
-              orderConversation &&
-              orderConversation.resultCount < strategyFiles.length
-                ? requestRevision
-                : undefined
-            }
-            onAccept={accept}
-            onDecline={decline}
             onCheckout={() => setScreen("order")}
           />
         )
@@ -418,7 +384,7 @@ function Preview({ scenario }: IPreviewProps) {
               id: draft.id,
               title: offer.title,
               total: offer.price,
-              resultFilename: acceptedFile?.filename,
+              resultFilename: resultFile?.filename,
               invoiceId:
                 draft.payment !== "idle" ? `INV-${draft.id}` : undefined,
               shipment:

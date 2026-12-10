@@ -64,7 +64,6 @@ const options: ICrmWorkspaceOptions = {
   participants: [],
   employees: [],
   canManageEmployees: true,
-  skillsByAssignee: {},
 };
 type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];
 const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();

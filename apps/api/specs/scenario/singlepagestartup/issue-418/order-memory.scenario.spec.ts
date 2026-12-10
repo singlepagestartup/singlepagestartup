@@ -1,3 +1,4 @@
+import { KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import { randomUUID } from "node:crypto";
 import {
   createAppAssembly,
@@ -17,7 +18,7 @@ import { useFixtureEmbeddings } from "../../test-utils/knowledge-embeddings";
 import { Service as CustomerKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/knowledge";
 import { Service as PersonalKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/personal";
 import { orderArtifactPath } from "@sps/rbac/models/subject/sdk/model";
-import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
+import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { jsPDF } from "jspdf";
 
 useFixtureEmbeddings();
@@ -53,20 +54,46 @@ it("commits an order note, its profile link and its current vectors together on 
         data: { subjectId: buyer.id, identityId: identity.id },
       });
       const store = await ecommerce.store.create({ data: {} });
+      const storeOwner = await subject.create({ data: {} });
+      await subject.module.subjectsToEcommerceModuleStores.create({
+        data: {
+          subjectId: storeOwner.id,
+          ecommerceModuleStoreId: store.id,
+          variant: "owner",
+        },
+      });
+      const employee = await subject.crmWorkspace.execute(storeOwner.id, {
+        kind: "create-employee",
+        employee: {
+          storeId: store.id,
+          name: "Clock support",
+          operationKey: randomUUID(),
+        },
+      });
+      if (employee.kind !== "create-employee") {
+        throw new Error("Missing test employee");
+      }
       const product = await ecommerce.product.create({
         data: { adminTitle: "Test clock" },
       });
       const offer = await ecommerce.storesToProducts.create({
         data: { storeId: store.id, productId: product.id, sku: randomUUID() },
       });
-      await crm.funnel.save({
+      await ecommerce.storesToCrmModuleFunnels.save({
         storeId: store.id,
         name: "Clock orders",
         kind: "consultation",
-        bindings: { offerIds: [offer.id] },
+
         definition: {
           initialStageId: "review",
-          stages: [{ id: "review", name: "Review", actions: [] }],
+          stages: [
+            {
+              id: "review",
+              name: "Review",
+              defaultAssigneeSubjectId: employee.data.id,
+              actions: [],
+            },
+          ],
         },
       });
       const work = subject.customerWork;
@@ -238,6 +265,35 @@ it("copies the paid delivered original privately and exposes its facts to the ne
         symbol: "$",
       },
     });
+    const product = await ecommerce.product.create({
+      data: { slug: randomUUID(), kind: "service", type: "one_off" },
+    });
+    const offer = await ecommerce.storesToProducts.create({
+      data: {
+        storeId: store.id,
+        productId: product.id,
+        sku: randomUUID(),
+        settings: { standalone: true, workPaymentMode: "fixed-result" },
+      },
+    });
+    const price = await ecommerce.attribute.create({
+      data: { number: "25", slug: randomUUID() },
+    });
+    const key = await ecommerce.attributeKey.create({
+      data: { slug: randomUUID(), type: "price", field: "number" },
+    });
+    await ecommerce.attributeKeysToAttributes.create({
+      data: { attributeId: price.id, attributeKeyId: key.id },
+    });
+    await ecommerce.attributesToBillingModuleCurrencies.create({
+      data: { attributeId: price.id, billingModuleCurrencyId: currency.id },
+    });
+    await ecommerce.storesToProductsToAttributes.create({
+      data: { storesToProductsId: offer.id, attributeId: price.id },
+    });
+    await ecommerce.ordersToProducts.create({
+      data: { orderId: order.id, productId: product.id, offerId: offer.id },
+    });
     const work = ecommerce.order.work;
     const scope = {
       orderId: order.id,
@@ -266,11 +322,6 @@ it("copies the paid delivered original privately and exposes its facts to the ne
         mimeType: "application/pdf",
         bytes: Buffer.from("Preview"),
       },
-    });
-    await work.accept({
-      ...scope,
-      fileId: revision.id,
-      operationKey: randomUUID(),
     });
     const save = (actorId = buyer.id, artifactId = revision.originalFileId) =>
       subject.orderWork.setArtifactKnowledge(
@@ -302,7 +353,9 @@ it("copies the paid delivered original privately and exposes its facts to the ne
     await expect(save(buyer.id, revision.previewFileId)).rejects.toThrow(
       "Delivered order result is unavailable",
     );
-    await expect(save()).rejects.toThrow("Order artifact does not exist");
+    await expect(save()).rejects.toThrow(
+      "Delivered order result is unavailable",
+    );
     const { role, subjectsToRoles } = subject.module;
     const grant = await role.create({
       data: {
@@ -394,6 +447,7 @@ it("copies the paid delivered original privately and exposes its facts to the ne
         customerId: buyer.id,
         assigneeId: randomUUID(),
         assigneeKind: "ai",
+        stageId: "strategy",
       } as Task;
       const retrieval = new CustomerKnowledge(subject);
       const references = (senderProfileId: string) =>
@@ -402,18 +456,26 @@ it("copies the paid delivered original privately and exposes its facts to the ne
           {
             senderProfileId,
             agentProfileId: expert.id,
+            assigneeId: task.assigneeId!,
+            selectedSkillIds: [skill.id],
             stage: {
+              id: task.stageId,
               name: "Strategy",
-              skillIds: [skill.id],
-              defaultAssigneeSubjectId: task.assigneeId!,
             },
           },
           "Which neighborhood should we prioritize?",
         );
       const next = await references(profile.id);
-      expect(next.content).toContain(fact);
+      const chunks = await new KnowledgeService({
+        source: knowledge.source,
+      }).searchAuthorizedSources({
+        sourceIds: next.knowledgeSourceIds,
+        personalSourceIds: next.personalKnowledgeSourceIds,
+        query: "Which neighborhood should we prioritize?",
+      });
+      expect(chunks.map(({ text }) => text).join("\n")).toContain(fact);
       expect(next.skillGuidance).toContain("Prioritize local partnerships.");
-      expect(next.sourceVersions).toEqual([
+      expect(next.knowledgeCandidateVersions).toEqual([
         {
           id: source.id,
           version: source.contentHash,

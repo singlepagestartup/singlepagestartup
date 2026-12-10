@@ -1,34 +1,16 @@
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
-import { createService as createOrderFiles } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
-import { createService as createOrders } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
-import { createService as createOffers } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
-import { createService as createRequests } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { injectFromBase, injectable } from "inversify";
+import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
+import { stageSchema } from "@sps/crm/models/funnel/sdk/model";
+import type { TTaskStatus } from "@sps/crm/models/task/sdk/model";
 import type {
+  IModel,
   ITaskEventDetail,
   ITaskEventReferenceInput,
-  ITaskEventReferenceDetail,
-  ITaskEventReferenceStore,
   TTaskStageState,
-} from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
-
-import { injectFromBase, injectable } from "inversify";
-import {
-  CRUDService,
-  parseFilterGroups,
-  type FindServiceProps,
-} from "@sps/shared-backend-api";
+} from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
-import {
-  stageSchema,
-  type IPageInput,
-  type TEvidenceKind,
-} from "@sps/crm/models/funnel/sdk/model";
-import {
-  taskEvidenceSchema,
-  type TTaskStatus,
-} from "@sps/crm/models/task/sdk/model";
-import type { IModel } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import type { Repository } from "../../repository";
 
 interface IStageStateTask {
@@ -37,207 +19,40 @@ interface IStageStateTask {
   revision: number;
   assignmentRevision: number;
 }
-
+type TTaskEvent = IModel & Record<string, unknown>;
+type TEventInput = typeof Table.$inferInsert & ITaskEventReferenceInput;
+interface ITaskEvents {
+  find(props?: FindServiceProps): Promise<TTaskEvent[]>;
+  count(props?: FindServiceProps): Promise<number>;
+  findById(input: { id: string }): Promise<TTaskEvent | null>;
+  append(input: TEventInput): Promise<unknown>;
+}
 @injectable()
 @injectFromBase()
-export class Service extends CRUDService<IModel & Record<string, unknown>> {
-  private readonly referenceStores = new Map<
-    string,
-    ITaskEventReferenceStore
-  >();
-
-  private get eventStores(): ITaskEventReferenceStore[] {
-    return [
-      ...this.referenceStores.values(),
-      createOrderFiles(this.appAssembly),
-      createOrders(this.appAssembly),
-      createOffers(this.appAssembly),
-      createRequests(this.appAssembly),
-    ];
+export class Service extends CRUDService<TTaskEvent> {
+  private projection?: ITaskEvents;
+  configureEvents(events: ITaskEvents) {
+    this.projection = events;
   }
-
-  configureReferences(owner: string, store: ITaskEventReferenceStore) {
-    this.referenceStores.set(owner, store);
+  private get events() {
+    if (!this.projection)
+      throw new Error("Configuration error. Task event reader is unavailable");
+    return this.projection;
   }
-
-  async projectReferences<
-    Row extends {
-      id: string;
-      detail: typeof Table.$inferSelect.detail;
-      externalCause?: string | null;
-    },
-  >(rows: Row[]) {
-    const ids = rows.map(({ id }) => id);
-    const projections = rows.length
-      ? await Promise.all(this.eventStores.map((store) => store.read(ids)))
-      : [];
-    const contexts = new Map(
-      (ids.length ? await this.owner().stageContexts(ids) : []).map(
-        (context) => [context.id, context],
-      ),
-    );
-    return rows.map(({ externalCause, ...row }) => {
-      const context = contexts.get(row.id);
-      const publication =
-        context &&
-        [
-          "opened",
-          "customer-work-resumed",
-          "stage-entry",
-          "stage-check",
-          "reminder-due",
-        ].includes(context.kind)
-          ? context.publication
-          : undefined;
-      const { causeRevision, workRequestRevision, ...storedDetail } =
-        row.detail;
-      const previousStageId =
-        context?.kind === "customer-handoff-requested"
-          ? context.key
-          : context?.previousStageId;
-      let detail: ITaskEventReferenceDetail = {
-        ...storedDetail,
-        ...(previousStageId && { previousStageId }),
-        ...(context?.workRequestEventId && {
-          workRequestEventId: context.workRequestEventId,
-        }),
-        stageId: context?.key,
-        ...(publication && { publicationId: publication }),
-      };
-      let actorId: string | null = null;
-      let causeId = context?.causeId ?? externalCause ?? null;
-      for (const references of projections) {
-        const values = references.get(row.id);
-        if (!values) continue;
-        actorId = values.actorId ?? actorId;
-        if (causeRevision === undefined) {
-          causeId = values.causeId ?? causeId;
-        }
-        const patch = values.detail;
-        if (!patch) continue;
-        detail = {
-          ...detail,
-          ...patch,
-          ...(patch.cartSelection && {
-            cartSelection: { ...detail.cartSelection, ...patch.cartSelection },
-          }),
-          ...(patch.evidence && {
-            evidence: {
-              ...(detail.evidence?.kind === patch.evidence.kind &&
-                detail.evidence),
-              ...patch.evidence,
-            },
-          }),
-        };
-      }
-      const { evidence, cartSelection, ...facts } = detail;
-      const restored: ITaskEventDetail = facts;
-      if (evidence?.kind === "order-created") {
-        restored.evidence = { kind: evidence.kind };
-      } else if (evidence) {
-        const parsed = taskEvidenceSchema.safeParse(evidence);
-        if (parsed.success) {
-          restored.evidence = parsed.data;
-        }
-      }
-      if (
-        cartSelection?.proposalId &&
-        cartSelection.offerId &&
-        cartSelection.currencyId &&
-        cartSelection.quoteVersion &&
-        cartSelection.amount !== undefined &&
-        cartSelection.quantity !== undefined
-      ) {
-        restored.cartSelection = {
-          proposalId: cartSelection.proposalId,
-          offerId: cartSelection.offerId,
-          currencyId: cartSelection.currencyId,
-          quoteVersion: cartSelection.quoteVersion,
-          amount: cartSelection.amount,
-          quantity: cartSelection.quantity,
-        };
-      }
-      return { ...row, actorId, causeId, detail: restored };
-    });
-  }
-
-  private async participantFilters(
-    props?: FindServiceProps,
-  ): Promise<FindServiceProps | undefined | null> {
-    const filters = props?.params?.filters;
-    if (!filters) return props;
-    const groups = parseFilterGroups(filters);
-    const actors = groups.and.filter(({ column }) => column === "actorId");
-    const alternatives = groups.or.filter(({ column }) => column === "actorId");
-    if (!actors.length && !alternatives.length) return props;
-    const participants = this.referenceStores.get("participants");
-    if (!participants?.eventsForActor) {
-      throw new Error(
-        "Configuration error. Task event participants are unavailable",
-      );
-    }
-    const and = groups.and.filter(({ column }) => column !== "actorId");
-    for (const actor of actors) {
-      if (actor.method !== "eq" || typeof actor.value !== "string")
-        throw new Error("Validation error. Select a single task event actor");
-      const ids = await participants.eventsForActor(actor.value);
-      if (!ids.length) return null;
-      and.push({ column: "id", method: "inArray", value: ids });
-    }
-    if (!alternatives.length) {
-      return { params: { ...props?.params, filters: { ...filters, and } } };
-    }
-    const otherAlternatives = filters.or!.filter(
-      ({ column }) => column !== "actorId",
-    );
-    const matches = new Set(
-      await participants.eventsForActor(alternatives[0].value),
-    );
-    if (otherAlternatives.length) {
-      const rows = await this.owner().find({
-        params: { filters: { and: [], or: otherAlternatives } },
-      });
-      for (const { id } of rows) matches.add(id);
-    }
-    if (!matches.size) return null;
-    and.push({ column: "id", method: "inArray", value: [...matches] });
-    return { params: { ...props?.params, filters: { and } } };
-  }
-
-  override async find(props?: FindServiceProps) {
-    const query = await this.participantFilters(props);
-    if (query === null) return [];
-    return this.projectReferences(await this.owner().find(query));
-  }
-
-  override async count(props?: FindServiceProps) {
-    const query = await this.participantFilters(props);
-    return query === null ? 0 : super.count(query);
-  }
-
-  override async findById(props: { id: string }) {
-    const row: typeof Table.$inferSelect | null =
-      await this.owner().findFirstByField("id", props.id);
-    return row ? (await this.projectReferences([row]))[0] : null;
-  }
-
-  private owner() {
+  protected owner() {
     return this.repository as Repository;
   }
-
-  async byOperation(taskId: string, operationKey: string) {
-    const [row] = await this.find({
-      params: {
-        filters: {
-          and: [
-            { column: "taskId", method: "eq", value: taskId },
-            { column: "operationKey", method: "eq", value: operationKey },
-            { column: "variant", method: "eq", value: "history" },
-          ],
-        },
-      },
-    });
-    return row;
+  override find(props?: FindServiceProps) {
+    return this.events.find(props);
+  }
+  override count(props?: FindServiceProps) {
+    return this.events.count(props);
+  }
+  override findById(input: { id: string }) {
+    return this.events.findById(input);
+  }
+  append(data: TEventInput) {
+    return this.events.append(data);
   }
 
   async stageStates(taskId: string): Promise<Record<string, TTaskStageState>> {
@@ -343,184 +158,6 @@ export class Service extends CRUDService<IModel & Record<string, unknown>> {
 
   setPending(id: string, pending: boolean) {
     return this.owner().setPending(id, pending);
-  }
-
-  async linkReplyAction(id: string, actionId: string) {
-    const actions = this.referenceStores.get("social-actions");
-    const replyAction = actions?.replyAction?.bind(actions);
-    const attachReplyAction = actions?.attachReplyAction?.bind(actions);
-    if (!replyAction || !attachReplyAction) {
-      throw new Error(
-        "Configuration error. Task reply actions require a reference store",
-      );
-    }
-    return this.owner().withPendingEvent(id, async () => {
-      if (await replyAction(id)) return false;
-      await attachReplyAction(id, actionId);
-      return true;
-    });
-  }
-
-  finishPending(
-    id: string,
-    onFinish: (actionId?: string) => Promise<void>,
-    beforeFinish?: (event: IModel) => Promise<boolean>,
-  ) {
-    return this.owner().finishPending(
-      id,
-      async () =>
-        onFinish(
-          await this.referenceStores.get("social-actions")?.replyAction?.(id),
-        ),
-      beforeFinish &&
-        (async (row) => beforeFinish((await this.projectReferences([row]))[0])),
-    );
-  }
-
-  hasOtherPendingWork(taskId: string, requestId: string, eventId: string) {
-    return this.owner().hasOtherPendingWork(taskId, requestId, eventId);
-  }
-
-  completeWorkReply(eventId: string) {
-    return this.owner().completeWorkReply(eventId);
-  }
-
-  hasCompletedWorkReply(taskId: string, requestId: string) {
-    return this.owner().hasCompletedWorkReply(taskId, requestId);
-  }
-
-  cancelPendingWorkChecks(taskId: string, requestId: string, eventId: string) {
-    return this.owner().cancelPendingWorkChecks(taskId, requestId, eventId);
-  }
-
-  retryPreparation(id: string, failures: number, delayMs: number) {
-    return this.owner().retryPreparation(id, failures, delayMs);
-  }
-
-  defer(id: string) {
-    return this.owner().defer(id);
-  }
-
-  async pendingEvents(limit: number, taskId?: string) {
-    return this.projectReferences(
-      await this.owner().pendingEvents(limit, taskId),
-    );
-  }
-
-  async pendingHeads(limit: number, taskId?: string) {
-    const events = await this.pendingEvents(limit, taskId);
-    return events.map(({ id }) => ({ id }));
-  }
-
-  async forMessages(taskId: string | undefined, messageIds: string[]) {
-    const eventIds =
-      (await this.referenceStores
-        .get("social-messages")
-        ?.eventsForMessages?.(messageIds)) ?? [];
-    return this.projectReferences(
-      await this.owner().forMessageEvents(taskId, eventIds),
-    );
-  }
-
-  async page(taskId: string, input: IPageInput) {
-    const page = await this.owner().page(taskId, input);
-    return { ...page, items: await this.projectReferences(page.items) };
-  }
-
-  visitedStageIds(taskId: string, revision: number) {
-    return this.owner().visitedStageIds(taskId, revision);
-  }
-
-  async qualifyingEvidence(
-    taskId: string,
-    fromRevision: number,
-    kinds: TEvidenceKind[],
-  ) {
-    const row = await this.owner().qualifyingEvidence(
-      taskId,
-      fromRevision,
-      kinds,
-    );
-    return row && (await this.projectReferences([row]))[0];
-  }
-
-  append(
-    data: typeof Table.$inferInsert &
-      ITaskEventReferenceInput & { detail: ITaskEventDetail },
-  ) {
-    const {
-      stageId: stageKey,
-      publicationId,
-      previousStageId,
-      ...detail
-    } = data.detail;
-    let input: ITaskEventReferenceInput = { ...data, detail };
-    const writes: ((eventId: string) => Promise<void>)[] = [];
-    for (const store of this.eventStores) {
-      const prepared = store.prepare(input);
-      input = prepared.data;
-      if (prepared.attach) writes.push(prepared.attach);
-    }
-    if (
-      input.actorId ||
-      input.detail.assigneeId ||
-      input.detail.customerId ||
-      input.detail.previousCustomerId ||
-      input.detail.cartSelection?.proposalId ||
-      input.detail.messageId ||
-      input.detail.replyActionId ||
-      (input.causeType === "request" && input.causeId) ||
-      (input.detail.evidence?.kind === "model-result" &&
-        input.detail.evidence.fileId)
-    ) {
-      throw new Error(
-        "Configuration error. Task event references require their owning module",
-      );
-    }
-    const { actorId, causeId, causeType, evidenceReference, ...fields } = data;
-    return this.owner().transaction(async () => {
-      const { workRequestEventId, ...storedDetail } = input.detail;
-      let workRequestRevision: number | undefined;
-      if (workRequestEventId && data.kind !== "customer-work-resumed") {
-        workRequestRevision = await this.owner().eventRevision(
-          data.taskId,
-          workRequestEventId,
-          data.revision,
-        );
-      }
-      let causeRevision: number | undefined;
-      let storedExternalCause = input.causeId ?? null;
-      if (input.causeType === "task-event" && input.causeId) {
-        storedExternalCause = null;
-        if (
-          data.kind !== "stage-entry" &&
-          data.kind !== "customer-work-resumed"
-        ) {
-          causeRevision = await this.owner().eventRevision(
-            data.taskId,
-            input.causeId,
-            data.revision,
-          );
-        }
-      }
-      const row = await this.owner().insert({
-        ...fields,
-        externalCause: storedExternalCause,
-        detail: {
-          ...storedDetail,
-          ...(causeRevision !== undefined && { causeRevision }),
-          ...(workRequestRevision !== undefined && { workRequestRevision }),
-        },
-      });
-      for (const attach of writes) await attach(row.id);
-      const { externalCause, ...event } = row;
-      return {
-        ...event,
-        actorId: actorId ?? null,
-        causeId: causeId ?? null,
-        detail: data.detail,
-      };
-    });
   }
 
   override async create(): Promise<never> {

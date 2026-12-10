@@ -27,7 +27,6 @@ jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/client", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    useProviderAssociationSettings: jest.fn(),
     changeProviderConnection: jest.fn(),
   },
 }));
@@ -56,9 +55,6 @@ jest.mock(
     Component: ({ data }: { data: { id: string } }) => <p>Subject {data.id}</p>,
   }),
 );
-jest.mock("../form/ProviderAssociationForm", () => ({
-  ProviderAssociationForm: ({ id }: { id: string }) => <p>Configuring {id}</p>,
-}));
 jest.mock("../form", () => ({
   Component: ({
     data,
@@ -79,32 +75,24 @@ jest.mock("../form", () => ({
 
 const scopeId = "00000000-0000-4000-8000-000000000448";
 const filters = {
-  or: [
-    { column: "subjectId", method: "eq", value: scopeId },
-    { column: "ownerId", method: "eq", value: scopeId },
-  ],
+  and: [{ column: "subjectId", method: "eq", value: scopeId }],
 };
 const login: IAdminRecord = {
   id: "login-relation",
   variant: "default",
   subjectId: scopeId,
   identityId: "login-identity",
-  ownerId: null,
-  storeId: null,
 };
 const provider: IAdminRecord = {
   id: "provider-relation",
   variant: "provider-connection",
-  subjectId: "technical-subject",
+  subjectId: scopeId,
   identityId: "provider-identity",
-  ownerId: scopeId,
-  storeId: "provider-store",
 };
 const adminRecords = useAdminRecords as jest.Mock;
 const loginRecords = api.find as jest.Mock;
 const mutateAsync = jest.fn().mockResolvedValue(undefined);
 const deleteAdminRecord = jest.fn().mockResolvedValue(undefined);
-const providerSettings = subjectApi.useProviderAssociationSettings as jest.Mock;
 const changeProvider = subjectApi.changeProviderConnection as jest.Mock;
 
 function renderTable(props: { subjectId?: string; identityId?: string } = {}) {
@@ -139,7 +127,6 @@ beforeEach(() => {
   (useDeleteAdminRecord as jest.Mock).mockReturnValue({
     mutateAsync: deleteAdminRecord,
   });
-  providerSettings.mockReturnValue([]);
   changeProvider.mockResolvedValue(undefined);
   loginRecords.mockReturnValue({ status: "pending" });
   adminRecords.mockReturnValue({ status: "success", data: [provider, login] });
@@ -156,11 +143,10 @@ it("deletes the exact provider relation from the Subject table without Store own
   expect(loginRecords.mock.lastCall?.[0].reactQueryOptions.enabled).toBe(false);
   const providerRow = within(screen.getByText(provider.id).closest("article")!);
   expect(providerRow.getByText("provider-connection")).toBeTruthy();
-  expect(providerRow.getByText("technical-subject")).toBeTruthy();
   expect(providerRow.getByText(scopeId)).toBeTruthy();
   expect(providerRow.queryByRole("button", { name: "Edit" })).toBeNull();
   fireEvent.click(providerRow.getByRole("button", { name: "Subject" }));
-  expect(providerRow.getByText("Subject technical-subject")).toBeTruthy();
+  expect(providerRow.getByText(`Subject ${scopeId}`)).toBeTruthy();
   fireEvent.click(providerRow.getByRole("button", { name: "Identity" }));
   expect(providerRow.getByText("Outbound provider identity")).toBeTruthy();
   fireEvent.click(providerRow.getByRole("checkbox"));
@@ -181,82 +167,35 @@ it("deletes the exact provider relation from the Subject table without Store own
   expect(mutateAsync.mock.calls).toEqual([[{ id: login.id }]]);
 });
 
-it("deletes connections, defaults, and assignments by row ID while preserving Store owner edits", async () => {
-  const assistant: IAdminRecord = {
+it("keeps historical connections readable and excludes them from bulk deletion", async () => {
+  const historical = {
     ...provider,
-    id: "assistant-assignment",
-    variant: "provider-assignment",
-    subjectId: "assistant",
-    ownerId: null,
+    id: "history-relation",
+    variant: "provider-connection-history",
   };
-  const fallback: IAdminRecord = {
-    ...provider,
-    id: "default-assignment",
-    variant: "provider-default",
-    ownerId: null,
-  };
-  const inactive: IAdminRecord = {
-    ...provider,
-    id: "inactive-connection",
-    identityId: "inactive-identity",
-  };
-  const pendingAssignment = Promise.withResolvers<void>();
-  deleteAdminRecord.mockImplementationOnce(() => pendingAssignment.promise);
   adminRecords.mockReturnValue({
     status: "success",
-    data: [provider, assistant, fallback, inactive, login],
+    data: [historical, login],
   });
-  providerSettings.mockReturnValue([
-    {
-      connections: [
-        {
-          ...provider,
-          version: "version",
-          active: true,
-          label: "Provider",
-          provider: "openai",
-        },
-        { ...inactive, active: false },
-      ],
-      assignments: [assistant, fallback],
-    },
-  ]);
-
   renderTable();
-  expect(providerSettings).toHaveBeenLastCalledWith("store-owner", [
-    provider.storeId,
-  ]);
-  for (const row of [provider, assistant, fallback]) {
-    const card = within(screen.getByText(row.id).closest("article")!);
-    fireEvent.click(card.getByRole("button", { name: "Edit" }));
-    expect(card.getByText(`Configuring ${row.id}`)).toBeTruthy();
-  }
-  const inactiveRow = within(screen.getByText(inactive.id).closest("article")!);
-  expect(inactiveRow.getByText("Revoked")).toBeTruthy();
-
+  const row = within(screen.getByText(historical.id).closest("article")!);
+  expect(row.getByRole("button", { name: "Identity" })).toBeTruthy();
+  expect(row.queryByRole("button", { name: "Delete" })).toBeNull();
   fireEvent.click(
     screen.getByRole("checkbox", { name: "Select visible rows" }),
   );
-  expect(screen.getByText("5 selected")).toBeTruthy();
+  expect(screen.getByText("1 selected")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Delete selected" }));
   await act(async () => fireEvent.click(screen.getByTestId("alert-action")));
-
-  expect(deleteAdminRecord.mock.calls).toEqual(
-    [assistant, fallback].map(({ id }) => [{ id }]),
-  );
-  await act(async () => pendingAssignment.resolve());
-  expect(deleteAdminRecord.mock.calls).toEqual(
-    [assistant, fallback, provider, inactive].map(({ id }) => [{ id }]),
-  );
+  expect(deleteAdminRecord).not.toHaveBeenCalled();
   expect(mutateAsync).toHaveBeenCalledWith({ id: login.id });
-  expect(changeProvider).not.toHaveBeenCalled();
 });
 
 it("retains a failed provider removal in the selection after another row succeeds", async () => {
   deleteAdminRecord.mockRejectedValueOnce(
     Object.assign(
       new Error(
-        "Conflict error. Delete this connection's provider assignments and defaults first",
+        "Conflict error. The provider connection is retained for its history",
       ),
       { status: 409 },
     ),
@@ -273,7 +212,7 @@ it("retains a failed provider removal in the selection after another row succeed
     "Couldn’t remove 1 selected row",
   );
   expect(screen.getByRole("alert").textContent).toContain(
-    "Delete this connection’s provider assignments and defaults first.",
+    "This connection is part of the execution or transaction history.",
   );
   expect(screen.getByText("1 selected")).toBeTruthy();
   expect(
@@ -329,8 +268,9 @@ it.each([
   {
     status: 409,
     message:
-      "Conflict error. Resolve this connection's pending funded executions first",
-    expected: "Resolve this connection’s pending funded executions first.",
+      "Conflict error. The provider connection is retained for its history",
+    expected:
+      "This connection is part of the execution or transaction history.",
   },
   {
     status: 403,
@@ -411,7 +351,7 @@ it("uses the ordinary relation endpoint when projection permission is denied", (
   expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
 });
 
-it("retains both Subject roles when filtering by variant", () => {
+it("retains the Subject filter when searching by variant", () => {
   jest.useFakeTimers();
   try {
     renderTable();
@@ -427,6 +367,7 @@ it("retains both Subject roles when filtering by variant", () => {
     expect(adminRecords.mock.lastCall?.[0].params.filters).toEqual({
       ...filters,
       and: [
+        ...filters.and,
         { column: "variant", method: "ilike", value: "provider-connection" },
       ],
     });

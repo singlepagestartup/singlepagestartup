@@ -7,9 +7,7 @@ import {
 import { Component as FormForm } from "@sps/crm/frontend/component/src/lib/admin-v2/overview/form/admin-v2-form";
 import { Component as FormsToRequests } from "@sps/crm/relations/forms-to-requests/frontend/component";
 import { Component as FormsToSteps } from "@sps/crm/relations/forms-to-steps/frontend/component";
-import { Component as Funnel } from "@sps/crm/models/funnel/frontend/component";
 import { Component as FunnelForm } from "@sps/crm/models/funnel/frontend/component";
-import { Component as FunnelsToEcommerceModuleStoresToProducts } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/frontend/component";
 import { Component as FunnelsToStages } from "@sps/crm/relations/funnels-to-stages/frontend/component";
 import { Component as FunnelsToTasks } from "@sps/crm/relations/funnels-to-tasks/frontend/component";
 import { Component as InputForm } from "@sps/crm/frontend/component/src/lib/admin-v2/overview/input/admin-v2-form";
@@ -22,12 +20,7 @@ import { Component as StageForm } from "@sps/crm/models/stage/frontend/component
 import { Component as StepForm } from "@sps/crm/frontend/component/src/lib/admin-v2/overview/step/admin-v2-form";
 import { Component as StepsToInputs } from "@sps/crm/relations/steps-to-inputs/frontend/component";
 import { Component as TaskForm } from "@sps/crm/models/task/frontend/component";
-import { Component as TasksToEcommerceModuleOrders } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/frontend/component";
-import { Component as TasksToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/frontend/component";
 import { Component as TasksToStages } from "@sps/crm/relations/tasks-to-stages/frontend/component";
-import { Component as TasksToStagesToEcommerceModuleOrders } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders/frontend/component";
-import { Component as TasksToStagesToEcommerceModuleOrdersToFileStorageModuleFiles } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files/frontend/component";
-import { Component as TasksToStagesToEcommerceModuleStoresToProducts } from "@sps/crm/relations/tasks-to-stages-to-ecommerce-module-stores-to-products/frontend/component";
 import { Component as TasksToTasks } from "@sps/crm/relations/tasks-to-tasks/frontend/component";
 import { Component as WidgetForm } from "@sps/crm/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
 import { Component as WidgetsToForms } from "@sps/crm/relations/widgets-to-forms/frontend/component";
@@ -52,10 +45,6 @@ export const relationBindings = {
   "forms-to-steps": relationTable(FormsToSteps, {
     renderForm: relationForm(FormsToSteps),
   }),
-  funnel: relationTable(Funnel),
-  "funnels-to-ecommerce-module-stores-to-products": relationTable(
-    FunnelsToEcommerceModuleStoresToProducts,
-  ),
   "funnels-to-stages": relationTable(FunnelsToStages),
   "funnels-to-tasks": relationTable(FunnelsToTasks),
   "inputs-to-options": relationTable(InputsToOptions, {
@@ -67,21 +56,7 @@ export const relationBindings = {
   ),
   "requests-to-tasks-to-stages": relationTable(RequestsToTasksToStages),
   "steps-to-inputs": relationTable(StepsToInputs),
-  "tasks-to-ecommerce-module-orders": relationTable(
-    TasksToEcommerceModuleOrders,
-  ),
-  "tasks-to-ecommerce-module-stores-to-products": relationTable(
-    TasksToEcommerceModuleStoresToProducts,
-  ),
   "tasks-to-stages": relationTable(TasksToStages),
-  "tasks-to-stages-to-ecommerce-module-orders": relationTable(
-    TasksToStagesToEcommerceModuleOrders,
-  ),
-  "tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files":
-    relationTable(TasksToStagesToEcommerceModuleOrdersToFileStorageModuleFiles),
-  "tasks-to-stages-to-ecommerce-module-stores-to-products": relationTable(
-    TasksToStagesToEcommerceModuleStoresToProducts,
-  ),
   "tasks-to-tasks": relationTable(TasksToTasks),
   "widgets-to-forms": relationTable(WidgetsToForms, {
     renderForm: relationForm(WidgetsToForms),

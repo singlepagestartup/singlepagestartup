@@ -81,7 +81,7 @@ function fixture() {
         },
         productsToWebsiteBuilderModuleWidgets: { find: noRows },
         widgetsToProducts: { find: noRows },
-        offersToOffers: { find: noRows },
+        storesToProductsToStoresToProducts: { find: noRows },
         widget: { find: noRows },
       },
       websiteBuilder: { widget: { find: noRows } },

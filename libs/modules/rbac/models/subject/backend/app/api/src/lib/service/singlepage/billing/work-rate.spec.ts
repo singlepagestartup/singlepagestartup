@@ -30,10 +30,3 @@ it("calculates the USD charge from provider usage and the captured offer multipl
   tariff.inputs.work_markup_percent = "300";
   expect(WorkRate.workCharge("0.75", terms).toFixed()).toBe("1.5");
 });
-
-it("settles the entire request in USD with the recorded markup", () => {
-  expect(WorkRate.requestCharge("2", "20").toFixed()).toBe("2.4");
-  expect(WorkRate.requestCharge("0.12345678", "0").toFixed()).toBe(
-    "0.12345678",
-  );
-});

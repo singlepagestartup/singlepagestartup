@@ -1,4 +1,4 @@
-import { CoverWork } from "./image";
+import { Operations } from "./operations";
 import { randomUUID } from "node:crypto";
 import {
   InsufficientStoreWorkBalance,
@@ -162,7 +162,7 @@ it("replays a recorded refusal without preparing new paid work", async () => {
       "previous",
     )
     .mockResolvedValue(undefined);
-  const prepare = jest.spyOn(CoverWork.prototype, "prepare");
+  const prepare = jest.spyOn(Operations.prototype, "plan");
   await expect(service.dispatch(item)).resolves.toEqual({
     id: item.eventId,
     state: "failed",

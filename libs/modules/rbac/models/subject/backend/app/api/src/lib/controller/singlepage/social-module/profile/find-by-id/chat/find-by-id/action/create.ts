@@ -7,7 +7,7 @@ import { api as socialModuleProfilesToActionsApi } from "@sps/social/relations/p
 import { api as socialModuleActionApi } from "@sps/social/models/action/sdk/server";
 import { api as socialModuleChatsToActionsApi } from "@sps/social/relations/chats-to-actions/sdk/server";
 import { api as socialModuleThreadsToActionsApi } from "@sps/social/relations/threads-to-actions/sdk/server";
-import { getHttpErrorType } from "@sps/backend-utils";
+import { authorization, getHttpErrorType } from "@sps/backend-utils";
 
 export class Handler {
   service: Service;
@@ -139,6 +139,32 @@ export class Handler {
 
       if (!data || typeof data !== "object" || Array.isArray(data)) {
         throw new Error("Validation error. Invalid action payload");
+      }
+
+      if (data.nativeButton || data.payload?.telegram?.callback_query) {
+        c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+        c.header("Cache-Control", "private, no-store");
+        const token = authorization(c);
+        if (
+          !data.nativeButton ||
+          typeof data.socialModuleThreadId !== "string" ||
+          !token ||
+          c.req.header("X-RBAC-SECRET-KEY") !== RBAC_SECRET_KEY
+        )
+          throw new Error(
+            "Forbidden error. Use the Telegram conversation button",
+          );
+        const action = await this.service.telegramButtons.record(
+          id,
+          {
+            profileId: socialModuleProfileId,
+            chatId: socialModuleChatId,
+            threadId: data.socialModuleThreadId,
+          },
+          data.nativeButton,
+          token,
+        );
+        return c.json({ data: action });
       }
 
       if (

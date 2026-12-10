@@ -22,8 +22,6 @@ const searchableFields = [
   { column: "variant", match: "text" },
   { column: "subjectId", match: "uuid" },
   { column: "identityId", match: "uuid" },
-  { column: "ownerId", match: "uuid" },
-  { column: "storeId", match: "uuid" },
 ] satisfies IReadOnlyTableSearchField[];
 
 export function useRecords(

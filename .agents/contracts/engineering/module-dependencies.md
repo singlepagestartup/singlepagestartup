@@ -10,9 +10,9 @@ above it.
 4. `rbac`
 5. `startup`
 6. `social`
-7. `crm`
-8. `blog`
-9. `ecommerce`
+7. `blog`
+8. `ecommerce`
+9. `crm`
 10. `billing`
 11. `website-builder`
 12. `knowledge`
@@ -53,14 +53,14 @@ ownership of values passed at runtime.
 - RBAC Execution runs paid CRM work and links its Subjects, CRM task-stage
   state and Billing reservation or payout. Agent transport commands can
   dispatch to RBAC Execution through the RBAC service registry.
-- For a linear funnel, CRM owns the stage definition and the task's state on
-  each stage. The acting Subject evaluates the stage goal, asks CRM to apply
-  its decision, then reads the new stage for its reply. A decision and a
-  reply are executions by their respective Subjects. Attach their input and
-  output messages, task-stage rows and Billing transactions through the
-  corresponding RBAC relations. The stage instruction defines the work.
-  CRM accepts the decision against the task and assignment revisions. RBAC
-  links the Execution to the stage reached by that decision.
+- Ecommerce owns the offer-to-funnel link and links between orders, offers,
+  order files and CRM task or task-stage rows. The product editor assigns
+  its service funnel through the offer relation.
+- CRM stores stage instructions, their sequence and each task's state. The
+  assigned RBAC Subject runs the decision as an Execution, checks the task
+  and assignment revisions, and records the next stage in the same transaction.
+  A reply uses the current stage instruction. RBAC links its Executions to the
+  stage, Social message and Billing transactions.
 - RBAC owns Subject-to-File ownership and creates the link in the transaction
   that saves the private file. File Storage owns bytes and storage metadata.
 - `libs/modules/startup` is the project widget module. The `startup` extension

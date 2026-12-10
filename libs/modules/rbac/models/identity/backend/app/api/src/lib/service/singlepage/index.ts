@@ -45,16 +45,24 @@ const PASSWORD_RESET_LIFETIME_MS = 60 * 60 * 1000;
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
-  outboundProvider(id: string) {
-    return this.repository.outboundProvider(id);
+  outboundProvider(id: string, requireCredential = false) {
+    return this.repository.outboundProvider(id, requireCredential);
+  }
+
+  credentialForDispatch(id: string) {
+    return this.repository.credentialForDispatch(id);
+  }
+
+  replaceOutboundCredential(id: string, secret: string | null) {
+    return this.repository.replaceOutboundCredential(id, secret);
   }
 
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
 
-  createOutbound(provider: "openai" | "openrouter") {
-    return super.insert({ usage: "outbound_api", provider });
+  createOutbound(provider: "openai" | "openrouter", secret: string) {
+    return this.repository.createOutbound(provider, secret);
   }
 
   protected override insert(data: any) {
@@ -64,9 +72,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       data.provider === "openrouter"
     ) {
       throw new Error(
-        "Permission error. Use the store's provider connection operation",
+        "Permission error. Set the provider key on the agent Subject",
       );
     }
+    assertCredentialColumnsAreHashed(data);
     return super.insert(data);
   }
 
@@ -88,7 +97,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       props.data.provider === "openrouter"
     ) {
       throw new Error(
-        "Permission error. Use the store's provider connection operation",
+        "Permission error. Set the provider key on the agent Subject",
       );
     }
     assertCredentialColumnsAreHashed(props.data);
@@ -155,26 +164,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error(invalidCode);
     }
 
-    const matches = await this.find({
-      params: {
-        limit: 1,
-        filters: {
-          and: [
-            { column: "provider", method: "eq", value: "email_and_password" },
-            { column: "code", method: "eq", value: storedCode },
-          ],
-        },
-      },
-    });
-    if (!matches.length) {
-      throw new Error(invalidCode);
-    }
+    const identity = await this.repository.passwordResetIdentity(storedCode);
+    if (!identity) throw new Error(invalidCode);
 
     const salt = await bcrypt.genSalt(10);
     const password = await bcrypt.hash(props.password, salt);
     const updated = await this.repository.consumeFirstByField(
       "id",
-      matches[0].id,
+      identity.id,
       { password, salt, code: null },
       {
         and: [
@@ -298,36 +295,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return identity;
     }
 
-    const identities = await api.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "email",
-              method: "eq",
-              value: props.data.login.toLowerCase(),
-            },
-            {
-              column: "provider",
-              method: "eq",
-              value: "email_and_password",
-            },
-          ],
-        },
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-    });
-
-    if (identities && identities.length > 1) {
-      throw new Error("Validation error. Multiple identities found");
-    }
-
-    const identity = identities?.[0];
+    const identity = await this.repository.passwordIdentity(
+      "email",
+      props.data.login.toLowerCase(),
+    );
 
     /**
      * One answer for an unknown address, an identity without a salt and a
@@ -353,7 +324,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
 
-    return identity;
+    const { password, salt, code, ...profile } = identity;
+    return profile;
   }
 
   async changePassword(props: IChangePassword): Promise<IModel> {
@@ -367,7 +339,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
 
-    const identity = await this.findById({ id: props.id });
+    const identity = await this.repository.passwordIdentity("id", props.id);
 
     if (!identity) {
       throw new Error("Not Found error. Identity not found");
@@ -386,16 +358,22 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error("Validation error. Invalid credentials");
     }
 
-    const updatedIdentity = await this.update({
-      id: identity.id,
-      data: {
-        ...identity,
-        password: await bcrypt.hash(props.data.newPassword, identity.salt),
+    const salt = await bcrypt.genSalt(10);
+    const updatedIdentity = await this.repository.consumeFirstByField(
+      "id",
+      identity.id,
+      {
+        password: await bcrypt.hash(props.data.newPassword, salt),
+        salt,
+        code: null,
       },
-    });
+      { and: [{ column: "password", method: "eq", value: identity.password }] },
+    );
 
     if (!updatedIdentity) {
-      throw new Error("Not Found error. Identity not found");
+      throw new Error(
+        "Conflict error. The password changed during this request",
+      );
     }
     return updatedIdentity;
   }

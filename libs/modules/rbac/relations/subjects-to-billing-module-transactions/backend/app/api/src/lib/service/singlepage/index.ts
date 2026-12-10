@@ -1,5 +1,4 @@
 import "reflect-metadata";
-import { createService as createProviderConnections } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import Decimal from "decimal.js";
 import { sql } from "drizzle-orm";
 import { v5 as uuidFromKey } from "uuid";
@@ -52,6 +51,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       providerSubjectId?: string;
     };
   }) {
+    if (data.providerWork) {
+      throw new Error(
+        "Validation error. Record provider work through the execution reservation",
+      );
+    }
     const { senderId, recipientId, providerSubjectId, ...record } = data;
     const parties = await this.repository.principals(record.transactionId);
     if (
@@ -108,13 +112,17 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   protected receipt(
     row: ReceiptRow,
     transaction: ITransaction,
-  ): IWorkReceipt & { subjectTransactionId: string } {
+  ): IWorkReceipt & {
+    executionId: string | null;
+    subjectTransactionId: string;
+  } {
     const {
       transactionId: _transactionId,
       transactionCreatedAt: _transactionCreatedAt,
       subjectTransactionUpdatedAt: _subjectTransactionUpdatedAt,
       workFunding,
-      providerWork,
+      providerWork: recordedProviderWork,
+      providerMode,
       resolutionActorId,
       providerExecutorId,
       connectionId,
@@ -142,9 +150,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       funding = {
         payer: workFunding.payer,
         ...(workFunding.actualCost && { actualCost: true }),
-        ...(workFunding.requestMarkupPercent !== undefined && {
-          requestMarkupPercent: workFunding.requestMarkupPercent,
-        }),
         ...(requestHoldId && { requestHoldId }),
         ...(orderId && { orderId }),
         ...(assignmentId && { assignmentId }),
@@ -160,8 +165,18 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           }),
       };
     }
+    const providerWork = fields.executionId ? recordedProviderWork : null;
     if (providerWork?.resolution && !resolutionActorId) {
       throw new Error("Data integrity error. Work resolution has no author");
+    }
+    if (
+      providerWork &&
+      ((providerWork.providerMode ?? "identity") !== providerMode ||
+        (providerMode === "identity" && !connectionId))
+    ) {
+      throw new Error(
+        "Conflict error. Provider receipt has no matching execution",
+      );
     }
     const resolution = providerWork?.resolution;
     return {
@@ -187,21 +202,50 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     };
   }
   async updateProviderWork(
-    receipt: IWorkReceipt & { subjectTransactionId: string },
-    providerWork: NonNullable<IWorkReceipt["providerWork"]>,
+    storeId: string,
+    executionId: string,
+    transactionId: string,
+    update: (
+      previous: IWorkReceipt["providerWork"],
+    ) => NonNullable<IWorkReceipt["providerWork"]>,
   ) {
-    const { executorId, connectionId, resolution, ...details } = providerWork;
-    if (connectionId)
-      await createProviderConnections(this.appAssembly).bind(
-        receipt.id,
-        receipt.storeId,
-        connectionId,
-        executorId,
-      );
-    if (executorId && !connectionId)
+    const rows = await this.repository.byTransactionIds(storeId, [
+      transactionId,
+    ]);
+    const [row] = rows;
+    if (
+      !executionId ||
+      rows.length !== 1 ||
+      !row ||
+      row.executionId !== executionId
+    ) {
       throw new Error(
-        "Validation error. A provider executor requires its connection",
+        "Conflict error. Provider reservation requires its execution",
       );
+    }
+    const [receipt] = await this.receipts([row]);
+    if (
+      receipt.kind !== "reserve" ||
+      receipt.purpose === "customer-work-hold"
+    ) {
+      throw new Error(
+        "Conflict error. Provider work requires an execution reservation",
+      );
+    }
+    const { executorId, connectionId, resolution, ...details } = update(
+      receipt.providerWork,
+    );
+    if (
+      (details.providerMode ?? "identity") !== row.providerMode ||
+      (row.providerMode === "identity" &&
+        (!row.connectionId || !row.providerExecutorId)) ||
+      (connectionId ?? null) !== row.connectionId ||
+      (executorId ?? null) !== row.providerExecutorId
+    ) {
+      throw new Error(
+        "Conflict error. The provider connection must belong to the execution's executor",
+      );
+    }
     const storedResolution =
       resolution && (({ actorId, ...statement }) => statement)(resolution);
     if (

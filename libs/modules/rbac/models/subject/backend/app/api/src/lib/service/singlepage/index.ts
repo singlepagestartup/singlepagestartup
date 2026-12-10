@@ -165,6 +165,10 @@ import { WalletAccounts } from "./billing/accounts";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
 import { Service as Storefront } from "./ecommerce/customer-work/storefront";
 import { WorkLedger } from "./billing/work-ledger";
+import { TelegramButtons } from "./telegram/buttons";
+import { ChatInput } from "./social-module/chat/input";
+import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
+import { MessageDelivery } from "./social-module/chat/message-delivery";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
 
 export type SubjectServiceDependencies<Keys extends keyof Service = never> =
@@ -172,6 +176,8 @@ export type SubjectServiceDependencies<Keys extends keyof Service = never> =
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  private nativeButtons?: TelegramButtons;
+  private socialMessageDelivery?: MessageDelivery;
   private customerWorkWakeup?: (taskId: string) => void;
 
   get modules() {
@@ -232,10 +238,76 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.customerWorkWakeup = wake;
   }
 
-  async findWorkExecution(id: string) {
+  private async workExecutions() {
     const { createService } =
       await import("@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap");
-    return createService(this.appAssembly).findExecution(id);
+    return createService(this.appAssembly);
+  }
+
+  get messageDelivery() {
+    return (this.socialMessageDelivery ??= new MessageDelivery(this));
+  }
+
+  wakeMessage(messageId: string) {
+    this.messageDelivery.wake(messageId);
+  }
+
+  get telegramButtons() {
+    return (this.nativeButtons ??= new TelegramButtons(this));
+  }
+
+  get chatInput() {
+    return new ChatInput(this);
+  }
+
+  handleChatInput(
+    subjectId: string,
+    input: { kind: "message"; id: string },
+  ): ReturnType<MessageDelivery["handle"]>;
+  handleChatInput(
+    subjectId: string,
+    input: { kind: "action"; id: string },
+  ): Promise<IStorefrontResult>;
+  handleChatInput(
+    subjectId: string,
+    input: { kind: "message" | "action"; id: string },
+  ) {
+    return input.kind === "message"
+      ? this.messageDelivery.handle(subjectId, input.id)
+      : this.chatInput.handleAction(subjectId, input.id);
+  }
+
+  handleMessage(subjectId: string, messageId: string) {
+    return this.handleChatInput(subjectId, { kind: "message", id: messageId });
+  }
+
+  async executeAssignedMessage(
+    subjectId: string,
+    messageId: string,
+    threadId: string,
+  ) {
+    const work = await this.customerWork.pendingForMessage({
+      messageId,
+      threadId,
+      subjectId,
+    });
+    if (!work) return;
+    return (await this.workExecutions()).dispatchAssignedMessage(work);
+  }
+
+  // Compatibility for internal callers that have only the Social pointer.
+  async processCustomerMessage(messageId: string, expectedThreadId?: string) {
+    const work = await this.customerWork.pendingForMessage({
+      messageId,
+      threadId: expectedThreadId,
+    });
+    if (work) return this.handleMessage(work.assigneeId, messageId);
+    return undefined;
+  }
+
+  async findWorkExecution(id: string) {
+    const executions = await this.workExecutions();
+    return executions.findExecution(id);
   }
 
   get executionMessages() {
@@ -259,6 +331,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.modules.billing.transaction,
       this.module.subjectsToBillingModuleTransactions,
       createExecutionTransactions(this.appAssembly),
+      () => this.workExecutions(),
       this.modules.billing.walletsToCurrencies,
       this.modules.billing.transactionsToWallets,
       this.modules.billing.transactionsToTransactions,
@@ -266,7 +339,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.modules.ecommerce
         .storesToBillingModuleWalletsToBillingModuleTransactions,
       this.module.subjectsToBillingModuleWallets,
-      (keys, run) => this.repository.withWalletLocks(keys, run),
+      (keys, run) => this.repository.withWalletLocks(keys, run, true),
       (receipt, orderId) => this.workPayment.allocate(receipt, orderId),
     );
   }
@@ -884,8 +957,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return result;
   }
 
-  async telegramStorefrontCustomer(fromId: string) {
-    return this.telegramBootstrapService().executeCustomer(fromId);
+  async telegramStorefrontCustomer(fromId: string, issueAccessToken: boolean) {
+    return this.telegramBootstrapService().executeCustomer(
+      fromId,
+      issueAccessToken,
+    );
   }
 
   private telegramBootstrapService() {

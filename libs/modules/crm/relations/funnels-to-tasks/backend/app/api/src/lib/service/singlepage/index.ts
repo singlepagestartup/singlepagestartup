@@ -7,17 +7,15 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  lockTask(id: string) {
+    return (this.repository as Repository).lockTask(id);
+  }
+
   protected override async insert(data: typeof Table.$inferInsert) {
     const owner = this.repository as Repository;
     return owner.transaction(async () => {
       await owner.lockTask(data.taskId);
       const primary = await owner.primary(data.taskId);
-      const storeId = await owner.funnelStore(data.funnelId);
-      if (!storeId || (primary && primary.storeId !== storeId)) {
-        throw new Error(
-          "Validation error. Funnel and task must belong to the same store",
-        );
-      }
       const variant = primary ? "related" : "primary";
       if (data.variant !== undefined && data.variant !== variant) {
         throw new Error("Conflict error. Each task has one executing funnel");
@@ -26,12 +24,19 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
   }
 
-  override async findOrCreate(props: { data: typeof Table.$inferInsert }) {
+  async attach(props: { data: typeof Table.$inferInsert }) {
     const owner = this.repository as Repository;
     return owner.transaction(async () => {
       await owner.lockTask(props.data.taskId);
       return super.findOrCreate(props);
     });
+  }
+
+  override async create(): Promise<never> {
+    throw new Error("Forbidden error. Attach the funnel through its owner");
+  }
+  override async findOrCreate(): Promise<never> {
+    throw new Error("Forbidden error. Attach the funnel through its owner");
   }
 
   override async update(): Promise<never> {

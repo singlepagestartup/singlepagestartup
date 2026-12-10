@@ -3,15 +3,6 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Component } from "./Component";
 import type { IComponentPropsExtended } from "./interface";
 
-jest.mock(
-  "@sps/shared-frontend-components/singlepage/admin-v2/form/relations",
-  () => ({
-    AdditionalRelations: (props: Record<string, string>) => (
-      <div data-testid="relations">{JSON.stringify(props)}</div>
-    ),
-  }),
-);
-
 const props: IComponentPropsExtended = {
   walletId: "own-wallet",
   language: "ru",
@@ -80,19 +71,13 @@ it("links to the transaction and its counterparty, and suppresses cached movemen
   expect(balances.getByText("2")).toBeTruthy();
   expect(balances.getByText("-0,76543211")).toBeTruthy();
   expect(screen.getByText("+1,23456789 USD")).toBeTruthy();
-  expect(JSON.parse(screen.getByTestId("relations").textContent ?? "")).toEqual(
-    {
-      module: "billing",
-      name: "wallet",
-      id: "own-wallet",
-      language: "ru",
-    },
-  );
+  expect(screen.getByRole("heading", { name: "View Wallet" })).toBeTruthy();
+  expect(screen.getByLabelText("Variant")).toBeTruthy();
   rerender(<Component {...props} error />);
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.queryByText("Work payout")).toBeNull();
   expect(screen.queryByText("Currency balances")).toBeNull();
-  expect(screen.queryByTestId("relations")).toBeNull();
+  expect(screen.queryByLabelText("Variant")).toBeNull();
 });
 
 it("uses the shared page controls for the current history cursor", () => {

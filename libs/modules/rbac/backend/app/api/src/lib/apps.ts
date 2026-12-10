@@ -1,7 +1,4 @@
-import { serviceBootstrap as subjectsToCrmModuleTasksToStagesApp } from "@sps/rbac/relations/subjects-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as subjectsToIdentitiesToBillingModuleTransactionsApp } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToEcommerceModuleStoresToSubjectsApp } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as subjectsToIdentitiesToEcommerceModuleStoresApp } from "@sps/rbac/relations/subjects-to-identities-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as executionsToBillingModuleTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as executionsToCrmModuleTasksToStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as executionsToSocialModuleMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
@@ -57,33 +54,9 @@ export class Apps {
   bindApps() {
     this.apps.push({
       type: "relation",
-      route: "/subjects-to-crm-module-tasks-to-stages",
-      app: createModuleChildApp(
-        subjectsToCrmModuleTasksToStagesApp,
-        this.assembly,
-      ),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/subjects-to-identities-to-billing-module-transactions",
-      app: createModuleChildApp(
-        subjectsToIdentitiesToBillingModuleTransactionsApp,
-        this.assembly,
-      ),
-    });
-    this.apps.push({
-      type: "relation",
       route: "/subjects-to-ecommerce-module-stores-to-subjects",
       app: createModuleChildApp(
         subjectsToEcommerceModuleStoresToSubjectsApp,
-        this.assembly,
-      ),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/subjects-to-identities-to-ecommerce-module-stores",
-      app: createModuleChildApp(
-        subjectsToIdentitiesToEcommerceModuleStoresApp,
         this.assembly,
       ),
     });

@@ -11,7 +11,6 @@ export interface IModel extends Omit<
   "externalCause" | "detail"
 > {
   detail: ITaskEventDetail;
-  actorId: string | null;
   causeId: string | null;
 }
 

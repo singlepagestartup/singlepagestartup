@@ -6,6 +6,7 @@ import {
 } from "../../configuration";
 import {
   createKnowledgeEmbeddingClient,
+  validateKnowledgeEmbedding,
   IKnowledgeEmbeddingClient,
 } from "../../embedding";
 import { LlmChatClient } from "../../generation";
@@ -21,6 +22,7 @@ import {
 } from "@sps/knowledge/sdk/model";
 import { KnowledgeSearchResult } from "../../types";
 import { Service as MaterialService } from "../materials";
+import type { MediaService } from "../media";
 
 export interface IKnowledgePersona {
   title?: string | null;
@@ -47,7 +49,13 @@ export interface IAuthorizedKnowledgeSearch extends IKnowledgeSearchOptions {
 
 export class Service {
   readonly source: SourceService;
-  private embeddingClient: IKnowledgeEmbeddingClient;
+  private configuredEmbeddingClient?: IKnowledgeEmbeddingClient;
+  private readonly media?: MediaService;
+
+  private get embeddingClient(): IKnowledgeEmbeddingClient {
+    return (this.configuredEmbeddingClient ??=
+      createKnowledgeEmbeddingClient());
+  }
   private embeddingIdentity: IKnowledgeEmbeddingIdentity;
   private embeddingIndex?: string;
   private generationClient: LlmChatClient;
@@ -57,6 +65,7 @@ export class Service {
     source?: SourceService;
     assembly?: IAppAssembly;
     embeddingClient?: IKnowledgeEmbeddingClient;
+    media?: MediaService;
     generationClient?: LlmChatClient;
     modelClient?: LlmModelClient;
   }) {
@@ -65,8 +74,8 @@ export class Service {
     this.embeddingIdentity = { provider, model, dimensions };
     this.embeddingIndex = knowledgeEmbeddingIndexKey(this.embeddingIdentity);
     this.source = props?.source ?? createSource(props?.assembly);
-    this.embeddingClient =
-      props?.embeddingClient || createKnowledgeEmbeddingClient();
+    this.configuredEmbeddingClient = props?.embeddingClient;
+    this.media = props?.media;
     this.generationClient =
       props?.generationClient ||
       new LlmChatClient({
@@ -254,7 +263,16 @@ export class Service {
       if (!embedding) {
         return [];
       }
-      this.embeddingClient.validateEmbedding(embedding);
+      if (this.configuredEmbeddingClient) {
+        const client: IKnowledgeEmbeddingClient =
+          this.configuredEmbeddingClient;
+        client.validateEmbedding(embedding);
+      } else {
+        validateKnowledgeEmbedding(
+          embedding,
+          this.embeddingIdentity.dimensions,
+        );
+      }
     } else if (props.sessionId) {
       embedding = await this.embeddingClient.embed(query, {
         sessionId: props.sessionId,
@@ -446,7 +464,9 @@ export class Service {
       await props.onSourceSaved?.(source.id);
       if (props.fileIds?.length) {
         await scope.attachFiles(source.id, props.fileIds);
-        await new MaterialService({ source: scope }).rebuild(source.id);
+        await new MaterialService({ source: scope, media: this.media }).rebuild(
+          source.id,
+        );
       }
       const index = await this.indexAuthorizedSource(
         { sourceId: source.id },
@@ -459,9 +479,10 @@ export class Service {
 
   async rebuildFiles(sourceId: string, source = this.source) {
     return source.withTransaction(async (scope) => {
-      const analyzed = await new MaterialService({ source: scope }).rebuild(
-        sourceId,
-      );
+      const analyzed = await new MaterialService({
+        source: scope,
+        media: this.media,
+      }).rebuild(sourceId);
       if (!analyzed) {
         throw new Error("Not Found error. Knowledge Source is unavailable.");
       }

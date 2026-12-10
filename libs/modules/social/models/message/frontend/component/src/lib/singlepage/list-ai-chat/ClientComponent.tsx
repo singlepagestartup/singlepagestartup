@@ -306,6 +306,7 @@ export function Component(props: IComponentPropsExtended) {
                 filters: {
                   and: [
                     { column: "messageId", method: "eq", value: message.id },
+                    { column: "variant", method: "eq", value: "default" },
                   ],
                 },
               },

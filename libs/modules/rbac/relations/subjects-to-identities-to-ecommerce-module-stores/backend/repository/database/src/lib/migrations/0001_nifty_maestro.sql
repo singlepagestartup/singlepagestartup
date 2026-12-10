@@ -1,0 +1,1 @@
+DROP TABLE "sps_rc_identity_assignment_store" CASCADE;

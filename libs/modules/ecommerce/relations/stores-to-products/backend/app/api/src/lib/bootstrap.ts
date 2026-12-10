@@ -29,7 +29,7 @@ function createCatalog(
   return new Catalog({
     offers,
     get links() {
-      return module.offersToOffers;
+      return module.storesToProductsToStoresToProducts;
     },
     get products() {
       return module.product;

@@ -39,7 +39,8 @@ const mockFind = jest.fn(
 );
 
 const mockCreate = jest.fn(async (props: { data: IRow }) => {
-  return { id: "identity-new", ...props.data };
+  const { password, salt, code, ...profile } = props.data;
+  return { id: "identity-new", ...profile };
 });
 
 const mockUpdate = jest.fn(async (props: { id: string; data: IRow }) => {
@@ -107,15 +108,11 @@ describe("one-time password reset codes", () => {
       stored = data.code;
       return { id };
     });
-    const service = new Service({ consumeFirstByField: consume } as any);
-    Object.assign(service, {
-      find: async ({ params }: { params: { filters: { and: IFilter[] } } }) => {
-        const match = params.filters.and.find(
-          (filter) => filter.column === "code",
-        );
-        return match?.value === stored ? [{ id: "owner" }] : [];
-      },
-    });
+    const service = new Service({
+      consumeFirstByField: consume,
+      passwordResetIdentity: async (code: string) =>
+        code === stored ? { id: "owner" } : undefined,
+    } as any);
     const code = await service.issuePasswordResetCode({
       id: "owner",
       email: "owner@example.com",
@@ -202,32 +199,41 @@ describe("owned password changes through the Identity service", () => {
       salt,
       password: await bcrypt.hash("current-password", salt),
     };
-    const service = new Service({} as any);
-    const findById = jest.fn(async () => identity);
-    const update = jest.fn(async ({ data }: any) => data);
-    Object.assign(service, { findById, update });
+    const passwordIdentity = jest.fn(async () => identity);
+    const consumeFirstByField = jest
+      .fn()
+      .mockResolvedValue({ id: identity.id });
+    const service = new Service({
+      passwordIdentity,
+      consumeFirstByField,
+    } as any);
     const result = await service.changePassword({
       id: identity.id,
       data: { password: "current-password", newPassword: "next-password" },
     });
-    expect(findById).toHaveBeenCalledWith({ id: identity.id });
-    expect(update).toHaveBeenCalledTimes(1);
-    expect(result.password).not.toBe("next-password");
-    expect(await bcrypt.compare("next-password", result.password!)).toBe(true);
+    expect(passwordIdentity).toHaveBeenCalledWith("id", identity.id);
+    expect(consumeFirstByField).toHaveBeenCalledTimes(1);
+    const [, , patch, condition] = consumeFirstByField.mock.calls[0];
+    expect(condition.and).toContainEqual({
+      column: "password",
+      method: "eq",
+      value: identity.password,
+    });
+    expect(await bcrypt.compare("next-password", patch.password)).toBe(true);
+    expect(result).not.toHaveProperty("password");
   });
 
   it("rejects the wrong current password before writing", async () => {
     const salt = await bcrypt.genSalt(4);
-    const service = new Service({} as any);
     const update = jest.fn();
-    Object.assign(service, {
-      findById: jest.fn(async () => ({
+    const service = new Service({
+      passwordIdentity: jest.fn(async () => ({
         id: "credential",
         salt,
         password: await bcrypt.hash("current-password", salt),
       })),
-      update,
-    });
+      consumeFirstByField: update,
+    } as any);
     await expect(
       service.changePassword({
         id: "credential",
@@ -241,16 +247,9 @@ describe("owned password changes through the Identity service", () => {
 it("returns the same authentication failure for an unknown login and a wrong password", async () => {
   const email = "sps-login@example.invalid";
   const salt = await bcrypt.genSalt(4);
-  const signIn = () =>
-    new Service({} as any).emailAndPassowrd({
-      data: {
-        type: "login",
-        login: email,
-        password: "wrong-password",
-      },
-    });
+  const login = () => signIn(email, "wrong-password");
   mockRows = [];
-  await expect(signIn()).rejects.toThrow(
+  await expect(login()).rejects.toThrow(
     /^Authentication error\. Invalid credentials$/,
   );
   mockRows = [
@@ -262,7 +261,7 @@ it("returns the same authentication failure for an unknown login and a wrong pas
       password: await bcrypt.hash("test-password", salt),
     },
   ];
-  await expect(signIn()).rejects.toThrow(
+  await expect(login()).rejects.toThrow(
     /^Authentication error\. Invalid credentials$/,
   );
 });
@@ -339,9 +338,12 @@ describe("Given: a password registration for an address", () => {
       email: "owner@example.com",
       provider: "email_and_password",
     });
-    expect(identity.password).not.toBe("correct horse battery");
+    expect(identity).not.toHaveProperty("password");
     expect(
-      await bcrypt.compare("correct horse battery", identity.password ?? ""),
+      await bcrypt.compare(
+        "correct horse battery",
+        mockCreate.mock.calls[0][0].data.password,
+      ),
     ).toBe(true);
   });
 
@@ -363,7 +365,13 @@ describe("Given: a password registration for an address", () => {
 });
 
 function signIn(login: string, password: string) {
-  return new Service({} as any).emailAndPassowrd({
+  const repository = {
+    passwordIdentity: async (_field: string, email: string) =>
+      mockRows.find(
+        (row) => row.provider === "email_and_password" && row.email === email,
+      ),
+  };
+  return new Service(repository as any).emailAndPassowrd({
     data: { type: "login", login, password },
   });
 }

@@ -83,10 +83,11 @@ export class Service {
       if (!work || work.customerId !== subjectId || work.orderId !== orderId) {
         continue;
       }
-      const accepted = work.files.find(
-        (file) => file.id === work.acceptedFileId,
-      );
-      const price = work.paid ?? accepted;
+      const price =
+        work.paid ??
+        (work.workPricing?.mode === "fixed-result"
+          ? work.workPricing
+          : undefined);
       if (price && !isMeteredPaymentMode(work.paymentMode)) {
         workPrices.set(orderId, {
           price: price.price,
@@ -102,20 +103,16 @@ export class Service {
           }
         }
         const includesResult =
-          isMeteredPaymentMode(work.paymentMode) && deliveredOrderWorkFile(work);
+          isMeteredPaymentMode(work.paymentMode) &&
+          deliveredOrderWorkFile(work);
         if (work.paid) {
           exactCheckout.paidAt = work.paid.paidAt;
         }
-        const sharedDocument =
-          ecommerce.order.work.tariff(work) &&
-          work.state === "completed" &&
-          work.sharedDocument;
         if (
           work.kind === "individual-service" &&
-          (sharedDocument ||
-            (work.deliveredAt &&
-              work.resultFileId &&
-              (work.paid || includesResult)))
+          work.deliveredAt &&
+          work.resultFileId &&
+          (work.paid || includesResult)
         ) {
           exactCheckout.delivery = [{ kind: "digital" }];
           const result = await service.orderWork.profileKnowledgeResult(

@@ -220,7 +220,7 @@ it("creates a physical product using the unit price and allows multiple units pe
   expect(product).not.toHaveProperty("formula");
   expect(product).not.toHaveProperty("formulaVersion");
   expect(prices).toEqual([{ currencyId: "usd", amount: "2.50" }]);
-  expect(settings.requiresResultAcceptance).toBe(false);
+  expect(settings.workPaymentMode).toBeUndefined();
 });
 
 it("keeps the draft on failure and retries the same creation in the Russian interface", async () => {

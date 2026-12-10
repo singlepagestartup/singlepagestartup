@@ -43,6 +43,13 @@ export class Service {
             `### ${file.adminTitle || file.alt || "Материал"}\n${await this.media.analyze(file, userContext, privateMaterial?.bytes)}`,
           );
         } catch (error) {
+          if (
+            this.props.media &&
+            error instanceof Error &&
+            /^(Permission|Conflict|Validation) error\./.test(error.message)
+          ) {
+            throw error;
+          }
           throw new Error(
             `Knowledge file analysis failed for ${file.adminTitle || file.id}: ${error instanceof Error ? error.message : String(error)}`,
           );

@@ -90,7 +90,11 @@ function EditFunnel({
                 initial={funnel.data}
                 options={options.data}
                 execute={command.mutateAsync}
-                refresh={funnel.refetch}
+                readFunnel={async () => {
+                  const { data } = await funnel.refetch({ throwOnError: true });
+                  if (!data) throw new Error("Не удалось загрузить воронку.");
+                  return data;
+                }}
               />
             </>
           )}

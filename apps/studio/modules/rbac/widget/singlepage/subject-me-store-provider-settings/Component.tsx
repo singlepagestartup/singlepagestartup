@@ -46,7 +46,7 @@ export function Component(props: IComponentProps) {
               Подключения и бюджет
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Назначьте агента для внешних вызовов и проверьте расходы по задаче{" "}
+              Проверьте подключения сотрудников и расходы по задаче{" "}
               {props.budget.taskId}.
             </p>
             <section
@@ -64,7 +64,7 @@ export function Component(props: IComponentProps) {
                   id,
                   name,
                   wallet,
-                  detail: `${provider} · технический агент`,
+                  detail: `${provider} · ИИ-сотрудник`,
                 })),
               ].map(({ id, name, wallet, detail }) => (
                 <div

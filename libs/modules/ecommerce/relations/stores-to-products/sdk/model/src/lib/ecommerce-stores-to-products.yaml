@@ -8,19 +8,12 @@ allOf:
         type: object
         description: Delivery, packaging and order settings for this offer.
         properties:
-          requiresResultAcceptance:
-            type: boolean
-            description: A commissioned service requires the customer to accept a result version.
           workPaymentMode:
             type: string
             enum: [metered, fixed-result]
           closedForNewOrders:
             type: boolean
             description: Preserve the offer for existing orders after closing it to new purchases.
-          fullTextDraftPreview:
-            type: boolean
-            enum: [true]
-            description: Show the complete text draft for commissioned PDFs in the order chat.
           walletDeposit:
             type: boolean
             description: Credit the confirmed external card payment to a bank wallet selected by its owner. Only administrators can configure a deposit offer.

@@ -5,7 +5,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { catalogCreateOfferSchema } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import type { IModel as ILink } from "@sps/ecommerce/relations/offers-to-offers/sdk/model";
+import type { IModel as ILink } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model";
 import type { IBoxDraft, IEditorProps } from "./interface";
 import {
   PaymentTiming,
@@ -137,7 +137,11 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
       try {
         await deleteLink.mutateAsync({
           id: props.subjectId,
-          data: { entity: "offers-to-offers", method: "DELETE", recordId: id },
+          data: {
+            entity: "stores-to-products-to-stores-to-products",
+            method: "DELETE",
+            recordId: id,
+          },
         });
         await props.onRefresh();
       } catch (failure) {
@@ -319,11 +323,11 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
       await createLink.mutateAsync({
         id: props.subjectId,
         data: {
-          entity: "offers-to-offers",
+          entity: "stores-to-products-to-stores-to-products",
           method: "POST",
           data: {
-            sourceOfferId: offer.id,
-            targetOfferId: String(values.get("target")),
+            sourceStoresToProductsId: offer.id,
+            targetStoresToProductsId: String(values.get("target")),
             variant: String(values.get("role")),
             recurrence: String(values.get("recurrence")) as "first" | "each",
           },
@@ -574,7 +578,7 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
           {context.links
             .filter(
               (link) =>
-                link.sourceOfferId === offer.id ||
+                link.sourceStoresToProductsId === offer.id ||
                 (link.variant !== "fulfilled-by" &&
                   link.sourceProductId === offer.productId),
             )
@@ -584,8 +588,8 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
                 link={link}
                 target={
                   context.offers.find(
-                    (target) => target.id === link.targetOfferId,
-                  )?.sku ?? link.targetOfferId
+                    (target) => target.id === link.targetStoresToProductsId,
+                  )?.sku ?? link.targetStoresToProductsId
                 }
                 removing={removingId === link.id}
                 onRemove={

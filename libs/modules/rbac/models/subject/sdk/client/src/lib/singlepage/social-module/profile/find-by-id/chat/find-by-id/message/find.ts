@@ -32,6 +32,7 @@ export function action(props: IProps) {
   const topics = [
     `social.chats.${props.socialModuleChatId}.messages`,
     "social.messages",
+    "social.profiles-to-messages",
   ];
   // Merge caller meta last but never let it clobber topics (issue #195): a
   // project passing reactQueryOptions.meta must not silently drop the realtime

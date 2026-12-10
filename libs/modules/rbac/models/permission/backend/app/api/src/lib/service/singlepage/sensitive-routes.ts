@@ -4,6 +4,11 @@ import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
 export const controllerGuardedRoutes: IRouteRule[] = [
   {
     regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/chats\/[0-9a-f-]+\/threads\/[0-9a-f-]+\/presence\/?$/i,
+    methods: ["GET"],
+  },
+  {
+    regexPath:
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/file-storage-module\/files\/[0-9a-f-]+\/content\/?$/i,
     methods: ["GET", "HEAD"],
   },
@@ -73,7 +78,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/stores\/[^/]+\/provider-connections\/?$/,
+      /^\/api\/rbac\/subjects\/[^/]+(?:\/stores\/[^/]+)?\/provider-connections\/?$/,
     methods: ["GET", "POST"],
   },
   {
@@ -151,7 +156,7 @@ export const privateCommerceRoutes: IRouteRule[] = [
 const catalogueWriteRoutes: IRouteRule[] = [
   {
     regexPath:
-      /^\/api\/ecommerce\/(stores|products|attributes|attribute-keys|stores-to-products|stores-to-attributes|products-to-attributes|stores-to-products-to-attributes|attribute-keys-to-attributes|attributes-to-billing-module-currencies|offers-to-offers)(?:\/[^/]+)?\/?$/i,
+      /^\/api\/ecommerce\/(stores|products|attributes|attribute-keys|stores-to-products|stores-to-attributes|products-to-attributes|stores-to-products-to-attributes|attribute-keys-to-attributes|attributes-to-billing-module-currencies|stores-to-products-to-stores-to-products)(?:\/[^/]+)?\/?$/i,
     methods: ["POST", "PATCH", "PUT", "DELETE"],
   },
   {
@@ -167,6 +172,10 @@ export const privateFileOwnershipRoute: IRouteRule = {
 
 /** End-user permissions cannot grant these infrastructure operations. */
 export const operatorOnlyRoutes: IRouteRule[] = [
+  {
+    regexPath: /^\/api\/agent\/agents\/cron\/?$/i,
+    methods: ["POST"],
+  },
   {
     ...privateFileOwnershipRoute,
     methods: ["POST", "PATCH", "PUT", "DELETE"],

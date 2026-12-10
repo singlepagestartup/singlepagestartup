@@ -1,7 +1,4 @@
-import { createService as createSubjectsToCrmModuleTasksToStagesService } from "@sps/rbac/relations/subjects-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import { createService as createSubjectsToIdentitiesToBillingModuleTransactionsService } from "@sps/rbac/relations/subjects-to-identities-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleStoresToSubjectsService } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/backend/app/api/src/lib/bootstrap";
-import { createService as createSubjectsToIdentitiesToEcommerceModuleStoresService } from "@sps/rbac/relations/subjects-to-identities-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionsToBillingModuleTransactionsService } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionsToCrmModuleTasksToStagesService } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionsToSocialModuleMessagesService } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
@@ -39,19 +36,8 @@ import { createService as createWidgetsToWebsiteBuilderModuleWidgetsService } fr
 
 export function createServices(assembly: IAppAssembly) {
   return {
-    get subjectsToCrmModuleTasksToStages() {
-      return createSubjectsToCrmModuleTasksToStagesService(assembly);
-    },
-    get subjectsToIdentitiesToBillingModuleTransactions() {
-      return createSubjectsToIdentitiesToBillingModuleTransactionsService(
-        assembly,
-      );
-    },
     get subjectsToEcommerceModuleStoresToSubjects() {
       return createSubjectsToEcommerceModuleStoresToSubjectsService(assembly);
-    },
-    get subjectsToIdentitiesToEcommerceModuleStores() {
-      return createSubjectsToIdentitiesToEcommerceModuleStoresService(assembly);
     },
     get executionsToBillingModuleTransactions() {
       return createExecutionsToBillingModuleTransactionsService(assembly);

@@ -74,6 +74,7 @@ export class Middleware {
         });
         if (employeeScope) {
           c.set("storeEmployeeTrainingStoreId", employeeScope.storeId);
+          c.set("storeEmployeeTrainingScope", employeeScope);
         }
 
         if (socialModuleSkillId && options.requireLinkedSkill !== false) {

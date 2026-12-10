@@ -46,10 +46,28 @@ describe("profile-scoped MCP server catalog", () => {
 
     expect(catalogSession.catalog.supported).toEqual([
       expect.objectContaining({ id: "singlepagestartup" }),
+      expect.objectContaining({ id: "exa" }),
     ]);
     expect(catalogSession.catalog.connected).toEqual([]);
     expect(singlePageStartupMcpClient.openSession).not.toHaveBeenCalled();
     await catalogSession.close();
+  });
+
+  it("exposes a single public search tool without opening the customer session", async () => {
+    const local = { openSession: jest.fn() };
+    const service = new ProfileMcpCatalogService(local as never);
+    const catalog = await service.open({ configuredServerIds: ["exa"] });
+    expect(catalog.catalog.connected).toEqual([
+      expect.objectContaining({
+        id: "exa",
+        tools: [expect.objectContaining({ name: "web_search_exa" })],
+      }),
+    ]);
+    expect(local.openSession).not.toHaveBeenCalled();
+    await expect(
+      catalog.callTool({ serverId: "exa", name: "web_fetch_exa" }),
+    ).rejects.toThrow("Unknown tool");
+    await catalog.close();
   });
 
   /**

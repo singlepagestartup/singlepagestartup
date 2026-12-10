@@ -1,6 +1,7 @@
 import {
   estimateNestedWork,
   sendNestedWork,
+  supportsNestedWork,
   type IEmbeddingWork,
 } from "./nested-work";
 
@@ -11,6 +12,19 @@ const native = {
   inputUsdPerMillion: "2",
   outputUsdPerMillion: "4",
 };
+
+it("supports stage Decision through the text models configured for an employee", () => {
+  expect(supportsNestedWork("openai", "gpt-6.2-sol", "decision")).toBe(true);
+  expect(
+    supportsNestedWork("openrouter", "openai/gpt-6.2-astra", "decision"),
+  ).toBe(true);
+  expect(
+    supportsNestedWork("openai", "text-embedding-3-small", "decision"),
+  ).toBe(false);
+  expect(supportsNestedWork("openai", "gpt-6.2-sol", "transcription")).toBe(
+    false,
+  );
+});
 
 it.each(["openrouter", "openai"] as const)(
   "uses the %s key once and records fixed-size embedding usage",

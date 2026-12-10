@@ -52,6 +52,20 @@ export class Service {
     if (!currency) {
       throw new Error("Not Found error. Currency not found");
     }
+    if (entity.amount > 0) {
+      const slug = currency.slug.toLowerCase();
+      if (provider === "0xprocessing" && slug !== "usd")
+        throw new Error(
+          "Validation error. 0xProcessing requires a USD checkout amount",
+        );
+      if (
+        provider === "telegram-star" &&
+        !["telegram-star", "xtr"].includes(slug)
+      )
+        throw new Error(
+          "Validation error. Telegram Stars checkout requires XTR",
+        );
+    }
     providerMinorUnits(
       entity.amount,
       this.service.paymentProviderPrecision(provider, currency),
@@ -92,7 +106,10 @@ export class Service {
         const invoice = invoices.find(
           (entry) =>
             entry.status === "paid" ||
-            (["open", "draft"].includes(entry.status) && entry.paymentUrl),
+            (["open", "draft"].includes(entry.status) &&
+              (entry.paymentUrl ||
+                (provider === "telegram-star" &&
+                  entity.checkoutDispatchState === "exposed"))),
         );
         if (invoice) {
           return invoice;
@@ -181,6 +198,7 @@ export class Service {
         : "RUB";
       result = await this.service.payselection({
         credentialsType,
+        currency: currency.slug,
         entity,
         action: "create",
         email,

@@ -2,17 +2,24 @@ import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
 export function WalletReceipt({
   receipt,
+  walletId,
+  status,
   language,
   bankTitle,
   currencyCode,
 }: {
   receipt: IAccountReceipt;
+  walletId: string;
+  status?: string;
   language: string;
   bankTitle?: string;
   currencyCode: (id: string) => string;
 }) {
   const ru = language === "ru";
   const amount = (value: string) => formatCurrencyAmount(value, language);
+  const reservation = receipt.reservationAmounts?.find(
+    (line) => line.walletId === walletId,
+  );
   const purposeLabels: Record<string, string> = {
     "test-deposit": ru ? "Тестовое пополнение" : "Test deposit",
     "card-deposit": ru ? "Пополнение с карты" : "Card deposit",
@@ -21,6 +28,7 @@ export function WalletReceipt({
       ? "Оплата услуги магазина"
       : "Store service payment",
     "agent-work": ru ? "Работа агента" : "Agent work",
+    "customer-work-hold": ru ? "Резерв на обращение" : "Customer request hold",
   };
   const purpose =
     receipt.purpose && (purposeLabels[receipt.purpose] ?? receipt.purpose);
@@ -30,9 +38,30 @@ export function WalletReceipt({
         {ru ? "Квитанция" : "Receipt"} № {receipt.id}
       </h3>
       <p>
-        {new Date(receipt.createdAt).toLocaleString(language)} ·{" "}
-        {receipt.status}
+        {new Date(receipt.createdAt).toLocaleString(language)} · {status}
       </p>
+      {reservation && (
+        <div>
+          <p>
+            {reservation.advance
+              ? ru
+                ? "Сумма аванса"
+                : "Advance amount"
+              : ru
+                ? "Исходная сумма резерва"
+                : "Original hold amount"}{" "}
+            · {amount(reservation.amount)}{" "}
+            {currencyCode(reservation.currencyId)}
+          </p>
+          {reservation.chargedAmount !== undefined && (
+            <p>
+              {ru ? "Стоимость обращения" : "Request cost"} ·{" "}
+              {amount(reservation.chargedAmount)}{" "}
+              {currencyCode(reservation.currencyId)}
+            </p>
+          )}
+        </div>
+      )}
       {(receipt.storeTitle || bankTitle || receipt.storeId) && (
         <p>
           {receipt.workPayer

@@ -81,6 +81,24 @@ describe("Host email rendering", () => {
     expect(html).toMatch(/font-size:\s*15px/);
   });
 
+  it("renders a standalone web URL as an actionable link in a configured email", async () => {
+    const url = "https://example.test/ru/social/chats/test/threads/target";
+    const response = await POST(
+      createRequest({
+        variant: "content-email",
+        data: { url },
+        template: {
+          title: "Chat",
+          content: `New message\n\n${url}\n\njavascript:alert(1)`,
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain(`href="${url}"`);
+    expect(html).not.toContain('href="javascript:');
+  });
+
   it("keeps existing component payloads working without saved content", async () => {
     const response = await POST(
       createRequest({

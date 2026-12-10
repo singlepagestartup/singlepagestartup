@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
-import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
+import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { selectStoreOfferForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   customerWorkCartSelectionSchema,

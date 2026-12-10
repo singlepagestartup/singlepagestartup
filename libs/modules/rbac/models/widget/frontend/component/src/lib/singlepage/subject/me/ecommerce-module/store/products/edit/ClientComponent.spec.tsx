@@ -303,6 +303,30 @@ beforeEach(() => {
   mockUpdateRelation.mockResolvedValue(detail());
 });
 
+it("assigns the service funnel to the whole product in this store", () => {
+  const data = detail();
+  data.product.kind = "service";
+  data.workflow = {
+    funnelId: null,
+    options: [{ id: "funnel-a", slug: "work", title: "Design service" }],
+  };
+  mockRead.mockReturnValue({ data });
+  render(editor);
+  fireEvent.change(screen.getByRole("combobox", { name: /Service funnel/ }), {
+    target: { value: "funnel-a" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(mockUpdate).toHaveBeenCalledWith(
+    {
+      id: "seller",
+      storeId: "store",
+      productId: "product",
+      data: { workflow: { funnelId: "funnel-a", expectedFunnelId: null } },
+    },
+    expect.anything(),
+  );
+});
+
 it("labels offers with their saved prices and only saves the selected offer's draft", () => {
   const data = detail();
   data.offers = [

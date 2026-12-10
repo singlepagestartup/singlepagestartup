@@ -1,4 +1,4 @@
-import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as IStoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/model";
 import {
   taskChatStaffAuthor,
@@ -42,31 +42,29 @@ export class Service {
     task: ITask,
     channel: IChannel,
   ): Promise<ICrmWorkspaceParticipant[]> {
-    const { social, crm, ecommerce } = this.subject.modules;
+    const { social, ecommerce } = this.subject.modules;
     const storeGrants = this.subject.module.subjectsToEcommerceModuleStores;
     const identityLinks = this.subject.module.subjectsToSocialModuleProfiles;
-    const [memberships, assignments, authors, owners, orders] =
-      await Promise.all([
-        social.profilesToChats.find(criteria({ chatId: channel.chatId })),
-        crm.tasksToStages.find(criteria({ taskId: task.id, kind: "assigned" })),
-        this.subject.repository.workspaceStaffAuthors({
-          ...channel,
-          taskId: task.id,
-        }),
-        task.orderId
-          ? storeGrants.find(
-              criteria({
-                ecommerceModuleStoreId: task.storeId,
-                variant: "owner",
-              }),
-            )
-          : [],
-        task.orderId
-          ? ecommerce.storesToOrders.find(
-              criteria({ storeId: task.storeId, orderId: task.orderId }),
-            )
-          : [],
-      ]);
+    const [memberships, authors, owners, orders] = await Promise.all([
+      social.profilesToChats.find(criteria({ chatId: channel.chatId })),
+      this.subject.repository.workspaceStaffAuthors({
+        ...channel,
+        taskId: task.id,
+      }),
+      task.orderId
+        ? storeGrants.find(
+            criteria({
+              ecommerceModuleStoreId: task.storeId,
+              variant: "owner",
+            }),
+          )
+        : [],
+      task.orderId
+        ? ecommerce.storesToOrders.find(
+            criteria({ storeId: task.storeId, orderId: task.orderId }),
+          )
+        : [],
+    ]);
     const members = new Set<string>();
     const hiddenMembers = new Set<string>();
     for (const { chatId, profileId, variant } of memberships) {
@@ -76,13 +74,7 @@ export class Service {
       const linkedProfiles = variant === "hidden" ? hiddenMembers : members;
       linkedProfiles.add(profileId);
     }
-    const knownAssignees = new Set(
-      assignments.flatMap(({ taskId, kind, detail }) =>
-        taskId === task.id && kind === "assigned" && detail.assigneeId
-          ? [detail.assigneeId]
-          : [],
-      ),
-    );
+    const knownAssignees = new Set<string>();
     if (task.assigneeId) {
       knownAssignees.add(task.assigneeId);
     }

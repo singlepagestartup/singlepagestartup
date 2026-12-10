@@ -1,3 +1,4 @@
+import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
@@ -51,14 +52,15 @@ import {
   useFixtureEmbeddings,
 } from "../../test-utils/knowledge-embeddings";
 
-useFixtureEmbeddings();
+const secret = "training-employee-fixture-key";
+const employeeEmbedding = { secret, model: "text-embedding-3-large" };
+useFixtureEmbeddings(employeeEmbedding);
 
 const rollback = new Error("Remove employee training scenario fixtures");
 const previousKey = process.env.OPEN_AI_API_KEY;
-const secret = "training-fixture-openai-key";
 
 beforeAll(() => {
-  process.env.OPEN_AI_API_KEY = secret;
+  process.env.OPEN_AI_API_KEY = "personal-profile-fixture-key";
 });
 
 afterAll(async () => {
@@ -110,6 +112,26 @@ it("keeps employee training private and reports insufficient store funds in the 
         "25",
       );
 
+      const created = await subject.crmWorkspace.execute(owner.id, {
+        kind: "create-employee",
+        employee: {
+          storeId: store.id,
+          name: "Store employee",
+          operationKey: randomUUID(),
+        },
+      });
+      if (created.kind !== "create-employee") {
+        throw new Error("Expected the employee's training chat");
+      }
+      const employee = created.data;
+      await connectAgentProvider(
+        subject,
+        owner.id,
+        store.id,
+        employee.id,
+        secret,
+      );
+      await open(employee.id);
       const product = await ecommerce.product.create({
         data: { adminTitle: "Marketplace cover", kind: "service" },
       });
@@ -118,16 +140,17 @@ it("keeps employee training private and reports insufficient store funds in the 
       });
       const customerInstruction =
         "Render a marketplace image and close the paid order.";
-      const funnel = await crm.funnel.save({
+      const funnel = await ecommerce.storesToCrmModuleFunnels.save({
         storeId: store.id,
         kind: "individual-service",
         name: "Marketplace cover",
-        bindings: { offerIds: [offer.id] },
+
         definition: {
           initialStageId: "render-cover",
           stages: [
             {
               id: "render-cover",
+              defaultAssigneeSubjectId: employee.id,
               name: "Render cover",
               instruction: customerInstruction,
               output: "image",
@@ -145,9 +168,14 @@ it("keeps employee training private and reports insufficient store funds in the 
           ],
         },
       });
+      await ecommerce.storesToProductsToCrmModuleFunnels.assign({
+        storeId: store.id,
+        productId: product.id,
+        funnelId: funnel.id,
+      });
       let revision = funnel.revision;
       const saveFunnel = async (definition: typeof funnel.definition) => {
-        const updated = await crm.funnel.save({
+        const updated = await ecommerce.storesToCrmModuleFunnels.save({
           storeId: store.id,
           funnelId: funnel.id,
           expectedRevision: revision,
@@ -159,19 +187,6 @@ it("keeps employee training private and reports insufficient store funds in the 
         revision = updated.revision;
         return updated;
       };
-      const created = await subject.crmWorkspace.execute(owner.id, {
-        kind: "create-employee",
-        employee: {
-          storeId: store.id,
-          name: "Store employee",
-          operationKey: randomUUID(),
-        },
-      });
-      if (created.kind !== "create-employee") {
-        throw new Error("Expected the employee's training chat");
-      }
-      const employee = created.data;
-      await open(employee.id);
       const employeeRole =
         "Reply as a furniture specialist. ".repeat(140) +
         "Final training role sentence.";
@@ -384,7 +399,7 @@ it("keeps employee training private and reports insufficient store funds in the 
         .spyOn(globalThis, "fetch")
         .mockImplementation(async (url, options) => {
           if (String(url).endsWith("/embeddings")) {
-            return embeddingResponse(url, options);
+            return embeddingResponse(url, options, employeeEmbedding);
           }
           if (String(url).endsWith("/responses/input_tokens")) {
             return Response.json({
@@ -644,7 +659,7 @@ it("keeps employee training private and reports insufficient store funds in the 
           await providerFetch.withImplementation(
             async (url, options) => {
               if (String(url).endsWith("/embeddings")) {
-                return embeddingResponse(url, options);
+                return embeddingResponse(url, options, employeeEmbedding);
               }
               expect(String(url)).toBe("https://api.openai.com/v1/responses");
               const body = JSON.parse(String(options?.body));
@@ -876,7 +891,7 @@ it("keeps employee training private and reports insufficient store funds in the 
         await providerFetch.withImplementation(
           async (url, options) => {
             if (String(url).endsWith("/embeddings")) {
-              return embeddingResponse(url, options);
+              return embeddingResponse(url, options, employeeEmbedding);
             }
             expect(String(url)).toBe(
               "https://api.openai.com/v1/chat/completions",
@@ -1001,6 +1016,7 @@ it("manages the employee profile and keeps training attachments in its private S
         subject.crmWorkspace.execute(owner.id, createEmployee),
       ).resolves.toEqual(created);
       const { id, profileId, chatId, threadId } = created.data;
+      await connectAgentProvider(subject, owner.id, store.id, id, secret);
       const employeeScope = { storeId: store.id, subjectId: id };
       const initial = await subject.crmWorkspace.employeeDetail(
         owner.id,
@@ -1027,7 +1043,7 @@ it("manages the employee profile and keeps training attachments in its private S
         variant: "customer-work",
       });
       const shopperThread = await social.thread.create({ data: {} });
-      const funnel = await crm.funnel.save({
+      const funnel = await ecommerce.storesToCrmModuleFunnels.save({
         storeId: store.id,
         kind: "consultation",
         name: "Customer consultation",
@@ -1156,6 +1172,11 @@ it("manages the employee profile and keeps training attachments in its private S
         }
         return response;
       };
+      const manualText = "Фотографируйте каркас на сером фоне.";
+      const manualSummary = "В инструкции указан серый фон.";
+      let syntheses = 0;
+      let expectedEmbedding: typeof employeeEmbedding | undefined =
+        employeeEmbedding;
       const staffChatPath = `${subjectRoute}/${owner.id}/social-module/profiles/${actorProfile.id}/chats/${chatId}`;
       const staffProfilePath = `${staffChatPath}/profiles/${profileId}`;
       const shopperProfilePath = `${subjectRoute}/${buyer.id}/social-module/profiles/${buyerProfile.id}/chats/${shopperChat.id}/profiles/${profileId}`;
@@ -1199,8 +1220,26 @@ it("manages the employee profile and keeps training attachments in its private S
               data: await social.profile.findById({ id: profileId }),
             });
           }
+          if (pathname === "/v1/chat/completions") {
+            expect(destination.origin).toBe("https://api.openai.com");
+            expect(
+              new Headers(options?.headers).get("authorization") ===
+                `Bearer ${secret}`,
+            ).toBe(true);
+            const payload = JSON.parse(String(options?.body));
+            expect(payload.model).toBe("gpt-4.1-mini");
+            expect(JSON.stringify(payload.messages)).toContain(manualText);
+            syntheses++;
+            return Response.json({
+              id: randomUUID(),
+              choices: [
+                { finish_reason: "stop", message: { content: manualSummary } },
+              ],
+              usage: { prompt_tokens: 100, completion_tokens: 10 },
+            });
+          }
           if (pathname.endsWith("/embeddings")) {
-            return embeddingResponse(url, options);
+            return embeddingResponse(url, options, expectedEmbedding);
           }
           throw new Error(
             `Unexpected network pathname in staff chat fixture. ${pathname}`,
@@ -1442,25 +1481,70 @@ it("manages the employee profile and keeps training attachments in its private S
           title: "Материалы",
           content: "Каркас сделан из ясеня.",
         };
-        expect(
-          (
-            await request(
-              owner.id,
-              `${staffProfilePath}/knowledge/sources`,
-              "POST",
-              source,
-            )
-          ).status,
-        ).toBe(200);
-        const knowledge = await request(
-          owner.id,
-          `${staffProfilePath}/knowledge/sources`,
+        const staffSourcesPath = `${staffProfilePath}/knowledge/sources`;
+        const manual = new FormData();
+        manual.set("data", JSON.stringify(source));
+        manual.set(
+          "files",
+          new File([manualText], "photo-guide.txt", { type: "text/plain" }),
         );
-        expect(knowledge.status).toBe(200);
+        const createdSource = (
+          await (
+            await request(owner.id, staffSourcesPath, "POST", manual)
+          ).json()
+        ).data;
+        expect(createdSource).toMatchObject({
+          title: source.title,
+          indexedContentHash: createdSource.contentHash,
+        });
+        expect(syntheses).toBe(1);
+        expect(createdSource.content).toContain(source.content);
+        expect(createdSource.content).toContain(manualText);
+        expect(createdSource.content).toContain(manualSummary);
+        const sourcePath = `${staffSourcesPath}/${createdSource.id}`;
+        const editedSource = {
+          title: source.title,
+          content: "Каркас сделан из дуба.",
+          expectedTitle: source.title,
+          expectedContentHash: createdSource.contentHash,
+        };
+        const revised = (
+          await (
+            await request(owner.id, sourcePath, "PATCH", editedSource)
+          ).json()
+        ).data;
+        expect(syntheses).toBe(2);
+        expect(revised.content).toContain(editedSource.content);
+        expect(revised.content).toContain(manualSummary);
+        expect(revised.contentHash).not.toBe(createdSource.contentHash);
+        expect(revised.indexedContentHash).toBe(revised.contentHash);
+        const embeddings = () =>
+          network.mock.calls.filter(([url]) =>
+            String(url).endsWith("/embeddings"),
+          ).length;
+        const beforeReindex = embeddings();
+        expect(
+          (await request(owner.id, sourcePath + "/reindex", "POST")).status,
+        ).toBe(200);
+        expect(embeddings()).toBeGreaterThan(beforeReindex);
+        const filesPath = sourcePath + "/files";
+        const reanalyze = new FormData();
+        reanalyze.set("reanalyze", "true");
+        const beforeReanalysis = embeddings();
+        expect(
+          (await request(owner.id, filesPath, "POST", reanalyze)).status,
+        ).toBe(200);
+        expect(embeddings()).toBeGreaterThan(beforeReanalysis);
+        expect(syntheses).toBe(3);
+        const knowledge = await request(owner.id, staffSourcesPath);
         expect((await knowledge.json()).data).toContainEqual(
-          expect.objectContaining(source),
+          expect.objectContaining({
+            title: source.title,
+            content: revised.content,
+          }),
         );
 
+        expectedEmbedding = undefined;
         const ownNotesPath = `${subjectRoute}/${owner.id}/social-module/profiles/${actorProfile.id}/knowledge/sources/personal`;
         const firstNote = {
           title: "Мой стиль",
@@ -1513,6 +1597,7 @@ it("manages the employee profile and keeps training attachments in its private S
           actorProfileId: actorProfile.id,
         });
         expect(scope.personalKnowledgeSourceIds).toContain(createdNote.id);
+        expectedEmbedding = employeeEmbedding;
         const references = await staffTraining.references(
           scope,
           "Какой цвет я выбираю для макета?",
@@ -1525,6 +1610,53 @@ it("manages the employee profile and keeps training attachments in its private S
           text: expect.stringContaining(edit.content),
         });
         expect(preference?.text).not.toContain(firstNote.content);
+        const conn = await rbac.subjectsToIdentities.providerConnection(id);
+        if (!conn) throw new Error("Missing staff provider connection");
+        await subject.providerConnections.change(owner.id, {
+          ...employeeScope,
+          operation: "revoke",
+          connectionId: conn.id,
+          expectedVersion: conn.version,
+        });
+        const beforeRejection = embeddings();
+        for (const [path, method, data] of [
+          [
+            staffSourcesPath,
+            "POST",
+            { title: "Packaging", content: "Keep the protective wrap." },
+          ],
+          [
+            sourcePath,
+            "PATCH",
+            {
+              ...editedSource,
+              content: "Keep the protective wrap.",
+              expectedContentHash: revised.contentHash,
+            },
+          ],
+          [sourcePath + "/reindex", "POST", undefined],
+          [filesPath, "POST", reanalyze],
+        ] as const) {
+          expect(
+            (await request(owner.id, path, method, data, false)).status,
+          ).toBe(403);
+        }
+        expect(embeddings()).toBe(beforeRejection);
+        expect(syntheses).toBe(3);
+        const attached = (await (await request(owner.id, filesPath)).json())
+          .data;
+        expect(attached).toHaveLength(1);
+        expect(attached[0].file).toMatchObject({
+          adminTitle: "photo-guide.txt",
+        });
+        expect(
+          (await (await request(owner.id, staffSourcesPath)).json()).data,
+        ).toEqual([
+          expect.objectContaining({
+            id: revised.id,
+            content: revised.content,
+          }),
+        ]);
 
         const skill = {
           slug: "review",
@@ -1606,4 +1738,165 @@ it("manages the employee profile and keeps training attachments in its private S
     return;
   }
   throw new Error("The employee training fixture was not rolled back");
+});
+
+it("indexes each employee's training note with its current personal key", async () => {
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const { rbac, ecommerce, social } =
+          createService(createAppAssembly()).modules;
+        const subject = rbac.subject;
+        const owner = await subject.create({ data: {} });
+        const store = await ecommerce.store.create({ data: {} });
+        await rbac.subjectsToEcommerceModuleStores.create({
+          data: {
+            subjectId: owner.id,
+            ecommerceModuleStoreId: store.id,
+            variant: "owner",
+          },
+        });
+        const employee = async (name: string) => {
+          const row = await subject.crmWorkspace.execute(owner.id, {
+            kind: "create-employee",
+            employee: { storeId: store.id, name, operationKey: randomUUID() },
+          });
+          if (row.kind !== "create-employee")
+            throw new Error("Missing employee");
+          const chat = await social.chat.findById({ id: row.data.chatId });
+          if (!chat) throw new Error("Missing private training chat");
+          const scope = await subject.crmWorkspace.employees.scopeForChat(
+            owner.id,
+            chat,
+            row.data.threadId,
+          );
+          return {
+            id: row.data.id,
+            remember: (text: string) =>
+              new EmployeeTraining(subject).send({
+                actorId: owner.id,
+                actorProfileId: scope.actorProfileId,
+                chat,
+                threadId: row.data.threadId,
+                text: "Remember: " + text,
+                attachments: [],
+              }),
+          };
+        };
+        const first = await employee("Product editor");
+        const second = await employee("Store photographer");
+        const firstKey = "fixture-editor-key";
+        const secondKey = "fixture-photographer-key";
+        await connectAgentProvider(
+          subject,
+          owner.id,
+          store.id,
+          first.id,
+          firstKey,
+        );
+        const connection = () =>
+          rbac.subjectsToIdentities.providerConnection(first.id);
+        const original = await connection();
+        if (!original) throw new Error("Missing employee connection");
+        const network = jest
+          .spyOn(globalThis, "fetch")
+          .mockImplementation(() => {
+            throw new Error("Unexpected provider call");
+          });
+        const index = async (
+          agent: typeof first,
+          note: string,
+          key: string,
+        ) => {
+          network.mockImplementationOnce(async (url, init) => {
+            expect(JSON.parse(String(init?.body)).input.join(" ")).toContain(
+              note,
+            );
+            return embeddingResponse(url, init, {
+              model: employeeEmbedding.model,
+              secret: key,
+            });
+          });
+          const calls = network.mock.calls.length;
+          const result = await agent.remember(note);
+          expect(network.mock.calls).toHaveLength(calls + 1);
+          expect(result.id).toBeTruthy();
+        };
+        try {
+          await expect(second.remember("A key is required.")).rejects.toThrow(
+            "provider API key for this agent",
+          );
+          expect(network).not.toHaveBeenCalled();
+          const terms = {
+            maxInputTokens: 32000,
+            maxOutputTokens: 1,
+            maxCostUsd: "1",
+            inputUsdPerMillion: "0.13",
+            outputUsdPerMillion: "0",
+            settlementCurrency: "usd" as const,
+            workMultiplier: "1",
+            version: "fixture-embedding",
+          };
+          const binding = (model: string) => [
+            { capability: "embedding" as const, model, terms },
+          ];
+          await connectAgentProvider(
+            subject,
+            owner.id,
+            store.id,
+            second.id,
+            secondKey,
+            binding("text-embedding-3-small"),
+          );
+          await expect(
+            second.remember("A compatible index is required."),
+          ).rejects.toThrow("selected model is unavailable");
+          expect(network).not.toHaveBeenCalled();
+          const secondConnection =
+            await rbac.subjectsToIdentities.providerConnection(second.id);
+          if (!secondConnection) throw new Error("Missing second connection");
+          await subject.providerConnections.change(owner.id, {
+            operation: "rotate",
+            storeId: store.id,
+            subjectId: second.id,
+            connectionId: secondConnection.id,
+            expectedVersion: secondConnection.version,
+            secret: secondKey,
+            models: binding(employeeEmbedding.model),
+          });
+          await index(first, "Use metric units.", firstKey);
+          await index(second, "Use a neutral background.", secondKey);
+          const target = {
+            storeId: store.id,
+            subjectId: first.id,
+            connectionId: original.id,
+          };
+          const rotatedKey = "fixture-rotated-editor-key";
+          await subject.providerConnections.change(owner.id, {
+            ...target,
+            operation: "rotate",
+            expectedVersion: original.version,
+            secret: rotatedKey,
+          });
+          await index(first, "Keep dimensions in millimetres.", rotatedKey);
+          const rotated = await connection();
+          if (!rotated) throw new Error("Missing rotated connection");
+          await subject.providerConnections.change(owner.id, {
+            ...target,
+            operation: "revoke",
+            expectedVersion: rotated.version,
+          });
+          const before = network.mock.calls.length;
+          await expect(
+            first.remember("Record packaging dimensions."),
+          ).rejects.toThrow("provider API key for this agent");
+          expect(network.mock.calls).toHaveLength(before);
+          await index(second, "Retain the original photograph.", secondKey);
+        } finally {
+          network.mockRestore();
+        }
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
 });

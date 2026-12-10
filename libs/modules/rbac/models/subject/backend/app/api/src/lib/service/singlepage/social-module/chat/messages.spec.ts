@@ -5,9 +5,10 @@ import { Service } from "./messages";
 beforeEach(() => readFiles.mockReset());
 it("returns authors and all ordered attachments only for the authorized messages", async () => {
   const authors = {
-    find: jest
-      .fn()
-      .mockResolvedValue([{ messageId: "message", profileId: "owner" }]),
+    find: jest.fn().mockResolvedValue([
+      { messageId: "message", profileId: "reader", variant: "read" },
+      { messageId: "message", profileId: "owner", variant: "default" },
+    ]),
   };
   const links = {
     find: jest.fn().mockResolvedValue([
@@ -37,6 +38,7 @@ it("returns authors and all ordered attachments only for the authorized messages
       fileStorage: { file: { find: readFiles, readBytes } },
     },
   } as any).enrich([{ id: "message", description: "hello" }] as any);
+  expect(result[0].readerProfileIds).toEqual(["reader"]);
   expect(result[0].authorProfileIds).toEqual(["owner"]);
   expect(result[0].authorProfiles).toEqual([
     { id: "owner", title: { en: "Former member" }, subtitle: {}, avatar: null },
@@ -60,6 +62,70 @@ it("returns authors and all ordered attachments only for the authorized messages
       },
     }),
   );
+});
+
+it("projects the first read time and public profile only to a verified author in the thread", async () => {
+  const createdAt = new Date("2026-04-04T12:31:40Z");
+  const links = [
+    { messageId: "message", profileId: "sender", variant: "default" },
+    { messageId: "message", profileId: "sender", variant: "read", createdAt },
+    { messageId: "message", profileId: "reader", variant: "read", createdAt },
+    {
+      messageId: "elsewhere",
+      profileId: "stranger",
+      variant: "read",
+      createdAt,
+    },
+  ];
+  const presentation = jest.fn(async ({ id }) => ({
+    id,
+    title: { ru: id },
+    subtitle: {},
+    avatar: null,
+  }));
+  const authoredThreadMessages = jest
+    .fn()
+    .mockResolvedValueOnce(new Set(["message"]))
+    .mockResolvedValueOnce(new Set());
+  const service = new Service({
+    repository: { authoredThreadMessages },
+    modules: {
+      social: {
+        profilesToMessages: { find: async () => links },
+        messagesToFileStorageModuleFiles: { find: async () => [] },
+        profile: { profilePresentation: presentation },
+      },
+    },
+  } as any);
+  const scope = {
+    subjectId: "subject",
+    profileId: "sender",
+    chatId: "chat",
+    threadId: "thread",
+  };
+  const [own] = await service.enrich([{ id: "message" }] as any, scope);
+  expect(own.readReceipts).toEqual([
+    {
+      profile: {
+        id: "reader",
+        title: { ru: "reader" },
+        subtitle: {},
+        avatar: null,
+      },
+      readAt: createdAt,
+    },
+  ]);
+  expect(authoredThreadMessages).toHaveBeenCalledWith({
+    ...scope,
+    messageIds: ["message"],
+  });
+  presentation.mockClear();
+  const [other] = await service.enrich([{ id: "message" }] as any, {
+    ...scope,
+    profileId: "reader",
+  });
+  expect(other.readReceipts).toBeUndefined();
+  expect(presentation.mock.calls.map(([{ id }]) => id)).toEqual(["sender"]);
 });
 
 it("does not enumerate authors or files for an empty chat", async () => {

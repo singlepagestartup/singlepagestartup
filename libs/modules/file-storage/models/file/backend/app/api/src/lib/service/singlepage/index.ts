@@ -51,6 +51,31 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.withoutCommerceReceipts(files);
   }
 
+  async openPublicAsset(name: string) {
+    const relative = path.normalize(name);
+    if (!name || relative.startsWith("..") || path.isAbsolute(relative)) return;
+    for (const root of ["public", "apps/api/public"]) {
+      try {
+        const directory = await fs.realpath(root);
+        const location = await fs.realpath(path.join(directory, relative));
+        if (!location.startsWith(directory + path.sep)) return;
+        const file = Bun.file(location);
+        if (!(await file.exists())) continue;
+        const records = await this.findStoredObjectMetadata([
+          relative,
+          path.relative(directory, location),
+        ]);
+        if (records.some(isLegacyOrderReceipt)) return;
+        const visible = await this.repository.withoutCommerceReceipts(records);
+        if (visible.length !== records.length) return;
+        return file;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
+    return undefined;
+  }
+
   storedObjectKey(location: string) {
     if (/^https?:\/\//i.test(location)) {
       return location;

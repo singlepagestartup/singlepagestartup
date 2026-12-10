@@ -111,7 +111,7 @@ export function ProductForm({
           attributeIds: attributes.map(({ id }) => id),
           settings: {
             standalone: true,
-            requiresResultAcceptance: kind === "service",
+            ...(kind === "service" && { workPaymentMode: "fixed-result" }),
           },
         },
       });

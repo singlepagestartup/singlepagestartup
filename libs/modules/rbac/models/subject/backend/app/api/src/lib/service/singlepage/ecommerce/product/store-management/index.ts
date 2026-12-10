@@ -200,9 +200,7 @@ export class Service {
       );
       const attributes = catalog.offerAttributes.get(id) ?? [];
       const expression = Quote.offerFormula(attributes);
-      const metered =
-        settings.workPaymentMode === "metered" ||
-        (!settings.workPaymentMode && Quote.isWorkFormula(attributes));
+      const metered = settings.workPaymentMode === "metered";
       const workCurrencyId = metered
         ? Quote.workCurrencyId(attributes)
         : undefined;
@@ -324,6 +322,31 @@ export class Service {
     return detail;
   }
 
+  private async productWorkflow(scope: IProductScope) {
+    const { crm, ecommerce } = this.subject.modules;
+    const funnelId =
+      await ecommerce.storesToProductsToCrmModuleFunnels.forProduct(scope);
+    const options: { id: string; slug: string; title: string }[] = [];
+    let offset: number | undefined = 0;
+    while (offset !== undefined) {
+      const page = await ecommerce.storesToCrmModuleFunnels.list({
+        storeId: scope.storeId,
+        kind: "individual-service",
+        offset,
+      });
+      for (const funnel of page.items) {
+        if (!funnel.definition.maintenanceSourceId)
+          options.push({
+            id: funnel.id,
+            slug: funnel.slug,
+            title: funnel.name,
+          });
+      }
+      offset = page.nextOffset;
+    }
+    return { funnelId, options };
+  }
+
   private async readDetail(
     subjectId: string,
     scope: IProductScope,
@@ -378,6 +401,7 @@ export class Service {
       orders,
       relations,
       funnels,
+      workflow,
     ] = await Promise.all([
       this.offerSummaries(
         offers,
@@ -394,12 +418,13 @@ export class Service {
           )
         : undefined,
       canReadRelatedWork
-        ? this.subject.crmWorkspace.productFunnels(subjectId, {
-            ...scope,
-            offerIds: allOffers
-              .filter(({ storeId }) => storeId === scope.storeId)
-              .map(({ id }) => id),
-          })
+        ? this.subject.crmWorkspace.productFunnels(subjectId, scope)
+        : undefined,
+      canEdit &&
+      product.kind === "service" &&
+      product.type === "one_off" &&
+      offers.some((offer) => !offer.settings.closedForNewOrders)
+        ? this.productWorkflow(scope)
         : undefined,
     ]);
     const attributes = productAttributes.get(product.id) ?? [];
@@ -435,6 +460,7 @@ export class Service {
       }),
       orders,
       funnels,
+      workflow,
       relations,
     };
     return { detail, allOffers, formula, formulaVersion, offerAttributes };
@@ -733,7 +759,7 @@ export class Service {
       await ecommerce.storesToProducts.update({
         id: offer.id,
         data: {
-          settings: { ...otherSettings, requiresResultAcceptance: false },
+          settings: otherSettings,
         },
       });
       return;
@@ -748,19 +774,14 @@ export class Service {
       );
       const usd = catalog.currencies.find(({ slug }) => slug === "usd");
       if (changes.reserveUsd !== undefined) {
-        if (!current.canEditProduct) {
-          throw new Error(
-            "Permission error. Only the product owner can edit the work reserve",
-          );
-        }
         const key = "work_request_reserve_usd";
         const existing = (
-          catalog.productAttributes.get(scope.productId) ?? []
+          catalog.storeAttributes.get(scope.storeId) ?? []
         ).find((attribute) => attribute.key === key);
         await this.subject.ecommerceCatalog.setAttribute({
           subjectId,
           data: {
-            owner: { type: "product", id: scope.productId },
+            owner: { type: "store", id: scope.storeId },
             key,
             field: "number",
             type: existing?.type === "price" ? "price" : "feature",
@@ -798,7 +819,6 @@ export class Service {
         settings: {
           ...otherSettings,
           standalone: true,
-          requiresResultAcceptance: changes.mode === "fixed-result",
           workPaymentMode: changes.mode,
         },
       },
@@ -977,285 +997,283 @@ export class Service {
     if (changes.offer?.workPayment) {
       catalogLocks.push("attribute-keys");
     }
-    return this.subject.repository.withCatalogLock(
-      catalogLocks,
-      async () => {
-        const {
-          detail: current,
-          allOffers,
-          formula,
-          formulaVersion,
-          offerAttributes,
-        } = await this.readDetail(subjectId, scope);
-        const offer =
-          changes.offer &&
-          current.offers.find(({ id }) => id === changes.offer?.id);
-        const relation = changes.relation;
-        const relationOfferId =
-          relation && "offerId" in relation ? relation.offerId : undefined;
-        const relationOffer = relationOfferId
-          ? current.offers.find(({ id }) => id === relationOfferId)
-          : undefined;
-        const productCommerce =
-          changes.productPrices.length > 0 ||
-          changes.productNewPrices.length > 0 ||
-          (relation?.kind === "remove-price" && relation.owner === "product");
-        if (
-          (changes.product ||
-            changes.translations ||
-            productCommerce ||
-            (relation && !relationOfferId)) &&
-          !current.canEditProduct
-        ) {
-          throw new Error(
-            "Permission error. This product's description cannot be edited for this store",
-          );
-        }
-        if (
-          (changes.offer && !offer?.editable) ||
-          (relationOfferId && !relationOffer?.editable)
-        ) {
-          throw new Error(
-            "Permission error. This offer cannot be edited for this store",
-          );
-        }
-        const formulaOfferId = changes.priceFormula?.offerId;
-        const formulaOffer = current.offers.find(
-          ({ id }) => id === formulaOfferId,
-        );
-        const selectedFormula = formulaOfferId
-          ? formulaOffer?.priceFormula
-          : current.priceFormula;
-        if (changes.priceFormula && !selectedFormula?.editable) {
-          throw new Error(
-            "Permission error. This product's price formula cannot be edited for this store",
-          );
-        }
-        const affectsProductOffers =
-          (changes.priceFormula && !formulaOfferId) ||
+    return this.subject.repository.withCatalogLock(catalogLocks, async () => {
+      const {
+        detail: current,
+        allOffers,
+        formula,
+        formulaVersion,
+        offerAttributes,
+      } = await this.readDetail(subjectId, scope);
+      const offer =
+        changes.offer &&
+        current.offers.find(({ id }) => id === changes.offer?.id);
+      const relation = changes.relation;
+      const relationOfferId =
+        relation && "offerId" in relation ? relation.offerId : undefined;
+      const relationOffer = relationOfferId
+        ? current.offers.find(({ id }) => id === relationOfferId)
+        : undefined;
+      const productCommerce =
+        changes.productPrices.length > 0 ||
+        changes.productNewPrices.length > 0 ||
+        (relation?.kind === "remove-price" && relation.owner === "product");
+      if (
+        (changes.product ||
+          changes.translations ||
           productCommerce ||
-          (relation && !relationOfferId);
-        const scopedOffers = changes.priceFormula ? allOffers : current.offers;
-        const offerIds = affectsProductOffers
-          ? scopedOffers.map(({ id }) => id)
-          : [offer?.id, relationOffer?.id, formulaOfferId].filter(
-              (id) => id !== undefined,
+          (relation && !relationOfferId)) &&
+        !current.canEditProduct
+      ) {
+        throw new Error(
+          "Permission error. This product's description cannot be edited for this store",
+        );
+      }
+      if (
+        (changes.offer && !offer?.editable) ||
+        (relationOfferId && !relationOffer?.editable)
+      ) {
+        throw new Error(
+          "Permission error. This offer cannot be edited for this store",
+        );
+      }
+      if (changes.workflow && !current.workflow) {
+        throw new Error(
+          "Permission error. This store product's funnel cannot be edited",
+        );
+      }
+      const formulaOfferId = changes.priceFormula?.offerId;
+      const formulaOffer = current.offers.find(
+        ({ id }) => id === formulaOfferId,
+      );
+      const selectedFormula = formulaOfferId
+        ? formulaOffer?.priceFormula
+        : current.priceFormula;
+      if (changes.priceFormula && !selectedFormula?.editable) {
+        throw new Error(
+          "Permission error. This product's price formula cannot be edited for this store",
+        );
+      }
+      const affectsProductOffers =
+        (changes.priceFormula && !formulaOfferId) ||
+        productCommerce ||
+        (relation && !relationOfferId);
+      const scopedOffers = changes.priceFormula ? allOffers : current.offers;
+      const offerIds = affectsProductOffers
+        ? scopedOffers.map(({ id }) => id)
+        : [offer?.id, relationOffer?.id, formulaOfferId].filter(
+            (id) => id !== undefined,
+          );
+      return stock.withOfferLocks({ offerIds }, async () => {
+        if (changes.priceFormula) {
+          if (changes.priceFormula.expected !== selectedFormula?.expression) {
+            throw new Error(
+              "Conflict error. The price formula changed. Reload it before saving",
             );
-        return stock.withOfferLocks({ offerIds }, async () => {
-          if (changes.priceFormula) {
-            if (changes.priceFormula.expected !== selectedFormula?.expression) {
+          }
+          const rows = formulaOfferId
+            ? (offerAttributes.get(formulaOfferId) ?? [])
+            : [];
+          await this.savePriceFormula(
+            formulaOfferId
+              ? { type: "offer", id: formulaOfferId }
+              : { type: "product", id: scope.productId },
+            changes.priceFormula.expression,
+            formulaOfferId
+              ? rows.find(({ key }) => key === "price_formula")
+              : formula,
+            formulaOfferId
+              ? rows.find(({ key }) => key === "formula_version")
+              : formulaVersion,
+          );
+        }
+        if (changes.product) {
+          const {
+            expectedUpdatedAt,
+            language,
+            title,
+            shortDescription,
+            description,
+          } = changes.product;
+          await this.updateTranslations(current.product, {
+            expectedUpdatedAt,
+            entries: { [language]: { title, shortDescription, description } },
+          });
+        }
+        if (changes.translations) {
+          await this.updateTranslations(current.product, changes.translations);
+        }
+        const productOwner: IPriceOwner = {
+          type: "product",
+          id: current.product.id,
+        };
+        for (const price of changes.productPrices) {
+          const existing = current.productPrices.find(
+            ({ attributeId, currencyId }) =>
+              attributeId === price.attributeId &&
+              currencyId === price.currencyId,
+          );
+          if (!existing?.editable || existing.amount !== price.expectedAmount) {
+            throw new Error(
+              "Conflict error. The price changed. Reload it before saving",
+            );
+          }
+          await this.updateAttributeValue(productOwner, existing.attributeId, {
+            number: price.amount,
+          });
+        }
+        await this.addPrices(
+          productOwner,
+          current.offers,
+          changes.productNewPrices,
+        );
+        if (changes.offer && offer) {
+          const { sku, prices, newPrices, removedPrices, workPayment } =
+            changes.offer;
+          const offerOwner: IPriceOwner = { type: "offer", id: offer.id };
+          const removals = [...removedPrices];
+          if (
+            relation?.kind === "remove-price" &&
+            relationOffer?.id === offer.id
+          ) {
+            removals.push(relation);
+          }
+          const priceTitles =
+            await this.subject.ecommerceCatalog.offerPriceTitles(
+              {
+                ...scope,
+                language: changes.language ?? changes.product?.language,
+              },
+              [...prices, ...newPrices],
+            );
+          if (sku) {
+            if (sku.expected !== offer.sku) {
               throw new Error(
-                "Conflict error. The price formula changed. Reload it before saving",
+                "Conflict error. The SKU changed. Reload it before saving",
               );
             }
-            const rows = formulaOfferId
-              ? (offerAttributes.get(formulaOfferId) ?? [])
-              : [];
-            await this.savePriceFormula(
-              formulaOfferId
-                ? { type: "offer", id: formulaOfferId }
-                : { type: "product", id: scope.productId },
-              changes.priceFormula.expression,
-              formulaOfferId
-                ? rows.find(({ key }) => key === "price_formula")
-                : formula,
-              formulaOfferId
-                ? rows.find(({ key }) => key === "formula_version")
-                : formulaVersion,
+            const [used] = await ecommerce.storesToProducts.find(
+              criteria({ sku: sku.value }),
             );
-          }
-          if (changes.product) {
-            const {
-              expectedUpdatedAt,
-              language,
-              title,
-              shortDescription,
-              description,
-            } = changes.product;
-            await this.updateTranslations(current.product, {
-              expectedUpdatedAt,
-              entries: { [language]: { title, shortDescription, description } },
+            if (used && used.id !== offer.id) {
+              throw new Error("Conflict error. The SKU is already in use");
+            }
+            const updated = await ecommerce.storesToProducts.update({
+              id: offer.id,
+              data: { sku: sku.value },
             });
+            if (!updated) {
+              throw new Error("Conflict error. The offer changed");
+            }
           }
-          if (changes.translations) {
-            await this.updateTranslations(
-              current.product,
-              changes.translations,
-            );
-          }
-          const productOwner: IPriceOwner = {
-            type: "product",
-            id: current.product.id,
-          };
-          for (const price of changes.productPrices) {
-            const existing = current.productPrices.find(
+          const attributes = offerAttributes.get(offer.id) ?? [];
+          for (const price of prices) {
+            const existing = offer.prices.find(
               ({ attributeId, currencyId }) =>
                 attributeId === price.attributeId &&
                 currencyId === price.currencyId,
             );
+            const attribute = attributes.find(
+              ({ id }) => id === price.attributeId,
+            );
             if (
               !existing?.editable ||
-              existing.amount !== price.expectedAmount
+              existing.amount !== price.expectedAmount ||
+              !attribute
             ) {
               throw new Error(
                 "Conflict error. The price changed. Reload it before saving",
               );
             }
-            await this.updateAttributeValue(
-              productOwner,
-              existing.attributeId,
-              { number: price.amount },
-            );
-          }
-          await this.addPrices(
-            productOwner,
-            current.offers,
-            changes.productNewPrices,
-          );
-          if (changes.offer && offer) {
-            const { sku, prices, newPrices, removedPrices, workPayment } =
-              changes.offer;
-            const offerOwner: IPriceOwner = { type: "offer", id: offer.id };
-            const removals = [...removedPrices];
-            if (
-              relation?.kind === "remove-price" &&
-              relationOffer?.id === offer.id
-            ) {
-              removals.push(relation);
-            }
-            const priceTitles =
-              await this.subject.ecommerceCatalog.offerPriceTitles(
-                {
-                  ...scope,
-                  language: changes.language ?? changes.product?.language,
-                },
-                [...prices, ...newPrices],
-              );
-            if (sku) {
-              if (sku.expected !== offer.sku) {
-                throw new Error(
-                  "Conflict error. The SKU changed. Reload it before saving",
-                );
-              }
-              const [used] = await ecommerce.storesToProducts.find(
-                criteria({ sku: sku.value }),
-              );
-              if (used && used.id !== offer.id) {
-                throw new Error("Conflict error. The SKU is already in use");
-              }
-              const updated = await ecommerce.storesToProducts.update({
-                id: offer.id,
-                data: { sku: sku.value },
-              });
-              if (!updated) {
-                throw new Error("Conflict error. The offer changed");
-              }
-            }
-            const attributes = offerAttributes.get(offer.id) ?? [];
-            for (const price of prices) {
-              const existing = offer.prices.find(
-                ({ attributeId, currencyId }) =>
-                  attributeId === price.attributeId &&
-                  currencyId === price.currencyId,
-              );
-              const attribute = attributes.find(
-                ({ id }) => id === price.attributeId,
-              );
-              if (
-                !existing?.editable ||
-                existing.amount !== price.expectedAmount ||
-                !attribute
-              ) {
-                throw new Error(
-                  "Conflict error. The price changed. Reload it before saving",
-                );
-              }
-              const value: TAttributeValue = {
-                adminTitle: priceTitles.get(price.currencyId),
+            const value: TAttributeValue = {
+              adminTitle: priceTitles.get(price.currencyId),
+            };
+            if (attribute.field === "string") {
+              const localized = attribute.localizedText ?? {
+                en: attribute.text,
               };
-              if (attribute.field === "string") {
-                const localized = attribute.localizedText ?? {
-                  en: attribute.text,
-                };
-                value.string = Object.fromEntries(
-                  Object.entries(localized).map(([language, amount]) => [
-                    language,
-                    amount?.trim() ? price.amount : amount,
-                  ]),
-                );
-              } else {
-                value.number = price.amount;
-              }
-              await this.updateAttributeValue(
-                offerOwner,
-                existing.attributeId,
-                value,
-              );
-            }
-            await this.addPrices(offerOwner, [offer], newPrices, priceTitles);
-            await this.removePrices(
-              offerOwner,
-              offer.prices,
-              removals,
-              newPrices.length,
-            );
-            if (workPayment) {
-              await this.updateWorkPayment(
-                subjectId,
-                scope,
-                current,
-                offer,
-                workPayment,
+              value.string = Object.fromEntries(
+                Object.entries(localized).map(([language, amount]) => [
+                  language,
+                  amount?.trim() ? price.amount : amount,
+                ]),
               );
             } else {
-              await this.validateWorkOfferPrices(
-                offer,
-                [...prices, ...newPrices],
-                removals,
-              );
+              value.number = price.amount;
             }
-          }
-          if (relation?.kind === "remove-price") {
-            if (relationOffer && relationOffer.id !== offer?.id) {
-              await this.removePrices(
-                { type: "offer", id: relationOffer.id },
-                relationOffer.prices,
-                [relation],
-              );
-              await this.validateWorkOfferPrices(relationOffer, [], [relation]);
-            } else if (!relationOffer) {
-              await this.removePrices(
-                productOwner,
-                current.productPrices,
-                [relation],
-                changes.productNewPrices.length,
-              );
-            }
-          } else if (relation?.kind === "attach-attribute") {
-            const access = await this.storeAccess(subjectId, scope.storeId);
-            await this.attachOfferAttributes(
-              scope.storeId,
-              relation.offerId,
-              [relation.attributeId],
-              access.canReadCosts,
-            );
-          } else if (relation) {
-            const owner = relationOffer
-              ? { type: "offer" as const, id: relationOffer.id }
-              : productOwner;
-            await new Relations(this.subject).update(
-              current.product.id,
-              relation,
-              (id, value) => this.updateAttributeValue(owner, id, value),
+            await this.updateAttributeValue(
+              offerOwner,
+              existing.attributeId,
+              value,
             );
           }
-          if (formulaOfferId)
-            await this.subject.ecommerceCatalog.validateWorkOffer(
-              formulaOfferId,
+          await this.addPrices(offerOwner, [offer], newPrices, priceTitles);
+          await this.removePrices(
+            offerOwner,
+            offer.prices,
+            removals,
+            newPrices.length,
+          );
+          if (workPayment) {
+            await this.updateWorkPayment(
+              subjectId,
+              scope,
+              current,
+              offer,
+              workPayment,
             );
-          return this.detail(subjectId, scope, undefined, includeRelations);
-        });
-      },
-    );
+          } else {
+            await this.validateWorkOfferPrices(
+              offer,
+              [...prices, ...newPrices],
+              removals,
+            );
+          }
+        }
+        if (relation?.kind === "remove-price") {
+          if (relationOffer && relationOffer.id !== offer?.id) {
+            await this.removePrices(
+              { type: "offer", id: relationOffer.id },
+              relationOffer.prices,
+              [relation],
+            );
+            await this.validateWorkOfferPrices(relationOffer, [], [relation]);
+          } else if (!relationOffer) {
+            await this.removePrices(
+              productOwner,
+              current.productPrices,
+              [relation],
+              changes.productNewPrices.length,
+            );
+          }
+        } else if (relation?.kind === "attach-attribute") {
+          const access = await this.storeAccess(subjectId, scope.storeId);
+          await this.attachOfferAttributes(
+            scope.storeId,
+            relation.offerId,
+            [relation.attributeId],
+            access.canReadCosts,
+          );
+        } else if (relation) {
+          const owner = relationOffer
+            ? { type: "offer" as const, id: relationOffer.id }
+            : productOwner;
+          await new Relations(this.subject).update(
+            current.product.id,
+            relation,
+            (id, value) => this.updateAttributeValue(owner, id, value),
+          );
+        }
+        if (changes.workflow) {
+          await ecommerce.storesToProductsToCrmModuleFunnels.assign({
+            ...scope,
+            ...changes.workflow,
+          });
+        }
+        if (formulaOfferId)
+          await this.subject.ecommerceCatalog.validateWorkOffer(formulaOfferId);
+        return this.detail(subjectId, scope, undefined, includeRelations);
+      });
+    });
   }
 }

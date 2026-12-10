@@ -20,7 +20,7 @@ same paths from `this.service`. For checkout, use the resolved Order's
 `paymentIntent` and `ordersToBillingModulePaymentIntents` so both payment and
 reservation handling respect its overrides.
 
-The Agent route mounted in `apps/api/app.ts` at `/api/rbac/subjects/:id/stores/:storeId/provider-connections` can be removed once clients send `reservationId` for funding and reconciliation and no longer read Agent trace fields from wallet history.
+The store owner can fund or reconcile provider work through `/api/rbac/subjects/:id/stores/:storeId/provider-connections`. Both commands require the Execution ID and its provider connection ID. RBAC uses the Execution’s reservation to apply the command.
 
 ### Current-Subject cart components
 
@@ -898,9 +898,26 @@ Messages received after unread tracking begins count toward the badge. A
 chat’s badge sums its threads. The last message time includes earlier history.
 
 `POST /api/rbac/subjects/:id/social-module/chats/:socialModuleChatId/threads/:socialModuleThreadId/read`
-advances the acting Subject’s read position through the supplied `messageId`.
-The message must belong to both the chat and thread. The operation returns the
-remaining unread counts for the thread and chat.
+records a receipt for the supplied `messageId` and `profileId`. The Subject
+must own the Profile, and the Profile must be a participant in the chat. The
+message must be visible in the specified thread. Older clients may omit the
+Profile ID when the Subject has exactly one eligible Profile in the chat.
+The response includes the remaining unread counts for that Profile in the
+thread and chat.
+
+The web chat records a receipt when a message intersects the viewport of the
+focused tab. Scrolling past a message leaves it unread. Reopening a message
+reuses its existing receipt. Senders see one check after the message is saved
+and two when another Profile has read it. Clicking the checks or right-clicking
+the message shows the readers and their first read times.
+
+The thread presence endpoint returns website availability for human Profiles
+visible to the requesting member. A human Subject's active WebSocket makes
+each of their Profiles in that discussion available. Heartbeats confirm the
+connection, and closing the last tab takes the Subject offline. The UI refreshes
+presence every ten seconds while the chat is visible. A silent connection
+expires after 45 seconds. Notification checks delivery separately by waiting
+for a socket write acknowledgement.
 
 ### OpenRouter decisions and automatic replies
 
@@ -967,6 +984,10 @@ Stable thread/Profile sessions group answering, summary and JEV requests in
 OpenRouter. Initial and tool-triggered Knowledge search passes that session to
 embedding requests through `x-session-id`. Persistent instructions precede
 changing Knowledge fragments and conversation state.
+
+### Agent provider keys
+
+Create the agent Subject first. An administrator can set its OpenAI or OpenRouter key in the Subject’s Identities tab. A store owner can also set it on the employee’s card. The Subject owns the outbound Identity. A new execution checks the agent’s access to the store separately and pins the credential version before reserving funds.
 
 ### Internal Identity and checkout calls
 

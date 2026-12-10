@@ -1,3 +1,5 @@
+import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
+import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
 import {
@@ -13,7 +15,10 @@ import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { KV_PROVIDER } from "@sps/shared-utils";
-import { workAccounts } from "../../test-utils/work-accounts";
+import {
+  expectWorkPayment,
+  workAccounts,
+} from "../../test-utils/work-accounts";
 
 const rollback = new Error("Rollback metered brief fixture");
 const formula = "provider_usd * (1 + work_markup_percent / 100)";
@@ -29,8 +34,7 @@ afterAll(async () => {
 it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
   "handles the first text request for a USD brief (%s)",
   async (balance) => {
-    const previousKey = process.env.OPEN_AI_API_KEY;
-    process.env.OPEN_AI_API_KEY = "offline-metered-brief";
+    const credential = "offline-metered-brief";
     const briefRequest =
       "My company builds websites. Please start my business brief.";
     let verifyProviderHold: (() => Promise<void>) | undefined;
@@ -38,6 +42,10 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (url, options) => {
         expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
+        expect(
+          new Headers(options?.headers).get("authorization") ===
+            `Bearer ${credential}`,
+        ).toBe(true);
         const request = JSON.parse(String(options?.body));
         const context = JSON.stringify(request.messages);
         const isPdf = context.includes("requested PDF content");
@@ -56,7 +64,6 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             reply: pdfReply,
             artifactText:
               "Business brief\nGoal: open a new store.\nOpen question: what is the budget?",
-            actionId: null,
           });
         }
         return Response.json({
@@ -70,6 +77,11 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         const worker = createService(createAppAssembly());
         const { billing, crm, ecommerce, fileStorage, rbac } = worker.modules;
         const subject = rbac.subject;
+        const delivery = subject.messageDelivery;
+        worker.modules.social.message.configureDelivery({
+          created: (id) => delivery.publish(id),
+          linked: (id) => delivery.linked(id),
+        });
         const [owner, buyer] = [
           await subject.create({ data: {} }),
           await subject.create({ data: {} }),
@@ -134,9 +146,15 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           });
           if (result.kind !== "create-employee")
             throw new Error("Expected a store employee");
-          return { id: result.data.id, wallet: await open(result.data.id) };
+          await connectAgentProvider(
+            subject,
+            owner.id,
+            store.id,
+            result.data.id,
+            credential,
+          );
+          return { ...result.data, wallet: await open(result.data.id) };
         };
-        const intakeEmployee = await createEmployee("Terms specialist");
         const workEmployee = await createEmployee("Brief specialist");
 
         const catalog = subject.ecommerceCatalog;
@@ -165,7 +183,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         await catalog.setAttribute({
           subjectId: owner.id,
           data: {
-            owner: { type: "product", id: product.id },
+            owner: { type: "store", id: store.id },
             key: "work_request_reserve_usd",
             field: "number",
             number: "2",
@@ -181,13 +199,12 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           },
         });
         const startsInTerms = balance === "funded" || balance === "primary";
-        await crm.funnel.save({
+        const saved = await ecommerce.storesToCrmModuleFunnels.save({
           storeId: store.id,
           name: "Metered business brief",
           kind: "individual-service",
-          bindings: { offerIds: [offer.id] },
+          bindings: {},
           definition: {
-            progression: "linear",
             initialStageId: startsInTerms ? "terms" : "work",
             stages: [
               ...(!startsInTerms
@@ -197,7 +214,8 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
                       id: "terms",
                       name: "Terms",
                       output: "chat" as const,
-                      defaultAssigneeSubjectId: intakeEmployee.id,
+                      defaultAssigneeSubjectId: workEmployee.id,
+                      provider: { modelId: "gpt-6.2-sol" },
                       instruction:
                         "Answer questions about the offer and ask what brief the customer needs.",
                       evidenceInstruction:
@@ -227,6 +245,11 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             ],
           },
         });
+        await ecommerce.storesToProductsToCrmModuleFunnels.assign({
+          storeId: store.id,
+          productId: product.id,
+          funnelId: saved.id,
+        });
         const work = subject.customerWork;
         const view = await work.execute(buyer.id, {
           operation: "add",
@@ -246,6 +269,12 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         const orderWork = ecommerce.order.work;
         const walletBalance = (id: string) =>
           billing.walletsToCurrencies.total(id, usd.id);
+        const newOrder = jest.spyOn(ecommerce.order, "create");
+        const purchases = () =>
+          ecommerce.ordersToBillingModuleTransactions.findAllocations({
+            orderId: orderScope.orderId,
+            variants: ["purchase"],
+          });
         const starting = await walletBalance(selectedWallet);
         const order = await orderWork.findByOrder(view.orderId);
         expect(order).toMatchObject({
@@ -262,18 +291,22 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         if (startsInTerms) {
           expect(await crm.task.get(scope)).toMatchObject({
             stageId: "terms",
-            status: "waiting",
+            status: "active",
             deadlineAt: null,
             nextActionAt: null,
           });
-          const [greeting] = await work.listPendingWork({
-            taskId: scope.taskId,
-          });
-          if (greeting)
-            expect((await worker.dispatch(greeting)).state).toBe("delivered");
         } else {
           expect((await crm.task.get(scope)).stageId).toBe("work");
         }
+
+        const [opening] = await work.listPendingWork({ taskId: scope.taskId });
+        expect(opening).toBeDefined();
+        const opened = await worker.dispatch(opening);
+        expect(opened.state).toBe(
+          balance === "missing" || balance === "insufficient"
+            ? "failed"
+            : "delivered",
+        );
 
         const sendBrief = async (text: string) => {
           const sent = await work.execute(buyer.id, {
@@ -293,7 +326,37 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             throw new Error("Expected work for the incoming message");
           return pending;
         };
+        const earlierCharges = await purchases();
+        if (startsInTerms) {
+          expect(earlierCharges).not.toHaveLength(0);
+          await catalog.setAttribute({
+            subjectId: owner.id,
+            data: {
+              owner: { type: "offer", id: offer.id },
+              key: "price_formula",
+              field: "formula",
+              formula: "provider_usd * 3",
+            },
+          });
+        }
+        const process = async (input: { eventId: string }) => {
+          const result = await subject.handleChatInput(workEmployee.id, {
+            kind: "message",
+            id: input.eventId,
+          });
+          if (!result)
+            throw new Error(
+              "Expected an execution for the current buyer message",
+            );
+          return result;
+        };
         const request = await sendBrief(briefRequest);
+        const repeat = () =>
+          subject.handleChatInput(workEmployee.id, {
+            kind: "message",
+            id: request.eventId,
+          });
+
         verifyProviderHold = async () => {
           const hold = await subject.workLedger.customerRequest(
             store.id,
@@ -309,24 +372,26 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           expect(new Decimal(hold!.amount).eq(2)).toBe(true);
         };
         if (balance === "insufficient" || balance === "missing") {
-          expect((await worker.dispatch(request)).state).toBe("failed");
-          const [notice] = await worker.modules.social.message.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "workReplyKey",
-                    method: "eq",
-                    value: customerWorkReplyFailureNoticeKey(request.eventId),
-                  },
-                ],
+          expect((await process(request)).state).toBe("failed");
+          const failureNotices = () =>
+            worker.modules.social.message.find({
+              params: {
+                filters: {
+                  and: [
+                    {
+                      column: "workReplyKey",
+                      method: "eq",
+                      value: customerWorkReplyFailureNoticeKey(request.eventId),
+                    },
+                  ],
+                },
               },
-            },
-          });
+            });
+          const [notice] = await failureNotices();
+          expect(notice).toBeDefined();
           expect(
-            (await crm.tasksToStages.findById({ id: request.eventId }))
-              ?.pending,
-          ).toBe(false);
+            await crm.tasksToStages.findById({ id: request.eventId }),
+          ).toBeFalsy();
           expect(notice?.metadata).toMatchObject({
             customerWorkReplyFailure:
               balance === "missing" ? "wallet-unavailable" : "wallet-balance",
@@ -338,8 +403,43 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           expect(
             new Decimal(await walletBalance(selectedWallet)).isZero(),
           ).toBe(true);
+          const employeeReads = () =>
+            worker.modules.social.profilesToMessages.find({
+              params: {
+                filters: {
+                  and: [
+                    {
+                      column: "messageId",
+                      method: "eq",
+                      value: request.eventId,
+                    },
+                    {
+                      column: "profileId",
+                      method: "eq",
+                      value: workEmployee.profileId,
+                    },
+                    { column: "variant", method: "eq", value: "read" },
+                  ],
+                },
+              },
+            });
+          const executionIds = async () =>
+            (await worker.findForTask(scope))
+              .filter((row) => row.eventId === request.eventId)
+              .map((row) => row.id)
+              .sort();
+          const failedExecutions = await executionIds();
+          expect(await employeeReads()).toEqual([]);
           const calls = provider.mock.calls.length;
-          expect((await worker.dispatch(request)).state).toBe("failed");
+          expect(await repeat()).toBeFalsy();
+          expect(await executionIds()).toEqual(failedExecutions);
+          expect(await employeeReads()).toEqual([]);
+          expect((await failureNotices()).map((row) => row.id)).toEqual([
+            notice.id,
+          ]);
+          expect(
+            await subject.workLedger.customerRequest(store.id, request.eventId),
+          ).toBeFalsy();
           expect(provider).toHaveBeenCalledTimes(calls);
           expect(
             await ecommerce.ordersToBillingModuleTransactions.findAllocations({
@@ -369,41 +469,149 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             );
             expect(hold?.state).toBe("held");
           };
-          const delivered = await worker.dispatch(resumed);
+          const delivered = await process(resumed);
           expect(delivered.state).toBe("delivered");
           expect(
-            (await orderWork.findByOrder(view.orderId))?.sharedDocument
-              ?.mimeType,
+            (await orderWork.findByOrder(view.orderId))?.files.at(-1)
+              ?.originalMimeType,
           ).toBe("application/pdf");
+          const executions = (await worker.findForTask(scope)).filter(
+            ({ eventId }) => eventId === resumed.eventId,
+          );
+          expect(executions.map(({ stepKey }) => stepKey).sort()).toEqual([
+            "reply",
+            "stage-check",
+          ]);
+          const transactions = await Promise.all(
+            executions.map(({ id }) => worker.transactionIds(id)),
+          );
           expect(
-            await ecommerce.ordersToBillingModuleTransactions.findAllocations({
-              orderId: orderScope.orderId,
-              variants: ["purchase"],
-            }),
-          ).toHaveLength(1);
+            (await purchases())
+              .map(({ transactionId }) => transactionId)
+              .sort(),
+          ).toEqual(
+            transactions.map((ids) => ids.get("customer-payment")).sort(),
+          );
           throw rollback;
         }
-        const reply = await worker.dispatch(request);
+        const acknowledge = CustomerWork.prototype.ack;
+        let interrupted = false;
+        const deferred =
+          balance === "funded"
+            ? jest
+                .spyOn(CustomerWork.prototype, "ack")
+                .mockImplementation(async function (this: CustomerWork, input) {
+                  if (
+                    !interrupted &&
+                    input.messageId === request.eventId &&
+                    !input.failed
+                  ) {
+                    interrupted = true;
+                    return false;
+                  }
+                  return acknowledge.call(this, input);
+                })
+            : undefined;
+        let reply;
+        try {
+          reply = await process(request);
+        } finally {
+          deferred?.mockRestore();
+        }
+        if (interrupted) {
+          expect(reply.state).toBe("queued");
+          const runs = await worker.findForTask(scope);
+          const completedReply = runs.find(
+            (row) =>
+              row.eventId === request.eventId &&
+              row.state === "delivered" &&
+              row.stepKey !== "stage-check",
+          );
+          if (!completedReply)
+            throw new Error(
+              "Missing delivered execution after a skipped acknowledgement",
+            );
+          const published = await worker.messageLinks.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "executionId",
+                    method: "eq",
+                    value: completedReply.id,
+                  },
+                  { column: "variant", method: "eq", value: "output" },
+                ],
+              },
+            },
+          });
+          expect(published).toHaveLength(1);
+          const read = await worker.modules.social.profilesToMessages.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "messageId", method: "eq", value: request.eventId },
+                  {
+                    column: "profileId",
+                    method: "eq",
+                    value: workEmployee.profileId,
+                  },
+                  { column: "variant", method: "eq", value: "read" },
+                ],
+              },
+            },
+          });
+          expect(read).toHaveLength(1);
+          expect(
+            await subject.workLedger.customerRequest(store.id, request.eventId),
+          ).toMatchObject({ state: "held" });
+          const calls = provider.mock.calls.length;
+          const allocated = await purchases();
+          await repeat();
+          expect(
+            await subject.workLedger.customerRequest(store.id, request.eventId),
+          ).toMatchObject({ state: "settled" });
+          expect(
+            (await worker.findForTask(scope)).map((row) => row.id).sort(),
+          ).toEqual(runs.map((row) => row.id).sort());
+          expect(await purchases()).toEqual(allocated);
+          expect(provider.mock.calls).toHaveLength(calls);
+          reply = { id: completedReply.id, state: completedReply.state };
+        }
+        if (balance === "funded") expect(interrupted).toBe(true);
         expect(reply.state).toBe("delivered");
         const execution = await worker.findExecution(reply.id);
         expect(execution).toMatchObject({
+          providerMode: "identity",
+          providerIdentityId: expect.any(String),
+          credentialVersion: expect.any(String),
           stageId: "work",
           executorId: workEmployee.id,
           requesterId: buyer.id,
           result: { text: pdfReply, usage: { usd: "0.028" } },
         });
         const completed = await orderWork.findByOrder(view.orderId);
-        const document = completed?.sharedDocument;
-        expect(document).toMatchObject({
-          stageId: "work",
-          mimeType: "application/pdf",
-          threadId: view.threadId,
+        const version = completed?.files.at(-1);
+        if (!version) throw new Error("Expected an order file");
+        expect(version.originalMimeType).toBe("application/pdf");
+        const [message] = await worker.modules.social.message.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "workReplyKey",
+                  method: "eq",
+                  value: `execution:${reply.id}`,
+                },
+              ],
+            },
+          },
         });
-        if (!document)
-          throw new Error("Expected the work PDF in the original order chat");
+        expect(message.metadata?.orderResultFileId).toBe(
+          version.originalFileId,
+        );
         const file = await fileStorage.file.privateContent.findById({
-          id: document.fileId,
-          digest: document.digest,
+          id: version.originalFileId,
         });
         expect(Buffer.from(file!.bytes.subarray(0, 4)).toString()).toBe("%PDF");
         expect(
@@ -417,19 +625,15 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         ).toContainEqual(
           expect.objectContaining({
             variant: "output",
-            socialModuleMessageId: document.messageId,
+            socialModuleMessageId: message.id,
           }),
         );
         expect(await crm.task.get(scope)).toMatchObject({
           stageId: "work",
           assigneeId: workEmployee.id,
         });
-        const purchases = () =>
-          ecommerce.ordersToBillingModuleTransactions.findAllocations({
-            orderId: orderScope.orderId,
-            variants: ["purchase"],
-          });
         const receipts = await purchases();
+        expect(receipts).toEqual(expect.arrayContaining(earlierCharges));
         expect(receipts.length).toBeGreaterThanOrEqual(startsInTerms ? 2 : 1);
         for (const receipt of receipts) {
           expect(receipt).toMatchObject({
@@ -441,7 +645,22 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           (sum, receipt) => sum.plus(receipt.amount),
           new Decimal(0),
         );
-        expect(charge.gte("0.056")).toBe(true);
+        const transactionIds = await worker.transactionIds(reply.id);
+        const actionCharge = receipts.find(
+          (receipt) =>
+            receipt.transactionId === transactionIds.get("customer-payment"),
+        );
+        expect(
+          new Decimal(actionCharge!.amount).eq(
+            startsInTerms ? "0.084" : "0.056",
+          ),
+        ).toBe(true);
+        const billed = await expectWorkPayment(
+          billing,
+          actionCharge!.transactionId,
+          actionCharge!.amount,
+          usd.id,
+        );
         const final = await walletBalance(selectedWallet);
         expect(new Decimal(starting).minus(final).eq(charge)).toBe(true);
         if (alternateWallet) {
@@ -449,8 +668,21 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             true,
           );
         }
+        const payout = await billing.transaction.findById({
+          id: transactionIds.get("payout")!,
+        });
+        expect(new Decimal(payout!.amount).eq("0.028")).toBe(true);
+        const payouts =
+          await ecommerce.ordersToBillingModuleTransactions.findAllocations({
+            orderId: orderScope.orderId,
+            variants: ["work-expense"],
+          });
+        const totalPayout = payouts.reduce(
+          (sum, receipt) => sum.plus(receipt.amount),
+          new Decimal(0),
+        );
         expect(
-          new Decimal(await walletBalance(workEmployee.wallet)).eq("0.028"),
+          new Decimal(await walletBalance(workEmployee.wallet)).eq(totalPayout),
         ).toBe(true);
         expect(
           await subject.workLedger.customerRequest(store.id, request.eventId),
@@ -459,18 +691,28 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           workFunding: { orderId: view.orderId, payerWalletId: selectedWallet },
         });
         const calls = provider.mock.calls.length;
-        await expect(worker.dispatch(request)).resolves.toEqual(reply);
+        await expect(repeat()).resolves.toBeFalsy();
         expect(provider).toHaveBeenCalledTimes(calls);
         expect(await walletBalance(selectedWallet)).toBe(final);
         expect(await purchases()).toEqual(receipts);
+        expect(newOrder).not.toHaveBeenCalled();
+        expect(
+          (await worker.transactionIds(reply.id)).get("customer-payment"),
+        ).toBe(actionCharge!.transactionId);
+        await expect(
+          expectWorkPayment(
+            billing,
+            actionCharge!.transactionId,
+            actionCharge!.amount,
+            usd.id,
+          ),
+        ).resolves.toEqual(billed);
         throw rollback;
       }).catch((error: unknown) => {
         if (error !== rollback) throw error;
       });
     } finally {
       provider.mockRestore();
-      if (previousKey === undefined) delete process.env.OPEN_AI_API_KEY;
-      else process.env.OPEN_AI_API_KEY = previousKey;
     }
   },
 );

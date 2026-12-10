@@ -1,3 +1,5 @@
+import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
+import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { randomUUID } from "node:crypto";
 import { AccountOverview } from "./accounts/overview";
 import { WorkRate } from "./work-rate";
@@ -28,6 +30,7 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
+import { Table as FunnelStages } from "@sps/crm/relations/funnels-to-stages/backend/repository/database";
 import { Table as Funnel } from "@sps/crm/models/funnel/backend/repository/database";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
@@ -67,14 +70,15 @@ async function createTask(scope: string, id = randomUUID()) {
   const [funnel] = await db
     .insert(Funnel)
     .values({
-      storeId: scope,
-      slug: randomUUID(),
       name: "Work ledger test",
       kind: "consultation",
       definition: { initialStageId: "work" },
       bindings: { formIds: [] },
     })
     .returning();
+  await db
+    .insert(StoreFunnel)
+    .values({ storeId: scope, funnelId: funnel.id, slug: randomUUID() });
   await db.insert(Task).values({
     id,
     stageId: "work",
@@ -106,22 +110,10 @@ async function createEvent(
   taskId: string,
   revision: number,
   workRequestEventId?: string,
-  kind: TTaskEventKind = workRequestEventId
-    ? "stage-check"
-    : "customer-message",
+  kind: TTaskEventKind = workRequestEventId ? "stage-check" : "stage-entry",
 ) {
   const db = consistencyContext.getStore()?.database ?? getDrizzle({});
-  const [request] = workRequestEventId
-    ? await db
-        .select({ revision: TaskStages.revision })
-        .from(TaskStages)
-        .where(eq(TaskStages.id, workRequestEventId))
-    : [];
-  const detail = request
-    ? kind === "customer-work-resumed"
-      ? { sourceRevision: request.revision }
-      : { workRequestRevision: request.revision }
-    : {};
+  const detail = workRequestEventId ? { workRequestEventId } : {};
   const [event] = await db
     .insert(TaskStages)
     .values({
@@ -173,11 +165,115 @@ async function deleteTaskTransactions(taskIds: string[]) {
   await db.delete(Execution).where(inArray(Execution.id, executionIds));
 }
 
-type Reservation = Parameters<typeof service.workLedger.reserve>[0];
+type Reservation = Omit<
+  Parameters<typeof service.workLedger.reserve>[0],
+  "executionId" | "eventId"
+> & { eventId?: string };
 const executionsByKey = new Map<
   string,
   Promise<{ eventId: string; executionId: string }>
 >();
+
+async function addParticipants(
+  executionId: string,
+  requesterId: string,
+  executorId: string,
+) {
+  await service.workParticipants.create({
+    data: {
+      executionId,
+      subjectId: requesterId,
+      variant: "requester",
+      origin: true,
+    },
+  });
+  await service.workParticipants.create({
+    data: {
+      executionId,
+      subjectId: executorId,
+      variant: "executor",
+      origin: true,
+    },
+  });
+}
+
+const fixtureIdentityIds: string[] = [];
+async function fixtureBinding(terms: Reservation) {
+  const db = consistencyContext.getStore()?.database ?? getDrizzle({});
+  const executorId =
+    terms.workFunding?.provider?.subjectId ?? terms.recipientId;
+  await db
+    .update(Subject)
+    .set({ variant: "agent" })
+    .where(eq(Subject.id, executorId));
+  const links = service.module.subjectsToIdentities;
+  let current = await links.providerConnection(executorId);
+  if (!current) {
+    const identity = await service.module.identity.createOutbound(
+      "openai",
+      "synthetic-ledger-credential",
+    );
+    fixtureIdentityIds.push(identity.id);
+    await links.createProviderConnection({
+      subjectId: executorId,
+      identityId: identity.id,
+      version: randomUUID(),
+      externalAccount: "test",
+      label: "Ledger fixture",
+    });
+    current = await links.providerConnection(executorId);
+  }
+  if (!current) {
+    throw new Error("Missing fixture provider connection");
+  }
+  const grants = service.module.subjectsToEcommerceModuleStores;
+  if (
+    !(
+      await grants.find({
+        params: {
+          filters: {
+            and: [
+              { column: "subjectId", method: "eq", value: executorId },
+              {
+                column: "ecommerceModuleStoreId",
+                method: "eq",
+                value: terms.storeId,
+              },
+              { column: "variant", method: "eq", value: "crm-agent" },
+            ],
+          },
+        },
+      })
+    ).length
+  ) {
+    await grants.create({
+      data: {
+        variant: "crm-agent",
+        subjectId: executorId,
+        ecommerceModuleStoreId: terms.storeId,
+      },
+    });
+  }
+  await service.module.subjectsToCrmModuleTasks.setCustomer(
+    terms.taskId,
+    terms.actorId,
+  );
+  await service.module.subjectsToCrmModuleTasks.setAssignee(
+    terms.taskId,
+    executorId,
+  );
+  const [task] = await db
+    .select({ revision: Task.assignmentRevision })
+    .from(Task)
+    .where(eq(Task.id, terms.taskId));
+  return {
+    assignmentRevision: task.revision,
+    providerMode: "identity" as const,
+    providerConnectionId: current.id,
+    providerIdentityId: current.identityId,
+    credentialVersion: current.version,
+  };
+}
 
 async function createFixtureExecution(terms: Reservation) {
   const db = consistencyContext.getStore()?.database ?? getDrizzle({});
@@ -211,10 +307,11 @@ async function createFixtureExecution(terms: Reservation) {
   if (event?.taskId !== terms.taskId) {
     throw new Error("The event must belong to the funded task");
   }
+  const binding = await fixtureBinding(terms);
   const [execution] = await db
     .insert(Execution)
     .values({
-      assignmentRevision: 0,
+      ...binding,
       capability: "text",
       currencyId: terms.currencyId,
       provider: "openai",
@@ -249,6 +346,11 @@ async function createFixtureExecution(terms: Reservation) {
     crmModuleTaskStageId: stage.id,
     crmModuleTaskStageEventId: eventId,
   });
+  await addParticipants(
+    execution.id,
+    terms.actorId,
+    terms.workFunding?.provider?.subjectId ?? terms.recipientId,
+  );
   return { eventId, executionId: execution.id };
 }
 
@@ -269,6 +371,118 @@ async function reserveExecution(terms: Reservation) {
     executionId: origin.executionId,
     eventId: terms.eventId ?? origin.eventId,
   });
+}
+
+async function saveHistoricalReservation(
+  terms: Reservation,
+  mode: "identity" | "server" = "identity",
+) {
+  const funding = terms.workFunding!;
+  const origin = await executionForReservation(terms);
+  const db = consistencyContext.getStore()?.database ?? getDrizzle({});
+  if (mode === "server") {
+    await db
+      .update(Execution)
+      .set({
+        providerMode: "server",
+        providerConnectionId: null,
+        providerIdentityId: null,
+        credentialVersion: null,
+      })
+      .where(eq(Execution.id, origin.executionId));
+  }
+  const { billing, ecommerce } = service.modules;
+  const receipt = await billing.transaction.createFinancialRecord({
+    precision: funding.precision,
+    data: {
+      kind: "reserve",
+      state: "held",
+      currencyId: terms.currencyId,
+      amount: terms.amount,
+      purpose: terms.purpose,
+    },
+  });
+  await billing.transactionsToWallets.attachParticipants(receipt.id, {
+    senderWalletId: funding.payerWalletId,
+    recipientWalletId: funding.recipientWalletId,
+    providerWalletId: funding.provider?.walletId,
+  });
+  if (funding.orderId) {
+    await ecommerce.ordersToBillingModuleTransactions.create({
+      data: {
+        transactionId: receipt.id,
+        orderId: funding.orderId,
+        variant: "work-funding",
+      },
+    });
+  }
+  if (funding.assignmentId) {
+    await ecommerce.storesToBillingModuleWalletsToBillingModuleTransactions.create(
+      {
+        data: {
+          billingModuleTransactionId: receipt.id,
+          storesToBillingModuleWalletsId: funding.assignmentId,
+          variant: "work-funding",
+        },
+      },
+    );
+  }
+  await db.insert(ExecutionTransactions).values({
+    executionId: origin.executionId,
+    billingModuleTransactionId: receipt.id,
+    variant: "reservation",
+  });
+  await service.module.subjectsToBillingModuleTransactions.record({
+    storeId: terms.storeId,
+    data: {
+      subjectId: terms.actorId,
+      senderId: terms.senderId,
+      recipientId: terms.recipientId,
+      providerSubjectId: funding.provider?.subjectId,
+      transactionId: receipt.id,
+      operationKey: terms.operationKey,
+      workFunding: { payer: funding.payer },
+    },
+  });
+  if (mode === "identity") {
+    const execution = await service.findWorkExecution(origin.executionId);
+    await service.workLedger.changeProviderWork(
+      terms.storeId,
+      origin.executionId,
+      () => ({
+        providerMode: "identity",
+        connectionId: execution!.providerConnectionId!,
+        executorId: execution!.executorId,
+        provider: "openai",
+        externalAccount: "test",
+        model: "test",
+        state: "dispatching",
+      }),
+    );
+  }
+  return service.workLedger.reservationForExecution(
+    terms.storeId,
+    origin.executionId,
+  );
+}
+
+async function recordUsage(executionId: string, usd: string) {
+  const execution = await service.findWorkExecution(executionId);
+  if (!execution?.providerConnectionId) {
+    throw new Error("Missing fixture connection");
+  }
+  const connectionId = execution.providerConnectionId;
+  return service.workLedger.changeProviderWork(storeId, executionId, () => ({
+    connectionId,
+    executorId: execution.executorId,
+    providerMode: "identity",
+    providerSettlement: "external",
+    provider: execution.provider,
+    externalAccount: execution.externalAccount,
+    model: execution.model,
+    state: "received",
+    usd,
+  }));
 }
 
 async function openTestWallet(subjectId: string, amount?: string) {
@@ -299,8 +513,10 @@ async function deleteTestSubjects(ids: string[]) {
   }
 }
 
-beforeAll(async () => {
-  const db = getDrizzle({});
+let sharedFixturesExist = false;
+
+async function initializeFixtures() {
+  const db = consistencyContext.getStore()?.database ?? getDrizzle({});
   await db.insert(Store).values({ id: storeId });
   await db.insert(Stage).values({
     id: stageId,
@@ -322,8 +538,16 @@ beforeAll(async () => {
   await openTestWallet(senderId, "50");
   await openTestWallet(recipientId);
   await openTestWallet(providerSubjectId);
-});
+}
+
+async function ensureSharedFixtures() {
+  if (sharedFixturesExist) return;
+  await initializeFixtures();
+  sharedFixturesExist = true;
+}
+
 it("pages through every receipt even when wallet operations share a timestamp", async () => {
+  await ensureSharedFixtures();
   const historyStore = randomUUID();
   const db = getDrizzle({});
   await db.insert(Store).values({ id: historyStore });
@@ -417,20 +641,29 @@ it("pages through every receipt even when wallet operations share a timestamp", 
     );
   } finally {
     await deleteTaskTransactions([historyTask]);
+    await db.delete(StoreFunnel).where(eq(StoreFunnel.storeId, historyStore));
     await db.delete(Store).where(eq(Store.id, historyStore));
   }
 });
 afterAll(async () => {
-  const db = getDrizzle({});
-  await deleteTaskTransactions(fixtureTasks);
-  await deleteTestSubjects([senderId, recipientId, providerSubjectId]);
-  await db.delete(TaskStages).where(inArray(TaskStages.taskId, fixtureTasks));
-  await db.delete(FunnelTasks).where(inArray(FunnelTasks.taskId, fixtureTasks));
-  await db.delete(Task).where(inArray(Task.id, fixtureTasks));
-  await db.delete(Funnel).where(inArray(Funnel.id, fixtureFunnels));
-  await db.delete(Stage).where(eq(Stage.id, stageId));
-  await db.delete(Store).where(eq(Store.id, storeId));
-  await db.delete(Currency).where(eq(Currency.id, currencyId));
+  if (sharedFixturesExist) {
+    const db = getDrizzle({});
+    await deleteTaskTransactions(fixtureTasks);
+    await deleteTestSubjects([senderId, recipientId, providerSubjectId]);
+    await db.delete(Identity).where(inArray(Identity.id, fixtureIdentityIds));
+    await db.delete(TaskStages).where(inArray(TaskStages.taskId, fixtureTasks));
+    await db
+      .delete(FunnelTasks)
+      .where(inArray(FunnelTasks.taskId, fixtureTasks));
+    await db.delete(Task).where(inArray(Task.id, fixtureTasks));
+    await db
+      .delete(StoreFunnel)
+      .where(inArray(StoreFunnel.funnelId, fixtureFunnels));
+    await db.delete(Funnel).where(inArray(Funnel.id, fixtureFunnels));
+    await db.delete(Stage).where(eq(Stage.id, stageId));
+    await db.delete(Store).where(eq(Store.id, storeId));
+    await db.delete(Currency).where(eq(Currency.id, currencyId));
+  }
   await getPostgresClient().end();
   resetPostgresClient();
   const kv = new KvProvider({ type: KV_PROVIDER }).client;
@@ -467,6 +700,7 @@ it.each(executionBudgets)("reads work with $label", async (fixture) => {
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
       const db = consistencyContext.getStore()!.database!;
+      if (!sharedFixturesExist) await initializeFixtures();
       const eventId = await createEvent(taskId, 20);
       const stage = await service.modules.crm.tasksToStages.stateForTask(
         taskId,
@@ -475,10 +709,11 @@ it.each(executionBudgets)("reads work with $label", async (fixture) => {
       if (!stage) {
         throw new Error("Expected the fixture's current stage");
       }
+      const binding = await fixtureBinding(input);
       const [execution] = await db
         .insert(Execution)
         .values({
-          assignmentRevision: 0,
+          ...binding,
           capability: "text",
           currencyId,
           provider: "openai",
@@ -502,6 +737,7 @@ it.each(executionBudgets)("reads work with $label", async (fixture) => {
         crmModuleTaskStageId: stage.id,
         crmModuleTaskStageEventId: eventId,
       });
+      await addParticipants(execution.id, input.actorId, input.recipientId);
       const ledger = service.workLedger;
       const stageKey = scope === "stage" ? "work" : undefined;
       const budget = scope === "stage" ? stageAmount : taskAmount;
@@ -556,21 +792,19 @@ it.each(executionBudgets)("reads work with $label", async (fixture) => {
       });
       if (stageAmount) {
         await expect(
-          ledger.reserve({
+          reserveExecution({
             ...terms,
-            executionId: undefined,
             operationKey: randomUUID(),
             amount: "2",
           }),
         ).rejects.toThrow("Stage spending limit reached");
       }
+      await recordUsage(execution.id, "2");
       const [payout] = await ledger.settleByReservationId({
         storeId,
         reservationId: held.id,
         recipientId,
         workAmount: "2",
-        providerSubjectId,
-        providerAmount: "1",
       });
       expect(payout).toMatchObject({
         taskId,
@@ -582,7 +816,130 @@ it.each(executionBudgets)("reads work with $label", async (fixture) => {
   ).rejects.toBe(rollback);
 });
 
+it("rejects an absent or conflicting execution and rolls back a partially written reservation", async () => {
+  await ensureSharedFixtures();
+  const rollback = new Error("Roll back execution reservation checks");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const db = consistencyContext.getStore()!.database!;
+      const ledger = service.workLedger;
+      const terms = { ...input, operationKey: randomUUID(), amount: "3" };
+      const first = await createFixtureExecution(terms);
+      const second = await createFixtureExecution(terms);
+      const payerWalletId =
+        await service.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
+          senderId,
+        );
+      const foreignWalletId =
+        await service.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
+          providerSubjectId,
+        );
+      const receipts = () =>
+        db
+          .select({ id: Denominations.transactionId })
+          .from(Denominations)
+          .where(eq(Denominations.currencyId, currencyId));
+      const before = await receipts();
+      const available = () =>
+        service.modules.billing.transaction.availableBalance(
+          payerWalletId,
+          currencyId,
+        );
+      const initialBalance = await available();
+      const boundIdentity =
+        await service.module.subjectsToIdentities.providerConnection(
+          terms.recipientId,
+        );
+      await service.module.identity.replaceOutboundCredential(
+        boundIdentity!.identityId,
+        null,
+      );
+      await expect(ledger.reserve({ ...terms, ...first })).rejects.toThrow(
+        "active provider API key",
+      );
+      await service.module.identity.replaceOutboundCredential(
+        boundIdentity!.identityId,
+        "synthetic-ledger-credential",
+      );
+
+      const server = await createFixtureExecution(terms);
+      await db
+        .update(Execution)
+        .set({
+          providerMode: "server",
+          providerConnectionId: null,
+          providerIdentityId: null,
+        })
+        .where(eq(Execution.id, server.executionId));
+      await expect(ledger.reserve({ ...terms, ...server })).rejects.toThrow(
+        "personal connection",
+      );
+
+      await expect(
+        ledger.reserve({ ...terms, eventId: first.eventId } as never),
+      ).rejects.toThrow("requires its execution");
+      await expect(
+        ledger.reserve({ ...terms, ...first, executionId: randomUUID() }),
+      ).rejects.toThrow("Not found");
+      for (const changed of [
+        { actorId: recipientId },
+        { eventId: randomUUID() },
+        { storeId: randomUUID() },
+        { taskId: randomUUID() },
+      ]) {
+        await expect(
+          ledger.reserve({ ...terms, ...first, ...changed }),
+        ).rejects.toThrow("differs from its execution");
+      }
+      await expect(
+        ledger.reserve({
+          ...terms,
+          ...first,
+          workFunding: {
+            payer: "store-owner",
+            payerWalletId,
+            recipientWalletId: foreignWalletId,
+            precision: 2,
+          },
+        }),
+      ).rejects.toThrow("authorized parties");
+      expect(await receipts()).toEqual(before);
+      expect(await available()).toEqual(initialBalance);
+      expect(
+        await db
+          .select()
+          .from(ExecutionTransactions)
+          .where(eq(ExecutionTransactions.executionId, first.executionId)),
+      ).toEqual([]);
+      const held = await ledger.reserve({ ...terms, ...first });
+      expect((await ledger.reserve({ ...terms, ...first })).id).toBe(held.id);
+      await expect(ledger.reserve({ ...terms, ...second })).rejects.toThrow(
+        "different execution",
+      );
+      await expect(
+        ledger.reserve({ ...terms, ...first, operationKey: randomUUID() }),
+      ).rejects.toThrow("different execution");
+      await expect(
+        service.module.subjectsToBillingModuleTransactions.updateProviderWork(
+          storeId,
+          second.executionId,
+          held.id,
+          () => {
+            throw new Error("Unexpected receipt mutation");
+          },
+        ),
+      ).rejects.toThrow("requires its execution");
+      expect(
+        (await ledger.reservationById(storeId, held.id)).providerWork,
+      ).toBeNull();
+      expect(await receipts()).toHaveLength(before.length + 1);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
 it("serializes last-balance reservations, posts each transfer once and releases the unused amount", async () => {
+  await ensureSharedFixtures();
   const ledger = service.workLedger;
   const competing = { ...input, operationKey: "second" };
   await executionForReservation(input);
@@ -603,13 +960,12 @@ it("serializes last-balance reservations, posts each transfer once and releases 
     ledger.reservationById(randomUUID(), winner.value.id),
   ).rejects.toThrow("Not found");
 
+  await recordUsage(winner.value.executionId!, "26");
   const claim = {
     storeId,
     reservationKey,
     recipientId,
-    providerSubjectId,
     workAmount: "26",
-    providerAmount: "20",
   };
   const [first, retry] = await Promise.all([
     ledger.settle(claim),
@@ -617,18 +973,16 @@ it("serializes last-balance reservations, posts each transfer once and releases 
       storeId,
       reservationId: winner.value.id,
       recipientId,
-      providerSubjectId,
       workAmount: claim.workAmount,
-      providerAmount: claim.providerAmount,
     }),
   ]);
   expect(first.map((x) => x.id)).toEqual(retry.map((x) => x.id));
   await expect(ledger.reservationById(storeId, first[0].id)).rejects.toThrow(
     "Not found",
   );
-  await expect(
-    ledger.settle({ ...claim, providerAmount: "19" }),
-  ).rejects.toThrow("Conflict");
+  await expect(ledger.settle({ ...claim, workAmount: "25" })).rejects.toThrow(
+    "Conflict",
+  );
   const owners = service.module.subjectsToBillingModuleWallets;
   const source = await owners.defaultWallet(senderId);
   const destination = await owners.defaultWallet(recipientId);
@@ -655,7 +1009,7 @@ it("serializes last-balance reservations, posts each transfer once and releases 
     .values([
       {
         sourceTransactionId: first[0].id,
-        targetTransactionId: first[1].id,
+        targetTransactionId: winner.value.id,
         variant: "related",
       },
       {
@@ -705,7 +1059,7 @@ it("serializes last-balance reservations, posts each transfer once and releases 
       balances.total(id, currencyId),
     ),
   );
-  expect(totals.map(Number)).toEqual([24, 6, 20]);
+  expect(totals.map(Number)).toEqual([24, 26, 0]);
   const followupTerms = { ...input, operationKey: "followup", amount: "24" };
   const [followup, duplicate] = await Promise.all([
     reserveExecution(followupTerms),
@@ -718,6 +1072,7 @@ it("serializes last-balance reservations, posts each transfer once and releases 
 });
 
 it("spends the exchanged dollars from the buyer account and credits a separate store account owned by the same subject", async () => {
+  await ensureSharedFixtures();
   const rollback = new Error("Roll back the bank and agent settlement");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
@@ -851,7 +1206,7 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
         workFunding,
       };
       await expect(reserveExecution(reservation)).rejects.toThrow(
-        "Insufficient available wallet balance",
+        "differs from its execution",
       );
       const quote = await fx.quote({
         offerId: offer.id,
@@ -883,11 +1238,11 @@ it("spends the exchanged dollars from the buyer account and credits a separate s
           workFunding: { ...workFunding, recipientWalletId: buyer.id },
         }),
       ).rejects.toThrow("different wallets");
-      const held = await reserveExecution(reservation);
+      const held = await saveHistoricalReservation(reservation, "server");
       expect((await reserveExecution(reservation)).id).toBe(held.id);
-      await service.workLedger.changeProviderWorkByReservationId(
+      await service.workLedger.changeProviderWork(
         storeId,
-        held.id,
+        held.executionId!,
         () => ({
           providerMode: "server",
           provider: "openai",
@@ -976,6 +1331,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
       const db = consistencyContext.getStore()!.database!;
+      if (!sharedFixturesExist) await initializeFixtures();
       const { billing, crm, ecommerce } = service.modules;
       const ledger = service.workLedger;
       const currency = await billing.currency.create({
@@ -1045,13 +1401,23 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
           >,
         })
         .where(inArray(Order.id, [meteredOrder.id, fixedOrder.id]));
+      const [funnel] = await db
+        .select({ id: FunnelTasks.funnelId })
+        .from(FunnelTasks)
+        .where(eq(FunnelTasks.taskId, workTask));
+      await db
+        .insert(FunnelStages)
+        .values({ funnelId: funnel.id, stageId, position: 0 });
+      const queueStageWork = async (id: string) => {
+        await crm.tasksToStages.setPending(id, true);
+      };
       const eventId = await createEvent(workTask, 1);
       const stageCheckId = await createEvent(workTask, 2, eventId);
-      const resumedId = await createEvent(
+      const continuationId = await createEvent(
         workTask,
         3,
         eventId,
-        "customer-work-resumed",
+        "stage-entry",
       );
       const nextId = await createEvent(workTask, 4);
       await db
@@ -1062,7 +1428,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
           assignmentExpiresAt: new Date(0),
         })
         .where(eq(Task.id, workTask));
-      await crm.tasksToStages.setPending(eventId, true);
+      await queueStageWork(eventId);
       const terms = {
         storeId,
         taskId: workTask,
@@ -1078,17 +1444,26 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
           recipientWalletId: merchant,
           precision: 8,
           orderId: meteredOrder.id,
-          requestMarkupPercent: "20",
         },
       };
       const hold = await ledger.reserveCustomerRequest(terms);
       expect((await ledger.reserveCustomerRequest(terms)).id).toBe(hold.id);
+      const completedCheck = await createEvent(workTask, 8, eventId);
+      await crm.tasksToStages.setPending(completedCheck, true);
+      await service.customerWork.ack({ eventId: completedCheck });
+      await service.customerWork.ack({ eventId: completedCheck });
+      expect(
+        await crm.tasksToStages.findById({ id: completedCheck }),
+      ).toMatchObject({ pending: false });
+      expect((await ledger.reservationById(storeId, hold.id)).state).toBe(
+        "held",
+      );
       await expect(
         ledger.reserveCustomerRequest({
           ...terms,
-          workFunding: { ...terms.workFunding, requestMarkupPercent: "90" },
+          amount: "3",
         }),
-      ).rejects.toThrow("terms changed");
+      ).rejects.toThrow("different terms");
       const available = () =>
         billing.transaction.availableBalance(buyer, currency.id);
       expect(await available()).toMatchObject({ available: "0", held: "2" });
@@ -1122,18 +1497,11 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
         });
       const pay = async (reservationId: string, workAmount: string) => {
         const payment = { storeId, reservationId, workAmount };
-        await ledger.changeProviderWorkByReservationId(
+        const reservation = await ledger.reservationById(
           storeId,
           reservationId,
-          () => ({
-            providerMode: "server",
-            provider: "openai",
-            externalAccount: "fixture",
-            model: "fixture",
-            state: "received",
-            usd: workAmount,
-          }),
         );
+        await recordUsage(reservation.executionId!, workAmount);
         const [receipt] = await ledger.settleByReservationId(payment);
         expect((await ledger.settleByReservationId(payment))[0].id).toBe(
           receipt.id,
@@ -1147,11 +1515,16 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
         meteredOrder.id,
         hold.id,
       );
-      const buyerCharge = (providerReservationId: string, amount: string) =>
+      const buyerCharge = async (
+        providerReservationId: string,
+        amount: string,
+      ) =>
         ledger.recordCustomerCharge({
           storeId,
           taskId: workTask,
-          executionId: randomUUID(),
+          executionId: (
+            await ledger.reservationById(storeId, providerReservationId)
+          ).executionId!,
           customerId: senderId,
           currencyId: currency.id,
           orderId: meteredOrder.id,
@@ -1190,12 +1563,12 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
         })
         .where(eq(Task.id, workTask));
       await crm.tasksToStages.setPending(stageCheckId, true);
-      await crm.tasksToStages.setPending(resumedId, true);
+      await crm.tasksToStages.setPending(continuationId, true);
       expect((await ledger.reserveCustomerRequest(terms)).id).toBe(hold.id);
       const second = await reserve(
         secondExecutorId,
         secondExecutor,
-        resumedId,
+        continuationId,
         meteredOrder.id,
         hold.id,
       );
@@ -1212,8 +1585,8 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
       );
       const paidSecond = await pay(second.id, "1.2");
       const secondCharge = await buyerCharge(second.id, "1.44");
-      await crm.tasksToStages.completeWorkReply(resumedId);
-      await service.customerWork.ack({ eventId: resumedId });
+      await crm.tasksToStages.completeWorkReply(continuationId);
+      await service.customerWork.ack({ eventId: continuationId });
       await service.customerWork.ack({ eventId: stageCheckId, stale: true });
       expect(
         (await crm.tasksToStages.findById({ id: stageCheckId }))?.pending,
@@ -1298,7 +1671,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
 
       const rejected = await createEvent(workTask, 5);
       await credit(buyer, "2.4");
-      await crm.tasksToStages.setPending(rejected, true);
+      await queueStageWork(rejected);
       const unused = await ledger.reserveCustomerRequest({
         ...terms,
         eventId: rejected,
@@ -1321,7 +1694,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
           assignmentExpiresAt: null,
         })
         .where(eq(Task.id, workTask));
-      await crm.tasksToStages.setPending(replied, true);
+      await queueStageWork(replied);
       await crm.tasksToStages.setPending(lateCheck, true);
       const oldHold = await ledger.reserveCustomerRequest({
         ...terms,
@@ -1352,6 +1725,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
 });
 
 it("credits a targeted advance once and returns its unused part on settlement", async () => {
+  await ensureSharedFixtures();
   const payer = randomUUID(),
     task = await createTask(storeId);
   const db = getDrizzle({});
@@ -1367,7 +1741,21 @@ it("credits a targeted advance once and returns its unused part on settlement", 
       operationKey: "prepaid",
       stageId: "work",
     };
-    expect(await reserveExecution(attempt)).toMatchObject({ stageId: "work" });
+    const owners = service.module.subjectsToBillingModuleWallets;
+    const reserved = await saveHistoricalReservation({
+      ...attempt,
+      workFunding: {
+        payer: "store-owner",
+        payerWalletId,
+        recipientWalletId: await owners.ensureDefaultWallet(recipientId),
+        precision: 2,
+        provider: {
+          subjectId: providerSubjectId,
+          walletId: await owners.ensureDefaultWallet(providerSubjectId),
+        },
+      },
+    });
+    expect(reserved).toMatchObject({ stageId: "work" });
     const transfer = {
       storeId,
       currencyId,
@@ -1379,8 +1767,13 @@ it("credits a targeted advance once and returns its unused part on settlement", 
       purpose: "provider-advance",
       amount: "30",
     };
-    const advance = await ledger.advance(transfer, "prepaid");
-    expect((await ledger.advance(transfer, "prepaid")).id).toEqual(advance.id);
+    const advance = await ledger.advanceForExecution(
+      transfer,
+      reserved.executionId!,
+    );
+    expect(
+      (await ledger.advanceForExecution(transfer, reserved.executionId!)).id,
+    ).toEqual(advance.id);
     const claim = {
       storeId,
       reservationKey: "prepaid",
@@ -1412,6 +1805,7 @@ it("credits a targeted advance once and returns its unused part on settlement", 
 });
 
 it("shares the run and task ceilings across paid steps and funding wallets", async () => {
+  await ensureSharedFixtures();
   const task = await createTask(storeId),
     eventId = await createEvent(task, 1);
   const payers = [randomUUID(), randomUUID()];
@@ -1489,6 +1883,7 @@ it("shares the run and task ceilings across paid steps and funding wallets", asy
 });
 
 it("settles the measured expense beyond the estimate once without spending another run's hold", async () => {
+  await ensureSharedFixtures();
   const db = getDrizzle({});
   const currencyId = randomUUID();
   const [storeWallet, agentWallet] = await db
@@ -1572,14 +1967,7 @@ it("settles the measured expense beyond the estimate once without spending anoth
     const held = await Promise.all(actions.map(reserveExecution));
     for (const row of held) {
       expect(row.workFunding?.actualCost).toBe(true);
-      await ledger.changeProviderWorkByReservationId(storeId, row.id, () => ({
-        providerMode: "server",
-        provider: "openai",
-        externalAccount: "test",
-        model: "test",
-        state: "received",
-        usd: "6",
-      }));
+      await recordUsage(row.executionId!, "6");
     }
     const settle = (id: string, workAmount = "6") =>
       ledger.settleByReservationId({ storeId, reservationId: id, workAmount });
@@ -1660,6 +2048,7 @@ it("settles the measured expense beyond the estimate once without spending anoth
 });
 
 it("shows the seller 8 spent from a reservation of 12 separately from the buyer payment of 15 after funding changes", async () => {
+  await ensureSharedFixtures();
   const db = getDrizzle({});
   const complete = new Error("fixture rollback");
   await expect(
@@ -1709,7 +2098,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
       };
       const reservationKey = randomUUID(),
         ledger = service.workLedger;
-      const held = await reserveExecution({
+      const held = await saveHistoricalReservation({
         ...input,
         operationKey: reservationKey,
         amount: "12",
@@ -1733,7 +2122,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         }),
       ).rejects.toThrow("differs from funded work");
       const { budget, ...payment } = input;
-      await ledger.advance(
+      await ledger.advanceForExecution(
         {
           ...payment,
           operationKey: randomUUID(),
@@ -1741,7 +2130,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
           purpose: "provider-advance",
           recipientId: providerSubjectId,
         },
-        reservationKey,
+        held.executionId!,
       );
       await assignments.assign({
         storeId,
@@ -1846,10 +2235,22 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
         await session(senderId),
         { ...command, storeId },
       );
+      const [invoicePayment] =
+        await billing.paymentIntent.module.invoicesToTransactions.find({
+          params: {
+            filters: {
+              and: [
+                { column: "invoiceId", method: "eq", value: invoice.id },
+                { column: "variant", method: "eq", value: "payment" },
+              ],
+            },
+          },
+        });
       const purchaseRow = expect.objectContaining({
         purpose: "purchase",
         source: "external",
-        receiptId: invoice.id,
+        invoiceId: invoice.id,
+        receiptId: invoicePayment.transactionId,
         amount: "15",
       });
       expect(sellerHistory).toHaveLength(2);

@@ -15,6 +15,7 @@ export interface IModelPickerProps<TEffort extends string> {
   autoLabel: string;
   reasoningControlLabel?: string;
   showModelDescription?: boolean;
+  showModelId?: boolean;
   disabled?: boolean;
   favoriteModelIds?: readonly string[];
   isLoadingModels: boolean;

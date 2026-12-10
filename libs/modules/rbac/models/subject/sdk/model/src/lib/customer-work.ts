@@ -1,12 +1,13 @@
 import type { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product/sdk/model";
-import type { IModel as ICrmTask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as ICrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
 import { z } from "zod";
+import {
+  attachedProductReferenceSchema,
+  type IAttachedProduct,
+} from "./attached-product";
 import { ecommerceOrderCreateSchema } from "./ecommerce-product-purchase";
-import type {
-  TCoverAttachmentRole,
-  TStageWorkCapability,
-} from "@sps/crm/models/funnel/sdk/model";
+import type { TStageWorkCapability } from "@sps/crm/models/funnel/sdk/model";
 import type { IProviderTerms, IProviderType } from "./provider-connections";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS } from "@sps/shared-utils";
 
@@ -85,6 +86,7 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
   scopeSchema
     .extend({
       operation: z.literal("message"),
+      attachedProduct: attachedProductReferenceSchema.optional(),
       taskId: z.uuid(),
       text: z.string().trim().min(1).max(8000),
     })
@@ -147,7 +149,7 @@ export interface ICustomerWorkOfferScope extends z.infer<
 export interface ICustomerWorkOfferAvailability {
   consultation: boolean;
   order: boolean;
-  payAfterAcceptance: boolean;
+  workPaymentMode?: "metered" | "fixed-result";
   workMetered?: boolean;
   workFundingRequired?: boolean;
   workTariff?: ICustomerWorkTariff;
@@ -174,6 +176,7 @@ export interface ICustomerWorkMessage {
   author: string;
   kind: "customer" | "operator";
   body: string;
+  attachedProduct?: IAttachedProduct;
 }
 
 export interface ICustomerWorkMemoryNote {
@@ -323,8 +326,7 @@ export interface ICustomerWorkView {
     stageId?: string;
     stageTitle: string;
     checkoutPromptId?: string;
-    orderStep?:
-      "review" | "ecommerce-module-order-payment" | "order-file-delivery";
+    orderStep?: "ecommerce-module-order-payment" | "order-file-delivery";
   };
   assignment: "assistant" | "manager" | "unassigned";
   status: "active" | "waiting" | "closed";
@@ -357,6 +359,8 @@ export interface IPendingCustomerWork {
   storeId: string;
   taskId: string;
   eventId: string;
+  /** Persisted Social input. Technical task triggers have only an eventId. */
+  messageId?: string;
   assigneeId: string;
   assignmentRevision: number;
   capability: "text";
@@ -376,6 +380,13 @@ export interface ICustomerWorkRun extends Omit<
   "capability"
 > {}
 
+export interface ICustomerWorkSkillSelectionScope {
+  stageId: string;
+  publicationId: string | null;
+  assigneeId: string;
+  assignmentRevision: number;
+}
+
 export interface ICustomerWorkSourceVersion {
   id: string;
   version: string;
@@ -388,7 +399,6 @@ export interface ICustomerWorkRunAttachment {
   name: string;
   digest: string;
   mimeType: string;
-  coverRole?: TCoverAttachmentRole;
 }
 
 export function customerWorkAttachmentPath(
@@ -418,13 +428,11 @@ export function executionReplyReference(key?: string | null) {
 }
 
 export interface ICustomerWorkReply extends ICustomerWorkRun {
-  releaseOrderFile?: { paymentId: string; fileId: string };
   orderResultFileId?: string;
-  workDocumentId?: string;
   executionId?: string;
   text: string;
   sourceVersions?: ICustomerWorkSourceVersion[];
   cartSelection?: ICustomerWorkCartSelection;
-  imageDraftDigest?: string | null;
-  coverGenerationDigest?: string;
+  skillClarification?: true;
+  skillSelectionScope?: ICustomerWorkSkillSelectionScope;
 }

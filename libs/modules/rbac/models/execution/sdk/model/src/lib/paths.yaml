@@ -34,6 +34,62 @@ paths:
         "403":
           description: The caller has no permission to read these records.
 
+  /rbac/executions/admin-records/{id}:
+    parameters:
+      - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+    patch:
+      operationId: updateExecutionAdminRecord
+      tags: [rbac-execution]
+      summary: Edit the saved copy of a completed stage decision request
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: A JSON object with the decisionInput field. Supply the saved message array, the native Decisions request object or null.
+      responses:
+        "200": &executionMutationResponse
+          description: The execution record.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "rbac-execution.yaml"
+        "403":
+          description: The caller lacks the update permission.
+        "404":
+          description: No matching execution.
+        "409":
+          description: The execution is active or has no stage decision request.
+        "422":
+          description: Invalid ID or update data.
+    delete:
+      operationId: deleteExecutionAdminRecord
+      tags: [rbac-execution]
+      summary: Delete a completed execution without billing, workflow or message dependencies
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      responses:
+        "200": *executionMutationResponse
+        "403":
+          description: The caller lacks the delete permission.
+        "404":
+          description: No matching execution.
+        "409":
+          description: The execution is active or a billing transaction, stage or message references it.
+
   /rbac/executions/{id}/knowledge-index:
     post:
       operationId: queueWorkKnowledgeIndex

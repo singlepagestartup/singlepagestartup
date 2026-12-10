@@ -3,73 +3,6 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { jsPDF } from "jspdf";
 import sharp from "sharp";
-import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
-
-function systemAction(
-  stage: IFunnelStage | undefined,
-  evidence: "result-accepted" | "external-event" | "file-access",
-) {
-  const actions = stage?.actions.filter(
-    (action) =>
-      action.actors.includes("system") && action.evidence.includes(evidence),
-  );
-  return actions?.length === 1 ? actions[0] : undefined;
-}
-
-export function fixedFileCheckoutStages(
-  stages: IFunnelStage[],
-  reviewStageId: string,
-) {
-  const activeStage = (id: string | undefined) =>
-    stages.find((stage) => stage.id === id && !stage.archived);
-  const acceptance = systemAction(
-    activeStage(reviewStageId),
-    "result-accepted",
-  );
-  const paymentStage = activeStage(acceptance?.nextStageId);
-  if (
-    acceptance?.outcome ||
-    paymentStage?.behavior !== "external-event" ||
-    (paymentStage.waiting &&
-      paymentStage.waiting.expectedEvent !== "external-event")
-  ) {
-    return;
-  }
-  const payment = systemAction(paymentStage, "external-event");
-  const deliveryStage = activeStage(payment?.nextStageId);
-  const delivery = systemAction(deliveryStage, "file-access");
-  if (
-    payment?.outcome ||
-    !deliveryStage?.defaultAssigneeSubjectId ||
-    deliveryStage.behavior ||
-    (deliveryStage.output ?? "chat") !== "chat" ||
-    deliveryStage.waiting ||
-    delivery?.outcome !== "completed" ||
-    delivery.nextStageId ||
-    delivery.deliveryStage ||
-    deliveryStage.actions.some(
-      (action) =>
-        action.actors.includes("system") &&
-        (action.evidence.includes("external-event") ||
-          action.evidence.includes("delivery")),
-    )
-  ) {
-    return;
-  }
-  return { paymentStage, deliveryStage };
-}
-
-export function isFixedFilePaymentStage(
-  task: { status: string; stageId: string; expectedEvent?: string | null },
-  stage: IFunnelStage,
-) {
-  return (
-    task.stageId === stage.id &&
-    (task.status === "active" ||
-      (task.status === "waiting" && task.expectedEvent === "external-event"))
-  );
-}
-
 function makePdf(
   executionId: string,
   text: string,
@@ -127,38 +60,19 @@ async function workPdfContent(text: string) {
   return { content, font };
 }
 
-export async function pdfChatDocument(executionId: string, text: string) {
-  const { content, font } = await workPdfContent(text);
-  return {
-    name: "result.pdf",
-    mimeType: "application/pdf",
-    bytes: makePdf(executionId, content, font, false),
-  };
-}
-
-export async function pdfOrderResult(
-  executionId: string,
-  text: string,
-  { fullTextPreview = false }: { fullTextPreview?: boolean } = {},
-) {
+export async function pdfOrderResult(executionId: string, text: string) {
   const { content, font } = await workPdfContent(text);
   const excerptLength = Math.min(480, Math.floor(content.length / 2));
-  const preview = fullTextPreview
-    ? {
-        name: "draft.txt",
-        mimeType: "text/plain",
-        bytes: Buffer.from(content),
-      }
-    : {
-        name: "preview.pdf",
-        mimeType: "application/pdf",
-        bytes: makePdf(
-          executionId,
-          `${content.slice(0, excerptLength).trimEnd()}…`,
-          font,
-          true,
-        ),
-      };
+  const preview = {
+    name: "preview.pdf",
+    mimeType: "application/pdf",
+    bytes: makePdf(
+      executionId,
+      `${content.slice(0, excerptLength).trimEnd()}…`,
+      font,
+      true,
+    ),
+  };
   return {
     original: {
       name: "result.pdf",
@@ -199,16 +113,10 @@ export async function readOrderPdfText(bytes: Uint8Array) {
   }
 }
 
-export async function imageOrderResult(
-  bytes: Uint8Array,
-  { preserveOriginal = false }: { preserveOriginal?: boolean } = {},
-) {
-  const original = preserveOriginal
-    ? bytes
-    : await sharp(bytes).rotate().png().toBuffer();
+export async function imageOrderResult(original: Uint8Array) {
   const image = sharp(original);
   const size = await image.metadata();
-  if (preserveOriginal && size.format !== "png") {
+  if (size.format !== "png") {
     throw new Error("Validation error. The original image must be a PNG");
   }
   if (!size.width || !size.height || Math.max(size.width, size.height) < 16) {

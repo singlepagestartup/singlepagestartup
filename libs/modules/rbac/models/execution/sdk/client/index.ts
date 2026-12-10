@@ -7,7 +7,11 @@ import {
   type IModel,
 } from "@sps/rbac/models/execution/sdk/model";
 
-export const { find: useAdminRecords } = factory<IModel>({
+export const {
+  find: useAdminRecords,
+  update: useUpdateAdminRecord,
+  delete: useDeleteAdminRecord,
+} = factory<IModel>({
   host: NEXT_PUBLIC_API_SERVICE_URL,
   route: adminRecordsRoute,
   queryClient,

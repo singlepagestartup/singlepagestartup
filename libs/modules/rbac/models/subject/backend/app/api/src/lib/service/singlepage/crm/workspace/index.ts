@@ -1,12 +1,9 @@
+import type { IModel as IFunnel } from "@sps/crm/models/funnel/sdk/model";
 import {
   isStoreEmployeeTraining,
   type IModel as ITask,
-} from "@sps/crm/models/task/sdk/model";
-import {
-  funnelDefinitionSchema,
-  type IFunnelBindings,
-  type IModel as IFunnel,
-} from "@sps/crm/models/funnel/sdk/model";
+} from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
 import type {
   ICrmWorkspaceConversation,
   ICrmWorkspaceOrderPage,
@@ -18,7 +15,6 @@ import type {
   ICrmWorkspaceEmployeePage,
   ICrmWorkspaceEmployeeProfile,
   ICrmWorkspaceOptions,
-  ICrmWorkspaceFunnelProductsQuery,
   ICrmWorkspaceOverview,
   ICrmWorkspaceParticipant,
   ICrmWorkspaceOffer,
@@ -38,7 +34,10 @@ import {
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { canDiscussCompletedOrder } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IStore } from "@sps/ecommerce/models/store/sdk/model";
-import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
+import {
+  deliveredOrderWorkFile,
+  isReleasedOrderFile,
+} from "@sps/ecommerce/models/order/sdk/model";
 import { getStoreOffersForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria } from "../../ecommerce/customer-work/utils";
@@ -66,7 +65,7 @@ export class Service {
     return new ChatSettings(this.subject);
   }
 
-  async taskChatCandidates(storeId: string) {
+  async taskChatCandidates(storeId: string, assignedAgentId?: string | null) {
     const grants = await this.grants({ storeId });
     const employees = new Map<string, boolean>();
     for (const { subjectId, variant } of grants) {
@@ -79,6 +78,12 @@ export class Service {
     }
     const candidates = await Promise.all(
       [...employees].map(async ([subjectId, agent]) => {
+        if (
+          agent &&
+          assignedAgentId !== undefined &&
+          subjectId !== assignedAgentId
+        )
+          return undefined;
         const profileId = agent
           ? (await this.employees.employee(storeId, subjectId))?.profileId
           : (await this.employees.human(subjectId))?.profile?.id;
@@ -267,7 +272,9 @@ export class Service {
         canReadCosts ? [storeId] : [],
       ),
       this.subject.repository.storeOrderCount(storeId),
-      this.subject.modules.crm.funnel.storeTaskCount(storeId),
+      this.subject.modules.ecommerce.storesToCrmModuleFunnels.storeTaskCount(
+        storeId,
+      ),
     ]);
     return { productCount: products[0]?.count ?? 0, orderCount, taskCount };
   }
@@ -480,17 +487,6 @@ export class Service {
     throw new Error("Not Found error. Store employee is unavailable");
   }
 
-  private async skillsForAssignee(profileId?: string) {
-    if (!profileId) {
-      return [];
-    }
-    const skills =
-      await this.subject.modules.social.profilesToSkills.linkedSkills(
-        profileId,
-      );
-    return skills.map(({ id, title }) => ({ id, title }));
-  }
-
   async options(
     actorId: string,
     storeId: string,
@@ -539,12 +535,17 @@ export class Service {
     );
     const people = candidates.filter((candidate) => candidate !== undefined);
     const agents = people.filter((person) => person.kind === "ai");
-    const [skills, employees] = await Promise.all([
+    const [stageModels, employees] = await Promise.all([
       Promise.all(
-        agents.map(
-          async ({ id, profileId }) =>
-            [id, await this.skillsForAssignee(profileId)] as const,
-        ),
+        agents.map(async ({ id }) => {
+          const providers = this.subject.providerConnections;
+          const [text, image, decision] = await Promise.all([
+            providers.stageModels(storeId, id, "text"),
+            providers.stageModels(storeId, id, "image"),
+            providers.stageModels(storeId, id, "decision"),
+          ]);
+          return [id, { text, image, decision }] as const;
+        }),
       ),
       canManageEmployees
         ? this.employees.list(
@@ -563,27 +564,8 @@ export class Service {
       canManageEmployees,
       employees,
       ...catalogue,
-      skillsByAssignee: Object.fromEntries(skills),
+      stageModelsByAssignee: Object.fromEntries(stageModels),
     };
-  }
-
-  async funnelProducts(
-    actorId: string,
-    input: ICrmWorkspaceFunnelProductsQuery,
-  ) {
-    await this.access(actorId, input.storeId);
-    const { items, total } =
-      await this.subject.repository.storeFunnelProducts(input);
-    const language = input.language;
-    const products = items.map((product) => ({
-      id: product.id,
-      title:
-        product.title?.[language] ||
-        product.title?.ru ||
-        product.title?.en ||
-        product.adminTitle,
-    }));
-    return { items: products, total };
   }
 
   private async catalogue(storeId: string, includeHidden: boolean) {
@@ -642,85 +624,14 @@ export class Service {
           productId: product.id,
           title,
           kind: product.kind === "service" ? "service" : "physical",
-          requiresResultAcceptance:
-            product.type === "one_off" &&
-            offer.settings.requiresResultAcceptance === true,
+          workPaymentMode:
+            product.type === "one_off"
+              ? offer.settings?.workPaymentMode
+              : undefined,
         });
       }
     }
     return { offers: workspaceOffers, products: selectableProducts };
-  }
-
-  private async boundOffers(storeId: string, offerIds: string[]) {
-    if (!offerIds.length) {
-      return new Map<string, string>();
-    }
-    const rows = await this.subject.modules.ecommerce.storesToProducts.find({
-      params: {
-        filters: {
-          and: [
-            { column: "storeId", method: "eq", value: storeId },
-            { column: "id", method: "inArray", value: offerIds },
-          ],
-        },
-      },
-    });
-    return new Map(rows.map(({ id, productId }) => [id, productId]));
-  }
-
-  private async withLinkedProducts(funnel: IFunnel) {
-    const { storeId, bindings } = funnel;
-    const boundOffers = await this.boundOffers(storeId, bindings.offerIds);
-    const boundProductIds = new Set(boundOffers.values());
-    const productIds = [
-      ...new Set([...bindings.productIds, ...boundProductIds]),
-    ];
-    if (!productIds.length) {
-      return { ...funnel, linkedProducts: [] };
-    }
-    const ecommerce = this.subject.modules.ecommerce;
-    const directOnly = bindings.productIds.filter(
-      (id) => !boundProductIds.has(id),
-    );
-    const directOffers = directOnly.length
-      ? await ecommerce.storesToProducts.find({
-          params: {
-            filters: {
-              and: [
-                { column: "storeId", method: "eq", value: storeId },
-                { column: "productId", method: "inArray", value: directOnly },
-              ],
-            },
-          },
-        })
-      : [];
-    const ids = [
-      ...new Set([
-        ...boundProductIds,
-        ...directOffers.map(({ productId }) => productId),
-      ]),
-    ];
-    const products = ids.length
-      ? await ecommerce.product.find({
-          params: {
-            filters: { and: [{ column: "id", method: "inArray", value: ids }] },
-          },
-        })
-      : [];
-    const linked = new Map(
-      products.map(({ id, title, adminTitle }) => [
-        id,
-        {
-          id,
-          title: title?.ru || title?.en || adminTitle,
-          localizedTitle: title ?? undefined,
-        },
-      ]),
-    );
-    return {
-      ...funnel,
-      linkedProducts: productIds.map((id) => linked.get(id) ?? { id }),
-    };
   }
 
   private async storeAgent(storeId: string, subjectId: string) {
@@ -752,23 +663,32 @@ export class Service {
 
   async funnels(actorId: string, input: ICrmWorkspaceFunnelQuery) {
     await this.access(actorId, input.storeId);
-    return this.subject.modules.crm.funnel.list(input);
+    return this.subject.modules.ecommerce.storesToCrmModuleFunnels.list(input);
   }
 
   async productFunnels(
     actorId: string,
-    input: { storeId: string; productId: string; offerIds: string[] },
+    input: { storeId: string; productId: string },
   ) {
     await this.access(actorId, input.storeId);
-    const funnels =
-      await this.subject.modules.crm.funnel.linkedToProduct(input);
-    return funnels;
+    const modules = this.subject.modules;
+    const id =
+      await modules.ecommerce.storesToProductsToCrmModuleFunnels.forProduct(
+        input,
+      );
+    if (!id) return [];
+    const funnel = await modules.ecommerce.storesToCrmModuleFunnels.get(
+      input.storeId,
+      id,
+    );
+    return [{ id: funnel.id, slug: funnel.slug, title: funnel.name }];
   }
 
   async funnel(actorId: string, input: ICrmWorkspaceFunnelBySlugQuery) {
     await this.access(actorId, input.storeId);
-    const funnel = await this.subject.modules.crm.funnel.getBySlug(input, true);
-    return this.withLinkedProducts(funnel);
+    return this.subject.modules.ecommerce.storesToCrmModuleFunnels.getBySlug(
+      input,
+    );
   }
 
   private async taskRows(tasks: ITask[], knownChatId?: string | null) {
@@ -915,6 +835,53 @@ export class Service {
     return { canManageTasks, canReadCosts, canManageEmployees };
   }
 
+  async serviceChatManager(
+    actorId: string,
+    task: Pick<ITask, "storeId" | "customerId">,
+  ): Promise<boolean> {
+    if (actorId === task.customerId) return false;
+    const [subject, grants] = await Promise.all([
+      this.subject.findById({ id: actorId }),
+      this.grants({ subjectId: actorId, storeId: task.storeId }),
+    ]);
+    return Boolean(
+      subject &&
+      !["agent", "anonymous", "hidden"].includes(subject.variant) &&
+      grants.some(
+        ({ variant, subjectId, ecommerceModuleStoreId }) =>
+          managerVariants.has(variant) &&
+          subjectId === actorId &&
+          ecommerceModuleStoreId === task.storeId,
+      ),
+    );
+  }
+
+  async canSendTaskChat(
+    actorId: string,
+    task: ITask,
+    canManageTasks: boolean,
+    kind?: IFunnel["kind"],
+  ) {
+    if (canDiscussCompletedOrder(task)) return false;
+    const funnelKind =
+      kind ??
+      (
+        await this.subject.modules.crm.task.getFunnel({
+          storeId: task.storeId,
+          taskId: task.id,
+        })
+      ).kind;
+    if (funnelKind === "individual-service") {
+      return (
+        task.status !== "closed" &&
+        task.assigneeKind === "human" &&
+        task.assigneeId === actorId &&
+        this.serviceChatManager(actorId, task)
+      );
+    }
+    return canManageTasks || task.status !== "closed";
+  }
+
   async canParticipateInChat(actorId: string, task: ITask, chatId: string) {
     if (isStoreEmployeeTraining(task.openingKey)) {
       return false;
@@ -964,12 +931,24 @@ export class Service {
           await this.subject.chatOwnership.assertOwner(actorId, channel.chatId);
         }
         const relation = this.subject.modules.social.profilesToChats;
+        const funnel = participantIds.length
+          ? await this.subject.modules.crm.task.getFunnel({
+              storeId: task.storeId,
+              taskId: task.id,
+            })
+          : undefined;
         const people = participantIds.length
           ? (await this.options(actorId, locked.storeId)).participants
           : [];
         for (const id of new Set([actorId, ...participantIds])) {
           const person = people.find((candidate) => candidate.id === id);
-          if (id !== actorId && !person) {
+          if (
+            id !== actorId &&
+            (!person ||
+              (person.kind === "ai" &&
+                funnel?.kind === "individual-service" &&
+                id !== locked.assignedAgentId))
+          ) {
             throw new Error(
               "Validation error. Choose an employee of this store",
             );
@@ -1066,10 +1045,11 @@ export class Service {
     const funnelIds = new Set(tasks.map(({ funnelId }) => funnelId));
     const entries = await Promise.all(
       [...funnelIds].map(async (funnelId) => {
-        const funnel = await this.subject.modules.crm.funnel.current(
-          storeId,
-          funnelId,
-        );
+        const funnel =
+          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.current(
+            storeId,
+            funnelId,
+          );
         const stages = new Map(
           funnel.definition.stages.map(({ id, name }) => [id, name]),
         );
@@ -1145,9 +1125,12 @@ export class Service {
         id: channel.threadId,
         title: channel.title || "Обсуждение задачи",
         chatId: channel.chatId,
-        canSend:
-          !canDiscussCompletedOrder(task) &&
-          (canManageTasks || task.status !== "closed"),
+        canSend: await this.canSendTaskChat(
+          actorId,
+          task,
+          canManageTasks,
+          funnel.kind,
+        ),
         actorProfileId:
           profile &&
           (
@@ -1163,7 +1146,7 @@ export class Service {
       };
     }
     const assignmentCandidates = canManageTasks
-      ? await this.assignmentCandidates(actorId, task, channel)
+      ? await this.assignmentCandidates(actorId, task, channel, funnel.kind)
       : undefined;
     let costs:
       | {
@@ -1209,41 +1192,6 @@ export class Service {
             : undefined,
       }));
     }
-    const assignmentEvents = history.items.some(
-      ({ kind }) => kind === "assigned",
-    )
-      ? await this.subject.modules.crm.tasksToStages.find(
-          criteria({ taskId: task.id, kind: "assigned" }),
-        )
-      : [];
-    const assigneeIds = [
-      ...new Set(
-        assignmentEvents.flatMap(({ detail }) =>
-          detail.assigneeId ? [detail.assigneeId] : [],
-        ),
-      ),
-    ];
-    const assigneeNames = new Map(
-      await Promise.all(
-        assigneeIds.map(async (id) => {
-          const [worker, person] = await Promise.all([
-            this.storeAgent(task.storeId, id),
-            this.subject.findById({ id }),
-          ]);
-          return [
-            id,
-            worker?.name ??
-              (person?.variant === "agent" ? "Личный ассистент" : person?.slug),
-          ] as const;
-        }),
-      ),
-    );
-    const assignments = new Map(
-      assignmentEvents.map(({ detail }) => [
-        detail.assignmentRevision,
-        detail.assigneeId,
-      ]),
-    );
     return {
       task: shown,
       funnel,
@@ -1257,21 +1205,7 @@ export class Service {
           if (event.kind === "migrated") {
             return { ...event, detail: { ...shown, reason: undefined } };
           }
-          const previousAssigneeId =
-            event.kind === "assigned" && detail.assignmentRevision
-              ? assignments.get(detail.assignmentRevision - 1)
-              : undefined;
-          return {
-            ...event,
-            detail: shown,
-            assigneeName: detail.assigneeId
-              ? assigneeNames.get(detail.assigneeId)
-              : undefined,
-            previousAssigneeName:
-              previousAssigneeId && previousAssigneeId !== detail.assigneeId
-                ? assigneeNames.get(previousAssigneeId)
-                : undefined,
-          };
+          return { ...event, detail: shown };
         }),
       },
       order,
@@ -1286,7 +1220,31 @@ export class Service {
     actorId: string,
     task: ITask,
     channel: Awaited<ReturnType<Subject["customerWork"]["workspaceChannel"]>>,
+    kind: IFunnel["kind"],
   ) {
+    if (kind === "individual-service") {
+      if (
+        !(await this.serviceChatManager(actorId, task)) ||
+        (task.assigneeKind === "human" && task.assigneeId !== actorId)
+      )
+        return [];
+      const [manager, agent] = await Promise.all([
+        this.employees.human(actorId),
+        task.assignedAgentId
+          ? this.employees.employee(task.storeId, task.assignedAgentId)
+          : undefined,
+      ]);
+      if (!manager || !task.assignedAgentId) return [];
+      return [
+        {
+          id: actorId,
+          kind: "human" as const,
+          name: manager.name,
+          profileId: manager.profile?.id,
+        },
+        ...(agent ? [{ ...agent, kind: "ai" as const }] : []),
+      ];
+    }
     let candidates: ICrmWorkspaceParticipant[];
     if (channel) {
       candidates = await new AssignmentCandidates(this.subject).read(
@@ -1365,7 +1323,10 @@ export class Service {
     return work;
   }
 
-  private async conversationMessages(scope: ICrmWorkspaceThreadQuery) {
+  private async conversationMessages(
+    subjectId: string,
+    scope: ICrmWorkspaceThreadQuery,
+  ) {
     const { social } = this.subject.modules;
     const links = await social.threadsToMessages.find(
       criteria({ threadId: scope.threadId }),
@@ -1409,7 +1370,11 @@ export class Service {
         },
       },
     });
-    return new SocialMessages(this.subject).enrich(messages);
+    return new SocialMessages(this.subject).enrich(messages, {
+      subjectId,
+      chatId: scope.chatId,
+      threadId: scope.threadId,
+    });
   }
 
   private async conversationActions(scope: ICrmWorkspaceThreadQuery) {
@@ -1459,7 +1424,7 @@ export class Service {
   ): Promise<ICrmWorkspaceConversation> {
     const { task, channel } = await this.conversationTask(actorId, scope);
     const [messages, actions, participants, work] = await Promise.all([
-      this.conversationMessages(scope),
+      this.conversationMessages(actorId, scope),
       this.conversationActions(scope),
       new SocialParticipants(this.subject).execute({
         socialModuleChatId: scope.chatId,
@@ -1506,10 +1471,11 @@ export class Service {
     }
     return {
       title: channel.title ?? "",
-      canSend:
-        !canDiscussCompletedOrder(task) &&
-        (task.status !== "closed" ||
-          (await this.taskAccess(actorId, task.storeId)).canManageTasks),
+      canSend: await this.canSendTaskChat(
+        actorId,
+        task,
+        (await this.taskAccess(actorId, task.storeId)).canManageTasks,
+      ),
       messages,
       actions,
       participants: visibleParticipants.map((profile) => ({
@@ -1541,7 +1507,7 @@ export class Service {
               "Forbidden error. The completed order discussion is read-only. Use the support thread.",
             );
           }
-          if (!canManageTasks && task.status === "closed") {
+          if (!(await this.canSendTaskChat(actorId, task, canManageTasks))) {
             throw new Error("Permission error. Task chat access is required");
           }
           const profileId = await this.employees.ensureActorProfile(actorId);
@@ -1616,11 +1582,12 @@ export class Service {
     reference: string,
   ) {
     const preview = work?.files.find(
-      (file) =>
-        file.previewFileId === reference || file.legacyMessageId === reference,
+      (file) => file.previewFileId === reference,
     );
-    const isDelivered =
-      deliveredOrderWorkFile(work)?.originalFileId === reference;
+    const isDelivered = work?.files.some(
+      (file) =>
+        file.originalFileId === reference && isReleasedOrderFile(work, file),
+    );
     if (!preview && !isDelivered) {
       throw new Error("Not Found error. The order result file is unavailable");
     }
@@ -1638,6 +1605,7 @@ export class Service {
     definition: IFunnel["definition"],
     current: IFunnel | undefined,
     options: ICrmWorkspaceOptions,
+    kind: IFunnel["kind"],
     stageId?: string,
   ) {
     for (const stage of definition.stages) {
@@ -1658,24 +1626,40 @@ export class Service {
         );
       }
       if (
+        !stage.archived &&
         stage.defaultAssigneeSubjectId &&
         !options.participants.some(
-          (person) => person.id === stage.defaultAssigneeSubjectId,
+          (person) =>
+            person.id === stage.defaultAssigneeSubjectId &&
+            (kind !== "individual-service" || person.kind === "ai"),
         )
       ) {
         throw new Error(
           "Validation error. The assignee must be linked to this store",
         );
       }
-      if (!stage.archived && stage.skillIds?.length) {
-        const skills =
-          options.skillsByAssignee[stage.defaultAssigneeSubjectId ?? ""] ?? [];
-        const ids = new Set(skills.map(({ id }) => id));
-        if (stage.skillIds.some((id) => !ids.has(id))) {
-          throw new Error(
-            "Validation error. Stage skills must be linked to the assigned store agent",
-          );
-        }
+      const models =
+        options.stageModelsByAssignee?.[stage.defaultAssigneeSubjectId ?? ""];
+      if (
+        !stage.archived &&
+        kind === "individual-service" &&
+        stage.provider &&
+        !models?.[stage.output === "image" ? "image" : "text"].includes(
+          stage.provider.modelId,
+        )
+      ) {
+        throw new Error(
+          "Validation error. The work model must be available to the assigned store agent",
+        );
+      }
+      if (
+        !stage.archived &&
+        stage.decisionModelId &&
+        !models?.decision.includes(stage.decisionModelId)
+      ) {
+        throw new Error(
+          "Validation error. The Decision model must be available to the assigned store agent",
+        );
       }
     }
   }
@@ -1691,7 +1675,11 @@ export class Service {
     assigned: ITask,
     actorId: string,
   ) {
-    if (assigned.assignmentRevision === previous.assignmentRevision) {
+    if (
+      previous.assigneeKind !== "human" ||
+      assigned.assigneeKind !== "ai" ||
+      assigned.assignmentRevision === previous.assignmentRevision
+    ) {
       return { task: assigned, resumed: false };
     }
     const resumed = await this.subject.customerWork.resumeAssignedReply(
@@ -1812,68 +1800,88 @@ export class Service {
       case "save-funnel-stage": {
         const { storeId, stage } = command.funnel;
         const options = await this.options(actorId, storeId, false);
-        const saved = await crm.funnel.edit(command, actorId, {
-          validateStage: async (definition, previous) =>
-            this.validateFunnelStages(definition, previous, options, stage.id),
-        });
-        const data = await this.withLinkedProducts(saved);
-        return { kind: command.kind, data };
+        const saved =
+          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.edit(
+            command,
+            actorId,
+            {
+              validateStage: async (definition, previous) =>
+                this.validateFunnelStages(
+                  definition,
+                  previous,
+                  options,
+                  previous.kind,
+                  stage.id,
+                ),
+            },
+          );
+        return { kind: command.kind, data: saved };
       }
-      case "save-funnel-settings":
+      case "save-funnel-settings": {
+        const { storeId } = command.funnel;
+        const options = await this.options(actorId, storeId, false);
+        const saved =
+          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.edit(
+            command,
+            actorId,
+            {
+              validateStage: async (definition, previous) =>
+                this.validateFunnelStages(
+                  definition,
+                  previous,
+                  options,
+                  previous.kind,
+                ),
+            },
+          );
+        return { kind: command.kind, data: saved };
+      }
       case "move-funnel-stage":
       case "delete-funnel-stage": {
         const { storeId } = command.funnel;
         await this.access(actorId, storeId);
-        const saved = await crm.funnel.edit(command, actorId, {
-          onMigrated: async (taskId, stage) => {
-            const task = await crm.task.get({ storeId, taskId });
-            const assigned = stage.defaultAssigneeSubjectId
-              ? await this.subject.customerWork.assignStageEmployee(
-                  task,
-                  stage,
-                  undefined,
-                  "migration",
-                )
-              : task;
-            await this.subject.customerWork.queueStageEntry(assigned);
-          },
-        });
-        const data = await this.withLinkedProducts(saved);
-        return { kind: command.kind, data };
+        const saved =
+          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.edit(
+            command,
+            actorId,
+            {
+              onMigrated: async (taskId, stage) => {
+                const task = await crm.task.get({ storeId, taskId });
+                const assigned = stage.defaultAssigneeSubjectId
+                  ? await this.subject.customerWork.assignStageEmployee(
+                      task,
+                      stage,
+                      undefined,
+                      "migration",
+                    )
+                  : task;
+                await this.subject.customerWork.queueStageEntry(assigned);
+              },
+            },
+          );
+        return { kind: command.kind, data: saved };
       }
       case "save": {
         const funnel = command.funnel;
         const options = await this.options(actorId, funnel.storeId, false);
         const current = funnel.funnelId
-          ? await crm.funnel.get(
+          ? await this.subject.modules.ecommerce.storesToCrmModuleFunnels.get(
               funnel.storeId,
               funnel.funnelId,
-              funnel.linkedProductIds !== undefined,
             )
           : undefined;
         this.validateFunnelStages(
           funnelDefinitionSchema.parse(funnel.definition),
           current,
           options,
+          funnel.kind,
         );
-        const { productIds, linkedProductIds, ...fields } = funnel;
-        let bindings: Partial<IFunnelBindings> = {
-          ...current?.bindings,
-          productIds: productIds ?? current?.bindings.productIds ?? [],
-        };
-        if (linkedProductIds !== undefined) {
-          bindings = await crm.funnel.selectProducts(
-            funnel.storeId,
-            current?.bindings,
-            linkedProductIds,
-          );
-        }
-        const saved = await crm.funnel.save({
-          ...fields,
-          bindings,
-        });
-        const data = await this.withLinkedProducts(saved);
-        return { kind: command.kind, data };
+        const saved =
+          await this.subject.modules.ecommerce.storesToCrmModuleFunnels.save({
+            ...funnel,
+            bindings: current?.bindings,
+          });
+        return { kind: command.kind, data: saved };
       }
       case "transition": {
         const { reason, evidence, ...input } = command.transition;
@@ -1884,6 +1892,16 @@ export class Service {
           async (current) => {
             this.assertWorkspaceTask(current);
             const funnel = await crm.task.getFunnel(input);
+            if (
+              funnel.kind === "individual-service" &&
+              (current.assigneeKind !== "human" ||
+                current.assigneeId !== actorId ||
+                !(await this.serviceChatManager(actorId, current)))
+            ) {
+              throw new Error(
+                "Permission error. Take over the task chat before changing its stage",
+              );
+            }
             if (current.revision === input.expectedRevision) {
               if (
                 current.expectedEvent &&
@@ -1909,7 +1927,10 @@ export class Service {
                 reason: [reason, evidence].filter(Boolean).join("\n"),
               },
             });
-            if (transitioned.stageId === current.stageId) {
+            if (
+              funnel.kind === "individual-service" ||
+              transitioned.stageId === current.stageId
+            ) {
               return { task: transitioned, resumed: false };
             }
             const nextStage = funnel.definition.stages.find(
@@ -1947,11 +1968,13 @@ export class Service {
             if (current.status === "closed") {
               throw new Error("Conflict error. The task is closed");
             }
+            const funnel = await crm.task.getFunnel(assignment);
             const channel = await work.workspaceChannel(current);
             const candidates = await this.assignmentCandidates(
               actorId,
               current,
               channel,
+              funnel.kind,
             );
             const participant = candidates.find(
               (person) => person.id === assignment.assigneeId,
@@ -1961,18 +1984,23 @@ export class Service {
                 "Permission error. The assignee must be available for this task",
               );
             }
+            if (
+              funnel.kind === "individual-service" &&
+              assignment.assigneeId === current.assigneeId &&
+              assignment.expectedRevision === current.revision
+            ) {
+              return { task: current, resumed: false };
+            }
             const assigneeKind = participant.kind;
-            const funnel = await crm.task.getFunnel({
-              storeId: current.storeId,
-              taskId: current.id,
-            });
             const stage = funnel.definition.stages.find(
               ({ id }) => id === current.stageId,
             );
             const resumeStage =
               current.assigneeKind === "human" &&
               current.assigneeId !== assignment.assigneeId &&
-              stage?.defaultAssigneeSubjectId === assignment.assigneeId;
+              (funnel.kind === "individual-service"
+                ? current.assignedAgentId
+                : stage?.defaultAssigneeSubjectId) === assignment.assigneeId;
             const assigned = await crm.task.assign(
               {
                 ...assignment,
@@ -1982,10 +2010,13 @@ export class Service {
               "manager",
               resumeStage ? "stage" : undefined,
             );
-            if (channel && participant.profileId && assigneeKind === "human") {
+            if (channel && assigneeKind === "human") {
+              const profileId =
+                participant.profileId ??
+                (await this.employees.ensureActorProfile(participant.id));
               await new AssignmentCandidates(this.subject).attach(
                 channel.chatId,
-                participant.profileId,
+                profileId,
               );
             }
             await work.ensureAssignedAgentInThread(assigned);

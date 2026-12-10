@@ -28,7 +28,7 @@ import type {
   IOfferQuoteInput,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IReservationLine } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service/singlepage/reservation";
-import type { IAcceptedOrderWorkCheckout } from "@sps/ecommerce/models/order/sdk/model";
+import type { IOrderWorkInvoiceCheckout } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 
 import { DepositWallets } from "../../billing/accounts/deposits";
@@ -296,24 +296,24 @@ export class Service {
 
     const ecommerceModuleProducts =
       await this.validateOrderProductQuantities(ordersToProducts);
-    const acceptedResults = new Map<string, IAcceptedOrderWorkCheckout>();
+    const invoiceCheckouts = new Map<string, IOrderWorkInvoiceCheckout>();
     for (const order of ecommerceModuleOrders) {
       const lines = ordersToProducts.filter(
         (line) => line.orderId === order.id,
       );
-      const accepted =
-        await this.modules.ecommerce.order.work?.acceptedCheckout?.({
+      const invoiceCheckout =
+        await this.modules.ecommerce.order.work?.invoiceCheckout?.({
           orderId: order.id,
           customerId: props.id,
           lines,
         });
-      if (accepted) {
-        acceptedResults.set(order.id, accepted);
+      if (invoiceCheckout) {
+        invoiceCheckouts.set(order.id, invoiceCheckout);
       }
     }
     const hasUnselectedOffer = ecommerceModuleOrders.some(
       (order) =>
-        !acceptedResults.has(order.id) &&
+        !invoiceCheckouts.has(order.id) &&
         order.type === "cart" &&
         order.status === "new" &&
         !order.subscriptionSourceOrderId &&
@@ -345,7 +345,7 @@ export class Service {
       });
 
     const offerBacked = ordersToProducts.every(
-      (line) => line.offerId || acceptedResults.has(line.orderId),
+      (line) => line.offerId || invoiceCheckouts.has(line.orderId),
     );
     if (!ecommerceModuleProductsToAttributes?.length && !offerBacked) {
       throw new Error(
@@ -637,8 +637,8 @@ export class Service {
         );
       }
       const primary = lines.filter((line) => !line.parentLineId);
-      const accepted = acceptedResults.get(order.id);
-      if (accepted) {
+      const invoiceCheckout = invoiceCheckouts.get(order.id);
+      if (invoiceCheckout) {
         const product = ecommerceModuleProducts.find(
           (entry) => entry.id === primary[0]?.productId,
         );
@@ -649,11 +649,11 @@ export class Service {
           order.subscriptionSourceOrderId
         ) {
           throw new Error(
-            "Conflict error. An accepted result requires checkout for its one exact order",
+            "Conflict error. A service invoice must be paid for its own order",
           );
         }
         if (product.singleUnitPerOrder) {
-          const primaryCharges = accepted.purchaseQuote?.charges.filter(
+          const primaryCharges = invoiceCheckout.purchaseQuote?.charges.filter(
             (charge) => charge.role === "product",
           );
           if (
@@ -667,13 +667,13 @@ export class Service {
           }
           assertSingleUnitPerOrder(product, primaryCharges[0].quantity);
         }
-        const { price, currencyId } = accepted.checkout;
+        const { price, currencyId } = invoiceCheckout.checkout;
         const currency = billingModuleCurrencies.find(
           (entry) => entry.id === currencyId,
         );
         if (!currency) {
           throw new Error(
-            "Not Found error. The accepted result currency is unavailable",
+            "Not Found error. The invoice currency is unavailable",
           );
         }
         providerMinorUnits(
@@ -882,7 +882,7 @@ export class Service {
       ...new Set(
         [
           ...[...orderQuotes.values()].map(({ quote }) => quote),
-          ...[...acceptedResults.values()].flatMap(({ purchaseQuote }) =>
+          ...[...invoiceCheckouts.values()].flatMap(({ purchaseQuote }) =>
             purchaseQuote ? [purchaseQuote] : [],
           ),
         ].flatMap((quote) =>
@@ -913,8 +913,8 @@ export class Service {
       paymentIntentId: string,
     ) => {
       const selected = orderQuotes.get(orderId);
-      const accepted = acceptedResults.get(orderId);
-      const quote = accepted?.purchaseQuote ?? selected?.quote;
+      const invoiceCheckout = invoiceCheckouts.get(orderId);
+      const quote = invoiceCheckout?.purchaseQuote ?? selected?.quote;
       if (!quote) {
         await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.create(
           {
@@ -925,9 +925,10 @@ export class Service {
       }
       const lines = ordersToProducts.filter((line) => line.orderId === orderId);
       const currencyId =
-        accepted?.checkout.currencyId ?? selected!.input.currencyId;
-      const orderAmount = accepted?.checkout.price ?? selected!.quote.amount!;
-      const quoteExpiresAt = accepted
+        invoiceCheckout?.checkout.currencyId ?? selected!.input.currencyId;
+      const orderAmount =
+        invoiceCheckout?.checkout.price ?? selected!.quote.amount!;
+      const quoteExpiresAt = invoiceCheckout
         ? new Date(Date.now() + 5 * 60_000).toISOString()
         : selected!.quote.expiresAt;
       let depositWalletId: string | undefined;
@@ -1000,8 +1001,8 @@ export class Service {
               "one_off" | "subscription",
             interval: checkoutAttributesByOrderId.get(orderId)!.interval,
             parentLineId: line.parentLineId ?? null,
-            quoteVersion: accepted
-              ? `result:${accepted.checkout.fileId}`
+            quoteVersion: invoiceCheckout
+              ? `result:${invoiceCheckout.checkout.fileId}`
               : quote.version,
             quoteExpiresAt,
             charge: {
@@ -1124,9 +1125,9 @@ export class Service {
             );
           }
 
-          const initialResult = acceptedResults.get(order.id);
+          const initialResult = invoiceCheckouts.get(order.id);
           const currentResult =
-            await this.modules.ecommerce.order.work?.acceptedCheckout?.({
+            await this.modules.ecommerce.order.work?.invoiceCheckout?.({
               orderId: order.id,
               customerId: props.id,
               lines: ordersToProducts.filter(
@@ -1137,7 +1138,7 @@ export class Service {
             initialResult?.checkout.fileId !== currentResult?.checkout.fileId
           ) {
             throw new Error(
-              "Conflict error. The accepted result changed before checkout",
+              "Conflict error. The service invoice changed before checkout",
             );
           }
           const currencyLink = ordersToBillingModuleCurrencies.find(
@@ -1183,7 +1184,7 @@ export class Service {
             (ecommerceModuleOrders.length !== 1 || type !== "one_off")
           ) {
             throw new Error(
-              "Conflict error. An accepted result requires checkout for its one exact order",
+              "Conflict error. A service invoice must be paid for its own order",
             );
           }
           if (work) {
@@ -1427,6 +1428,12 @@ export class Service {
               provider: props.provider,
               currencyId: attempt.billingModuleCurrencyId,
               metadata: {
+                ...(attempt.orderIds.length === 1 &&
+                  invoiceCheckouts.get(attempt.orderIds[0])?.checkout
+                    .invoiceId && {
+                    issuedInvoiceId: invoiceCheckouts.get(attempt.orderIds[0])!
+                      .checkout.invoiceId,
+                  }),
                 ...metadata,
                 ...(internal?.providerContractPaymentIntentId
                   ? {

@@ -7,70 +7,32 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
+import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import {
   Table as OrderTransaction,
   bankQuoteConfirmationVariant,
 } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import type {
   IOrderWork,
-  IOrderWorkFile,
-  IOrderWorkPayment,
-  IOrderWorkDecision,
   TWorkFulfillmentState,
 } from "@sps/ecommerce/models/order/sdk/model/src/lib/work";
 
-// Older orders and already-issued payment intents refer to a generated result ID.
-function storedWork(record: IOrderWork): IOrderWork {
-  const legacy = record as IOrderWork & {
-    versions?: (IOrderWorkFile & { number?: number })[];
-    acceptedVersionId?: string | null;
-  };
-  if (!legacy.versions) {
-    return record;
-  }
-  const files =
-    record.files ??
-    legacy.versions.map(({ id, number, ...file }) => ({
-      ...file,
-      id: file.previewFileId,
-      ...(id !== file.previewFileId && { legacyMessageId: id }),
-    }));
-  const fileIds = new Map(
-    files.flatMap((file) =>
-      file.legacyMessageId ? [[file.legacyMessageId, file.id] as const] : [],
-    ),
-  );
-  const actualId = (id: string) => fileIds.get(id) ?? id;
-  const decisions = record.decisions.map((entry) => {
-    const { resultVersionId, ...decision } = entry as IOrderWorkDecision & {
-      resultVersionId?: string;
-    };
-    return {
-      ...decision,
-      fileId: actualId(decision.fileId ?? resultVersionId!),
-    };
-  });
-  const { versions, acceptedVersionId, ...rest } = legacy;
-  const payment = record.paid as
-    (IOrderWorkPayment & { resultVersionId?: string | null }) | null;
-  let paid: IOrderWorkPayment | null = null;
-  if (payment) {
-    const { resultVersionId, ...entry } = payment;
-    const fileId = entry.fileId ?? resultVersionId;
-    paid = { ...entry, fileId: fileId ? actualId(fileId) : null };
-  }
-  const accepted = Object.hasOwn(rest, "acceptedFileId")
-    ? rest.acceptedFileId
-    : acceptedVersionId;
-  return {
-    ...rest,
-    files,
-    decisions,
-    paid,
-    acceptedFileId: accepted ? actualId(accepted) : null,
-  };
+function storedWork(row: IOrderWork): IOrderWork {
+  const { workPricing, paymentMode, workTariff, workPurchaseQuote, ...work } =
+    row as IOrderWork & { workTariff?: unknown; workPurchaseQuote?: unknown };
+  return { ...work, files: work.files ?? [] };
 }
 
 @injectable()
@@ -274,12 +236,35 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async missingPayments(limit: number) {
     await this.trackRead();
+    await trackRepositoryRead(Invoice, this.db, {
+      and: [{ column: "status", method: "eq", value: "paid" }],
+    });
+    const paidServiceInvoice = this.db
+      .select({ id: Invoice.id })
+      .from(Invoice)
+      .where(
+        and(
+          eq(
+            Invoice.id,
+            sql`(${Table.fulfillmentWork}->'resultInvoice'->>'id')::uuid`,
+          ),
+          eq(Invoice.variant, "service-result"),
+          eq(Invoice.status, "paid"),
+        ),
+      );
     return this.db
       .select({ orderId: Table.id })
       .from(Table)
       .where(
         and(
-          eq(Table.status, "paid"),
+          or(
+            eq(Table.status, "paid"),
+            and(
+              eq(Table.status, "canceled"),
+              sql`${Table.fulfillmentWork}->>'state' = 'canceled'`,
+              exists(paidServiceInvoice),
+            ),
+          ),
           isNotNull(Table.fulfillmentWork),
           sql`${Table.fulfillmentWork}->>'paid' is null`,
         ),

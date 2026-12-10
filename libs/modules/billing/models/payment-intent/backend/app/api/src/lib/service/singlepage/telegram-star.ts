@@ -1,12 +1,15 @@
 import "reflect-metadata";
+import {
+  ProviderCheckoutRejected,
+  type ProviderCheckout,
+} from "./provider-checkout";
 import type { IExecuteProps as ISettlementProps } from "./settlement";
 import { injectable, unmanaged } from "inversify";
 import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { RBAC_SECRET_KEY, TELEGRAM_SERVICE_BOT_TOKEN } from "@sps/shared-utils";
-import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
-import { Bot } from "grammy";
+import { Bot, GrammyError } from "grammy";
 
 export type IServiceProceedProps =
   | {
@@ -30,6 +33,7 @@ export type IServiceProceedProps =
     };
 
 interface IConstructorProps {
+  checkout: Pick<ProviderCheckout, "run">;
   settle: (props: ISettlementProps) => Promise<IInvoice>;
 }
 
@@ -49,42 +53,39 @@ export class Service {
     }
 
     if (props.action === "create") {
-      const invoice = await invoiceApi.create({
-        data: {
+      const bot = new Bot(TELEGRAM_SERVICE_BOT_TOKEN);
+      return this.dependencies.checkout.run(
+        props.entity,
+        {
           amount: props.entity.amount,
           status: "open",
           provider: "telegram-star",
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
+        async (invoice) => {
+          try {
+            await bot.api.sendInvoice(
+              props.account,
+              "Invoice created",
+              "Pay invoice to get the target good",
+              invoice.id,
+              "XTR",
+              [{ label: "Star", amount: props.entity.amount }],
+            );
+          } catch (error) {
+            if (
+              error instanceof GrammyError &&
+              error.error_code >= 400 &&
+              error.error_code < 500
+            ) {
+              throw new ProviderCheckoutRejected(
+                "Telegram rejected invoice creation",
+              );
+            }
+            throw error;
+          }
+          return {};
         },
-      });
-
-      await paymentIntentsToInvoicesApi.create({
-        data: {
-          paymentIntentId: props.entity.id,
-          invoiceId: invoice.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      const bot = new Bot(TELEGRAM_SERVICE_BOT_TOKEN);
-      await bot.api.sendInvoice(
-        props.account,
-        "Invoice created",
-        "Pay invoice to get the target good",
-        invoice.id,
-        "XTR",
-        [{ label: "Star", amount: props.entity.amount }],
       );
-
-      return invoice;
     } else {
       const invoices = await invoiceApi.find({
         params: {
@@ -125,6 +126,11 @@ export class Service {
         invoiceId: invoice.id,
         provider: "telegram-star",
         amount: props.data.total_amount,
+        confirmation: {
+          paymentId: props.data.telegram_payment_charge_id,
+          chargeId: props.data.provider_payment_charge_id || undefined,
+          currency: props.data.currency,
+        },
         settledProviderId: props.data.telegram_payment_charge_id,
       });
 

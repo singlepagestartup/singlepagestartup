@@ -81,6 +81,7 @@ function signedData(overrides: Record<string, unknown> = {}) {
   return data;
 }
 const dependencies = {
+  checkout: { run: jest.fn() },
   paymentIntentsToInvoices: {
     find: (...args: unknown[]) => mockedPaymentIntentToInvoiceFind(...args),
   },
@@ -173,6 +174,70 @@ describe("PayKeeper webhook identifiers", () => {
     expect(mockedPaymentIntentToInvoiceFind).not.toHaveBeenCalled();
     expect(dependencies.settle).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("recovers a lost creation response from the authenticated PayKeeper invoice search", async () => {
+    const remote = {
+      id: "invoice-478",
+      orderid: paymentIntentId,
+      paymentid: "301",
+      status: "paid",
+      pay_amount: "100.00",
+      clientid: "",
+    };
+    const fetch = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json([remote]))
+      .mockResolvedValueOnce(Response.json(remote));
+    mockedPaymentIntentToInvoiceFind.mockResolvedValue([
+      { paymentIntentId, invoiceId: "local" },
+    ]);
+    mockedInvoiceFindById.mockResolvedValue({
+      provider: "paykeeper",
+      id: "local",
+      providerId: null,
+      createdAt: new Date(),
+    });
+    await service().proceed(webhookProps());
+    expect(fetch.mock.calls[0][0]).toContain(
+      "invoice/search/?query=" + paymentIntentId,
+    );
+    expect(fetch.mock.calls[0][1]?.headers).toHaveProperty("Authorization");
+    expect(fetch.mock.calls[1][0]).toContain("invoice/byid/?id=invoice-478");
+    expect(dependencies.settle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        invoiceId: "local",
+        providerId: "invoice-478",
+        recoverProviderId: true,
+        providerInvoice: remote,
+      }),
+    );
+  });
+
+  it("keeps an uncertain PayKeeper invoice pending if the matched payment belongs to another order", async () => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json([
+        {
+          id: "invoice-478",
+          orderid: "another-order",
+          paymentid: "301",
+          status: "paid",
+        },
+      ]),
+    );
+    mockedPaymentIntentToInvoiceFind.mockResolvedValue([
+      { paymentIntentId, invoiceId: "local" },
+    ]);
+    mockedInvoiceFindById.mockResolvedValue({
+      provider: "paykeeper",
+      id: "local",
+      providerId: null,
+      createdAt: new Date(),
+    });
+    await expect(service().proceed(webhookProps())).rejects.toThrow(
+      "no unique confirmed invoice",
+    );
+    expect(dependencies.settle).not.toHaveBeenCalled();
   });
 
   /**

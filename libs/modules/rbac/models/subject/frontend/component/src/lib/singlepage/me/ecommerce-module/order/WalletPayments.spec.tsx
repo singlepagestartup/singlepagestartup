@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { WalletPayments } from "./WalletPayments";
 
 const mockRead = jest.fn();
@@ -26,6 +26,34 @@ const purchase = {
   amount: "100",
   refundedAmount: "20",
 };
+
+it("shows five settlements initially and reveals every remaining settlement", () => {
+  mockRead.mockReturnValue({
+    data: Array.from({ length: 8 }, (_, index) => ({
+      ...purchase,
+      id: `movement-${index}`,
+      receiptId: `receipt-${index}`,
+    })),
+  });
+  render(<WalletPayments language="ru" orderId="order" subjectId="buyer" />);
+  const section = within(
+    screen.getByRole("region", { name: "Расчёты по заказу" }),
+  );
+  const expand = section.getByRole("button", { name: "Показать ещё" });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+  expect(section.getAllByRole("article")).toHaveLength(5);
+  expect(section.queryByText("Квитанция № receipt-5")).toBeNull();
+
+  fireEvent.click(expand);
+  expect(section.getAllByRole("article")).toHaveLength(8);
+  expect(section.getByText("Квитанция № receipt-7")).toBeInTheDocument();
+  const collapse = section.getByRole("button", { name: "Свернуть" });
+  expect(collapse).toHaveAttribute("aria-expanded", "true");
+
+  fireEvent.click(collapse);
+  expect(section.getAllByRole("article")).toHaveLength(5);
+});
+
 it("shows the recorded parties only on the fee that identifies them", () => {
   const fee = { ...movement, purpose: "service-fee", amount: "2" };
   mockRead.mockReturnValue({
@@ -147,4 +175,39 @@ it("does not offer an internal refund for an external payment or for a fully ref
     />,
   );
   expect(screen.queryByText("Partial refund")).toBeNull();
+});
+
+it("displays the provider references and identifies an older invoice with no recorded transaction", () => {
+  mockRead.mockReturnValue({
+    data: [
+      {
+        ...purchase,
+        source: "external",
+        transactionId: "local-receipt",
+        receiptId: "local-receipt",
+        invoiceId: "invoice-new",
+        provider: "stripe",
+        providerPaymentId: "pi_real",
+        providerChargeId: "ch_real",
+        providerBalanceTransactionId: "txn_real",
+      },
+      {
+        ...purchase,
+        source: "external",
+        id: "legacy-invoice",
+        invoiceId: "legacy-invoice",
+        receiptId: "legacy-invoice",
+        transactionId: null,
+      },
+    ],
+  });
+  render(<WalletPayments language="en" orderId="order" subjectId="buyer" />);
+  for (const label of [
+    "Receipt № local-receipt",
+    "Payment stripe № pi_real",
+    "Charge stripe № ch_real",
+    "Balance transaction stripe № txn_real",
+    "Invoice № legacy-invoice",
+  ])
+    expect(screen.getByText(label)).toBeInTheDocument();
 });

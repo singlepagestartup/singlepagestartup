@@ -90,6 +90,14 @@ function createService(overrides: Record<string, jest.Mock> = {}) {
 }
 
 describe("notification send service", () => {
+  it("keeps a waiting in-app notice out of immediate and provider delivery", async () => {
+    const pending = createNotification({ variant: "in-app" });
+    const service = createService({ findById: jest.fn(async () => pending) });
+    await expect(service.send({ id: pending.id })).resolves.toBe(pending);
+    await expect(service.sendNow({ id: pending.id })).resolves.toBeNull();
+    expect(service.delete).not.toHaveBeenCalled();
+    expect(service.provider).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     jest.resetAllMocks();
     (jest.requireMock("grammy").Bot as jest.Mock).mockImplementation(() => ({
@@ -335,6 +343,63 @@ describe("notification send service", () => {
       }),
     );
     expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it("keeps a conversation addressed to a deleted Telegram topic out of the parent group", async () => {
+    const notification = createNotification({
+      reciever: "-9001",
+      data: {
+        telegramTopicRequired: true,
+        socialModule: { thread: { sourceSystemId: "42" } },
+      },
+    });
+    const error = createNotification({ ...notification, status: "error" });
+    const service = createService({
+      findById: jest.fn().mockResolvedValue(notification),
+      update: jest.fn().mockResolvedValue(error),
+      provider: jest
+        .fn()
+        .mockRejectedValue(new Error("Bad Request: message thread not found")),
+    });
+    notificationsToTemplatesFindMock.mockResolvedValue([
+      { notificationId: notification.id, templateId: "t" },
+    ]);
+    templateFindMock.mockResolvedValue([
+      { id: "t", variant: "generate-telegram-social-module-message-created" },
+    ]);
+    await expect(service.sendNow({ id: notification.id })).resolves.toBe(error);
+    expect(service.provider).toHaveBeenCalledTimes(1);
+    expect(service.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: notification.id,
+        data: expect.objectContaining({ status: "error" }),
+      }),
+    );
+  });
+
+  it("does not send if a conversation template omits the required Telegram topic", async () => {
+    const notification = createNotification({
+      reciever: "-42",
+      data: {
+        telegramTopicRequired: true,
+        socialModule: { thread: { sourceSystemId: "72" } },
+      },
+    });
+    const service = Object.assign(Object.create(Service.prototype), {
+      findById: jest.fn().mockResolvedValue(notification),
+    }) as Service;
+    (templateApi.render as jest.Mock).mockResolvedValue(
+      JSON.stringify({ method: "sendMessage", props: ["Text", {}] }),
+    );
+    await expect(
+      service.provider({
+        method: "telegram",
+        provider: "Telegram",
+        id: notification.id,
+        template: { id: "t" } as never,
+      }),
+    ).rejects.toThrow("Telegram topic binding");
+    expect(mockTelegramSendMessage).not.toHaveBeenCalled();
   });
 
   /**

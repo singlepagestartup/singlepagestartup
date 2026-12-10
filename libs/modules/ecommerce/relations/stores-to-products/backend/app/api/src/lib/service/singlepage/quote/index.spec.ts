@@ -70,14 +70,14 @@ function fixture(digits = 2, fulfillmentAlreadySatisfied = false) {
     providers: [],
     links: [
       {
-        sourceOfferId: "wardrobe",
-        targetOfferId: "courier",
+        sourceStoresToProductsId: "wardrobe",
+        targetStoresToProductsId: "courier",
         variant: "delivery",
         recurrence: "each",
       },
       {
-        sourceOfferId: "wardrobe",
-        targetOfferId: "assembly",
+        sourceStoresToProductsId: "wardrobe",
+        targetStoresToProductsId: "assembly",
         variant: "add-on",
         recurrence: "first",
       },
@@ -138,8 +138,8 @@ function fixture(digits = 2, fulfillmentAlreadySatisfied = false) {
     });
     catalog.links.push({
       ...catalog.links[1],
-      sourceOfferId: "wardrobe",
-      targetOfferId: id,
+      sourceStoresToProductsId: "wardrobe",
+      targetStoresToProductsId: id,
       variant: role,
     });
     catalog.offerAttributes.set(
@@ -166,10 +166,13 @@ describe("per-offer quote", () => {
     catalog.offers.set("work", {
       ...base,
       id: "work",
-      settings: { standalone: true },
+      settings: { standalone: true, workPaymentMode: "metered" },
     });
 
-    catalog.storeAttributes.set("seller", [attr("work_markup_percent", "20")]);
+    catalog.storeAttributes.set("seller", [
+      attr("work_markup_percent", "20"),
+      attr("work_request_reserve_usd", "2"),
+    ]);
     const workFormula = formula(
       "unit_price * quantity + provider_usd * (1 + work_markup_percent / 100)",
       "2",
@@ -180,7 +183,6 @@ describe("per-offer quote", () => {
     ]);
     catalog.productAttributes.set("assembly", [
       ...formula("unit_price * quantity"),
-      attr("work_request_reserve_usd", "2"),
     ]);
     const request = { offerId: "work", currencyId: "usd", quantity: 1 };
     await expect(service.execute(request)).resolves.toMatchObject({
@@ -197,15 +199,12 @@ describe("per-offer quote", () => {
       formulaVersion: "2",
       inputs: { unit_price: "0", quantity: "1", work_markup_percent: "20" },
     });
-    expect(() => service.workTariff(offer, "provider_usd * 2")).toThrow(
-      /work_markup_percent/,
-    );
-    expect(() =>
-      service.workTariff(
-        offer,
-        "provider_usd * (2 + work_markup_percent / 100)",
-      ),
-    ).toThrow(/work_markup_percent/);
+    for (const expression of [
+      "provider_usd * 2",
+      "provider_usd * (2 + work_markup_percent / 100)",
+    ]) {
+      expect(service.workTariff(offer, expression)?.formula).toBe(expression);
+    }
     const markup = catalog.storeAttributes.get("seller")![0];
     markup.number = "1.234567890123456789";
     expect(service.workTariff(offer)?.inputs.work_markup_percent).toBe(
@@ -217,8 +216,8 @@ describe("per-offer quote", () => {
     expect(service.workTariff(offer)?.inputs.work_markup_percent).toBe("20");
     const initialQuote = await service.execute(request);
     expect(initialQuote.workTariff?.reserveUsd).toBe("2");
-    const productAttributes = catalog.productAttributes.get("assembly")!;
-    const reserveAttribute = productAttributes.find(
+    const storeAttributes = catalog.storeAttributes.get("seller")!;
+    const reserveAttribute = storeAttributes.find(
       (row) => row.key === "work_request_reserve_usd",
     )!;
     reserveAttribute.number = "0.01";
@@ -231,9 +230,9 @@ describe("per-offer quote", () => {
         /work_request_reserve_usd/,
       );
     }
-    productAttributes.push(attr("work_request_reserve_usd", "2"));
+    storeAttributes.push(attr("work_request_reserve_usd", "2"));
     expect(() => service.workTariff(offer)).toThrow(/ambiguous/);
-    productAttributes.pop();
+    storeAttributes.pop();
     reserveAttribute.number = "2";
     catalog.storeAttributes
       .get("seller")!
@@ -303,7 +302,7 @@ describe("per-offer quote", () => {
       issues: [],
     });
 
-    catalog.productAttributes.set(offer.productId, [
+    catalog.storeAttributes.set(offer.storeId, [
       attr("work_request_reserve_usd", "2"),
     ]);
     expect(service.workFunding(offer)).toEqual({
@@ -659,7 +658,10 @@ describe("per-offer quote", () => {
   it("keeps unrelated offers in a batch out of the selected product's services", async () => {
     const { service, catalog } = fixture();
     catalog.products.get("courier")!.title = { en: "Courier", ru: "Курьер" };
-    catalog.links[1] = { ...catalog.links[1], sourceOfferId: "other-product" };
+    catalog.links[1] = {
+      ...catalog.links[1],
+      sourceStoresToProductsId: "other-product",
+    };
     const quote = await service.execute(input);
     expect(quote.serviceOptions).toEqual([
       expect.objectContaining({
@@ -1225,7 +1227,10 @@ describe("per-offer quote", () => {
       "courier-alias",
       catalog.offerAttributes.get("courier")!,
     );
-    catalog.links.push({ ...catalog.links[0], targetOfferId: "courier-alias" });
+    catalog.links.push({
+      ...catalog.links[0],
+      targetStoresToProductsId: "courier-alias",
+    });
     catalog.links.push({ ...catalog.links[0] });
     const quote = await service.execute({
       ...input,
@@ -1267,7 +1272,7 @@ describe("per-offer quote", () => {
     ]);
     catalog.links.push({
       ...catalog.links[0],
-      targetOfferId: "courier-other-tariff",
+      targetStoresToProductsId: "courier-other-tariff",
     });
     const quote = await service.execute({ ...input, services: [] });
     expect(
@@ -1394,8 +1399,8 @@ describe("per-offer quote", () => {
       } else {
         catalog.providers.push({
           ...catalog.links[0],
-          sourceOfferId: "courier",
-          targetOfferId: "missing",
+          sourceStoresToProductsId: "courier",
+          targetStoresToProductsId: "missing",
           variant: "fulfilled-by",
         });
       }
@@ -1586,7 +1591,10 @@ describe("per-offer quote", () => {
       attr("price", "1000", "rub"),
       attr("stock_quantity", "1"),
     ]);
-    catalog.links.push({ ...catalog.links[0], targetOfferId: "courier-alias" });
+    catalog.links.push({
+      ...catalog.links[0],
+      targetStoresToProductsId: "courier-alias",
+    });
     const facade = new Facade(
       {} as Repository,
       {
@@ -1681,8 +1689,8 @@ describe("per-offer quote", () => {
     });
     catalog.providers.push({
       ...catalog.links[0],
-      sourceOfferId: "pickup",
-      targetOfferId: "pickup-provider",
+      sourceStoresToProductsId: "pickup",
+      targetStoresToProductsId: "pickup-provider",
       variant: "fulfilled-by",
     });
     const legacyDestination = {

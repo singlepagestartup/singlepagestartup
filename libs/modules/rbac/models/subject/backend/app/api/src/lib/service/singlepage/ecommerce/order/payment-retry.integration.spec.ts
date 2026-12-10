@@ -74,7 +74,8 @@ import { Service as Grants } from "@sps/rbac/relations/subjects-to-roles/backend
 import { Handler as PaymentCheck } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 import { Handler as OrderUpdate } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/singlepage/update";
 import { db } from "@sps/providers-db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { WalletAccounts } from "../../billing/accounts";
 import { Table as AttributeKeyTable } from "@sps/ecommerce/models/attribute-key/backend/repository/database";
 import { createService as createOfferService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/bootstrap";
 import { Repository as OfferAttributeRepository } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/app/api/src/lib/repository";
@@ -98,7 +99,8 @@ const paths = {
   grants: "@sps/rbac/relations/subjects-to-roles",
   profiles: "@sps/rbac/relations/subjects-to-social-module-profiles",
   identities: "@sps/rbac/relations/subjects-to-identities",
-  offerLinks: "@sps/ecommerce/relations/offers-to-offers",
+  offerLinks:
+    "@sps/ecommerce/relations/stores-to-products-to-stores-to-products",
 };
 
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -210,6 +212,22 @@ async function fixture(type = "one_off", walletDeposit = false) {
   );
   const currency = track(order.modules.billing.currency);
   const intents = track(order.paymentIntent);
+  const externalPayments = order.modules.billing.transaction;
+  const recordPayment =
+    externalPayments.recordProviderPayment.bind(externalPayments);
+  const recordedIds = new Set<string>();
+  jest
+    .spyOn(externalPayments, "recordProviderPayment")
+    .mockImplementation(async (props: any) => {
+      const receipt = await recordPayment(props);
+      if (!recordedIds.has(receipt.id)) {
+        recordedIds.add(receipt.id);
+        cleanup.push(() =>
+          db.delete(WalletReceipt).where(eq(WalletReceipt.id, receipt.id)),
+        );
+      }
+      return receipt;
+    });
   const invoices = track(order.modules.billing.invoice);
   const intentInvoices = track(order.modules.billing.paymentIntentsToInvoices);
   const intentCurrencies = track(
@@ -382,12 +400,16 @@ async function fixture(type = "one_off", walletDeposit = false) {
       },
     });
   };
-  const createCart = async (productId = item.id, subjectId = buyer.id) => {
+  const createCart = async (
+    productId = item.id,
+    subjectId = buyer.id,
+    quantity = 1,
+  ) => {
     await subject.ecommerceModuleOrderCreate({
       subjectId,
       productId,
       storeId: store.id,
-      quantity: 1,
+      quantity,
       billingModuleCurrencyId: money.id,
     });
     const carts = await cartsFor(subjectId);
@@ -830,6 +852,20 @@ it.each([
           status: "complete",
           payment_status: "paid",
           amount_total: cents,
+          payment_intent: {
+            id: "pi_" + order.id,
+            status: "succeeded",
+            currency: f.money.slug,
+            amount_received: cents,
+            latest_charge: {
+              id: "ch_" + order.id,
+              amount_captured: cents,
+              status: "succeeded",
+              currency: f.money.slug,
+              payment_intent: "pi_" + order.id,
+              balance_transaction: "txn_" + order.id,
+            },
+          },
           currency: f.money.slug,
         },
       },
@@ -1021,7 +1057,14 @@ it.each([
       expect.objectContaining({
         source: "external",
         purpose: "purchase",
-        receiptId: invoice.id,
+        invoiceId: invoice.id,
+        receiptId: expect.any(String),
+        transactionId: expect.any(String),
+        ...(provider === "stripe" && {
+          providerPaymentId: "pi_" + order.id,
+          providerChargeId: "ch_" + order.id,
+          providerBalanceTransactionId: "txn_" + order.id,
+        }),
         amount: String(amount),
         currencyId: f.money.id,
       }),
@@ -1046,7 +1089,145 @@ it.each([
   },
 );
 
-it("posts only one buyer debit when two simultaneous wallet checkouts use distinct keys for one order", async () => {
+it("shows each order's accepted share of one provider charge after the webhook is replayed", async () => {
+  const f = await fixture();
+  const first = await f.createCart();
+  await f.order.update({
+    id: first.id,
+    data: { type: "history", status: "paying" },
+  });
+  const second = await f.createCart(
+    (await f.createAlternativeProduct()).id,
+    f.buyer.id,
+    2,
+  );
+  await f.order.update({ id: first.id, data: { type: "cart", status: "new" } });
+  const sessionId = "cs_" + randomUUID();
+  const chargeId = "ch_" + randomUUID();
+  const paymentId = "pi_" + randomUUID();
+  const balanceId = "txn_" + randomUUID();
+  const event = {
+    id: "evt_" + randomUUID().replaceAll("-", ""),
+    object: "event",
+    type: "checkout.session.completed",
+    data: {
+      object: {
+        id: sessionId,
+        object: "checkout.session",
+        status: "complete",
+        payment_status: "paid",
+        currency: f.money.slug,
+        amount_total: 30000,
+        payment_intent: paymentId,
+      },
+    },
+  };
+  mockStripeClient = {
+    products: {
+      search: jest.fn().mockResolvedValue({ data: [{ id: "prod" }] }),
+    },
+    prices: {
+      list: jest
+        .fn()
+        .mockResolvedValue({ data: [{ id: "price", unit_amount: 30000 }] }),
+    },
+    checkout: {
+      sessions: {
+        create: jest.fn().mockResolvedValue({
+          id: sessionId,
+          url: "https://checkout.example/pay",
+        }),
+      },
+    },
+    events: { retrieve: jest.fn().mockResolvedValue(event) },
+    paymentIntents: {
+      retrieve: jest.fn().mockResolvedValue({
+        id: paymentId,
+        currency: f.money.slug,
+        status: "succeeded",
+        amount_received: 30000,
+        latest_charge: {
+          id: chargeId,
+          amount_captured: 30000,
+          currency: f.money.slug,
+          status: "succeeded",
+          payment_intent: paymentId,
+          balance_transaction: null,
+        },
+      }),
+    },
+  };
+  jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+  jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
+  installProviderRoutes(f);
+  const result = await f.subject.ecommerceOrderCheckout({
+    id: f.buyer.id,
+    provider: "stripe",
+    email: "buyer@example.test",
+    ecommerceModule: { orders: [{ id: first.id }, { id: second.id }] },
+  });
+  const [invoice] = result.billingModule.invoices;
+  expect(invoice.amount).toBe(300);
+  const received = async () =>
+    f.subject.ecommerceModuleOrderStripePayment.webhook(
+      (await f.intents.getStripePaymentEvent(event.id))!,
+    );
+  await received();
+  await received();
+  mockStripeClient.events.retrieve.mockResolvedValue({
+    id: event.id,
+    object: "event",
+    type: "charge.updated",
+    data: {
+      object: {
+        id: chargeId,
+        object: "charge",
+        status: "succeeded",
+        payment_intent: paymentId,
+        amount_captured: 30000,
+        currency: f.money.slug,
+        balance_transaction: balanceId,
+      },
+    },
+  });
+  await received();
+  const { billing, ecommerce } = f.subject.modules;
+  const entries = await billing.invoicesToTransactions.find(
+    where("invoiceId", invoice.id),
+  );
+  expect(entries).toHaveLength(1);
+  const payment = await billing.transaction.findById({
+    id: entries[0].transactionId,
+  });
+  expect(payment).toMatchObject({
+    kind: "payment",
+    providerConfirmation: paymentId,
+    providerChargeId: chargeId,
+    providerBalanceTransactionId: balanceId,
+  });
+  for (const [orderId, amount] of [
+    [first.id, "100"],
+    [second.id, "200"],
+  ]) {
+    const history = await ecommerce.order.walletSettlement.history({
+      orderId,
+      includeExpenses: false,
+    });
+    expect(history.items).toHaveLength(1);
+    expect(history.items[0]).toMatchObject({
+      source: "external",
+      amount,
+      invoiceId: invoice.id,
+      transactionId: entries[0].transactionId,
+      providerPaymentId: paymentId,
+      providerChargeId: chargeId,
+      providerBalanceTransactionId: balanceId,
+    });
+    expect(history.totals[f.money.id].paid).toBe(amount);
+  }
+});
+
+async function verifyWalletCheckout(abortFirstAttempt: boolean) {
   const f = await fixture();
   const order = await f.createCart();
   const { billing, ecommerce } = f.subject.modules;
@@ -1057,7 +1238,18 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
     });
   const buyerWallet = await wallet();
   const storeWallet = await wallet();
+  const issuedInvoices: string[] = [];
+  const issue = billing.invoice.createWalletInvoice.bind(billing.invoice);
+  jest
+    .spyOn(billing.invoice, "createWalletInvoice")
+    .mockImplementation(async (amount) => {
+      const invoice = await issue(amount);
+      issuedInvoices.push(invoice.id);
+      return invoice;
+    });
   cleanup.push(async () => {
+    if (issuedInvoices.length)
+      await db.delete(Invoices).where(inArray(Invoices.id, issuedInvoices));
     const paymentIntents = db
       .select({ id: PaymentLinks.billingModulePaymentIntentId })
       .from(PaymentLinks)
@@ -1175,24 +1367,84 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
   ).toMatchObject({
     status: "canceled",
   });
-  const results = await Promise.allSettled(
-    quotes.map((q) =>
-      settlement.pay({
-        ...input,
-        paymentIntentId: q.id,
-        operationKey: randomUUID(),
+  if (abortFirstAttempt) {
+    const identity = await track(f.subject.module.identity).create({
+      data: { email: randomUUID() + "@example.test" },
+    });
+    await f.services.identities.create({
+      data: { subjectId: f.buyer.id, identityId: identity.id },
+    });
+    const accounts = new WalletAccounts(
+      createSubjectService(createAppAssembly()),
+      f.proceed,
+    );
+    const token = await accessToken(f.buyer.id);
+    const command = {
+      operation: "pay" as const,
+      orderId: order.id,
+      walletId: buyerWallet.id,
+      currencyId: f.money.id,
+      paymentIntentId: quotes[0].id,
+      operationKey: randomUUID(),
+    };
+    const pay = () => accounts.execute(f.buyer.id, token, command);
+    jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+    jest
+      .spyOn(f.proceed, "fulfillPaidOrderInTransaction")
+      .mockImplementationOnce(async () => {
+        await consistencyContext
+          .getStore()!
+          .database!.execute(
+            sql`DO $$ BEGIN RAISE EXCEPTION 'fixture transaction abort' USING ERRCODE = '40P01'; END; $$`,
+          );
+        throw new Error(
+          "Expected PostgreSQL to abort the checkout transaction",
+        );
+      });
+    await expect(pay()).rejects.toMatchObject({ cause: { code: "40P01" } });
+    expect(
+      await billing.walletsToCurrencies.total(buyerWallet.id, f.money.id),
+    ).toBe("250");
+    expect(
+      await billing.walletsToCurrencies.total(storeWallet.id, f.money.id),
+    ).toBe("0");
+    const prepared = attempts.find(
+      ({ terms }) => terms.id === command.paymentIntentId,
+    )!;
+    expect(
+      (await billing.invoice.findById({ id: prepared.invoiceId }))?.status,
+    ).toBe("draft");
+    expect(
+      await billing.invoicesToTransactions.find(
+        where("invoiceId", prepared.invoiceId),
+      ),
+    ).toHaveLength(0);
+    const paid = await pay();
+    expect(paid).toMatchObject({
+      receiptId: expect.any(String),
+      paymentIntentId: command.paymentIntentId,
+    });
+    expect(await pay()).toEqual(paid);
+  } else {
+    const results = await Promise.allSettled(
+      quotes.map((q) =>
+        settlement.pay({
+          ...input,
+          paymentIntentId: q.id,
+          operationKey: randomUUID(),
+        }),
+      ),
+    );
+    expect(
+      results.filter((result) => result.status === "fulfilled"),
+    ).toHaveLength(1);
+    expect(results).toContainEqual({
+      status: "rejected",
+      reason: expect.objectContaining({
+        message: expect.stringContaining("payment attempt"),
       }),
-    ),
-  );
-  expect(
-    results.filter((result) => result.status === "fulfilled"),
-  ).toHaveLength(1);
-  expect(results).toContainEqual({
-    status: "rejected",
-    reason: expect.objectContaining({
-      message: expect.stringContaining("payment attempt"),
-    }),
-  });
+    });
+  }
   expect(
     await billing.walletsToCurrencies.total(buyerWallet.id, f.money.id),
   ).toBe("50");
@@ -1214,7 +1466,12 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
       amount: "200",
     }),
   ]);
-});
+}
+
+it("posts only one buyer debit when two simultaneous wallet checkouts use distinct keys for one order", () =>
+  verifyWalletCheckout(false));
+it("retries wallet checkout with the same key after a database abort", () =>
+  verifyWalletCheckout(true));
 
 it("recovers a committed unsent reservation through fresh services and sends concurrent retries only once", async () => {
   const f = await fixture();
@@ -2629,8 +2886,8 @@ it.each(["first", "each"] as const)(
     const [merchandise] = await f.offers.find(where("productId", f.item.id));
     await f.services.offerLinks.create({
       data: {
-        sourceOfferId: merchandise.id,
-        targetOfferId: receipt.id,
+        sourceStoresToProductsId: merchandise.id,
+        targetStoresToProductsId: receipt.id,
         variant: "delivery",
         recurrence,
       },
@@ -2779,8 +3036,8 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
       const [merchandise] = await f.offers.find(where("productId", f.item.id));
       await f.services.offerLinks.create({
         data: {
-          sourceOfferId: merchandise.id,
-          targetOfferId: receipt.id,
+          sourceStoresToProductsId: merchandise.id,
+          targetStoresToProductsId: receipt.id,
           variant: "delivery",
           recurrence: "each",
         },
@@ -2849,6 +3106,20 @@ it.each(["digital", "legacy-digital", "physical", "physical-cancel"])(
       status: "paid",
       amount_due: periodAmount * 100,
       amount_paid: periodAmount * 100,
+      payment_intent: {
+        id: "pi_" + id,
+        currency: f.money.slug,
+        status: "succeeded",
+        amount_received: periodAmount * 100,
+        latest_charge: {
+          id: "ch_" + id,
+          amount_captured: periodAmount * 100,
+          status: "succeeded",
+          currency: f.money.slug,
+          payment_intent: "pi_" + id,
+          balance_transaction: "txn_" + id,
+        },
+      },
       lines: {
         has_more: false,
         data: [

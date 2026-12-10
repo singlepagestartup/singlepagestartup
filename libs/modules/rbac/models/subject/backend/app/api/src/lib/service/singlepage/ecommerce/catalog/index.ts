@@ -188,7 +188,7 @@ export class Service {
             })
           : [],
         this.entity("attribute-keys").find(),
-        this.entity("offers-to-offers").find(),
+        this.entity("stores-to-products-to-stores-to-products").find(),
       ]);
     const currenciesByAttribute = new Map<string, string[]>();
     for (const link of currencyLinks) {
@@ -264,7 +264,7 @@ export class Service {
           writableOffers.some((owned) => owned.id === offer.id),
       ),
       links: allLinks.flatMap((link) => {
-        const source = offersById.get(String(link.sourceOfferId));
+        const source = offersById.get(String(link.sourceStoresToProductsId));
         if (!source) {
           return [];
         }
@@ -736,8 +736,8 @@ export class Service {
       await this.record("products", String(data.productId));
       return;
     }
-    if (props.entity === "offers-to-offers") {
-      if (!data.sourceOfferId || !data.targetOfferId) {
+    if (props.entity === "stores-to-products-to-stores-to-products") {
+      if (!data.sourceStoresToProductsId || !data.targetStoresToProductsId) {
         throw new Error(
           "Validation error. Service offer endpoints are required",
         );
@@ -745,7 +745,7 @@ export class Service {
       for (const link of previous ? [previous, data] : [data]) {
         const source = await this.record(
           "stores-to-products",
-          String(link.sourceOfferId),
+          String(link.sourceStoresToProductsId),
         );
         if (link.variant === "fulfilled-by") {
           await this.assertOwner(subjectId, "offer", source.id, admin);
@@ -1037,12 +1037,14 @@ export class Service {
     ) {
       if (offerIds.length) {
         if (props.entity !== "products") {
-          const productServices = await this.entity("offers-to-offers").find({
+          const productServices = await this.entity(
+            "stores-to-products-to-stores-to-products",
+          ).find({
             params: {
               filters: {
                 and: [
                   {
-                    column: "sourceOfferId",
+                    column: "sourceStoresToProductsId",
                     method: "inArray",
                     value: offerIds,
                   },

@@ -23,6 +23,8 @@ import { Component as ProductEdit } from "./products/edit";
 import { variant as productEditVariant } from "./products/edit/interface";
 import { Component as Employees } from "./employees";
 import { variant as employeesVariant } from "./employees/interface";
+import { Component as OrderDetail } from "./orders/detail";
+import { variant as orderDetailVariant } from "./orders/detail/interface";
 import { Component as Products } from "./products";
 import { variant as productsVariant } from "./products/interface";
 import { Component as Settings } from "./settings";
@@ -53,6 +55,11 @@ jest.mock("next/navigation", () => ({
   }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+jest.mock("../../crm-module/task/detail/ClientComponent", () => ({
+  TaskForStore: ({ taskId, orderId }: { taskId: string; orderId: string }) => (
+    <p>{`Чат ${taskId} · заказ ${orderId}`}</p>
+  ),
 }));
 jest.mock("@sps/rbac/models/widget/sdk/client", () => ({
   api: {},
@@ -186,6 +193,9 @@ jest.mock("@sps/ecommerce/models/product/frontend/component", () => ({
     props.children({ data: [{ id: "product-1", adminTitle: "Обложка" }] }),
 }));
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
+  SubjectProviderKey: jest.requireActual(
+    "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/identity/provider-key/SubjectProviderKey",
+  ).SubjectProviderKey,
   Component: (props: {
     variant: string;
     children: (result: object) => ReactNode;
@@ -214,10 +224,15 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       useOptions: jest.fn(),
       useEmployees: jest.fn(),
       useEmployee: jest.fn(),
+      useOrder: jest.fn(),
       useTasks: jest.fn(),
       useCommand: jest.fn(),
     },
     providerConnections: jest.fn(),
+    useSubjectProviderConnection: jest.fn(() => ({
+      data: { connections: [] },
+    })),
+    changeProviderConnection: jest.fn(),
     ecommerceModuleOfferCreate: jest.fn(),
     ecommerceModuleCatalogMutation: jest.fn(),
     storeProducts: {
@@ -1036,6 +1051,38 @@ it("navigates to the employee profile after creation", async () => {
   });
 });
 
+it("shows the key for the selected AI employee only to its authorized operator", () => {
+  workspace.useEmployee.mockReturnValue({
+    data: { id: "agent-2", kind: "ai", name: "Иван" },
+  } as ReturnType<typeof workspace.useEmployee>);
+  workspace.useTasks.mockReturnValue({
+    data: { items: [] },
+  } as unknown as ReturnType<typeof workspace.useTasks>);
+  const page = (
+    <EmployeeDetail
+      variant={employeeDetailVariant}
+      {...props}
+      rbacSubjectId="agent-2"
+    />
+  );
+  const { rerender } = render(page);
+  expect(screen.getByText("Ключ не задан.")).toBeVisible();
+  expect(api.useSubjectProviderConnection).toHaveBeenLastCalledWith({
+    id: "owner",
+    storeId: "store-1",
+    subjectId: "agent-2",
+  });
+  useStoresData({ ...ownerStore, canManageProviderSettings: false });
+  rerender(
+    <EmployeeDetail
+      variant={employeeDetailVariant}
+      {...props}
+      rbacSubjectId="agent-2"
+    />,
+  );
+  expect(screen.queryByLabelText("Новый API-ключ")).toBeNull();
+});
+
 it("creates an agent USD account, selects from multiple accounts and saves the sole eligible account", async () => {
   HTMLElement.prototype.scrollIntoView = jest.fn();
   const mutateAsync = jest.fn().mockResolvedValue({
@@ -1260,7 +1307,10 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       socialModuleThreadId: "covers",
     }),
   );
-  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  const chat = screen
+    .getByRole("heading", { name: "Служебный чат" })
+    .closest("section")!;
+  expect(within(chat).queryByRole("combobox")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Новая тема" }),
   ).not.toBeInTheDocument();
@@ -1333,6 +1383,66 @@ it("opens the management product, its editor, linked funnel and its order", () =
     `${path}/crm/funnels/covers`,
   );
   expect(screen.queryByText("Каталог товара")).toBeNull();
+});
+
+it("opens all order files from the first row and keeps each task's chat without a duplicate task link", () => {
+  const createdAt = "2026-11-21T12:00:00.000Z";
+  workspace.useOrder.mockReturnValue({
+    data: {
+      id: "order-1",
+      createdAt,
+      status: "paid",
+      customers: [],
+      lines: [],
+      comment: null,
+      trackingNumber: null,
+      resultFiles: Array.from({ length: 6 }, (_, index) => ({
+        id: `file-${index}`,
+        name: `файл-${index}.pdf`,
+        mime: "application/pdf",
+        createdAt,
+      })),
+      tasks: [
+        { id: "creative-task", label: "Рекламный креатив" },
+        { id: "review-task", label: "Проверка креатива" },
+      ],
+    },
+  } as unknown as ReturnType<typeof workspace.useOrder>);
+  const orderPage = () => (
+    <OrderDetail
+      variant={orderDetailVariant}
+      {...props}
+      ecommerceModuleOrderId="order-1"
+    />
+  );
+  const { rerender } = render(orderPage());
+
+  const files = within(screen.getByRole("region", { name: "Файлы заказа" }));
+  expect(files.getByRole("list")).toHaveClass("grid-cols-2", "lg:grid-cols-3");
+  expect(files.getAllByRole("listitem")).toHaveLength(3);
+  expect(files.getByText("файл-2.pdf").closest("li")).toHaveClass(
+    "hidden",
+    "lg:block",
+  );
+  expect(files.queryByText("файл-3.pdf")).toBeNull();
+  fireEvent.click(files.getByRole("button", { name: "Показать ещё" }));
+  expect(files.getAllByRole("listitem")).toHaveLength(6);
+  expect(files.getByText("файл-2.pdf").closest("li")).not.toHaveClass("hidden");
+  expect(files.getByText("файл-5.pdf")).toBeInTheDocument();
+  fireEvent.click(files.getByRole("button", { name: "Свернуть" }));
+  expect(files.getAllByRole("listitem")).toHaveLength(3);
+
+  const tasks = within(screen.getByRole("region", { name: "Задачи заказа" }));
+  expect(tasks.getByRole("combobox", { name: "Выбрать задачу" })).toBeVisible();
+  expect(tasks.queryByRole("link", { name: "Рекламный креатив" })).toBeNull();
+  expect(tasks.getByText("Чат creative-task · заказ order-1")).toBeVisible();
+  window.history.replaceState(
+    {},
+    "",
+    `${path}/orders/order-1?task=review-task`,
+  );
+  rerender(orderPage());
+  expect(tasks.getByText("Чат review-task · заказ order-1")).toBeVisible();
 });
 
 it("saves a localized edit against the product and store from the route", () => {

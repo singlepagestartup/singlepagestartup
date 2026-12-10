@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { McpToolResultTooLarge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/singlepagestartup-client";
+import {
+  ExaMcpError,
+  exaSearchSources,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/exa-client";
 import type { ICustomerWorkRun } from "@sps/rbac/models/subject/sdk/model";
 import {
   publicMcpParameters,
@@ -40,6 +44,10 @@ export interface IMcpRound {
   digest: string;
   session: TSession;
   exchanges: TExchange[];
+  publicSearchInput?: Omit<
+    NonNullable<Awaited<ReturnType<TCustomerWork["openPublicSearchForRun"]>>>,
+    "session"
+  >;
 }
 
 export interface IMcpAdvice {
@@ -48,6 +56,46 @@ export interface IMcpAdvice {
   history: IOpenRouterRequestMessage[];
   responseStates?: Record<string, TWorkResponseState>;
   evidence: string;
+}
+
+export interface IPublicSearchAdvice {
+  stageId: string;
+  publicationId: string | null;
+  sources: z.infer<typeof exaSearchSources>;
+}
+
+function readPublicSearchSources(exchange: TExchange) {
+  const result = z
+    .object({
+      isError: z.boolean(),
+      structuredContent: z.object({ sources: exaSearchSources }).optional(),
+    })
+    .safeParse(JSON.parse(exchange.result)).data;
+  return result?.isError === false
+    ? (result.structuredContent?.sources ?? [])
+    : [];
+}
+
+export function citePublicSearchSources(
+  text: string,
+  advice: IPublicSearchAdvice,
+) {
+  const clean = text
+    .replace(/\[\[[^\r\n]*?\]\]/gu, "")
+    .replace(/!?\[([^\[\]]*)\]\([^\r\n]*?\)/gu, "$1")
+    .replace(/(?:https?:\/\/|www\.)[^\s<>]+/giu, "")
+    .replace(/^[\t ]*(?:`{3,}|~{3,}).*$/gmu, "")
+    .replace(/[\[\]<>\\]/gu, "")
+    .trim();
+  if (!clean || !advice.sources.length) {
+    return clean;
+  }
+  const heading = /\p{Script=Cyrillic}/u.test(clean) ? "Источники" : "Sources";
+  const citations = advice.sources.map(({ title, url }) => {
+    const label = title.replace(/[^\p{L}\p{M}\p{N} .,'’“”!?+-]/gu, "").trim();
+    return `- [${label || new URL(url).hostname}](${url})`;
+  });
+  return [clean, "", heading, ...citations].join("\n");
 }
 
 export class McpWork {
@@ -62,6 +110,7 @@ export class McpWork {
       storeId: execution.storeId,
       taskId: execution.taskId,
       eventId: execution.eventId,
+      ...(execution.messageId && { messageId: execution.messageId }),
       assigneeId: execution.executorId,
       assignmentRevision: execution.assignmentRevision,
       stageId: execution.stageId,
@@ -86,7 +135,12 @@ export class McpWork {
       }
       const { task } = await this.service.modules.crm.task.getWork({
         ...input,
-        ...(input.stageEntry && { eventId: undefined }),
+        ...(input.messageId
+          ? { eventId: undefined, acceptedMessageId: input.messageId }
+          : input.stageEntry && {
+              eventId: undefined,
+              acceptedEventId: input.eventId,
+            }),
         expectedAssignmentRevision: input.assignmentRevision,
       });
       const exchanges: TExchange[] = [];
@@ -157,6 +211,86 @@ export class McpWork {
     }
   }
 
+  async planPublicSearch(
+    input: ICustomerWorkRun,
+    replyOnlyStageOutput: boolean,
+    perform: (round: IMcpRound) => Promise<IExecution>,
+  ): Promise<{ blocked?: IExecution; advice?: IPublicSearchAdvice }> {
+    const configured =
+      await this.service.modules.rbac.subject.customerWork.openPublicSearchForRun(
+        input,
+        replyOnlyStageOutput,
+      );
+    if (!configured) {
+      return {};
+    }
+    const { session, ...publicSearchInput } = configured;
+    try {
+      if (!session.tools.length) {
+        return {};
+      }
+      const { task } = await this.service.modules.crm.task.getWork({
+        ...input,
+        ...(input.messageId && {
+          eventId: undefined,
+          acceptedMessageId: input.messageId,
+        }),
+        expectedAssignmentRevision: input.assignmentRevision,
+      });
+      const digest = createHash("sha256")
+        .update(
+          JSON.stringify([
+            input.assigneeId,
+            input.assignmentRevision,
+            task.stageId,
+            task.publicationId,
+            session.authorityKey,
+            session.tools,
+            publicSearchInput,
+          ]),
+        )
+        .digest("hex");
+      const execution = await perform({
+        stepKey: "mcp-tools-public-search",
+        digest,
+        session,
+        exchanges: [],
+        publicSearchInput,
+      });
+      if (execution.state === "failed") {
+        return {
+          advice: {
+            stageId: task.stageId,
+            publicationId: task.publicationId,
+            sources: [],
+          },
+        };
+      }
+      if (execution.state !== "delivered") {
+        return { blocked: execution };
+      }
+      if (execution.requestDigest !== digest) {
+        return {};
+      }
+      const exchange = exchangeSchema
+        .nullable()
+        .parse(JSON.parse(execution.result!.text));
+      if (!exchange) {
+        return {};
+      }
+      const sources = readPublicSearchSources(exchange);
+      return {
+        advice: {
+          stageId: task.stageId,
+          publicationId: task.publicationId,
+          sources,
+        },
+      };
+    } finally {
+      await session.close();
+    }
+  }
+
   async call(
     round: IMcpRound,
     calls: IOpenRouterToolCall[] | undefined,
@@ -212,7 +346,9 @@ export class McpWork {
       if (repeated) {
         return "null";
       }
-      step.parameters = publicMcpParameters(args);
+      if (!round.publicSearchInput) {
+        step.parameters = publicMcpParameters(args);
+      }
       const response = await round.session.call(call.function.name, args);
       let publicData: unknown = response.structuredContent;
       if (publicData === undefined) {
@@ -253,15 +389,35 @@ export class McpWork {
       step.resultBytes = Buffer.byteLength(result);
     } catch (error) {
       const tooLarge = error instanceof McpToolResultTooLarge;
-      step.errorCode = tooLarge ? "result_too_large" : "tool_unavailable";
+      let searchError: ExaMcpError | undefined;
+      if (error instanceof ExaMcpError) {
+        searchError = error;
+      } else if (
+        round.publicSearchInput &&
+        (error instanceof SyntaxError || error instanceof z.ZodError)
+      ) {
+        searchError = new ExaMcpError("tool_invalid_arguments");
+      }
+      step.errorCode =
+        searchError?.code ??
+        (tooLarge ? "result_too_large" : "tool_unavailable");
       result = JSON.stringify({
         isError: true,
-        text: tooLarge
-          ? "The tool result was too large. For a read, request a smaller page or narrower filters."
-          : "Tool call failed or is no longer authorized. Do not claim it succeeded.",
+        text:
+          searchError?.message ??
+          (tooLarge
+            ? "The tool result was too large. For a read, request a smaller page or narrower filters."
+            : "Tool call failed or is no longer authorized. Do not claim it succeeded."),
       });
     }
     step.completedAt = new Date().toISOString();
+    if (round.publicSearchInput) {
+      return JSON.stringify({
+        call: { ...call, function: { ...call.function, arguments: "{}" } },
+        result,
+        step,
+      });
+    }
     return JSON.stringify({ call, result, step, responseState });
   }
 }

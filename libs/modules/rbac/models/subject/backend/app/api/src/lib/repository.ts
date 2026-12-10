@@ -11,13 +11,14 @@ import { Table as SubjectOrder } from "@sps/rbac/relations/subjects-to-ecommerce
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { Table as CrmTask } from "@sps/crm/models/task/backend/repository/database";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
-import { Table as Funnel } from "@sps/crm/models/funnel/backend/repository/database";
+import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
 import { Table as StoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
+import { Table as SocialChat } from "@sps/social/models/chat/backend/repository/database";
 import { Table as ChatTask } from "@sps/social/relations/chats-to-crm-module-tasks/backend/repository/database";
 import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
@@ -25,6 +26,8 @@ import { Table as SocialThread } from "@sps/social/models/thread/backend/reposit
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messages/backend/repository/database";
+import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend/repository/database";
+import { Table as Delivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import { Table as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/backend/repository/database";
 import { Table as EcommerceProduct } from "@sps/ecommerce/models/product/backend/repository/database";
 import { Table as Category } from "@sps/ecommerce/models/category/backend/repository/database";
@@ -46,8 +49,8 @@ import { Table as EcommerceOffer } from "@sps/ecommerce/relations/stores-to-prod
 import { Table as EcommerceOrderLine } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Table as OrderLineOffer } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/repository/database";
 import { Table as EcommerceStoreOrder } from "@sps/ecommerce/relations/stores-to-orders/backend/repository/database";
-import { Table as CrmTaskOffer } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/backend/repository/database";
-import { Table as CrmTaskOrder } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/backend/repository/database";
+import { Table as CrmTaskOffer } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-tasks/backend/repository/database";
+import { Table as CrmTaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
 import { storeProductOfferVariants } from "@sps/rbac/models/subject/sdk/model/src/lib/ecommerce-catalog";
 import { CRM_WORKSPACE_STAFF_MESSAGE_PREFIX } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import {
@@ -80,16 +83,29 @@ interface IStoreCatalogPage {
 }
 
 interface ISocialActivityScope {
+  profileId?: string;
   subjectId: string;
   chatIds: string[];
   threadIds?: string[];
 }
 
 interface ISocialReadScope {
+  profileId?: string;
   subjectId: string;
   chatId: string;
   threadId: string;
   messageId: string;
+}
+
+interface INotificationRead {
+  cutoff: string;
+  profiles: string[];
+  support: boolean;
+  task?: {
+    id: string;
+    role: "customer" | "active";
+    assignmentRevision: number;
+  };
 }
 
 @injectable()
@@ -113,7 +129,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           eq(SubjectTask.subjectId, subjectId),
-          eq(SubjectTask.variant, "assignee"),
+          eq(SubjectTask.variant, "active"),
           eq(CrmTask.assigneeKind, "human"),
         ),
       );
@@ -134,6 +150,209 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
     const rows = await assigned.union(invited);
     return new Set(rows.map(({ id }) => id));
+  }
+
+  async activeAtPublication(
+    taskId: string,
+    subjectId: string,
+    publishedAt: string,
+  ) {
+    const [active] = await this.db
+      .select({ id: SubjectTask.id })
+      .from(SubjectTask)
+      .where(
+        and(
+          eq(SubjectTask.crmModuleTaskId, taskId),
+          eq(SubjectTask.subjectId, subjectId),
+          eq(SubjectTask.variant, "active"),
+          sql`${SubjectTask.updatedAt} <= ${publishedAt}::timestamp`,
+        ),
+      )
+      .limit(1);
+    return Boolean(active);
+  }
+
+  async customerMessagesWhileWaiting(
+    taskId: string,
+    customerId: string,
+    since: Date,
+    before: Date,
+    messageId?: string,
+  ) {
+    // Delivery.createdAt is stamped by PostgreSQL when Social publishes. A supplied
+    // display timestamp cannot backdate a message into a previous waiting period.
+    return this.db
+      .selectDistinct({ id: Message.id })
+      .from(ChatTask)
+      .innerJoin(ChatMessage, eq(ChatMessage.chatId, ChatTask.chatId))
+      .innerJoin(Message, eq(Message.id, ChatMessage.messageId))
+      .innerJoin(
+        ProfileMessage,
+        and(
+          eq(ProfileMessage.messageId, Message.id),
+          eq(ProfileMessage.variant, "default"),
+        ),
+      )
+      .innerJoin(
+        SubjectProfile,
+        and(
+          eq(SubjectProfile.socialModuleProfileId, ProfileMessage.profileId),
+          eq(SubjectProfile.subjectId, customerId),
+          inArray(SubjectProfile.variant, ["default", "telegram"]),
+        ),
+      )
+      .innerJoin(Delivery, sql`${Delivery.deliveryKey} = ${Message.id}::text`)
+      .innerJoin(BroadcastChannel, eq(BroadcastChannel.id, Delivery.channelId))
+      .where(
+        and(
+          eq(ChatTask.crmModuleTaskId, taskId),
+          eq(Message.variant, "customer-work"),
+          isNull(Message.workReplyKey),
+          eq(BroadcastChannel.slug, "rbac-social-message-delivery"),
+          isNull(Delivery.finishedAt),
+          sql`${Delivery.createdAt} >= ${since.toISOString()}::timestamptz`,
+          sql`${Delivery.createdAt} < ${before.toISOString()}::timestamptz`,
+          messageId ? eq(Message.id, messageId) : undefined,
+        ),
+      );
+  }
+
+  async earlierWorkMessages(
+    threadId: string,
+    messageId: string,
+    profileId: string,
+  ) {
+    return this.db
+      .select({ id: Message.id })
+      .from(ThreadMessage)
+      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
+      .innerJoin(Delivery, sql`${Delivery.deliveryKey} = ${Message.id}::text`)
+      .innerJoin(BroadcastChannel, eq(BroadcastChannel.id, Delivery.channelId))
+      .where(
+        and(
+          eq(ThreadMessage.threadId, threadId),
+          eq(Message.variant, "customer-work"),
+          isNull(Message.workReplyKey),
+          eq(BroadcastChannel.slug, "rbac-social-message-delivery"),
+          isNull(Delivery.finishedAt),
+          sql`(${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}) < (
+          SELECT ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}
+          FROM ${ThreadMessage} WHERE ${ThreadMessage.threadId} = ${threadId} AND ${ThreadMessage.messageId} = ${messageId}
+          ORDER BY ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id} LIMIT 1)`,
+          notExists(
+            this.db
+              .select({ id: ProfileMessage.id })
+              .from(ProfileMessage)
+              .where(
+                and(
+                  eq(ProfileMessage.messageId, Message.id),
+                  eq(ProfileMessage.profileId, profileId),
+                  eq(ProfileMessage.variant, "read"),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(
+        ThreadMessage.orderIndex,
+        ThreadMessage.createdAt,
+        ThreadMessage.id,
+      );
+  }
+
+  async recentConsultationMessages(
+    taskIds: string[],
+    customerId: string,
+    since: Date,
+    limit: number,
+  ) {
+    if (!taskIds.length) return [];
+    return this.db
+      .selectDistinct({ id: Message.id, createdAt: Message.createdAt })
+      .from(ChatTask)
+      .innerJoin(ChatMessage, eq(ChatMessage.chatId, ChatTask.chatId))
+      .innerJoin(Message, eq(Message.id, ChatMessage.messageId))
+      .innerJoin(ProfileMessage, eq(ProfileMessage.messageId, Message.id))
+      .innerJoin(
+        SubjectProfile,
+        eq(SubjectProfile.socialModuleProfileId, ProfileMessage.profileId),
+      )
+      .where(
+        and(
+          inArray(ChatTask.crmModuleTaskId, taskIds),
+          eq(Message.variant, "customer-work"),
+          isNull(Message.workReplyKey),
+          eq(ProfileMessage.variant, "default"),
+          eq(SubjectProfile.subjectId, customerId),
+          inArray(SubjectProfile.variant, ["default", "telegram"]),
+          sql`${Message.createdAt} >= ${since.toISOString()}::timestamptz`,
+        ),
+      )
+      .orderBy(desc(Message.createdAt))
+      .limit(limit);
+  }
+
+  async workConversationHistory(scope: {
+    chatId: string;
+    threadId: string;
+    messageId?: string;
+    through?: Date;
+  }) {
+    const { chatId, threadId, messageId, through } = scope;
+    await Promise.all([
+      trackRepositoryRead(ThreadMessage, this.db, {
+        and: [{ column: "threadId", method: "eq", value: threadId }],
+      }),
+      trackRepositoryRead(ChatMessage, this.db, {
+        and: [{ column: "chatId", method: "eq", value: chatId }],
+      }),
+      trackRepositoryRead(Message, this.db),
+      trackRepositoryRead(ProfileMessage, this.db),
+    ]);
+    if (!through && !messageId) {
+      throw new Error("Validation error. A conversation boundary is required");
+    }
+    const boundary = messageId
+      ? sql`(${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}) <= (
+          SELECT ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id}
+          FROM ${ThreadMessage} WHERE ${ThreadMessage.threadId} = ${threadId}
+            AND ${ThreadMessage.messageId} = ${messageId}
+          ORDER BY ${ThreadMessage.orderIndex}, ${ThreadMessage.createdAt}, ${ThreadMessage.id} LIMIT 1)`
+      : sql`${ThreadMessage.createdAt} <= ${through!.toISOString()}::timestamptz`;
+    return this.db
+      .select({
+        message: Message,
+        linkedAt: ThreadMessage.createdAt,
+        profileId: sql<string | null>`(
+          SELECT min(${ProfileMessage.profileId}::text) FROM ${ProfileMessage}
+          WHERE ${ProfileMessage.messageId} = ${Message.id} AND ${ProfileMessage.variant} = 'default'
+          HAVING count(DISTINCT ${ProfileMessage.profileId}) = 1)`,
+      })
+      .from(ThreadMessage)
+      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
+      .where(
+        and(
+          eq(ThreadMessage.threadId, threadId),
+          eq(Message.variant, "customer-work"),
+          boundary,
+          exists(
+            this.db
+              .select({ id: ChatMessage.id })
+              .from(ChatMessage)
+              .where(
+                and(
+                  eq(ChatMessage.chatId, chatId),
+                  eq(ChatMessage.messageId, Message.id),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(
+        ThreadMessage.orderIndex,
+        ThreadMessage.createdAt,
+        ThreadMessage.id,
+      );
   }
 
   async workspaceStaffAuthors(scope: {
@@ -170,7 +389,13 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(ChatMessage.chatId, chatId),
         ),
       )
-      .innerJoin(ProfileMessage, eq(ProfileMessage.messageId, Message.id))
+      .innerJoin(
+        ProfileMessage,
+        and(
+          eq(ProfileMessage.messageId, Message.id),
+          eq(ProfileMessage.variant, "default"),
+        ),
+      )
       .where(
         and(
           eq(ThreadMessage.threadId, threadId),
@@ -600,7 +825,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   storeCatalogProducts(input: IStoreCatalogPage) {
-    return this.storeProductPage(input, false, (visible) =>
+    return this.storeProductPage(input, (visible) =>
       this.db
         .select()
         .from(EcommerceProduct)
@@ -611,28 +836,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  storeFunnelProducts(input: Omit<IStoreCatalogPage, "offerVariants">) {
-    return this.storeProductPage(
-      { ...input, offerVariants: ["default", "hidden"] },
-      true,
-      (visible) =>
-        this.db
-          .select({
-            id: EcommerceProduct.id,
-            title: EcommerceProduct.title,
-            adminTitle: EcommerceProduct.adminTitle,
-          })
-          .from(EcommerceProduct)
-          .where(visible)
-          .orderBy(EcommerceProduct.id)
-          .limit(input.limit)
-          .offset(input.offset),
-    );
-  }
-
   private async storeProductPage<TItem>(
     input: IStoreCatalogPage,
-    forFunnel: boolean,
     readPage: (visible: SQL | undefined) => PromiseLike<TItem[]>,
   ) {
     const { storeId, offerVariants, search } = input;
@@ -649,16 +854,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
           eq(EcommerceOffer.productId, EcommerceProduct.id),
           eq(EcommerceOffer.storeId, storeId),
           inArray(EcommerceOffer.variant, offerVariants),
-          forFunnel
-            ? sql`coalesce(${EcommerceOffer.settings}->'closedForNewOrders', 'false'::jsonb) <> 'true'::jsonb`
-            : undefined,
         ),
       );
     const matches = search
       ? or(
-          forFunnel
-            ? undefined
-            : sql`strpos(lower(${EcommerceProduct.slug}), lower(${search})) > 0`,
+          sql`strpos(lower(${EcommerceProduct.slug}), lower(${search})) > 0`,
           sql`strpos(lower(${EcommerceProduct.adminTitle}), lower(${search})) > 0`,
           sql`exists (
             select 1 from jsonb_each_text(${EcommerceProduct.title}) as title
@@ -666,11 +866,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
           )`,
         )
       : undefined;
-    const visible = and(
-      exists(belongsToStore),
-      matches,
-      forFunnel ? eq(EcommerceProduct.variant, "default") : undefined,
-    );
+    const visible = and(exists(belongsToStore), matches);
     const [items, [row]] = await Promise.all([
       readPage(visible),
       this.db.select({ total: count() }).from(EcommerceProduct).where(visible),
@@ -727,7 +923,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       trackRepositoryRead(SubjectTask, this.db),
       trackRepositoryRead(CrmTask, this.db),
       trackRepositoryRead(FunnelTask, this.db),
-      trackRepositoryRead(Funnel, this.db, {
+      trackRepositoryRead(StoreFunnel, this.db, {
         and: [{ column: "storeId", method: "eq", value: storeId }],
       }),
     ]);
@@ -736,12 +932,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(SubjectTask)
       .innerJoin(CrmTask, eq(CrmTask.id, SubjectTask.crmModuleTaskId))
       .innerJoin(FunnelTask, eq(FunnelTask.taskId, CrmTask.id))
-      .innerJoin(Funnel, eq(Funnel.id, FunnelTask.funnelId))
+      .innerJoin(StoreFunnel, eq(StoreFunnel.funnelId, FunnelTask.funnelId))
       .where(
         and(
           eq(SubjectTask.variant, "customer"),
           eq(FunnelTask.variant, "primary"),
-          eq(Funnel.storeId, storeId),
+          eq(StoreFunnel.storeId, storeId),
           notLike(CrmTask.openingKey, `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}%`),
         ),
       )
@@ -1006,7 +1202,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return orders;
   }
 
-  private canReadSupportThread(subjectId: string) {
+  private canReadSupportThread(subjectId: string | typeof Table.id) {
     const customer = this.db
       .select({ id: SubjectTask.id })
       .from(SubjectTask)
@@ -1020,11 +1216,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const storeOwner = this.db
       .select({ id: StoreGrant.id })
       .from(FunnelTask)
-      .innerJoin(Funnel, eq(Funnel.id, FunnelTask.funnelId))
+      .innerJoin(StoreFunnel, eq(StoreFunnel.funnelId, FunnelTask.funnelId))
       .innerJoin(
         StoreGrant,
         and(
-          eq(StoreGrant.ecommerceModuleStoreId, Funnel.storeId),
+          eq(StoreGrant.ecommerceModuleStoreId, StoreFunnel.storeId),
           eq(StoreGrant.variant, "owner"),
           eq(StoreGrant.subjectId, subjectId),
         ),
@@ -1064,15 +1260,62 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  private visibleChatThread(subjectId: string) {
+  private visibleChatThread(subjectId: string | typeof Table.id) {
     return or(
       ne(ChatThread.variant, ORDER_SUPPORT_THREAD_VARIANT),
       this.canReadSupportThread(subjectId),
     );
   }
 
+  async threadPresenceMembers(
+    input: Omit<ISocialReadScope, "messageId">,
+    allowedProfiles?: string[],
+  ) {
+    const rows = await this.db
+      .selectDistinct({ subjectId: Table.id, profileId: Profile.id })
+      .from(ChatThread)
+      .innerJoin(SocialChat, eq(SocialChat.id, ChatThread.chatId))
+      .innerJoin(SocialThread, eq(SocialThread.id, ChatThread.threadId))
+      .innerJoin(ProfileChat, eq(ProfileChat.chatId, ChatThread.chatId))
+      .innerJoin(Profile, eq(Profile.id, ProfileChat.profileId))
+      .innerJoin(
+        SubjectProfile,
+        eq(SubjectProfile.socialModuleProfileId, Profile.id),
+      )
+      .innerJoin(Table, eq(Table.id, SubjectProfile.subjectId))
+      .where(
+        and(
+          eq(ChatThread.chatId, input.chatId),
+          eq(ChatThread.threadId, input.threadId),
+          ne(SocialChat.variant, "hidden"),
+          ne(SocialThread.variant, "hidden"),
+          ne(ChatThread.variant, "hidden"),
+          ne(ProfileChat.variant, "hidden"),
+          inArray(SubjectProfile.variant, ["default", "telegram"]),
+          notInArray(Profile.variant, [
+            "artificial-intelligence",
+            "agent",
+            "hidden",
+          ]),
+          notInArray(Table.variant, ["agent", "anonymous", "hidden"]),
+          this.visibleChatThread(Table.id),
+          allowedProfiles ? inArray(Profile.id, allowedProfiles) : undefined,
+        ),
+      );
+    if (
+      !rows.some(
+        (row) =>
+          row.subjectId === input.subjectId &&
+          row.profileId === input.profileId,
+      )
+    )
+      throw new Error("Not Found error. This discussion is unavailable");
+    return rows;
+  }
+
   async socialThreadActivity({
     subjectId,
+    profileId,
     chatIds,
     threadIds,
   }: ISocialActivityScope) {
@@ -1108,26 +1351,29 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and: [{ column: "subjectId", method: "eq", value: subjectId }],
       }),
       trackRepositoryRead(FunnelTask, this.db),
-      trackRepositoryRead(Funnel, this.db),
+      trackRepositoryRead(StoreFunnel, this.db),
       trackRepositoryRead(StoreGrant, this.db, {
         and: [{ column: "subjectId", method: "eq", value: subjectId }],
       }),
     ]);
 
     if (threadIds) {
-      await trackRepositoryRead(ProfileChat, this.db, chatFilter);
       await trackRepositoryRead(MessageFile, this.db);
     }
 
-    const cursor = sql`${Table.socialThreadReadCursors} ->
-      (${ChatThread.chatId}::text || '/' || ${ChatThread.threadId}::text)`;
-    const incoming = sql`NOT EXISTS (
-      SELECT 1 FROM ${ProfileMessage}
-      JOIN ${SubjectProfile}
-        ON ${SubjectProfile.socialModuleProfileId} = ${ProfileMessage.profileId}
-      WHERE ${ProfileMessage.messageId} = ${Message.id}
-        AND ${SubjectProfile.subjectId} = ${subjectId}
-        AND ${SubjectProfile.variant} <> 'assistant'
+    await trackRepositoryRead(ProfileChat, this.db, chatFilter);
+    const unread = sql`EXISTS (
+      SELECT 1 FROM ${SubjectProfile}
+      JOIN ${ProfileChat} ON ${ProfileChat.profileId} = ${SubjectProfile.socialModuleProfileId}
+        AND ${ProfileChat.chatId} = ${ChatThread.chatId} AND ${ProfileChat.variant} <> 'hidden'
+      WHERE ${SubjectProfile.subjectId} = ${subjectId} AND ${SubjectProfile.variant} = 'default'
+        ${profileId ? sql`AND ${SubjectProfile.socialModuleProfileId} = ${profileId}` : sql``}
+        AND NOT EXISTS (
+          SELECT 1 FROM ${ProfileMessage}
+          WHERE ${ProfileMessage.messageId} = ${Message.id}
+            AND ${ProfileMessage.profileId} = ${SubjectProfile.socialModuleProfileId}
+            AND ${ProfileMessage.variant} IN ('default', 'read')
+        )
     )`;
     return this.db
       .selectDistinctOn([ChatThread.chatId, ChatThread.threadId], {
@@ -1142,19 +1388,15 @@ export class Repository extends DatabaseRepository<typeof Table> {
             SELECT ${ProfileMessage.profileId} FROM ${ProfileMessage}
             JOIN ${ProfileChat} ON ${ProfileChat.profileId} = ${ProfileMessage.profileId}
               AND ${ProfileChat.chatId} = ${ChatThread.chatId}
-            WHERE ${ProfileMessage.messageId} = ${Message.id}
+            WHERE ${ProfileMessage.messageId} = ${Message.id} AND ${ProfileMessage.variant} = 'default'
             ORDER BY ${ProfileMessage.createdAt}, ${ProfileMessage.id} LIMIT 1
           )`,
           lastMessageHasFiles: sql<boolean>`CASE WHEN ${Message.variant} = 'customer-work' THEN
             coalesce(${Message.metadata}->'customerWorkAttachments'->0, ${Message.metadata}->'customerWorkMedia') IS NOT NULL
             ELSE EXISTS (SELECT 1 FROM ${MessageFile} WHERE ${MessageFile.messageId} = ${Message.id}) END`,
         }),
-        unreadCount: sql<number>`(count(*) FILTER (WHERE ${incoming}
-          AND ${Message.createdAt} > ${Table.socialThreadReadsSince} AND (
-          (${cursor} ->> 'createdAt') IS NULL OR
-          (${Message.createdAt}, ${Message.id}) >
-            ((${cursor} ->> 'createdAt')::timestamp, (${cursor} ->> 'messageId')::uuid)
-        )) OVER (PARTITION BY ${ChatThread.chatId}, ${ChatThread.threadId}))::integer`,
+        unreadCount: sql<number>`(count(*) FILTER (WHERE ${unread}
+          AND ${Message.createdAt} > ${Table.socialThreadReadsSince}) OVER (PARTITION BY ${ChatThread.chatId}, ${ChatThread.threadId}))::integer`,
       })
       .from(ChatThread)
       .innerJoin(ThreadMessage, eq(ThreadMessage.threadId, ChatThread.threadId))
@@ -1170,6 +1412,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           inArray(ChatThread.chatId, chatIds),
+          ne(Message.variant, "hidden"),
+          ne(ThreadMessage.variant, "hidden"),
+          ne(ChatMessage.variant, "hidden"),
+          ne(ChatThread.variant, "hidden"),
           threadIds ? inArray(ChatThread.threadId, threadIds) : undefined,
           this.visibleChatThread(subjectId),
         ),
@@ -1182,62 +1428,205 @@ export class Repository extends DatabaseRepository<typeof Table> {
       );
   }
 
-  async advanceSocialThreadReadCursor({
-    subjectId,
-    chatId,
-    threadId,
-    messageId,
-  }: ISocialReadScope) {
-    const [marker] = await this.db
-      .select({
-        messageId: Message.id,
-        createdAt: sql<string>`${Message.createdAt}::text`,
-      })
-      .from(Message)
-      .innerJoin(
-        ThreadMessage,
-        and(
-          eq(ThreadMessage.threadId, threadId),
-          eq(ThreadMessage.messageId, Message.id),
+  private currentNotificationRole(
+    subjectId: string,
+    authorizedTask: NonNullable<INotificationRead["task"]>,
+    cutoff: string,
+  ) {
+    return exists(
+      this.db
+        .select({ id: SubjectTask.id })
+        .from(SubjectTask)
+        .innerJoin(CrmTask, eq(CrmTask.id, SubjectTask.crmModuleTaskId))
+        .innerJoin(
+          ChatTask,
+          and(
+            eq(ChatTask.crmModuleTaskId, CrmTask.id),
+            eq(ChatTask.chatId, ProfileChat.chatId),
+          ),
+        )
+        .where(
+          and(
+            eq(CrmTask.id, authorizedTask.id),
+            eq(SubjectTask.subjectId, subjectId),
+            eq(SubjectTask.variant, authorizedTask.role),
+            authorizedTask.role === "active"
+              ? and(
+                  ne(CrmTask.status, "closed"),
+                  eq(CrmTask.assigneeKind, "human"),
+                  eq(
+                    CrmTask.assignmentRevision,
+                    authorizedTask.assignmentRevision,
+                  ),
+                  sql`${SubjectTask.updatedAt} <= ${cutoff}::timestamp`,
+                  sql`(${CrmTask.assignmentExpiresAt} is null or ${CrmTask.assignmentExpiresAt} > clock_timestamp())`,
+                  sql`(${CrmTask.deadlineAt} is null or ${CrmTask.deadlineAt} > clock_timestamp())`,
+                )
+              : undefined,
+          ),
         ),
+    );
+  }
+
+  private readableProfiles(
+    {
+      subjectId,
+      profileId,
+      chatId,
+      threadId,
+      messageId,
+    }: Omit<ISocialReadScope, "messageId"> & { messageId: string | string[] },
+    notification?: INotificationRead,
+  ) {
+    const authorizedTask = notification?.task;
+    return this.db
+      .select({ profileId: ProfileChat.profileId, messageId: Message.id })
+      .from(ProfileChat)
+      .innerJoin(
+        SubjectProfile,
+        eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
       )
+      .innerJoin(Table, eq(Table.id, SubjectProfile.subjectId))
+      .innerJoin(ChatThread, eq(ChatThread.chatId, ProfileChat.chatId))
+      .innerJoin(ThreadMessage, eq(ThreadMessage.threadId, ChatThread.threadId))
+      .innerJoin(Message, eq(Message.id, ThreadMessage.messageId))
       .innerJoin(
         ChatMessage,
         and(
-          eq(ChatMessage.chatId, chatId),
+          eq(ChatMessage.chatId, ProfileChat.chatId),
           eq(ChatMessage.messageId, Message.id),
         ),
       )
-      .innerJoin(
-        ChatThread,
-        and(eq(ChatThread.chatId, chatId), eq(ChatThread.threadId, threadId)),
-      )
-      .innerJoin(Table, eq(Table.id, subjectId))
-      .where(and(eq(Message.id, messageId), this.visibleChatThread(subjectId)));
-    if (!marker) {
-      throw new Error(
-        "Not Found error. The message is unavailable in this thread",
-      );
-    }
-
-    const key = `${chatId}/${threadId}`;
-    const cursor = sql`${Table.socialThreadReadCursors} -> ${key}`;
-    await this.db
-      .update(Table)
-      .set({
-        socialThreadReadCursors: sql`jsonb_set(
-          ${Table.socialThreadReadCursors}, ARRAY[${key}]::text[],
-          ${JSON.stringify(marker)}::jsonb
-        )`,
-      })
       .where(
         and(
           eq(Table.id, subjectId),
-          sql`((${cursor} ->> 'createdAt') IS NULL OR
-          ((${cursor} ->> 'createdAt')::timestamp, (${cursor} ->> 'messageId')::uuid)
-            < (${marker.createdAt}::timestamp, ${marker.messageId}::uuid))`,
+          notification
+            ? inArray(SubjectProfile.variant, ["default", "telegram"])
+            : eq(SubjectProfile.variant, "default"),
+          eq(ProfileChat.chatId, chatId),
+          ne(ProfileChat.variant, "hidden"),
+          profileId ? eq(ProfileChat.profileId, profileId) : undefined,
+          eq(ChatThread.threadId, threadId),
+          Array.isArray(messageId)
+            ? and(
+                inArray(Message.id, messageId),
+                exists(
+                  this.db
+                    .select({ id: ProfileMessage.id })
+                    .from(ProfileMessage)
+                    .where(
+                      and(
+                        eq(ProfileMessage.messageId, Message.id),
+                        eq(ProfileMessage.profileId, ProfileChat.profileId),
+                        eq(ProfileMessage.variant, "default"),
+                      ),
+                    ),
+                ),
+              )
+            : eq(Message.id, messageId),
+          ne(Message.variant, "hidden"),
+          ne(ChatMessage.variant, "hidden"),
+          ne(ThreadMessage.variant, "hidden"),
+          ne(ChatThread.variant, "hidden"),
+          exists(
+            this.db
+              .select({ id: SocialChat.id })
+              .from(SocialChat)
+              .where(
+                and(
+                  eq(SocialChat.id, ProfileChat.chatId),
+                  ne(SocialChat.variant, "hidden"),
+                ),
+              ),
+          ),
+          exists(
+            this.db
+              .select({ id: SocialThread.id })
+              .from(SocialThread)
+              .where(
+                and(
+                  eq(SocialThread.id, ChatThread.threadId),
+                  ne(SocialThread.variant, "hidden"),
+                ),
+              ),
+          ),
+          this.visibleChatThread(subjectId),
+          notification &&
+            and(
+              notInArray(Table.variant, ["agent", "hidden"]),
+              exists(
+                this.db
+                  .select({ id: Profile.id })
+                  .from(Profile)
+                  .where(
+                    and(
+                      eq(Profile.id, ProfileChat.profileId),
+                      notInArray(Profile.variant, [
+                        "artificial-intelligence",
+                        "agent",
+                        "hidden",
+                      ]),
+                    ),
+                  ),
+              ),
+              sql`${ProfileChat.createdAt} <= ${notification.cutoff}::timestamp`,
+              sql`${SubjectProfile.createdAt} <= ${notification.cutoff}::timestamp`,
+              sql`${Message.createdAt} > ${Table.socialThreadReadsSince}`,
+              notExists(
+                this.db
+                  .select({ id: ProfileMessage.id })
+                  .from(ProfileMessage)
+                  .where(
+                    and(
+                      eq(ProfileMessage.messageId, Message.id),
+                      inArray(ProfileMessage.profileId, notification.profiles),
+                      inArray(ProfileMessage.variant, ["default", "read"]),
+                    ),
+                  ),
+              ),
+              notification.support
+                ? eq(ChatThread.variant, ORDER_SUPPORT_THREAD_VARIANT)
+                : undefined,
+            ),
+          authorizedTask &&
+            this.currentNotificationRole(
+              subjectId,
+              authorizedTask,
+              notification.cutoff,
+            ),
         ),
       );
+  }
+
+  async canNotifyUnread(
+    input: ISocialReadScope,
+    notification: INotificationRead,
+  ) {
+    const [profile] = await this.readableProfiles(input, notification).limit(1);
+    return Boolean(profile);
+  }
+
+  async authoredThreadMessages(
+    input: Omit<ISocialReadScope, "messageId"> & { messageIds: string[] },
+  ) {
+    if (!input.messageIds.length) return new Set<string>();
+    const rows = await this.readableProfiles({
+      ...input,
+      messageId: input.messageIds,
+    });
+    return new Set(rows.map(({ messageId }) => messageId));
+  }
+
+  async readableMessageProfile(input: ISocialReadScope) {
+    const rows = await this.readableProfiles(input).for("share");
+    const readers = new Set(rows.map(({ profileId }) => profileId));
+    if (!rows.length)
+      throw new Error(
+        "Not Found error. The message is unavailable in this thread",
+      );
+    if (readers.size !== 1)
+      throw new Error("Validation error. Select a reader profile");
+    return rows[0].profileId;
   }
 
   async storefrontSelection(
@@ -1281,14 +1670,19 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.withScopedLocks("rbac.store-employee", [actorId], operation);
   }
 
-  withWalletLocks<T>(keys: string[], operation: () => Promise<T>): Promise<T> {
-    return this.withScopedLocks("rbac.wallet", keys, operation);
+  withWalletLocks<T>(
+    keys: string[],
+    operation: () => Promise<T>,
+    savepoint = false,
+  ): Promise<T> {
+    return this.withScopedLocks("rbac.wallet", keys, operation, savepoint);
   }
 
   private withScopedLocks<T>(
     namespace: string,
     keys: string[],
     operation: () => Promise<T>,
+    savepoint = false,
   ): Promise<T> {
     const run = async () => {
       for (const key of [...new Set(keys)].sort()) {
@@ -1298,7 +1692,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       }
       return operation();
     };
-    if (consistencyContext.getStore()?.database) {
+    if (consistencyContext.getStore()?.database && !savepoint) {
       return run();
     }
     return withConsistencyTransaction(this.db, run);

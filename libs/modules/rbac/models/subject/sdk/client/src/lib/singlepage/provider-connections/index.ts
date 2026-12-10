@@ -1,10 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import {
-  useQueries,
-  useQuery,
-  type UseQueryResult,
-} from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   api,
   type IProps as IServerProps,
@@ -17,18 +13,18 @@ import {
   queryClient,
   subscription,
 } from "@sps/shared-frontend-client-api";
-import type { IProviderAssociationSettings } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { adminRecordsRoute } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 export type IProps = IServerProps["IProviderConnectionsProps"];
 export type IChangeProps = IServerProps["IChangeProviderConnectionProps"];
-const settingsPath = (props: IProps) =>
-  `${route}/${props.id}/stores/${props.storeId}/provider-connections`;
+type ISubjectProps = IServerProps["ISubjectProviderConnectionProps"];
+const settingsPath = ({ id, storeId }: { id: string; storeId?: string }) =>
+  `${route}/${encodeURIComponent(id)}${storeId ? `/stores/${encodeURIComponent(storeId)}` : ""}/provider-connections`;
 const associationTopics = [
   "rbac.subjects-to-identities",
   "rbac.identities",
   "rbac.subjects-to-ecommerce-module-stores",
 ];
-function authorized(props: IProps) {
+function authorized<T extends { options?: IProps["options"] }>(props: T) {
   return {
     ...props,
     host: clientHost,
@@ -66,39 +62,23 @@ export function providerConnections(props: IProps) {
     staleTime: 0,
   });
 }
-function associationData(
-  results: UseQueryResult<IProviderAssociationSettings>[],
-) {
-  return results.map(({ data, isSuccess }) => (isSuccess ? data : undefined));
-}
-
-export function useProviderAssociationSettings(
-  id: string,
-  storeIds: readonly string[],
-) {
+export function useSubjectProviderConnection(props: ISubjectProps) {
+  const path = settingsPath(props);
+  const enabled = Boolean(props.id && props.subjectId);
   useEffect(() => {
-    if (!id) {
-      return;
-    }
-    const cleanups = storeIds.map((storeId) =>
-      subscription(settingsPath({ id, storeId }), queryClient),
-    );
-    return () => cleanups.forEach((cleanup) => cleanup());
-  }, [id, storeIds]);
-  return useQueries({
-    combine: associationData,
-    queries: storeIds.map((storeId) => ({
-      queryKey: consistencyQueryKey(
-        settingsPath({ id, storeId }),
-        { view: "associations" },
-        clientHost,
-      ),
-      enabled: Boolean(id),
-      meta: { topics: associationTopics },
-      retry: false,
-      queryFn: () =>
-        api.providerAssociationSettings(authorized({ id, storeId })),
-    })),
+    if (!enabled) return;
+    return subscription(path, queryClient);
+  }, [enabled, path]);
+  return useQuery({
+    queryKey: consistencyQueryKey(
+      path,
+      { view: "associations", subjectId: props.subjectId },
+      clientHost,
+    ),
+    enabled,
+    meta: { topics: associationTopics },
+    retry: false,
+    queryFn: () => api.providerAssociationSettings(authorized(props)),
   });
 }
 
@@ -108,8 +88,22 @@ export async function changeProviderConnection(props: IChangeProps) {
     ...authorized(props),
     data: props.data,
   });
+  // A Subject may appear in multiple store views as well as the admin editor.
+  const paths = new Set([settingsPath(props)]);
+  if ("subjectId" in props.data) {
+    for (const {
+      queryKey: [path],
+    } of queryClient.getQueryCache().getAll()) {
+      if (
+        typeof path === "string" &&
+        path.startsWith(route + "/") &&
+        path.endsWith("/provider-connections")
+      )
+        paths.add(path);
+    }
+  }
   await Promise.all([
-    invalidateRouteQueries(queryClient, settingsPath(props)),
+    ...Array.from(paths, (path) => invalidateRouteQueries(queryClient, path)),
     invalidateRouteQueries(queryClient, adminRecordsRoute),
   ]);
   return result;

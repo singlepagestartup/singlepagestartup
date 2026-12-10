@@ -16,7 +16,6 @@ import {
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 
 type IReadProps = Parameters<typeof api.orderWork.read>[0];
-type IDecisionProps = Parameters<typeof api.orderWork.decision>[0];
 type IContentProps = Parameters<typeof api.orderWork.content>[0];
 type IKnowledgeProps = Parameters<typeof api.orderWork.setArtifactKnowledge>[0];
 
@@ -62,34 +61,6 @@ function read(props: IReadProps & { enabled?: boolean }) {
   });
 }
 
-function decision() {
-  return useMutation({
-    mutationFn: (props: IDecisionProps) =>
-      api.orderWork.decision(clientRequest(props)),
-    onSuccess: async (work, props) => {
-      queryClient.setQueryData(
-        queryKey({
-          id: props.id,
-          orderId: work.orderId,
-          taskId: work.taskId,
-          storeId: work.storeId,
-        }),
-        work,
-      );
-      await Promise.all([
-        invalidateRouteQueries(
-          queryClient,
-          `${route}/${props.id}/ecommerce-module/orders`,
-        ),
-        invalidateRouteQueries(
-          queryClient,
-          `${route}/${props.id}/customer-work`,
-        ),
-      ]);
-    },
-  });
-}
-
 function content(props: IContentProps) {
   return api.orderWork.content(clientRequest(props));
 }
@@ -113,4 +84,4 @@ function setArtifactKnowledge() {
   });
 }
 
-export const orderWork = { read, decision, content, setArtifactKnowledge };
+export const orderWork = { read, content, setArtifactKnowledge };

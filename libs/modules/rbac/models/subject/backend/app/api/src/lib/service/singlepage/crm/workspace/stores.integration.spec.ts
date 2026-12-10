@@ -1,3 +1,4 @@
+import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { eq } from "drizzle-orm";
 import { Table as Intent } from "@sps/billing/models/payment-intent/backend/repository/database";
@@ -19,7 +20,7 @@ import { Table as Task } from "@sps/crm/models/task/backend/repository/database"
 import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
-import { Table as TaskOrder } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/backend/repository/database";
+import { Table as TaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
 import { Table as StoreOrder } from "@sps/ecommerce/relations/stores-to-orders/backend/repository/database";
 import { createService } from "../../../../bootstrap";
 
@@ -130,12 +131,20 @@ it("counts the directory and overview records visible in each granted store", as
         .insert(Funnel)
         .values(
           [store.id, store.id, empty.id].map((storeId) => ({
-            storeId,
             name: "Store workflow",
-            slug: randomUUID(),
             kind: "consultation" as const,
             definition: { initialStageId: "intake" },
             bindings: { formIds: [] },
+          })),
+        )
+        .returning();
+      const [firstOwner, , foreignOwner] = await tx
+        .insert(StoreFunnel)
+        .values(
+          [first, second, foreign].map(({ id }, index) => ({
+            funnelId: id,
+            storeId: index === 2 ? empty.id : store.id,
+            slug: randomUUID(),
           })),
         )
         .returning();
@@ -171,13 +180,13 @@ it("counts the directory and overview records visible in each granted store", as
       await expect(
         subject.crmWorkspace.funnels(owner.id, {
           ...funnelQuery,
-          search: first.slug.toUpperCase(),
+          search: firstOwner.slug.toUpperCase(),
         }),
       ).resolves.toMatchObject({ total: 1, items: [{ id: first.id }] });
       await expect(
         subject.crmWorkspace.funnels(owner.id, {
           ...funnelQuery,
-          search: foreign.slug,
+          search: foreignOwner.slug,
         }),
       ).resolves.toMatchObject({ total: 0, items: [] });
 
@@ -230,6 +239,97 @@ it("counts the directory and overview records visible in each granted store", as
           items: [{ id: employee.id, name: "Ирина", kind, profile: fields }],
           total: 1,
         });
+      }
+      const serviceStage = {
+        id: "work",
+        name: "Work",
+        instruction: "Prepare the deliverable.",
+        actions: [],
+        evidenceInstruction: "The buyer approves.",
+        defaultAssigneeSubjectId: agent.id,
+        provider: { modelId: "gpt-6.2-astra" },
+        decisionModelId: "gpt-4.1-mini",
+      };
+      const serviceFunnel = {
+        name: "Agent service",
+        kind: "individual-service" as const,
+        storeId: store.id,
+        operationKey: randomUUID(),
+        definition: { initialStageId: serviceStage.id, stages: [serviceStage] },
+      };
+      const saved = await subject.crmWorkspace.execute(owner.id, {
+        kind: "save",
+        funnel: serviceFunnel,
+      });
+      expect(saved).toMatchObject({
+        kind: "save",
+        data: {
+          definition: {
+            stages: [
+              expect.objectContaining({
+                defaultAssigneeSubjectId: agent.id,
+                provider: serviceStage.provider,
+                decisionModelId: serviceStage.decisionModelId,
+              }),
+            ],
+          },
+        },
+      });
+      await expect(
+        subject.crmWorkspace.execute(owner.id, {
+          kind: "save",
+          funnel: {
+            ...serviceFunnel,
+            operationKey: randomUUID(),
+            definition: {
+              initialStageId: serviceStage.id,
+              stages: [{ ...serviceStage, decisionModelId: "unassigned" }],
+            },
+          },
+        }),
+      ).rejects.toThrow("Decision model must be available");
+      await expect(
+        subject.crmWorkspace.execute(owner.id, {
+          kind: "save",
+          funnel: {
+            ...serviceFunnel,
+            operationKey: randomUUID(),
+            definition: {
+              initialStageId: serviceStage.id,
+              stages: [
+                { ...serviceStage, provider: { modelId: "unassigned" } },
+              ],
+            },
+          },
+        }),
+      ).rejects.toThrow("work model must be available");
+      for (const [storeId, defaultAssigneeSubjectId] of [
+        [store.id, manager.id],
+        [empty.id, agent.id],
+      ]) {
+        await expect(
+          subject.crmWorkspace.execute(owner.id, {
+            kind: "save",
+            funnel: {
+              storeId,
+              name: "Service",
+              kind: "individual-service",
+              operationKey: randomUUID(),
+              definition: {
+                initialStageId: "work",
+                stages: [
+                  {
+                    id: "work",
+                    name: "Work",
+                    instruction: "",
+                    actions: [],
+                    defaultAssigneeSubjectId,
+                  },
+                ],
+              },
+            },
+          }),
+        ).rejects.toThrow("assignee must be linked to this store");
       }
       await expect(
         subject.crmWorkspace.employeeList(owner.id, {
@@ -564,6 +664,9 @@ it("isolates physical items, delivery and each store's share of a paid invoice",
             checkoutCurrencyId: currency.id,
           })
           .returning();
+        await billing.paymentIntentsToCurrencies.create({
+          data: { paymentIntentId: paymentIntent.id, currencyId: currency.id },
+        });
         const invoice = await billing.invoice.create({
           data: { status: "paid", amount: 90, provider: "dummy" },
         });
@@ -719,125 +822,104 @@ it("isolates physical items, delivery and each store's share of a paid invoice",
   ).rejects.toBe(rollback);
 });
 
-it("pages funnel product names within one store without fetching its catalogue for the editor", async () => {
-  const rollback = new Error("Rollback funnel product selector fixture");
+it("assigns the store product's funnel to every open SKU and keeps other stores independent", async () => {
+  const rollback = new Error("Rollback store workflow selection");
   await expect(
     getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
         const subject = createService(createAppAssembly());
-        const ecommerce = subject.modules.ecommerce;
+        const { ecommerce, crm } = subject.modules;
         const store = await ecommerce.store.create({ data: {} });
         const other = await ecommerce.store.create({ data: {} });
-        const owner = await subject.create({ data: {} });
-        await subject.module.subjectsToEcommerceModuleStores.create({
-          data: {
-            subjectId: owner.id,
-            ecommerceModuleStoreId: store.id,
-            variant: "owner",
-          },
+        const agent = await subject.create({ data: { variant: "agent" } });
+        const product = await ecommerce.product.create({
+          data: { kind: "service", type: "one_off", slug: randomUUID() },
         });
-        async function product(
-          storeId: string,
-          title: { ru: string; en: string },
-          variant = "default",
-          closedForNewOrders = false,
-        ) {
-          const item = await ecommerce.product.create({
-            data: { title, slug: randomUUID() },
+        async function offer(storeId: string) {
+          return ecommerce.storesToProducts.create({
+            data: { storeId, productId: product.id, sku: randomUUID() },
           });
-          await ecommerce.storesToProducts.create({
-            data: {
-              storeId,
-              productId: item.id,
-              sku: randomUUID(),
-              variant,
-              settings: { closedForNewOrders },
+        }
+        const first = await offer(store.id);
+        const second = await offer(store.id);
+        const foreign = await offer(other.id);
+        const createFunnel = (storeId: string) =>
+          ecommerce.storesToCrmModuleFunnels.save({
+            storeId,
+            name: randomUUID(),
+            kind: "individual-service",
+            operationKey: randomUUID(),
+            definition: {
+              initialStageId: "work",
+              stages: [
+                {
+                  id: "work",
+                  name: "Work",
+                  instruction: "Answer the buyer",
+                  defaultAssigneeSubjectId: agent.id,
+                  actions: [],
+                },
+              ],
             },
           });
-          return item;
+        const funnel = await createFunnel(store.id);
+        const replacement = await createFunnel(store.id);
+        const foreignFunnel = await createFunnel(other.id);
+        const links = ecommerce.storesToProductsToCrmModuleFunnels;
+        const scope = { storeId: store.id, productId: product.id };
+        await expect(links.forProduct(scope)).resolves.toBeNull();
+        await expect(
+          links.assign({ ...scope, funnelId: foreignFunnel.id }),
+        ).rejects.toThrow("this store");
+        await links.assign({
+          ...scope,
+          funnelId: funnel.id,
+          expectedFunnelId: null,
+        });
+        const list = () =>
+          links.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "offerId",
+                    method: "inArray",
+                    value: [first.id, second.id, foreign.id],
+                  },
+                ],
+              },
+            },
+          });
+        const saved = await list();
+        expect(saved.map((row) => row.offerId).sort()).toEqual(
+          [first.id, second.id].sort(),
+        );
+        await links.assign({
+          ...scope,
+          funnelId: funnel.id,
+          expectedFunnelId: null,
+        });
+        expect(await list()).toEqual(saved);
+        await links.assign({
+          ...scope,
+          funnelId: replacement.id,
+          expectedFunnelId: funnel.id,
+        });
+        for (const offerId of [first.id, second.id]) {
+          await expect(
+            links.resolve({ ...scope, offerId, kind: "individual-service" }),
+          ).resolves.toMatchObject({ id: replacement.id });
         }
-        const flower = await product(store.id, {
-          ru: "Картина с цветами",
-          en: "Floral canvas",
-        });
-        const forest = await product(
-          store.id,
-          { ru: "Картина леса", en: "Forest canvas" },
-          "hidden",
-        );
-        await ecommerce.storesToProducts.create({
-          data: {
-            storeId: store.id,
-            productId: flower.id,
-            sku: randomUUID(),
-            variant: "hidden",
-          },
-        });
-        await product(
-          store.id,
-          { ru: "Картина снята с продажи", en: "Discontinued canvas" },
-          "default",
-          true,
-        );
-        await product(
-          store.id,
-          { ru: "Картина в архиве", en: "Archived canvas" },
-          "archived",
-        );
-        await product(other.id, { ru: "Картина соседа", en: "Foreign canvas" });
-        const offerRead = jest.spyOn(ecommerce.storesToProducts, "find");
-        const options = await subject.crmWorkspace.options(
-          owner.id,
-          store.id,
-          false,
-        );
-        expect(options.products).toBeUndefined();
-        expect(options.offers).toBeUndefined();
-        expect(offerRead).not.toHaveBeenCalled();
-        const query = {
-          storeId: store.id,
-          offset: 0,
-          limit: 1,
-          language: "ru" as const,
-          search: "Картина",
-        };
-        const first = await subject.crmWorkspace.funnelProducts(
-          owner.id,
-          query,
-        );
-        const next = await subject.crmWorkspace.funnelProducts(owner.id, {
-          ...query,
-          offset: 1,
-        });
-        expect(first.total).toBe(2);
-        expect(next.total).toBe(2);
-        expect([...first.items, ...next.items]).toEqual(
-          [flower, forest]
-            .sort((a, b) => a.id.localeCompare(b.id))
-            .map((item) => ({ id: item.id, title: item.title?.ru })),
-        );
         await expect(
-          subject.crmWorkspace.funnelProducts(owner.id, {
-            ...query,
-            language: "en",
-            search: "floRAL",
-          }),
-        ).resolves.toEqual({
-          items: [{ id: flower.id, title: "Floral canvas" }],
-          total: 1,
-        });
+          links.forProduct({ ...scope, storeId: other.id }),
+        ).resolves.toBeNull();
         await expect(
-          subject.crmWorkspace.funnelProducts(owner.id, {
-            ...query,
-            search: flower.slug,
+          links.resolve({
+            ...scope,
+            offerId: foreign.id,
+            kind: "individual-service",
           }),
-        ).resolves.toEqual({ items: [], total: 0 });
-        await expect(
-          subject.crmWorkspace.funnelProducts(owner.id, {
-            ...query,
-            storeId: other.id,
-          }),
-        ).rejects.toThrow(/Store CRM access/);
+        ).rejects.toThrow("does not match");
         throw rollback;
       }),
     ),

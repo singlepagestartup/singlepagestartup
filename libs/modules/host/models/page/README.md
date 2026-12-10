@@ -176,6 +176,7 @@ Legacy Metadata/File records remain available; seed snapshots are not rewritten.
 Host receives serializable resource descriptions through each connected
 module's describeRoutes contract. Entity apps delegate to their controllers,
 services and repositories; only the owning repository inspects its table.
-Descriptions contain column names and foreign-key references, not Table objects
-or repository instances. Host connects them to Page through its controller. The API entrypoint only calls hostApp.configureRouting(apiModules).
+Host receives the mounted modules through its `configureRouting` hook. Page
+reads the column names and foreign-key references for those modules when it
+resolves its first route in that assembly.
 New module app overrides and generator output must preserve describeRoutes.

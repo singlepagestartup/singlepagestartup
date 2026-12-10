@@ -21,7 +21,6 @@ import {
   storefrontOrderButtonsMetadataKey,
   storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model";
-import { orderFileReviewInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import userEvent from "@testing-library/user-event";
 import {
   mockChatComponentState,
@@ -49,11 +48,92 @@ import {
 } from "./test-utils";
 
 jest.mock(
-  "../../../../../../ecommerce-module/order/create-default/customer-work/ResultReview",
+  "../../../../../../ecommerce-module/order/create-default/customer-work/OrderResult",
   () => ({
-    ResultReview: () => <p>Review order files</p>,
+    OrderResult: () => <p>Review order files</p>,
   }),
 );
+
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/navigation"),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+describe("Product attached to a question", () => {
+  const product = {
+    storeId: "5fc83aa0-85fb-4053-a46a-4166855a3e6e",
+    productId: "12b9ae07-2294-480e-991b-a57f3d9db4b1",
+    offerId: "12f506a0-362c-451b-a5c3-51f96617d496",
+    title: { en: "Coffee" },
+    configurationKey: "500 g",
+  };
+  const entryId = "card-entry";
+  // The "Ask a question" link may already be open when the app is updated.
+  const key = "sps:question-product:subject-1:chat-1:thread-1:card-entry";
+  beforeEach(() => {
+    resetChatComponentMocks();
+    sessionStorage.setItem(key, JSON.stringify(product));
+    window.history.replaceState(null, "", "/?question=" + entryId);
+  });
+  afterEach(() => {
+    sessionStorage.removeItem(key);
+    window.history.replaceState(null, "", "/");
+  });
+  it("sends the reference with the question and keeps the accepted label on the message", async () => {
+    renderComponent("customer-work", {
+      socialModuleMessagesAndActionsQuery: [
+        {
+          type: "message",
+          data: {
+            id: "sent",
+            variant: "customer-work",
+            description: "Earlier question",
+            metadata: {
+              attachedProduct: {
+                ...product,
+                slug: "coffee",
+                sku: "COF-500",
+                kind: "physical",
+                type: "one_off",
+                title: { en: "Original coffee" },
+                order: true,
+              },
+            },
+          },
+        },
+      ],
+    });
+    expect(await screen.findByText("Coffee · 500 g")).toBeTruthy();
+    expect(screen.getByText("Original coffee · 500 g")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "When is it available?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(mockMessageCreateMutate).toHaveBeenCalled());
+    const [request, callbacks] = mockMessageCreateMutate.mock.calls[0];
+    const { title, configurationKey, ...reference } = product;
+    expect(request.data.metadata.attachedProduct).toEqual(reference);
+    act(() => callbacks.onSuccess({ id: "saved" }));
+    expect(screen.queryByRole("button", { name: "Remove product" })).toBeNull();
+    expect(screen.queryByText("Coffee · 500 g")).toBeNull();
+    expect(screen.getByText("Original coffee · 500 g")).toBeTruthy();
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+  it("scopes the draft to this thread and entry and lets the buyer remove it", async () => {
+    const view = renderComponent("customer-work");
+    const remove = await screen.findByRole("button", {
+      name: "Remove product",
+    });
+    view.rerenderThread({ id: "another-thread", metadata: {} });
+    expect(screen.queryByRole("button", { name: "Remove product" })).toBeNull();
+    view.rerenderThread({ id: "thread-1", metadata: {} });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove product" }),
+    );
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(remove.isConnected).toBe(false);
+  });
+});
 
 const aiOpponentProfile = {
   id: "assistant-profile-1",
@@ -114,6 +194,28 @@ describe("Service recommendations in Social chat", () => {
   beforeEach(() => {
     resetChatComponentMocks();
     mockChangeAgentServices.mockReset();
+  });
+
+  it("shows the original button label and actor after the history is reloaded", () => {
+    renderComponent("customer-work", {
+      socialModuleMessagesAndActionsQuery: [
+        {
+          type: "action",
+          data: {
+            id: "selection",
+            variant: "chat-button",
+            payload: {
+              label: "Order a brief",
+              input: { value: "private choice" },
+            },
+            actorProfiles: [{ id: "buyer", title: { en: "Ada" } }],
+          },
+        },
+      ],
+    });
+    expect(screen.getByText(/Ada · Selected · Order a brief/)).toBeTruthy();
+    expect(screen.queryByText(/private choice/)).toBeNull();
+    expect(mockChangeAgentServices).not.toHaveBeenCalled();
   });
 
   it("renders full-width order buttons and opens the returned conversation after one click", async () => {
@@ -180,6 +282,16 @@ describe("Service recommendations in Social chat", () => {
       mockChangeAgentServices.mock.calls[0],
     );
   });
+
+  it.each([true, false])(
+    "shows the staff composer according to the active chat assignment (%s)",
+    (canSendServiceChat) => {
+      renderComponent("customer-work", { staffView: true, canSendServiceChat });
+      expect(Boolean(screen.queryByRole("textbox", { name: "Message" }))).toBe(
+        canSendServiceChat,
+      );
+    },
+  );
 
   it("hides customer order buttons in the staff view", () => {
     renderComponent("customer-work", {
@@ -864,51 +976,6 @@ describe("Social thread context", () => {
     expect(screen.queryByRole("heading", { name: "Private notes" })).toBeNull();
   });
 
-  it("places the review controls only in the newest agent prompt for the preview", () => {
-    const scope = { storeId: "store-1", taskId: "task-1", orderId: "order-1" };
-    const fileId = "1afa2a3e-d105-4a98-a51d-8a4b2d458c26";
-    mockCustomerWork.mockReturnValue({
-      data: {
-        ...scope,
-        chatId: "chat-1",
-        threadId: "thread-1",
-        status: "active",
-        assignment: "assistant",
-        workflow: { title: "Cover", stageTitle: "Review", orderStep: "review" },
-      },
-    });
-    mockOrderWorkRead.mockReturnValue({
-      data: { ...scope, state: "awaiting-result", files: [{ id: fileId }] },
-    });
-    renderComponent("customer-work", {
-      socialModuleMessagesAndActionsQuery: [
-        "First request",
-        "Please review again",
-      ].map((description, index) => ({
-        type: "message",
-        data: {
-          id: String(index),
-          description,
-          variant: "customer-work",
-          workReplyKey: "reply-" + index,
-          createdAt: new Date(1000 + index),
-          metadata: { orderResultFileId: fileId },
-          interaction: orderFileReviewInteraction(fileId, false),
-        },
-      })),
-    });
-    const controls = screen.getByText("Review order files");
-    expect(
-      screen
-        .getByText("Please review again")
-        .closest("article")
-        ?.contains(controls),
-    ).toBe(true);
-    expect(
-      screen.getByText("First request").closest("article")?.contains(controls),
-    ).toBe(false);
-  });
-
   it("opens the full brief draft from the review message", async () => {
     const scope = { storeId: "store-1", taskId: "task-1", orderId: "order-1" };
     const fileId = "1afa2a3e-d105-4a98-a51d-8a4b2d458c26";
@@ -919,7 +986,7 @@ describe("Social thread context", () => {
         chatId: "chat-1",
         threadId: "thread-1",
         status: "active",
-        workflow: { title: "Brief", stageTitle: "Review", orderStep: "review" },
+        workflow: { title: "Brief", stageTitle: "Review" },
       },
     });
     mockOrderWorkRead.mockReturnValue({
@@ -931,6 +998,7 @@ describe("Social thread context", () => {
             id: fileId,
             name: "Brief draft v1.txt",
             includedInWork: true,
+            preview: { id: fileId, path: "/artifact" },
             previewMimeType: "text/plain",
           },
         ],
@@ -950,7 +1018,6 @@ describe("Social thread context", () => {
             workReplyKey: "execution:draft-1",
             createdAt: new Date(),
             metadata: { orderResultFileId: fileId },
-            interaction: orderFileReviewInteraction(fileId, false),
           },
         },
       ],
@@ -1030,7 +1097,7 @@ describe("Social thread context", () => {
         storeId: "store-1",
         taskId: "task-1",
         state: "awaiting-result",
-        files: [{ id: "file-1", legacyMessageId: "version-1" }],
+        files: [{ id: "file-1", preview: { id: "file-1", path: "/artifact" } }],
       },
     });
     renderComponent("default", {
@@ -1042,7 +1109,7 @@ describe("Social thread context", () => {
             id: "message-1",
             variant: "customer-work",
             description: "Order is ready",
-            metadata: { customerWorkResultVersionId: "version-1" },
+            metadata: { orderResultFileId: "file-1" },
             createdAt: new Date("2026-01-01T10:00:00.000Z"),
           },
         },

@@ -102,6 +102,39 @@ it("broadcasts a successful mutation without sending a second Host invalidation"
   }
 });
 
+it("keeps private chat paths and thread topics off the anonymous WebSocket broadcast", async () => {
+  const app = new Hono();
+  app.use(new Middleware().init());
+  app.all("*", (c) => c.json({ fixture: "private-message-text" }));
+  const broadcast = jest.mocked(websocketManager.broadcastMessage);
+  broadcast.mockClear();
+  const subject = `/api/rbac/subjects/${SID}`;
+  const chat = `${subject}/social-module/profiles/${PID}/chats/${CID}`;
+  for (const [method, path] of [
+    ["POST", `${chat}/messages`],
+    ["POST", `${chat}/threads/${TID}/messages`],
+    ["PATCH", `${chat}/messages/${MID}`],
+    ["DELETE", `${chat}/messages/${MID}`],
+    ["POST", `${chat}/threads/${TID}/typing`],
+    ["POST", `${chat}/actions`],
+    ["POST", `${chat}/threads/${TID}/skills/${MID}/run`],
+    ["DELETE", `${subject}/social-module/chats/${CID}/profiles/${PID}`],
+    ["POST", `${subject}/social-module/chats/${CID}/threads/${TID}/read`],
+    ["POST", `${subject}/stores/${CID}/customer-work`],
+    ["POST", `${subject}/ecommerce-module/stores/${CID}/conversations`],
+    ["POST", `${subject}/crm-module/workspace/command`],
+    ["POST", `${subject}/crm-module/workspace/thread`],
+    ["PATCH", `/api/social/messages/${MID}`],
+    ["DELETE", `/api/social/threads-to-messages/${TID}`],
+    ["PATCH", `/api/notification/notifications/${MID}`],
+  ]) {
+    expect((await app.request(path, { method })).status).toBe(200);
+  }
+  expect(broadcast).not.toHaveBeenCalled();
+  await app.request("/api/example/items", { method: "POST" });
+  expect(broadcast).toHaveBeenCalledTimes(1);
+});
+
 it("executes a read-only POST without publishing a mutation notification", async () => {
   jest.mocked(websocketManager.broadcastMessage).mockClear();
   const calculate = jest.fn(() => ({ amount: "10.00" }));

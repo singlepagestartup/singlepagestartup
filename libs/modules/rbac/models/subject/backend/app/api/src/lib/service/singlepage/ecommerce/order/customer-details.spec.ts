@@ -11,7 +11,10 @@ function fixture() {
   const paymentLinks = { find: jest.fn().mockResolvedValue([]) };
   const ecommerce = {
     order: {
-      walletSettlement: { paidCheckouts: jest.fn().mockResolvedValue([]), history: jest.fn() },
+      walletSettlement: {
+        paidCheckouts: jest.fn().mockResolvedValue([]),
+        history: jest.fn(),
+      },
       work: {
         tariff: EcommerceOrderWork.prototype.tariff,
         statesForCustomer: jest.fn().mockResolvedValue([]),
@@ -41,9 +44,9 @@ function fixture() {
   };
   const service = {
     modules: {
-      ecommerce,
-      crm: {
-        tasksToEcommerceModuleOrders: { find: jest.fn().mockResolvedValue([]) },
+      ecommerce: {
+        ...ecommerce,
+        ordersToCrmModuleTasks: { find: jest.fn().mockResolvedValue([]) },
       },
       billing: {
         paymentIntentsToInvoices: { find: jest.fn().mockResolvedValue([]) },
@@ -63,7 +66,9 @@ function fixture() {
       },
     },
     module: {
-      subjectsToBillingModuleTransactions: {forTasks:jest.fn().mockResolvedValue([])},
+      subjectsToBillingModuleTransactions: {
+        forTasks: jest.fn().mockResolvedValue([]),
+      },
       subjectsToEcommerceModuleOrders: {
         find: jest
           .fn()
@@ -599,9 +604,8 @@ describe("Customer order details", () => {
       paymentMode: "metered",
       taskId: "order-task",
       storeId: "store",
-      workTariff: { currencyId: "wallet" },
+      workPricing: { mode: "metered", currencyId: "wallet" },
       paid: null,
-      acceptedFileId: file.id,
       resultFileId: file.originalFileId,
       deliveredAt: new Date().toISOString(),
       files: [{ id: "first-draft", originalFileId: "prior-pdf" }, file],
@@ -614,7 +618,13 @@ describe("Customer order details", () => {
       savedToKnowledge: false,
     };
     ecommerce.order.walletSettlement.history.mockResolvedValue({
-      totals: { wallet: { paid: "14.562500000000000001", refunded: "4", expenses: "20" } },
+      totals: {
+        wallet: {
+          paid: "14.562500000000000001",
+          refunded: "4",
+          expenses: "20",
+        },
+      },
     });
     service.orderWork.profileKnowledgeResult.mockResolvedValue(deliveredResult);
     const result = await reader.execute({

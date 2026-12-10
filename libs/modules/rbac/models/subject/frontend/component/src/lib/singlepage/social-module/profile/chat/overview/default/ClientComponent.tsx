@@ -233,11 +233,17 @@ function normalizeChatDescription(value: unknown) {
   return normalized;
 }
 
-function useChatThreads(subjectId: string, chatId: string, limit?: number) {
+function useChatThreads(
+  subjectId: string,
+  chatId: string,
+  profileId: string,
+  limit?: number,
+) {
   return api.socialModuleChatFindByIdThreadFind({
     id: subjectId,
     socialModuleChatId: chatId,
     params: {
+      profileId,
       ...(limit && limit > 100 ? { limit } : {}),
       orderBy: {
         and: [{ column: "createdAt", method: "asc" }],
@@ -383,6 +389,7 @@ function ChatOverview(props: IComponentPropsExtended) {
   } = useChatThreads(
     props.data.id,
     props.socialModuleChat.id,
+    props.socialModuleProfile.id,
     props.threadListLimit,
   );
   const accessDenied = isChatAccessError(threadError);
@@ -413,7 +420,10 @@ function ChatOverview(props: IComponentPropsExtended) {
   const requestedThread = api.socialModuleChatFindByIdThreadFind({
     id: props.data.id,
     socialModuleChatId: props.socialModuleChat.id,
-    params: { threadId: requestedThreadId },
+    params: {
+      threadId: requestedThreadId,
+      profileId: props.socialModuleProfile.id,
+    },
     reactQueryOptions: { enabled: lookupRequestedThread, retry: false },
   });
   const linkedRequestedThread =
@@ -447,7 +457,10 @@ function ChatOverview(props: IComponentPropsExtended) {
   const supportThreads = api.socialModuleChatFindByIdThreadFind({
     id: props.data.id,
     socialModuleChatId: props.socialModuleChat.id,
-    params: { variant: SUPPORT_THREAD_VARIANT },
+    params: {
+      variant: SUPPORT_THREAD_VARIANT,
+      profileId: props.socialModuleProfile.id,
+    },
     reactQueryOptions: { enabled: lookupSupport, retry: false },
   });
   const supportThread =
@@ -1547,6 +1560,15 @@ function ChatOverview(props: IComponentPropsExtended) {
                                   <ChatParticipantButton
                                     language={props.language}
                                     profile={profileItem.profile}
+                                    presence={{
+                                      id: props.data.id,
+                                      socialModuleProfileId:
+                                        props.socialModuleProfile.id,
+                                      socialModuleChatId:
+                                        props.socialModuleChat.id,
+                                      socialModuleThreadId:
+                                        activeSocialModuleThread.id,
+                                    }}
                                     presentation={props.socialModuleChat.participantPresentations?.find(
                                       ({ id }) => id === profileItem.profile.id,
                                     )}

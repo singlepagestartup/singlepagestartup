@@ -37,6 +37,37 @@ const payload = {
   choices: [{ message: { content: "Ответ" } }],
 };
 
+it.each(["gpt-5.5-pro", "gpt-5.4-pro-2026-03-05", "gpt-5.2-pro"])(
+  "routes a plain reply on %s through Responses",
+  async (model) => {
+    const api = network({
+      id: "resp_pro",
+      status: "completed",
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: "Ответ" }],
+        },
+      ],
+      usage: { input_tokens: 8, output_tokens: 2 },
+    });
+    const result = await sendWork(
+      { ...request, provider: "openai", model, reasoning: "high" },
+      "runtime-sentinel",
+      api.fetch,
+    );
+    expect(api.calls.map(({ url }) => url)).toEqual([
+      "https://api.openai.com/v1/responses",
+    ]);
+    expect(JSON.parse(String(api.calls[0].init?.body))).toMatchObject({
+      model,
+      reasoning: { effort: "high" },
+      max_output_tokens: 64,
+    });
+    expect(result.text).toBe("Ответ");
+  },
+);
+
 it.each(["openai", "openrouter"] as const)(
   "uses native tools with a separately billed %s completion",
   async (provider) => {
@@ -693,4 +724,130 @@ it("estimates documented image patch pricing locally and stops when document cou
   expect(api.calls[0].url).toBe(
     "https://api.openai.com/v1/responses/input_tokens",
   );
+});
+
+describe("direct OpenAI Decisions", () => {
+  const decisionRequest: IWorkRequest = {
+    ...request,
+    provider: "openai",
+    model: "gpt-6-luna",
+    capability: "decision",
+    decision: {
+      name: "stage_progress",
+      instructions: "Which outcome is supported?",
+      choices: [
+        {
+          value: "advance",
+          description: "Stage complete",
+          result: '{"complete":true}',
+        },
+        {
+          value: "stay",
+          description: "More work needed",
+          result: '{"complete":false}',
+        },
+      ],
+    },
+    inputUsdPerMillion: "0.10",
+    cachedInputUsdPerMillion: "0.05",
+    cacheWriteUsdPerMillion: "0.20",
+    outputUsdPerMillion: "0",
+  };
+  const makeNetwork = (answer: unknown) =>
+    jest.fn(async () =>
+      Response.json(
+        {
+          model: "gpt-6-luna",
+          answers: [answer],
+          usage: {
+            input_tokens: 100,
+            input_tokens_details: { cached_tokens: 20, cache_write_tokens: 10 },
+            output_tokens: 0,
+          },
+        },
+        { headers: { "x-request-id": "req_test" } },
+      ),
+    );
+  it("sends a bounded choice and records the model verdict, cached tokens and request ID", async () => {
+    const answer = {
+      type: "choice",
+      name: "stage_progress",
+      choice: "advance",
+      probabilities: [
+        { value: "advance", probability: 1 },
+        { value: "stay", probability: 0 },
+      ],
+      confidence: 1,
+    };
+    const network = makeNetwork(answer);
+    const response = await sendWork(decisionRequest, "key", network);
+    expect(network).toHaveBeenCalledWith(
+      "https://api.openai.com/v1/decisions",
+      expect.objectContaining({
+        body: JSON.stringify({
+          model: "gpt-6-luna",
+          input: decisionRequest.messages,
+          questions: [
+            {
+              type: "choice",
+              name: "stage_progress",
+              instructions: "Which outcome is supported?",
+              choices: [
+                { value: "advance", description: "Stage complete" },
+                { value: "stay", description: "More work needed" },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+    expect(response).toMatchObject({
+      text: '{"complete":true}',
+      decisionAnswer: answer,
+      providerRequestId: "req_test",
+      usage: {
+        inputTokens: 100,
+        outputTokens: 0,
+        usd: "0.00001",
+        basis: "rate-card",
+      },
+    });
+  });
+  it("records provider refusal as a billed answer without issuing any stage verdict", async () => {
+    const answer = { type: "refusal", name: "stage_progress" };
+    expect(
+      await sendWork(decisionRequest, "key", makeNetwork(answer)),
+    ).toMatchObject({ text: "", decisionAnswer: answer });
+  });
+  it.each([
+    ['{ "response":"revise", "complete":false }', ""],
+    ['{ "complete": true }', '{"complete":true}'],
+  ])(
+    "constrains a legacy JSON decision to the offered choices: %s",
+    async (content, expected) => {
+      const api = network({ ...payload, choices: [{ message: { content } }] });
+      const answer = await sendWork(
+        { ...decisionRequest, model: "gpt-4.1-mini" },
+        "key",
+        api.fetch,
+      );
+      expect(answer.text).toBe(expected);
+      expect(answer.usage.inputTokens).toBe(usage.prompt_tokens);
+    },
+  );
+  it("rejects a verdict outside the supplied options", async () => {
+    await expect(
+      sendWork(
+        decisionRequest,
+        "key",
+        makeNetwork({
+          type: "choice",
+          name: "stage_progress",
+          choice: "cancel",
+          probabilities: [],
+          confidence: 1,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ProviderOutcomeUnknown);
+  });
 });

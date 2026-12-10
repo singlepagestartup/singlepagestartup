@@ -6,34 +6,8 @@ import {
   stageWorkCapabilities,
   stageWorkModelSelection,
 } from "@sps/crm/models/funnel/sdk/model";
-import { randomUUID } from "node:crypto";
 import { OPEN_AI_STAGE_TEXT_DEFAULT } from "@sps/shared-utils";
-import { Service } from ".";
 import { validateFunnelDefinition } from "./utils";
-
-it("returns ordered stage and offer projections from the scoped funnel", async () => {
-  const row = {
-    id: randomUUID(),
-    storeId: randomUUID(),
-    slug: "cover-design",
-    bindings: { offerIds: [randomUUID()], formIds: [], productIds: [] },
-    definition: {
-      initialStageId: "intake",
-      stages: [{ id: "intake", name: "Intake", actions: [] }],
-    },
-  };
-  const scopedBySlug = jest.fn().mockResolvedValue(row);
-  const service: Service = Object.assign(Object.create(Service.prototype), {
-    repository: { scopedBySlug },
-  });
-  const result = await service.getBySlug({
-    storeId: row.storeId,
-    funnelSlug: row.slug,
-  });
-  expect(result.bindings).toEqual(row.bindings);
-  expect(result.definition).toEqual(row.definition);
-  expect(result).not.toHaveProperty("publishedVersion");
-});
 
 it("rejects old payment behavior and strips retired authoring fields", () => {
   const historical = {
@@ -125,7 +99,6 @@ it("defaults explicit Astra to High while preserving legacy stages and model bou
     },
     { output: "chat", provider: { ...buyerModel, reasoning: "low" } },
     { output: "chat", provider: { ...buyerModel, reasoning: "xhigh" } },
-    { output: "chat", provider: { modelId: "gpt-unknown" } },
   ]) {
     expect(() => read(options)).toThrow();
   }
@@ -180,149 +153,83 @@ it("rejects a manager action for evidence from another module", () => {
   );
 });
 
-it("retains result acceptance and delivery milestones and gives the last active stage a terminal action", () => {
+it("uses the stage order and instructions for services without generating actions", () => {
   const definition = linearFunnelDefinition(
     funnelDefinitionSchema.parse({
       initialStageId: "review",
       stages: [
         {
+          id: "draft",
+          name: "Draft",
+          output: "image",
+          invoiceAfterResult: true,
+        },
+        {
           id: "review",
           name: "Review",
-          actions: [
-            {
-              id: "accept",
-              name: "Accept",
-              actors: ["system"],
-              evidence: ["result-accepted"],
-            },
-          ],
+          evidenceInstruction: "Customer confirms the result.",
         },
-        {
-          id: "confirm",
-          name: "Confirmation",
-          behavior: "external-event",
-        },
-        {
-          id: "deliver",
-          name: "Deliver",
-          actions: [
-            {
-              id: "delivered",
-              name: "Delivered",
-              actors: ["system"],
-              evidence: ["delivery"],
-              deliveryStage: "delivered",
-            },
-          ],
-        },
-        { id: "archive", name: "Archive", archived: true },
       ],
     }),
   );
-  expect(definition.stages[0].actions).toMatchObject([
-    {
-      actors: ["system"],
-      evidence: ["result-accepted"],
-      nextStageId: "confirm",
-    },
-  ]);
-  expect(stageCompletionCondition(definition.stages[1])).toBeUndefined();
-  expect(definition.stages[1].actions).toMatchObject([
-    {
-      actors: ["system"],
-      evidence: ["external-event"],
-      nextStageId: "deliver",
-    },
-  ]);
-  expect(definition.stages[2].actions).toMatchObject([
-    {
-      actors: ["system"],
-      evidence: ["delivery"],
-      deliveryStage: "delivered",
-      outcome: "completed",
-    },
-  ]);
-  expect(() =>
-    validateFunnelDefinition(definition, "physical-order"),
-  ).not.toThrow();
+  expect(definition.initialStageId).toBe("draft");
+  expect(definition.stages.every(({ actions }) => actions.length === 0)).toBe(
+    true,
+  );
+  expect(stageCompletionCondition(definition.stages[0])).toContain("invoice");
+  expect(definition.stages[1].waiting?.reminderSeconds).toHaveLength(2);
   expect(linearFunnelDefinition(definition)).toEqual(definition);
 });
 
-it("allows file output for individual services with CRM stage settings alone", () => {
+it("requires a configured employee for each active service stage", () => {
   const definition = funnelDefinitionSchema.parse({
     initialStageId: "work",
     stages: [{ id: "work", name: "Work", output: "image" }],
   });
   expect(() =>
     validateFunnelDefinition(definition, "individual-service"),
+  ).toThrow("Select one store AI employee");
+  definition.stages[0].defaultAssigneeSubjectId =
+    "5bd2af60-e3f0-4494-a8b1-c645c2369130";
+  expect(() =>
+    validateFunnelDefinition(definition, "individual-service"),
   ).not.toThrow();
+  const second = { ...definition.stages[0], id: "approve" };
+  definition.stages.push(second);
+  expect(() =>
+    validateFunnelDefinition(definition, "individual-service"),
+  ).not.toThrow();
+  second.defaultAssigneeSubjectId = "916c0e42-a676-49c4-aa6b-431541abe96f";
+  expect(() =>
+    validateFunnelDefinition(definition, "individual-service"),
+  ).toThrow("Select one store AI employee");
   expect(() => validateFunnelDefinition(definition, "physical-order")).toThrow(
-    "File output requires an individual-service funnel",
+    "File output requires",
   );
 });
 
-it("keeps the marketplace cover brief on image stages only", () => {
-  const stage = {
-    id: "cover",
-    name: "Marketplace cover",
-    actions: [],
-    operations: ["vision"],
-    imageBrief: "marketplace-cover",
-  };
-  const parse = (output?: string) =>
-    funnelDefinitionSchema.parse({
-      initialStageId: stage.id,
-      stages: [{ ...stage, output }],
-    });
-
-  const [image] = parse("image").stages;
-  expect(image.imageBrief).toBe("marketplace-cover");
-  expect(stageWorkCapabilities(image)).toEqual(["image"]);
-  const automatic = funnelDefinitionSchema.parse({
-    initialStageId: image.id,
-    stages: [{ ...image, imageBriefAutoGenerate: true }],
-  }).stages[0];
-  expect(stageWorkCapabilities(automatic)).toEqual(["image", "decision"]);
-  expect(() =>
-    funnelDefinitionSchema.parse({
-      initialStageId: image.id,
-      stages: [{ ...automatic, imageBrief: undefined }],
-    }),
-  ).toThrow("Automatic cover generation requires a marketplace cover brief");
-  expect(stageWorkCapabilities({ ...image, imageBrief: undefined })).toEqual([
+it("uses the stage output and selected operations to resolve image capabilities", () => {
+  expect(stageWorkCapabilities({ output: "image", operations: [] })).toEqual([
     "image",
   ]);
-  expect(() => parse()).toThrow(
-    "Marketplace cover brief requires image output",
-  );
-  expect(() => parse("pdf")).toThrow(
-    "Marketplace cover brief requires image output",
-  );
+  expect(
+    stageWorkCapabilities({ output: "image", operations: ["request-routing"] }),
+  ).toEqual(["image", "decision"]);
 });
 
-it("preserves explicit skill selections on the assigned stage", () => {
+it("reads legacy stage skills without requiring an active assignee or selection limit", () => {
   const skillId = "5bd2af60-e3f0-4494-a8b1-c645c2369129";
-  const assigneeId = "5bd2af60-e3f0-4494-a8b1-c645c2369130";
+  const skillIds = Array.from({ length: 7 }, () => skillId);
   const stage = {
     id: "cover",
     name: "Cover",
     actions: [],
-    skillIds: [skillId],
+    skillIds,
   };
-  expect(() =>
-    funnelDefinitionSchema.parse({ initialStageId: stage.id, stages: [stage] }),
-  ).toThrow("Stage skills require an assigned agent");
-  const assigned = { ...stage, defaultAssigneeSubjectId: assigneeId };
   expect(
     funnelDefinitionSchema.parse({
       initialStageId: stage.id,
-      stages: [assigned],
+      stages: [stage],
     }).stages[0].skillIds,
-  ).toEqual([skillId]);
-  expect(() =>
-    funnelDefinitionSchema.parse({
-      initialStageId: stage.id,
-      stages: [{ ...assigned, skillIds: [skillId, skillId] }],
-    }),
-  ).toThrow();
+  ).toEqual(skillIds);
 });

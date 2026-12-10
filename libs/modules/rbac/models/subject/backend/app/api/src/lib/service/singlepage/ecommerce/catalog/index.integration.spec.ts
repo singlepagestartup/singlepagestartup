@@ -22,7 +22,8 @@ const paths: Record<string, string> = {
   "attribute-keys": "@sps/ecommerce/models/attribute-key",
   currencies: "@sps/billing/models/currency",
   "stores-to-products": "@sps/ecommerce/relations/stores-to-products",
-  "offers-to-offers": "@sps/ecommerce/relations/offers-to-offers",
+  "stores-to-products-to-stores-to-products":
+    "@sps/ecommerce/relations/stores-to-products-to-stores-to-products",
   "stores-to-attributes": "@sps/ecommerce/relations/stores-to-attributes",
   "products-to-attributes": "@sps/ecommerce/relations/products-to-attributes",
   "stores-to-products-to-attributes":

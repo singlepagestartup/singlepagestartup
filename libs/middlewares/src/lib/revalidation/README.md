@@ -60,8 +60,9 @@ This feature makes no AI provider requests.
 ## Legacy compatibility
 
 `RevalidationMiddleware` broadcasts successful HTTP mutations as `slug:
-"revalidation"`, with route, topics and timestamps. The database runtime also
-bridges direct service/CLI writes to collection topics using the generated
+"revalidation"`, with route, topics and timestamps. Private chat HTTP mutations skip this broadcast because their paths contain participant or message IDs.
+Commit events notify authorized query refs and refresh older chat lists through collection topics such as `social.messages` and `social.actions`.
+The database runtime also bridges direct service/CLI writes to collection topics using the generated
 resource catalog. Existing legacy topic rules expand known aggregate
 notifications for old bundles; the new dependency engine does not use that
 map. Old clients retain their route/topic subscriptions. These

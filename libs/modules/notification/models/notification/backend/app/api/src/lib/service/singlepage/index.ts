@@ -78,6 +78,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return notification;
   }
 
+  withDeliveryLock<T>(id: string, operation: () => Promise<T>) {
+    return this.repository.withDeliveryLock(id, operation);
+  }
+
   async createDelivery(data: Parameters<Repository["createDelivery"]>[0]) {
     const notification = await this.repository.createDelivery(data);
     return notification;
@@ -974,6 +978,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           );
           const parsedRenderResult = JSON.parse(renderResult);
 
+          if (entity.data?.telegramTopicRequired === true) {
+            const topic = entity.data.socialModule?.thread?.sourceSystemId;
+            if (
+              typeof topic !== "string" ||
+              !/^[1-9]\d{0,15}$/.test(topic) ||
+              String(parsedRenderResult.props?.[1]?.message_thread_id) !==
+                topic ||
+              props.dropMessageThreadId
+            ) {
+              throw new Error(
+                "Permission error. Telegram topic binding is unavailable",
+              );
+            }
+          }
+
           if (props.singleMessage) {
             const text = parsedRenderResult.props?.[0];
             if (
@@ -1343,7 +1362,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async send(params: { id: string }): Promise<IModel | null> {
     const notification = await this.findById(params);
-    if (!notification || notification.status !== "new") {
+    if (
+      !notification ||
+      notification.status !== "new" ||
+      notification.variant === "in-app"
+    ) {
       return notification;
     }
     if (this.isExpired(notification)) {
@@ -1367,6 +1390,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         filters: {
           and: [
             { column: "status", method: "eq", value: "new" },
+            { column: "variant", method: "ne", value: "in-app" },
             {
               column: "sendAfter",
               method: "lte",
@@ -1409,7 +1433,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       id: params.id,
     });
 
-    if (!notification) {
+    if (!notification || notification.variant === "in-app") {
       return null;
     }
 
@@ -1516,6 +1540,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           }
 
           if (this.isTelegramMissingThreadError(error)) {
+            if (notification.data?.telegramTopicRequired === true) {
+              return this.markAsError({ notification });
+            }
             return await this.provider({
               method: "telegram",
               provider: "Telegram",
@@ -1535,22 +1562,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async deleteExpired() {
-    const expiredNotifications = await this.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "createdAt",
-              method: "lt",
-              value: new Date(
-                Date.now() -
-                  NOTIFICATION_MODULE_NOTIFICATION_EXPIRATION_TIMEOUT,
-              ).toISOString(),
-            },
-          ],
-        },
-      },
-    });
+    const expiredNotifications = await this.repository.expiredDeliveryIds(
+      new Date(
+        Date.now() - NOTIFICATION_MODULE_NOTIFICATION_EXPIRATION_TIMEOUT,
+      ),
+    );
 
     await Promise.allSettled(
       expiredNotifications.map((notification) =>

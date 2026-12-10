@@ -64,8 +64,8 @@ it("returns only the unallocated portion of legacy work and marks shared tasks f
   const subject = {
     module: { subjectsToBillingModuleTransactions },
     modules: {
-      crm: { tasksToEcommerceModuleOrders: { find: links } },
       ecommerce: {
+        ordersToCrmModuleTasks: { find: links },
         order: { work: { findByOrder: jest.fn().mockResolvedValue(null) } },
         ordersToBillingModuleTransactions: allocations,
       },
@@ -97,22 +97,7 @@ it("returns only the unallocated portion of legacy work and marks shared tasks f
   ]);
 });
 
-it("requires approval of the customer's bank account before a new paid request", async () => {
-  const payment = new WorkPayment({} as never);
-  await expect(
-    payment.select({
-      storeId: "store",
-      taskId: "task",
-      orderIds: [],
-      payer: "customer",
-      payerId: "buyer",
-      recipientId: "agent",
-      currencyId: "token",
-    }),
-  ).rejects.toThrow("Approve a bank-serviced USD account");
-});
-
-it("uses the selected eligible USD wallet or the eligible primary wallet", async () => {
+it("reserves the primary or sole eligible personal USD account at the merchant's bank", async () => {
   const buyer = "buyer";
   const seller = buyer;
   const usd = "usd";
@@ -122,7 +107,6 @@ it("uses the selected eligible USD wallet or the eligible primary wallet", async
     "foreign-currency",
     "other-bank",
     "revenue",
-    "agent-account",
   ];
   const wallets = accounts.map((id) => ({
     id,
@@ -136,26 +120,13 @@ it("uses the selected eligible USD wallet or the eligible primary wallet", async
     walletId: "revenue",
     currencyId: usd,
   };
-  const owned = accounts
-    .filter((id) => id !== "agent-account")
-    .map((id) => ({
-      subjectId: buyer,
-      billingModuleWalletId: id,
-      title: id,
-      variant: id === "checking" ? "default" : "secondary",
-    }));
-  const accessible = jest.fn(async (id: string) =>
-    id === "assistant"
-      ? [
-          {
-            subjectId: id,
-            billingModuleWalletId: "agent-account",
-            title: "USD",
-            variant: "secondary",
-          },
-        ]
-      : owned,
-  );
+  const owned = accounts.map((id) => ({
+    subjectId: buyer,
+    billingModuleWalletId: id,
+    title: id,
+    variant: id === "checking" ? "default" : "secondary",
+  }));
+  const accessible = jest.fn().mockResolvedValue(owned);
   const servicing = jest.fn(
     async ({
       walletId,
@@ -168,7 +139,6 @@ it("uses the selected eligible USD wallet or the eligible primary wallet", async
         .filter((id) => id && id !== "other-bank")
         .map((id) => ({ walletId: id, storeId: "bank", role: "servicing" })),
   );
-  const selectedWorkPayer = jest.fn().mockResolvedValue("savings");
   const service = new WorkPayment({
     module: {
       subjectsToBillingModuleWallets: {
@@ -178,12 +148,9 @@ it("uses the selected eligible USD wallet or the eligible primary wallet", async
     },
     modules: {
       ecommerce: {
-        order: { work: { selectedWorkPayer } },
         storesToBillingModuleWallets: {
           settlement: async () => revenue,
-          withCurrencies: async (rows: (typeof revenue)[]) => rows,
           current: servicing,
-          findById: async () => revenue,
         },
       },
       billing: {
@@ -201,42 +168,6 @@ it("uses the selected eligible USD wallet or the eligible primary wallet", async
       },
     },
   } as never);
-  const selection = await service.customerWallets("merchant", buyer, usd);
-  expect(selection.wallets.map((row) => row.id)).toEqual([
-    "checking",
-    "savings",
-  ]);
-  for (const selected of [
-    "revenue",
-    "other-bank",
-    "foreign-currency",
-    "unowned",
-  ]) {
-    await expect(
-      service.approveWallets("merchant", buyer, usd, selected),
-    ).rejects.toThrow("Select an eligible USD account");
-  }
-  await expect(
-    service.approveWallets("merchant", buyer, usd),
-  ).resolves.toMatchObject({ payerWalletId: "checking" });
-  accessible.mockResolvedValueOnce(
-    owned.map((row) => ({ ...row, variant: "secondary" })),
-  );
-  await expect(
-    service.approveWallets("merchant", buyer, usd),
-  ).rejects.toMatchObject({ reason: "wallet-unavailable" });
-  const approvedWallets = await service.approveWallets(
-    "merchant",
-    buyer,
-    usd,
-    "savings",
-  );
-  expect(approvedWallets).toMatchObject({
-    payerWalletId: "savings",
-    recipientWalletId: "revenue",
-    recipientSubjectId: seller,
-    bankStoreId: "bank",
-  });
   const reserveCustomerRequest = jest.fn();
   const ledger = {
     customerRequest: jest.fn().mockResolvedValue(null),
@@ -253,63 +184,39 @@ it("uses the selected eligible USD wallet or the eligible primary wallet", async
     eventId: "request",
     currencyId: usd,
     amount: "2",
-    markupPercent: "20",
   };
   await service.holdRequest(ledger, hold);
-  expect(selectedWorkPayer).toHaveBeenCalledWith(scope);
-  expect(reserveCustomerRequest).toHaveBeenCalledWith(
+  expect(reserveCustomerRequest).toHaveBeenLastCalledWith(
     expect.objectContaining({
       amount: "2",
       senderId: buyer,
       workFunding: expect.objectContaining({
-        payerWalletId: "savings",
-        requestMarkupPercent: "20",
+        payerWalletId: "checking",
+        recipientWalletId: "revenue",
+        precision: 8,
       }),
     }),
   );
-  selectedWorkPayer.mockResolvedValueOnce("unowned");
+  accessible.mockResolvedValueOnce(
+    owned.map((row) => ({ ...row, variant: "secondary" })),
+  );
   await expect(service.holdRequest(ledger, hold)).rejects.toMatchObject({
     reason: "wallet-unavailable",
   });
-  expect(reserveCustomerRequest).toHaveBeenCalledTimes(1);
-
-  const work = {
-    storeId: "merchant",
-    taskId: "task",
-    orderIds: ["order"],
-    payer: "customer" as const,
-    payerId: buyer,
-    recipientId: "assistant",
-    currencyId: usd,
-    approvedWallets,
-  };
-  await expect(service.select(work)).resolves.toMatchObject({
-    payerId: buyer,
-    recipientId: seller,
-    workFunding: {
-      payerWalletId: "savings",
-      recipientWalletId: "revenue",
-      assignmentId: revenue.id,
-      orderId: "order",
-      precision: 8,
-    },
-  });
-  servicing.mockResolvedValueOnce([
-    { walletId: "savings", storeId: "bank", role: "servicing" },
-  ]);
-  await expect(service.select(work)).rejects.toThrow(
-    "Approved USD work accounts are unavailable",
-  );
-  accessible.mockResolvedValue(
+  accessible.mockResolvedValueOnce(
     owned.filter((row) => row.billingModuleWalletId !== "checking"),
   );
-  await expect(
-    service.approveWallets("merchant", buyer, usd),
-  ).resolves.toMatchObject({ payerWalletId: "savings" });
-  accessible.mockResolvedValue([]);
-  await expect(
-    service.approveWallets("merchant", buyer, usd),
-  ).rejects.toMatchObject({ reason: "wallet-unavailable" });
+  await service.holdRequest(ledger, hold);
+  expect(reserveCustomerRequest).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      workFunding: expect.objectContaining({ payerWalletId: "savings" }),
+    }),
+  );
+  accessible.mockResolvedValueOnce([]);
+  await expect(service.holdRequest(ledger, hold)).rejects.toMatchObject({
+    reason: "wallet-unavailable",
+  });
+  expect(reserveCustomerRequest).toHaveBeenCalledTimes(2);
 });
 
 it("reuses an open hold and refuses to reopen a terminal customer request", async () => {
@@ -321,7 +228,6 @@ it("reuses an open hold and refuses to reopen a terminal customer request", asyn
     customerId: "buyer",
     currencyId: "usd",
     amount: "2",
-    markupPercent: "20",
   };
   const previous = {
     id: "hold",

@@ -1,5 +1,6 @@
 "use client";
 
+import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model";
 import { IClientComponentProps } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { CollapsibleContent, CollapsibleTrigger } from "@sps/shared-ui-shadcn";
@@ -29,6 +30,31 @@ export function Component(props: IClientComponentProps) {
   const createdAt = formatTimelineDate(props.data.createdAt);
   const ru = props.language === "ru";
 
+  if (props.data.variant === CHAT_BUTTON_ACTION_VARIANT) {
+    const text = props.data.payload?.label;
+    const label = typeof text === "string" ? text : text?.[ru ? "ru" : "en"];
+    return (
+      <p
+        data-module="social"
+        data-model="action"
+        data-variant="chat-action-row"
+        className={cn(
+          "px-3 py-1 text-xs text-muted-foreground",
+          props.className,
+        )}
+      >
+        {props.profile.slug} ·{" "}
+        {typeof label === "string" && label
+          ? ru
+            ? `Выбор · ${label}`
+            : `Selected · ${label}`
+          : ru
+            ? "Кнопка нажата"
+            : "Button selected"}
+        {createdAt && ` · ${createdAt}`}
+      </p>
+    );
+  }
   return (
     <Collapsible
       data-module="social"

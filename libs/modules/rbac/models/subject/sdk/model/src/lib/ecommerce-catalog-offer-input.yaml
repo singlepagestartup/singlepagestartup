@@ -108,9 +108,6 @@ properties:
     default: {}
     type: object
     properties:
-      requiresResultAcceptance:
-        type: boolean
-        description: Charge for a commissioned service after the customer accepts a result version.
       workPaymentMode:
         type: string
         enum: [metered, fixed-result]

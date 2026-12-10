@@ -2,6 +2,7 @@ export {
   assertApplicationDatabaseRole,
   getDrizzle,
   getPostgresClient,
+  getPostgresNotificationBus,
   resetPostgresClient,
 } from "./lib/postgres";
 export { transformManyToManyRelations } from "./lib/transform-many-to-many-relations";

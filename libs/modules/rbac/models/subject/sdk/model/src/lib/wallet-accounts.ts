@@ -1,5 +1,8 @@
 import { z } from "zod";
-import type { IOrderExchangeTerms } from "@sps/ecommerce/models/order/sdk/model";
+import type {
+  IOrderExchangeTerms,
+  IOrderProviderPayment,
+} from "@sps/ecommerce/models/order/sdk/model";
 import type { IBankFee } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
 const id = z.uuid();
@@ -207,6 +210,13 @@ export interface IAccountReceipt {
   offerId?: string;
   rate?: string;
   monetaryQuantity?: string;
+  reservationAmounts?: {
+    walletId: string;
+    amount: string;
+    currencyId: string;
+    advance?: boolean;
+    chargedAmount?: string;
+  }[];
   historicalTerms?: "recorded" | "unknown";
   fees?: {
     id: string;
@@ -272,6 +282,13 @@ export interface IAccountPayment {
   orderId?: string;
 }
 export interface IAccountOrderMovement {
+  invoiceId?: string;
+  transactionId?: string | null;
+  provider?: string;
+  providerPaymentId?: string;
+  providerChargeId?: string;
+  providerBalanceTransactionId?: string;
+  providerPayments?: IOrderProviderPayment[];
   exchangeTerms?: IOrderExchangeTerms;
   feePayer?: "sender" | "recipient";
   feeRecipientStoreId?: string;

@@ -1,0 +1,3 @@
+DROP INDEX "rc_task_subject_role";--> statement-breakpoint
+CREATE UNIQUE INDEX "rc_task_paused_human" ON "rc_subject_to_crm_task" USING btree ("crm_task_id","subject_id") WHERE "rc_subject_to_crm_task"."variant" = 'paused-human';--> statement-breakpoint
+CREATE UNIQUE INDEX "rc_task_subject_role" ON "rc_subject_to_crm_task" USING btree ("crm_task_id","variant") WHERE "rc_subject_to_crm_task"."variant" <> 'paused-human';

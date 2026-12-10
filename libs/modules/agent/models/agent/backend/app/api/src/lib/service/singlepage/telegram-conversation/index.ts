@@ -51,6 +51,7 @@ export interface ITelegramConversationState {
   pagination: Partial<
     Record<"profiles" | "skills" | "availableSkills" | "knowledge", number>
   >;
+  appliedButtonActionId?: string;
   presentationMessageId?: string;
   presentationMessageSourceSystemId?: string;
   presentationMediaUrl?: string;
@@ -115,6 +116,7 @@ export interface ITelegramConversationRuntime {
       state: ITelegramConversationState,
       callback: ITelegramConversationCallback,
     ) => Promise<T>,
+    actionId?: string,
   ): Promise<TTelegramConversationCallbackResult<T>>;
 }
 
@@ -306,6 +308,7 @@ export class Service implements ITelegramConversationRuntime {
       state: ITelegramConversationState,
       callback: ITelegramConversationCallback,
     ) => Promise<T>,
+    actionId?: string,
   ): Promise<TTelegramConversationCallbackResult<T>> {
     const callback = this.decodeCallback(data);
 
@@ -346,6 +349,7 @@ export class Service implements ITelegramConversationRuntime {
       await this.store.set(storageKey, state);
 
       const value = await operation(state, callback);
+      state.appliedButtonActionId = actionId;
       await this.store.set(storageKey, state);
 
       return { status: "ok", state: clone(state), value };

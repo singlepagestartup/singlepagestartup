@@ -9,10 +9,7 @@ import {
   type ICustomerWorkView,
 } from "@sps/rbac/models/subject/sdk/model";
 import { OrderPaymentButtons } from "./OrderPaymentButtons";
-import {
-  readOrderFileReview,
-  readOrderCheckoutButtons,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
+import { readOrderCheckoutButtons } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { MessageTimeline } from "./MessageTimeline";
 import { useMessageActions } from "../hooks/use-message-actions";
 import { useMarkThreadRead } from "../hooks/use-mark-thread-read";
@@ -161,21 +158,6 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
   const timelineSignature = useMemo(() => {
     return getTimelineSignature(props.socialModuleThreadId, timelineItems);
   }, [props.socialModuleThreadId, timelineItems]);
-  const review = useMemo(() => {
-    if (props.orderWork?.workflow?.orderStep !== "review") return;
-    const latest = socialModuleMessagesAndActionsQuery.findLast(
-      (item) =>
-        item.type === "message" &&
-        item.data.variant === "customer-work" &&
-        typeof item.data.metadata?.orderResultFileId === "string",
-    );
-    if (latest?.type !== "message") return;
-    const prompt = readOrderFileReview(latest.data);
-    return prompt ? { messageId: latest.data.id, prompt } : undefined;
-  }, [
-    props.orderWork?.workflow?.orderStep,
-    socialModuleMessagesAndActionsQuery,
-  ]);
   const orderStage = useMemo(
     () =>
       props.orderWork?.workflow?.orderStep ? (
@@ -183,11 +165,9 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
           subjectId={props.subjectId}
           work={props.orderWork}
           language={props.language}
-          prompt={review?.prompt}
-          promptMessageId={review?.messageId}
         />
       ) : undefined,
-    [props.subjectId, props.orderWork, props.language, review],
+    [props.subjectId, props.orderWork, props.language],
   );
   const payment = useMemo(() => {
     const work = props.orderWork;
@@ -216,27 +196,36 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
   const checkoutPromptId = props.orderWork?.workflow?.checkoutPromptId;
   const interactionSlots = useMemo(() => {
     const slots = new Map<string, ReactNode>();
-    if (review) {
-      slots.set(review.messageId, orderStage);
-    } else if (checkoutPromptId && payment) {
+    if (checkoutPromptId && payment) {
       slots.set(checkoutPromptId, payment);
     }
     return slots;
-  }, [checkoutPromptId, orderStage, payment, review]);
+  }, [checkoutPromptId, payment]);
   const timelineItemCount = timelineItems.length;
   const messageThreadScroll = useMessageThreadScroll({
     socialModuleThreadId: props.socialModuleThreadId,
     timelineItemCount,
     timelineSignature,
   });
-  const latestMessage = socialModuleMessagesAndActionsQuery.findLast(
-    (item) => item.type === "message",
+  const unreadMessageIds = useMemo(
+    () =>
+      new Set(
+        timelineItems.flatMap((item) =>
+          item.type === "message" &&
+          item.data.variant !== "hidden" &&
+          !item.data.readerProfileIds?.includes(props.socialModuleProfileId)
+            ? [item.data.id]
+            : [],
+        ),
+      ),
+    [timelineItems, props.socialModuleProfileId],
   );
   useMarkThreadRead({
     subjectId: props.subjectId,
+    socialModuleProfileId: props.socialModuleProfileId,
     socialModuleChatId: props.socialModuleChatId,
     socialModuleThreadId: props.socialModuleThreadId,
-    messageId: latestMessage?.data.id,
+    unreadMessageIds,
     viewportRef: messageThreadScroll.messagesViewportRef,
   });
 
@@ -298,7 +287,7 @@ export const MessageTimelineSection = memo(function MessageTimelineSection(
           onOrderThreadOpen={props.onOrderThreadOpen}
           onDialogButton={props.onDialogButton}
         />
-        {!review && orderStage}
+        {orderStage}
         <div
           ref={messageThreadScroll.messagesEndRef}
           className="h-px"

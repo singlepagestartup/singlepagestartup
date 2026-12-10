@@ -171,22 +171,36 @@ export function Component<M extends { id: string }, V>(
                     <DialogTitle className="px-6 pt-6">
                       Frontend Preview
                     </DialogTitle>
-                    <DialogDescription className="px-6 pb-4">
-                      Placeholder mode. Component preview stays model-scoped.
-                    </DialogDescription>
-                    <div className="border-t p-6">
-                      <div className="rounded-lg border border-dashed border-border bg-card p-5">
-                        <p className="text-sm text-muted-foreground">
-                          Module: {props.module}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          Model: {props.name}
-                        </p>
-                        <p className="mt-2 font-mono text-sm">
-                          ID: {payload.id}
-                        </p>
-                      </div>
-                    </div>
+                    {props.preview ? (
+                      <>
+                        <DialogDescription className="sr-only">
+                          Preview this record
+                        </DialogDescription>
+                        <div className="border-t p-6">
+                          {isPreviewOpen && props.preview(props.data)}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <DialogDescription className="px-6 pb-4">
+                          Placeholder mode. Component preview stays
+                          model-scoped.
+                        </DialogDescription>
+                        <div className="border-t p-6">
+                          <div className="rounded-lg border border-dashed border-border bg-card p-5">
+                            <p className="text-sm text-muted-foreground">
+                              Module: {props.module}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              Model: {props.name}
+                            </p>
+                            <p className="mt-2 font-mono text-sm">
+                              ID: {payload.id}
+                            </p>
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </DialogContent>
                 </Dialog>
               ) : null}

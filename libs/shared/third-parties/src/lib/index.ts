@@ -35,10 +35,14 @@ export type {
 } from "./open-router/interface";
 export {
   sendWork,
+  startWorkRequest,
+  type TWorkRequestAuthorization,
   supportsStrictStageDecision,
   supportsWorkReplyImage,
   readWorkUsage,
   estimateWork,
+  fitWorkMessages,
+  fitTextWork,
   estimateWorkWithFiles,
   ProviderRejected,
   WorkInputFileRejected,
@@ -55,9 +59,9 @@ export {
   estimateImageWork,
   sendImageWork,
   supportsImageWork,
-  IMAGE_WORK_MAX_SOURCE_IMAGES,
-  type IImageWorkCoverArtwork,
-  type IImageWorkStyleReference,
+  ImageWorkProviderRejected,
+  type IImageWorkOptions,
+  type IImageWorkSource,
   OPEN_AI_IMAGE_WORK_MODEL,
   type IImageWorkRequest,
 } from "./open-router/image-work";
@@ -69,3 +73,9 @@ export {
   type TNestedWorkRequest,
   type INestedWorkResult,
 } from "./open-router/nested-work";
+
+export {
+  workDecisionBody,
+  type IWorkDecision,
+  type TWorkDecisionAnswer,
+} from "./open-ai/work-decisions";

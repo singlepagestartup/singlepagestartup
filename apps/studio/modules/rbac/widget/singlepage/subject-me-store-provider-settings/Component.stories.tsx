@@ -1,13 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Component as Widget } from "../..";
-import type {
-  IAssignment,
-  IConnection,
-  ICredentialValues,
-  IProviderExecution,
-  IWorkBudget,
-} from "./interface";
+import type { IConnection, IProviderExecution, IWorkBudget } from "./interface";
 
 interface IPreviewProps {
   scenario:
@@ -37,6 +31,7 @@ const subjects = [
 const northConnections: IConnection[] = [
   {
     id: "conn-or",
+    subjectId: "north-router",
     provider: "OpenRouter",
     label: "Север · OpenRouter",
     externalAccount: "sever-or-demo",
@@ -45,6 +40,7 @@ const northConnections: IConnection[] = [
   },
   {
     id: "conn-oa",
+    subjectId: "north-direct",
     provider: "OpenAI",
     label: "Север · OpenAI API",
     externalAccount: "sever-ai-demo",
@@ -86,19 +82,12 @@ const settledSecondExecution = {
 };
 
 function Preview({ scenario }: IPreviewProps) {
-  const [connections, setConnections] = useState<IConnection[]>(
-    northConnections.map((connection) =>
-      scenario === "provider-denied" && connection.provider === "OpenRouter"
-        ? { ...connection, state: "denied" }
-        : connection,
-    ),
+  const connections: IConnection[] = northConnections.map((connection) =>
+    scenario === "provider-denied" && connection.subjectId === "north-router"
+      ? { ...connection, state: "denied" }
+      : connection,
   );
-  const [assignment, setAssignment] = useState<IAssignment>({
-    provider: "OpenRouter",
-    subjectId: "north-router",
-    connectionId: "conn-or",
-    model: "openai/gpt-4.1-mini",
-  });
+  const employee = subjects[0];
   const [wallet, setWallet] = useState(scenario === "empty" ? 218 : 180);
   const [limit, setLimit] = useState(
     scenario === "budget-exhausted" ? 50 : 100,
@@ -126,7 +115,7 @@ function Preview({ scenario }: IPreviewProps) {
     0,
   );
   const connection = connections.find(
-    ({ id }) => id === assignment.connectionId,
+    ({ subjectId }) => subjectId === employee.id,
   );
   const required = 40;
   const status: IWorkBudget["status"] = reserved
@@ -165,38 +154,6 @@ function Preview({ scenario }: IPreviewProps) {
     0,
   );
 
-  function saveCredential({
-    provider,
-    connectionId,
-    label,
-    externalAccount,
-  }: ICredentialValues) {
-    // The Storybook callback consumes the sample only at the form boundary.
-    if (connectionId) {
-      setConnections((current) =>
-        current.map((entry) =>
-          entry.id === connectionId
-            ? { ...entry, version: entry.version + 1, state: "active" }
-            : entry,
-        ),
-      );
-      setFeedback("Версия ключа сохранена.");
-      return;
-    }
-    setConnections((current) => [
-      ...current,
-      {
-        id: `conn-${current.length + 1}`,
-        provider,
-        label,
-        externalAccount,
-        version: 1,
-        state: "active",
-      },
-    ]);
-    setFeedback("Ключ сохранён. Выберите новое подключение по метке.");
-  }
-
   function reserve() {
     if (status !== "ready" || !connection) {
       setFeedback(
@@ -206,19 +163,15 @@ function Preview({ scenario }: IPreviewProps) {
       );
       return;
     }
-    const subjectName = subjects.find(
-      ({ id }) => id === assignment.subjectId,
-    )?.name;
-    if (!subjectName) return;
     const execution: IProviderExecution = {
       id: `EXEC-418-${String(executions.length + 1).padStart(2, "0")}`,
       provider: connection.provider,
-      subjectName,
+      subjectName: employee.name,
       connectionLabel: connection.label,
       connectionVersion: connection.version,
       externalAccount: connection.externalAccount,
       purpose: "Превью стратегии",
-      model: assignment.model,
+      model: firstExecution.model,
       state: "reserved",
       reserve: required,
     };
@@ -271,23 +224,9 @@ function Preview({ scenario }: IPreviewProps) {
         wallet: delegated(subject.provider),
       }))}
       connections={connections}
-      assignment={assignment}
       budget={budget}
       executions={executions}
       feedback={feedback}
-      onAssign={(next) => {
-        setAssignment(next);
-        setFeedback("Назначение сохранено.");
-      }}
-      onSaveCredential={saveCredential}
-      onRevoke={(id) => {
-        setConnections((current) =>
-          current.map((entry) =>
-            entry.id === id ? { ...entry, state: "revoked" } : entry,
-          ),
-        );
-        setFeedback("Ключ отозван.");
-      }}
       onSaveLimit={(next) => {
         setLimit(next);
         setFeedback(`Лимит задачи обновлён до ${next} SPS.`);

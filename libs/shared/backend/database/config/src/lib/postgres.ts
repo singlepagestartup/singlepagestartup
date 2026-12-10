@@ -8,6 +8,7 @@ interface IApplicationLogin {
 }
 
 let pgClient: ReturnType<typeof postgres> | null = null;
+let notificationPublisher: ReturnType<typeof postgres> | null = null;
 const drizzleInstances = new Map<string, PostgresJsDatabase<any>>();
 let isShutdownHookSet = false;
 let isInitializing = false;
@@ -51,7 +52,7 @@ export function getPostgresClient() {
 
       const shutdown = async () => {
         if (pgClient) {
-          await pgClient.end();
+          await Promise.all([pgClient.end(), closeNotificationPublisher()]);
 
           logger.debug("Postgres connection closed.");
 
@@ -71,6 +72,30 @@ export function getPostgresClient() {
   }
 
   return pgClient!;
+}
+
+// postgres.js already gives LISTEN a connection outside its query pool.
+// NOTIFY is a regular query. Give it one connection of its own so a caller
+// holding an application transaction never waits for another application slot.
+export function getPostgresNotificationBus() {
+  const listener = getPostgresClient();
+  notificationPublisher ??= postgres({
+    ...DATABASE_OPTIONS,
+    max: 1,
+    idle_timeout: 20,
+    connect_timeout: 1,
+    query_timeout: 1,
+    cancel_timeout: 1,
+    unref_sockets: true,
+    onnotice: () => {},
+  });
+  return { listen: listener.listen, notify: notificationPublisher.notify };
+}
+
+function closeNotificationPublisher() {
+  const publisher = notificationPublisher;
+  notificationPublisher = null;
+  return publisher?.end({ timeout: 0 });
 }
 
 /** Check the authenticated session before starting migrations or serving requests. */
@@ -110,9 +135,11 @@ export function getDrizzle(schema: any) {
 }
 
 export function resetPostgresClient() {
+  const closingPublisher = closeNotificationPublisher();
   pgClient = null;
   drizzleInstances.clear();
   isShutdownHookSet = false;
   isInitializing = false;
   initPromise = null;
+  return closingPublisher;
 }

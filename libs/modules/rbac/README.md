@@ -58,19 +58,26 @@ Operators can preview images and PDFs, play supported audio or
 video, and download the original upload. To add a reference to the employee’s
 Knowledge, use the sidebar.
 
-Choose the employee as the assignee in a funnel stage and select the skills that stage needs. An operator can also assign an existing task from its details. Customer replies use the assigned employee’s knowledge. The worker includes the chosen skills for the current stage. Private training messages stay in the operator’s conversation.
+For an individual service, choose a store AI employee in the funnel settings.
+Each stage can use a work model and an optional Decision model available to that
+employee. Open service orders keep their assigned employee. Other funnel kinds
+support stage assignments and manual reassignment in the task details. Manage
+the employee's skills in their profile. RBAC Execution selects the skill that
+applies to the current task request. Customer replies also use the assigned
+employee’s knowledge. Private training messages stay in the operator’s
+conversation. See [automatic task skill selection](./models/execution/README.md#automatic-task-skill-selection).
 
-A customer's message belongs to a Social thread linked to a CRM task. RBAC verifies the customer and the current assignment. The Execution service claims the message event and calls the provider connection assigned to that assistant and capability. The store funds each executor payout. Ordering a usage-priced offer sets the rate for that order. The buyer can start work by writing to the agent in the order chat.
+A customer starts work by writing in the order's Social thread. RBAC checks the customer and the current assignment. Execution claims the message event and uses the assigned employee's provider Identity. The store pays the executor for each measured operation.
 
 Store owners can assign provider capabilities to AI Subjects with an `assistant` or `crm-agent` grant in that store. The same grant check applies when the worker resolves a model for the current assignee.
 
-The worker processes each CRM task’s pending messages in order for the current assignment, and a manager can take over in the same thread. Knowledge draws on permitted sources linked to the customer’s sending profile and the assigned product expert’s profile. The composer saves the model choice on each message, and RBAC resolves it through an active provider connection allowed for the current stage.
+The worker processes pending messages for the current assignment in order. An individual service keeps its selected employee. Consultation staff can take over an assigned consultation in the same thread. Knowledge draws on permitted sources linked to the customer’s sending profile and the assigned employee’s profile. The composer saves the model choice on each message, and RBAC resolves it through an active provider connection allowed for the current stage.
 
 Each Execution links the requester and the executor to the CRM task’s stage record and to its Billing receipts. The order records the store’s payouts and the buyer’s payment. [Execution](./models/execution/README.md)
 
-For usage pricing, the first paid operation reserves the amount in the order’s terms. The offer takes that amount from the product attribute `work_request_reserve_usd`. As each execution completes, the store pays its executor, then charges the buyer according to the order’s formula. The buyer’s executions for one request share a hold. Billing releases the unused amount when the request finishes. If completed work costs more than the buyer’s balance, the balance can become negative. The next request needs enough available funds for its own hold.
+For usage pricing, Billing places one hold per request on the buyer's USD wallet. The store sets its amount with `work_request_reserve_usd`. Each execution uses the current offer formula and store coefficients. Billing charges for measured usage and releases the unused reserve when the request finishes. A charge for completed work can leave a negative balance. The next request needs enough available funds for its own hold.
 
-For a fixed-price service, the store pays its executors as they work. The buyer receives one payment request for the agreed price after the task completes successfully. [Billing transactions](../billing/models/transaction/README.md)
+For a fixed-price service, the buyer's execution transactions are zero. The agent sends a protected draft and one invoice at the current offer price. Confirmed payment opens access to the original and the revisions stage. The store funds revisions until the customer approves the work. [Billing transactions](../billing/models/transaction/README.md)
 
 AI Chat composers accumulate file selections in one horizontally scrolling row
 above the text field. Cards have previews, removal, drag reordering and arrow
@@ -223,39 +230,39 @@ may share the `default` variant and remain separate records.
 
 ## 2. Models
 
-| Model                                       | Purpose                        |
-| ------------------------------------------- | ------------------------------ |
-| [action](./models/action/README.md)         | Time-bound action records      |
-| [identity](./models/identity/README.md)     | Authentication identities      |
-| [permission](./models/permission/README.md) | Permission rules (method/path) |
-| [role](./models/role/README.md)             | Role definitions               |
-| [subject](./models/subject/README.md)       | Authenticated subjects         |
-| [execution](./models/execution/README.md) | Paid work execution and recovery |
-| [widget](./models/widget/README.md)         | Auth UI widgets                |
+| Model                                       | Purpose                          |
+| ------------------------------------------- | -------------------------------- |
+| [action](./models/action/README.md)         | Time-bound action records        |
+| [identity](./models/identity/README.md)     | Authentication identities        |
+| [permission](./models/permission/README.md) | Permission rules (method/path)   |
+| [role](./models/role/README.md)             | Role definitions                 |
+| [subject](./models/subject/README.md)       | Authenticated subjects           |
+| [execution](./models/execution/README.md)   | Paid work execution and recovery |
+| [widget](./models/widget/README.md)         | Auth UI widgets                  |
 
 ---
 
 ## 3. Relations
 
-| Relation                                                                                                       | Purpose                          |
-| -------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| [roles-to-ecommerce-module-products](./relations/roles-to-ecommerce-module-products/README.md)                 | Link roles to products           |
-| [roles-to-permissions](./relations/roles-to-permissions/README.md)                                             | Link roles to permissions        |
-| [subjects-to-actions](./relations/subjects-to-actions/README.md)                                               | Link subjects to actions         |
-| [subjects-to-billing-module-payment-intents](./relations/subjects-to-billing-module-payment-intents/README.md) | Link subjects to payment intents |
-| [subjects-to-blog-module-articles](./relations/subjects-to-blog-module-articles/README.md)                     | Link subjects to articles        |
-| [subjects-to-ecommerce-module-orders](./relations/subjects-to-ecommerce-module-orders/README.md)               | Link subjects to orders          |
-| [subjects-to-ecommerce-module-products](./relations/subjects-to-ecommerce-module-products/README.md)           | Link subjects to products        |
-| [subjects-to-file-storage-module-files](./relations/subjects-to-file-storage-module-files/README.md) | Record private file ownership |
-| [subjects-to-identities](./relations/subjects-to-identities/README.md)                                         | Link subjects to identities      |
-| [subjects-to-notification-module-topics](./relations/subjects-to-notification-module-topics/README.md)         | Link subjects to topics          |
-| [subjects-to-roles](./relations/subjects-to-roles/README.md)                                                   | Link subjects to roles           |
-| [subjects-to-social-module-chats](./relations/subjects-to-social-module-chats/README.md)                       | Record the creator of a chat     |
-| [subjects-to-social-module-profiles](./relations/subjects-to-social-module-profiles/README.md)                 | Link subjects to social profiles |
-| [subjects-to-executions](./relations/subjects-to-executions/README.md) | Record requester and executor |
-| [executions-to-billing-module-transactions](./relations/executions-to-billing-module-transactions/README.md) | Link work reservations and payouts |
-| [executions-to-crm-module-tasks-to-stages](./relations/executions-to-crm-module-tasks-to-stages/README.md) | Link CRM stage state and history event |
-| [executions-to-social-module-messages](./relations/executions-to-social-module-messages/README.md) | Link execution inputs and outputs to Social messages |
+| Relation                                                                                                       | Purpose                                              |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| [roles-to-ecommerce-module-products](./relations/roles-to-ecommerce-module-products/README.md)                 | Link roles to products                               |
+| [roles-to-permissions](./relations/roles-to-permissions/README.md)                                             | Link roles to permissions                            |
+| [subjects-to-actions](./relations/subjects-to-actions/README.md)                                               | Link subjects to actions                             |
+| [subjects-to-billing-module-payment-intents](./relations/subjects-to-billing-module-payment-intents/README.md) | Link subjects to payment intents                     |
+| [subjects-to-blog-module-articles](./relations/subjects-to-blog-module-articles/README.md)                     | Link subjects to articles                            |
+| [subjects-to-ecommerce-module-orders](./relations/subjects-to-ecommerce-module-orders/README.md)               | Link subjects to orders                              |
+| [subjects-to-ecommerce-module-products](./relations/subjects-to-ecommerce-module-products/README.md)           | Link subjects to products                            |
+| [subjects-to-file-storage-module-files](./relations/subjects-to-file-storage-module-files/README.md)           | Record private file ownership                        |
+| [subjects-to-identities](./relations/subjects-to-identities/README.md)                                         | Link subjects to identities                          |
+| [subjects-to-notification-module-topics](./relations/subjects-to-notification-module-topics/README.md)         | Link subjects to topics                              |
+| [subjects-to-roles](./relations/subjects-to-roles/README.md)                                                   | Link subjects to roles                               |
+| [subjects-to-social-module-chats](./relations/subjects-to-social-module-chats/README.md)                       | Record the creator of a chat                         |
+| [subjects-to-social-module-profiles](./relations/subjects-to-social-module-profiles/README.md)                 | Link subjects to social profiles                     |
+| [subjects-to-executions](./relations/subjects-to-executions/README.md)                                         | Record requester and executor                        |
+| [executions-to-billing-module-transactions](./relations/executions-to-billing-module-transactions/README.md)   | Link work reservations and payouts                   |
+| [executions-to-crm-module-tasks-to-stages](./relations/executions-to-crm-module-tasks-to-stages/README.md)     | Link CRM stage state and history event               |
+| [executions-to-social-module-messages](./relations/executions-to-social-module-messages/README.md)             | Link execution inputs and outputs to Social messages |
 
 ---
 
@@ -270,10 +277,12 @@ copy. Screen names and modes do not belong in relation renderers. See the
 [Website Builder links](./relations/widgets-to-website-builder-module-widgets/README.md)
 and [CRM links](./relations/widgets-to-crm-module-widgets/README.md).
 
-## Store provider credentials
+## Agent provider credentials
 
-An authenticated store owner manages connections in the store settings. A provider connection links an outbound Identity to a Subject with the `provider-agent` variant. The store owner manages this link and its capability assignments through `subjects-to-identities`. The Subject receives computation charges in its Billing wallet. Assign a provider, model and rate card to a capability on an individual assistant or as the store default. A direct assignment takes precedence. Revocation stops dispatch through that connection. Confirmed external charges remain attributed to the original account and version.
+A store owner opens **Employees**, selects the AI employee and enters the key under **Agent API key**. An administrator can open **RBAC → Subjects → Relations → Identities** for an `agent` Subject, including one without a store. Select OpenAI or OpenRouter and enter a connection name, the provider account name or ID, and the API key. OpenRouter also requires the model ID, capability and rates. OpenAI can use its built-in model catalog. Until the agent has an active key its provider work is unavailable.
 
-Set `SPS_PROVIDER_SECRET_DIR` to an absolute private directory on persistent storage shared by API workers. `SPS_PROVIDER_MASTER_KEYS` is a JSON object mapping key IDs to base64-encoded 32-byte keys. `SPS_PROVIDER_ACTIVE_MASTER_KEY` selects the encryption key for new credentials. The service stores each credential version in an authenticated ciphertext file with owner-only permissions. Keep the key ring in deployment secrets and retain keys needed to read stored versions. A user supplies a provider key over HTTPS when connecting or rotating a credential. The settings API returns metadata and the affected record ID.
+Each agent has its own outbound Identity. To use the same provider key for two agents, enter it separately for each. The editor accepts a replacement key and shows only connection metadata after saving. Revocation stops new calls by the selected agent. Execution records retain the connection and version used for billing.
+
+Database administrators and anyone with access to a raw database backup can read stored provider keys. Limit access to both and encrypt database volumes and backups in deployment.
 
 When a request times out, its reserve remains visible. The owner can request lookup of a recorded OpenRouter generation or reconcile against the external statement. A confirmed charge posts the two transfers up to the authorized amount and records any uncovered external cost. Confirmation that there was no charge releases the reserve. A second generation requires a new work event.

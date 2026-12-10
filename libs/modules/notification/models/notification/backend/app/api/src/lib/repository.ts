@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, lt, ne, or, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import { DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/notification/models/notification/backend/repository/database";
@@ -8,6 +8,30 @@ import { telegramNotificationReplyIdsKey } from "@sps/notification/models/notifi
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async expiredDeliveryIds(before: Date) {
+    await this.trackRead({
+      and: [{ column: "createdAt", method: "lt", value: before.toISOString() }],
+    });
+    return this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          lt(Table.createdAt, before),
+          or(ne(Table.variant, "in-app"), ne(Table.status, "new")),
+        ),
+      );
+  }
+
+  withDeliveryLock<T>(id: string, operation: () => Promise<T>) {
+    return this.inTransaction(async () => {
+      await this.db.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${"notification-delivery:" + id}, 0))`,
+      );
+      return operation();
+    });
+  }
+
   // Internal delivery uses a stable UUID for idempotency. Public CRUD creation
   // continues to generate IDs and cannot choose another notification's key.
   async createDelivery(data: typeof Table.$inferInsert) {

@@ -69,7 +69,7 @@ function Checkout(props: IComponentPropsExtended) {
           emptyCart: "В корзине пока нет товаров.",
           prepayment: "Предоплата",
           postpayment: "Постоплата",
-          postpaymentTerms: "Оплата после принятия результата.",
+          postpaymentTerms: "Оплатите счёт в чате после просмотра черновика.",
           meteredWork: "Оплата по расходу",
           meteredWorkTerms:
             "Опишите задачу в чате. Стоимость работы спишется с вашего счёта в USD.",
@@ -91,7 +91,7 @@ function Checkout(props: IComponentPropsExtended) {
           checkoutError: "Could not place your order. Please try again.",
           emptyCart: "Your cart is empty.",
           prepayment: "Payment upfront",
-          postpayment: "Payment after acceptance",
+          postpayment: "Payment for the result",
           postpaymentTerms: undefined,
           meteredWork: "Usage-based payment",
           meteredWorkTerms:
@@ -384,12 +384,12 @@ function Checkout(props: IComponentPropsExtended) {
             );
             const postpayment = orders.filter(
               (order) =>
-                order.cartDetails?.work?.paymentTiming === "after-acceptance" &&
+                order.cartDetails?.work?.paymentTiming === "fixed-result" &&
                 order.cartDetails.work.state !== "awaiting-payment",
             );
             const accepted = orders.filter(
               (order) =>
-                order.cartDetails?.work?.paymentTiming === "after-acceptance" &&
+                order.cartDetails?.work?.paymentTiming === "fixed-result" &&
                 order.cartDetails.work.state === "awaiting-payment",
             );
             const meteredWork = orders.filter((order) =>

@@ -95,13 +95,19 @@ export function AdditionalRelations({
 export function FormRelations({
   children,
   sections = [],
+  standaloneSections = [],
   ...scope
 }: IRelationScope & {
   children?: ReactNode;
+  standaloneSections?: readonly IRelationSection[];
   sections?: readonly IRelationSection[];
 }) {
   const resolve = useContext(AdminRelationsContext);
-  const available = scope.id ? resolve(scope, sections) : [];
+  const configured =
+    resolve === standaloneRelations
+      ? [...sections, ...standaloneSections]
+      : sections;
+  const available = scope.id ? resolve(scope, configured) : [];
   if (!available.length) return children;
 
   return (

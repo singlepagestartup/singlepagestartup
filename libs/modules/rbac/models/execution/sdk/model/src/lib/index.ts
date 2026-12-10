@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ISelectSchema } from "@sps/rbac/models/execution/backend/repository/database";
 
 export {
   type IInsertSchema,
@@ -9,6 +10,49 @@ export {
 
 export const route = "/api/rbac/executions";
 export const adminRecordsRoute = `${route}/admin-records`;
+
+export function isTerminalExecution(record: Pick<ISelectSchema, "state">) {
+  return ["delivered", "failed", "stale"].includes(record.state);
+}
+
+export function canUpdateAdminRecord(
+  record: Pick<ISelectSchema, "state" | "capability" | "stepKey">,
+) {
+  return (
+    isTerminalExecution(record) &&
+    record.capability === "decision" &&
+    (record.stepKey === "stage-check" ||
+      record.stepKey.endsWith(":stage-check"))
+  );
+}
+
+const messages = z.array(
+  z.strictObject({
+    role: z.enum(["system", "user", "assistant"]),
+    content: z.string(),
+  }),
+);
+
+export const adminRecordUpdateSchema = z.strictObject({
+  decisionInput: z.union([
+    messages,
+    z.strictObject({
+      model: z.string(),
+      input: messages,
+      questions: z.array(
+        z.strictObject({
+          type: z.literal("choice"),
+          name: z.string(),
+          instructions: z.string(),
+          choices: z.array(
+            z.strictObject({ value: z.string(), description: z.string() }),
+          ),
+        }),
+      ),
+    }),
+    z.null(),
+  ]),
+});
 
 export const cronRoute = `${route}/cron`;
 export function knowledgeIndexRoute(subjectId: string) {

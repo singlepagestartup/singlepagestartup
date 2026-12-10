@@ -72,7 +72,7 @@ paths:
       tags:
         - "rbac-subjects-to-identities"
       summary: Delete a provider identity relation
-      description: Requires a specific DELETE grant or administrator access. Deletes the selected provider connection, assignment or default.
+      description: Requires a specific DELETE grant or administrator access. Deletes a current provider connection without execution or transaction references.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
       responses:
@@ -86,33 +86,20 @@ paths:
                 properties:
                   data:
                     type: object
-                    required:
-                      [id, variant, subjectId, identityId, storeId, ownerId]
+                    required: [id, variant, subjectId, identityId]
                     properties:
                       id:
                         type: string
                         format: uuid
                       variant:
                         type: string
-                        enum:
-                          [
-                            provider-connection,
-                            provider-default,
-                            provider-assignment,
-                          ]
+                        enum: [provider-connection]
                       subjectId:
                         type: string
                         format: uuid
                       identityId:
                         type: string
                         format: uuid
-                      storeId:
-                        type: string
-                        format: uuid
-                      ownerId:
-                        type: string
-                        format: uuid
-                        nullable: true
         "400":
           description: Invalid relation ID
         "403":
@@ -120,7 +107,7 @@ paths:
         "404":
           description: Provider identity relation not found
         "409":
-          description: The record has dependent provider assignments, defaults or funded executions pending settlement.
+          description: The connection belongs to history or an execution or transaction references it.
 
   /rbac/subjects-to-identities/{id}:
     get:

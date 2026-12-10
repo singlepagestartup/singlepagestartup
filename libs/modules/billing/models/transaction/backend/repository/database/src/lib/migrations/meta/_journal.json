@@ -85,6 +85,20 @@
       "when": 1796342176501,
       "tag": "0011_bent_joshua_kane",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796770260772,
+      "tag": "0012_sudden_wolfsbane",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796770961950,
+      "tag": "0013_sparkling_greymalkin",
+      "breakpoints": true
     }
   ]
 }

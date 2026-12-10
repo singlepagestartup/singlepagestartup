@@ -67,6 +67,7 @@ type IComponentBaseProps<
   panelDepth?: number;
   /** Optional top-level marker for nested panel stacks. */
   isTop?: boolean;
+  standaloneRelationSections?: readonly IRelationSection[];
   relationSections?: readonly IRelationSection[];
   /** Form body content (fields, relation sections, etc.). */
   children?: ReactNode;

@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import type { SubjectServiceDependencies } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage";
 export async function workAccounts(
@@ -54,4 +55,44 @@ export async function workAccounts(
     role: "work-funding",
   });
   return { open, usd, bank, storeWallet };
+}
+
+export async function expectWorkPayment(
+  billing: SubjectServiceDependencies["modules"]["billing"],
+  transactionId: string,
+  amount: string,
+  currencyId: string,
+) {
+  const links = await billing.invoicesToTransactions.find({
+    params: {
+      filters: {
+        and: [{ column: "transactionId", method: "eq", value: transactionId }],
+      },
+    },
+  });
+  expect(links).toHaveLength(1);
+  expect(links[0].variant).toBe("payment");
+  const { invoiceId } = links[0];
+  const intents = await billing.paymentIntentsToInvoices.find({
+    params: {
+      filters: {
+        and: [{ column: "invoiceId", method: "eq", value: invoiceId }],
+      },
+    },
+  });
+  expect(intents).toHaveLength(1);
+  const { paymentIntentId } = intents[0];
+  const [invoice, intent] = await Promise.all([
+    billing.invoice.findById({ id: invoiceId }),
+    billing.paymentIntent.findById({ id: paymentIntentId }),
+  ]);
+  expect(invoice).toMatchObject({ status: "paid", provider: "wallet" });
+  expect(intent).toMatchObject({
+    status: "succeeded",
+    checkoutProvider: "wallet",
+    checkoutCurrencyId: currencyId,
+  });
+  expect(new Decimal(invoice!.amount).equals(amount)).toBe(true);
+  expect(new Decimal(intent!.amount).equals(amount)).toBe(true);
+  return { invoiceId, paymentIntentId };
 }

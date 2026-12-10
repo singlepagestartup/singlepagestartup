@@ -1,9 +1,10 @@
 import { FilePreview } from "@sps/ui-adapter";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { useCallback } from "react";
+import { memo, useCallback, useId, useState } from "react";
 import Link from "next/link";
 import type { ICrmOrderContents } from "@sps/rbac/models/subject/sdk/model";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { storeProductHref } from "../../paths";
 import { localizedText } from "../../products/view-model";
 
@@ -36,15 +37,29 @@ const statusLabels: Record<string, [string, string]> = {
   requires_reconciliation: ["Требует сверки", "Requires reconciliation"],
 };
 
-function OrderAttachment({
+type TOrderFile = NonNullable<ICrmOrderContents["resultFiles"]>[number];
+
+const mobileFilesPerRow = 2;
+const desktopFilesPerRow = 3;
+
+interface IOrderFilesProps extends Pick<
+  IProps,
+  "language" | "subjectId" | "storeId" | "orderId"
+> {
+  files: TOrderFile[];
+}
+
+interface IOrderAttachmentProps extends Omit<IOrderFilesProps, "files"> {
+  file: TOrderFile;
+}
+
+const OrderAttachment = memo(function OrderAttachment({
   file,
   language,
   subjectId,
   storeId,
   orderId,
-}: Pick<IProps, "language" | "subjectId" | "storeId" | "orderId"> & {
-  file: NonNullable<ICrmOrderContents["resultFiles"]>[number];
-}) {
+}: IOrderAttachmentProps) {
   const download = useCallback(
     (signal?: AbortSignal, maxBytes?: number) =>
       api.orderWork.content({
@@ -79,7 +94,7 @@ function OrderAttachment({
   )[file.mime ?? ""];
   const name = file.name || (extension ? `${label}.${extension}` : label);
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 gap-1">
       <FilePreview
         language={language}
         name={name}
@@ -91,6 +106,70 @@ function OrderAttachment({
         {stamp}
       </time>
     </div>
+  );
+});
+
+function OrderFiles({
+  files,
+  language,
+  subjectId,
+  storeId,
+  orderId,
+}: IOrderFilesProps) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const ru = language === "ru";
+  const visibleFiles = expanded ? files : files.slice(0, desktopFilesPerRow);
+
+  return (
+    <section
+      className="grid gap-3 border-t border-border pt-4"
+      aria-labelledby={`${listId}-heading`}
+    >
+      <h2 id={`${listId}-heading`} className="text-base font-semibold">
+        {ru ? "Файлы заказа" : "Order files"}
+      </h2>
+      <ul id={listId} className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {visibleFiles.map((file, index) => (
+          <li
+            key={file.id}
+            className={cn(
+              "min-w-0",
+              !expanded && index >= mobileFilesPerRow && "hidden lg:block",
+            )}
+          >
+            <OrderAttachment
+              file={file}
+              language={language}
+              subjectId={subjectId}
+              storeId={storeId}
+              orderId={orderId}
+            />
+          </li>
+        ))}
+      </ul>
+      {files.length > mobileFilesPerRow && (
+        <Button
+          type="button"
+          variant="outline"
+          className={cn(
+            "w-fit",
+            files.length <= desktopFilesPerRow && "lg:hidden",
+          )}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded
+            ? ru
+              ? "Свернуть"
+              : "Show less"
+            : ru
+              ? "Показать ещё"
+              : "Show more"}
+        </Button>
+      )}
+    </section>
   );
 }
 
@@ -169,25 +248,15 @@ export function OrderContents({
           </p>
         )}
       </section>
-      {Boolean(order.resultFiles?.length) && (
-        <section className="grid gap-3 border-t border-border pt-4">
-          <h2 className="text-base font-semibold">
-            {ru ? "Файлы заказа" : "Order files"}
-          </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {order.resultFiles?.map((file) => (
-              <li key={file.id}>
-                <OrderAttachment
-                  file={file}
-                  language={language}
-                  subjectId={subjectId}
-                  storeId={storeId}
-                  orderId={orderId}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+      {!!order.resultFiles?.length && (
+        <OrderFiles
+          key={orderId}
+          files={order.resultFiles}
+          language={language}
+          subjectId={subjectId}
+          storeId={storeId}
+          orderId={orderId}
+        />
       )}
       {order.payments && (
         <section className="grid gap-2 border-t border-border pt-4">

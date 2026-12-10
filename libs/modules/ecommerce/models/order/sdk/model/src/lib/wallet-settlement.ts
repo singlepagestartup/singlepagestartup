@@ -4,6 +4,14 @@ import type {
   IOfferCharge,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IOrderWorkCheckout } from "./work";
+export interface IOrderProviderPayment {
+  invoicePaymentId: string;
+  amount: string;
+  paymentId?: string;
+  chargeId?: string;
+  balanceTransactionId?: string;
+}
+
 export interface IOrderExchangeTerms {
   storeId: string;
   sku: string;

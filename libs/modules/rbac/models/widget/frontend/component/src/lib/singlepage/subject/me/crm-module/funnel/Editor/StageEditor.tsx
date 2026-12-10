@@ -4,7 +4,6 @@ import { Select } from "@sps/ui-adapter";
 import { OpenAIWorkModelPicker } from "@sps/ui-adapter/openai-work-model-picker";
 import { Save, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
-import { FUNNEL_STAGE_SKILL_LIMIT } from "@sps/crm/models/funnel/sdk/model";
 import type {
   IFunnelStage,
   TFunnelKind,
@@ -18,6 +17,12 @@ import {
 import { StageTrigger } from "./StageTrigger";
 
 type TWaiting = NonNullable<IFunnelStage["waiting"]>;
+export interface IStageEdit extends Partial<
+  Omit<IFunnelStage, "waiting" | "skillIds">
+> {
+  waiting?: Partial<TWaiting>;
+  reasoning?: NonNullable<IFunnelStage["provider"]>["reasoning"];
+}
 interface IStageEditorProps {
   stage: IFunnelStage;
   options: ICrmWorkspaceOptions;
@@ -28,7 +33,7 @@ interface IStageEditorProps {
   canRemove: boolean;
   onSave?: () => void;
   onRemove: () => void;
-  onChange: (patch: Partial<IFunnelStage>) => void;
+  onChange: (patch: IStageEdit) => void;
 }
 
 export function StageEditor({
@@ -46,15 +51,13 @@ export function StageEditor({
   const russian = language === "ru";
   const removeLabel = russian ? "Удалить этап" : "Delete stage";
   const modelLabel = russian ? "Используемая модель" : "Model in use";
+  const decisionModelLabel = russian
+    ? "Модель проверки этапа"
+    : "Stage decision model";
   const autoModelHint = russian
     ? "В режиме «Авто» применяется выбор клиента, если он доступен."
     : "Auto uses the customer's selection when available.";
   const reminderId = useId();
-  const waitsForAcceptance = stage.actions.some(
-    (action) =>
-      action.actors.includes("system") &&
-      action.evidence.includes("result-accepted"),
-  );
   const waiting = stage.waiting;
   const deadlineSeconds = waiting?.deadlineSeconds;
   const reminderSchedule = deadlineSeconds !== undefined;
@@ -63,14 +66,14 @@ export function StageEditor({
   const agent = options.participants.find(
     ({ id, kind }) => kind === "ai" && id === stage.defaultAssigneeSubjectId,
   );
-  const skills = agent ? (options.skillsByAssignee?.[agent.id] ?? []) : [];
-  const selectedSkillIds = stage.skillIds ?? [];
-  const unavailableSkillIds = selectedSkillIds.filter(
-    (id) => !skills.some((skill) => skill.id === id),
-  );
+  const stageModels = agent && options.stageModelsByAssignee?.[agent.id];
+  const modelKind = stage.output === "image" ? "image" : "text";
+  const availableModelIds =
+    stageModels?.[modelKind] ??
+    (kind === "individual-service" ? [] : undefined);
 
   function patchWaiting(patch: Partial<TWaiting>) {
-    if (waiting) onChange({ waiting: { ...waiting, ...patch } });
+    onChange({ waiting: patch });
   }
 
   return (
@@ -121,59 +124,65 @@ export function StageEditor({
           required
           onChange={(name) => onChange({ name })}
         />
-        <Field
-          label={russian ? "Исполнитель этапа" : "Stage employee"}
-          hint={
-            russian
-              ? "Назначается автоматически при переходе задачи на этот этап."
-              : "Assigned when the task enters this stage."
-          }
-        >
-          <Select
-            ui="shadcn"
-            className={settingsFormStyles.field}
-            value={
-              stage.defaultAssigneeSubjectId ??
-              (stage.behavior === "external-event" ? "current" : "")
+        {kind !== "individual-service" && (
+          <Field
+            label={russian ? "Исполнитель этапа" : "Stage employee"}
+            hint={
+              russian
+                ? "Назначается автоматически при переходе задачи на этот этап."
+                : "Assigned when the task enters this stage."
             }
-            placeholder={russian ? "Выберите сотрудника" : "Choose an employee"}
-            search={{
-              placeholder: russian ? "Поиск исполнителя" : "Search employees",
-              empty: russian
-                ? "Исполнитель не найден."
-                : "No matching employee.",
-            }}
-            onValueChange={(value) =>
-              onChange({
-                defaultAssigneeSubjectId:
-                  value === "current" ? undefined : value,
-                skillIds: undefined,
-              })
-            }
-            disabled={stage.archived}
-            options={
-              stage.behavior === "external-event"
-                ? [
-                    {
-                      value: "current",
-                      label: russian
-                        ? "По текущему назначению"
-                        : "Keep the current assignment",
-                    },
-                    ...assigneeOptionGroups(options.participants),
-                  ]
-                : assigneeOptionGroups(options.participants)
-            }
-          />
-        </Field>
-        {options.participants.length === 0 && options.canManageEmployees && (
-          <Link
-            className="text-sm font-medium underline"
-            href={`${employeesUrl}/new`}
           >
-            Добавить сотрудника
-          </Link>
+            <Select
+              ui="shadcn"
+              className={settingsFormStyles.field}
+              value={
+                stage.defaultAssigneeSubjectId ??
+                (stage.behavior === "external-event" ? "current" : "")
+              }
+              placeholder={
+                russian ? "Выберите сотрудника" : "Choose an employee"
+              }
+              search={{
+                placeholder: russian ? "Поиск исполнителя" : "Search employees",
+                empty: russian
+                  ? "Исполнитель не найден."
+                  : "No matching employee.",
+              }}
+              onValueChange={(value) =>
+                onChange({
+                  defaultAssigneeSubjectId:
+                    value === "current" ? undefined : value,
+                })
+              }
+              disabled={stage.archived}
+              options={
+                stage.behavior === "external-event"
+                  ? [
+                      {
+                        value: "current",
+                        label: russian
+                          ? "По текущему назначению"
+                          : "Keep the current assignment",
+                      },
+                      ...assigneeOptionGroups(options.participants),
+                    ]
+                  : assigneeOptionGroups(options.participants)
+              }
+            />
+          </Field>
         )}
+        {!options.participants.some(
+          (person) => kind !== "individual-service" || person.kind === "ai",
+        ) &&
+          options.canManageEmployees && (
+            <Link
+              className="text-sm font-medium underline"
+              href={`${employeesUrl}/new`}
+            >
+              Добавить сотрудника
+            </Link>
+          )}
         <section className="grid gap-4 border-t border-border pt-5">
           <h2 className={settingsFormStyles.title}>Что делает исполнитель</h2>
           {!stage.behavior && (
@@ -186,10 +195,10 @@ export function StageEditor({
                   const output = selectedValue as IFunnelStage["output"];
                   onChange({
                     output,
-                    provider:
-                      (output === "image") === (stage.output === "image")
-                        ? stage.provider
-                        : undefined,
+                    ...(output === "chat" && { invoiceAfterResult: undefined }),
+                    ...((output === "image") !== (stage.output === "image") && {
+                      provider: undefined,
+                    }),
                   });
                 }}
                 disabled={stage.archived}
@@ -209,19 +218,45 @@ export function StageEditor({
               />
             </Field>
           )}
+          {kind === "individual-service" &&
+            (stage.output === "pdf" || stage.output === "image") && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={stage.invoiceAfterResult === true}
+                  disabled={stage.archived}
+                  onCheckedChange={(value) =>
+                    onChange({
+                      invoiceAfterResult: value === true || undefined,
+                    })
+                  }
+                />
+                {russian
+                  ? "Выставить счёт после отправки черновика"
+                  : "Invoice after sending the preview"}
+              </label>
+            )}
           {(!stage.behavior || agent) && (
             <Field
               label={modelLabel}
               hint={stage.provider ? undefined : autoModelHint}
             >
               <OpenAIWorkModelPicker
-                kind={stage.output === "image" ? "image" : "text"}
+                kind={modelKind}
                 language={language}
                 modelLabel={modelLabel}
-                useStageTextDefault={stage.output !== "image"}
+                useStageTextDefault={
+                  modelKind === "text" && availableModelIds === undefined
+                }
+                availableModelIds={availableModelIds}
                 value={stage.provider}
                 disabled={stage.archived}
-                onChange={(provider) => onChange({ provider })}
+                onChange={(provider) =>
+                  onChange(
+                    provider && provider.modelId === stage.provider?.modelId
+                      ? { reasoning: provider.reasoning }
+                      : { provider },
+                  )
+                }
               />
             </Field>
           )}
@@ -231,32 +266,49 @@ export function StageEditor({
             multiline
             onChange={(instruction) => onChange({ instruction })}
           />
-          {!stage.behavior &&
-            (waitsForAcceptance ? (
-              <p className="text-sm text-muted-foreground">
-                Этап завершится, когда клиент примет предпросмотр в чате заказа.
-              </p>
-            ) : (
-              <div className="grid gap-4">
-                <TextField
-                  label="Когда переходить к следующему этапу"
-                  hint="Опишите условие, которое исполнитель проверит по переписке."
-                  value={stage.evidenceInstruction ?? ""}
-                  multiline
-                  onChange={(evidenceInstruction) =>
-                    onChange({ evidenceInstruction })
-                  }
-                />
-                <TextField
-                  label="Что делать, пока условие не выполнено"
-                  value={stage.missingDataInstruction ?? ""}
-                  multiline
-                  onChange={(missingDataInstruction) =>
-                    onChange({ missingDataInstruction })
-                  }
-                />
-              </div>
-            ))}
+          {!stage.behavior && (
+            <div className="grid gap-4">
+              {kind === "individual-service" && (
+                <Field label={decisionModelLabel}>
+                  <OpenAIWorkModelPicker
+                    kind="decision"
+                    language={language}
+                    modelLabel={decisionModelLabel}
+                    autoLabel={
+                      russian ? "По настройкам сотрудника" : "Employee default"
+                    }
+                    availableModelIds={stageModels?.decision ?? []}
+                    value={
+                      stage.decisionModelId
+                        ? { modelId: stage.decisionModelId }
+                        : undefined
+                    }
+                    disabled={stage.archived}
+                    onChange={(decision) =>
+                      onChange({ decisionModelId: decision?.modelId })
+                    }
+                  />
+                </Field>
+              )}
+              <TextField
+                label="Когда переходить к следующему этапу"
+                hint="Опишите условие, которое исполнитель проверит по переписке."
+                value={stage.evidenceInstruction ?? ""}
+                multiline
+                onChange={(evidenceInstruction) =>
+                  onChange({ evidenceInstruction })
+                }
+              />
+              <TextField
+                label="Что делать, пока условие не выполнено"
+                value={stage.missingDataInstruction ?? ""}
+                multiline
+                onChange={(missingDataInstruction) =>
+                  onChange({ missingDataInstruction })
+                }
+              />
+            </div>
+          )}
         </section>
         {!stage.behavior && (
           <section className="grid gap-4 border-t border-border pt-5">
@@ -273,16 +325,16 @@ export function StageEditor({
                       checked === true
                         ? {
                             expectedEvent: "message",
-                            deadlineSeconds: 86400,
-                            reminderSeconds: [43200],
+                            deadlineSeconds: 48 * 3600,
+                            reminderSeconds: [12 * 3600, 24 * 3600],
                             completionEvidence: [],
                             silenceOutcome: "closed-without-result",
                           }
                         : {
                             expectedEvent: "message",
                             reminderSeconds: [],
-                            completionEvidence:
-                              waiting?.completionEvidence ?? [],
+                            deadlineSeconds: undefined,
+                            silenceOutcome: undefined,
                           },
                   })
                 }
@@ -336,66 +388,16 @@ export function StageEditor({
             </fieldset>
           </section>
         )}
-        <section className="grid gap-4 border-t border-border pt-5">
-          <StageTrigger
-            stage={stage}
-            kind={kind}
-            language={language}
-            onChange={onChange}
-          />
-        </section>
-        <div className="grid gap-3">
-          {!stage.behavior &&
-            (skills.length > 0 || selectedSkillIds.length > 0) && (
-              <fieldset className="grid gap-2 text-sm">
-                <legend className={settingsFormStyles.title}>
-                  Навыки на этапе
-                </legend>
-                {!skills.length && (
-                  <p className="text-muted-foreground">
-                    У исполнителя нет доступных навыков.
-                  </p>
-                )}
-                {skills.map(({ id, title }) => (
-                  <label key={id} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={selectedSkillIds.includes(id)}
-                      disabled={
-                        selectedSkillIds.length >= FUNNEL_STAGE_SKILL_LIMIT &&
-                        !selectedSkillIds.includes(id)
-                      }
-                      onChange={(event) =>
-                        onChange({
-                          skillIds: event.currentTarget.checked
-                            ? [...selectedSkillIds, id]
-                            : selectedSkillIds.filter(
-                                (selectedId) => selectedId !== id,
-                              ),
-                        })
-                      }
-                    />
-                    {title}
-                  </label>
-                ))}
-                {unavailableSkillIds.length > 0 && (
-                  <button
-                    type="button"
-                    className={`${settingsFormStyles.secondary} justify-self-start`}
-                    onClick={() =>
-                      onChange({
-                        skillIds: selectedSkillIds.filter(
-                          (id) => !unavailableSkillIds.includes(id),
-                        ),
-                      })
-                    }
-                  >
-                    Убрать недоступные навыки
-                  </button>
-                )}
-              </fieldset>
-            )}
-        </div>
+        {kind !== "individual-service" && (
+          <section className="grid gap-4 border-t border-border pt-5">
+            <StageTrigger
+              stage={stage}
+              kind={kind}
+              language={language}
+              onChange={onChange}
+            />
+          </section>
+        )}
       </fieldset>
     </>
   );
@@ -408,7 +410,7 @@ function ReminderField({
   initialValue: string;
   onChange: (value: string) => void;
 }) {
-  const [value, setValue] = useState(initialValue);
+  const [draft, setDraft] = useState<string>();
   return (
     <Field
       label="Напоминания через, ч"
@@ -416,9 +418,10 @@ function ReminderField({
     >
       <input
         className={settingsFormStyles.field}
-        value={value}
+        value={draft ?? initialValue}
+        onBlur={() => setDraft(undefined)}
         onChange={(event) => {
-          setValue(event.currentTarget.value);
+          setDraft(event.currentTarget.value);
           onChange(event.currentTarget.value);
         }}
       />

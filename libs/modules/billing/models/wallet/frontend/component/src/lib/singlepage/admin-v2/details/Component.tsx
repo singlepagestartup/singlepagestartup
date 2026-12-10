@@ -4,7 +4,8 @@ import type {
   IWalletAdminRecord,
 } from "@sps/billing/models/wallet/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import { AdditionalRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
+import { Component as Form } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
+import { RecordFields } from "@sps/shared-frontend-components/singlepage/admin-v2/form/RecordFields";
 import {
   ReadOnlyTableView,
   type IReadOnlyTableColumn,
@@ -17,11 +18,6 @@ import type { IComponentPropsExtended } from "./interface";
 interface IWalletBalanceRow extends IWalletAdminBalance {
   id: string;
 }
-
-const currencyModes = {
-  single: "Single currency",
-  multi: "Multiple currencies",
-};
 
 const states = {
   held: "Held",
@@ -173,75 +169,54 @@ export function Component(props: IComponentPropsExtended) {
   const record = props.error ? undefined : props.record;
   const wallet = record?.wallet;
   return (
-    <section
-      className="grid min-w-0 gap-6"
-      aria-label="Wallet"
-      aria-busy={props.busy}
+    <Form
+      module="billing"
+      name="wallet"
+      type="model"
+      id={wallet?.id}
+      language={language}
+      variant="admin-v2-form"
+      isServer={false}
+      title="View Wallet"
     >
-      <header className="grid gap-2">
-        {props.walletListHref && (
-          <Link
-            href={props.walletListHref}
-            className="w-fit text-sm text-muted-foreground hover:underline"
-          >
-            Back to wallets
-          </Link>
-        )}
-        <h1 className="text-3xl font-bold tracking-tight">Wallet</h1>
-        <p className="break-all font-mono text-sm text-muted-foreground">
-          {props.walletId}
-        </p>
-        {wallet && (
-          <p className="text-sm">
-            {wallet.currencyMode
-              ? currencyModes[wallet.currencyMode]
-              : "Currency policy unconfigured"}
+      <div className="grid min-w-0 gap-6" aria-busy={props.busy}>
+        {wallet && <RecordFields record={wallet} language={language} />}
+        {props.invalidId && (
+          <p role="alert" className="text-sm text-destructive">
+            This wallet ID is invalid.
           </p>
         )}
-      </header>
-      {props.invalidId && (
-        <p role="alert" className="text-sm text-destructive">
-          This wallet ID is invalid.
-        </p>
-      )}
-      {props.error && (
-        <p role="alert" className="text-sm text-destructive">
-          Wallet data could not be loaded. Check your access and try again.
-        </p>
-      )}
-      {props.busy && !record && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading wallet data…
-        </p>
-      )}
-      {record && (
-        <WalletTables
-          language={language}
-          record={record}
-          walletHref={props.walletHref}
-          transactionHref={props.transactionHref}
-        />
-      )}
-      {pagination && (pagination.page > 1 || pagination.hasNext) && (
-        <TablePagination
-          canGoPrevious={!props.busy && pagination.page > 1}
-          canGoNext={!props.busy && Boolean(record) && pagination.hasNext}
-          onPrevious={pagination.onPrevious}
-          onNext={pagination.onNext}
-        >
-          <span className="text-sm text-muted-foreground">
-            Page {pagination.page}
-          </span>
-        </TablePagination>
-      )}
-      {wallet && (
-        <AdditionalRelations
-          module="billing"
-          name="wallet"
-          id={wallet.id}
-          language={language}
-        />
-      )}
-    </section>
+        {props.error && (
+          <p role="alert" className="text-sm text-destructive">
+            Wallet data could not be loaded. Check your access and try again.
+          </p>
+        )}
+        {props.busy && !record && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading wallet data…
+          </p>
+        )}
+        {record && (
+          <WalletTables
+            language={language}
+            record={record}
+            walletHref={props.walletHref}
+            transactionHref={props.transactionHref}
+          />
+        )}
+        {pagination && (pagination.page > 1 || pagination.hasNext) && (
+          <TablePagination
+            canGoPrevious={!props.busy && pagination.page > 1}
+            canGoNext={!props.busy && Boolean(record) && pagination.hasNext}
+            onPrevious={pagination.onPrevious}
+            onNext={pagination.onNext}
+          >
+            <span className="text-sm text-muted-foreground">
+              Page {pagination.page}
+            </span>
+          </TablePagination>
+        )}
+      </div>
+    </Form>
   );
 }

@@ -60,8 +60,8 @@ export function ProductOfferPayment({
   const attributes = context.attributes ?? [];
   const reserve = attributes.find(
     ({ owner, key, field }) =>
-      owner.type === "product" &&
-      owner.id === productId &&
+      owner.type === "store" &&
+      owner.id === storeId &&
       key === "work_request_reserve_usd" &&
       field === "number",
   );
@@ -76,23 +76,15 @@ export function ProductOfferPayment({
     markups.find(({ currencyId }) => currencyId === usd?.id) ??
     markups.find(({ currencyId }) => !currencyId);
   const expression = priceFormula?.expression ?? null;
-  const legacyMetered = /\bprovider_usd\b/.test(expression ?? "");
+
   const currentPrice = prices.length === 1 ? prices[0] : undefined;
-  let initialMode: TMode = "checkout";
-  if (offer.settings.workPaymentMode) {
-    initialMode = offer.settings.workPaymentMode;
-  } else if (legacyMetered) {
-    initialMode = "metered";
-  } else if (offer.settings.requiresResultAcceptance) {
-    initialMode = "fixed-result";
-  }
   const initial: IDraft = {
-    mode: initialMode,
+    mode: offer.settings.workPaymentMode ?? "checkout",
     reserveUsd: reserve?.number ?? "",
     markupPercent: markup?.number ?? "",
     currencyId: currentPrice?.currencyId ?? "",
     amount: currentPrice?.amount ?? "",
-    formula: legacyMetered && expression ? expression : usdFormula,
+    formula: expression ?? usdFormula,
   };
   const [changes, setChanges] = useState<Partial<IDraft>>({});
   const [feedback, setFeedback] = useState<{ text: string; error?: true }>();
@@ -107,13 +99,9 @@ export function ProductOfferPayment({
   const amount = metered ? "0" : draft.amount.trim().replace(",", ".");
   const reserveUsd = draft.reserveUsd.trim().replace(",", ".");
   const markupPercent = draft.markupPercent.trim().replace(",", ".");
-  const reserveLabel = metered
-    ? ru
-      ? "Резерв покупателя на обращение, USD"
-      : "Buyer reserve per request, USD"
-    : ru
-      ? "Резерв магазина на обращение, USD (по желанию)"
-      : "Store reserve per request, USD (optional)";
+  const reserveLabel = ru
+    ? "Резерв на обращение для всех услуг магазина, USD"
+    : "Reserve per request for all store services, USD";
   const valid =
     checkout ||
     (prices.length <= 1 &&
@@ -123,7 +111,9 @@ export function ProductOfferPayment({
       ((!metered && !reserveUsd) ||
         (decimal.test(reserveUsd) && /[1-9]/.test(reserveUsd))) &&
       (!metered ||
-        ((decimal.test(markupPercent) || markup?.number === markupPercent) &&
+        ((!draft.formula.includes("work_markup_percent") ||
+          decimal.test(markupPercent) ||
+          markup?.number === markupPercent) &&
           Boolean(draft.formula.trim()))));
 
   useEffect(() => {
@@ -151,6 +141,7 @@ export function ProductOfferPayment({
             reserveUsd &&
             reserveUsd !== initial.reserveUsd && { reserveUsd }),
           ...(metered &&
+            markupPercent &&
             markupPercent !== initial.markupPercent && { markupPercent }),
         },
       },
@@ -218,7 +209,7 @@ export function ProductOfferPayment({
           className={settingsFormStyles.field}
           onValueChange={(value) => change("mode", value as TMode)}
           options={[
-            ...(!legacyMetered && !offer.settings.workPaymentMode
+            ...(!offer.settings.workPaymentMode
               ? [
                   {
                     value: "checkout",

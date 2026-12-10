@@ -2,6 +2,10 @@
 
 // prettier-ignore
 export const catalog = [
+  { module: "billing", name: "invoices-to-transactions", kind: "relation", left: "invoiceId", right: "transactionId", title: "Invoices to Transactions", roleColumn: "variant", fields: [
+    { column: "transactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
+    { column: "invoiceId", module: "billing", name: "invoice", kind: "model", label: "Invoice" },
+  ] },
   { module: "billing", name: "payment-intent", kind: "model", title: "Payment Intent", fields: [
     { column: "checkoutCurrencyId", module: "billing", name: "currency", kind: "model", label: "Checkout Currency" },
   ] },

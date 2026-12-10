@@ -32,16 +32,12 @@ export interface IComponentProps {
   handoff: "assistant" | "pending" | "manager";
   messages: readonly IWorkMessage[];
   files?: readonly IWorkResultFile[];
-  acceptedFileId?: string;
-  resultStatus?: "preparing" | "review" | "accepted" | "declined" | "paid";
+  resultStatus?: "preparing" | "awaiting-payment" | "declined" | "paid";
   price: number;
   delivery?: ReactNode;
   onSend: (message: string, attachments: SocialPreviewAttachment[]) => void;
   onHandoff: () => void;
   onAddToCart?: () => void;
-  onRevision?: () => void;
-  onAccept: (fileId: string) => void;
-  onDecline: () => void;
   onCheckout: () => void;
 }
 

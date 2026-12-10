@@ -413,6 +413,10 @@ export class WalletReceipt {
       providerAmount,
       chargeLabel,
       providerConfirmation,
+      provider,
+      providerChargeId,
+      providerInvoicePaymentId,
+      providerBalanceTransactionId,
       ...fields
     } = row;
     const denomination = this.denomination(data, row.id);
@@ -447,6 +451,12 @@ export class WalletReceipt {
             },
       walletPosting: this.posting(row, data),
       ...(chargeLabel !== null && { chargeLabel }),
+      ...(provider !== null && { provider }),
+      ...(providerInvoicePaymentId !== null && { providerInvoicePaymentId }),
+      ...(providerChargeId !== null && { providerChargeId }),
+      ...(providerBalanceTransactionId !== null && {
+        providerBalanceTransactionId,
+      }),
       ...(providerConfirmation !== null && { providerConfirmation }),
     };
   }
@@ -499,6 +509,9 @@ export class WalletReceipt {
         reservationId: data.reservationIds.get(row.id) ?? null,
         senderWalletId,
         recipientWalletId,
+        advanceRecipientWalletId: data.partiesById
+          .get(row.id)
+          ?.get("advance-recipient"),
       };
     });
   }

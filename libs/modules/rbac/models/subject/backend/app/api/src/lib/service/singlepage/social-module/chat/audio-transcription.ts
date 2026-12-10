@@ -82,6 +82,26 @@ export function shouldSkipOrdinaryNotificationForAudioTranscription(
   return status === "processing" || status === "failed";
 }
 
+export function isEligibleAudioFile(file: IFileStorageModuleFile) {
+  const mimeType = file.mimeType || "";
+  const extension =
+    file.extension ||
+    file.file.split("?")[0].split(".").pop()?.toLowerCase() ||
+    "";
+  const isAudioOnlyWebm =
+    mimeType === "video/webm" && !file.width && !file.height;
+  const hasAudioExtension = AUDIO_EXTENSIONS.includes(extension.toLowerCase());
+
+  return Boolean(
+    mimeType.startsWith("audio/") ||
+    isAudioOnlyWebm ||
+    ((mimeType === "" ||
+      mimeType === "application/octet-stream" ||
+      mimeType === "application/ogg") &&
+      hasAudioExtension),
+  );
+}
+
 export class Service {
   async prepareAndRun(props: {
     fileStorageModuleFiles?: IFileStorageModuleFile[];
@@ -92,8 +112,8 @@ export class Service {
     socialModuleProfileId: string;
     socialModuleThreadId: string;
   }) {
-    const audioFiles = (props.fileStorageModuleFiles || []).filter((file) =>
-      this.isEligibleAudioFile(file),
+    const audioFiles = (props.fileStorageModuleFiles || []).filter(
+      isEligibleAudioFile,
     );
 
     if (!audioFiles.length) {
@@ -731,28 +751,6 @@ export class Service {
     }
 
     return `${sourceName}.${file.extension || "bin"}`;
-  }
-
-  protected isEligibleAudioFile(file: IFileStorageModuleFile) {
-    const mimeType = file.mimeType || "";
-    const extension =
-      file.extension ||
-      file.file.split("?")[0].split(".").pop()?.toLowerCase() ||
-      "";
-    const isAudioOnlyWebm =
-      mimeType === "video/webm" && !file.width && !file.height;
-    const hasAudioExtension = AUDIO_EXTENSIONS.includes(
-      extension.toLowerCase(),
-    );
-
-    return Boolean(
-      mimeType.startsWith("audio/") ||
-      isAudioOnlyWebm ||
-      ((mimeType === "" ||
-        mimeType === "application/octet-stream" ||
-        mimeType === "application/ogg") &&
-        hasAudioExtension),
-    );
   }
 }
 

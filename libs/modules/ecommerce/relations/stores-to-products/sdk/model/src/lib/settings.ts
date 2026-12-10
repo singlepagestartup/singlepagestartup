@@ -9,9 +9,5 @@ export function offerUsesOrderDiscussion(
   settings?: IModel["settings"],
   workMetered = false,
 ) {
-  return Boolean(
-    settings?.workPaymentMode ||
-    settings?.requiresResultAcceptance ||
-    workMetered,
-  );
+  return Boolean(settings?.workPaymentMode || workMetered);
 }

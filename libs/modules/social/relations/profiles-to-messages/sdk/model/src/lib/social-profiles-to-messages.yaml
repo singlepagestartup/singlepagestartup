@@ -12,7 +12,7 @@ allOf:
         description: Related message id
       isRead:
         type: boolean
-        description: Is read
+        description: True when this row records a read receipt.
     required:
       - profileId
       - messageId

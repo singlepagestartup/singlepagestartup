@@ -95,7 +95,10 @@ export class Handler {
       const profilesById = new Map<string, ISocialModuleProfile>();
       const taskChat = c.get("taskChatScope");
       const candidates = taskChat
-        ? await this.service.crmWorkspace.taskChatCandidates(taskChat.storeId)
+        ? await this.service.crmWorkspace.taskChatCandidates(
+            taskChat.storeId,
+            taskChat.assignedAgentId,
+          )
         : undefined;
       if (candidates && !candidates.length) {
         return c.json({ data: [] });

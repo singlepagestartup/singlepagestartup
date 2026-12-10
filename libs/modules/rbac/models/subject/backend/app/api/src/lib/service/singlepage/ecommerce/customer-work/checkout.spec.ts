@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
+import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type { IOrderWork } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
 import type { Service as Subject } from "../../index";
 import { OrderChatCheckout } from "./checkout";
+import { Service as CustomerWork } from "./index";
+import { isSocialMessageExcludedFromOpenRouter } from "@sps/social/models/message/sdk/model";
 
 function fixture(
   currency = { slug: "rub", symbol: "₽" },
@@ -23,7 +25,8 @@ function fixture(
   const stage = {
     id: task.stageId,
     name: "Оплата заказа",
-    behavior: "external-event",
+    instruction: "Дождитесь оплаты заказа",
+    invoiceAfterResult: true,
     actions: [],
   } as unknown as IFunnelStage;
   const fileId = randomUUID();
@@ -34,7 +37,12 @@ function fixture(
     storeId: task.storeId,
     customerId: task.customerId,
     state: "awaiting-payment",
-    acceptedFileId: fileId,
+    resultInvoice: {
+      id: "invoice-1",
+      currencyId: currency.slug,
+      purchaseQuote: {},
+    },
+    workPricing: { mode: "fixed-result", currencyId: currency.slug, price },
     files: [{ id: fileId, currencyId: currency.slug, price }],
   } as IOrderWork;
   const messages = new Map<string, Message>();
@@ -58,6 +66,7 @@ function fixture(
         },
       },
       ecommerce: {
+        storesToOrders: { find: async () => [] },
         order: {
           work: {
             findByOrder: async () => work,
@@ -101,13 +110,20 @@ function fixture(
   } as unknown as Subject;
   const service = new OrderChatCheckout(subject, async (_, text, rows) => {
     const id = randomUUID();
-    const message = {
+    const message: Message = {
       id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      title: null,
+      className: null,
+      metadata: null,
+      subtitle: null,
+      sourceSystemId: null,
       variant: "customer-work",
       description: text,
       workReplyKey: "order-checkout:" + id,
-      interaction: rows ? { inline_keyboard: rows } : undefined,
-    } as Message;
+      interaction: rows ? { inline_keyboard: rows } : null,
+    };
     messages.set(id, message);
     saved.push(text);
     return message;
@@ -134,8 +150,188 @@ function fixture(
     messages.set(id, message);
     await service.answer(ctx!, work.paymentConversation!, message);
   };
-  return { run, click, answer, work, task, checkout, messages, saved, invoice };
+  return {
+    subject,
+    service,
+    stage,
+    run,
+    click,
+    answer,
+    work,
+    task,
+    checkout,
+    messages,
+    saved,
+    invoice,
+  };
 }
+
+it.each(["web", "telegram"] as const)(
+  "routes an ordinary %s reply to the payment stage Decision and keeps receipt fields private",
+  async (channelName) => {
+    const f = fixture();
+    const service = new CustomerWork(f.subject);
+    const channel = { chatId: randomUUID(), threadId: randomUUID() };
+    const profileId = randomUUID();
+    const history: { message: Message; profileId: string }[] = [];
+    const startReplyAction = jest.fn();
+    const activity = jest.fn();
+    let saved: Message | undefined;
+    Object.assign(f.subject.modules.crm.task, {
+      getFunnel: async () => ({
+        kind: f.work.kind,
+        definition: { stages: [f.stage] },
+      }),
+      getWork: async () => ({
+        task: f.task,
+        stage: f.stage,
+        isServiceOrder: true,
+      }),
+      activity,
+    });
+    Object.assign(f.subject.modules.crm, {
+      tasksToStages: {
+        byOperation: jest.fn(),
+        stateForTask: async () => undefined,
+      },
+    });
+    Object.assign(service, {
+      channel: async () => channel,
+      replyChannel: async () => channel,
+      assignedAgentProfile: async () => ({ id: f.task.assigneeId }),
+      customerProfiles: async () => new Set([profileId]),
+      messagePage: async () => ({
+        entries: [...f.messages.values()]
+          .filter((m) => m.workReplyKey)
+          .map((message) => ({ message, profileId: f.task.assigneeId })),
+        hasNextPage: false,
+      }),
+      threadHistoryThroughMessage: async () => history,
+      savedMessageInThread: async () => saved,
+      requireInputEvent: async ({ messageId }: { messageId: string }) => ({
+        id: messageId,
+        kind: "customer-message",
+        pending: true,
+        taskId: f.task.id,
+        detail: { messageId },
+        assignmentRevision: f.task.assignmentRevision,
+      }),
+      storeWorker: async () => true,
+      requesterId: async () => f.task.customerId,
+      ensureAssignedAgentInThread: async () => undefined,
+      ensureProfile: async () => profileId,
+      assignStageEmployee: async () => f.task,
+      workFunding: async () => ({
+        payer: "store-owner",
+        currencyId: randomUUID(),
+      }),
+      view: async () => ({ taskId: f.task.id }),
+      writeMessage: async (props: {
+        text: string;
+        requestMetadata: Message["metadata"];
+      }) => {
+        const message = {
+          id: randomUUID(),
+          description: props.text,
+          metadata: props.requestMetadata,
+          variant: "customer-work",
+        } as Message;
+        f.messages.set(message.id, message);
+        saved = message;
+        history.push({ message, profileId });
+        return message;
+      },
+      startReplyAction,
+    });
+    jest
+      .spyOn(
+        service as unknown as { checkout: OrderChatCheckout },
+        "checkout",
+        "get",
+      )
+      .mockReturnValue(f.service);
+    const send = async (text: string, replyToMessageId?: string) => {
+      saved = undefined;
+      if (channelName === "telegram") {
+        await service.postTaskMessage(f.task, {
+          ...channel,
+          text,
+          customerId: f.task.customerId,
+          profileId,
+          replyToMessageId,
+          hasAttachments: false,
+        });
+      } else {
+        await service.execute(f.task.customerId, {
+          operation: "message",
+          taskId: f.task.id,
+          storeId: f.task.storeId,
+          operationKey: randomUUID(),
+          text,
+        });
+      }
+      return history.at(-1)!.message;
+    };
+    await f.run({ kind: "begin" });
+    await f.click("method:stripe");
+    const invalid = await send("private-buyer@invalid");
+    expect(isSocialMessageExcludedFromOpenRouter(invalid.metadata)).toBe(true);
+    expect(f.work.paymentConversation!.step).toBe("email");
+    const email = await send(
+      "private-buyer@example.org",
+      f.work.paymentConversation!.promptId,
+    );
+    expect(isSocialMessageExcludedFromOpenRouter(email.metadata)).toBe(true);
+    expect(f.work.paymentConversation!.step).toBe("comment");
+    const prompt = f.work.paymentConversation!.promptId;
+    expect(f.messages.get(prompt)?.description).toContain(
+      "Комментарий: нужен бумажный чек",
+    );
+    if (channelName === "telegram") {
+      await expect(
+        send("Комментарий: для бухгалтерии", randomUUID()),
+      ).rejects.toThrow("no longer current");
+    }
+    const refusal = await send("Отмените заказ", prompt);
+    expect(isSocialMessageExcludedFromOpenRouter(refusal.metadata)).toBe(false);
+    expect(f.work.paymentConversation!.promptId).toBe(prompt);
+    expect(startReplyAction).not.toHaveBeenCalled();
+    expect(activity).not.toHaveBeenCalled();
+    const check = () =>
+      service.stageCheckContext({
+        assigneeId: f.task.assigneeId!,
+        assignmentRevision: f.task.assignmentRevision,
+        taskId: f.task.id,
+        storeId: f.task.storeId,
+        eventId: history.at(-1)!.message.id,
+        messageId: history.at(-1)!.message.id,
+      });
+    expect((await check()).messages.at(-1)?.content).toContain(
+      refusal.description,
+    );
+    const note = "Для бухгалтерии: оплата уже прошла.";
+    const comment = await send(
+      (channelName === "web" ? "Comment: " : "Комментарий: ") + note,
+      prompt,
+    );
+    expect(isSocialMessageExcludedFromOpenRouter(comment.metadata)).toBe(true);
+    expect(f.work.paymentConversation).toMatchObject({
+      step: "ready",
+      commentMessageId: comment.id,
+    });
+    await send("Уточните статус заказа");
+    const modelContext = JSON.stringify(await check());
+    expect(modelContext).toContain("Уточните статус заказа");
+    expect(modelContext).not.toContain("private-buyer@example.org");
+    expect(modelContext).not.toContain("private-buyer@invalid");
+    expect(modelContext).not.toContain(note);
+    expect(startReplyAction).not.toHaveBeenCalled();
+    await f.click("pay");
+    expect(f.checkout).toHaveBeenCalledWith(
+      expect.objectContaining({ email: email.description, comment: note }),
+    );
+  },
+);
 
 it.each([
   [{ slug: "token", symbol: "SPS" }, "≈ 3 SPS"],
@@ -143,7 +339,7 @@ it.each([
 ] as const)("formats the checkout notice for %o", async (currency, display) => {
   const f = fixture(currency, "2.5");
   await f.run({ kind: "begin" });
-  expect(f.saved[0]).toBe(`К оплате ${display}.`);
+  expect(f.saved[0]).toContain(`Счёт № invoice-1 на сумму ${display}.`);
   expect(f.work.files[0].price).toBe("2.5");
 });
 
@@ -153,7 +349,9 @@ it.each([true, false])(
     const f = fixture();
     await f.run({ kind: "begin" });
     await f.run({ kind: "begin" });
-    expect(f.saved).toEqual(["К оплате 500 ₽.", "Выберите способ оплаты."]);
+    expect(f.saved).toEqual([
+      "Счёт № invoice-1 на сумму 500 ₽.\nВыберите способ оплаты.",
+    ]);
     const first = f.work.paymentConversation!.promptId;
     expect(
       f.messages
@@ -194,6 +392,12 @@ it.each([true, false])(
       f.messages.get(f.work.paymentConversation!.promptId)?.interaction
         ?.inline_keyboard[0][0].url,
     ).toBe(f.invoice.paymentUrl);
+    const ctx = await f.service.context(f.task, f.stage);
+    await f.service.begin(ctx!, true);
+    expect(
+      f.messages.get(f.work.paymentConversation!.promptId)?.interaction
+        ?.inline_keyboard[0][0].url,
+    ).toBe(f.invoice.paymentUrl);
     await f.click("pay", ready);
     expect(f.checkout).toHaveBeenCalledTimes(2);
   },
@@ -227,27 +431,15 @@ it("waits for the payment notification once an invoice has already settled", asy
   expect(f.work.paymentConversation!.step).toBe("confirming");
 });
 
-it("opens the fixed invoice once for a completed task without a file or a payment stage", async () => {
+it("requires a published result at the designated active stage", async () => {
   const f = fixture();
-  f.task.status = "closed";
-  f.task.outcome = "completed";
-  f.work.acceptedFileId = null;
   f.work.files = [];
-  f.work.workPricing = {
-    mode: "fixed-result",
-    currencyId: "rub",
-    price: "700",
-  };
   await f.run({ kind: "begin" });
+  expect(f.saved).toHaveLength(0);
+  f.task.status = "closed";
   await f.run({ kind: "begin" });
-  expect(f.saved).toEqual(["К оплате 700 ₽.", "Выберите способ оплаты."]);
-  await f.click("method:stripe");
-  await f.answer("buyer@example.org");
-  await f.click("skip");
-  await expect(f.click("pay")).resolves.toBe(f.invoice.paymentUrl);
-  expect(f.checkout).toHaveBeenCalledTimes(1);
+  expect(f.checkout).not.toHaveBeenCalled();
 });
-
 it("does not begin checkout for a metered order", async () => {
   const f = fixture();
   f.work.paymentMode = "metered";

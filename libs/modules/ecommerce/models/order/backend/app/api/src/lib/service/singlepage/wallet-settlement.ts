@@ -8,6 +8,7 @@ import type {
 } from "@sps/billing/models/transaction/sdk/model";
 import type {
   IOrderExchangeTerms,
+  IOrderProviderPayment,
   IWalletPurchaseQuote,
 } from "@sps/ecommerce/models/order/sdk/model";
 import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
@@ -49,6 +50,11 @@ interface IMovement {
   amount: string;
   source: "wallet" | "external";
   invoiceId?: string;
+  provider?: string;
+  providerPaymentId?: string;
+  providerChargeId?: string;
+  providerBalanceTransactionId?: string;
+  providerPayments?: IOrderProviderPayment[];
   paymentIntentId?: string;
   chargeId?: string | null;
 }
@@ -135,7 +141,7 @@ export class WalletSettlement {
     const customerId = payerId ?? work?.customerId;
     const accepted =
       customerId &&
-      (await this.order.work.acceptedCheckout({ orderId, customerId, lines }));
+      (await this.order.work.invoiceCheckout({ orderId, customerId, lines }));
     if (accepted && accepted.checkout.currencyId !== currencyId) {
       throw new Error(
         "Conflict error. The accepted work uses a different currency",
@@ -221,7 +227,7 @@ export class WalletSettlement {
       return null;
     }
     const work = await this.order.repository.fulfillmentForOrder(orderId);
-    if (!work?.acceptedFileId) {
+    if (work?.kind !== "individual-service") {
       const [product, offer] = await Promise.all([
         this.order.module.product.findById({ id: main.productId }),
         this.order.module.storesToProducts.findById({ id: main.offerId }),
@@ -426,16 +432,69 @@ export class WalletSettlement {
     };
     return quote;
   }
+  private async verifyDraftInvoice(
+    terms: IWalletPurchaseQuote,
+    customerId: string,
+  ) {
+    const [work, lines] = await Promise.all([
+      this.order.repository.fulfillmentForOrder(terms.orderId),
+      this.order.module.ordersToProducts.find(orderFilter(terms.orderId)),
+    ]);
+    const draft = work?.files.at(-1);
+    if (
+      !work ||
+      !draft ||
+      !terms.work ||
+      work.state !== "awaiting-payment" ||
+      work.paid ||
+      work.customerId !== customerId ||
+      terms.work.customerId !== customerId ||
+      terms.work.taskId !== work.taskId ||
+      work.storeId !== terms.storeId ||
+      draft.id !== terms.work.fileId ||
+      draft.invalidatedByCartEdit ||
+      terms.lines.length !== lines.length ||
+      !lines.every((line) =>
+        terms.lines.some(
+          (charge) =>
+            charge.lineId === line.id &&
+            charge.productId === line.productId &&
+            charge.offerId === line.offerId &&
+            charge.quantity === line.quantity,
+        ),
+      )
+    ) {
+      throw new Error(
+        "Conflict error. The draft or purchase lines changed after the invoice was issued",
+      );
+    }
+  }
   async prepare(input: IPrepare) {
     return this.order.repository.withLifecycleLock(input.orderId, async () => {
-      const quote = await this.preview(input);
       const attempts = await this.attempts.walletCheckouts({
         orderIds: [input.orderId],
       });
-      const work = quote.work
-        ? await this.order.work.findByOrder(input.orderId)
-        : undefined;
-      const fixedResult = work?.workPricing?.mode === "fixed-result";
+      for (const { status, terms } of attempts) {
+        if (
+          status !== "requires_confirmation" ||
+          !terms.work?.fileId ||
+          Date.parse(terms.expiresAt) <= Date.now()
+        )
+          continue;
+        await this.assertUnpaid(input.orderId);
+        await this.verifyDraftInvoice(terms, input.customerId);
+        if (
+          terms.payerWalletId !== input.payerWalletId ||
+          terms.currencyId !== input.currencyId ||
+          terms.bank?.offerId !== input.offerId
+        ) {
+          throw new Error(
+            "Conflict error. The fixed result already has a pending wallet invoice",
+          );
+        }
+        return terms;
+      }
+      const quote = await this.preview(input);
       const termsForComparison = (terms: IWalletPurchaseQuote) => {
         const { id, expiresAt, bank, charges, ...purchase } = terms;
         return JSON.parse(
@@ -455,17 +514,8 @@ export class WalletSettlement {
           terms.payerWalletId === input.payerWalletId &&
           terms.currencyId === input.currencyId &&
           terms.bank?.offerId === input.offerId;
-        if (!sameMethod && !fixedResult) {
+        if (!sameMethod && !terms.work?.fileId) {
           continue;
-        }
-        if (
-          fixedResult &&
-          !sameMethod &&
-          Date.parse(terms.expiresAt) > Date.now()
-        ) {
-          throw new Error(
-            "Conflict error. The fixed result already has a pending wallet invoice",
-          );
         }
         if (
           sameMethod &&
@@ -480,6 +530,7 @@ export class WalletSettlement {
         await this.cancelAttempt(terms, attempt.invoiceId);
       }
       const payment = await this.order.paymentIntent.prepareWalletPayment({
+        ...(quote.work?.invoiceId && { invoiceId: quote.work.invoiceId }),
         amount: quote.amount,
         currencyId: quote.currencyId,
       });
@@ -544,10 +595,8 @@ export class WalletSettlement {
       order.status === "delivering" &&
       work?.kind === "individual-service" &&
       work.state === "awaiting-payment" &&
-      Boolean(
-        work.acceptedFileId ||
-        (work.workPricing?.mode === "fixed-result" && work.workPurchaseQuote),
-      ) &&
+      Boolean(work.files.at(-1)) &&
+      !work.files.at(-1)?.invalidatedByCartEdit &&
       !work.paid;
     const newCart = order?.type === "cart" && order.status === "new";
     return (
@@ -712,42 +761,44 @@ export class WalletSettlement {
         await reservations.lockOffers({
           offerIds: q.lines.map((line) => line.offerId),
         });
-        const current = await this.purchase(
-          q.orderId,
-          q.currencyId,
-          input.customerId,
-        );
-        if (
-          current.offerVersion !== q.offerVersion ||
-          current.storeId !== q.storeId ||
-          current.lines.length !== q.lines.length ||
-          !current.lines.every((line) =>
-            q.lines.some(
-              (savedLine) =>
-                savedLine.offerId === line.offerId &&
-                savedLine.lineId === line.lineId &&
-                savedLine.productId === line.productId &&
-                savedLine.quantity === line.quantity,
-            ),
-          ) ||
-          !new Money(current.amount).eq(q.amount) ||
-          (current.work?.fileId ?? null) !== (q.work?.fileId ?? null)
-        ) {
-          throw new Error(
-            "Conflict error. Cart or accepted work changed after checkout preview",
+        if (q.work?.fileId) {
+          await this.verifyDraftInvoice(q, input.customerId);
+        } else {
+          const current = await this.purchase(
+            q.orderId,
+            q.currencyId,
+            input.customerId,
           );
+          if (
+            current.offerVersion !== q.offerVersion ||
+            current.storeId !== q.storeId ||
+            current.lines.length !== q.lines.length ||
+            !current.lines.every((line) =>
+              q.lines.some(
+                (savedLine) =>
+                  savedLine.offerId === line.offerId &&
+                  savedLine.lineId === line.lineId &&
+                  savedLine.productId === line.productId &&
+                  savedLine.quantity === line.quantity,
+              ),
+            ) ||
+            !new Money(current.amount).eq(q.amount) ||
+            (current.work?.fileId ?? null) !== (q.work?.fileId ?? null)
+          ) {
+            throw new Error(
+              "Conflict error. Cart or accepted work changed after checkout preview",
+            );
+          }
         }
         const post = async (posting: IWalletPosting) => {
-          const receipt = await this.ledger.postWalletOperation({
-            ...posting,
-            operationType: "checkout",
-          });
-          await this.order.paymentIntent.finishWalletPayment({
-            paymentIntentId: q.id,
-            invoiceId: saved.invoiceId,
-            receiptId: receipt.id,
-            amount: q.amount,
-          });
+          const receipt = await this.ledger.postWalletOperation(
+            { ...posting, operationType: "checkout" },
+            {
+              invoiceId: saved.invoiceId,
+              paymentIntentId: q.id,
+              amount: q.amount,
+            },
+          );
           this.purchaseAllocations(q, receipt.amount);
           await this.allocations.create({
             data: {
@@ -756,7 +807,7 @@ export class WalletSettlement {
               variant: "purchase",
             },
           });
-          await reservations.consumeWalletPurchase(current.lines);
+          await reservations.consumeWalletPurchase(q.lines);
           const currencies = this.order.module.ordersToBillingModuleCurrencies;
           const existing = await currencies.find(orderFilter(q.orderId));
           const link = existing.find(
@@ -783,6 +834,7 @@ export class WalletSettlement {
                 id: randomUUID(),
                 paidAt: new Date().toISOString(),
                 transactionId: receipt.id,
+                invoiceId: saved.invoiceId,
               },
               state: "paid",
             });
@@ -969,74 +1021,146 @@ export class WalletSettlement {
     const links = await this.order.ordersToBillingModulePaymentIntents.find(
       orderFilter(orderId),
     );
-    const seen = new Set<string>();
-    for (const id of new Set(
-      links.map((l) => l.billingModulePaymentIntentId),
-    )) {
-      const intent = await this.order.paymentIntent.findById({ id });
-      if (
-        intent?.status !== "succeeded" ||
-        intent.checkoutProvider === "wallet"
-      ) {
-        continue;
-      }
-      const invoices =
-        await this.order.modules.billing.paymentIntentsToInvoices.find({
-          params: {
-            filters: {
-              and: [{ column: "paymentIntentId", method: "eq", value: id }],
-            },
+    const paymentIntentIds = [
+      ...new Set(links.map((link) => link.billingModulePaymentIntentId)),
+    ];
+    if (paymentIntentIds.length) {
+      const billing = this.order.modules.billing;
+      const byIds = (column: string, ids: string[]) => ({
+        params: {
+          filters: {
+            and: [{ column, method: "inArray" as const, value: ids }],
           },
-        });
-      for (const link of invoices) {
-        if (seen.has(link.invoiceId)) {
-          continue;
-        }
-        const invoice = await this.order.modules.billing.invoice.findById({
-          id: link.invoiceId,
-        });
-        if (invoice?.status !== "paid") {
-          continue;
-        }
-        const snapshots = links.filter(
-          (l) => l.billingModulePaymentIntentId === id && l.purchaseSnapshot,
+        },
+      });
+      const [intents, invoiceLinks, currencyLinks] = await Promise.all([
+        this.order.paymentIntent.find(byIds("id", paymentIntentIds)),
+        billing.paymentIntentsToInvoices.find(
+          byIds("paymentIntentId", paymentIntentIds),
+        ),
+        this.order.module.ordersToBillingModuleCurrencies.find(
+          orderFilter(orderId),
+        ),
+      ]);
+      const invoiceIds = [
+        ...new Set(invoiceLinks.map((link) => link.invoiceId)),
+      ];
+      if (invoiceIds.length) {
+        const [invoices, receiptLinks] = await Promise.all([
+          billing.invoice.find(byIds("id", invoiceIds)),
+          billing.invoicesToTransactions.find(byIds("invoiceId", invoiceIds)),
+        ]);
+        const payments = receiptLinks.filter(
+          (row) => row.variant === "payment",
         );
-        const snapshot =
-          snapshots.find((l) => l.purchaseSnapshot?.charge.role === "product")
-            ?.purchaseSnapshot ?? snapshots[0]?.purchaseSnapshot;
-        if (
-          sellerStoreId &&
-          (snapshot ? snapshot.charge.storeId !== sellerStoreId : !soleSeller)
-        ) {
-          continue;
-        }
-        const allocation =
-          await this.order.module.ordersToBillingModuleCurrencies.find(
-            orderFilter(orderId),
+        const paymentIds = receiptLinks
+          .filter(
+            (row) =>
+              row.variant === "payment" || row.variant === "provider-payment",
+          )
+          .map((row) => row.transactionId);
+        const transactions = paymentIds.length
+          ? await this.ledger.find(byIds("id", paymentIds))
+          : [];
+        for (const invoice of invoices) {
+          if (invoice.status !== "paid") continue;
+          const payment = payments.find((row) => row.invoiceId === invoice.id);
+          const receipt = transactions.find(
+            (row) => row.id === payment?.transactionId,
           );
-        const legacy =
-          allocation.find(
-            (l) => l.billingModuleCurrencyId === intent.checkoutCurrencyId,
-          ) ?? (allocation.length === 1 ? allocation[0] : undefined);
-        const amount = snapshot?.orderAmount ?? legacy?.amount;
-        const currencyId =
-          snapshot?.currencyId ?? legacy?.billingModuleCurrencyId;
-        if (!amount || !currencyId) {
-          continue;
+          if (payment && !receipt)
+            throw new Error(
+              "Conflict error. Invoice payment receipt is unavailable",
+            );
+          if (invoice.provider === "wallet") {
+            for (const item of items) {
+              if (
+                item.transactionId === receipt?.id ||
+                item.transactionId === invoice.providerId
+              )
+                item.invoiceId = invoice.id;
+            }
+            continue;
+          }
+          const ids = new Set(
+            invoiceLinks
+              .filter((row) => row.invoiceId === invoice.id)
+              .map((row) => row.paymentIntentId),
+          );
+          const succeeded = intents.filter(
+            (intent) => ids.has(intent.id) && intent.status === "succeeded",
+          );
+          if (!succeeded.length) continue;
+          const orderIntents = new Set(succeeded.map((intent) => intent.id));
+          const snapshots = links.flatMap((link) =>
+            orderIntents.has(link.billingModulePaymentIntentId) &&
+            link.purchaseSnapshot
+              ? [link.purchaseSnapshot]
+              : [],
+          );
+          const snapshot =
+            snapshots.find((entry) => entry.charge.role === "product") ??
+            snapshots[0];
+          if (
+            sellerStoreId &&
+            (snapshot ? snapshot.charge.storeId !== sellerStoreId : !soleSeller)
+          )
+            continue;
+          const currencyId =
+            snapshot?.currencyId ??
+            receipt?.currencyId ??
+            succeeded[0].checkoutCurrencyId;
+          const legacy =
+            currencyLinks.find(
+              (link) => link.billingModuleCurrencyId === currencyId,
+            ) ?? (currencyLinks.length === 1 ? currencyLinks[0] : undefined);
+          const denomination = currencyId ?? legacy?.billingModuleCurrencyId;
+          const amount = snapshot?.orderAmount ?? legacy?.amount;
+          if (amount == null || !denomination) continue;
+          const providerPayments: IOrderProviderPayment[] = [];
+          if (new Money(amount).eq(invoice.amount)) {
+            for (const link of receiptLinks) {
+              if (
+                link.invoiceId !== invoice.id ||
+                link.variant !== "provider-payment"
+              )
+                continue;
+              const applied = transactions.find(
+                (row) => row.id === link.transactionId,
+              );
+              if (!applied?.providerInvoicePaymentId)
+                throw new Error(
+                  "Conflict error. Invoice payment allocation is unavailable",
+                );
+              providerPayments.push({
+                invoicePaymentId: applied.providerInvoicePaymentId,
+                amount: new Money(applied.amount).toFixed(),
+                paymentId: applied.providerConfirmation,
+                chargeId: applied.providerChargeId ?? undefined,
+                balanceTransactionId:
+                  applied.providerBalanceTransactionId ?? undefined,
+              });
+            }
+          }
+          items.push({
+            ...(providerPayments.length > 0 && { providerPayments }),
+            id: invoice.id,
+            transactionId: receipt?.id ?? null,
+            orderId,
+            orderLineId: null,
+            purpose: "purchase",
+            currencyId: denomination,
+            amount: new Money(amount).toFixed(),
+            source: "external",
+            paymentIntentId: succeeded[0].id,
+            invoiceId: invoice.id,
+            provider: invoice.provider ?? undefined,
+            providerPaymentId: receipt?.providerConfirmation,
+            providerChargeId: receipt?.providerChargeId ?? undefined,
+            providerBalanceTransactionId:
+              receipt?.providerBalanceTransactionId ?? undefined,
+          });
         }
-        seen.add(invoice.id);
-        items.push({
-          id: invoice.id,
-          transactionId: null,
-          orderId,
-          orderLineId: null,
-          purpose: "purchase",
-          currencyId,
-          amount: new Money(amount).toFixed(),
-          source: "external",
-          paymentIntentId: id,
-          invoiceId: invoice.id,
-        });
       }
     }
     const totals: Record<

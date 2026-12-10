@@ -11,9 +11,10 @@ import { Select } from "@sps/ui-adapter";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import Link from "next/link";
-import type {
-  ICustomerWorkView,
-  IEcommerceCartSelection,
+import {
+  attachedProductDraftKey,
+  type ICustomerWorkView,
+  type IEcommerceCartSelection,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   getStoreOffersForProduct,
@@ -177,8 +178,7 @@ export function Component(props: IComponentPropsExtended) {
   const unavailableRateText = ru
     ? "Тариф сейчас недоступен."
     : "The rate is currently unavailable.";
-  const usesServiceDiscussion =
-    workQuery.data?.payAfterAcceptance || workMetered;
+  const usesServiceDiscussion = workQuery.data?.workPaymentMode || workMetered;
   const startsServiceDiscussion =
     props.openServiceDiscussionOnSubmit && usesServiceDiscussion;
   const workFundingRequired = Boolean(workQuery.data?.workFundingRequired);
@@ -235,7 +235,31 @@ export function Component(props: IComponentPropsExtended) {
       });
       workRequest.current = undefined;
       if (currentIdentity.current === identity) {
-        const href = `/${props.language}/social/chats/${result.chatId}/threads/${result.threadId}`;
+        const entryId = crypto.randomUUID();
+        const product = props.ecommerceModuleProduct;
+        const key = attachedProductDraftKey(
+          props.data.id,
+          result.chatId,
+          result.threadId,
+          entryId,
+        );
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({
+            storeId: consultationOffer.storeId,
+            productId: product.id,
+            offerId: consultationOffer.id,
+            title: {
+              [props.language]:
+                product.title?.[props.language] ||
+                product.title?.en ||
+                product.slug ||
+                (ru ? "Товар" : "Product"),
+            },
+            configurationKey: consultationOffer.configurationKey || undefined,
+          }),
+        );
+        const href = `/${props.language}/social/chats/${result.chatId}/threads/${result.threadId}?question=${entryId}`;
         setOpenedQuestion({ identity, href });
         router.push(href);
       }
@@ -1245,13 +1269,14 @@ export function Component(props: IComponentPropsExtended) {
                         : "Add to cart"}
               </Button>
             )}
-            {!workFundingRequired && workQuery.data?.payAfterAcceptance && (
-              <p className="text-xs text-muted-foreground">
-                {ru
-                  ? "Оплата откроется после принятия версии в обсуждении заказа."
-                  : "Payment opens after you accept a version in the order discussion."}
-              </p>
-            )}
+            {!workFundingRequired &&
+              workQuery.data?.workPaymentMode === "fixed-result" && (
+                <p className="text-xs text-muted-foreground">
+                  {ru
+                    ? "Черновик и счёт придут в чат заказа."
+                    : "The draft and invoice will appear in the order chat."}
+                </p>
+              )}
             {added ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {ru ? "Товар в корзине." : "Added to your cart."}

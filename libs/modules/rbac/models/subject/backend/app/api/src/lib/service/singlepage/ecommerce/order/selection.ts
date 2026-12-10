@@ -371,7 +371,7 @@ export class Service {
             await service.modules.ecommerce.storesToProducts.findById({
               id: targetId,
             });
-          if (target?.settings?.requiresResultAcceptance) {
+          if (target?.settings?.workPaymentMode) {
             await service.customerWork.assertOrderFunding({
               storeId: target.storeId,
               offerId: target.id,

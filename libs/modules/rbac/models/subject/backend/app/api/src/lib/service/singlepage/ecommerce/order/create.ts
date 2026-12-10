@@ -134,7 +134,7 @@ export class Service {
         if (currentOffer?.settings?.closedForNewOrders) {
           throw new Error("Conflict error. This offer is closed to new orders");
         }
-        if (currentOffer?.settings?.requiresResultAcceptance) {
+        if (currentOffer?.settings?.workPaymentMode) {
           await service.customerWork.assertOrderFunding({
             storeId: currentOffer.storeId,
             offerId: currentOffer.id,

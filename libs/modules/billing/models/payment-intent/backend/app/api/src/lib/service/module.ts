@@ -5,8 +5,18 @@ import { createService as createInvoiceService } from "@sps/billing/models/invoi
 import { createService as createPaymentIntentsToCurrenciesService } from "@sps/billing/relations/payment-intents-to-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createPaymentIntentsToInvoicesService } from "@sps/billing/relations/payment-intents-to-invoices/backend/app/api/src/lib/bootstrap";
 
+import { createService as createTransactionService } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
+
+import { createService as createInvoicesToTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/bootstrap";
+
 export function createModule(assembly: IAppAssembly) {
   return {
+    get invoicesToTransactions() {
+      return createInvoicesToTransactions(assembly);
+    },
+    get transaction() {
+      return createTransactionService(assembly);
+    },
     get currency() {
       return createCurrencyService(assembly);
     },

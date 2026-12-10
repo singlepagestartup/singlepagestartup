@@ -13,6 +13,7 @@ import { Component as PaymentIntentsToCurrencies } from "@sps/billing/relations/
 import { Component as PaymentIntentsToInvoices } from "@sps/billing/relations/payment-intents-to-invoices/frontend/component";
 import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
 import { Component as WidgetForm } from "@sps/billing/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
+import { useAdminRecords as useInvoicesToTransactionsRecords } from "@sps/billing/relations/invoices-to-transactions/sdk/client";
 import { useAdminRecords as useTransactionsToCurrenciesRecords } from "@sps/billing/relations/transactions-to-currencies/sdk/client";
 import { useAdminRecords as useTransactionsToTransactionsRecords } from "@sps/billing/relations/transactions-to-transactions/sdk/client";
 import { useAdminRecords as useTransactionsToWalletsRecords } from "@sps/billing/relations/transactions-to-wallets/sdk/client";
@@ -27,6 +28,10 @@ export const modelForms = {
 };
 
 export const relationBindings = {
+  "invoices-to-transactions": readOnlyRelationTable(
+    useInvoicesToTransactionsRecords,
+    relationOptions["invoices-to-transactions"],
+  ),
   "payment-intent": relationTable(
     PaymentIntent,
     relationOptions["payment-intent"],

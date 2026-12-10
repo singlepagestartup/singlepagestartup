@@ -33,7 +33,22 @@ jest.mock("@sps/file-storage/models/file/sdk/server", () => ({
  * Then: validated bytes and metadata are preserved and failures retain scope.
  */
 import { Handler } from "./index";
-function context(body: FormData) {
+const subject = {
+  modules: { knowledge: { source: mockScope } },
+  providerConnections: {
+    resolve: jest
+      .fn()
+      .mockRejectedValue(
+        new Error(
+          "Permission error. Configure an active provider API key for this agent",
+        ),
+      ),
+  },
+};
+function context(
+  body: FormData,
+  employee?: { storeId: string; subjectId: string },
+) {
   return {
     req: {
       method: "POST",
@@ -47,6 +62,7 @@ function context(body: FormData) {
         })[name],
       formData: async () => body,
     },
+    get: () => employee,
     json: (value: any) => value,
   } as any;
 }
@@ -66,7 +82,9 @@ it("rejects SVG uploads before persisting file or Source changes", async () => {
     "files",
     new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }),
   );
-  await expect(new Handler().execute(context(body))).rejects.toMatchObject({
+  await expect(
+    new Handler(subject as never).execute(context(body)),
+  ).rejects.toMatchObject({
     status: 400,
     message: expect.stringContaining("logo.svg"),
   });
@@ -82,7 +100,7 @@ it("preserves uploaded text bytes, filename and MIME type across FormData runtim
     }),
   );
   mockCreateFile.mockResolvedValue({ id: "uploaded" });
-  await new Handler().execute(context(body));
+  await new Handler(subject as never).execute(context(body));
   const uploaded = mockCreateFile.mock.calls[0][0].data.file;
   expect(uploaded.name).toBe("notes.txt");
   expect(uploaded.type).toBe("text/plain");
@@ -99,7 +117,9 @@ it("returns the rebuilt Source when removing an attachment", async () => {
   body.set("removeFileId", "first");
   body.set("expectedContentHash", "hash");
   mockSource.indexedContentHash = null;
-  const result = (await new Handler().execute(context(body))) as any;
+  const result = (await new Handler(subject as never).execute(
+    context(body),
+  )) as any;
   expect(mockSetFiles).toHaveBeenCalledWith(
     "source",
     ["second"],
@@ -114,9 +134,9 @@ it("rejects failed explicit reanalysis", async () => {
   const body = new FormData();
   body.set("reanalyze", "true");
   mockRebuild.mockRejectedValueOnce(new Error("Rebuild unavailable"));
-  await expect(new Handler().execute(context(body))).rejects.toThrow(
-    "Rebuild unavailable",
-  );
+  await expect(
+    new Handler(subject as never).execute(context(body)),
+  ).rejects.toThrow("Rebuild unavailable");
 });
 it("discards only new uploads if indexing fails", async () => {
   const body = new FormData();
@@ -128,7 +148,9 @@ it("discards only new uploads if indexing fails", async () => {
   mockRebuild.mockRejectedValueOnce(
     Object.assign(new Error("Index unavailable"), { status: 503 }),
   );
-  await expect(new Handler().execute(context(body))).rejects.toMatchObject({
+  await expect(
+    new Handler(subject as never).execute(context(body)),
+  ).rejects.toMatchObject({
     status: 503,
   });
   expect(mockDeleteFile).toHaveBeenCalledTimes(1);
@@ -139,15 +161,43 @@ it("discards only new uploads if indexing fails", async () => {
 it("rejects unattached files and prevents analysis after a stale Source conflict", async () => {
   const body = new FormData();
   body.set("removeFileId", "foreign");
-  await expect(new Handler().execute(context(body))).rejects.toThrow(
-    "not attached",
-  );
+  await expect(
+    new Handler(subject as never).execute(context(body)),
+  ).rejects.toThrow("not attached");
   expect(mockSetFiles).not.toHaveBeenCalled();
   body.set("removeFileId", "first");
   body.set("expectedContentHash", "stale");
   mockSetFiles.mockRejectedValue(new Error("Conflict error. Source changed"));
-  await expect(new Handler().execute(context(body))).rejects.toMatchObject({
+  await expect(
+    new Handler(subject as never).execute(context(body)),
+  ).rejects.toMatchObject({
     status: 409,
   });
   expect(mockRebuild).not.toHaveBeenCalled();
+});
+
+it("rejects employee file changes before upload or reindex when the employee has no active key", async () => {
+  const body = new FormData();
+  body.set("files", new File(["source"], "source.txt", { type: "text/plain" }));
+  const employee = { storeId: "store", subjectId: "employee" };
+  const env = jest.replaceProperty(process, "env", {
+    ...process.env,
+    KNOWLEDGE_EMBEDDING_PROVIDER: "openai",
+  });
+  try {
+    await expect(
+      new Handler(subject as never).execute(context(body, employee)),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(subject.providerConnections.resolve).toHaveBeenCalledWith(
+      "store",
+      "employee",
+      "embedding",
+      expect.any(Object),
+    );
+    expect(mockCreateFile).not.toHaveBeenCalled();
+    expect(mockSetFiles).not.toHaveBeenCalled();
+    expect(mockRebuild).not.toHaveBeenCalled();
+  } finally {
+    env.restore();
+  }
 });

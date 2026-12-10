@@ -1,7 +1,7 @@
 import type { CRUDService } from "@sps/shared-backend-api";
 import type { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
-import type { Table as Link } from "@sps/ecommerce/relations/offers-to-offers/backend/repository/database";
+import type { Table as Link } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/backend/repository/database";
 import type { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/repository/database";
 import type { Table as ProductAttribute } from "@sps/ecommerce/relations/products-to-attributes/backend/repository/database";
 import type { Table as StoreAttribute } from "@sps/ecommerce/relations/stores-to-attributes/backend/repository/database";
@@ -80,14 +80,14 @@ export class Service {
     const sourceIds = siblings.map((offer) => offer.id);
     const links = await this.list(
       this.dependencies.links,
-      "sourceOfferId",
+      "sourceStoresToProductsId",
       sourceIds,
     );
     const options = links.filter((link) => link.variant !== "fulfilled-by");
     const fulfilment = await this.list(
       this.dependencies.links,
-      "sourceOfferId",
-      options.map((link) => link.targetOfferId),
+      "sourceStoresToProductsId",
+      options.map((link) => link.targetStoresToProductsId),
     );
     const providers = [
       ...new Map(
@@ -99,8 +99,8 @@ export class Service {
     const offerIds = [
       ...roots,
       ...sourceIds,
-      ...options.map((link) => link.targetOfferId),
-      ...providers.map((link) => link.targetOfferId),
+      ...options.map((link) => link.targetStoresToProductsId),
+      ...providers.map((link) => link.targetStoresToProductsId),
     ];
     const offers = await this.list(this.dependencies.offers, "id", offerIds);
     const productIds = offers.map((offer) => offer.productId);
@@ -213,7 +213,11 @@ export class Service {
         params: {
           filters: {
             and: [
-              { column: "targetOfferId", method: "eq", value: offerId },
+              {
+                column: "targetStoresToProductsId",
+                method: "eq",
+                value: offerId,
+              },
               { column: "variant", method: "eq", value: "delivery" },
             ],
           },

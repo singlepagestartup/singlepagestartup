@@ -28,7 +28,14 @@ test("Billing Transaction stores scalar facts and identifies participants throug
   const identifiers = columns.filter(
     ([name, column]) => column.getSQLType() === "uuid" || /Ids?$/.test(name),
   );
-  expect(identifiers.map(([name]) => name)).toEqual(["id"]);
+  expect(
+    identifiers.map(([name, column]) => [name, column.getSQLType()]),
+  ).toEqual([
+    ["id", "uuid"],
+    ["providerInvoicePaymentId", "text"],
+    ["providerChargeId", "text"],
+    ["providerBalanceTransactionId", "text"],
+  ]);
 });
 
 test("each pair of business entities has one registered relation", () => {
@@ -130,7 +137,7 @@ test("the order file editor permits ordinary attachments and preserves workflow 
   }
 });
 
-test("separate Subject roles and a direct model association remain distinct", () => {
+test("separate Subject roles and store-owned funnels keep their relation endpoints", () => {
   const storeLinks = relationCatalog.find(
     ({ module, name }) =>
       module === "rbac" && name === "subjects-to-ecommerce-module-stores",
@@ -149,13 +156,30 @@ test("separate Subject roles and a direct model association remain distinct", ()
     "subject",
     "subjects-to-ecommerce-module-stores",
   ]);
-  const funnel = relationCatalog.find(
-    ({ module, name }) => module === "crm" && name === "funnel",
+  const ownership = relationCatalog.find(
+    ({ module, name }) =>
+      module === "ecommerce" && name === "stores-to-crm-module-funnels",
   );
-  expect(funnel).toMatchObject({
-    kind: "model",
-    fields: [{ column: "storeId", module: "ecommerce", name: "store" }],
-  });
+  expect(ownership?.kind).toBe("relation");
+  expect(ownership?.fields).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        column: "storeId",
+        module: "ecommerce",
+        name: "store",
+      }),
+      expect.objectContaining({
+        column: "funnelId",
+        module: "crm",
+        name: "funnel",
+      }),
+    ]),
+  );
+  expect(
+    relationCatalog.find(
+      ({ module, name }) => module === "crm" && name === "funnel",
+    ),
+  ).toBeUndefined();
 });
 
 test("the Subject endpoint opens the linked participant even for a provider owner", () => {

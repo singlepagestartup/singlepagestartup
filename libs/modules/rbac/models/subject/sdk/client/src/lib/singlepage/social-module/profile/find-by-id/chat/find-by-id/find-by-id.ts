@@ -31,6 +31,8 @@ export function action(props: IProps) {
     ...deriveTopicsFromPath(queryKey),
     "rbac.subjects-to-ecommerce-module-stores",
     "rbac.subjects-to-crm-module-tasks",
+    "crm.tasks",
+    "crm.funnels",
     "rbac.subjects-to-roles",
     "rbac.subjects-to-social-module-profiles",
     "rbac.subjects-to-social-module-chats",

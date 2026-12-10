@@ -5,7 +5,7 @@ import { Next } from "hono/types";
 import { inject, injectable } from "inversify";
 import { type IService } from "../../../../service";
 import { DI } from "../../../../di/constants";
-import { getHttpErrorType } from "@sps/backend-utils";
+import { getHttpErrorType, parseJsonFormData } from "@sps/backend-utils";
 import { applyOutputSchema } from "../../../../output-schema";
 
 @injectable()
@@ -19,16 +19,7 @@ export class Handler<
     try {
       const body = await c.req.parseBody();
 
-      if (typeof body["data"] !== "string") {
-        throw new Error(
-          "Validation error. Invalid body['data']: " +
-            body["data"] +
-            ". Expected string, got: " +
-            typeof body["data"],
-        );
-      }
-
-      const data = JSON.parse(body["data"]);
+      const data = parseJsonFormData(body.data);
 
       const entity = await this.service.create({ data });
 

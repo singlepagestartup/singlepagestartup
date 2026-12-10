@@ -41,6 +41,7 @@ export interface IComponentProps<
   getDeleteErrorMessage?: (error: unknown) => string | undefined;
   /** Keep edit actions available when the row cannot be selected. */
   selectionDisabled?: boolean;
+  preview?: (data: M) => ReactNode;
   /** Edit form callback for the current entity. */
   adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   detailsForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;

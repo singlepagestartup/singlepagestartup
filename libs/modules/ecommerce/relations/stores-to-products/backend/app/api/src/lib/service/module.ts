@@ -3,7 +3,7 @@ import { createService as createOrdersToBillingModuleCurrenciesService } from "@
 import { createService as createStoresToBillingModuleWalletsService } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
 import type { IAppAssembly } from "@sps/shared-backend-api";
 import { createService as createAttributeService } from "@sps/ecommerce/models/attribute/backend/app/api/src/lib/bootstrap";
-import { createService as createOffersToOffersService } from "@sps/ecommerce/relations/offers-to-offers/backend/app/api/src/lib/bootstrap";
+import { createService as createStoresToProductsToStoresToProductsService } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createProductService } from "@sps/ecommerce/models/product/backend/app/api/src/lib/bootstrap";
 import { createService as createStoresToProductsToAttributesService } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/app/api/src/lib/bootstrap";
 
@@ -38,8 +38,8 @@ export function createModule(assembly: IAppAssembly) {
     get attribute() {
       return createAttributeService(assembly);
     },
-    get offersToOffers() {
-      return createOffersToOffersService(assembly);
+    get storesToProductsToStoresToProducts() {
+      return createStoresToProductsToStoresToProductsService(assembly);
     },
     get product() {
       return createProductService(assembly);

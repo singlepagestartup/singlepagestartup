@@ -66,7 +66,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     walletAccounts: () => ({ data: undefined, isPending: false }),
     customerWork: () => ({ data: undefined }),
     customerWorkAvailability: () => ({
-      data: { consultation: false, order: false, payAfterAcceptance: false },
+      data: { consultation: false, order: false },
       isPending: false,
     }),
     changeCustomerWork: () => ({ isPending: false }),

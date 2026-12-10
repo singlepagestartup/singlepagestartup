@@ -2,12 +2,13 @@
 
 ## Purpose
 
-Identities store authentication credentials and account identifiers.
+Identities store authentication credentials, external account identifiers and provider credentials for agent execution.
 
 ## Fields
 
 - `id`: unique identifier (UUID).
-- `password`: hashed password.
+- `usage` distinguishes inbound authentication from outbound provider access.
+- `password` holds a bcrypt hash for email/password sign-in or the reusable API key for an `outbound_api` Identity.
 - `salt`: password salt.
 - `account`: external provider account identifier (used for OAuth providers, e.g. Google `sub`).
 - `email`: email address.
@@ -51,3 +52,15 @@ The generic `/:id/change-password` endpoint explicitly publishes
 `rbac.identities` and the Identity detail topic, so removing internal HTTP calls
 does not remove realtime invalidation. HTTP responses apply the Identity output
 schema at the boundary.
+
+## Provider credentials
+
+An administrator can set, replace or revoke a provider key on an agent Subject. A store owner can manage keys for the store’s agents. Each agent has its own outbound Identity, even when an operator enters the same key value for two agents. The provider connection operation returns connection metadata. The server
+reads the key for an authorized provider call. Someone who can read the Identity
+table or a full database backup can read the provider key.
+
+The generic repository projects Identity rows to public fields for every caller.
+HTTP, SDK and MCP responses omit `password`, `salt` and `code`, including for
+operators. Generic filters and sorting use the same public field list. Keep
+credential values out of Action payloads, logs, model prompts and error messages.
+The Identity repository disables both JSON dump and seed.

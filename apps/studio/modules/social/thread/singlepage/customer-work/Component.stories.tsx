@@ -34,7 +34,7 @@ const meta = {
     operator: "Алекс",
     handoff: "assistant",
     price: 4900,
-    resultStatus: "review",
+    resultStatus: "awaiting-payment",
     files: strategyFiles,
     messages: [
       {
@@ -52,9 +52,6 @@ const meta = {
     ],
     onSend: () => {},
     onHandoff: () => {},
-    onRevision: () => {},
-    onAccept: () => {},
-    onDecline: () => {},
     onCheckout: () => {},
   },
 } satisfies Meta<typeof Preview>;
@@ -62,12 +59,11 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
-export const Accepted: Story = {
+export const Paid: Story = {
   args: {
     handoff: "manager",
     operator: "Мария",
-    resultStatus: "accepted",
-    acceptedFileId: "partnerships-file",
+    resultStatus: "paid",
   },
 };
 export const Declined: Story = { args: { resultStatus: "declined" } };

@@ -5,7 +5,8 @@ import {
   logger,
   assertKnowledgeAttachmentBytes,
 } from "@sps/backend-utils";
-import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
+import type { Service as Subject } from "../../../../../../../../../../../../../service";
+import { Service as ProfileSources } from "../../../../../../../../../../../../../service/singlepage/social-module/profile/knowledge/sources";
 import { api as fileStorageFileApi } from "@sps/file-storage/models/file/sdk/server";
 import {
   RBAC_SECRET_KEY,
@@ -13,12 +14,20 @@ import {
 } from "@sps/shared-utils";
 
 export class Handler {
+  constructor(private readonly subject: Subject) {}
+
   async execute(c: Context): Promise<Response> {
     try {
       const sourceId = c.req.param("knowledgeModuleSourceId");
       if (!sourceId)
         throw new Error("Validation error. Knowledge Source is required.");
-      const knowledge = new KnowledgeService();
+      const employee =
+        c.req.method === "GET"
+          ? undefined
+          : c.get("storeEmployeeTrainingScope");
+      const knowledge = await new ProfileSources(this.subject).knowledgeFor(
+        employee,
+      );
       const source = knowledge.source;
       if (c.req.method === "GET") {
         const fileId = c.req.query("image");

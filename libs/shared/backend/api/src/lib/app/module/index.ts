@@ -14,9 +14,24 @@ import type {
   IAppRouteDescription,
   IApp as IDefaultApp,
 } from "../default/interface";
-import type { IApp, IModuleApps, IModuleChildApp } from "./interface";
+import type {
+  IApp,
+  IModuleApps,
+  IModuleChildApp,
+  IMountedApiModule,
+} from "./interface";
 
 export type { IApp, IModuleApps, IModuleAppEntry } from "./interface";
+
+export function mountApiModules<ENV extends Env>(
+  app: Hono<ENV>,
+  modules: Record<string, IMountedApiModule>,
+): void {
+  for (const [name, module] of Object.entries(modules)) {
+    module.configureRouting?.(modules);
+    app.route("/api/" + name, module.hono);
+  }
+}
 
 export function describeModuleRoutes(
   registry: IModuleApps,

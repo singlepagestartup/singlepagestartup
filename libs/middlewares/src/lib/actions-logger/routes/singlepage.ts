@@ -11,14 +11,4 @@ export const loggingRoutes: IRouteRule[] = [
       /\/api\/rbac\/subjects\/[a-zA-Z0-9-]+\/social-module\/profiles\/[a-zA-Z0-9-]+\/chats\/[a-zA-Z0-9-]+\/actions/,
     methods: ["POST", "PATCH", "DELETE"],
   },
-  {
-    regexPath:
-      /\/api\/rbac\/subjects\/[a-zA-Z0-9-]+\/social-module\/profiles\/[a-zA-Z0-9-]+\/chats\/[a-zA-Z0-9-]+\/messages/,
-    methods: ["POST"],
-  },
-  {
-    regexPath:
-      /\/api\/rbac\/subjects\/[a-zA-Z0-9-]+\/social-module\/profiles\/[a-zA-Z0-9-]+\/chats\/[a-zA-Z0-9-]+\/threads\/[a-zA-Z0-9-]+\/messages/,
-    methods: ["POST"],
-  },
 ];

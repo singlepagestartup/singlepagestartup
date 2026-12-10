@@ -34,6 +34,13 @@ properties:
     items: { type: object }
   stepKey: { type: string }
   requestDigest: { type: string, nullable: true }
+  decisionInput:
+    nullable: true
+    description: Editable saved copy of the stage decision request.
+    oneOf:
+      - type: array
+        items: { type: object }
+      - type: object
   publicationId: { type: string, format: uuid, nullable: true }
   assignmentRevision: { type: integer }
   capability:

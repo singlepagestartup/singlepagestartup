@@ -6,7 +6,7 @@ import { Table } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-sta
 import type {
   ITaskEventReferenceInput,
   ITaskEventReferenceValues,
-} from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
+} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import { customerWorkCartSelectionSchema } from "@sps/rbac/models/subject/sdk/model";
 import type { Repository } from "../../repository";
 
@@ -14,6 +14,10 @@ import type { Repository } from "../../repository";
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
   declare repository: Repository;
+
+  hasTerminalMessageWork(eventId: string) {
+    return this.repository.hasTerminalMessageWork(eventId);
+  }
 
   pendingStageEntries(input: Parameters<Repository["pendingStageEntries"]>[0]) {
     return this.repository.pendingStageEntries(input);
@@ -25,22 +29,17 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (!selection || !proposalId) {
       return { data: input };
     }
-    const sourceEventId =
-      input.kind === "customer-cart-approved" &&
-      input.causeType === "task-event"
-        ? input.causeId
-        : undefined;
     const { quoteVersion, amount } = selection;
     return {
       data: {
         ...input,
-        ...(sourceEventId && { causeId: null }),
         detail: { ...input.detail, cartSelection: { quoteVersion, amount } },
       },
       attach: async (id: string) => {
-        const [proposal] = await this.repository.proposalSelections([
-          proposalId,
-        ]);
+        const [proposal] = await this.repository.proposalSelections(
+          [proposalId],
+          id,
+        );
         const proposed = customerWorkCartSelectionSchema.safeParse(
           proposal?.result?.cartSelection,
         );
@@ -61,14 +60,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
             variant: "cart-proposal",
           },
         });
-        if (sourceEventId) {
-          const causes = await this.repository.proposalCauses([id]);
-          if (!causes.some(({ causeId }) => causeId === sourceEventId)) {
-            throw new Error(
-              "Conflict error. The source event must belong to this execution and task",
-            );
-          }
-        }
       },
     };
   }
@@ -78,23 +69,20 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (!eventIds.length) {
       return result;
     }
-    const [links, causes] = await Promise.all([
-      this.find({
-        params: {
-          filters: {
-            and: [
-              { column: "variant", method: "eq", value: "cart-proposal" },
-              {
-                column: "crmModuleTaskStageId",
-                method: "inArray",
-                value: eventIds,
-              },
-            ],
-          },
+    const links = await this.find({
+      params: {
+        filters: {
+          and: [
+            { column: "variant", method: "eq", value: "cart-proposal" },
+            {
+              column: "crmModuleTaskStageId",
+              method: "inArray",
+              value: eventIds,
+            },
+          ],
         },
-      }),
-      this.repository.proposalCauses(eventIds),
-    ]);
+      },
+    });
     const proposals = await this.repository.proposalSelections(
       links.map(({ executionId }) => executionId),
     );
@@ -116,9 +104,6 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         });
       }
     }
-    for (const { id, causeId } of causes) {
-      result.set(id, { ...result.get(id), causeId });
-    }
     return result;
   }
 
@@ -126,12 +111,14 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     executionId: string;
     crmModuleTaskStageId: string;
     crmModuleTaskStageEventId?: string;
+    originStage?: boolean;
     appliedRevision?: number;
   }) {
     return this.repository.withExecutionLock(input.executionId, async () => {
       const { executionId, crmModuleTaskStageId, crmModuleTaskStageEventId } =
         input;
-      if (crmModuleTaskStageEventId && input.appliedRevision !== undefined) {
+      const isOrigin = input.originStage || Boolean(crmModuleTaskStageEventId);
+      if (isOrigin && input.appliedRevision !== undefined) {
         throw new Error(
           "Validation error. Only a destination stage can record the applied revision",
         );
@@ -152,10 +139,10 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       });
       const stage = links.find(
         (row) =>
-          row.variant !== "event" &&
+          row.variant === (isOrigin ? "origin-stage" : "stage") &&
           row.crmModuleTaskStageId === crmModuleTaskStageId,
       );
-      if (!crmModuleTaskStageEventId && stage) {
+      if (!isOrigin && stage) {
         if (
           input.appliedRevision !== undefined &&
           stage.appliedRevision !== input.appliedRevision
@@ -168,7 +155,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       }
       const origin = links.find((row) => row.variant === "origin-stage");
       const event = links.find((row) => row.variant === "event");
-      if (crmModuleTaskStageEventId) {
+      if (isOrigin) {
         if (
           (origin && origin.crmModuleTaskStageId !== crmModuleTaskStageId) ||
           (event && event.crmModuleTaskStageId !== crmModuleTaskStageEventId)
@@ -177,7 +164,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
             "Conflict error. The execution already has an originating task stage",
           );
         }
-        if (origin && event) return origin;
+        if (origin && (!crmModuleTaskStageEventId || event)) return origin;
       }
       await this.repository.validateTaskStage(
         crmModuleTaskStageId,
@@ -193,12 +180,12 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           },
         });
       }
-      if (origin && crmModuleTaskStageEventId) return origin;
+      if (origin && isOrigin) return origin;
       return this.create({
         data: {
           executionId,
           crmModuleTaskStageId,
-          variant: crmModuleTaskStageEventId ? "origin-stage" : "stage",
+          variant: isOrigin ? "origin-stage" : "stage",
           appliedRevision: input.appliedRevision,
         },
       });

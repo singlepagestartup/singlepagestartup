@@ -78,6 +78,7 @@ export * from "./telegram-personal-ai-agent";
 export * from "./token-revocation";
 export * from "./crm-workspace";
 
+export * from "./attached-product";
 export * from "./customer-work";
 export * from "./storefront";
 export * from "./customer-order";

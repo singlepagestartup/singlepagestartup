@@ -217,7 +217,9 @@ it("shows token-funded work outside the postpayment section and checkout totals"
     ),
   ).toBeTruthy();
   expect(screen.getByRole("button", { name: "Перейти в чат" })).toBeTruthy();
-  expect(screen.queryByText("Оплата после принятия результата.")).toBeNull();
+  expect(
+    screen.queryByText("Оплатите счёт в чате после просмотра черновика."),
+  ).toBeNull();
   expect(screen.getByText("К оплате сейчас")).toBeTruthy();
   expect(screen.getByText("100 ₽")).toBeTruthy();
   expect(screen.queryByText("200 ₽")).toBeNull();
@@ -247,7 +249,7 @@ it("opens the service discussion and charges only the selected prepaid product i
     work: {
       orderId: "cover",
       storeId: "store",
-      paymentTiming: "after-acceptance",
+      paymentTiming: "fixed-result",
       state: "awaiting-result",
     },
     discussion: {
@@ -337,7 +339,7 @@ it("keeps a selected accepted result's checkout separate from prepaid products",
     work: {
       orderId: "cover",
       storeId: "store",
-      paymentTiming: "after-acceptance",
+      paymentTiming: "fixed-result",
       state: "awaiting-payment",
     },
   };
@@ -387,7 +389,7 @@ it("starts the discussion for the exact saved service order after an explicit cl
     work: {
       orderId: "cover",
       storeId: "store",
-      paymentTiming: "after-acceptance",
+      paymentTiming: "fixed-result",
       state: "requires-discussion",
     },
   };
@@ -427,7 +429,7 @@ it("offers no payment or unrelated chat when the store has no service funnel", (
     work: {
       orderId: "cover",
       storeId: "store",
-      paymentTiming: "after-acceptance",
+      paymentTiming: "fixed-result",
       state: "discussion-unavailable",
     },
   };
@@ -805,9 +807,7 @@ it("changes from Stripe to the test provider and reopens the cart with its curre
   const select = screen.getByRole("combobox", { name: "Способ оплаты" });
   expect(select.textContent).toContain("stripe");
   fireEvent.keyDown(select, { key: "Enter" });
-  fireEvent.click(
-    await screen.findByRole("option", { name: /^dummy$/ }),
-  );
+  fireEvent.click(await screen.findByRole("option", { name: /^dummy$/ }));
   expect(select.textContent).toContain("dummy");
   fireEvent.change(screen.getByLabelText("Email для чека"), {
     target: { value: "buyer@example.test" },

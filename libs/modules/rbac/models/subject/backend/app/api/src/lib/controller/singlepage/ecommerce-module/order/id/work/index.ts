@@ -1,6 +1,5 @@
 import { getFileContentHeaders, getHttpErrorType } from "@sps/backend-utils";
 import {
-  orderWorkDecisionSchema,
   orderWorkFulfillmentSchema,
   orderWorkScopeSchema,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
@@ -64,13 +63,8 @@ export class Handler {
         return c.json({ data });
       }
       const raw = await c.req.json().catch(() => null);
-      if (c.req.path.replace(/\/$/, "").endsWith("/fulfillment")) {
-        const input = orderWorkFulfillmentSchema.parse(raw);
-        const data = await this.service.fulfill(actorId, { ...input, orderId });
-        return c.json({ data });
-      }
-      const command = orderWorkDecisionSchema.parse(raw);
-      const data = await this.service.decision(actorId, orderId, command);
+      const input = orderWorkFulfillmentSchema.parse(raw);
+      const data = await this.service.fulfill(actorId, { ...input, orderId });
       return c.json({ data });
     } catch (error) {
       if (error instanceof z.ZodError) {

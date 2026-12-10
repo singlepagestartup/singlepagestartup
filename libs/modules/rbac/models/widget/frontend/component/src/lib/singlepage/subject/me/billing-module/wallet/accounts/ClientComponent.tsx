@@ -7,6 +7,7 @@ import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-buil
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IWalletPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
+import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
 import { Icon, Select } from "@sps/ui-adapter";
 import { WalletReceipt } from "./WalletReceipt";
 import { WalletOperation } from "./WalletOperation";
@@ -164,16 +165,30 @@ function Accounts({
     wallet?.bank &&
     rubId &&
     wallet.allowedCurrencyIds?.includes(rubId);
-  const name = (kind: string) =>
-    ({
-      deposit: ru ? "Пополнение счёта" : "Deposit",
-      reserve: ru ? "Резерв" : "Reservation",
-      checkout: ru ? "Оплата заказа" : "Order payment",
-      transfer: ru ? "Перевод" : "Transfer",
-      exchange: ru ? "Обмен" : "Exchange",
-      pay: ru ? "Оплата" : "Payment",
-      refund: ru ? "Возврат" : "Refund",
-    })[kind] ?? kind;
+  const name = ({ kind, status }: IAccountReceipt) => {
+    if (kind === "reserve") {
+      switch (status) {
+        case "held":
+          return ru ? "Резерв открыт" : "Active hold";
+        case "settled":
+          return ru ? "Резерв закрыт" : "Settled hold";
+        case "released":
+          return ru ? "Резерв снят" : "Released hold";
+        default:
+          return ru ? "Резерв" : "Hold";
+      }
+    }
+    return (
+      {
+        deposit: ru ? "Пополнение счёта" : "Deposit",
+        checkout: ru ? "Оплата заказа" : "Order payment",
+        transfer: ru ? "Перевод" : "Transfer",
+        exchange: ru ? "Обмен" : "Exchange",
+        pay: ru ? "Оплата" : "Payment",
+        refund: ru ? "Возврат" : "Refund",
+      }[kind] ?? kind
+    );
+  };
   function refreshAccounts() {
     setHistoryPages([]);
     void reading.refetch();
@@ -325,12 +340,20 @@ function Accounts({
                   className="flex min-h-12 w-full px-0 whitespace-normal items-center justify-between gap-3 border-b border-[#e8ebe4] py-3 text-left text-sm last:border-0"
                 >
                   <span>
-                    <strong>{name(r.kind)}</strong>
+                    <strong>{name(r)}</strong>
                     <small className="block">
                       {new Date(r.createdAt).toLocaleDateString(language)}
                     </small>
                   </span>
                   <span className="text-right">
+                    {r.reservationAmounts
+                      ?.filter((line) => line.walletId === wallet.id)
+                      .map((line) => (
+                        <span key={line.walletId} className="block">
+                          {line.advance && (ru ? "Аванс · " : "Advance · ")}
+                          {amount(line.amount)} {code(line.currencyId)}
+                        </span>
+                      ))}
                     {r.movements
                       .filter((m) => m.walletId === wallet.id)
                       .map((m, i) => (
@@ -448,6 +471,10 @@ function Accounts({
               {receipt ? (
                 <WalletReceipt
                   receipt={receipt}
+                  walletId={wallet.id}
+                  status={
+                    receipt.kind === "reserve" ? name(receipt) : receipt.status
+                  }
                   language={language}
                   currencyCode={code}
                   bankTitle={

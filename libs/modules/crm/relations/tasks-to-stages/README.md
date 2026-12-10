@@ -19,17 +19,17 @@ History reads resolve the stage key from Stage and the funnel from the task's
 primary funnel relation. A stage move without a command record leaves an
 internal visit at that task revision. History reads the previous stage from
 the latest earlier record, including those visits. Visits stay out of the
-customer and manager timelines. Queued work identifies its original request
-by the request's revision within the same task. The queue can use that revision
-before an RBAC Execution exists.
+customer and manager timelines. A technical stage entry that continues billed
+work carries the originating operation key. This lets the Subject settle the
+same customer reservation after the next stage finishes.
 
-RBAC links Subjects to events as actors, assignees or customers. Social links
-the incoming Message and the reply Action to the event. The API assembles
-these links when it reads history. It writes the event and its links in one
-transaction. `externalCause` holds the reference supplied by an external
-system when that system initiated the event.
+A chat message is published in its Social thread. The RBAC Subject reads the
+conversation and the current task stage when handling the input. The Execution
+links to its actual input and output messages. Social records authorship and
+read receipts per profile. Receiving a chat message creates no task history row.
 
-A customer message and its pending work share the same history row. The
-first enqueue sets `queuedAt`. Deferring work moves a pending row to the back
-of the queue. Acknowledgement clears `pending` and keeps `queuedAt` so a
-retried enqueue cannot reopen completed work.
+A technical event such as a payment or a scheduled reminder can request work.
+For a payment, the Subject looks up the payment notification by its published
+operation key. The pending flag and queue timestamp belong to that technical
+event. An acknowledgement finishes its work. The external system reference is
+stored in `externalCause`.

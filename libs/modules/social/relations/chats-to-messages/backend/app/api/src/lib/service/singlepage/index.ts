@@ -8,6 +8,10 @@ import { Table } from "@sps/social/relations/chats-to-messages/backend/repositor
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  protected override insert(data: Record<string, unknown>) {
+    return this.module.message.recordLink(() => super.insert(data));
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

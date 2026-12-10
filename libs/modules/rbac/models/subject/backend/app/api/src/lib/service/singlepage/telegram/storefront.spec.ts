@@ -61,7 +61,7 @@ function fixture() {
     module: {
       identity: { find: jest.fn().mockResolvedValue([{ id: "identity" }]) },
       subjectsToIdentities: {
-        find: jest.fn().mockResolvedValue([{ id: "owner" }]),
+        find: jest.fn().mockResolvedValue([{ subjectId: "buyer" }]),
       },
     },
     modules: {

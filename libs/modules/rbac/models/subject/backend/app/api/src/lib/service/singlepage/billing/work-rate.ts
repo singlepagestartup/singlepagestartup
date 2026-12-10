@@ -6,10 +6,6 @@ import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-produc
 const Money = Decimal.clone({ precision: 56 });
 
 export class WorkRate {
-  static requestCharge(usd: string, markupPercent: string) {
-    return new Money(usd).times(new Money(markupPercent).div(100).plus(1));
-  }
-
   static providerCost(usd: string) {
     return new Money(usd);
   }

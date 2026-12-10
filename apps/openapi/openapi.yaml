@@ -146,6 +146,10 @@ paths:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1ecommerce-module~1orders~1payment-intents~1{provider}~1webhook"
   /rbac/subjects/ecommerce-module/orders/payment-intents/{id}/check:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1ecommerce-module~1orders~1payment-intents~1{id}~1check"
+  /rbac/subjects/{id}/provider-connections:
+    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1provider-connections"
+  /rbac/subjects/{id}/stores/{storeId}/provider-connections:
+    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1{id}~1stores~1{storeId}~1provider-connections"
   /rbac/subjects:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects"
   /rbac/subjects/count:
@@ -345,12 +349,18 @@ paths:
     $ref: "../../libs/modules/rbac/relations/subjects-to-social-module-profiles/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-social-module-profiles~1{id}"
 
   # rbac/models/execution
+  /rbac/executions/admin-records/{id}:
+    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1admin-records~1{id}"
   /rbac/executions/admin-records:
     $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1admin-records"
   /rbac/executions/{id}/knowledge-index:
     $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1{id}~1knowledge-index"
   /rbac/executions/cron:
     $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1cron"
+
+  # rbac/relations/executions-to-social-module-messages
+  /rbac/executions-to-social-module-messages/admin-records:
+    $ref: "../../libs/modules/rbac/relations/executions-to-social-module-messages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-social-module-messages~1admin-records"
 
   # rbac/relations/subjects-to-executions
   /rbac/subjects-to-executions/admin-records:
@@ -397,6 +407,8 @@ paths:
     $ref: "../../libs/modules/agent/models/agent/sdk/model/src/lib/paths.yaml#/paths/~1agent~1agents~1rbac-module-subjects-delete-anonymous"
   /agent/agents/rbac-module-subjects-check:
     $ref: "../../libs/modules/agent/models/agent/sdk/model/src/lib/paths.yaml#/paths/~1agent~1agents~1rbac-module-subjects-check"
+  /agent/agents/rbac-module-executions-check:
+    $ref: "../../libs/modules/agent/models/agent/sdk/model/src/lib/paths.yaml#/paths/~1agent~1agents~1rbac-module-executions-check"
 
   # agent/widget
   /agent/widgets:
@@ -465,6 +477,9 @@ paths:
   /billing/widgets/{id}:
     $ref: "../../libs/modules/billing/models/widget/sdk/model/src/lib/paths.yaml#/paths/~1billing~1widgets~1{id}"
 
+  # billing/relations/invoices-to-transactions
+  /billing/invoices-to-transactions/admin-records:
+    $ref: "../../libs/modules/billing/relations/invoices-to-transactions/sdk/model/src/lib/paths.yaml#/paths/~1billing~1invoices-to-transactions~1admin-records"
   # billing/relations/transactions-to-currencies
   /billing/transactions-to-currencies/admin-records:
     $ref: "../../libs/modules/billing/relations/transactions-to-currencies/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-currencies~1admin-records"
@@ -914,13 +929,13 @@ paths:
     $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-attributes/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-products-to-attributes~1count"
   /ecommerce/stores-to-products-to-attributes/{id}:
     $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-attributes/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-products-to-attributes~1{id}"
-  # ecommerce/relations/offers-to-offers
-  /ecommerce/offers-to-offers:
-    $ref: "../../libs/modules/ecommerce/relations/offers-to-offers/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1offers-to-offers"
-  /ecommerce/offers-to-offers/count:
-    $ref: "../../libs/modules/ecommerce/relations/offers-to-offers/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1offers-to-offers~1count"
-  /ecommerce/offers-to-offers/{id}:
-    $ref: "../../libs/modules/ecommerce/relations/offers-to-offers/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1offers-to-offers~1{id}"
+  # ecommerce/relations/stores-to-products-to-stores-to-products
+  /ecommerce/stores-to-products-to-stores-to-products:
+    $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-products-to-stores-to-products"
+  /ecommerce/stores-to-products-to-stores-to-products/count:
+    $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-products-to-stores-to-products~1count"
+  /ecommerce/stores-to-products-to-stores-to-products/{id}:
+    $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-products-to-stores-to-products~1{id}"
 
   # ecommerce/relations/widgets-to-categories
   /ecommerce/widgets-to-categories:
@@ -1763,10 +1778,10 @@ components:
       $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-attributes/sdk/model/src/lib/ecommerce-stores-to-products-to-attributes.yaml"
     "ecommerce-stores-to-products-to-attributes-input":
       $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-attributes/sdk/model/src/lib/ecommerce-stores-to-products-to-attributes-input.yaml"
-    "ecommerce-offers-to-offers":
-      $ref: "../../libs/modules/ecommerce/relations/offers-to-offers/sdk/model/src/lib/ecommerce-offers-to-offers.yaml"
-    "ecommerce-offers-to-offers-input":
-      $ref: "../../libs/modules/ecommerce/relations/offers-to-offers/sdk/model/src/lib/ecommerce-offers-to-offers-input.yaml"
+    "ecommerce-stores-to-products-to-stores-to-products":
+      $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model/src/lib/ecommerce-stores-to-products-to-stores-to-products.yaml"
+    "ecommerce-stores-to-products-to-stores-to-products-input":
+      $ref: "../../libs/modules/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model/src/lib/ecommerce-stores-to-products-to-stores-to-products-input.yaml"
     "ecommerce-widgets-to-categories":
       $ref: "../../libs/modules/ecommerce/relations/widgets-to-categories/sdk/model/src/lib/ecommerce-widgets-to-categories.yaml"
     "ecommerce-widgets-to-categories-input":

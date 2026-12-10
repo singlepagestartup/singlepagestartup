@@ -1,0 +1,11 @@
+type: object
+required:
+  [id, variant, createdAt, updatedAt, transactionId, invoiceId, orderIndex]
+properties:
+  id: { type: string, format: uuid }
+  variant: { type: string, enum: [payment, wallet-deposit, provider-payment] }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  transactionId: { type: string, format: uuid }
+  invoiceId: { type: string, format: uuid }
+  orderIndex: { type: integer }

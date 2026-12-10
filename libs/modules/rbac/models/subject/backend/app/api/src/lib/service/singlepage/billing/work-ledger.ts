@@ -1,3 +1,7 @@
+import type {
+  IExecution,
+  Service as Executions,
+} from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage";
 import type { Service as SettlementLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
 import type { Service as FundingOrders } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/app/api/src/lib/service";
 import type { Service as FundingAssignments } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/backend/app/api/src/lib/service";
@@ -5,7 +9,6 @@ import type { Service as ExecutionTransactions } from "@sps/rbac/relations/execu
 import { isDeepStrictEqual } from "node:util";
 import Decimal from "decimal.js";
 import { z } from "zod";
-import { WorkRate } from "./work-rate";
 import type { Service as Transactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/service";
 import type { Service as Subjects } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/service";
 
@@ -84,6 +87,7 @@ export class WorkLedger {
     private readonly transactions: Transactions,
     private readonly subjects: Subjects,
     private readonly executionTransactions: ExecutionTransactions,
+    private readonly executions: () => Promise<Executions>,
     private readonly balances: Balances,
     private readonly transactionWallets: Parties,
     private readonly settlements: SettlementLinks,
@@ -186,8 +190,8 @@ export class WorkLedger {
     }
   }
 
-  private previous(
-    row: IReceipt,
+  private previous<T extends IReceipt>(
+    row: T,
     input: IOperation,
     kind: IReceipt["kind"],
     budget?: string,
@@ -438,7 +442,6 @@ export class WorkLedger {
           ? {
               payer: terms.workFunding.payer,
               actualCost: terms.workFunding.actualCost,
-              requestMarkupPercent: terms.workFunding.requestMarkupPercent,
             }
           : undefined,
       },
@@ -486,7 +489,27 @@ export class WorkLedger {
     });
   }
 
-  async reserve(data: IReservation) {
+  async reserve(data: IReservation & { executionId: string; eventId: string }) {
+    if (!data.executionId || data.purpose === "customer-work-hold") {
+      throw new Error(
+        "Validation error. A provider reservation requires its execution",
+      );
+    }
+    const executions = await this.executions();
+    return executions.withReservationExecution(
+      data.executionId,
+      (execution, checkNewReservation) =>
+        this.reserveFunds(data, { execution, checkNewReservation }),
+    );
+  }
+
+  private async reserveFunds(
+    data: IReservation,
+    origin?: {
+      execution: IExecution;
+      checkNewReservation: () => Promise<void>;
+    },
+  ) {
     const {
       executionId,
       budget,
@@ -512,7 +535,6 @@ export class WorkLedger {
             precision: z.number().int().min(0).max(18),
             assignmentId: z.uuid().optional(),
             orderId: z.uuid().optional(),
-            requestMarkupPercent: amount.optional(),
             requestHoldId: z.uuid().optional(),
           })
           .strict()
@@ -542,8 +564,8 @@ export class WorkLedger {
       );
     }
     const holdId = workFunding?.requestHoldId;
-    const isRequestHold = workFunding?.requestMarkupPercent !== undefined;
-    if (executionId && (!eventId || isRequestHold)) {
+    const isRequestHold = input.purpose === "customer-work-hold";
+    if (!isRequestHold && (!executionId || !eventId)) {
       throw new Error(
         "Validation error. An execution reservation requires its originating work event",
       );
@@ -554,9 +576,8 @@ export class WorkLedger {
       (isRequestHold &&
         (!eventId ||
           input.operationKey !== requestKey(eventId) ||
-          input.purpose !== "customer-work-hold" ||
           workFunding?.payer !== "customer" ||
-          !workFunding.orderId ||
+          !workFunding?.orderId ||
           workFunding.provider ||
           holdId))
     ) {
@@ -566,6 +587,7 @@ export class WorkLedger {
     return this.withLocks(
       [
         ...this.keys(input),
+        ...(executionId ? [`execution:${executionId}`] : []),
         ...(holdId ? [`request-hold:${holdId}`] : []),
         `task-budget:${input.storeId}:${input.taskId}:${input.currencyId}`,
       ],
@@ -574,6 +596,41 @@ export class WorkLedger {
           input.storeId,
           input.operationKey,
         );
+        if (executionId) {
+          const execution = origin?.execution;
+          if (
+            !origin ||
+            !execution ||
+            (!prior &&
+              !["dispatching", "reserved"].includes(execution.state)) ||
+            execution.storeId !== input.storeId ||
+            execution.taskId !== input.taskId ||
+            execution.eventId !== eventId ||
+            execution.requesterId !== input.actorId ||
+            execution.currencyId !== input.currencyId ||
+            !new Money(execution.maximum).eq(input.amount) ||
+            (!prior &&
+              (execution.executorId !== input.recipientId ||
+                (workFunding?.provider &&
+                  execution.executorId !== workFunding.provider.subjectId)))
+          ) {
+            throw new Error(
+              "Conflict error. The reservation differs from its execution",
+            );
+          }
+          if (!prior) {
+            await origin.checkNewReservation();
+          }
+          const linked = await this.reservationLink(executionId);
+          if (
+            (linked ?? null) !== (prior?.id ?? null) ||
+            (prior && prior.executionId !== executionId)
+          ) {
+            throw new Error(
+              "Conflict error. The reservation belongs to a different execution",
+            );
+          }
+        }
         if (prior) {
           if (
             !isDeepStrictEqual(
@@ -597,8 +654,8 @@ export class WorkLedger {
             hold.state !== "held" ||
             hold.taskId !== input.taskId ||
             hold.currencyId !== input.currencyId ||
-            hold.workFunding?.requestMarkupPercent === undefined ||
-            hold.workFunding.orderId !== workFunding?.orderId
+            hold.purpose !== "customer-work-hold" ||
+            hold.workFunding?.orderId !== workFunding?.orderId
           ) {
             throw new Error(
               "Conflict error. Customer work hold is unavailable",
@@ -640,8 +697,9 @@ export class WorkLedger {
       eventId: string;
     },
   ) {
-    return this.reserve({
+    return this.reserveFunds({
       ...data,
+      executionId: undefined,
       purpose: "customer-work-hold",
       operationKey: requestKey(data.eventId),
     });
@@ -671,8 +729,8 @@ export class WorkLedger {
         if (
           current.operationKey !== requestKey(eventId) ||
           !current.taskId ||
-          terms?.requestMarkupPercent === undefined ||
-          !terms.orderId
+          current.purpose !== "customer-work-hold" ||
+          !terms?.orderId
         ) {
           throw new Error(
             "Conflict error. Customer work hold terms are missing",
@@ -689,32 +747,15 @@ export class WorkLedger {
         if (work.some(({ state }) => state === "held")) {
           return false;
         }
-        let actionCharges = new Money(0);
-        let unpaidProviderCost = new Money(0);
+        let total = new Money(0);
         for (const row of work) {
-          const perAction = await this.subjects.byKey(
+          const charge = await this.subjects.byKey(
             storeId,
             `settlement:${row.id}:customer`,
           );
-          if (perAction) {
-            actionCharges = actionCharges.plus(perAction.amount);
-          } else {
-            unpaidProviderCost = unpaidProviderCost.plus(
-              row.settlement?.workAmount ?? "0",
-            );
+          if (charge) {
+            total = total.plus(charge.amount);
           }
-        }
-        const amount = WorkRate.requestCharge(
-          unpaidProviderCost.toFixed(),
-          terms.requestMarkupPercent,
-        ).toDecimalPlaces(terms.precision, Decimal.ROUND_HALF_UP);
-        const total = actionCharges.plus(amount);
-        let settlement: IReceipt | undefined;
-        if (amount.gt(0)) {
-          settlement = await this.post(
-            { ...payment, amount: amount.toFixed() },
-            current,
-          );
         }
         await this.transactions.update({
           id: current.id,
@@ -724,9 +765,6 @@ export class WorkLedger {
             updatedAt: new Date(),
           },
         });
-        if (settlement) {
-          await this.allocateWorkExpense?.(settlement, terms.orderId);
-        }
         return true;
       },
     );
@@ -743,6 +781,43 @@ export class WorkLedger {
     providerReservationId?: string;
     amount: string;
   }) {
+    const executions = await this.executions();
+    const execution = await executions.findExecution(input.executionId);
+    if (
+      !execution ||
+      execution.storeId !== input.storeId ||
+      execution.taskId !== input.taskId ||
+      execution.currencyId !== input.currencyId
+    ) {
+      throw new Error(
+        "Conflict error. The customer payment requires its execution",
+      );
+    }
+    const linked = await this.reservationLink(execution.id);
+    if (linked !== input.providerReservationId) {
+      throw new Error(
+        "Conflict error. The provider reservation belongs to a different execution",
+      );
+    }
+    if (linked) {
+      const reservation = await this.reservationForExecution(
+        input.storeId,
+        execution.id,
+      );
+      if (
+        reservation.workFunding?.requestHoldId !== input.holdId ||
+        (reservation.workFunding?.orderId &&
+          reservation.workFunding.orderId !== input.orderId)
+      ) {
+        throw new Error(
+          "Conflict error. The execution's customer hold or order changed",
+        );
+      }
+    } else if (input.holdId) {
+      throw new Error(
+        "Conflict error. An execution reservation is required to charge a customer hold",
+      );
+    }
     const amount = new Money(input.amount);
     if (amount.isZero()) {
       const charge = await this.transactions.createFinancialRecord({
@@ -818,42 +893,83 @@ export class WorkLedger {
   }
 
   async reservationById(storeId: string, reservationId: string) {
-    const [reservation] = await this.subjects.byTransactionIds(storeId, [
-      reservationId,
-    ]);
-    if (!reservation || reservation.kind !== "reserve") {
+    const rows = await this.subjects.byTransactionIds(storeId, [reservationId]);
+    const [reservation] = rows;
+    if (rows.length !== 1 || !reservation || reservation.kind !== "reserve") {
       throw new Error("Not found. Work reservation");
     }
     return reservation;
   }
 
-  async changeProviderWorkByReservationId(
+  private async reservationLink(executionId: string) {
+    const links = await this.executionTransactions.find({
+      params: {
+        filters: {
+          and: [
+            { column: "executionId", method: "eq", value: executionId },
+            { column: "variant", method: "eq", value: "reservation" },
+          ],
+        },
+        limit: 2,
+      },
+    });
+    if (links.length > 1) {
+      throw new Error(
+        "Conflict error. The execution has multiple reservations",
+      );
+    }
+    return links[0]?.billingModuleTransactionId;
+  }
+
+  async reservationForExecution(storeId: string, executionId: string) {
+    const id = await this.reservationLink(executionId);
+    if (!id) {
+      throw new Error("Not found. Provider execution reservation");
+    }
+    const receipt = await this.reservationById(storeId, id);
+    if (
+      receipt.executionId !== executionId ||
+      receipt.purpose === "customer-work-hold"
+    ) {
+      throw new Error(
+        "Conflict error. The reservation belongs to a different execution",
+      );
+    }
+    return receipt;
+  }
+
+  async changeProviderWork(
     storeId: string,
-    reservationId: string,
+    executionId: string,
     update: (
       previous: IReceipt["providerWork"],
     ) => NonNullable<IReceipt["providerWork"]>,
   ) {
-    const reservation = await this.reservationById(storeId, reservationId);
+    const reservation = await this.reservationForExecution(
+      storeId,
+      executionId,
+    );
     return this.withLocks(
       [`key:${storeId}:${reservation.operationKey}`],
       async () => {
-        const current = await this.reservationById(storeId, reservationId);
         await this.subjects.updateProviderWork(
-          current,
-          update(current.providerWork),
+          storeId,
+          executionId,
+          reservation.id,
+          update,
         );
-        return this.reservationById(storeId, reservationId);
+        return this.reservationForExecution(storeId, executionId);
       },
     );
   }
 
-  async advanceByReservationId(data: IOperation, reservationId: string) {
-    const reservation = await this.reservationById(data.storeId, reservationId);
-    return this.advance(data, reservation.operationKey, reservationId);
-  }
-
-  async advance(data: IOperation, reservationKey: string, expectedId?: string) {
+  async advanceForExecution(data: IOperation, executionId: string) {
+    const reservation = await this.reservationForExecution(
+      data.storeId,
+      executionId,
+    );
+    const reservationKey = reservation.operationKey;
+    const expectedId = reservation.id;
     const input = operation.parse(data);
     this.positive(input);
     return this.withLocks(
@@ -864,6 +980,15 @@ export class WorkLedger {
           reservationKey,
           expectedId,
         );
+        if (
+          row.providerWork?.executorId !== input.recipientId ||
+          !row.providerWork.connectionId ||
+          row.providerWork.providerSettlement === "external"
+        ) {
+          throw new Error(
+            "Conflict error. The advance must pay the execution's provider",
+          );
+        }
         const previous = await this.subjects.byKey(
           input.storeId,
           input.operationKey,
@@ -876,9 +1001,8 @@ export class WorkLedger {
         }
         const advanced = new Money(row.advanceAmount).plus(input.amount);
         if (
-          row.workFunding?.requestMarkupPercent !== undefined ||
+          row.purpose === "customer-work-hold" ||
           row.workFunding?.requestHoldId !== undefined ||
-          row.providerWork?.providerMode === "server" ||
           (row.workFunding?.provider &&
             row.workFunding.provider.subjectId !== input.recipientId) ||
           row.state !== "held" ||
@@ -949,7 +1073,7 @@ export class WorkLedger {
       [...wallets, `key:${storeId}:${reservationKey}`],
       async () => {
         const row = await this.reservation(storeId, reservationKey, first.id);
-        if (row.workFunding?.requestMarkupPercent !== undefined) {
+        if (row.purpose === "customer-work-hold") {
           throw new Error(
             "Conflict error. Finish the original request to release its hold",
           );
@@ -996,6 +1120,7 @@ export class WorkLedger {
     if (
       !row ||
       row.kind !== "reserve" ||
+      (!row.executionId && row.purpose !== "customer-work-hold") ||
       (expectedId && row.id !== expectedId)
     ) {
       throw new Error("Not found. Work reservation");
@@ -1046,7 +1171,7 @@ export class WorkLedger {
     const compute = new Money(input.providerAmount ?? "0");
     const server = row.providerWork?.providerMode === "server";
     const funding = row.workFunding;
-    if (funding?.requestMarkupPercent !== undefined) {
+    if (row.purpose === "customer-work-hold") {
       throw new Error(
         "Conflict error. Finish the original request to settle its hold",
       );
@@ -1079,6 +1204,9 @@ export class WorkLedger {
       (input.providerSubjectId === undefined) !==
         (input.providerAmount === undefined) ||
       (agent && agent.subjectId !== input.providerSubjectId) ||
+      (hasProviderTransfer &&
+        (agent?.subjectId ?? row.providerWork?.executorId) !==
+          input.providerSubjectId) ||
       row.recipientId !== input.recipientId ||
       (!funding?.actualCost && work.gt(row.amount)) ||
       compute.gt(work) ||

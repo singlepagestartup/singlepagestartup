@@ -7,5 +7,8 @@ export const associations = {
 } as const;
 export const endpointColumns = {
   "orders-to-products-to-orders-to-products": ["parentLineId", "childLineId"],
-  "offers-to-offers": ["sourceOfferId", "targetOfferId"],
+  "stores-to-products-to-stores-to-products": [
+    "sourceStoresToProductsId",
+    "targetStoresToProductsId",
+  ],
 } as const;

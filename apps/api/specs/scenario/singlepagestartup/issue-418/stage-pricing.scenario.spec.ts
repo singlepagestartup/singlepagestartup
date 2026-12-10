@@ -1,3 +1,4 @@
+import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { workAccounts } from "../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
@@ -17,13 +18,8 @@ import { loadScenarioEnv } from "../issue-154/test-utils/env";
 
 loadScenarioEnv();
 const rollback = new Error("Rollback stage pricing fixtures");
-const originalKey = process.env.OPEN_AI_API_KEY;
+const credential = "stage-pricing-employee-key";
 afterAll(async () => {
-  if (originalKey === undefined) {
-    delete process.env.OPEN_AI_API_KEY;
-  } else {
-    process.env.OPEN_AI_API_KEY = originalKey;
-  }
   await getPostgresClient().end();
   resetPostgresClient();
   const kv = new KvProvider({ type: KV_PROVIDER }).client;
@@ -69,10 +65,13 @@ it.each([
           });
         }
         expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
+        expect(
+          new Headers(options?.headers).get("authorization") ===
+            `Bearer ${credential}`,
+        ).toBe(true);
         return reply();
       });
     try {
-      process.env.OPEN_AI_API_KEY = "synthetic-only";
       await getDrizzle({}).transaction((tx) =>
         withConsistencyDatabase(tx, async () => {
           const worker = createService(createAppAssembly());
@@ -150,12 +149,11 @@ it.each([
             instruction: "Answer the question",
             actions: [],
           };
-          await crm.funnel.save({
+          await ecommerce.storesToCrmModuleFunnels.save({
             storeId: store.id,
             name: "Offer advice",
             kind: "consultation",
             definition: { initialStageId: "reply", stages: [stage] },
-            bindings: { offerIds: [offer.id] },
           });
           if (balance !== "0") {
             await billing.walletsToCurrencies.applyDelta(
@@ -173,25 +171,54 @@ it.each([
             operationKey: randomUUID(),
           });
           const scope = { storeId: store.id, taskId: initial.taskId };
-          const posted = await work.execute(buyer.id, {
-            ...scope,
-            operation: "message",
-            text: "Product details?",
-            operationKey: randomUUID(),
+          const askQuestion = async (text: string) => {
+            const posted = await work.execute(buyer.id, {
+              ...scope,
+              operation: "message",
+              text,
+              operationKey: randomUUID(),
+            });
+            const question = posted.messages.find((it) => it.body === text);
+            if (!question) {
+              throw new Error("Missing question");
+            }
+            const event = await work.pendingForMessage({
+              threadId: posted.threadId,
+              messageId: question.id,
+            });
+            if (!event) {
+              throw new Error("Missing work event");
+            }
+            return event;
+          };
+          const unavailable = await askQuestion("Can you work without a key?");
+          const operations = () =>
+            rbac.subject.providerConnections
+              .list(owner.id, store.id)
+              .then((report) => report.operations);
+          const before = await operations();
+          const beforeCalls = http.mock.calls.length;
+          await expect(worker.dispatch(unavailable)).resolves.toEqual({
+            id: unavailable.eventId,
+            state: "delivered",
           });
-          const question = posted.messages.find(
-            (it) => it.body === "Product details?",
+          const conversation = await work.viewForThread(
+            buyer.id,
+            initial.threadId,
           );
-          if (!question) {
-            throw new Error("Missing question");
-          }
-          const event = await work.pendingForMessage({
-            threadId: posted.threadId,
-            messageId: question.id,
-          });
-          if (!event) {
-            throw new Error("Missing work event");
-          }
+          expect(conversation?.messages.map((entry) => entry.body)).toContain(
+            "Для этого агента не настроен ключ провайдера. Обратитесь к владельцу магазина.",
+          );
+          expect(await operations()).toEqual(before);
+          expect(http.mock.calls).toHaveLength(beforeCalls);
+          await connectAgentProvider(
+            rbac.subject,
+            owner.id,
+            store.id,
+            expert.data.id,
+            credential,
+          );
+          const event = await askQuestion("Product details?");
           await expect(worker.dispatch(event)).rejects.toThrow(
             "Select one bank-serviced USD account",
           );

@@ -36,8 +36,9 @@ configuration metadata used by the automation layer.
 
 ## Scheduled Run Lifecycle
 
-`POST /api/agent/agents/cron` accepts an empty request without credentials and
-returns HTTP 204. The server crontab calls it once per minute. On this route,
+`POST /api/agent/agents/cron` accepts an empty request with the operator
+credential in `X-RBAC-SECRET-KEY` and returns HTTP 204. A Subject role cannot
+grant this operation. The server crontab calls it once per minute. On this route,
 the Agent middleware admits one tick per calendar minute per API process.
 Repeat requests skip the queue, observer, revalidation and action log.
 The route chooses the jobs from the configured agents. A caller cannot
@@ -92,6 +93,12 @@ them and the cron dispatcher runs each one on its interval.
   `POST /api/rbac/subjects/delete-anonymous`. The retention rules and the batch
   size belong to the rbac module; see
   `libs/modules/rbac/models/subject/README.md`.
+
+Projects that run paid RBAC work can add an Agent with slug
+`rbac-module-executions-check` and an interval such as `* * * * *` in the
+Agent admin or SDK. An empty interval pauses the schedule. The handler
+delegates each tick to the RBAC Execution worker. Export the Agent with the
+project's regular dump to reproduce its interval on another installation.
 
 ## Telegram Thread Commands
 

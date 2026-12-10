@@ -1,3 +1,4 @@
+import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
 import {
   RBAC_JWT_SECRET,
@@ -7,15 +8,11 @@ import {
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../service";
-import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
-import { api } from "@sps/rbac/models/subject/sdk/server";
-import { IModel as ISocialModuleMessagesToFileStorageModuleFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
 import {
   authorization,
   assertKnowledgeAttachmentBytes,
   getHttpErrorType,
   currentRequestDiagnostics,
-  logger,
 } from "@sps/backend-utils";
 import {
   IModel as ISocialModuleMessage,
@@ -23,10 +20,11 @@ import {
 } from "@sps/social/models/message/sdk/model";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
-import { shouldSkipOrdinaryNotificationForAudioTranscription } from "./audio-transcription";
 import {
   CRM_WORKSPACE_STAFF_MESSAGE_PREFIX,
   normalizeRbacAiReactionRequestMetadata,
+  attachedProductReferenceSchema,
+  type IAttachedProductReference,
   STORE_EMPLOYEE_CHAT_VARIANT,
 } from "@sps/rbac/models/subject/sdk/model";
 import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
@@ -36,7 +34,7 @@ import {
   type IProviderModelSelection,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { getDrizzle } from "@sps/shared-backend-database-config";
-import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import { projectCustomerWorkAttachments } from "../../../../../../../../service/singlepage/ecommerce/customer-work/media";
 import { resolveTelegramCustomerWorkReply } from "../../../../../../../../service/singlepage/telegram/customer-work-reply";
 
@@ -135,12 +133,28 @@ export class Handler {
       }
 
       let requestMetadata: Record<string, unknown> | undefined;
+      let attachedProduct: IAttachedProductReference | undefined;
       let providerSelection: IProviderModelSelection | undefined;
       if (parsedBody.data?.metadata !== undefined) {
         const metadata = normalizeRbacAiReactionRequestMetadata(
           parsedBody.data.metadata,
         );
         if (metadata) {
+          if ("productCardReference" in metadata) {
+            throw new Error(
+              "Validation error. Product cards are created by the store",
+            );
+          }
+          if ("attachedProduct" in metadata) {
+            const reference = attachedProductReferenceSchema.safeParse(
+              metadata.attachedProduct,
+            );
+            if (!reference.success) {
+              throw new Error("Validation error. Invalid product attachment");
+            }
+            attachedProduct = reference.data;
+            delete metadata.attachedProduct;
+          }
           if (PROVIDER_MODEL_SELECTION_METADATA_KEY in metadata) {
             const provider = providerModelSelection.safeParse(
               metadata[PROVIDER_MODEL_SELECTION_METADATA_KEY],
@@ -175,6 +189,11 @@ export class Handler {
       if (sourceSystemId.startsWith(CRM_WORKSPACE_STAFF_MESSAGE_PREFIX)) {
         throw new Error("Validation error. This message key is reserved");
       }
+      if (c.get("isOrderSupport") && attachedProduct) {
+        throw new Error(
+          "Validation error. A product question requires a consultation",
+        );
+      }
       if (c.get("isOrderSupport")) {
         operation.stage = "order-support.message";
         const message = await this.service.customerWork.orderSupport.send({
@@ -202,6 +221,11 @@ export class Handler {
         id: socialModuleChatId,
       });
       if (chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT) {
+        if (attachedProduct) {
+          throw new Error(
+            "Validation error. A product question requires a consultation",
+          );
+        }
         operation.stage = "employee-training.message";
         const message = await this.service.customerWork.sendEmployeeTraining({
           actorId: id,
@@ -233,11 +257,19 @@ export class Handler {
           socialModuleThreadId,
         });
         if (existingMessage && existingMessage.variant !== "customer-work") {
-          if (providerSelection?.reasoning) {
+          if (providerSelection?.reasoning || attachedProduct) {
             throw new Error(
               "Conflict error. This request key belongs to another message",
             );
           }
+          if (chat?.variant === "telegram") {
+            await this.service.messageDelivery.handleTelegramRequest(
+              existingMessage.id,
+              id,
+              authorization(c),
+            );
+          }
+          this.service.wakeMessage(existingMessage.id);
           c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
           return c.json({ data: existingMessage });
         }
@@ -269,6 +301,7 @@ export class Handler {
         text: parsedBody.data?.description,
         ...(replyToMessageId !== undefined && { replyToMessageId }),
         ...(requestMetadata ? { metadata: requestMetadata } : {}),
+        ...(attachedProduct && { attachedProduct }),
         sourceSystemId: sourceSystemId || undefined,
         hasAttachments: files.length > 0,
         ...(files.length ? { attachments: files } : {}),
@@ -282,6 +315,11 @@ export class Handler {
             attachments: [],
           },
         });
+      }
+      if (attachedProduct) {
+        throw new Error(
+          "Validation error. A product question requires a consultation",
+        );
       }
       if (providerSelection?.reasoning) {
         throw new Error(
@@ -326,8 +364,9 @@ export class Handler {
         uploadedFiles.push(stored);
       }
       operation.stage = "message.persist";
-      let socialModuleMessage = await getDrizzle({}).transaction((tx) =>
-        withConsistencyDatabase(tx, async () => {
+      let socialModuleMessage = await withConsistencyTransaction(
+        getDrizzle({}),
+        async () => {
           const message = await this.service.modules.social.message.create({
             data: parsedBody.data,
           });
@@ -352,7 +391,7 @@ export class Handler {
             );
           }
           return message as ISocialModuleMessage;
-        }),
+        },
       );
 
       operation.stage = "message.read";
@@ -404,43 +443,19 @@ export class Handler {
         socialModuleThreadId,
       });
 
-      if (
-        this.shouldNotifyOtherSubjectsInChat({
-          socialModuleMessage,
-        })
-      ) {
-        const notificationPromise = this.notifyOtherSubjectsInChat({
+      if (chat?.variant === "telegram") {
+        await this.service.messageDelivery.handleTelegramRequest(
+          socialModuleMessage.id,
           id,
+          authorization(c),
+        );
+      }
+      if (shouldAwaitSocialMessageNotification(socialModuleMessage.metadata)) {
+        await new TelegramMessageDelivery(this.service).waitForReceipt(
+          socialModuleMessage,
           socialModuleChatId,
           socialModuleThreadId,
-          extendedSocialModuleMessage: {
-            ...socialModuleMessage,
-            messagesToFileStorageModuleFiles:
-              socialModuleMessagesToFileStorageModuleFiles?.map(
-                (socialModuleMessagesToFileStorageModuleFile) => {
-                  return {
-                    ...socialModuleMessagesToFileStorageModuleFile,
-                    fileStorageModuleFile: fileStorageModuleFiles?.find(
-                      (fileStorageModuleFile) =>
-                        fileStorageModuleFile.id ===
-                        socialModuleMessagesToFileStorageModuleFile.fileStorageModuleFileId,
-                    ),
-                  };
-                },
-              ),
-          },
-          socialModuleProfileId,
-        }).catch((error) => {
-          logger.error(error);
-        });
-
-        if (
-          shouldAwaitSocialMessageNotification(socialModuleMessage.metadata)
-        ) {
-          await notificationPromise;
-        } else {
-          void notificationPromise;
-        }
+        );
       }
 
       return c.json({
@@ -461,263 +476,6 @@ export class Handler {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }
-  }
-
-  async notifyOtherSubjectsInChat(props: {
-    id: string;
-    socialModuleChatId: string;
-    socialModuleThreadId: string;
-    extendedSocialModuleMessage: ISocialModuleMessage & {
-      messagesToFileStorageModuleFiles:
-        | (ISocialModuleMessagesToFileStorageModuleFile & {
-            fileStorageModuleFile?: IFileStorageModuleFile;
-          })[]
-        | undefined;
-    };
-    socialModuleProfileId: string;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const socialModuleChat = await this.service.modules.social.chat.findById({
-      id: props.socialModuleChatId,
-    });
-
-    const socialModuleThread =
-      await this.service.modules.social.thread.findById({
-        id: props.socialModuleThreadId,
-      });
-
-    const socialModuleProfilesToChats =
-      await this.service.modules.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-              {
-                column: "profileId",
-                method: "ne",
-                value: props.socialModuleProfileId,
-              },
-            ],
-          },
-        },
-      });
-
-    if (!socialModuleProfilesToChats?.length) {
-      return;
-    }
-
-    const subjectsToSocialModuleProfiles =
-      await this.service.module.subjectsToSocialModuleProfiles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "socialModuleProfileId",
-                method: "inArray",
-                value: socialModuleProfilesToChats.map(
-                  (socialModuleProfileToChat) =>
-                    socialModuleProfileToChat.profileId,
-                ),
-              },
-            ],
-          },
-        },
-      });
-
-    if (!subjectsToSocialModuleProfiles?.length) {
-      return;
-    }
-
-    const socialModuleProfiles = await this.service.modules.social.profile.find(
-      {
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: socialModuleProfilesToChats.map(
-                  (profileToChat) => profileToChat.profileId,
-                ),
-              },
-            ],
-          },
-        },
-      },
-    );
-
-    if (!socialModuleProfiles?.length) {
-      return;
-    }
-
-    const filteredSubjectsToSocialModuleProfiles =
-      subjectsToSocialModuleProfiles.filter((subjectToSocialModuleProfile) =>
-        socialModuleProfiles.some(
-          (profile) =>
-            profile.id === subjectToSocialModuleProfile.socialModuleProfileId,
-        ),
-      );
-
-    const subjects = await this.service.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: filteredSubjectsToSocialModuleProfiles.map(
-                (subjectToSocialModuleProfile) =>
-                  subjectToSocialModuleProfile.subjectId,
-              ),
-            },
-          ],
-        },
-      },
-    });
-
-    const socialModuleGenerateSocialModuleMessageCreatedTemplates =
-      await this.service.modules.notification.template.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "variant",
-                method: "ilike",
-                value: "-social-module-message-created",
-              },
-            ],
-          },
-        },
-      });
-
-    if (
-      subjects?.length &&
-      socialModuleGenerateSocialModuleMessageCreatedTemplates?.length
-    ) {
-      const isTelegramGroup =
-        socialModuleChat?.variant === "telegram" &&
-        socialModuleChat.sourceSystemId?.startsWith("-");
-
-      let messageCreated = false;
-
-      for (const subject of subjects) {
-        if (isTelegramGroup && messageCreated) {
-          /**
-           * Stop after first message if replies to group chat, because everybody will get notification
-           */
-          continue;
-        }
-
-        const subjectToSocialModuleProfiles =
-          subjectsToSocialModuleProfiles.filter(
-            (subjectToSocialModuleProfile) =>
-              subjectToSocialModuleProfile.subjectId === subject.id,
-          );
-
-        if (!subjectToSocialModuleProfiles.length) {
-          continue;
-        }
-
-        for (const socialModuleGenerateSocialModuleMessageCreatedTemplate of socialModuleGenerateSocialModuleMessageCreatedTemplates) {
-          try {
-            const files: IFileStorageModuleFile[] = [];
-
-            props.extendedSocialModuleMessage.messagesToFileStorageModuleFiles?.forEach(
-              (messageToFileStorageModuleFile) => {
-                if (!messageToFileStorageModuleFile.fileStorageModuleFile) {
-                  return;
-                }
-
-                files.push(
-                  messageToFileStorageModuleFile.fileStorageModuleFile,
-                );
-              },
-            );
-
-            const notificationServiceNotifications = await api.notify({
-              id: subject.id,
-              data: {
-                notification: {
-                  topic: {
-                    slug: "information",
-                  },
-                  template:
-                    socialModuleGenerateSocialModuleMessageCreatedTemplate,
-                  notification: {
-                    data: {
-                      socialModule: {
-                        message: props.extendedSocialModuleMessage,
-                        thread: socialModuleThread,
-                      },
-                    },
-                  },
-                },
-                social: {
-                  chat: {
-                    id: props.socialModuleChatId,
-                  },
-                  thread: {
-                    id: props.socialModuleThreadId,
-                  },
-                },
-                fileStorage: {
-                  files,
-                },
-              },
-              options: {
-                headers: {
-                  "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-                },
-              },
-            });
-
-            const notificationServiceNotificationSourceSystemId =
-              notificationServiceNotifications?.notificationService.notifications?.find(
-                (notification) => notification.sourceSystemId,
-              )?.sourceSystemId;
-
-            if (notificationServiceNotificationSourceSystemId) {
-              await socialModuleMessageApi.update({
-                id: props.extendedSocialModuleMessage.id,
-                data: {
-                  sourceSystemId: notificationServiceNotificationSourceSystemId,
-                },
-                options: {
-                  headers: {
-                    "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-                  },
-                },
-              });
-              messageCreated = true;
-            }
-          } catch (error) {
-            console.log("🚀 ~ notifyOtherSubjectsInChat ~ error:", error);
-            logger.error(error);
-          }
-        }
-      }
-    }
-  }
-
-  protected shouldNotifyOtherSubjectsInChat(props: {
-    socialModuleMessage: Pick<ISocialModuleMessage, "metadata">;
-  }) {
-    const metadata = props.socialModuleMessage.metadata;
-
-    if (!metadata || typeof metadata !== "object") {
-      return true;
-    }
-
-    return !shouldSkipOrdinaryNotificationForAudioTranscription(
-      props.socialModuleMessage,
-    );
   }
 
   async findExistingBySourceSystemId(props: {

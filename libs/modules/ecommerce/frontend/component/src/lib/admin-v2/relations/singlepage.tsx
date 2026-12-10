@@ -13,12 +13,14 @@ import { Component as CategoriesToFileStorageModuleFiles } from "@sps/ecommerce/
 import { Component as CategoriesToProducts } from "@sps/ecommerce/relations/categories-to-products/frontend/component";
 import { Component as CategoriesToWebsiteBuilderModuleWidgets } from "@sps/ecommerce/relations/categories-to-website-builder-module-widgets/frontend/component";
 import { Component as CategoryForm } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/overview/category/admin-v2-form";
-import { Component as OffersToOffers } from "@sps/ecommerce/relations/offers-to-offers/frontend/component";
 import { Component as Order } from "@sps/ecommerce/models/order/frontend/component";
 import { Component as OrderForm } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/overview/order/admin-v2-form";
 import { Component as OrdersToBillingModuleCurrencies } from "@sps/ecommerce/relations/orders-to-billing-module-currencies/frontend/component";
 import { Component as OrdersToBillingModulePaymentIntents } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/frontend/component";
+import { Component as OrdersToCrmModuleTasks } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/frontend/component";
+import { Component as OrdersToCrmModuleTasksToStages } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/frontend/component";
 import { Component as OrdersToFileStorageModuleFiles } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/frontend/component";
+import { Component as OrdersToFileStorageModuleFilesToCrmModuleTasksToStages } from "@sps/ecommerce/relations/orders-to-file-storage-module-files-to-crm-module-tasks-to-stages/frontend/component";
 import { Component as OrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/frontend/component";
 import { Component as ProductForm } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/overview/product/admin-v2-form";
 import { Component as ProductsToAttributes } from "@sps/ecommerce/relations/products-to-attributes/frontend/component";
@@ -26,9 +28,14 @@ import { Component as ProductsToFileStorageModuleFiles } from "@sps/ecommerce/re
 import { Component as ProductsToWebsiteBuilderModuleWidgets } from "@sps/ecommerce/relations/products-to-website-builder-module-widgets/frontend/component";
 import { Component as StoreForm } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/overview/store/admin-v2-form";
 import { Component as StoresToAttributes } from "@sps/ecommerce/relations/stores-to-attributes/frontend/component";
+import { Component as StoresToCrmModuleFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/frontend/component";
 import { Component as StoresToOrders } from "@sps/ecommerce/relations/stores-to-orders/frontend/component";
 import { Component as StoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import { Component as StoresToProductsToAttributes } from "@sps/ecommerce/relations/stores-to-products-to-attributes/frontend/component";
+import { Component as StoresToProductsToCrmModuleFunnels } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-funnels/frontend/component";
+import { Component as StoresToProductsToCrmModuleTasks } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-tasks/frontend/component";
+import { Component as StoresToProductsToCrmModuleTasksToStages } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-tasks-to-stages/frontend/component";
+import { Component as StoresToProductsToStoresToProducts } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/frontend/component";
 import { Component as WidgetForm } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
 import { Component as WidgetsToCategories } from "@sps/ecommerce/relations/widgets-to-categories/frontend/component";
 import { Component as WidgetsToProducts } from "@sps/ecommerce/relations/widgets-to-products/frontend/component";
@@ -42,7 +49,6 @@ import {
   useAdminRecords as useOrdersToBillingModuleTransactionsRecords,
   Provider as OrdersToBillingModuleTransactionsProvider,
 } from "@sps/ecommerce/relations/orders-to-billing-module-transactions/sdk/client";
-import { useAdminRecords as useOrdersToBillingModuleWalletsRecords } from "@sps/ecommerce/relations/orders-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useOrdersToProductsToBillingModuleTransactionsRecords } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useOrdersToProductsToOrdersToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/sdk/client";
 import { useAdminRecords as useOrdersToProductsToStoresToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/sdk/client";
@@ -91,10 +97,6 @@ export const relationBindings = {
     CategoriesToWebsiteBuilderModuleWidgets,
     relationOptions["categories-to-website-builder-module-widgets"],
   ),
-  "offers-to-offers": relationTable(OffersToOffers, {
-    renderForm: relationForm(OffersToOffers),
-    ...relationOptions["offers-to-offers"],
-  }),
   order: relationTable(Order, relationOptions["order"]),
   "orders-to-billing-module-currencies": relationTable(
     OrdersToBillingModuleCurrencies,
@@ -150,9 +152,13 @@ export const relationBindings = {
     relationOptions["orders-to-billing-module-transactions"],
     OrdersToBillingModuleTransactionsProvider,
   ),
-  "orders-to-billing-module-wallets": readOnlyRelationTable(
-    useOrdersToBillingModuleWalletsRecords,
-    relationOptions["orders-to-billing-module-wallets"],
+  "orders-to-crm-module-tasks": relationTable(
+    OrdersToCrmModuleTasks,
+    relationOptions["orders-to-crm-module-tasks"],
+  ),
+  "orders-to-crm-module-tasks-to-stages": relationTable(
+    OrdersToCrmModuleTasksToStages,
+    relationOptions["orders-to-crm-module-tasks-to-stages"],
   ),
   "orders-to-file-storage-module-files": relationTable(
     OrdersToFileStorageModuleFiles,
@@ -161,6 +167,13 @@ export const relationBindings = {
       ...relationOptions["orders-to-file-storage-module-files"],
     },
   ),
+  "orders-to-file-storage-module-files-to-crm-module-tasks-to-stages":
+    relationTable(
+      OrdersToFileStorageModuleFilesToCrmModuleTasksToStages,
+      relationOptions[
+        "orders-to-file-storage-module-files-to-crm-module-tasks-to-stages"
+      ],
+    ),
   "orders-to-products": relationTable(OrdersToProducts, {
     renderForm: relationForm(OrdersToProducts),
     ...relationOptions["orders-to-products"],
@@ -218,6 +231,10 @@ export const relationBindings = {
         "stores-to-billing-module-wallets-to-billing-module-transactions"
       ],
     ),
+  "stores-to-crm-module-funnels": relationTable(
+    StoresToCrmModuleFunnels,
+    relationOptions["stores-to-crm-module-funnels"],
+  ),
   "stores-to-orders": relationTable(StoresToOrders, {
     renderForm: relationForm(StoresToOrders),
     ...relationOptions["stores-to-orders"],
@@ -231,6 +248,25 @@ export const relationBindings = {
     {
       renderForm: relationForm(StoresToProductsToAttributes),
       ...relationOptions["stores-to-products-to-attributes"],
+    },
+  ),
+  "stores-to-products-to-crm-module-funnels": relationTable(
+    StoresToProductsToCrmModuleFunnels,
+    relationOptions["stores-to-products-to-crm-module-funnels"],
+  ),
+  "stores-to-products-to-crm-module-tasks": relationTable(
+    StoresToProductsToCrmModuleTasks,
+    relationOptions["stores-to-products-to-crm-module-tasks"],
+  ),
+  "stores-to-products-to-crm-module-tasks-to-stages": relationTable(
+    StoresToProductsToCrmModuleTasksToStages,
+    relationOptions["stores-to-products-to-crm-module-tasks-to-stages"],
+  ),
+  "stores-to-products-to-stores-to-products": relationTable(
+    StoresToProductsToStoresToProducts,
+    {
+      renderForm: relationForm(StoresToProductsToStoresToProducts),
+      ...relationOptions["stores-to-products-to-stores-to-products"],
     },
   ),
   "widgets-to-categories": relationTable(WidgetsToCategories, {

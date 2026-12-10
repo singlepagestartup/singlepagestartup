@@ -15,6 +15,13 @@
       "when": 1751146335566,
       "tag": "0001_nappy_bromley",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796814520875,
+      "tag": "0002_fearless_miracleman",
+      "breakpoints": true
     }
   ]
 }

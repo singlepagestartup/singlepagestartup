@@ -7,7 +7,7 @@ import type { Repository } from "../../repository";
 interface ILinkMessage {
   executionId: string;
   socialModuleMessageId: string;
-  variant: "input" | "output";
+  variant: "input" | "origin-input" | "output";
 }
 
 @injectable()

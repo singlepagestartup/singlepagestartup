@@ -10,6 +10,9 @@ export interface IPrivateChatAttachment {
 
 /** Related records returned only after the caller's Chat access is checked. */
 export interface IChatMessage extends IModel {
+  readerProfileIds?: string[];
+  /** First reads of a message, visible to its author in the authorized thread. */
+  readReceipts?: { profile: IProfilePresentation; readAt: string | Date }[];
   authorProfileIds?: string[];
   authorProfiles?: IProfilePresentation[];
   attachments?: IFile[];

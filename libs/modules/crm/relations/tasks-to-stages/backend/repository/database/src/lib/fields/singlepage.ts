@@ -1,6 +1,6 @@
 import * as pgCore from "drizzle-orm/pg-core";
 import type {
-  ITaskEventReferenceDetail,
+  ITaskEventDetail,
   TTaskEventKind,
   TTaskStageState,
 } from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
@@ -10,10 +10,8 @@ import { Table as Task } from "@sps/crm/models/task/backend/repository/database/
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database/src/lib/schema";
 import type { TTaskStatus } from "@sps/crm/models/task/sdk/model/src/lib/workflow";
 
-export interface IStoredTaskEventDetail extends ITaskEventReferenceDetail {
+export interface IStoredTaskEventDetail extends ITaskEventDetail {
   causeRevision?: number;
-  // The original request position within the same task, available before an execution starts.
-  workRequestRevision?: number;
 }
 
 export const fields = {

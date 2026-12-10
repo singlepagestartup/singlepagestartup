@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { downloadOrderArtifact } from "../../../ecommerce-module/order/create-default/customer-work/ResultReview";
+import { downloadOrderArtifact } from "../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 
 export function ReceiptDownload({
   subjectId,

@@ -25,6 +25,7 @@ interface IMoveDialogProps {
   task: ICrmWorkspaceTask;
   stages: IFunnelStage[];
   destinationId?: string;
+  serviceAdvance?: { nextStageName?: string };
   onClose: () => void;
   onRestoreFocus: () => void;
   onSubmit: (input: TMove) => void;
@@ -34,6 +35,7 @@ export function MoveDialog({
   task,
   stages,
   destinationId,
+  serviceAdvance,
   onClose,
   onRestoreFocus,
   onSubmit,
@@ -81,7 +83,7 @@ export function MoveDialog({
           onSubmit={(event) => {
             event.preventDefault();
             if (
-              !selectedAction ||
+              (!serviceAdvance && !selectedAction) ||
               !reason.trim() ||
               (stage?.evidenceInstruction && !evidence.trim())
             )
@@ -90,33 +92,44 @@ export function MoveDialog({
               storeId: task.storeId,
               taskId: task.id,
               expectedRevision: task.revision,
-              actionId: selectedAction.id,
+              actionId: serviceAdvance ? "advance" : selectedAction!.id,
+              expectedAssignmentRevision: task.assignmentRevision,
               operationKey: crypto.randomUUID(),
               reason,
               evidence,
             });
           }}
         >
-          <Field label="Переместить в…">
-            <Select
-              ui="shadcn"
-              className={settingsFormStyles.field}
-              required
-              value={selectedAction?.id ?? ""}
-              onValueChange={setSelected}
-              placeholder="Выберите этап"
-              contentClassName="z-[80]"
-              options={actions.map((action) => {
-                const stage = stages.find(
-                  (item) => item.id === action.nextStageId,
-                );
-                return {
-                  value: action.id,
-                  label: stage ? `${stage.name} · ${action.name}` : action.name,
-                };
-              })}
-            />
-          </Field>
+          {serviceAdvance ? (
+            <p>
+              {serviceAdvance.nextStageName
+                ? `Следующий этап · ${serviceAdvance.nextStageName}`
+                : "Завершить последний этап и закрыть задачу"}
+            </p>
+          ) : (
+            <Field label="Переместить в…">
+              <Select
+                ui="shadcn"
+                className={settingsFormStyles.field}
+                required
+                value={selectedAction?.id ?? ""}
+                onValueChange={setSelected}
+                placeholder="Выберите этап"
+                contentClassName="z-[80]"
+                options={actions.map((action) => {
+                  const stage = stages.find(
+                    (item) => item.id === action.nextStageId,
+                  );
+                  return {
+                    value: action.id,
+                    label: stage
+                      ? `${stage.name} · ${action.name}`
+                      : action.name,
+                  };
+                })}
+              />
+            </Field>
+          )}
           <Field label="Причина перехода">
             <textarea
               className={settingsFormStyles.textarea}
@@ -141,7 +154,7 @@ export function MoveDialog({
             </DialogClose>
             <button
               className={settingsFormStyles.primary}
-              disabled={!selectedAction}
+              disabled={!serviceAdvance && !selectedAction}
             >
               <MoveRight aria-hidden="true" className="size-4" /> Переместить
             </button>

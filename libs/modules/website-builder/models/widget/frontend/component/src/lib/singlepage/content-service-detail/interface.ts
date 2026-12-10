@@ -29,6 +29,6 @@ export interface IComponentPropsExtended extends IParentExtended<
 
 export interface IServicePaymentTimingProps {
   language: string;
-  afterAcceptance: boolean;
+  fixedResult: boolean;
   workMetered?: boolean;
 }

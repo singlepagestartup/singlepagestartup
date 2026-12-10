@@ -87,7 +87,7 @@ export class Service {
     const { catalog } = this.deps;
     const product = catalog.products.get(offer.productId);
     const key = "work_request_reserve_usd";
-    const rows = (catalog.productAttributes.get(offer.productId) ?? []).filter(
+    const rows = (catalog.storeAttributes.get(offer.storeId) ?? []).filter(
       (row) => row.key === key,
     );
     if (product?.kind !== "service" || !rows.length) {
@@ -163,7 +163,7 @@ export class Service {
     const { catalog } = this.deps;
     const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
     const mode = offer.settings.workPaymentMode;
-    if (mode === "fixed-result" && proposedFormula === undefined) {
+    if (mode !== "metered" && proposedFormula === undefined) {
       return undefined;
     }
     const expression = proposedFormula ?? Service.offerFormula(offerAttrs);
@@ -223,26 +223,17 @@ export class Service {
     ) {
       throw new Error("The work tariff must be proportional to provider_usd");
     }
-    const markup =
-      inputs.work_markup_percent === undefined
-        ? undefined
-        : new Decimal(inputs.work_markup_percent);
-    if (
-      markup === undefined ||
-      markup.isNegative() ||
-      markup.decimalPlaces() > 18 ||
-      markup.gte("1e26") ||
-      !compiled
-        .evaluate({ ...inputs, provider_usd: "1" })
-        .minus(1)
-        .times(100)
-        .equals(markup)
-    ) {
-      throw new Error(
-        "The work tariff must charge provider cost plus the store's work_markup_percent",
-      );
+    if (inputs.work_markup_percent !== undefined) {
+      const markup = new Decimal(inputs.work_markup_percent);
+      if (
+        markup.isNegative() ||
+        markup.decimalPlaces() > 18 ||
+        markup.gte("1e26")
+      ) {
+        throw new Error("Invalid work_markup_percent");
+      }
+      inputs.work_markup_percent = markup.toFixed();
     }
-    inputs.work_markup_percent = markup.toFixed();
     const funding = this.workFunding(offer);
     if (!funding) {
       throw new Error("Missing work_request_reserve_usd for metered work");
@@ -325,29 +316,29 @@ export class Service {
       return this.finalize(result, main.settings.quoteMinutes ?? 15);
     }
     const retailLinks = catalog.links.filter((link) => {
-      const source = catalog.offers.get(link.sourceOfferId);
+      const source = catalog.offers.get(link.sourceStoresToProductsId);
       return (
         source?.productId === main.productId &&
-        !catalog.bankOfferIds?.has(link.targetOfferId)
+        !catalog.bankOfferIds?.has(link.targetStoresToProductsId)
       );
     });
     const configurations = new Map<string, IOfferCatalog["links"][number]>();
     const ambiguous = new Set<string>();
     for (const link of retailLinks) {
-      const previous = configurations.get(link.targetOfferId);
+      const previous = configurations.get(link.targetStoresToProductsId);
       if (
         previous &&
         (previous.variant !== link.variant ||
           (previous.recurrence ?? "each") !== (link.recurrence ?? "each"))
       ) {
-        ambiguous.add(link.targetOfferId);
+        ambiguous.add(link.targetStoresToProductsId);
       }
-      configurations.set(link.targetOfferId, link);
+      configurations.set(link.targetStoresToProductsId, link);
     }
     const linkFor = (id: string) =>
       retailLinks.find(
         (link) =>
-          link.targetOfferId === id &&
+          link.targetStoresToProductsId === id &&
           (link.variant === "delivery" || link.variant === "add-on"),
       );
     const explicitDelivery = services.find(
@@ -362,8 +353,8 @@ export class Service {
       : configuredDeliveryLinks.length > 0 &&
         configuredDeliveryLinks.every(
           (link) =>
-            catalog.offers.get(link.targetOfferId)?.settings.receiptMethod ===
-            "pickup",
+            catalog.offers.get(link.targetStoresToProductsId)?.settings
+              .receiptMethod === "pickup",
         );
     if (pickupSelected) {
       input.destination = {};
@@ -372,9 +363,7 @@ export class Service {
     const currenciesByOffer = new Map<string, string[]>();
     const formulas = new Map<string, ReturnType<typeof compileTariffFormula>>();
     const isFormulaMetered = (offer: IModel) =>
-      offer.settings.workPaymentMode === "metered" ||
-      (!offer.settings.workPaymentMode &&
-        Service.isWorkFormula(catalog.offerAttributes.get(offer.id) ?? []));
+      offer.settings.workPaymentMode === "metered";
     result.workMetered = isFormulaMetered(main);
     const supportedCurrencies = (offer: IModel) => {
       const cached = currenciesByOffer.get(offer.id);
@@ -442,7 +431,7 @@ export class Service {
     const options: IOfferServiceOption[] = [];
     const eligibleOfferIds = new Set<string>();
     for (const link of retailLinks) {
-      const offer = catalog.offers.get(link.targetOfferId);
+      const offer = catalog.offers.get(link.targetStoresToProductsId);
       const product = offer && catalog.products.get(offer.productId);
       if (
         !offer ||
@@ -460,10 +449,11 @@ export class Service {
         continue;
       }
       const providerLinks = catalog.providers.filter(
-        (item) => item.sourceOfferId === offer.id,
+        (item) => item.sourceStoresToProductsId === offer.id,
       );
       const provider =
-        providerLinks[0] && catalog.offers.get(providerLinks[0].targetOfferId);
+        providerLinks[0] &&
+        catalog.offers.get(providerLinks[0].targetStoresToProductsId);
       if (
         providerLinks.length > 1 ||
         (providerLinks.length === 1 &&
@@ -573,10 +563,11 @@ export class Service {
         throw new Error("Choose one delivery method");
       }
       const providerLinks = catalog.providers.filter(
-        (item) => item.sourceOfferId === offer.id,
+        (item) => item.sourceStoresToProductsId === offer.id,
       );
       const provider =
-        providerLinks[0] && catalog.offers.get(providerLinks[0].targetOfferId);
+        providerLinks[0] &&
+        catalog.offers.get(providerLinks[0].targetStoresToProductsId);
       if (
         providerLinks.length > 1 ||
         (providerLinks.length === 1 &&
@@ -970,13 +961,6 @@ export class Service {
     return this.productFormula(attributes);
   }
 
-  static isWorkFormula(attributes: IOfferAttribute[]) {
-    return attributes.some(
-      ({ key, formula }) =>
-        key === "price_formula" && /\bprovider_usd\b/.test(formula ?? ""),
-    );
-  }
-
   static workCurrencyId(attributes: IOfferAttribute[]) {
     const zeroPrices = attributes.filter(
       (row) =>
@@ -1037,8 +1021,7 @@ export class Service {
       ? offerAttrs
       : (catalog.productAttributes.get(offer.productId) ?? []);
     const kind = catalog.products.get(offer.productId)?.kind;
-    const ordinaryPhysical =
-      kind === "physical" && !offer.settings.requiresResultAcceptance;
+    const ordinaryPhysical = kind === "physical";
     let formula: string;
     if (ordinaryPhysical) {
       const formulas = attributes.filter(({ key }) => key === "price_formula");
@@ -1244,7 +1227,7 @@ export class Service {
   private serviceKey(offer: IModel, link: IOfferCatalog["links"][number]) {
     const { catalog } = this.deps;
     const provider = catalog.providers.find(
-      (entry) => entry.sourceOfferId === offer.id,
+      (entry) => entry.sourceStoresToProductsId === offer.id,
     );
     const { formula } = Service.offerPricing(offer, catalog);
     const { variables } = compileTariffFormula(formula);
@@ -1266,7 +1249,7 @@ export class Service {
       .update(
         JSON.stringify([
           offer.productId,
-          provider?.targetOfferId ?? offer.storeId,
+          provider?.targetStoresToProductsId ?? offer.storeId,
           offer.configurationKey ?? "",
           link.variant,
           link.recurrence ?? "each",
@@ -1340,10 +1323,11 @@ export class Service {
     let dynamic = false;
     try {
       const providerLink = catalog.providers.find(
-        (link) => link.sourceOfferId === props.offer.id,
+        (link) => link.sourceStoresToProductsId === props.offer.id,
       );
       const provider =
-        providerLink && catalog.offers.get(providerLink.targetOfferId);
+        providerLink &&
+        catalog.offers.get(providerLink.targetStoresToProductsId);
       if (
         providerLink &&
         (!provider ||

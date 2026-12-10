@@ -39,20 +39,17 @@ CRM captures form submissions and tracks store tasks through the current funnel 
 
 ## 3. Relations
 
-| Relation                                                                                                               | Purpose                                              |
-| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| [forms-to-requests](./relations/forms-to-requests/README.md)                                                           | Link forms to submitted requests                     |
-| [forms-to-steps](./relations/forms-to-steps/README.md)                                                                 | Order steps within forms                             |
-| [inputs-to-options](./relations/inputs-to-options/README.md)                                                           | Attach options to inputs                             |
-| [options-to-file-storage-module-files](./relations/options-to-file-storage-module-files/README.md)                     | Attach files to options                              |
-| [steps-to-inputs](./relations/steps-to-inputs/README.md)                                                               | Order inputs within steps                            |
-| [widgets-to-forms](./relations/widgets-to-forms/README.md)                                                             | Embed forms inside widgets                           |
-| [funnels-to-stages](./relations/funnels-to-stages/README.md)                                                           | Order stages within a funnel                         |
-| [funnels-to-tasks](./relations/funnels-to-tasks/README.md)                                                             | Link tasks to their primary and related funnels      |
-| [tasks-to-stages](./relations/tasks-to-stages/README.md)                                                               | Record each task revision, stage, status and comment |
-| [funnels-to-ecommerce-module-stores-to-products](./relations/funnels-to-ecommerce-module-stores-to-products/README.md) | Bind a funnel to offers in its store                 |
-| [tasks-to-ecommerce-module-stores-to-products](./relations/tasks-to-ecommerce-module-stores-to-products/README.md)     | Link tasks and catalog offers                        |
-| [tasks-to-ecommerce-module-orders](./relations/tasks-to-ecommerce-module-orders/README.md)                             | Link tasks and orders                                |
+| Relation                                                                                           | Purpose                                              |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| [forms-to-requests](./relations/forms-to-requests/README.md)                                       | Link forms to submitted requests                     |
+| [forms-to-steps](./relations/forms-to-steps/README.md)                                             | Order steps within forms                             |
+| [inputs-to-options](./relations/inputs-to-options/README.md)                                       | Attach options to inputs                             |
+| [options-to-file-storage-module-files](./relations/options-to-file-storage-module-files/README.md) | Attach files to options                              |
+| [steps-to-inputs](./relations/steps-to-inputs/README.md)                                           | Order inputs within steps                            |
+| [widgets-to-forms](./relations/widgets-to-forms/README.md)                                         | Embed forms inside widgets                           |
+| [funnels-to-stages](./relations/funnels-to-stages/README.md)                                       | Order stages within a funnel                         |
+| [funnels-to-tasks](./relations/funnels-to-tasks/README.md)                                         | Link tasks to their primary and related funnels      |
+| [tasks-to-stages](./relations/tasks-to-stages/README.md)                                           | Record each task revision, stage, status and comment |
 
 ---
 
@@ -63,17 +60,16 @@ authenticated storefront and staff routes. It verifies the store grant and
 derives the actor, customer and assignment identity from server-side records.
 The workflow models and relations expose a read-only `GET /admin-records` list for both administration interfaces. RBAC requires an explicit role grant or root access. Changes to workflow records go through the authenticated workspace commands.
 
-- `funnel.save` validates the stage graph and applies the configuration to
+- `funnel.save` validates the ordered stages of services and applies the configuration to
   new and open tasks. To edit an existing funnel, pass its current revision.
   Move or close open tasks before removing their stage. Saving a changed
   waiting policy updates scheduled reminders and deadlines.
-- `funnel.resolve` checks form, offer and store-wide bindings in that order and reports a conflict between equally specific matches.
-- An AI stage can select Social skills linked to its configured store agent.
-  Each run checks that its current agent can use every selected skill before
-  sending work to a provider. Automatic AI assignments follow the configured
-  agent when a task enters a stage with skills. Manual assignments and human
-  handoffs stay in place. Changing the assigned stage's work configuration
-  invalidates in-flight work under the earlier assignment revision.
+- The store product page selects its service funnel through Ecommerce. CRM resolves form-specific and store-wide consultations.
+- Manage skills on the employee's profile. RBAC Execution selects a skill
+  for assigned AI work using the request and current stage. Changing the
+  assigned stage's work configuration invalidates in-flight work under the
+  earlier assignment revision. See
+  [automatic task skill selection](../rbac/models/execution/README.md#automatic-task-skill-selection).
 - `task.open` links the task to its funnel and writes the first stage history entry
   in one transaction. Closing retains the last stage.
 - `task.assign` advances the assignment revision. `task.transition` checks
@@ -93,21 +89,14 @@ product has several offers in one store. A task can link to multiple offers
 and orders. The task read model provides their IDs and retains the primary
 selection for existing callers. RBAC owns the customer and assignee links.
 
-The standard migration copies existing stage definitions, links, operation
-keys, message IDs and pending work before removing the former columns. The
-cutover retains superseded publication and relation records in the
-`sps_crm_archive` schema. Historical entries keep their IDs so pending jobs
-and existing references continue to resolve.
+The assigned RBAC Subject handles incoming messages and confirmed payments.
+It runs the decision, checks the current revision and writes the next stage.
+CRM stores the stage and task history. Ecommerce and Billing provide pricing,
+payment confirmation and settlement. Ecommerce owns the [task–order](../ecommerce/relations/orders-to-crm-module-tasks/README.md)
+and [task–offer](../ecommerce/relations/stores-to-products-to-crm-module-tasks/README.md)
+links. Their `opening` variant identifies the original purchase.
 
-An order or another module may send a confirmed external event. CRM checks
-the current stage and records the transition. Ecommerce and Billing own
-pricing, payment confirmation and settlement. RBAC Execution links work to
-its task stage.
-
-The [task–order](./relations/tasks-to-ecommerce-module-orders/README.md) and [task–offer](./relations/tasks-to-ecommerce-module-stores-to-products/README.md) links use the `opening` variant for the order and offer selected when the task was created. A submitted form is identified through its request. For a result review, the task event refers to the exact order attachment that was shown to the customer.
-
-A storefront consultation and each resulting order have separate tasks.
-The order task links to its consultation through `tasks-to-tasks` and to its
-opening Order through `tasks-to-ecommerce-module-orders`. When the current
-consultation stage accepts a created order as its completion condition, CRM
-verifies both links and the store and customer before closing the consultation.
+A consultation and each resulting order have separate tasks. The order task
+links to the consultation through `tasks-to-tasks`. When the consultation
+stage expects a created order, the Subject verifies both tasks, the store,
+the customer and the order before closing it.

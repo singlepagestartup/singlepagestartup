@@ -1,51 +1,21 @@
-import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import { Component as Form } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
+import { RecordFields } from "@sps/shared-frontend-components/singlepage/admin-v2/form/RecordFields";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import { AdditionalRelations } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
-import {
-  ReadOnlyTableView,
-  type IReadOnlyTableColumn,
-} from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
-import Link from "next/link";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
   const transaction = props.status === "success" ? props.data : undefined;
-  const transactionColumns: IReadOnlyTableColumn<Transaction>[] = [
-    {
-      label: "Date",
-      cell: ({ createdAt }) =>
-        new Date(createdAt).toLocaleString(props.language),
-    },
-    { label: "Purpose", cell: (row) => row.purpose },
-    { label: "Operation", cell: (row) => row.operationType ?? row.kind },
-    { label: "State", cell: (row) => row.state },
-    {
-      label: "Amount",
-      cell: (row) => (
-        <span className="tabular-nums">
-          {formatCurrencyAmount(row.amount, props.language)}{" "}
-          {props.currency?.slug.toUpperCase() ?? row.currencyId}
-        </span>
-      ),
-    },
-  ];
-
   return (
-    <section className="grid min-w-0 gap-6" aria-label="Transaction">
-      <header className="grid gap-2">
-        {props.transactionListHref && (
-          <Link
-            href={props.transactionListHref}
-            className="w-fit text-sm text-muted-foreground hover:underline"
-          >
-            Back to transactions
-          </Link>
-        )}
-        <h1 className="text-3xl font-bold tracking-tight">Transaction</h1>
-        <p className="break-all font-mono text-sm text-muted-foreground">
-          {props.transactionId}
-        </p>
-      </header>
+    <Form
+      module="billing"
+      name="transaction"
+      type="model"
+      id={transaction?.id}
+      language={props.language}
+      variant="admin-v2-form"
+      isServer={false}
+      title="View Transaction"
+    >
       {props.invalidId && <p role="alert">This transaction ID is invalid.</p>}
       {props.status === "error" && !props.invalidId && (
         <p role="alert">Could not load the transaction.</p>
@@ -55,24 +25,17 @@ export function Component(props: IComponentPropsExtended) {
         <p>Transaction not found.</p>
       )}
       {transaction && (
-        <>
-          <ReadOnlyTableView
-            module="billing"
-            name="transaction"
-            type="model"
-            language={props.language}
-            isServer={false}
-            columns={transactionColumns}
-            rows={[transaction]}
-          />
-          <AdditionalRelations
-            module="billing"
-            name="transaction"
-            id={transaction.id}
-            language={props.language}
-          />
-        </>
+        <RecordFields
+          record={{
+            ...transaction,
+            amount:
+              formatCurrencyAmount(transaction.amount, props.language) +
+              " " +
+              (props.currency?.slug.toUpperCase() ?? transaction.currencyId),
+          }}
+          language={props.language}
+        />
       )}
-    </section>
+    </Form>
   );
 }

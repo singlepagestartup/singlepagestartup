@@ -224,8 +224,8 @@ it.each([
         ]),
         links: [
           {
-            sourceOfferId: f.offer.id,
-            targetOfferId: serviceId,
+            sourceStoresToProductsId: f.offer.id,
+            targetStoresToProductsId: serviceId,
             variant: "delivery",
             recurrence,
           },

@@ -1,9 +1,0 @@
-type: object
-required: [id, createdAt, updatedAt, orderId, billingModuleWalletId, variant]
-properties:
-  id: { type: string, format: uuid }
-  createdAt: { type: string, format: date-time }
-  updatedAt: { type: string, format: date-time }
-  orderId: { type: string, format: uuid }
-  billingModuleWalletId: { type: string, format: uuid }
-  variant: { type: string }

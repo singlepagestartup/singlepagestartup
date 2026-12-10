@@ -13,18 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@sps/shared-ui-shadcn";
-import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { TaskForStore } from "../../../../crm-module/task/detail/ClientComponent";
-import {
-  hasStatus,
-  taskHref,
-} from "../../../../../../subject-me-crm-module-store-workspace/view-model";
-import {
-  storeList,
-  secondaryClass,
-} from "../../../../../../subject-me-crm-module-store-workspace/primitives";
+import { hasStatus } from "../../../../../../subject-me-crm-module-store-workspace/view-model";
+import { storeList } from "../../../../../../subject-me-crm-module-store-workspace/primitives";
 import {
   StoreSection,
   type IStoreSectionContentProps,
@@ -189,15 +182,7 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
           )}
         </div>
         {selected ? (
-          <div className="grid min-w-0 gap-4">
-            <Link
-              href={taskHref(language, store.slug, selected.id)}
-              id={`crm-task-${selected.id}`}
-              className={`${secondaryClass} w-fit`}
-            >
-              {selected.label}
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-            </Link>
+          <div id={`crm-task-${selected.id}`} className="min-w-0">
             <TaskForStore
               key={selected.id}
               taskId={selected.id}

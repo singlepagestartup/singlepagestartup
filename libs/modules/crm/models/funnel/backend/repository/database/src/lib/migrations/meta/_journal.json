@@ -43,6 +43,13 @@
       "when": 1795525106108,
       "tag": "0005_chemical_madripoor",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796757230421,
+      "tag": "0006_windy_caretaker",
+      "breakpoints": true
     }
   ]
 }

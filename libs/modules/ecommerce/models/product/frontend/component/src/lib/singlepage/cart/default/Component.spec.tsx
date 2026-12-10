@@ -17,13 +17,6 @@ jest.mock("@sps/shared-frontend-components/singlepage/default", () => ({
   },
 }));
 
-jest.mock("@sps/shared-ui-shadcn", () => ({
-  TipTap: ({ value, className }: any) => (
-    <div data-testid="short-description" className={className}>
-      {value}
-    </div>
-  ),
-}));
 jest.mock("@sps/ui-adapter", () => ({ Icon: () => null }));
 jest.mock(
   "@sps/ecommerce/relations/products-to-file-storage-module-files/frontend/component",
@@ -51,13 +44,14 @@ it("keeps the localized description beneath its title and above cart controls", 
     </Component>,
   );
   const title = screen.getByRole("heading", { name: "Chair" });
-  const description = screen.getByTestId("short-description");
+  const description = screen.getByText("Oak chair");
   const controls = screen.getByRole("button", {
     name: "Quantity and currency",
   });
   expect(description.textContent).toBe("Oak chair");
-  expect(description.className).toContain("[&_p]:text-xs");
-  expect(description.className).toContain("[&_p]:leading-4");
+  expect(description.tagName).toBe("P");
+  expect(description.classList.contains("text-xs")).toBe(true);
+  expect(description.classList.contains("leading-4")).toBe(true);
   expect(
     title.compareDocumentPosition(description) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -69,6 +63,28 @@ it("keeps the localized description beneath its title and above cart controls", 
   expect(screen.queryByText("Дубовый стул")).toBeNull();
 });
 
+it("renders legacy editor JSON as an unformatted paragraph", () => {
+  const shortDescription = JSON.stringify({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Oak chair", marks: [{ type: "bold" }] },
+        ],
+      },
+    ],
+  });
+  render(
+    <Component
+      {...props}
+      data={{ ...props.data, shortDescription: { en: shortDescription } }}
+    />,
+  );
+  expect(screen.getByText("Oak chair").tagName).toBe("P");
+  expect(screen.queryByRole("strong")).toBeNull();
+});
+
 it.each([undefined, "", TIPTAP_EMPTY_DOC])(
   "omits an absent or empty short description",
   (description) => {
@@ -78,7 +94,7 @@ it.each([undefined, "", TIPTAP_EMPTY_DOC])(
         data={{ ...props.data, shortDescription: { en: description } }}
       />,
     );
-    expect(screen.queryByTestId("short-description")).toBeNull();
+    expect(screen.queryByRole("paragraph")).toBeNull();
     expect(screen.getByRole("heading", { name: "Chair" })).toBeTruthy();
   },
 );

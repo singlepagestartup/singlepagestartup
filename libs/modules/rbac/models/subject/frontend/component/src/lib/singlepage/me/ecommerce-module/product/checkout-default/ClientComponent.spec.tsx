@@ -29,7 +29,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     customerWork: () => ({ data: undefined }),
     customerWorkAvailability: () => ({
-      data: { consultation: false, order: false, payAfterAcceptance: false },
+      data: { consultation: false, order: false },
     }),
     changeCustomerWork: () => ({ isPending: false, mutateAsync: jest.fn() }),
     identityFind: () => ({ data: [] }),
@@ -968,9 +968,7 @@ it.each([
     const button = screen.getByRole("button", { name: "Continue to payment" });
     expect(button.hasAttribute("disabled")).toBe(true);
     if (provider === "dummy") {
-      expect(
-        screen.getByRole("option", { name: /^dummy$/ }),
-      ).toBeTruthy();
+      expect(screen.getByRole("option", { name: /^dummy$/ })).toBeTruthy();
       if (allowed.includes("stripe")) {
         const select = screen
           .getByRole("option", { name: "stripe" })
@@ -979,10 +977,7 @@ it.each([
         fireEvent.change(select, { target: { value: "dummy" } });
       } else
         expect(screen.queryByRole("option", { name: "stripe" })).toBeNull();
-    } else
-      expect(
-        screen.queryByRole("option", { name: /^dummy$/ }),
-      ).toBeNull();
+    } else expect(screen.queryByRole("option", { name: /^dummy$/ })).toBeNull();
     expect(screen.queryByRole("option", { name: "Different bank" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Wallet to receive RUB"), {
       target: { value: "two" },

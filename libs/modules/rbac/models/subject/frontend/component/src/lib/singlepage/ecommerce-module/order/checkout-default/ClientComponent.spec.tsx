@@ -342,7 +342,7 @@ describe("Given: order checkout-default action component", () => {
               },
               work: {
                 state: "awaiting-payment",
-                paymentTiming: "after-acceptance",
+                paymentTiming: "fixed-result",
                 orderId: "order-1",
                 storeId: "store",
               },

@@ -10,7 +10,7 @@ import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as CartRow } from "../../../../ecommerce-module/order/list/checkout-default/Row";
 import { hasInvalidSingleUnitQuantity } from "../../../../ecommerce-module/order/list/checkout-default/utils";
 import { DiscussionAction } from "../../../../ecommerce-module/order/list/checkout-default/DiscussionAction";
-import { ResultReview } from "../../../../ecommerce-module/order/create-default/customer-work/ResultReview";
+import { OrderResult } from "../../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 import type { IComponentPropsExtended, ISavedOrderProps } from "./interface";
 
 const SavedOrder = memo(function SavedOrder(props: ISavedOrderProps) {
@@ -95,7 +95,7 @@ const SavedOrder = memo(function SavedOrder(props: ISavedOrderProps) {
         />
       )}
       {result.data && (
-        <ResultReview
+        <OrderResult
           subjectId={subject.id}
           work={result.data}
           language={language}

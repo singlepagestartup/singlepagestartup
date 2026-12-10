@@ -1423,6 +1423,15 @@ it("completes scoped formula work once through the common CRM completion callbac
       patchFulfillment,
     },
   };
+  const orderWork = new OrderWork(orderService as never);
+  jest.spyOn(orderWork, "currentPricing").mockResolvedValue({
+    workPricing: {
+      mode: "metered",
+      currencyId: "currency",
+      formula: "cost",
+      reserveUsd: "5",
+    } as never,
+  });
   const service = new Service({
     module: { subjectsToEcommerceModuleOrders: { find: owners } },
     modules: {
@@ -1430,7 +1439,7 @@ it("completes scoped formula work once through the common CRM completion callbac
         order: {
           ...orderService,
           paymentIntent: PaymentIntent.prototype,
-          work: new OrderWork(orderService as never),
+          work: orderWork,
         },
       },
     },

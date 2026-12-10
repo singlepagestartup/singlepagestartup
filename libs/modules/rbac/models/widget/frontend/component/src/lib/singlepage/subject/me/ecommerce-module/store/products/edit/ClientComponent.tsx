@@ -327,6 +327,10 @@ function ProductEditForm({
     {},
   );
   const titleInput = useRef<HTMLInputElement>(null);
+  const [workflowDraft, setWorkflowDraft] = useState<{
+    funnelId: string;
+    expectedFunnelId: string | null;
+  }>();
   const [saved, setSaved] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
@@ -383,8 +387,10 @@ function ProductEditForm({
     );
   const invalidOffer =
     pendingCurrency || duplicateCurrency || formulaPriceMissing;
-  const dirty = localizedChanged || Boolean(offerDraft);
+  const dirty =
+    localizedChanged || Boolean(offerDraft) || Boolean(workflowDraft);
   const hasUnsavedChanges =
+    Boolean(workflowDraft) ||
     localizedChanged ||
     Object.keys(offerDrafts).length > 0 ||
     (hasTariff && (formulaDirty || paymentDirty));
@@ -499,6 +505,7 @@ function ProductEditForm({
       return;
     }
     const changes: IStoreProductUpdate = {};
+    if (workflowDraft) changes.workflow = workflowDraft;
     if (localizedChanged) {
       changes.translations = {
         expectedUpdatedAt: product.updatedAt,
@@ -520,6 +527,7 @@ function ProductEditForm({
       { id: subjectId, storeId, productId: product.id, data: changes },
       {
         onSuccess() {
+          if (changes.workflow) setWorkflowDraft(undefined);
           if (localizedChanged) {
             setTranslationDraft(undefined);
             setValidateTitle(false);
@@ -544,6 +552,14 @@ function ProductEditForm({
       if (!latest) {
         setRefreshError(true);
         return;
+      }
+      if (latest.workflow && workflowDraft) {
+        const id = latest.workflow.funnelId;
+        setWorkflowDraft(
+          id === workflowDraft.funnelId
+            ? undefined
+            : { ...workflowDraft, expectedFunnelId: id },
+        );
       }
       const translations = translationChanges(latest.product, localizedChanges);
       setTranslationDraft(
@@ -627,6 +643,32 @@ function ProductEditForm({
           className="mt-4"
         >
           <form onSubmit={submit} className="grid min-w-0 gap-4">
+            {data.workflow && (
+              <label className="grid gap-2 text-sm font-medium">
+                {ru ? "Воронка услуги" : "Service funnel"}
+                <Select
+                  ui="shadcn"
+                  disabled={update.isPending || refreshing}
+                  placeholder={ru ? "Выберите воронку" : "Choose a funnel"}
+                  value={
+                    workflowDraft?.funnelId ?? data.workflow.funnelId ?? ""
+                  }
+                  options={data.workflow.options.map(({ id, title }) => ({
+                    value: id,
+                    label: title,
+                  }))}
+                  onValueChange={(funnelId) => {
+                    const expectedFunnelId = data.workflow!.funnelId;
+                    setWorkflowDraft(
+                      funnelId === expectedFunnelId
+                        ? undefined
+                        : { funnelId, expectedFunnelId },
+                    );
+                    setSaved(false);
+                  }}
+                />
+              </label>
+            )}
             <fieldset
               disabled={update.isPending || refreshing}
               className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
@@ -685,7 +727,6 @@ function ProductEditForm({
                     </p>
                   )}
                   {product.kind === "physical" &&
-                    !offer.settings?.requiresResultAcceptance &&
                     billingMode !== "formula" &&
                     priceFormula?.editable &&
                     priceFormula.expression === null && (

@@ -3,8 +3,11 @@ import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as Gallery } from "../gallery";
 import { Component as Attributes } from "../default/Attributes";
 import { TipTap } from "@sps/shared-ui-shadcn";
-import { TIPTAP_EMPTY_DOC } from "@sps/shared-utils";
+import { richTextToPlainText, TIPTAP_EMPTY_DOC } from "@sps/shared-utils";
 export function Component(props: IComponentPropsExtended) {
+  const shortDescription = richTextToPlainText(
+    props.data.shortDescription?.[props.language],
+  );
   return (
     <article
       data-module="ecommerce"
@@ -19,11 +22,10 @@ export function Component(props: IComponentPropsExtended) {
           <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
             {props.data.title?.[props.language] || props.data.slug}
           </h1>
-          {props.data.shortDescription?.[props.language] && (
-            <TipTap
-              value={props.data.shortDescription[props.language] || ""}
-              className="text-base leading-7 text-default-muted-foreground [&_p]:m-0"
-            />
+          {shortDescription && (
+            <p className="whitespace-pre-line text-base leading-7 text-default-muted-foreground">
+              {shortDescription}
+            </p>
           )}
           {props.middleSlot}
         </div>

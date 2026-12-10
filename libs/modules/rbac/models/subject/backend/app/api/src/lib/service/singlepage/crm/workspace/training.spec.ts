@@ -54,7 +54,7 @@ function setup() {
     },
     chatsToMessages: { create: jest.fn() },
     threadsToMessages: {
-      create: jest.fn(),
+      append: jest.fn(),
       find: jest.fn(async () => [{ id: "placement" }]),
     },
     profilesToKnowledgeModuleSources: {
@@ -117,11 +117,9 @@ function setup() {
     customerId: "owner",
     revision: 1,
   };
+  const storeFunnels = { trainingFunnel: jest.fn() };
   const crm = {
     tasksToStages: { setPending: jest.fn() },
-    funnel: {
-      trainingFunnel: jest.fn(),
-    },
     task: {
       get: jest.fn(async () => task),
       openEmployeeTraining: jest.fn(async () => task),
@@ -177,6 +175,7 @@ function setup() {
     modules: {
       social,
       knowledge: { source },
+      ecommerce: { storesToCrmModuleFunnels: storeFunnels },
       crm,
       fileStorage: {
         file: { privateContent: { writeOpaque } },
@@ -189,11 +188,19 @@ function setup() {
       },
     },
     providerConnections: {
+      resolve: jest.fn(async () => ({ identityId: "employee-identity" })),
+      sendRequest: jest.fn(
+        (
+          _store: string,
+          _employee: string,
+          _binding: unknown,
+          start: (secret: string) => Promise<Response>,
+        ) => start("synthetic-employee-embedding"),
+      ),
       resolveWork: jest.fn(async () => ({ ownerId: "owner" })),
     },
   };
-  const wake = jest.fn();
-  const service = new Service(subject as never, wake);
+  const service = new Service(subject as never);
   const request = {
     actorId: "owner",
     actorProfileId: scope.actorProfileId,
@@ -208,9 +215,9 @@ function setup() {
     social,
     source,
     crm,
+    storeFunnels,
     request,
     messages,
-    wake,
     indexAuthorizedSource,
     searchAuthorizedSources,
     writeOpaque,
@@ -228,7 +235,7 @@ describe("Store employee training", () => {
       source,
       social,
       crm,
-      wake,
+      storeFunnels,
     } = setup();
     const input = {
       ...request,
@@ -278,8 +285,7 @@ describe("Store employee training", () => {
     );
     expect(social.message.createWorkMessage).toHaveBeenCalledTimes(1);
     expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
-    expect(crm.funnel.trainingFunnel).not.toHaveBeenCalled();
-    expect(wake).not.toHaveBeenCalled();
+    expect(storeFunnels.trainingFunnel).not.toHaveBeenCalled();
   });
 
   it("saves an explicit command once and links its source to the employee and origin message", async () => {
@@ -288,6 +294,7 @@ describe("Store employee training", () => {
       social,
       source,
       crm,
+      storeFunnels,
       request,
       messages,
       indexAuthorizedSource,
@@ -331,7 +338,7 @@ describe("Store employee training", () => {
       input.text,
       "Заметка сохранена и доступна для поиска.",
     ]);
-    expect(crm.funnel.trainingFunnel).not.toHaveBeenCalled();
+    expect(storeFunnels.trainingFunnel).not.toHaveBeenCalled();
     expect(indexAuthorizedSource).toHaveBeenCalledTimes(1);
     expect(indexAuthorizedSource).toHaveBeenCalledWith({ sourceId: "source" });
   });
@@ -370,6 +377,53 @@ describe("Store employee training", () => {
     expect(source.attachPrivateImage).toHaveBeenCalledTimes(1);
     expect(source.attachPrivateImage).toHaveBeenCalledWith("source", image);
     expect(indexAuthorizedSource).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the employee's pinned credential for note embeddings and rejects an unconfigured employee before indexing", async () => {
+    const { service, subject, request, indexAuthorizedSource, messages } =
+      setup();
+    const env = jest.replaceProperty(process, "env", {
+      ...process.env,
+      KNOWLEDGE_EMBEDDING_PROVIDER: "openai",
+      OPEN_AI_API_KEY: "synthetic-wrong-key",
+    });
+    const network = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_url, init) => {
+        expect(
+          new Headers(init?.headers).get("authorization") ===
+            "Bearer synthetic-employee-embedding",
+        ).toBe(true);
+        const body = JSON.parse(String(init?.body));
+        return Response.json({
+          model: body.model,
+          data: [{ index: 0, embedding: Array(body.dimensions).fill(0) }],
+        });
+      });
+    try {
+      subject.providerConnections.resolve.mockRejectedValueOnce(
+        new Error("Agent credential unavailable"),
+      );
+      await expect(
+        service.send({ ...request, text: "Запомни: синяя обложка." }),
+      ).rejects.toThrow("credential unavailable");
+      expect(indexAuthorizedSource).not.toHaveBeenCalled();
+      expect(messages).toHaveLength(0);
+      expect(network).not.toHaveBeenCalled();
+      await service.send({ ...request, text: "Запомни: синяя обложка." });
+      const args = jest.mocked(KnowledgeService).mock.calls.at(-1)?.[0];
+      await args!.embeddingClient!.embed("synthetic note");
+      expect(network).toHaveBeenCalledTimes(1);
+      expect(subject.providerConnections.sendRequest).toHaveBeenCalledWith(
+        scope.storeId,
+        scope.subjectId,
+        { identityId: "employee-identity" },
+        expect.any(Function),
+      );
+    } finally {
+      network.mockRestore();
+      env.restore();
+    }
   });
 
   it("rolls back the training note and its chat messages on indexing failure, then retries once", async () => {
@@ -565,8 +619,9 @@ describe("Store employee training", () => {
   });
 
   it("queues an ordinary question in the private conversation with the current marketplace budget", async () => {
-    const { service, subject, social, source, crm, request, wake } = setup();
-    crm.funnel.trainingFunnel.mockResolvedValue({
+    const { service, subject, social, source, crm, storeFunnels, request } =
+      setup();
+    storeFunnels.trainingFunnel.mockResolvedValue({
       id: "marketplace-funnel",
       revision: 7,
       kind: "individual-service",
@@ -596,13 +651,13 @@ describe("Store employee training", () => {
       actorId: "owner",
       operationKey: `store-employee-training:${scope.threadId}:marketplace-funnel`,
     });
-    expect(crm.tasksToStages.setPending).toHaveBeenCalledWith("event", true);
-    expect(wake).toHaveBeenCalledWith("task");
+    expect(crm.task.activity).not.toHaveBeenCalled();
+    expect(crm.tasksToStages.setPending).not.toHaveBeenCalled();
   });
 
   it("reuses the private training task when its funnel budget changes", async () => {
-    const { service, social, crm, request } = setup();
-    crm.funnel.trainingFunnel.mockResolvedValue({
+    const { service, social, crm, storeFunnels, request } = setup();
+    storeFunnels.trainingFunnel.mockResolvedValue({
       id: "marketplace-funnel",
       revision: 8,
       kind: "individual-service",
@@ -619,14 +674,12 @@ describe("Store employee training", () => {
 
     expect(crm.task.openEmployeeTraining).not.toHaveBeenCalled();
     expect(social.chatsToCrmModuleTasks.update).not.toHaveBeenCalled();
-    expect(crm.task.activity).toHaveBeenCalledWith(
-      expect.objectContaining({ taskId: "task", kind: "customer-message" }),
-    );
+    expect(crm.task.activity).not.toHaveBeenCalled();
   });
 
   it("rejects a task linked from a sibling employee thread", async () => {
-    const { service, social, crm, request } = setup();
-    crm.funnel.trainingFunnel.mockResolvedValue({
+    const { service, social, crm, storeFunnels, request } = setup();
+    storeFunnels.trainingFunnel.mockResolvedValue({
       id: "marketplace-funnel",
       revision: 8,
     });

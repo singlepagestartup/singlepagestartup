@@ -48,14 +48,16 @@ function fixture() {
   const remove = jest.fn(async () => {
     findAction.mockResolvedValue(null);
   });
-  const finishPending = jest.fn(
-    async (_id: string, finish: (id: string) => Promise<void>) => {
-      if (event.pending) {
-        event.pending = false;
-        await finish(actionId);
-      }
-    },
-  );
+  const finish = async (
+    _id: string,
+    onFinish: (id: string) => Promise<void>,
+    before: (row: typeof event) => Promise<boolean>,
+  ) => {
+    if (event.pending && (await before(event))) {
+      event.pending = false;
+      await onFinish(actionId);
+    }
+  };
   const message = {
     id: randomUUID(),
     description: "",
@@ -84,7 +86,9 @@ function fixture() {
     .spyOn(CustomerDelivery.prototype, "queue")
     .mockResolvedValue();
   const service = new Service({
+    executionStages: { pendingStageEntries: async () => [] },
     modules: {
+      ecommerce: { storesToCrmModuleFunnels: { taskScopes: async () => [] } },
       crm: {
         task: {
           findById: async () => task,
@@ -97,7 +101,7 @@ function fixture() {
             definition: { stages: [{ id: task.stageId, name: "Бриф" }] },
           }),
         },
-        tasksToStages: { findById: async () => event, finishPending },
+        tasksToStages: { findById: async () => event, finishPending: finish },
       },
       billing: { currency: { findById: async () => ({ slug: "usd" }) } },
       social: {
@@ -121,7 +125,7 @@ function fixture() {
           bindWorkReply: bind,
         },
         chatsToMessages: { create: chatLink },
-        threadsToMessages: { find: async () => [channel], create: threadLink },
+        threadsToMessages: { find: async () => [channel], append: threadLink },
         profilesToMessages: { create: authorLink },
       },
     },
@@ -168,6 +172,47 @@ function fixture() {
 }
 
 afterEach(() => jest.restoreAllMocks());
+
+it("keeps a live reservation on replay until its delivered work is proven and its continuation ends", async () => {
+  const task = { id: randomUUID(), storeId: randomUUID() } as Parameters<
+    Service["finishDeliveredMessage"]
+  >[0];
+  const messageId = randomUUID();
+  const hasReadCompletedWork = jest.fn().mockResolvedValue(false);
+  const hasOtherPendingWork = jest.fn().mockResolvedValue(true);
+  const customerRequest = jest.fn().mockResolvedValue({ state: "held" });
+  const finishCustomerRequest = jest.fn().mockResolvedValue(true);
+  const service = new Service({
+    executionStages: { repository: { hasReadCompletedWork } },
+    workLedger: { customerRequest, finishCustomerRequest },
+    modules: {
+      crm: {
+        task: {
+          withTask: async (_: unknown, run: () => Promise<void>) => run(),
+        },
+        tasksToStages: { hasOtherPendingWork },
+      },
+      social: { action: { findById: async () => undefined } },
+    },
+  } as never);
+
+  await service.finishDeliveredMessage(task, messageId);
+  expect(hasReadCompletedWork).toHaveBeenCalledWith(task.id, messageId);
+  expect(customerRequest).not.toHaveBeenCalled();
+
+  hasReadCompletedWork.mockResolvedValue(true);
+  await service.finishDeliveredMessage(task, messageId);
+  expect(hasOtherPendingWork).toHaveBeenCalledWith(
+    task.id,
+    messageId,
+    messageId,
+  );
+  expect(finishCustomerRequest).not.toHaveBeenCalled();
+
+  hasOtherPendingWork.mockResolvedValue(false);
+  await service.finishDeliveredMessage(task, messageId);
+  expect(finishCustomerRequest).toHaveBeenCalledWith(task.storeId, messageId);
+});
 
 it.each([
   ["wallet-balance", "Не хватает USD"],
@@ -231,6 +276,10 @@ it.each([
 
 it.each([
   ["attachment", "вложение"],
+  ["size", "размер изображения"],
+  ["quality", "уровень качества"],
+  ["aspect_ratio", "соотношение сторон"],
+  ["prompt", "описание изображения"],
   ["prepare", "подготовить ответ"],
 ] as const)(
   "stores one %s failure after the reply reaches a terminal state",

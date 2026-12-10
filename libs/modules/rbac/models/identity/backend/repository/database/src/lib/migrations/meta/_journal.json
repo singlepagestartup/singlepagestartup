@@ -29,6 +29,13 @@
       "when": 1795077138327,
       "tag": "0003_magical_molly_hayes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796768465542,
+      "tag": "0004_bent_tyger_tiger",
+      "breakpoints": true
     }
   ]
 }

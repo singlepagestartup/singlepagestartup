@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, or } from "drizzle-orm";
 import {
@@ -12,6 +13,10 @@ import {
 import { createServices } from "@sps/billing/backend/app/api/src/lib/services";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as Intent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
+import { Table as IntentInvoices } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
+import { Table as InvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Denomination } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
@@ -46,6 +51,23 @@ async function wallet(currencyIds: string[]) {
     currencyIds,
   );
   return row.id;
+}
+async function documents(transactionId: string) {
+  return db
+    .select({
+      intentId: Intent.id,
+      intentStatus: Intent.status,
+      currencyId: Intent.checkoutCurrencyId,
+      invoiceId: Invoice.id,
+      invoiceStatus: Invoice.status,
+      provider: Invoice.provider,
+      paymentUrl: Invoice.paymentUrl,
+    })
+    .from(InvoiceTransactions)
+    .innerJoin(Invoice, eq(Invoice.id, InvoiceTransactions.invoiceId))
+    .innerJoin(IntentInvoices, eq(IntentInvoices.invoiceId, Invoice.id))
+    .innerJoin(Intent, eq(Intent.id, IntentInvoices.paymentIntentId))
+    .where(eq(InvoiceTransactions.transactionId, transactionId));
 }
 function transfer(
   senderWalletId: string,
@@ -86,6 +108,22 @@ afterEach(async () => {
         inArray(TransactionLinks.targetTransactionId, ids),
       ),
     );
+  const invoices = db
+    .select({ id: InvoiceTransactions.invoiceId })
+    .from(InvoiceTransactions)
+    .where(inArray(InvoiceTransactions.transactionId, ids));
+  await db
+    .delete(Intent)
+    .where(
+      inArray(
+        Intent.id,
+        db
+          .select({ id: IntentInvoices.paymentIntentId })
+          .from(IntentInvoices)
+          .where(inArray(IntentInvoices.invoiceId, invoices)),
+      ),
+    );
+  await db.delete(Invoice).where(inArray(Invoice.id, invoices));
   await db.delete(Transaction).where(inArray(Transaction.id, ids));
   await db.delete(Balance).where(inArray(Balance.walletId, createdWallets));
   await db.delete(Wallet).where(inArray(Wallet.id, createdWallets));
@@ -301,6 +339,14 @@ it("requires the full transfer and fee, then posts both exactly once", async () 
   const receipt = await billing.transaction.postWalletOperation(input);
   const retry = await billing.transaction.postWalletOperation(input);
   expect(retry.id).toBe(receipt.id);
+  const originalDocuments = await documents(receipt.id);
+  await db
+    .delete(InvoiceTransactions)
+    .where(eq(InvoiceTransactions.transactionId, receipt.id));
+  const recovered = await billing.transaction.postWalletOperation(input);
+  expect(recovered.id).toBe(receipt.id);
+  expect(await documents(receipt.id)).toEqual(originalDocuments);
+
   expect(await billing.walletsToCurrencies.total(a, rub)).toBe("0");
   expect(await billing.walletsToCurrencies.total(b, rub)).toBe("50");
   expect(await billing.walletsToCurrencies.total(fee, rub)).toBe("2");
@@ -336,6 +382,24 @@ it.each([
       transfer(a, b, coin, unit),
     );
     expect(receipt.walletPosting?.amount).toBe(unit);
+    const paid = await documents(receipt.id);
+    expect(paid).toMatchObject([
+      {
+        intentStatus: "succeeded",
+        invoiceStatus: "paid",
+        currencyId: coin,
+        paymentUrl: "",
+        provider: "wallet",
+      },
+    ]);
+    expect(
+      await billing.paymentIntent.repository.walletAmount(paid[0].intentId),
+    ).toBe(await billing.invoice.walletAmount(paid[0].invoiceId));
+    expect(
+      new Decimal((await billing.invoice.walletAmount(paid[0].invoiceId))!).eq(
+        unit,
+      ),
+    ).toBe(true);
     expect(await billing.walletsToCurrencies.total(b, coin)).toBe(unit);
   },
 );
@@ -550,4 +614,111 @@ it("stores the deposit recipient, returns one credit and rejects different repla
   await expect(
     billing.transaction.creditExternal({ ...input, walletId: b }),
   ).rejects.toThrow("different terms");
+});
+
+it("records a completed zero-price execution without a wallet movement and skips held and allocated amounts", async () => {
+  const coin = await currency(8);
+  const charge = await billing.transaction.createFinancialRecord({
+    data: {
+      kind: "charge",
+      state: "posted",
+      purpose: "customer-work-payment",
+      amount: "0",
+      currencyId: coin,
+    },
+  });
+  const held = await billing.transaction.createFinancialRecord({
+    data: {
+      kind: "reserve",
+      state: "held",
+      purpose: "work-hold",
+      amount: "1",
+      currencyId: coin,
+    },
+  });
+  const allocation = await billing.transaction.createFinancialRecord({
+    data: {
+      kind: "allocation",
+      state: "posted",
+      purpose: "order-expense",
+      amount: "1",
+      currencyId: coin,
+    },
+  });
+  expect(await documents(charge.id)).toMatchObject([
+    {
+      intentStatus: "succeeded",
+      invoiceStatus: "paid",
+      currencyId: coin,
+      provider: "wallet",
+      paymentUrl: "",
+    },
+  ]);
+  expect(charge.walletPosting).toBeNull();
+  expect(await documents(held.id)).toEqual([]);
+  expect(await documents(allocation.id)).toEqual([]);
+});
+
+it("reuses the issued wallet invoice and rejects a different amount on redelivery", async () => {
+  const coin = await currency(8);
+  const sender = await wallet([coin]);
+  const recipient = await wallet([coin]);
+  await db
+    .insert(Balance)
+    .values({ walletId: sender, currencyId: coin, amount: "1" });
+  await expect(
+    withConsistencyTransaction(db, async () => {
+      const amount = "0.00002418";
+      const intent = await billing.paymentIntent.prepareWalletPayment({
+        amount,
+        currencyId: coin,
+      });
+      const [invoice] = await billing.paymentIntentsToInvoices.find({
+        params: {
+          filters: {
+            and: [
+              { column: "paymentIntentId", method: "eq", value: intent.id },
+            ],
+          },
+        },
+      });
+      const posting = {
+        ...transfer(sender, recipient, coin, amount),
+        operationType: "checkout" as const,
+      };
+      const checkout = {
+        invoiceId: invoice.invoiceId,
+        paymentIntentId: intent.id,
+        amount,
+      };
+      const receipt = await billing.transaction.postWalletOperation(
+        posting,
+        checkout,
+      );
+      const replay = await billing.transaction.postWalletOperation(
+        posting,
+        checkout,
+      );
+      expect(replay.id).toBe(receipt.id);
+      expect(
+        await billing.invoicesToTransactions.find({
+          params: {
+            filters: {
+              and: [
+                { column: "invoiceId", method: "eq", value: invoice.invoiceId },
+              ],
+            },
+          },
+        }),
+      ).toMatchObject([{ transactionId: receipt.id, variant: "payment" }]);
+      await expect(
+        billing.transaction.postWalletOperation(posting, {
+          ...checkout,
+          amount: "0.00002417",
+        }),
+      ).rejects.toThrow("terms changed");
+      throw new Error("rollback issued wallet checkout");
+    }),
+  ).rejects.toThrow("rollback issued wallet checkout");
+  expect(await billing.walletsToCurrencies.total(recipient, coin)).toBe("0");
 });

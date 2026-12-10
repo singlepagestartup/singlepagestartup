@@ -10,6 +10,7 @@ function editorProps(): ComponentProps<typeof StageEditor> {
   const stage = {
     id: "confirmation",
     name: "Подтверждение события",
+    instruction: "",
     behavior: "external-event" as const,
     defaultAssigneeSubjectId: "agent",
     actions: [],
@@ -20,7 +21,9 @@ function editorProps(): ComponentProps<typeof StageEditor> {
       participants: [{ id: "agent", name: "Алиса", kind: "ai" }],
       canManageEmployees: true,
       employees: [],
-      skillsByAssignee: {},
+      stageModelsByAssignee: {
+        agent: { text: ["gpt-6.2-astra"], image: [], decision: [] },
+      },
     },
     kind: "individual-service",
     language: "ru",
@@ -56,6 +59,27 @@ it("shows the stage name once and places delete before save", () => {
   expect(remove).toBeDisabled();
 });
 
+it("offers no stage skill controls in new or historical stages", () => {
+  const props = editorProps();
+  const stage = { ...props.stage, behavior: undefined };
+  const { rerender } = render(
+    <StageEditor {...props} stage={stage} onSave={undefined} />,
+  );
+  expect(screen.queryByRole("group", { name: "Навыки на этапе" })).toBeNull();
+  rerender(
+    <StageEditor
+      {...props}
+      stage={{
+        ...stage,
+        skillIds: ["5bd2af60-e3f0-4494-a8b1-c645c2369129"],
+      }}
+    />,
+  );
+  expect(screen.queryByRole("group", { name: "Навыки на этапе" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));
+  expect(props.onSave).toHaveBeenCalledTimes(1);
+});
+
 it("keeps an outlined model control for automatic and fixed model selections", () => {
   const props = editorProps();
   const { rerender } = render(<StageEditor {...props} />);
@@ -76,13 +100,55 @@ it("keeps an outlined model control for automatic and fixed model selections", (
   );
 });
 
+it("keeps provider-qualified model IDs and shows an unavailable saved model", () => {
+  const props = editorProps();
+  const oldModelId = "gpt-image-2.5-flare-2026-09-08";
+  const selectedModelId = "openai/gpt-image-2.6-flare";
+  render(
+    <StageEditor
+      {...props}
+      options={{
+        ...props.options,
+        stageModelsByAssignee: {
+          agent: { text: [], image: [selectedModelId], decision: [] },
+        },
+      }}
+      stage={{
+        ...props.stage,
+        behavior: undefined,
+        output: "image",
+        provider: { modelId: oldModelId },
+      }}
+    />,
+  );
+  const picker = screen.getByRole("button", { name: "Используемая модель" });
+  expect(picker).toHaveTextContent(oldModelId);
+  expect(picker).toHaveTextContent("Модель недоступна");
+  fireEvent.click(picker);
+  expect(
+    screen.queryByRole("button", { name: /GPT-Image-2\.5 Flare/ }),
+  ).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /GPT-Image-2\.6 Flare.*OpenRouter.*openai\/gpt-image-2\.6-flare/,
+    }),
+  );
+
+  expect(props.onChange).toHaveBeenCalledWith({
+    provider: { modelId: selectedModelId },
+  });
+});
+
 it("keeps keyboard reordering on each stage handle and highlights the entire row", () => {
   const props = editorProps();
   const onMove = jest.fn();
   const onSelect = jest.fn();
   render(
     <StageList
-      stages={[props.stage, { id: "delivery", name: "Доставка", actions: [] }]}
+      stages={[
+        props.stage,
+        { id: "delivery", name: "Доставка", instruction: "", actions: [] },
+      ]}
       selectedId={props.stage.id}
       disabled={false}
       onMove={onMove}
@@ -106,8 +172,13 @@ it("allows editing an unsaved stage but only moves persisted stages in an existi
   const props = editorProps();
   const onMove = jest.fn();
   const onSelect = jest.fn();
-  const draft = { id: "draft", name: "Черновик", actions: [] };
-  const delivery = { id: "delivery", name: "Доставка", actions: [] };
+  const draft = { id: "draft", name: "Черновик", instruction: "", actions: [] };
+  const delivery = {
+    id: "delivery",
+    name: "Доставка",
+    instruction: "",
+    actions: [],
+  };
   const common = {
     stages: [props.stage, delivery, draft],
     selectedId: props.stage.id,
@@ -175,7 +246,6 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
     ...props.stage,
     behavior: undefined,
     output: "image" as const,
-    imageBrief: "marketplace-cover" as const,
   };
   const { container, rerender } = render(
     <StageEditor {...props} stage={stage} />,
@@ -198,17 +268,18 @@ it("shows reminder controls inline and uses the stage instructions for uploaded 
   expect(patch.waiting.expectedEvent).toBe("message");
   rerender(<StageEditor {...props} stage={{ ...stage, ...patch }} />);
   expect(deadline).toBeEnabled();
-  expect(deadline).toHaveValue(24);
+  expect(deadline).toHaveValue(48);
   expect(
     screen.getByRole("textbox", { name: "Напоминания через, ч" }),
-  ).toHaveValue("12");
+  ).toHaveValue("12, 24");
   fireEvent.click(toggle);
   const withoutReminders = (props.onChange as jest.Mock).mock.lastCall[0];
-  expect(withoutReminders).toEqual({
+  expect(withoutReminders).toStrictEqual({
     waiting: {
       expectedEvent: "message",
       reminderSeconds: [],
-      completionEvidence: [],
+      deadlineSeconds: undefined,
+      silenceOutcome: undefined,
     },
   });
   rerender(

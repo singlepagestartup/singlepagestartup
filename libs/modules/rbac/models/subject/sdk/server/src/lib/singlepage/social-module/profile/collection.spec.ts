@@ -1,5 +1,4 @@
 import { action as find } from "./find";
-import { action as create } from "./create";
 import { action as update } from "./find-by-id/update";
 
 describe("Subject profile REST SDK", () => {
@@ -31,20 +30,6 @@ describe("Subject profile REST SDK", () => {
       "http://api.test/api/rbac/subjects/subject-1/social-module/profiles?filters[and][0][column]=variant&filters[and][0][method]=eq&filters[and][0][value]=artificial-intelligence",
       expect.objectContaining({ method: "GET" }),
     );
-  });
-  it("create posts only the project title and variant to the collection", async () => {
-    const data = {
-      variant: "artificial-intelligence" as const,
-      title: { en: "Project" },
-    };
-    await create({ id: "subject-1", host: "http://api.test", data });
-    expect(global.fetch).toHaveBeenCalledWith(
-      "http://api.test/api/rbac/subjects/subject-1/social-module/profiles",
-      expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
-    );
-    expect(
-      (global.fetch as jest.Mock).mock.calls[0][1].body.get("data"),
-    ).toEqual(JSON.stringify(data));
   });
   it.each([
     { Authorization: "Bearer owner" },

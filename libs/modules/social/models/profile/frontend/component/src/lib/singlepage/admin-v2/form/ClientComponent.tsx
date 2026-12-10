@@ -166,7 +166,6 @@ export function Component(props: IComponentPropsExtended) {
       status={status}
     >
       <div className="flex flex-col gap-6">
-        <MetadataField form={form} />
         <FormField
           ui="shadcn"
           type="text"
@@ -250,6 +249,7 @@ export function Component(props: IComponentPropsExtended) {
           control={form.control}
           storedIdentifiers={props.data?.allowedMcpServerIds}
         />
+        <MetadataField form={form} />
       </div>
     </ParentAdminForm>
   );

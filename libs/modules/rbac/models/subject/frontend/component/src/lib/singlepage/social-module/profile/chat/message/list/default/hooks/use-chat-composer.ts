@@ -10,12 +10,16 @@ import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   RBAC_AI_REACTION_REQUEST_METADATA_KEY,
   storefrontDialogIntent,
+  type IAttachedProductDraft,
 } from "@sps/rbac/models/subject/sdk/model";
 import { PROVIDER_MODEL_SELECTION_METADATA_KEY } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import { useCallback, useRef } from "react";
 import { useForm } from "react-hook-form";
 
 interface UseChatComposerProps {
+  draftKey?: string;
+  attachedProduct?: IAttachedProductDraft;
+  clearAttachedProduct?: () => void;
   isEmployeeChat?: boolean;
   onEmployeeMessageSaved?: () => void;
   isCustomerWork: boolean;
@@ -41,6 +45,7 @@ export function useChatComposer(props: UseChatComposerProps) {
   const lastSend = useRef<
     | {
         threadId: string;
+        offerId?: string;
         text: string;
         files: ChatMessageFormValues["files"];
         modelId: string;
@@ -88,6 +93,7 @@ export function useChatComposer(props: UseChatComposerProps) {
       return;
     }
     if (
+      !props.attachedProduct &&
       props.onStorefrontCommand &&
       !data.files?.length &&
       storefrontDialogIntent(data.description)
@@ -99,7 +105,15 @@ export function useChatComposer(props: UseChatComposerProps) {
     const appliedSkillIds = [...props.selectedSkillIds];
     const isKnowledgeSearchSelected =
       !props.isCustomerWork && hasKnowledgeMention(data.description);
+    const product = props.attachedProduct;
     const messageMetadata = {
+      ...(product && {
+        attachedProduct: {
+          storeId: product.storeId,
+          productId: product.productId,
+          offerId: product.offerId,
+        },
+      }),
       ...(props.isCustomerWork || props.isEmployeeChat
         ? {
             [PROVIDER_MODEL_SELECTION_METADATA_KEY]: {
@@ -145,11 +159,13 @@ export function useChatComposer(props: UseChatComposerProps) {
     const hasMessageMetadata = Object.keys(messageMetadata).length > 0;
 
     if (socialCreateMessage.isPending) return;
-    const deduplicate = props.isCustomerWork || props.isEmployeeChat;
+    const deduplicate =
+      props.isCustomerWork || props.isEmployeeChat || Boolean(product);
     if (
       deduplicate &&
       (lastSend.current?.threadId !== props.socialModuleThreadId ||
         lastSend.current.text !== data.description ||
+        lastSend.current.offerId !== product?.offerId ||
         lastSend.current.modelId !== props.modelId ||
         lastSend.current.reasoning !== props.reasoning ||
         lastSend.current.files?.length !== data.files?.length ||
@@ -157,13 +173,36 @@ export function useChatComposer(props: UseChatComposerProps) {
           (file, index) => file !== lastSend.current?.files?.[index],
         ))
     ) {
+      let id: string = crypto.randomUUID();
+      if (product && props.draftKey) {
+        // Preserve the request key across a refresh while delivery is uncertain.
+        const retryKey = props.draftKey + ":send";
+        const signature = JSON.stringify([
+          product.offerId,
+          data.description,
+          props.modelId,
+          props.reasoning,
+        ]);
+        const saved = sessionStorage.getItem(retryKey);
+        if (saved) {
+          const previous = JSON.parse(saved);
+          if (
+            previous.signature === signature &&
+            typeof previous.id === "string"
+          ) {
+            id = previous.id;
+          }
+        }
+        sessionStorage.setItem(retryKey, JSON.stringify({ id, signature }));
+      }
       lastSend.current = {
         threadId: props.socialModuleThreadId,
         text: data.description,
+        offerId: product?.offerId,
         files: data.files,
         modelId: props.modelId,
         reasoning: props.reasoning,
-        id: crypto.randomUUID(),
+        id,
       };
     }
 
@@ -197,6 +236,7 @@ export function useChatComposer(props: UseChatComposerProps) {
             props.threadMessagesCache?.refetch();
           }
           props.onEmployeeMessageSaved?.();
+          props.clearAttachedProduct?.();
           lastSend.current = undefined;
           resetComposer();
         },

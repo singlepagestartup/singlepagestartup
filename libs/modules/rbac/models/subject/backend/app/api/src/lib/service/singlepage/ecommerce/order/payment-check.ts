@@ -17,7 +17,10 @@ export class Service {
 
     if (
       entity.checkoutProvider === "wallet" ||
-      ["succeeded", "failed", "canceled"].includes(entity.status)
+      ["failed", "canceled"].includes(entity.status) ||
+      (entity.status === "succeeded" &&
+        entity.checkoutProvider &&
+        entity.checkoutProvider !== "stripe")
     ) {
       return entity;
     }
@@ -38,6 +41,7 @@ export class Service {
       });
 
     if (!paymentIntentsToInvoices?.length) {
+      if (entity.status === "succeeded") return entity;
       const updatedAt = new Date(
         entity.updatedAt ?? entity.createdAt,
       ).getTime();
@@ -67,6 +71,14 @@ export class Service {
 
     const expiresBefore = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     for (const invoice of invoices) {
+      if (
+        entity.status === "succeeded" &&
+        (invoice.provider !== "stripe" ||
+          invoice.status !== "paid" ||
+          invoice.amount === 0 ||
+          !(await this.service.needsStripeConfirmation(invoice.id)))
+      )
+        continue;
       if (invoice.provider === "stripe") {
         await this.stripePayment.check(invoice);
       } else if (invoice.provider === "cloudpayments") {

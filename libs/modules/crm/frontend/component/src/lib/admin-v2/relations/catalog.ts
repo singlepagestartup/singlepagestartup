@@ -10,13 +10,6 @@ export const catalog = [
     { column: "formId", module: "crm", name: "form", kind: "model", label: "Form" },
     { column: "stepId", module: "crm", name: "step", kind: "model", label: "Step" },
   ] },
-  { module: "crm", name: "funnel", kind: "model", title: "Funnel", fields: [
-    { column: "storeId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
-  ] },
-  { module: "crm", name: "funnels-to-ecommerce-module-stores-to-products", kind: "relation", left: "funnelId", right: "offerId", title: "Funnels to Stores to Products", fields: [
-    { column: "funnelId", module: "crm", name: "funnel", kind: "model", label: "Funnel" },
-    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
-  ] },
   { module: "crm", name: "funnels-to-stages", kind: "relation", left: "funnelId", right: "stageId", title: "Funnels to Stages", fields: [
     { column: "funnelId", module: "crm", name: "funnel", kind: "model", label: "Funnel" },
     { column: "stageId", module: "crm", name: "stage", kind: "model", label: "Stage" },
@@ -41,29 +34,9 @@ export const catalog = [
     { column: "stepId", module: "crm", name: "step", kind: "model", label: "Step" },
     { column: "inputId", module: "crm", name: "input", kind: "model", label: "Input" },
   ] },
-  { module: "crm", name: "tasks-to-ecommerce-module-orders", kind: "relation", left: "taskId", right: "orderId", title: "Tasks to Orders", roleColumn: "variant", fields: [
-    { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
-    { column: "orderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
-  ] },
-  { module: "crm", name: "tasks-to-ecommerce-module-stores-to-products", kind: "relation", left: "taskId", right: "offerId", title: "Tasks to Stores to Products", roleColumn: "variant", fields: [
-    { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
-    { column: "offerId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Offer" },
-  ] },
   { module: "crm", name: "tasks-to-stages", kind: "relation", left: "taskId", right: "stageId", title: "Tasks to Stages", roleColumn: "variant", fields: [
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },
     { column: "stageId", module: "crm", name: "stage", kind: "model", label: "Stage" },
-  ] },
-  { module: "crm", name: "tasks-to-stages-to-ecommerce-module-orders", kind: "relation", left: "taskToStageId", right: "ecommerceModuleOrderId", title: "Tasks to Stages to Orders", roleColumn: "variant", fields: [
-    { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
-    { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
-  ] },
-  { module: "crm", name: "tasks-to-stages-to-ecommerce-module-orders-to-file-storage-module-files", kind: "relation", left: "taskStageId", right: "orderFileId", title: "Tasks to Stages to Orders to Files", roleColumn: "variant", fields: [
-    { column: "taskStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task Stage" },
-    { column: "orderFileId", module: "ecommerce", name: "orders-to-file-storage-module-files", kind: "relation", label: "Order File" },
-  ] },
-  { module: "crm", name: "tasks-to-stages-to-ecommerce-module-stores-to-products", kind: "relation", left: "taskToStageId", right: "ecommerceModuleStoresToProductsId", title: "Tasks to Stages to Stores to Products", roleColumn: "variant", fields: [
-    { column: "taskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
-    { column: "ecommerceModuleStoresToProductsId", module: "ecommerce", name: "stores-to-products", kind: "relation", label: "Stores To Products" },
   ] },
   { module: "crm", name: "tasks-to-tasks", kind: "relation", left: "taskId", right: "relatedTaskId", title: "Tasks to Tasks", roleColumn: "variant", fields: [
     { column: "taskId", module: "crm", name: "task", kind: "model", label: "Task" },

@@ -9,11 +9,10 @@ memberships stop startup. For an old database, follow the
 [ownership move](../../tools/deployer/README.md#moving-an-existing-installation-to-the-application-role).
 
 On startup, `server.ts` imports the configured app, verifies the database
-login, calls `startConsistency()` to check capture coverage and start its
-workers, then opens the HTTP listener. Put custom startup queries and
-background workers in this explicit startup phase. Embedders that previously
-relied on importing `apps/api/app.ts` to start Consistency must now start it
-after their role check.
+login, calls `consistencyMiddleware.start()` to check capture coverage and start its
+workers, then opens the HTTP listener. An embedding server starts Consistency
+after its role check. Project schedules are Agent records. Installations load
+their project data through the repository seed or the owning SDK.
 
 Audio transcription runs inside the API/RBAC message flow and uses:
 
@@ -112,7 +111,7 @@ change was applied before running the script again.
 
 ## Guidelines
 
-- `apps/api/app.ts` is the **only** host: mount every module backend app via `app.route("/api/<module>", moduleApp.hono)`; modules must not expose their own servers.
+- `apps/api/app.ts` hosts all module HTTP routes. Register each module's public backend app in `apiModules`.
 - Module structure:
   - `backend/repository/database`: Drizzle schema (`fields/`, `schema.ts`), migration config, optional seed/dump data, exported via `index.ts`.
   - `backend/app/api`: Inversify bootstrap binding `Repository`, `Service`, `Controller`, `Configuration`, `App`; controllers extend `RESTController`, services extend `CRUDService`, repositories extend `DatabaseRepository`.
@@ -128,15 +127,9 @@ change was applied before running the script again.
 
 ### Unified API host and module-mount pattern
 
-- `apps/api/app.ts` imports module apps and mounts them via `app.route("/api/<module>", moduleApp.hono)`.
-- Example module imports:
-  - `apps/api/app.ts:27` — `ecommerceApp`
-  - `apps/api/app.ts:33` — `fileStorageApp`
-- Example mounts:
-  - `apps/api/app.ts:131` — `/api/ecommerce`
-  - `apps/api/app.ts:138` — `/api/file-storage`
-
-This repeats across all modules and forms a single backend entry point.
+`apps/api/app.ts` registers middleware and mounts the public module apps through
+`mountApiModules(app, apiModules)`. Each module's key names its HTTP prefix
+under `/api`. File Storage also serves public assets at `/public`.
 
 ### Modular App aggregator inside each backend module
 

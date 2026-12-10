@@ -11,16 +11,22 @@ The Ecommerce module manages product catalogs, stores, orders, and shopping cart
 - Product data, entity presentation and commercial calculations remain Ecommerce capabilities. Host contains no parallel Ecommerce Product/Order/Widget registries.
 - Ecommerce must not import RBAC subject implementation code (no reverse dependency from ecommerce to rbac).
 
+The store owns its [funnels](./relations/stores-to-crm-module-funnels/README.md). The store product selects a service through its [funnel assignment](./relations/stores-to-products-to-crm-module-funnels/README.md).
+Ecommerce links each [order](./relations/orders-to-crm-module-tasks/README.md)
+and [offer](./relations/stores-to-products-to-crm-module-tasks/README.md)
+to its CRM task. Separate relations attach orders, offers and order files to
+the task-stage events where the Subject used them.
+
 Order constructs its payment service with the reservation operations from
 Orders-to-Billing-Module-Payment-Intents. RBAC Subject uses that service for
 checkout, provider callbacks and payment checks. The saved allocation links
 the verified payment to the order lines and offers whose stock it settles.
 
-The offer catalog reads links through the scoped Offers-to-Offers service.
+The offer catalog reads links through the scoped Stores-to-Products-to-Stores-to-Products service.
 Link writes validate persisted Offers through the Offer repository under the
 existing transaction and locks. A project with a custom Offer visibility
 rule can supply a reader to `createOfferLinksBootstrap` and override the
-Offers-to-Offers owner in its API assembly. The reader can defer to the
+Stores-to-Products-to-Stores-to-Products owner in its API assembly. The reader can defer to the
 effective Offer service when `find` is called.
 
 ### It solves the following tasks:
@@ -57,28 +63,30 @@ effective Offer service when `find` is called.
 
 ## 3. Relations
 
-| Relation                                                                                                           | Purpose                                |
-| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| [attribute-keys-to-attributes](./relations/attribute-keys-to-attributes/README.md)                                 | Link attribute keys to attributes      |
-| [attributes-to-billing-module-currencies](./relations/attributes-to-billing-module-currencies/README.md)           | Link attributes to currencies          |
-| [categories-to-file-storage-module-files](./relations/categories-to-file-storage-module-files/README.md)           | Attach files to categories             |
-| [categories-to-products](./relations/categories-to-products/README.md)                                             | Assign products to categories          |
-| [categories-to-website-builder-module-widgets](./relations/categories-to-website-builder-module-widgets/README.md) | Attach widgets to categories           |
-| [orders-to-billing-module-currencies](./relations/orders-to-billing-module-currencies/README.md)                   | Link orders to currencies              |
-| [orders-to-billing-module-payment-intents](./relations/orders-to-billing-module-payment-intents/README.md)         | Link orders to payment intents         |
-| [orders-to-file-storage-module-files](./relations/orders-to-file-storage-module-files/README.md)                   | Attach files to orders                 |
-| [orders-to-products](./relations/orders-to-products/README.md)                                                     | Link orders to products with quantity  |
-| [products-to-attributes](./relations/products-to-attributes/README.md)                                             | Link products to attributes            |
-| [products-to-file-storage-module-files](./relations/products-to-file-storage-module-files/README.md)               | Attach files to products               |
-| [products-to-website-builder-module-widgets](./relations/products-to-website-builder-module-widgets/README.md)     | Attach widgets to products             |
-| [stores-to-attributes](./relations/stores-to-attributes/README.md)                                                 | Link stores to attributes              |
-| [stores-to-orders](./relations/stores-to-orders/README.md)                                                         | Link stores to orders                  |
-| [stores-to-products](./relations/stores-to-products/README.md)                                                     | Link stores to products                |
-| [offers-to-offers](./relations/offers-to-offers/README.md)                                                         | Link offers to services and providers  |
-| [stores-to-products-to-attributes](./relations/stores-to-products-to-attributes/README.md)                         | Link store-product pairs to attributes |
-| [widgets-to-categories](./relations/widgets-to-categories/README.md)                                               | Curate categories inside widgets       |
-| [widgets-to-products](./relations/widgets-to-products/README.md)                                                   | Curate products inside widgets         |
-| [widgets-to-stores](./relations/widgets-to-stores/README.md)                                                       | Curate stores inside widgets           |
+| Relation                                                                                                           | Purpose                                               |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| [attribute-keys-to-attributes](./relations/attribute-keys-to-attributes/README.md)                                 | Link attribute keys to attributes                     |
+| [attributes-to-billing-module-currencies](./relations/attributes-to-billing-module-currencies/README.md)           | Link attributes to currencies                         |
+| [categories-to-file-storage-module-files](./relations/categories-to-file-storage-module-files/README.md)           | Attach files to categories                            |
+| [categories-to-products](./relations/categories-to-products/README.md)                                             | Assign products to categories                         |
+| [categories-to-website-builder-module-widgets](./relations/categories-to-website-builder-module-widgets/README.md) | Attach widgets to categories                          |
+| [orders-to-billing-module-currencies](./relations/orders-to-billing-module-currencies/README.md)                   | Link orders to currencies                             |
+| [orders-to-billing-module-payment-intents](./relations/orders-to-billing-module-payment-intents/README.md)         | Link orders to payment intents                        |
+| [orders-to-file-storage-module-files](./relations/orders-to-file-storage-module-files/README.md)                   | Attach files to orders                                |
+| [orders-to-products](./relations/orders-to-products/README.md)                                                     | Link orders to products with quantity                 |
+| [products-to-attributes](./relations/products-to-attributes/README.md)                                             | Link products to attributes                           |
+| [products-to-file-storage-module-files](./relations/products-to-file-storage-module-files/README.md)               | Attach files to products                              |
+| [products-to-website-builder-module-widgets](./relations/products-to-website-builder-module-widgets/README.md)     | Attach widgets to products                            |
+| [stores-to-attributes](./relations/stores-to-attributes/README.md)                                                 | Link stores to attributes                             |
+| [stores-to-orders](./relations/stores-to-orders/README.md)                                                         | Link stores to orders                                 |
+| [stores-to-products](./relations/stores-to-products/README.md)                                                     | Link stores to products                               |
+| [stores-to-crm-module-funnels](./relations/stores-to-crm-module-funnels/README.md)                                 | Store ownership and a stable slug for each CRM funnel |
+| [stores-to-products-to-crm-module-funnels](./relations/stores-to-products-to-crm-module-funnels/README.md)         | Service funnel selected for store offers              |
+| [stores-to-products-to-stores-to-products](./relations/stores-to-products-to-stores-to-products/README.md)         | Link offers to services and providers                 |
+| [stores-to-products-to-attributes](./relations/stores-to-products-to-attributes/README.md)                         | Link store-product pairs to attributes                |
+| [widgets-to-categories](./relations/widgets-to-categories/README.md)                                               | Curate categories inside widgets                      |
+| [widgets-to-products](./relations/widgets-to-products/README.md)                                                   | Curate products inside widgets                        |
+| [widgets-to-stores](./relations/widgets-to-stores/README.md)                                                       | Curate stores inside widgets                          |
 
 ## Legacy order receipts
 

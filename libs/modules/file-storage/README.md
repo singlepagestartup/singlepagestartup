@@ -71,6 +71,11 @@ headers on GET and HEAD. The content route also sends `Cache-Control: private, n
   SVG or HTML file in a tab, gets an opaque origin with scripts, forms and
   plugins disabled, so it cannot act as the API origin.
 
+File Storage owns the public file route. When eCommerce is installed, Order
+identifies receipt files through its file relations. File Storage excludes these
+files and other metadata entries for the same object from public responses and
+from data dumps.
+
 Browsers apply `nosniff` only to script and style loads and a
 Content-Security-Policy only to documents and workers, so images, video, audio
 and CSS backgrounds that embed these files load as before. A PDF opened in a

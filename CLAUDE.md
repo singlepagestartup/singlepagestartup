@@ -34,6 +34,7 @@ Each module contains:
 ## Key rules (short)
 
 - Work in the project's existing directory for implementation, review, tests and local servers. Never create Git worktrees or a separate project checkout. Give every delegated agent the same working directory.
+- Use the project's [connected development database](.agents/contracts/engineering/repository-context.md#connected-development-database) for migrations, data changes, database-backed checks and local servers.
 - TailwindCSS only, no ad-hoc CSS.
 - Design includes a dedicated Icons block naming its library or custom drawing method and showing the glyphs. Generate photographic and illustrative masters with unconstrained aspect ratios, then prepare square delivery images by expanding the canvas with an image-editing tool; preserve the originals. Follow `.agents/templates/design.md` and `.agents/roles/brand-designer.md`.
 - Always use SDK providers for data access from `libs/modules/<module>/models/<model|relation>/sdk/<client|server>`.

@@ -5,6 +5,76 @@ import type {
 import type { AccountServices } from "./access";
 import { AccountOverview } from "./overview";
 
+it("keeps historical hold amounts separate from transfers and scopes advances to their wallet", async () => {
+  const record = {
+    id: "request",
+    createdAt: new Date(),
+    kind: "reserve",
+    state: "settled",
+    purpose: "customer-work-hold",
+    amount: "2.000000000000000000",
+    currencyId: "usd",
+    senderWalletId: "buyer",
+    recipientWalletId: "store",
+    settlement: { workAmount: "0.03966738" },
+  };
+  const provider = {
+    ...record,
+    id: "provider",
+    purpose: "agent-work",
+    advanceRecipientWalletId: "executor",
+    advanceAmount: "0.03",
+  };
+  const listWalletOperations = jest.fn().mockResolvedValue({
+    items: [record, provider],
+    nextCursor: null,
+  });
+  const overview = new AccountOverview({
+    module: {
+      subjectsToBillingModuleTransactions: { forWalletHistory: async () => [] },
+    },
+    modules: {
+      billing: { transaction: { listWalletOperations } },
+      ecommerce: {
+        ordersToBillingModuleTransactions: {
+          refundOrigins: async () => new Map(),
+        },
+        order: {
+          walletSettlement: { acceptedForReceipts: async () => new Map() },
+        },
+        storesToProducts: {
+          bank: { acceptedForReceipts: async () => new Map() },
+        },
+      },
+    },
+  } as unknown as AccountServices);
+  const buyer = await overview.history(new Set(["buyer"]));
+  expect(buyer.items[0]).toMatchObject({
+    movements: [],
+    reservationAmounts: [
+      {
+        walletId: "buyer",
+        currencyId: "usd",
+        amount: record.amount,
+        chargedAmount: "0.03966738",
+      },
+    ],
+  });
+  expect(buyer.items[1].reservationAmounts?.[0].chargedAmount).toBeUndefined();
+  listWalletOperations.mockResolvedValue({
+    items: [provider],
+    nextCursor: null,
+  });
+  const executor = await overview.history(new Set(["executor"]));
+  expect(executor.items[0]).toMatchObject({
+    walletIds: ["executor"],
+    movements: [],
+  });
+  expect(executor.items[0].reservationAmounts).toEqual([
+    { walletId: "executor", currencyId: "usd", amount: "0.03", advance: true },
+  ]);
+});
+
 it("lists each store wallet once with its assigned currencies, roles, and available balance", async () => {
   const current = jest
     .fn()

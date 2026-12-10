@@ -12,7 +12,7 @@ export const evidenceKindSchema = z.enum([
   "manual",
   "message",
   "model-result",
-  "result-accepted",
+
   "external-event",
   "delivery",
   "file-access",
@@ -55,14 +55,6 @@ export const workOperationSchema = z.enum([
 
 export type TWorkOperation = z.infer<typeof workOperationSchema>;
 
-export const coverAttachmentRoleSchema = z.enum([
-  "product-photo",
-  "style-reference",
-]);
-export type TCoverAttachmentRole = z.infer<typeof coverAttachmentRoleSchema>;
-
-export const FUNNEL_STAGE_SKILL_LIMIT = 6;
-
 export const stageSchema = z
   .object({
     id: stageIdSchema,
@@ -77,23 +69,19 @@ export const stageSchema = z
       })
       .strict()
       .optional(),
-    imageBrief: z.literal("marketplace-cover").optional(),
-    imageBriefAutoGenerate: z.boolean().optional(),
-    coverAttachmentRole: coverAttachmentRoleSchema.optional(),
+    decisionModelId: z.string().trim().min(1).max(150).optional(),
     operations: z
       .array(workOperationSchema)
       .max(6)
       .refine((values) => new Set(values).size === values.length)
       .optional(),
     archived: z.boolean().optional(),
+    invoiceAfterResult: z.boolean().optional(),
     evidenceInstruction: z.string().trim().max(4000).optional(),
     missingDataInstruction: z.string().trim().max(4000).optional(),
     defaultAssigneeSubjectId: z.uuid().optional(),
-    skillIds: z
-      .array(z.uuid())
-      .max(FUNNEL_STAGE_SKILL_LIMIT)
-      .refine((ids) => new Set(ids).size === ids.length)
-      .optional(),
+    // Historical workflow definitions can still contain these IDs.
+    skillIds: z.array(z.uuid()).optional(),
     actions: z.array(actionSchema).max(100).default([]),
     waiting: waitingSchema.optional(),
   })
@@ -102,11 +90,16 @@ export const stageSchema = z
       return;
     }
     const kind = output === "image" ? "image" : "text";
-    if (!OPEN_AI_WORK_MODELS[kind].some((id) => id === provider.modelId)) {
+    const nativeModelId = provider.modelId.replace(/^openai\//, "");
+    if (
+      OPEN_AI_WORK_MODELS[kind === "text" ? "image" : "text"].some(
+        (id) => id === nativeModelId,
+      )
+    ) {
       context.addIssue({
         code: "custom",
         path: ["provider", "modelId"],
-        message: "Choose an OpenAI model available for the stage output",
+        message: "Choose a model that supports the stage output",
       });
     }
     if (provider.reasoning) {
@@ -124,26 +117,7 @@ export const stageSchema = z
         });
       }
     }
-  })
-  .refine((stage) => !stage.imageBrief || stage.output === "image", {
-    path: ["imageBrief"],
-    message: "Marketplace cover brief requires image output",
-  })
-  .refine(
-    (stage) =>
-      !stage.imageBriefAutoGenerate || stage.imageBrief === "marketplace-cover",
-    {
-      path: ["imageBriefAutoGenerate"],
-      message: "Automatic cover generation requires a marketplace cover brief",
-    },
-  )
-  .refine(
-    (stage) => !stage.skillIds?.length || stage.defaultAssigneeSubjectId,
-    {
-      path: ["skillIds"],
-      message: "Stage skills require an assigned agent",
-    },
-  );
+  });
 
 export interface IFunnelAction extends z.infer<typeof actionSchema> {}
 export interface IFunnelStage extends z.infer<typeof stageSchema> {}
@@ -161,10 +135,13 @@ export type TStageWorkCapability =
   "text" | "image" | (typeof operationCapabilities)[TWorkOperation];
 
 export function stageWorkModelSelection(
-  stage: Pick<IFunnelStage, "output" | "provider">,
+  stage: Pick<IFunnelStage, "output" | "provider" | "decisionModelId">,
   capability: TStageWorkCapability,
   requested?: Partial<IOpenAIWorkModelSelection>,
 ): (Partial<IOpenAIWorkModelSelection> & { provider?: "openai" }) | undefined {
+  if (capability === "decision" && stage.decisionModelId) {
+    return { modelId: stage.decisionModelId };
+  }
   const mainCapability = stage.output === "image" ? "image" : "text";
   if (capability !== mainCapability) {
     return undefined;
@@ -173,6 +150,10 @@ export function stageWorkModelSelection(
   if (!configured) {
     return requested;
   }
+  if (
+    !OPEN_AI_WORK_MODELS[mainCapability].some((id) => id === configured.modelId)
+  )
+    return configured;
   const model = openAIStageTextModel(configured.modelId);
   if (model) {
     return {
@@ -185,14 +166,8 @@ export function stageWorkModelSelection(
 }
 
 export function stageWorkCapabilities(
-  stage: Pick<
-    IFunnelStage,
-    "output" | "imageBrief" | "imageBriefAutoGenerate" | "operations"
-  >,
+  stage: Pick<IFunnelStage, "output" | "operations">,
 ): TStageWorkCapability[] {
-  if (stage.imageBrief === "marketplace-cover") {
-    return isAutomaticCoverStage(stage) ? ["image", "decision"] : ["image"];
-  }
   const main = stage.output === "image" ? "image" : "text";
   return [
     ...new Set<TStageWorkCapability>([
@@ -205,16 +180,6 @@ export function stageWorkCapabilities(
         .map((operation) => operationCapabilities[operation]),
     ]),
   ];
-}
-
-export function isAutomaticCoverStage(
-  stage: Pick<IFunnelStage, "output" | "imageBrief" | "imageBriefAutoGenerate">,
-) {
-  return (
-    stage.output === "image" &&
-    stage.imageBrief === "marketplace-cover" &&
-    stage.imageBriefAutoGenerate === true
-  );
 }
 
 export type TActorKind = z.infer<typeof actorKindSchema>;

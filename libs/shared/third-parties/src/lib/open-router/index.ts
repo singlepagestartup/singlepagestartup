@@ -187,13 +187,24 @@ export class Service {
     format: string;
     model: string;
   }) {
-    const response = await fetch(`${this.baseURL}/audio/transcriptions`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${this.apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
+    return Service.transcribeAudio(props, (body) =>
+      fetch(`${this.baseURL}/audio/transcriptions`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${this.apiKey}`,
+          "content-type": "application/json",
+        },
+        body,
+      }),
+    );
+  }
+
+  static async transcribeAudio(
+    props: { data: Buffer; format: string; model: string },
+    send: (body: string) => Promise<Response>,
+  ) {
+    const response = await send(
+      JSON.stringify({
         model: props.model,
         input_audio: {
           data: props.data.toString("base64"),
@@ -202,7 +213,7 @@ export class Service {
         response_format: "verbose_json",
         timestamp_granularities: ["segment"],
       }),
-    });
+    );
     if (!response.ok)
       throw new Error(`OpenRouter transcription failed: ${response.status}`);
     const result = (await response.json()) as {

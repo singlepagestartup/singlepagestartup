@@ -31,7 +31,7 @@ export function ServicePrice({
             <ServicePaymentTiming
               language={language}
               workMetered
-              afterAcceptance={false}
+              fixedResult={false}
             />
           )}
         </>
@@ -41,8 +41,8 @@ export function ServicePrice({
           <ServicePaymentTiming
             language={language}
             workMetered={false}
-            afterAcceptance={Boolean(
-              ecommerceModuleOffer.settings?.requiresResultAcceptance,
+            fixedResult={Boolean(
+              ecommerceModuleOffer.settings?.workPaymentMode === "fixed-result",
             )}
           />
         )

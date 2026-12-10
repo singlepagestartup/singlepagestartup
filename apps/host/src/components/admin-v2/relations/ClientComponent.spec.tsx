@@ -159,6 +159,17 @@ const mockAllocationRead = jest.fn(() => ({
   data: [{ id: "order-line", orderId: "order", productId: "product" }],
 }));
 const mockLineChargeRead = jest.fn(() => ({ status: "success", data: [] }));
+const mockExecutionMessages = jest.fn((_props?: unknown) => ({
+  status: "success",
+  data: [
+    {
+      id: "execution-input",
+      variant: "input",
+      executionId: "execution",
+      socialModuleMessageId: "input-message",
+    },
+  ],
+}));
 const mockReceiptRead = jest.fn(() => ({
   status: "success",
   data: [
@@ -199,14 +210,21 @@ jest.mock(
   () => ({ Component: () => null }),
 );
 jest.mock("@sps/rbac/models/execution/frontend/component", () => ({
-  Component: () => null,
+  Component: ({ executionId }: { executionId: string }) => (
+    <p>Execution details for {executionId}</p>
+  ),
 }));
 jest.mock("@sps/crm/frontend/component/src/lib/admin/workflow/client", () => ({
   WorkflowRelationDetail: () => null,
 }));
 jest.mock("./bindings", () => {
   const { relationCatalog } = jest.requireActual("./catalog");
-  const { modelForm, relationForm, ScopedRelationTable } = jest.requireActual(
+  const {
+    modelForm,
+    relationForm,
+    ScopedRelationTable,
+    readOnlyRelationTable,
+  } = jest.requireActual(
     "@sps/shared-frontend-components/singlepage/admin-v2/table/relations",
   );
   const { relationOptions: billing } = jest.requireActual(
@@ -290,6 +308,11 @@ jest.mock("./bindings", () => {
       },
     };
   }
+  adminModules.rbac.relationBindings["executions-to-social-module-messages"] =
+    readOnlyRelationTable((props: unknown) => mockExecutionMessages(props));
+  adminModules.social.modelForms.message = ({ id }: { id: string }) => (
+    <p>Message form for {id}</p>
+  );
   adminModules.rbac.modelForms.subject = modelForm(Subject);
   adminModules.ecommerce.modelForms.store = () => null;
   return { adminModules };
@@ -354,6 +377,49 @@ it("shows one tab for each related model, and loads all roles only when selected
   expect(screen.getAllByText("Variant")).toHaveLength(1);
   expect(screen.getAllByText("same-transaction")).toHaveLength(1);
 });
+it.each([
+  ["rbac", "execution", "execution", "Messages", "executionId"],
+  ["social", "message", "input-message", "Executions", "socialModuleMessageId"],
+])(
+  "shows the execution input as read-only from %s/%s",
+  async (module, name, id, tab, column) => {
+    render(
+      <AdminRelationsProvider>
+        <FormRelations module={module} name={name} language="en" id={id}>
+          Record
+        </FormRelations>
+      </AdminRelationsProvider>,
+    );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
+      button: 0,
+    });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: tab }), { button: 0 });
+    const row = (await screen.findByText("execution-input")).closest(
+      "article",
+    )!;
+    expect(mockExecutionMessages).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          filters: { and: [{ column, method: "eq", value: id }] },
+        }),
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Add new" })).toBeNull();
+    expect(
+      within(row).queryByRole("button", { name: /edit|delete/i }),
+    ).toBeNull();
+    expect(within(row).queryByRole("checkbox")).toBeNull();
+    for (const [label, details] of [
+      ["Execution", "Execution details for execution"],
+      ["Message", "Message form for input-message"],
+    ]) {
+      fireEvent.click(within(row).getByRole("button", { name: label }));
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText(details)).toBeTruthy();
+      fireEvent.keyDown(dialog, { key: "Escape" });
+    }
+  },
+);
 it("qualifies external Widget IDs by their module and distinguishes wallet policy from balances", () => {
   const [external] = relationViews(relationCatalog, {
     module: "social",
@@ -545,7 +611,6 @@ it("uses the registered peer name and keeps all endpoint roles in each relation"
     "Stores",
     "Subjects to ecommerce module stores",
     "Tasks",
-    "Tasks to stages",
     "Topics",
     "Transactions",
     "Wallets",

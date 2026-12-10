@@ -13,8 +13,6 @@ export const fields = {
   externalAccount: pgCore.text("external_account"),
   version: pgCore.uuid("version"),
   active: pgCore.boolean("active"),
-  capability: pgCore.text("capability"),
-  model: pgCore.text("model"),
   terms: pgCore.jsonb("terms"),
   subjectId: pgCore
     .uuid("st_id")

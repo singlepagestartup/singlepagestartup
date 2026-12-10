@@ -3,13 +3,42 @@
 import { IClientComponentProps } from "./interface";
 import { getLocalizedPlainText } from "../plain-text";
 import { cn } from "@sps/shared-frontend-client-utils";
+import { MessageReadReceipt } from "./MessageReadReceipt";
 import { MessageAttachments } from "./MessageAttachments";
 import { Component as Profile } from "@sps/social/models/profile/frontend/component";
 import { CollapsibleContent, CollapsibleTrigger } from "@sps/shared-ui-shadcn";
 import { Collapsible } from "@radix-ui/react-collapsible";
 import { Bot, Check, ChevronDown, Copy, Pencil, Trash2 } from "lucide-react";
 import Markdown from "markdown-to-jsx";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  Children,
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+
+function MessageParagraph({ children }: { children?: ReactNode }) {
+  return (
+    <p className="my-1">
+      {Children.map(children, (child) => {
+        if (typeof child !== "string") return child;
+        return child.split(/\n(?=[ \t]*•[ \t])/).map((text, index) =>
+          index === 0 ? (
+            text
+          ) : (
+            <Fragment key={index}>
+              <br />
+              {text}
+            </Fragment>
+          ),
+        );
+      })}
+    </p>
+  );
+}
 
 const markdownOptions = {
   disableParsingRawHTML: true,
@@ -42,11 +71,7 @@ const markdownOptions = {
         className: "my-2 list-decimal space-y-1 pl-5",
       },
     },
-    p: {
-      props: {
-        className: "my-1",
-      },
-    },
+    p: MessageParagraph,
     strong: {
       props: {
         className: "font-semibold text-foreground",
@@ -152,6 +177,7 @@ const actionButtonClassName =
 export function Component(props: IClientComponentProps) {
   const ru = props.language === "ru";
   const [isCopied, setIsCopied] = useState(false);
+  const [readersOpen, setReadersOpen] = useState(false);
   const copyResetTimeoutRef = useRef<number | null>(null);
   const copyLabel = isCopied
     ? ru
@@ -279,6 +305,21 @@ export function Component(props: IClientComponentProps) {
         <span className={avatarTriggerClassName}>{avatar}</span>
       )}
       <div
+        onContextMenu={
+          props.isOwnMessage
+            ? (event) => {
+                if (
+                  event.target instanceof Element &&
+                  event.target.closest(
+                    "a, button, input, video, audio, [role=dialog]",
+                  )
+                )
+                  return;
+                event.preventDefault();
+                setReadersOpen(true);
+              }
+            : undefined
+        }
         className={cn(
           "min-w-0 rounded-2xl border px-3 py-1.5 text-foreground shadow-sm",
           props.isOwnMessage
@@ -439,6 +480,14 @@ export function Component(props: IClientComponentProps) {
             >
               {createdAt}
             </time>
+          )}
+          {props.isOwnMessage && (
+            <MessageReadReceipt
+              message={props.message}
+              language={props.language}
+              open={readersOpen}
+              onOpenChange={setReadersOpen}
+            />
           )}
         </footer>
       </div>

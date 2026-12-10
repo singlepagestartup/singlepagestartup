@@ -105,6 +105,9 @@
           },
           {
             "command": "nx run @sps/billing:relations:transactions-to-currencies:repository-generate"
+          },
+          {
+            "command": "nx run @sps/billing:relations:invoices-to-transactions:repository-generate"
           }
         ]
       }
@@ -159,6 +162,9 @@
           },
           {
             "command": "nx run @sps/billing:relations:transactions-to-transactions:repository-migrate"
+          },
+          {
+            "command": "nx run @sps/billing:relations:invoices-to-transactions:repository-migrate"
           }
         ]
       }
@@ -519,6 +525,36 @@
         "parallel": false,
         "envFile": "apps/api/.env",
         "cwd": "libs/modules/billing/relations/transactions-to-currencies/backend/repository/database",
+        "commands": [
+          {
+            "command": "bun run ./src/lib/migrate.ts"
+          }
+        ]
+      }
+    },
+    "relations:invoices-to-transactions:repository-generate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "cwd": "libs/modules/billing/relations/invoices-to-transactions/backend/repository/database",
+        "commands": [
+          {
+            "command": "drizzle-kit up --config=./src/lib/config.ts"
+          },
+          {
+            "command": "drizzle-kit generate --config=./src/lib/config.ts"
+          }
+        ]
+      }
+    },
+    "relations:invoices-to-transactions:repository-migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "parallel": false,
+        "envFile": "apps/api/.env",
+        "cwd": "libs/modules/billing/relations/invoices-to-transactions/backend/repository/database",
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"

@@ -54,72 +54,67 @@ export const externalResolution = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
-const expectedAssignment = z
-  .object({ id: z.uuid(), identityId: z.uuid() })
-  .strict();
+export const providerModelBindings = z
+  .array(
+    z.strictObject({
+      capability: providerCapability,
+      model: text.refine((value) => value !== "auto"),
+      terms: providerTerms.refine(
+        (terms) =>
+          /[1-9]/.test(terms.maxCostUsd) &&
+          !terms.workMultiplier.startsWith("0"),
+      ),
+    }),
+  )
+  .max(100)
+  .refine(
+    (models) =>
+      new Set(
+        models.map(({ capability, model }) =>
+          JSON.stringify([capability, model]),
+        ),
+      ).size === models.length,
+    "Duplicate model and capability",
+  );
+export type IProviderModelBinding = z.infer<
+  typeof providerModelBindings
+>[number];
+const target = { storeId: z.uuid().optional(), subjectId: z.uuid() };
+const existing = {
+  ...target,
+  connectionId: z.uuid(),
+  expectedVersion: z.uuid(),
+};
 const accountCommands = [
   z
-    .object({
+    .strictObject({
+      ...target,
       operation: z.literal("connect"),
-      storeId: z.uuid(),
       label: text,
       externalAccount: text,
       provider: providerType,
-      executorId: z.uuid().optional(),
       secret,
+      models: providerModelBindings.optional(),
     })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("rotate"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      expectedVersion: z.uuid(),
-      secret,
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("revoke"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      expectedVersion: z.uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("assign-default"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      capability: providerCapability,
-      model: text,
-      terms: providerTerms,
-      expectedAssignment: expectedAssignment.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("assign"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      assistantId: z.uuid(),
-      capability: providerCapability,
-      model: text,
-      terms: providerTerms,
-      expectedAssignment: expectedAssignment.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("remove-assignment"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      assignmentId: z.uuid(),
-    })
-    .strict(),
+    .refine(
+      ({ provider, models }) =>
+        provider !== "openrouter" || Boolean(models?.length),
+      {
+        path: ["models"],
+        message: "OpenRouter requires a model and its rates",
+      },
+    ),
+  z.strictObject({
+    ...existing,
+    operation: z.literal("rotate"),
+    secret,
+    models: providerModelBindings.optional(),
+  }),
+  z.strictObject({ ...existing, operation: z.literal("revoke") }),
 ] as const;
 const reconcile = z.strictObject({
   operation: z.literal("reconcile"),
+  executionId: z.uuid(),
   resolution: externalResolution.optional(),
   storeId: z.uuid(),
   connectionId: z.uuid(),
@@ -128,23 +123,16 @@ const fund = z.strictObject({
   operation: z.literal("fund"),
   storeId: z.uuid(),
   connectionId: z.uuid(),
+  executionId: z.uuid(),
   currencyId: z.uuid(),
   taskId: z.uuid(),
   operationKey: text,
   amount: walletAmount,
 });
-export const reservationConnectionCommand = z.discriminatedUnion("operation", [
-  ...accountCommands,
-  reconcile.extend({ reservationId: z.uuid() }),
-  fund.extend({ reservationId: z.uuid().optional() }),
-]);
-export type IReservationConnectionCommand = z.infer<
-  typeof reservationConnectionCommand
->;
 export const connectionCommand = z.discriminatedUnion("operation", [
   ...accountCommands,
-  reconcile.extend({ executionId: z.uuid() }),
-  fund.extend({ executionId: z.uuid().optional() }),
+  reconcile,
+  fund,
 ]);
 export type IConnectionCommand = z.infer<typeof connectionCommand>;
 export type IProviderType = z.infer<typeof providerType>;
@@ -164,23 +152,12 @@ export interface IProviderConnection {
   id: string;
   identityId: string;
   subjectId: string;
-  ownerId: string;
-  storeId: string;
+  provider: IProviderType;
+  models: IProviderModelBinding[];
   label: string;
   externalAccount: string;
   version: string;
   active: boolean;
-}
-
-export interface IProviderAssignment {
-  id: string;
-  subjectId: string | null;
-  storeId: string;
-  executorId: string;
-  identityId: string;
-  capability: string;
-  model: string;
-  terms: unknown;
 }
 
 type IWorkReceipt =
@@ -192,18 +169,12 @@ type IReportedProviderWork = NonNullable<IWorkReceipt["providerWork"]> & {
   publicationId?: string;
 };
 export interface IProviderAssociationSettings {
-  connections: Array<
-    Omit<IProviderConnection, "ownerId" | "storeId"> & {
-      provider: IProviderType;
-    }
-  >;
-  assignments: IProviderAssignment[];
+  connections: IProviderConnection[];
 }
 
 export interface IProviderSettings extends IProviderAssociationSettings {
   nextCursor: string | null;
   assistants: Array<{ id: string; label: string }>;
-  executorSubjects?: Array<{ id: string; label: string }>;
   operations: Array<
     Omit<
       IWorkReceipt,

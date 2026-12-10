@@ -1,7 +1,6 @@
 import { route, serverHost } from "@sps/rbac/models/subject/sdk/model";
 import type {
   IConnectionCommand,
-  IReservationConnectionCommand,
   IProviderSettings,
   IProviderAssociationSettings,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
@@ -12,15 +11,22 @@ import {
   type NextRequestOptions,
 } from "@sps/shared-utils";
 
-export interface IProps {
+interface IRequestProps {
   id: string;
-  storeId: string;
+  storeId?: string;
+  subjectId?: string;
   before?: string;
   host?: string;
   options?: Partial<NextRequestOptions>;
 }
-export interface IChangeProps extends IProps {
-  data: IConnectionCommand | IReservationConnectionCommand;
+export interface IProps extends IRequestProps {
+  storeId: string;
+}
+export interface ISubjectProps extends IRequestProps {
+  subjectId: string;
+}
+export interface IChangeProps extends IRequestProps {
+  data: IConnectionCommand;
 }
 export type IResult = IProviderSettings;
 export interface IChangeResult {
@@ -28,20 +34,26 @@ export interface IChangeResult {
 }
 
 async function request<T>(
-  props: IProps,
-  data?: IConnectionCommand | IReservationConnectionCommand,
+  props: IRequestProps,
+  data?: IConnectionCommand,
   view?: "associations",
 ): Promise<T> {
   const headers = new Headers(props.options?.headers);
   headers.set("Content-Type", "application/json");
-  const path = [props.id, "stores", props.storeId, "provider-connections"]
+  const path = [
+    props.id,
+    ...(props.storeId ? ["stores", props.storeId] : []),
+    "provider-connections",
+  ]
     .map(encodeURIComponent)
     .join("/");
   const url = new URL(`${props.host ?? serverHost}${route}/${path}`);
   if (!data && props.before) {
     url.searchParams.set("before", props.before);
   }
-  if (view) {
+  if (!data && props.subjectId)
+    url.searchParams.set("subjectId", props.subjectId);
+  if (view && props.storeId) {
     url.searchParams.set("view", view);
   }
   const options: NextRequestOptions = {
@@ -63,7 +75,7 @@ async function request<T>(
 export function providerConnections(props: IProps) {
   return request<IResult>(props);
 }
-export function providerAssociationSettings(props: IProps) {
+export function providerAssociationSettings(props: ISubjectProps | IProps) {
   return request<IProviderAssociationSettings>(
     props,
     undefined,

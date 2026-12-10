@@ -13,27 +13,25 @@ import type {
   IOrderPhysicalEvent,
   TWorkFulfillmentState,
 } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as IFunnel } from "@sps/crm/models/funnel/sdk/model";
+import { pageInputSchema, type IPage } from "@sps/crm/models/funnel/sdk/model";
+import type { IStoreFunnel as IFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/sdk/model";
 import {
-  FUNNEL_PRODUCT_LIMIT,
   getFunnelBySlugSchema,
   funnelEditCommands,
   type TFunnelEditCommand,
   listFunnelsSchema,
-  pageInputSchema,
   saveFunnelSchema,
-  type IPage,
-} from "@sps/crm/models/funnel/sdk/model";
+} from "@sps/ecommerce/relations/stores-to-crm-module-funnels/sdk/model";
 import type {
   IModel as ITaskEvent,
   TTaskStageState,
-} from "@sps/crm/relations/tasks-to-stages/sdk/model";
+} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import {
   assignTaskSchema,
   listTasksSchema,
   transitionTaskSchema,
   type IModel as ITask,
-} from "@sps/crm/models/task/sdk/model";
+} from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 
 export const crmWorkspaceFunnelListSchema = listFunnelsSchema;
 export const crmWorkspaceFunnelBySlugSchema = getFunnelBySlugSchema;
@@ -73,13 +71,6 @@ export const crmWorkspaceStorePageSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(24),
   search: z.string().trim().max(180).optional(),
 });
-export const crmWorkspaceFunnelProductsSchema =
-  crmWorkspaceStorePageSchema.extend({
-    language: z.enum(["ru", "en"]).default("ru"),
-  });
-export interface ICrmWorkspaceFunnelProductsQuery extends z.output<
-  typeof crmWorkspaceFunnelProductsSchema
-> {}
 export const crmWorkspaceCustomerSchema = z.object({
   storeId: z.uuid(),
   customerId: z.uuid(),
@@ -191,14 +182,7 @@ export interface ICrmWorkspaceEmployeeDetailQuery extends z.input<
 
 const crmWorkspaceSaveSchema = saveFunnelSchema
   .omit({ bindings: true })
-  .extend({
-    productIds: z.array(z.uuid()).max(FUNNEL_PRODUCT_LIMIT).optional(),
-    linkedProductIds: z.array(z.uuid()).max(FUNNEL_PRODUCT_LIMIT).optional(),
-  })
-  .refine(
-    ({ productIds, linkedProductIds }) =>
-      productIds === undefined || linkedProductIds === undefined,
-  );
+  .strict();
 const crmWorkspaceTransitionSchema = transitionTaskSchema
   .omit({ actorId: true, actorKind: true, evidence: true, causeId: true })
   .extend({
@@ -321,7 +305,7 @@ export interface ICrmWorkspaceOffer {
   productId: string;
   title: string;
   kind: "service" | "physical";
-  requiresResultAcceptance: boolean;
+  workPaymentMode?: "metered" | "fixed-result";
 }
 export interface ICrmWorkspaceProduct {
   id: string;
@@ -372,15 +356,14 @@ export interface ICrmWorkspaceEmployeeTraining extends Omit<
   actorProfile: ISocialProfile;
   threads: Array<{ id: string; title: string }>;
 }
-export interface ICrmWorkspaceSkill {
-  id: string;
-  title: string;
-}
 export interface ICrmWorkspaceOptions {
   participants: ICrmWorkspaceParticipant[];
   canManageEmployees: boolean;
   employees: ICrmWorkspaceEmployee[];
-  skillsByAssignee: Record<string, ICrmWorkspaceSkill[]>;
+  stageModelsByAssignee?: Record<
+    string,
+    { text: string[]; image: string[]; decision: string[] }
+  >;
   offers?: ICrmWorkspaceOffer[];
   products?: ICrmWorkspaceProduct[];
 }
@@ -389,9 +372,7 @@ type TJsonDates<T> = {
     ? Exclude<T[Key], Date> | string
     : T[Key];
 };
-export interface ICrmWorkspaceFunnel extends TJsonDates<IFunnel> {
-  linkedProducts?: ICrmWorkspaceProduct[];
-}
+export interface ICrmWorkspaceFunnel extends TJsonDates<IFunnel> {}
 export interface ICrmWorkspaceFunnelPage extends IPage<ICrmWorkspaceFunnel> {
   total: number;
   nextOffset?: number;
@@ -400,8 +381,6 @@ export interface ICrmWorkspaceEvent extends TJsonDates<
   Omit<ITaskEvent, "detail">
 > {
   detail: Omit<ITaskEvent["detail"], "publicationId">;
-  assigneeName?: string;
-  previousAssigneeName?: string;
 }
 export interface ICrmWorkspaceTask extends TJsonDates<
   Omit<ITask, "publicationId">

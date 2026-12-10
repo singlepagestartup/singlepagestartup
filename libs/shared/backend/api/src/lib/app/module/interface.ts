@@ -1,6 +1,15 @@
 import type { Env } from "hono";
 import type { IApp as IDefaultApp } from "../default/interface";
 
+export interface IMountedApiModule extends Pick<
+  IDefaultApp,
+  "hono" | "describeRoutes"
+> {
+  configureRouting?(
+    modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+  ): void;
+}
+
 export interface IModuleAppEntry {
   type: "model" | "relation";
   route: string;

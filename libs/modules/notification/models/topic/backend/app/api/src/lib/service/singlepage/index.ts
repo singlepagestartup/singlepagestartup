@@ -27,6 +27,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     interaction?: Record<string, unknown> | null;
     thread?: { sourceSystemId?: string | null };
     fileIds: string[];
+    publicFiles?: string[];
+    nativePlacement?: { chatId: string; threadId: string };
   }) {
     const notification = this.module.notification;
     const [topics, templates] = await Promise.all([
@@ -54,17 +56,25 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }),
     ]);
     if (!topics[0] || !templates[0]) {
-      return;
+      return false;
     }
     const { account } = input.destination;
     const queued = await notification.createDelivery({
       id: input.messageId,
       reciever: account,
-      attachments: [...new Set(input.fileIds)].map((id) =>
-        notification.telegramDocument(input.messageId, account, id),
-      ),
+      attachments: [
+        ...[...new Set(input.publicFiles)].map((url) => ({
+          type: "image",
+          url,
+        })),
+        ...[...new Set(input.fileIds)].map((id) =>
+          notification.telegramDocument(input.messageId, account, id),
+        ),
+      ],
       data: {
+        ...(input.thread?.sourceSystemId && { telegramTopicRequired: true }),
         socialModule: {
+          ...(input.nativePlacement && { placement: input.nativePlacement }),
           message: {
             description: [input.label, input.description]
               .filter(Boolean)
@@ -75,7 +85,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         },
       },
     });
-    if (!queued) {
+    if (
+      !queued ||
+      queued.reciever !== account ||
+      (queued.data?.socialModule?.thread?.sourceSystemId || null) !==
+        (input.thread?.sourceSystemId || null)
+    ) {
       throw new Error(
         "Conflict error. The chat notification could not be queued",
       );
@@ -105,6 +120,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     } else {
       await dispatch();
     }
+    return true;
   }
 
   async sendBounded(props: ISendBoundedNotification) {

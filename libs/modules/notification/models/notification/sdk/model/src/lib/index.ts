@@ -16,7 +16,7 @@ export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/notification/notifications";
 export const variants = ["hidden", "default"];
 export const methods = ["email"];
-export const statuses = ["new", "sent", "read", "error"];
+export const statuses = ["new", "sent", "read", "error", "cancelled"];
 export const query = {};
 export const options = {
   next: {

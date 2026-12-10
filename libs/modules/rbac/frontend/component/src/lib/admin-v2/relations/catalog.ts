@@ -56,10 +56,6 @@ export const catalog = [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
   ] },
-  { module: "rbac", name: "subjects-to-crm-module-tasks-to-stages", kind: "relation", left: "subjectId", right: "crmModuleTaskToStageId", title: "Subjects to Tasks to Stages", roleColumn: "variant", fields: [
-    { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
-    { column: "crmModuleTaskToStageId", module: "crm", name: "tasks-to-stages", kind: "relation", label: "Task To Stage" },
-  ] },
   { module: "rbac", name: "subjects-to-ecommerce-module-orders", kind: "relation", left: "subjectId", right: "ecommerceModuleOrderId", title: "Subjects to Orders", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
@@ -87,14 +83,6 @@ export const catalog = [
   { module: "rbac", name: "subjects-to-identities", kind: "relation", left: "subjectId", right: "identityId", title: "Subjects to Identities", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },
     { column: "identityId", module: "rbac", name: "identity", kind: "model", label: "Identity" },
-  ] },
-  { module: "rbac", name: "subjects-to-identities-to-billing-module-transactions", kind: "relation", left: "subjectsToIdentitiesId", right: "billingModuleTransactionId", title: "Subjects to Identities to Transactions", roleColumn: "variant", fields: [
-    { column: "subjectsToIdentitiesId", module: "rbac", name: "subjects-to-identities", kind: "relation", label: "Subjects To Identities" },
-    { column: "billingModuleTransactionId", module: "billing", name: "transaction", kind: "model", label: "Transaction" },
-  ] },
-  { module: "rbac", name: "subjects-to-identities-to-ecommerce-module-stores", kind: "relation", left: "subjectsToIdentitiesId", right: "ecommerceModuleStoreId", title: "Subjects to Identities to Stores", roleColumn: "variant", fields: [
-    { column: "subjectsToIdentitiesId", module: "rbac", name: "subjects-to-identities", kind: "relation", label: "Subjects To Identities" },
-    { column: "ecommerceModuleStoreId", module: "ecommerce", name: "store", kind: "model", label: "Store" },
   ] },
   { module: "rbac", name: "subjects-to-notification-module-topics", kind: "relation", left: "subjectId", right: "notificationModuleTopicId", title: "Subjects to Topics", roleColumn: "variant", fields: [
     { column: "subjectId", module: "rbac", name: "subject", kind: "model", label: "Subject" },

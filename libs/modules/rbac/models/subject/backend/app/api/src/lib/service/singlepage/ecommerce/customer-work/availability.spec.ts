@@ -1,4 +1,3 @@
-import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
 /**
  * BDD Suite: visible work rates for a retail service.
@@ -7,7 +6,7 @@ import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
  * Then: the response gives the wallet rates for the published model selections.
  */
 import { OPEN_AI_STAGE_TEXT_DEFAULT } from "@sps/shared-utils";
-import type { IModel as CrmTaskEvent } from "@sps/crm/relations/tasks-to-stages/sdk/model";
+import type { IModel as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import {
   AI_EXECUTION_ACTION_VARIANT,
   AI_EXECUTION_ACTION_VERSION,
@@ -27,7 +26,9 @@ function fixture(
 ) {
   const settings = {
     standalone: true,
-    requiresResultAcceptance: !formulaPricing,
+    workPaymentMode: formulaPricing
+      ? ("metered" as const)
+      : ("fixed-result" as const),
   };
   const offers = [
     { id: scope.offerId, ...scope, variant: "default", settings },
@@ -36,6 +37,7 @@ function fixture(
     initialStageId: "intake",
     stages: ["intake", "prepare"].map((id) => ({
       id,
+      defaultAssigneeSubjectId: "employee",
       provider: {
         modelId: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
         reasoning: "medium",
@@ -51,7 +53,26 @@ function fixture(
     currencyId: currency.slug,
     inputs: { work_markup_percent: formulaPricing ? "150" : "100" },
   };
+  const credentialForDispatch = jest.fn();
   const subject = {
+    findById: jest.fn().mockResolvedValue({ variant: "agent" }),
+    module: {
+      identity: {
+        credentialForDispatch,
+        outboundProvider: async () => ({ provider: "openai" }),
+      },
+      subjectsToIdentities: {
+        providerConnection: jest.fn().mockResolvedValue({
+          id: "binding",
+          identityId: "identity",
+          subjectId: "employee",
+          active: true,
+        }),
+      },
+      subjectsToEcommerceModuleStores: {
+        find: jest.fn().mockResolvedValue([{ subjectId: "employee" }]),
+      },
+    },
     modules: {
       billing: {
         currency: {
@@ -66,6 +87,11 @@ function fixture(
             .fn()
             .mockResolvedValue({ id: scope.productId, kind: "service" }),
         },
+        storesToProductsToCrmModuleFunnels: {
+          resolve: jest.fn(async ({ kind }) =>
+            kind === "individual-service" ? { definition } : null,
+          ),
+        },
         storesToProducts: {
           offersForProduct: jest.fn().mockResolvedValue(offers),
           workPricing: jest
@@ -73,25 +99,14 @@ function fixture(
             .mockResolvedValue({ ...catalogTariff, mode: "metered" }),
         },
       },
-      crm: {
-        funnel: {
-          resolve: jest.fn(async ({ kind }) =>
-            kind === "individual-service" ? { definition } : null,
-          ),
-        },
-      },
     },
   };
-  const vault = { read: jest.fn() };
-  const providerConnections = new ProviderConnections(
-    subject as never,
-    vault as never,
-  );
+  const providerConnections = new ProviderConnections(subject as never);
   return {
     definition,
     service: new Service({ ...subject, providerConnections } as never),
     offers,
-    vault,
+    credentialForDispatch,
     catalogTariff,
     readTariff: subject.modules.ecommerce.storesToProducts.workPricing,
     providerConnections,
@@ -102,7 +117,7 @@ it("uses the offer formula for live rates and keeps pinned settlement terms", as
   const { service, catalogTariff, providerConnections } = fixture(true);
   const first = await service.availability(scope);
   expect(first.workMetered).toBe(true);
-  expect(first.payAfterAcceptance).toBe(false);
+  expect(first.workPaymentMode).toBe("metered");
   expect(first.workTariff?.rates[0].input).toBe("0.00002");
   const customerPricing = {
     currencyId: "usd",
@@ -110,7 +125,12 @@ it("uses the offer formula for live rates and keeps pinned settlement terms", as
   };
   const funding =
     await providerConnections.serverWorkFundingTerms(customerPricing);
-  const terms = await providerConnections.serverWorkRate("text", funding);
+  const [terms] = await providerConnections.stageRates(
+    scope.storeId,
+    "employee",
+    "text",
+    funding,
+  );
   expect(WorkRate.workCharge("0.08", terms).toFixed()).toBe("0.2");
   expect(WorkRate.providerCost("0.08").toFixed()).toBe("0.08");
 
@@ -128,7 +148,12 @@ it.each([false, true])(
     const funding = await providerConnections.serverWorkFundingTerms(
       formula ? { currencyId: "usd", workTariff: catalogTariff } : undefined,
     );
-    const rate = await providerConnections.serverWorkRate("text", funding);
+    const [rate] = await providerConnections.stageRates(
+      scope.storeId,
+      "employee",
+      "text",
+      funding,
+    );
     expect(() =>
       assertApprovedWorkRate([rate], "text", {
         model: rate.model,
@@ -156,13 +181,13 @@ it.each([false, true])(
   },
 );
 
-it("quotes the configured model and retrieval rates in USD", async () => {
-  const { service, vault } = fixture();
+it("quotes the configured text, retrieval and decision rates in USD", async () => {
+  const { service, credentialForDispatch } = fixture();
   await expect(service.availability(scope)).resolves.toEqual({
     consultation: false,
     order: true,
-    payAfterAcceptance: false,
     workMetered: true,
+    workPaymentMode: "metered",
     workTariff: {
       reserveUsd: "2",
       currency: { slug: "usd", symbol: "$" },
@@ -180,10 +205,17 @@ it("quotes the configured model and retrieval rates in USD", async () => {
           model: "text-embedding-3-large",
           input: "0.00000026",
         },
+        {
+          capability: "decision",
+          model: "gpt-4.1-mini",
+          input: "0.0000008",
+          cachedInput: "0.0000002",
+          output: "0.0000032",
+        },
       ],
     },
   });
-  expect(vault.read).not.toHaveBeenCalled();
+  expect(credentialForDispatch).not.toHaveBeenCalled();
 });
 
 it("quotes the models available in the active stages using a single offer tariff", async () => {
@@ -205,12 +237,10 @@ it("withholds the rate when the offer or tariff cannot be used", async () => {
   ).resolves.toEqual({
     consultation: false,
     order: false,
-    payAfterAcceptance: false,
   });
   readTariff.mockResolvedValue(undefined);
   await expect(service.availability(scope)).resolves.toMatchObject({
     order: false,
-    payAfterAcceptance: false,
   });
 });
 
@@ -277,7 +307,7 @@ it("describes only complete quotes and actual per-token rates in the storefront"
   expect(catalogUsagePriceLabel().en).toContain("rates are unavailable");
 });
 
-it("uses the order's frozen tariff and rejects terms from another order", async () => {
+it("uses the current offer tariff for each execution and checks order ownership", async () => {
   const { catalogTariff } = fixture();
   const task = {
     id: "task",
@@ -290,14 +320,14 @@ it("uses the order's frozen tariff and rejects terms from another order", async 
     storeId: task.storeId,
     customerId: task.customerId,
     paymentMode: "metered",
-    workTariff: catalogTariff,
+    workPricing: { ...catalogTariff, mode: "metered" },
   };
   const findByOrder = jest.fn().mockResolvedValue(order);
   const service = new Service({
     modules: {
       ecommerce: {
         order: {
-          work: { tariff: EcommerceOrderWork.prototype.tariff, findByOrder },
+          work: { findByOrder },
         },
       },
     },
@@ -306,13 +336,23 @@ it("uses the order's frozen tariff and rejects terms from another order", async 
     payer: "customer",
     currencyId: "usd",
     reserveUsd: "2",
-    workTariff: catalogTariff,
+    workTariff: order.workPricing,
+  });
+  findByOrder.mockResolvedValue({
+    ...order,
+    workPricing: {
+      ...order.workPricing,
+      inputs: { work_markup_percent: "25" },
+    },
+  });
+  await expect(service.workFunding(task as never)).resolves.toMatchObject({
+    workTariff: { inputs: { work_markup_percent: "25" } },
   });
   findByOrder.mockResolvedValue({ ...order, customerId: "other-customer" });
   await expect(service.workFunding(task as never)).resolves.toBeUndefined();
-  findByOrder.mockResolvedValue({ ...order, workTariff: undefined });
+  findByOrder.mockResolvedValue({ ...order, workPricing: undefined });
   await expect(service.workFunding(task as never)).rejects.toThrow(
-    "agreed USD work tariff",
+    "store offer is missing its USD work tariff",
   );
 });
 
@@ -334,7 +374,7 @@ it("opens fixed-result orders when the store offer has accepted commercial terms
   await expect(service.availability(scope)).resolves.toEqual({
     consultation: false,
     order: true,
-    payAfterAcceptance: true,
+    workPaymentMode: "fixed-result",
   });
   await expect(service.assertOrderFunding(scope)).resolves.toBeUndefined();
 });
@@ -415,7 +455,6 @@ it("uses one persistent funding-delay message per event for fixed and metered or
       ecommerce: {
         order: {
           work: {
-            tariff: EcommerceOrderWork.prototype.tariff,
             findByOrder: async () => order,
           },
         },

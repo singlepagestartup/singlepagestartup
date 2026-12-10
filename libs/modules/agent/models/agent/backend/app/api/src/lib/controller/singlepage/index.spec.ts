@@ -11,11 +11,15 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
     }),
   },
 }));
+jest.mock("@sps/rbac/models/execution/sdk/server", () => ({
+  api: { runCron: jest.fn() },
+}));
 
 import { Hono } from "hono";
 import { ExceptionFilter } from "@sps/shared-backend-api";
 import { websocketManager } from "@sps/backend-utils";
 import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
+import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
   IsAuthorizedMiddleware,
   ObserverMiddleware,
@@ -24,10 +28,16 @@ import {
 import { App } from "../../app";
 import { Configuration } from "../../configuration";
 import { Controller } from "../startup";
+import { Service as AgentRun } from "../../service/singlepage/agent-run";
+import type { IModel as IAgent } from "@sps/agent/models/agent/sdk/model";
 
 async function createApp() {
   const service = {
     cronQueue: { tick: jest.fn() },
+    agentRun: {
+      startHandler: jest.fn(async () => jest.fn()),
+      markFinished: jest.fn(),
+    },
   };
   const model = new App(
     new ExceptionFilter(),
@@ -47,7 +57,12 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("coalesces anonymous concurrent ticks before looking up the queue", async () => {
+const operatorTick = {
+  method: "POST",
+  headers: { "X-RBAC-SECRET-KEY": "test-internal-key" },
+};
+
+it("coalesces authorized concurrent ticks before looking up the queue", async () => {
   const { app, service } = await createApp();
   const observer = jest.spyOn(channelApi, "find").mockResolvedValue([]);
   const broadcast = jest
@@ -56,7 +71,7 @@ it("coalesces anonymous concurrent ticks before looking up the queue", async () 
   const clock = jest.spyOn(Date, "now").mockReturnValue(60_000);
   const responses = await Promise.all(
     Array.from({ length: 20 }, () =>
-      app.request("/api/agent/agents/cron", { method: "POST" }),
+      app.request("/api/agent/agents/cron", operatorTick),
     ),
   );
   expect(responses.every((r) => r.status === 204)).toBe(true);
@@ -66,7 +81,7 @@ it("coalesces anonymous concurrent ticks before looking up the queue", async () 
   expect(broadcasts).toBeGreaterThan(0);
   clock.mockReturnValue(120_000);
   expect(
-    (await app.request("/api/agent/agents/cron", { method: "POST" })).status,
+    (await app.request("/api/agent/agents/cron", operatorTick)).status,
   ).toBe(204);
   expect(service.cronQueue.tick).toHaveBeenCalledTimes(2);
   expect(observer).toHaveBeenCalledTimes(2);
@@ -79,9 +94,18 @@ it("applies the minute limit only to POST on the Agent cron route", async () => 
   expect((await model.hono.request("/cron", { method: "PUT" })).status).toBe(
     404,
   );
-  expect((await model.hono.request("/cron", { method: "POST" })).status).toBe(
-    204,
-  );
+  for (const headers of [
+    {},
+    { Authorization: "Bearer authorized-for-other-routes" },
+  ]) {
+    const response = await model.hono.request("/cron", {
+      method: "POST",
+      headers,
+    });
+    expect(response.status).toBe(403);
+  }
+  expect(service.cronQueue.tick).not.toHaveBeenCalled();
+  expect((await model.hono.request("/cron", operatorTick)).status).toBe(204);
   expect((await model.hono.request("/cron", { method: "PUT" })).status).toBe(
     404,
   );
@@ -90,9 +114,57 @@ it("applies the minute limit only to POST on the Agent cron route", async () => 
 
 it.each([
   ["GET", "/api/agent/agents/cron"],
+  ["POST", "/api/agent/agents/cron"],
   ["POST", "/api/agent/agents/dummy"],
+  ["POST", "/api/agent/agents/rbac-module-executions-check"],
 ])("keeps %s %s protected", async (method, path) => {
   const { app, service } = await createApp();
   expect((await app.request(path, { method })).status).toBe(403);
   expect(service.cronQueue.tick).not.toHaveBeenCalled();
+});
+
+it("completes the claimed Agent run after the RBAC worker accepts it", async () => {
+  const { model, service } = await createApp();
+  const host = new Hono();
+  host.route("/api/agent/agents", model.hono);
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    return host.request(input, init);
+  });
+  const run = new AgentRun({ channel: {} as never });
+  const dispatched = await run.dispatch({
+    agent: { slug: "rbac-module-executions-check" } as IAgent,
+    runId: "scheduled-run",
+  });
+  expect(dispatched.status).toBe("finished");
+  expect(service.agentRun.startHandler).toHaveBeenCalledWith({
+    slug: "rbac-module-executions-check",
+    runId: "scheduled-run",
+  });
+  const request = jest.mocked(executionApi.runCron).mock.lastCall?.[0];
+  const headers = new Headers(request?.options?.headers);
+  expect(request?.options?.redirect).toBe("error");
+  expect(headers.get("X-RBAC-SECRET-KEY")).toBe("test-internal-key");
+  expect(service.agentRun.markFinished).toHaveBeenCalledWith({
+    slug: "rbac-module-executions-check",
+    runId: "scheduled-run",
+    result: { status: 204, ok: true },
+  });
+});
+
+it("preserves the caller's permissions when RBAC refuses an execution check", async () => {
+  const { model } = await createApp();
+  jest
+    .mocked(executionApi.runCron)
+    .mockRejectedValueOnce(
+      new Error("Forbidden error. No execution permission"),
+    );
+  const response = await model.hono.request("/rbac-module-executions-check", {
+    method: "POST",
+    headers: { Authorization: "Bearer test-subject" },
+  });
+  const request = jest.mocked(executionApi.runCron).mock.lastCall?.[0];
+  const headers = new Headers(request?.options?.headers);
+  expect(headers.get("Authorization")).toBe("Bearer test-subject");
+  expect(headers.has("X-RBAC-SECRET-KEY")).toBe(false);
+  expect(response.status).toBe(403);
 });

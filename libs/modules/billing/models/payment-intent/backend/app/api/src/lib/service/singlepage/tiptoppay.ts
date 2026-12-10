@@ -1,5 +1,9 @@
 import { z } from "zod";
 import "reflect-metadata";
+import {
+  ProviderCheckoutRejected,
+  type ProviderCheckout,
+} from "./provider-checkout";
 import type { IExecuteProps as ISettlementProps } from "./settlement";
 import { injectable, unmanaged } from "inversify";
 import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
@@ -9,11 +13,9 @@ import {
   TIPTOPPAY_API_SECRET,
   NEXT_PUBLIC_HOST_SERVICE_URL,
 } from "@sps/shared-utils";
-import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import type { Service as Payments } from "./index";
 import { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import * as crypto from "crypto";
-import { logger } from "@sps/backend-utils";
 
 export type IServiceProceedProps =
   | {
@@ -57,6 +59,8 @@ export type IServiceProceedProps =
     };
 
 interface IConstructorProps {
+  checkout: Pick<ProviderCheckout, "run">;
+  invoices: Pick<Payments["module"]["invoice"], "find">;
   settle: (props: ISettlementProps) => Promise<IInvoice>;
 }
 
@@ -78,98 +82,85 @@ export class Service {
     }
 
     if (props.action === "create") {
-      let invoice = await invoiceApi.create({
-        data: {
+      return this.dependencies.checkout.run(
+        props.entity,
+        {
           amount: props.entity.amount,
           status: "open",
           successUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
           cancelUrl: NEXT_PUBLIC_HOST_SERVICE_URL,
           provider: "tiptoppay",
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
+        async (invoice) => {
+          const checkoutData: {
+            Amount: number;
+            Currency: "KZT";
+            Description: string;
+            Email: string;
+            RequireConfirmation?: boolean;
+            SendEmail?: boolean;
+            InvoiceId?: string;
+            AccountId?: string;
+            OfferUri?: string;
+            Phone?: string;
+            SendSms?: boolean;
+            SendViber?: boolean;
+            CultureName?: "ru-RU" | "en-US";
+            SubscriptionBehavior?: "CreateWeekly" | "CreateMonthly";
+            SuccessRedirectUrl?: string;
+            FailRedirectUrl?: string;
+            JsonData?: any;
+          } = {
+            Amount: props.entity.amount,
+            Currency: props.currency.toUpperCase() as "KZT",
+            Description: `Checkout invoice id: ${props.entity.id}`,
+            Email: props.email,
+            JsonData: { ...props.metadata, invoiceId: invoice.id },
+          };
+
+          const response = await fetch(
+            "https://api.tiptoppay.kz/orders/create",
+            {
+              method: "POST",
+              body: JSON.stringify(checkoutData),
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Basic ${Buffer.from(`${TIPTOPPAY_PUBLIC_ID}:${TIPTOPPAY_API_SECRET}`).toString("base64")}`,
+              },
+            },
+          );
+          const data = (await response.json()) as {
+            Success?: unknown;
+            Model?: { InternalId?: unknown } | null;
+          } | null;
+          if (
+            response.status < 500 &&
+            data?.Success === false &&
+            !data.Model?.InternalId
+          ) {
+            throw new ProviderCheckoutRejected(
+              "Payment provider rejected invoice creation",
+            );
+          }
+          if (!response.ok)
+            throw new Error(
+              "Payment provider did not confirm invoice creation",
+            );
+          const checkout = z
+            .object({
+              Model: z.object({ InternalId: z.number(), Url: z.httpUrl() }),
+            })
+            .parse(data);
+          return {
+            providerId: String(checkout.Model.InternalId),
+            paymentUrl: checkout.Model.Url,
+          };
         },
-      });
-
-      const checkoutData: {
-        Amount: number;
-        Currency: "KZT";
-        Description: string;
-        Email: string;
-        RequireConfirmation?: boolean;
-        SendEmail?: boolean;
-        InvoiceId?: string;
-        AccountId?: string;
-        OfferUri?: string;
-        Phone?: string;
-        SendSms?: boolean;
-        SendViber?: boolean;
-        CultureName?: "ru-RU" | "en-US";
-        SubscriptionBehavior?: "CreateWeekly" | "CreateMonthly";
-        SuccessRedirectUrl?: string;
-        FailRedirectUrl?: string;
-        JsonData?: any;
-      } = {
-        Amount: props.entity.amount,
-        Currency: props.currency.toUpperCase() as "KZT",
-        Description: `Checkout invoice id: ${props.entity.id}`,
-        Email: props.email,
-        JsonData: { ...props.metadata, invoiceId: invoice.id },
-      };
-
-      const response = await fetch("https://api.tiptoppay.kz/orders/create", {
-        method: "POST",
-        body: JSON.stringify(checkoutData),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Basic ${Buffer.from(`${TIPTOPPAY_PUBLIC_ID}:${TIPTOPPAY_API_SECRET}`).toString("base64")}`,
-        },
-      });
-      const checkout = z
-        .object({
-          Model: z.object({ InternalId: z.number(), Url: z.httpUrl() }),
-        })
-        .parse(await response.json());
-
-      logger.debug("🚀 ~ checkout:", checkout);
-
-      invoice = await invoiceApi.update({
-        id: invoice.id,
-        data: {
-          ...invoice,
-          providerId: `${checkout.Model.InternalId}`,
-          paymentUrl: checkout.Model.Url,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      if (!invoice) {
-        throw new Error("Not Found error. Invoice not found");
-      }
-
-      await paymentIntentsToInvoicesApi.create({
-        data: {
-          paymentIntentId: props.entity.id,
-          invoiceId: invoice.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      return invoice;
+      );
     } else {
       const parsedData:
         | {
-            orderId: string;
+            paymentIntentId?: string;
             invoiceId: string;
           }
         | undefined = JSON.parse(props.data?.Data);
@@ -178,7 +169,7 @@ export class Service {
         throw new Error("Not Found error. Data in transaction not found");
       }
 
-      const invoices = await invoiceApi.find({
+      const invoices = await this.dependencies.invoices.find({
         params: {
           filters: {
             and: [
@@ -188,12 +179,6 @@ export class Service {
                 value: parsedData.invoiceId,
               },
             ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
           },
         },
       });
@@ -223,10 +208,17 @@ export class Service {
             "Validation error. Only incoming payments can settle an invoice",
           );
         await this.dependencies.settle({
+          ...(parsedData.paymentIntentId && {
+            paymentIntentId: parsedData.paymentIntentId,
+          }),
           invoiceId: invoice.id,
           provider: "tiptoppay",
           providerId: invoice.providerId,
           amount: Number(props.data.Amount),
+          confirmation: {
+            paymentId: String(props.data.TransactionId ?? ""),
+            currency: props.data.Currency,
+          },
         });
       }
 

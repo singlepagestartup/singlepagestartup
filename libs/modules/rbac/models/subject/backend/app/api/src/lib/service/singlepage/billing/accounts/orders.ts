@@ -75,7 +75,7 @@ export class AccountOrders {
     candidateId?: string,
   ) {
     const [tasks, work, allocations] = await Promise.all([
-      this.subject.modules.crm.tasksToEcommerceModuleOrders.find(
+      this.subject.modules.ecommerce.ordersToCrmModuleTasks.find(
         criteria({ orderId }),
       ),
       this.ecommerce.order.work.findByOrder(orderId),
@@ -290,6 +290,13 @@ export class AccountOrders {
           receiptId: row.transactionId ?? row.invoiceId ?? row.id,
           purpose: row.purpose,
           source: row.source,
+          invoiceId: row.invoiceId,
+          transactionId: row.transactionId,
+          provider: row.provider,
+          providerPaymentId: row.providerPaymentId,
+          providerPayments: row.providerPayments,
+          providerChargeId: row.providerChargeId,
+          providerBalanceTransactionId: row.providerBalanceTransactionId,
           amount: row.amount,
           currencyId: row.currencyId,
           originalReceiptId: row.originalReceiptId,

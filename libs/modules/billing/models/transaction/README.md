@@ -2,6 +2,12 @@
 
 A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations to build the receipt returned by the API.
 
+## Invoice payments
+
+A completed wallet payment creates a succeeded Payment Intent and a paid Invoice in the same database transaction as its receipt. A wallet checkout that has already issued those documents completes them in place. The Invoice has an empty payment URL. Each execution charge has a receipt, including a zero-price execution. A hold or an allocation has its own ledger record.
+
+For an external payment, Billing links the confirmed Invoice to a Transaction with `kind: payment`. The Transaction stores the payment provider and its payment ID when supplied. For a Stripe invoice paid in parts, each `payment-application` transaction records the applied amount and the provider’s invoice payment ID. The `payment` transaction records the invoice total once. Stripe charge and balance transaction IDs can arrive later. Repeated notifications may fill in these IDs. Conflicting IDs, amounts and currencies are rejected. Wallet deposits funded by that payment have a separate `wallet-deposit` link to the same Invoice. [Invoices to Transactions](../../relations/invoices-to-transactions/README.md)
+
 ## Transfers, exchange and order payments
 
 `transaction.postWalletOperation` receives wallets, currencies, amounts and monetary charges. Each charge identifies its movement or carries an external provider confirmation. A zero charge creates no movement. Transfers, purchases and refunds have one principal movement. An exchange has two principal movements in opposite directions and different currencies.
@@ -16,7 +22,7 @@ A confirmed external payment credits the recipient with `transaction.creditExter
 
 ## Work funding and order expenses
 
-For a usage-priced order, RBAC places a customer hold for the amount in the accepted tariff. Each executor receives the measured cost in a separate store-funded transfer. After the request completes, RBAC collects one payment including the store’s markup and releases the hold. The collection can leave the customer’s USD balance negative. An ordinary wallet transfer still requires sufficient available funds.
+For a usage-priced order, RBAC places one hold per request for the USD amount configured by the store. Each completed execution charges the customer using the current store formula. The store pays the executor in a separate transfer. When the request ends, RBAC releases the unused funds. Wallet history shows the original hold amount and its status. The details of a settled request show the total charged for its executions. Those charges can leave the customer’s USD balance negative. An ordinary wallet transfer still requires sufficient available funds.
 
 Ecommerce allocates each payout and the customer payment to the order. A fixed-price order records the store’s actual expenses and collects its agreed price at the configured stage. RBAC links the receipts to the execution and its participants. [Execution](../../../rbac/models/execution/README.md)
 

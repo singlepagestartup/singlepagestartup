@@ -12,6 +12,15 @@ import type {
 } from "@sps/billing/models/transaction/sdk/model";
 import type { ISelectSchema } from "@sps/billing/models/transaction/backend/repository/database";
 import { currencyPrecision } from "@sps/shared-utils";
+import { createService as createInvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/bootstrap";
+import { createService as createInvoices } from "@sps/billing/models/invoice/backend/app/api/src/lib/bootstrap";
+import { WalletInvoices, type IWalletCheckout } from "./wallet-invoices";
+import { createService as createCurrency } from "@sps/billing/models/currency/backend/app/api/src/lib/bootstrap";
+import {
+  ProviderPayments,
+  type IProviderPayment,
+  type IProviderCharge,
+} from "./provider-payments";
 import { WalletPosting } from "./wallet-posting";
 import { WalletReceipt } from "./wallet-receipt";
 import { inject, injectable } from "inversify";
@@ -40,6 +49,10 @@ interface IFinancialRecord {
     | "operationType"
     | "operationKey"
     | "providerConfirmation"
+    | "provider"
+    | "providerInvoicePaymentId"
+    | "providerChargeId"
+    | "providerBalanceTransactionId"
   > & {
     currencyId: string;
     kind: Extract<
@@ -133,6 +146,13 @@ export class Service extends CRUDService<ITransactionDetails> {
         currencyId,
         precision,
       });
+      if (fields.kind === "transfer" || fields.kind === "charge") {
+        await this.walletInvoices.attachWallet({
+          id: row.id,
+          currencyId,
+          amount: row.amount,
+        });
+      }
       const [record] = await this.readRecords([row]);
       return record;
     });
@@ -166,6 +186,36 @@ export class Service extends CRUDService<ITransactionDetails> {
     });
   }
 
+  private get walletInvoices() {
+    return new WalletInvoices(
+      this,
+      createInvoices(this.appAssembly),
+      createInvoiceTransactions(this.appAssembly),
+      async (input) => {
+        const { createService } =
+          await import("@sps/billing/models/payment-intent/backend/app/api/src/lib/bootstrap");
+        return createService(this.appAssembly).recordWalletPayment(input);
+      },
+    );
+  }
+
+  private get providerPayments() {
+    return new ProviderPayments(
+      this,
+      createInvoices(this.appAssembly),
+      createInvoiceTransactions(this.appAssembly),
+      createCurrency(this.appAssembly),
+    );
+  }
+
+  enrichProviderPayment(input: IProviderCharge) {
+    return this.providerPayments.enrich(input);
+  }
+
+  recordProviderPayment(input: IProviderPayment): Promise<ITransactionDetails> {
+    return this.providerPayments.record(input);
+  }
+
   protected get walletPostingService() {
     return new WalletPosting(
       this,
@@ -175,18 +225,29 @@ export class Service extends CRUDService<ITransactionDetails> {
     );
   }
 
-  creditExternal(input: {
-    walletId: string;
-    currencyId: string;
-    amount: string;
-    operationKey: string;
-    purpose: string;
-  }) {
-    return this.walletPostingService.creditExternal(input);
+  creditExternal(
+    input: {
+      walletId: string;
+      currencyId: string;
+      amount: string;
+      operationKey: string;
+      purpose: string;
+    },
+    invoice?: { invoiceId: string },
+  ) {
+    return this.repository.atomic(async () => {
+      const receipt = await this.walletPostingService.creditExternal(input);
+      await this.walletInvoices.attachWallet(receipt, invoice);
+      return receipt;
+    });
   }
 
-  postWalletOperation(input: IWalletPosting) {
-    return this.walletPostingService.post(input);
+  postWalletOperation(input: IWalletPosting, invoice?: IWalletCheckout) {
+    return this.repository.atomic(async () => {
+      const receipt = await this.walletPostingService.post(input);
+      await this.walletInvoices.attachWallet(receipt, invoice);
+      return receipt;
+    });
   }
 
   async walletOperationByKey(

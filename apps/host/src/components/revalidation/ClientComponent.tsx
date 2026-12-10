@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import useWebSocket, { ReadyState } from "react-use-websocket";
+import { toast } from "sonner";
+import { z } from "zod";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
 import {
   queryClient,
@@ -19,7 +21,16 @@ const authorization = () =>
     .find((cookie) => cookie.startsWith("rbac.subject.jwt="))
     ?.slice("rbac.subject.jwt=".length) || "";
 
-export function Component() {
+const chatNotice = z.object({
+  slug: z.literal("chat-message"),
+  subjectId: z.uuid(),
+  messageId: z.uuid(),
+  chatId: z.uuid(),
+  threadId: z.uuid(),
+});
+
+export function Component({ language = "en" }: { language?: string }) {
+  const notices = useRef(new Set<string>());
   const cursor = useRef("0");
   const epoch = useRef("");
   const heartbeat = useRef(0);
@@ -33,6 +44,7 @@ export function Component() {
         const data = JSON.parse(String(event.data));
         if (data.protocol === 1) {
           heartbeat.current = Date.now();
+          if (data.type === "heartbeat") send.current({ type: "heartbeat" });
           if (typeof data.degraded === "boolean") {
             degraded.current = data.degraded;
             setCatchingUp(data.degraded);
@@ -60,6 +72,32 @@ export function Component() {
           });
           // Invalidations have been enqueued before advancing the cursor.
           cursor.current = data.cursor;
+        } else if (data.slug === "chat-message") {
+          const notice = chatNotice.safeParse(data).data;
+          if (
+            !notice ||
+            notice.subjectId !== consistencyPrincipal(authorization())
+          )
+            return;
+          const path = `/${language}/social/chats/${notice.chatId}/threads/${notice.threadId}`;
+          if (notices.current.has(notice.messageId)) return;
+          notices.current.add(notice.messageId);
+          if (notices.current.size > 200) {
+            notices.current.delete(notices.current.values().next().value!);
+          }
+          if (
+            document.visibilityState === "visible" &&
+            window.location.pathname === path
+          )
+            return;
+          const russian = language === "ru";
+          toast(russian ? "Новое сообщение в чате" : "New chat message", {
+            id: notice.messageId,
+            action: {
+              label: russian ? "Открыть чат" : "Open chat",
+              onClick: () => window.location.assign(path),
+            },
+          });
         } else if (data.slug === "revalidation") {
           globalActionsStore.getState().addAction({
             type: "query",
@@ -74,7 +112,7 @@ export function Component() {
         /* Unknown legacy frames do not stop recovery. */
       }
     },
-    [state],
+    [state, language],
   );
   const { sendJsonMessage, readyState, getWebSocket } = useWebSocket(
     `${NEXT_PUBLIC_API_SERVICE_WS_URL}/ws/revalidation`,

@@ -215,10 +215,10 @@ The payment lock permits a separate request to create a child relation that
 references the Order without updating it.
 Receipts and attachments run after the paid transition commits.
 
-SinglePageStartup uses the confirmed Order check to notify RBAC Subject of a
-settled payment. For a commissioned file, Subject advances the waiting task
-to its delivery stage. Subject grants the buyer access to the accepted original, sends it in the
-order conversation, and completes the delivery stage. It also issues the receipt. To retry the payment check, send an
+RBAC Subject connects its order conversations to Order status changes and
+confirmed payments when its service is created. For a paid service with a draft,
+Subject grants the buyer access to the original, sends it in the order
+conversation and issues the receipt. To retry the payment check, send an
 authenticated `POST /api/ecommerce/orders/{id}/check` as an operator.
 
 Runtime SDK create calls generate IDs. For partial retries, find an existing side effect by a stable unique key, such as a slug, and use the returned ID in relations. Include all required relation fields when updating a link.
@@ -248,25 +248,17 @@ pending for reconciliation.
 
 ## Order fulfillment
 
-The Order stores its fulfillment history in the `fulfillmentWork` column, with the buyer, store and CRM task IDs. The order API exposes the buyer’s view through RBAC Subject routes. A physical order keeps its preparation, tracking and delivery history here. A commissioned service attaches the private preview and original to the order through `orders-to-file-storage-module-files`. The price and currency agreed for a file are stored on its order.
+The Order records its buyer, store, CRM task, files and payment in `fulfillmentWork`. The cart and product page link to the order’s Social thread. The buyer can send text and files there.
 
-The offer and cart link to the order’s Social thread. Its message composer accepts both text and files. When the assigned agent publishes a result, its reply references the preview file. The buyer can view the image preview in that message and use the same acceptance controls as in the cart.
+For a fixed-price service, the assigned Subject publishes a private draft from the stage marked `invoiceAfterResult`. The order issues one invoice at the current offer price. The draft stays visible while payment is pending. Once the payment is verified, Subject posts the original and the receipt in the same thread. Later corrections arrive there as files and use the same paid order. The decision model checks the stage instructions and the conversation before advancing.
 
-The customer can request changes or accept the current file. A fixed-price file service uses three consecutive stage actions. Configure system `result-accepted`, system `external-event` on a waiting stage, and system `file-access` on a delivery stage assigned to the agent. Acceptance moves the task to the waiting stage and opens checkout at the price captured on the order. The original stays private while the buyer pays. A fixed-price discussion without a file opens checkout when its task completes.
+For a metered service, each execution uses the current store formula. The original is available when the agent sends it. The buyer and authorized store employees can download files through the protected order endpoints.
 
-For a cost-based file, the order records the settled reservations, conversion rate, source, timestamp and multiplier used in its quote. Checkout uses the accepted amount and selected order lines. Later catalogue edits apply to future quotes.
-
-The order service checks the payment intent, invoice, amount, currency and accepted file before recording payment. Payment makes the receipt available and notifies the task. For a fixed-price file with the system delivery action, Subject issues the original on entry to the delivery stage. A custom workflow that asks the agent to decide when to send a paid file uses `deliver_order_file`. The server checks the buyer, order, payment and accepted file before granting access. A repeated call returns the same delivery. For a physical order, the assigned employee records preparation, tracking and delivery evidence through the CRM workspace or Subject order API.
+For physical orders the assigned employee records preparation, tracking and delivery through the CRM workspace or Subject order API.
 
 Previously delivered orders keep their historical specification snapshots. The employee’s knowledge stays on the employee profile.
 
 For the public Subject routes and authorized artifact reads, see the [order work SDK](../../../rbac/models/subject/sdk/model/src/lib/order-work.ts). To migrate previously public receipts, use the [Ecommerce receipt procedure](../../README.md#legacy-order-receipts).
-
-During the upgrade, stop the old API and workers and run `api:db:migrate`.
-Each Order receives its historical fulfillment record, including existing file references,
-decisions, settlement data, receipt IDs and dispatch state. The former tables
-are archived. Histories whose Order was previously deleted remain available
-in `archived_sps_ee_order_work`.
 
 ## Wallet checkout
 

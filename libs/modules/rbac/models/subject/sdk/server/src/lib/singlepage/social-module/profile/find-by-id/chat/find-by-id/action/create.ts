@@ -21,6 +21,14 @@ export interface IProps {
   options?: Partial<NextRequestOptions>;
   data: Partial<ISocialModuleAction> & {
     socialModuleThreadId?: string;
+    nativeButton?: {
+      callbackId: string;
+      fromId: string;
+      chatId: string;
+      messageId: string;
+      topicId?: string;
+      value: string;
+    };
   };
 }
 

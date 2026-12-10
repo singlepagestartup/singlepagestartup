@@ -41,6 +41,18 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return withConsistencyTransaction(this.db, operation);
   }
 
+  async appendHistory(data: typeof Table.$inferInsert) {
+    const [row] = await this.db
+      .insert(Table)
+      .values({
+        ...data,
+        // Earlier writes from the same transaction can already be visible in the chat.
+        createdAt: data.createdAt ?? sql`clock_timestamp()`,
+      })
+      .returning();
+    return row;
+  }
+
   async stageContexts(eventIds: string[]) {
     await trackRepositoryRead(Stage, this.db);
     await trackRepositoryRead(Table, this.db);
@@ -62,7 +74,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .as("previous_task_history");
     const previousStage = alias(Stage, "previous_task_history_stage");
     const stageState = alias(Table, "event_stage_state");
-    const request = alias(Table, "event_work_request");
     const cause = alias(Table, "event_cause");
     return this.db
       .select({
@@ -74,7 +85,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
           when ${Table.kind} = 'transitioned' and ${Table.status} = 'closed' then ${Stage.key}
           when ${Table.kind} in ('transitioned', 'migrated') then ${previousStage.key}
         end`,
-        workRequestEventId: request.id,
         causeId: sql<string | null>`coalesce(${stageState.id}, ${cause.id})`,
       })
       .from(Table)
@@ -98,25 +108,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
         ),
       )
       .leftJoin(
-        request,
-        and(
-          eq(request.taskId, Table.taskId),
-          eq(request.variant, "history"),
-          eq(request.revision, this.workRequestRevision()),
-          lt(request.revision, Table.revision),
-        ),
-      )
-      .leftJoin(
         cause,
         and(
           eq(cause.taskId, Table.taskId),
           eq(cause.variant, "history"),
-          eq(
-            cause.revision,
-            sql`case when ${Table.kind} = 'customer-work-resumed'
-            then (${Table.detail}->>'sourceRevision')::integer
-            else (${Table.detail}->>'causeRevision')::integer end`,
-          ),
+          eq(cause.revision, sql`(${Table.detail}->>'causeRevision')::integer`),
           lt(cause.revision, Table.revision),
         ),
       )
@@ -283,7 +279,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .update(Table)
       .set({ pending, queuedAt: sql`coalesce(${Table.queuedAt},now())` })
       .where(
-        and(eq(Table.id, id), pending ? isNull(Table.queuedAt) : undefined),
+        and(
+          eq(Table.id, id),
+          notInArray(Table.kind, ["customer-message", "staff-message"]),
+          pending ? isNull(Table.queuedAt) : undefined,
+        ),
       );
   }
 
@@ -338,29 +338,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  private workRequestRevision() {
-    return sql<number>`case when ${Table.kind} = 'customer-work-resumed'
-      then (${Table.detail}->>'sourceRevision')::integer
-      else (${Table.detail}->>'workRequestRevision')::integer
-    end`;
-  }
-
   private workRequestMatches(taskId: string, requestId: string) {
-    const request = alias(Table, "work_request_origin");
-    const revision = this.db
-      .select({ revision: request.revision })
-      .from(request)
-      .where(
-        and(
-          eq(request.id, requestId),
-          eq(request.taskId, taskId),
-          eq(request.variant, "history"),
-          lt(request.revision, Table.revision),
-        ),
-      );
     return and(
+      eq(Table.taskId, taskId),
       eq(Table.variant, "history"),
-      inArray(this.workRequestRevision(), revision),
+      eq(sql<string>`${Table.detail}->>'workRequestEventId'`, requestId),
     );
   }
 
@@ -462,6 +444,21 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(and(eq(Table.id, id), eq(Table.pending, true)));
   }
 
+  async hasEarlierStageWork(taskId: string, revision: number) {
+    const [earlier] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.taskId, taskId),
+          eq(Table.pending, true),
+          lt(Table.revision, revision),
+        ),
+      )
+      .limit(1);
+    return Boolean(earlier);
+  }
+
   async pendingEvents(limit: number, taskId?: string) {
     const earlier = alias(Table, "earlier_pending_stage");
     const earlierPending = this.db
@@ -471,51 +468,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           eq(earlier.pending, true),
           eq(earlier.taskId, Table.taskId),
-          eq(earlier.assignmentRevision, Table.assignmentRevision),
           lt(earlier.revision, Table.revision),
         ),
       );
     return this.db
       .select(getTableColumns(Table))
       .from(Table)
-      .innerJoin(Task, eq(Task.id, Table.taskId))
       .where(
         and(
           eq(Table.pending, true),
           notExists(earlierPending),
           sql`(${Table.detail}->>'preparationFailures' is null or ${Table.queuedAt} <= clock_timestamp())`,
-          taskId
-            ? and(
-                eq(Task.id, taskId),
-                eq(Task.assignmentRevision, Table.assignmentRevision),
-              )
-            : undefined,
+          taskId ? eq(Table.taskId, taskId) : undefined,
         ),
       )
       .orderBy(asc(Table.queuedAt), asc(Table.id))
       .limit(limit);
-  }
-
-  async forMessageEvents(taskId: string | undefined, eventIds: string[]) {
-    if (!eventIds.length) {
-      return [];
-    }
-    await trackRepositoryRead(Table, this.db);
-    return this.db
-      .select()
-      .from(Table)
-      .where(
-        and(
-          taskId ? eq(Table.taskId, taskId) : undefined,
-          inArray(Table.id, eventIds),
-          inArray(Table.kind, [
-            "customer-message",
-            "staff-message",
-            "customer-work-resumed",
-          ]),
-        ),
-      )
-      .orderBy(desc(Table.revision), desc(Table.id));
   }
 
   async page(taskId: string, { cursor, limit = 50 }: IPageInput) {

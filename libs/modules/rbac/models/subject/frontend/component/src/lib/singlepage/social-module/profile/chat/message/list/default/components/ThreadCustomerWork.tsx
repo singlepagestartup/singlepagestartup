@@ -11,11 +11,10 @@ import {
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
-import type { IOrderFileReview } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { OrderActions } from "../../../../../../../ecommerce-module/order/create-default/customer-work/OrderActions";
 import { PersonalNotes } from "../../../../../../../ecommerce-module/order/create-default/customer-work/PersonalNotes";
 import { orderCheckoutAnchor } from "../../../../../../../ecommerce-module/order/list/checkout-default/utils";
-import { ResultReview } from "../../../../../../../ecommerce-module/order/create-default/customer-work/ResultReview";
+import { OrderResult } from "../../../../../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 import { StartOrderPayment } from "./OrderPaymentButtons";
 import { ThreadContextCard } from "./ThreadContextCard";
 import { isChatAccessError } from "../utils";
@@ -51,36 +50,14 @@ function useThreadOrder(
   return { order, orderResult };
 }
 
-export function ThreadOrderStage({
-  subjectId,
-  work,
-  language,
-  prompt,
-  promptMessageId,
-}: IProps & { prompt?: IOrderFileReview; promptMessageId?: string }) {
+export function ThreadOrderStage({ subjectId, work, language }: IProps) {
   const { order, orderResult } = useThreadOrder(subjectId, work);
   const step = work.workflow?.orderStep;
   if (!step || !order || orderResult.isError) return null;
-  if (prompt && step === "review")
-    return (
-      <ResultReview
-        subjectId={subjectId}
-        work={order}
-        language={language}
-        prompt={prompt}
-        promptMessageId={promptMessageId}
-        storeTest={Boolean(work.storeTest)}
-      />
-    );
   const payable =
     step === "ecommerce-module-order-payment" &&
     !work.storeTest &&
-    order.state === "awaiting-payment" &&
-    (!order.files?.length ||
-      order.files.some(
-        (file) =>
-          file.id === order.acceptedFileId && !file.invalidatedByCartEdit,
-      ));
+    order.state === "awaiting-payment";
   if (payable) {
     return !work.workflow?.checkoutPromptId ? (
       <StartOrderPayment
@@ -242,7 +219,7 @@ export function ThreadCustomerWork(props: IProps) {
           icon={FileCheck}
           title={ru ? "Результат заказа" : "Order result"}
         >
-          <ResultReview
+          <OrderResult
             subjectId={subjectId}
             work={order}
             language={language}
