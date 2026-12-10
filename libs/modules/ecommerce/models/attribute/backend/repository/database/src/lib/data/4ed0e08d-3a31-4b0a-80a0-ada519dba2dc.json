@@ -1,0 +1,17 @@
+{
+  "id": "4ed0e08d-3a31-4b0a-80a0-ada519dba2dc",
+  "createdAt": "2026-12-08T13:24:02.805Z",
+  "updatedAt": "2026-12-08T13:24:02.805Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "joint-amber-ptarmigan-1002"
+}

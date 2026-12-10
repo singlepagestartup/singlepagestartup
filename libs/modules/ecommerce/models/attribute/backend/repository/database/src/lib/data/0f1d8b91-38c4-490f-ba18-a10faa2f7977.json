@@ -1,0 +1,17 @@
+{
+  "id": "0f1d8b91-38c4-490f-ba18-a10faa2f7977",
+  "createdAt": "2026-12-08T14:53:36.110Z",
+  "updatedAt": "2026-12-08T14:53:36.110Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "wicked-blush-lemur-3644"
+}

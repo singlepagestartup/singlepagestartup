@@ -1,0 +1,15 @@
+{
+  "id": "6198e16f-e0a3-4ccc-a5a9-7ce541a691c2",
+  "createdAt": "2026-12-08T13:24:02.805Z",
+  "updatedAt": "2026-12-08T13:24:02.805Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "chemical-aqua-roundworm-6646"
+}

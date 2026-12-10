@@ -1,0 +1,25 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Orders",
+        "ru": "Заказы"
+      },
+      "description": {
+        "en": "Orders placed from your account.",
+        "ru": "Заказы, оформленные из вашего аккаунта."
+      }
+    }
+  },
+  "id": "5ada11a9-07f1-452c-806a-4d35794b5710",
+  "title": "[host.pages.metadata.seo.title]",
+  "url": "/rbac/subjects/orders",
+  "slug": "customer-orders",
+  "description": "[host.pages.metadata.seo.description]",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Profile | Orders"
+}

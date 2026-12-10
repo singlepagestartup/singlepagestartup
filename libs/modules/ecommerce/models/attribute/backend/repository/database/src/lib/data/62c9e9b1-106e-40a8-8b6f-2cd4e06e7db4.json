@@ -3,10 +3,12 @@
   "createdAt": "2026-11-28T12:36:19.443Z",
   "updatedAt": "2026-12-02T01:01:25.290Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "100",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "work_markup_percent",
   "slug": "clear-lavender-bedbug-9837"

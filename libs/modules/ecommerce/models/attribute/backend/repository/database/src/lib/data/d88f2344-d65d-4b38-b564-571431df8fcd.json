@@ -1,0 +1,17 @@
+{
+  "id": "d88f2344-d65d-4b38-b564-571431df8fcd",
+  "createdAt": "2026-11-22T18:21:17.093Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "overwhelming-orange-alligator-3305"
+}

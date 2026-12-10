@@ -1,0 +1,15 @@
+{
+  "id": "9b253d5f-3a09-4b49-acf8-e4d7648cce98",
+  "createdAt": "2026-12-02T18:54:51.336Z",
+  "updatedAt": "2026-12-02T18:54:51.336Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "inland-violet-prawn-5172"
+}

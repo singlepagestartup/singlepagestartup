@@ -1,0 +1,15 @@
+{
+  "id": "cf4820cc-70fe-4e61-a46b-325ca74c6058",
+  "createdAt": "2026-11-20T00:00:36.274Z",
+  "updatedAt": "2026-11-20T00:00:36.274Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "hard-amber-dove-8674"
+}

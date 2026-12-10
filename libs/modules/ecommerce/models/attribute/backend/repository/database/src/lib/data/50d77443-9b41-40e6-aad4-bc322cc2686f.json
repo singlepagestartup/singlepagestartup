@@ -1,0 +1,17 @@
+{
+  "id": "50d77443-9b41-40e6-aad4-bc322cc2686f",
+  "createdAt": "2026-12-03T23:32:16.701Z",
+  "updatedAt": "2026-12-03T23:32:16.701Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "adjacent-black-wolf-6040"
+}

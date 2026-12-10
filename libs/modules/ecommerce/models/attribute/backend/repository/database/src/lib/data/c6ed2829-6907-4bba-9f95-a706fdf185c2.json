@@ -1,0 +1,15 @@
+{
+  "id": "c6ed2829-6907-4bba-9f95-a706fdf185c2",
+  "createdAt": "2026-11-19T23:57:33.592Z",
+  "updatedAt": "2026-11-19T23:57:33.592Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "tasty-jade-cicada-9813"
+}

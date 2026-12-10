@@ -1,0 +1,15 @@
+{
+  "id": "09db0a53-6e2b-46f5-9def-9f2600f2b44f",
+  "createdAt": "2026-12-03T23:31:30.500Z",
+  "updatedAt": "2026-12-03T23:31:30.500Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "left-aquamarine-cardinal-1409"
+}

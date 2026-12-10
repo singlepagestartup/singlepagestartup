@@ -1,0 +1,15 @@
+{
+  "id": "97f86b78-9189-416e-8811-0ff972ac84f7",
+  "createdAt": "2026-12-08T14:42:10.577Z",
+  "updatedAt": "2026-12-08T14:42:10.577Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "wide-azure-bobcat-7578"
+}

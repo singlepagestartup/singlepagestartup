@@ -1,0 +1,15 @@
+{
+  "id": "6aeaa033-f51b-4154-a675-b78730cb8e94",
+  "createdAt": "2026-12-08T14:50:10.253Z",
+  "updatedAt": "2026-12-08T14:50:10.253Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "closed-white-lemur-3128"
+}

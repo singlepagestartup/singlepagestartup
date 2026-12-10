@@ -1,0 +1,17 @@
+{
+  "id": "875b8cb6-f652-493e-98cc-b868957d7b68",
+  "createdAt": "2026-11-22T18:21:17.976Z",
+  "updatedAt": "2026-11-22T18:21:17.976Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "sympathetic-white-quail-3174"
+}

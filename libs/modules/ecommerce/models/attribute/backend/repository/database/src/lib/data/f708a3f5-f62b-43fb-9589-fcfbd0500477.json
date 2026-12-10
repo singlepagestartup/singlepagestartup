@@ -1,0 +1,17 @@
+{
+  "id": "f708a3f5-f62b-43fb-9589-fcfbd0500477",
+  "createdAt": "2026-12-02T18:51:36.559Z",
+  "updatedAt": "2026-12-02T18:51:36.559Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "legal-orange-damselfly-9965"
+}

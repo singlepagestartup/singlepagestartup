@@ -1,0 +1,17 @@
+{
+  "id": "a67a52d2-783e-47d8-8799-a69f9c70d900",
+  "createdAt": "2026-11-19T23:58:34.397Z",
+  "updatedAt": "2026-11-19T23:58:34.397Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "verbal-amber-asp-5546"
+}

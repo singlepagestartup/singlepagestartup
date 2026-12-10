@@ -1,0 +1,17 @@
+{
+  "id": "eb9b00ea-0598-4fe1-8777-fb80b8ec72bf",
+  "createdAt": "2026-12-08T14:38:17.563Z",
+  "updatedAt": "2026-12-08T14:38:17.563Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "grieving-coral-roadrunner-1488"
+}

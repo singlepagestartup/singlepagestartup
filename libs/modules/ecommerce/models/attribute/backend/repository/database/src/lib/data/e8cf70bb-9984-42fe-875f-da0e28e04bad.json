@@ -1,0 +1,17 @@
+{
+  "id": "e8cf70bb-9984-42fe-875f-da0e28e04bad",
+  "createdAt": "2026-12-03T23:29:34.970Z",
+  "updatedAt": "2026-12-03T23:29:34.970Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "intellectual-orange-stoat-1603"
+}

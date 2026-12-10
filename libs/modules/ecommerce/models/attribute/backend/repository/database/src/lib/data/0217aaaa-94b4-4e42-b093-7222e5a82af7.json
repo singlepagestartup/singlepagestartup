@@ -1,0 +1,17 @@
+{
+  "id": "0217aaaa-94b4-4e42-b093-7222e5a82af7",
+  "createdAt": "2026-12-08T13:23:53.858Z",
+  "updatedAt": "2026-12-08T13:23:53.858Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "convenient-aqua-swordfish-9108"
+}

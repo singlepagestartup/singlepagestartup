@@ -1,0 +1,15 @@
+{
+  "id": "77177d4c-ff0a-4f34-9872-48e1945b2eb0",
+  "createdAt": "2026-12-08T13:33:16.084Z",
+  "updatedAt": "2026-12-08T13:33:16.084Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "respective-azure-bee-6789"
+}

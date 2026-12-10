@@ -1,0 +1,15 @@
+{
+  "id": "b606d65f-f706-43b1-aa30-23cc6897b867",
+  "createdAt": "2026-12-08T13:31:28.624Z",
+  "updatedAt": "2026-12-08T13:31:28.624Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "supporting-amaranth-chipmunk-3625"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "4a8608f4-ead3-4640-ad29-3436e576de93",
+  "createdAt": "2026-12-08T13:23:57.498Z",
+  "updatedAt": "2026-12-08T13:23:57.498Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "sleepy-azure-koala-65"
+}

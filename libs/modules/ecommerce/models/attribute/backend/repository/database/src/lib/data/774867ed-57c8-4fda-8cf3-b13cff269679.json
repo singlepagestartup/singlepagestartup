@@ -1,0 +1,17 @@
+{
+  "id": "774867ed-57c8-4fda-8cf3-b13cff269679",
+  "createdAt": "2026-12-08T14:50:19.654Z",
+  "updatedAt": "2026-12-08T14:50:19.654Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "mute-tan-eagle-2805"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "a68d4af8-cf87-400b-a26d-dd82b7bf5865",
+  "createdAt": "2026-11-22T18:20:15.340Z",
+  "updatedAt": "2026-11-22T18:20:15.340Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "required-magenta-lamprey-978"
+}

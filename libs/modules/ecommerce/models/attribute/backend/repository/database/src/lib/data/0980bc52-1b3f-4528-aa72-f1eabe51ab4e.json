@@ -1,0 +1,17 @@
+{
+  "id": "0980bc52-1b3f-4528-aa72-f1eabe51ab4e",
+  "createdAt": "2026-12-08T14:47:19.930Z",
+  "updatedAt": "2026-12-08T14:47:19.930Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "involved-bronze-condor-7128"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "75d72b8d-307d-45e1-9011-e00199e51264",
+  "createdAt": "2026-11-19T23:55:39.540Z",
+  "updatedAt": "2026-11-19T23:55:39.540Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "yammering-white-flyingfish-6831"
+}

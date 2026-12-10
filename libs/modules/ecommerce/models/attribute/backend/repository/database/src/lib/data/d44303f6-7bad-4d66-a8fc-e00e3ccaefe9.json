@@ -1,0 +1,17 @@
+{
+  "id": "d44303f6-7bad-4d66-a8fc-e00e3ccaefe9",
+  "createdAt": "2026-11-20T00:00:33.893Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "visual-lavender-meerkat-5239"
+}

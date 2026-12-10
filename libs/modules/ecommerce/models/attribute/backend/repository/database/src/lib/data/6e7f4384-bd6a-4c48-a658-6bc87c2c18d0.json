@@ -1,0 +1,17 @@
+{
+  "id": "6e7f4384-bd6a-4c48-a658-6bc87c2c18d0",
+  "createdAt": "2026-12-02T18:51:02.481Z",
+  "updatedAt": "2026-12-02T18:51:02.481Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "rubber-indigo-hyena-1645"
+}

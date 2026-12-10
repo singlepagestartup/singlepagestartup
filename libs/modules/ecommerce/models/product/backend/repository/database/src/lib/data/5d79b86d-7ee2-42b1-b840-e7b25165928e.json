@@ -13,8 +13,8 @@
     "ru": "Ускоренное зачисление (демо)"
   },
   "shortDescription": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Optional paid demo tariff for electronic account credit. Standard token credit is included with the purchase. No external service is performed.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Необязательный платный демотариф электронного зачисления в аккаунт. Обычное зачисление токенов входит в покупку. Внешняя услуга не выполняется.\"}]}]}"
+    "en": "Optional paid demo tariff for electronic account credit. Standard token credit is included with the purchase. No external service is performed.",
+    "ru": "Необязательный платный демотариф электронного зачисления в аккаунт. Обычное зачисление токенов входит в покупку. Внешняя услуга не выполняется."
   },
   "description": {
     "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Optional paid demo tariff for electronic account credit. Standard token credit is included with the purchase. No external service is performed.\"}]}]}",

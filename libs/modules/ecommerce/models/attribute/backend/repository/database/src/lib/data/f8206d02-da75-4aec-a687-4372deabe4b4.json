@@ -1,0 +1,15 @@
+{
+  "id": "f8206d02-da75-4aec-a687-4372deabe4b4",
+  "createdAt": "2026-12-08T14:47:51.467Z",
+  "updatedAt": "2026-12-08T14:47:51.467Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "prepared-moccasin-spoonbill-7330"
+}

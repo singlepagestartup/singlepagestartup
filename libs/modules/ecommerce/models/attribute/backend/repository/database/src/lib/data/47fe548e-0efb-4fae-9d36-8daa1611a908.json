@@ -1,0 +1,17 @@
+{
+  "id": "47fe548e-0efb-4fae-9d36-8daa1611a908",
+  "createdAt": "2026-12-08T14:50:29.292Z",
+  "updatedAt": "2026-12-08T14:50:29.292Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "miniature-peach-worm-8010"
+}

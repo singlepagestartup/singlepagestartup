@@ -1,0 +1,17 @@
+{
+  "id": "beae2dc1-8db1-45e8-97fe-1c77bef16ccb",
+  "createdAt": "2026-11-22T18:20:13.135Z",
+  "updatedAt": "2026-11-22T18:20:13.135Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "tender-olive-dingo-3423"
+}

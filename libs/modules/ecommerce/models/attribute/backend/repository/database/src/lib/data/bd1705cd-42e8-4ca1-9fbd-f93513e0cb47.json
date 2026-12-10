@@ -1,0 +1,17 @@
+{
+  "id": "bd1705cd-42e8-4ca1-9fbd-f93513e0cb47",
+  "createdAt": "2026-11-22T18:21:18.700Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "eerie-gray-ptarmigan-7393"
+}

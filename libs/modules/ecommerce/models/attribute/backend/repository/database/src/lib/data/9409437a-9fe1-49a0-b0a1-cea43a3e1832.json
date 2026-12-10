@@ -1,0 +1,15 @@
+{
+  "id": "9409437a-9fe1-49a0-b0a1-cea43a3e1832",
+  "createdAt": "2026-12-02T22:05:13.388Z",
+  "updatedAt": "2026-12-02T22:05:13.388Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "yappy-coral-cuckoo-6652"
+}

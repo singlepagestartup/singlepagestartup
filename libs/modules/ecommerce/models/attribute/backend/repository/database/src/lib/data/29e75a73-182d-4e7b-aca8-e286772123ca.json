@@ -1,0 +1,15 @@
+{
+  "id": "29e75a73-182d-4e7b-aca8-e286772123ca",
+  "createdAt": "2026-12-08T14:16:50.141Z",
+  "updatedAt": "2026-12-08T14:16:50.141Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "recent-orange-zebra-5365"
+}

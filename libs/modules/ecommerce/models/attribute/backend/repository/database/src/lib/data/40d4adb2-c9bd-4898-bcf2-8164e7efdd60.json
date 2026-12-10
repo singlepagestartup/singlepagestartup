@@ -1,0 +1,17 @@
+{
+  "id": "40d4adb2-c9bd-4898-bcf2-8164e7efdd60",
+  "createdAt": "2026-12-08T14:17:01.296Z",
+  "updatedAt": "2026-12-08T14:17:01.296Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "guilty-blush-junglefowl-7373"
+}

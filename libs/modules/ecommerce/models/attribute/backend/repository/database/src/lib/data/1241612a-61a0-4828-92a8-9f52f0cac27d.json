@@ -1,0 +1,15 @@
+{
+  "id": "1241612a-61a0-4828-92a8-9f52f0cac27d",
+  "createdAt": "2026-12-08T14:47:32.988Z",
+  "updatedAt": "2026-12-08T14:47:32.988Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "anonymous-teal-herring-819"
+}

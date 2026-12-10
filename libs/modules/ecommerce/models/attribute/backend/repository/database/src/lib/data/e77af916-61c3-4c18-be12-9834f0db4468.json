@@ -1,0 +1,15 @@
+{
+  "id": "e77af916-61c3-4c18-be12-9834f0db4468",
+  "createdAt": "2026-12-03T23:32:04.388Z",
+  "updatedAt": "2026-12-03T23:32:04.388Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "impossible-blue-marmot-4031"
+}

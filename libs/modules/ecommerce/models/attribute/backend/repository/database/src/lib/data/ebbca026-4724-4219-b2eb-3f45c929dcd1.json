@@ -1,0 +1,15 @@
+{
+  "id": "ebbca026-4724-4219-b2eb-3f45c929dcd1",
+  "createdAt": "2026-12-08T14:17:01.296Z",
+  "updatedAt": "2026-12-08T14:17:01.296Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "huge-white-squirrel-52"
+}

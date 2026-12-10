@@ -1,0 +1,19 @@
+{
+  "id": "fe9b3f3f-7067-4244-a2ff-ecc1725c4988",
+  "createdAt": "2026-12-01T20:40:26.105Z",
+  "updatedAt": "2026-12-01T20:40:26.105Z",
+  "variant": "bank-price",
+  "bankPrice": {
+    "sku": "demo-transfer-eur",
+    "fees": [],
+    "quoteSeconds": 1800
+  },
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": "2026-12-01T20:40:26.105Z",
+  "formula": null,
+  "string": {},
+  "adminTitle": "demo-transfer-eur",
+  "slug": "bank-price-fe9b3f3f-7067-4244-a2ff-ecc1725c4988"
+}

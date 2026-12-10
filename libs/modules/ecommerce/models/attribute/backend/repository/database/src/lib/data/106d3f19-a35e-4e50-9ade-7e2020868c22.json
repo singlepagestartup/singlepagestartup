@@ -1,0 +1,15 @@
+{
+  "id": "106d3f19-a35e-4e50-9ade-7e2020868c22",
+  "createdAt": "2026-12-08T13:26:15.957Z",
+  "updatedAt": "2026-12-08T13:26:15.957Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "remaining-aqua-kiwi-3851"
+}

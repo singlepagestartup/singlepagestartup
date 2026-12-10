@@ -1,0 +1,15 @@
+{
+  "id": "871e99e5-ecaa-4b09-ab96-a3e2199df6d8",
+  "createdAt": "2026-12-08T14:46:16.758Z",
+  "updatedAt": "2026-12-08T14:46:16.758Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "boring-rose-catshark-9543"
+}

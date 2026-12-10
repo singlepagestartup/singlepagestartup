@@ -1,0 +1,17 @@
+{
+  "id": "61ce7e11-3659-4247-a8a8-2e046b6feec3",
+  "createdAt": "2026-12-08T13:43:31.837Z",
+  "updatedAt": "2026-12-08T13:43:31.837Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "magnetic-tan-crocodile-5960"
+}

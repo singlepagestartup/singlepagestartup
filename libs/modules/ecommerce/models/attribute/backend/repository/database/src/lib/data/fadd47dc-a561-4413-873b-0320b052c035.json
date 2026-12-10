@@ -1,0 +1,15 @@
+{
+  "id": "fadd47dc-a561-4413-873b-0320b052c035",
+  "createdAt": "2026-12-08T13:43:29.282Z",
+  "updatedAt": "2026-12-08T13:43:29.282Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "cooperative-green-barracuda-6993"
+}

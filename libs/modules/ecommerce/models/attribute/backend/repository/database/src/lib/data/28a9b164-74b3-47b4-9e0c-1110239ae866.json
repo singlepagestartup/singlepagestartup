@@ -1,0 +1,17 @@
+{
+  "id": "28a9b164-74b3-47b4-9e0c-1110239ae866",
+  "createdAt": "2026-12-03T23:32:10.711Z",
+  "updatedAt": "2026-12-03T23:32:10.711Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "revolutionary-violet-unicorn-1224"
+}

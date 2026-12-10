@@ -1,0 +1,15 @@
+{
+  "id": "0f854765-9dc9-4e67-9eef-87b407866dec",
+  "createdAt": "2026-12-02T22:06:00.694Z",
+  "updatedAt": "2026-12-02T22:06:00.694Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "witty-azure-pike-8390"
+}

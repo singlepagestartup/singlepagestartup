@@ -1,0 +1,18 @@
+{
+  "metadata": {},
+  "id": "1eddc4c6-86dc-4ab4-85a4-711d7b122263",
+  "createdAt": "2026-11-17T07:10:37.190Z",
+  "updatedAt": "2026-11-17T07:10:37.190Z",
+  "variant": "default",
+  "kind": "service",
+  "type": "one_off",
+  "singleUnitPerOrder": false,
+  "slug": "cart-delivery-414-171126",
+  "title": {
+    "en": "Доставка мастерской",
+    "ru": "Доставка мастерской"
+  },
+  "shortDescription": {},
+  "description": {},
+  "adminTitle": "Доставка мастерской"
+}

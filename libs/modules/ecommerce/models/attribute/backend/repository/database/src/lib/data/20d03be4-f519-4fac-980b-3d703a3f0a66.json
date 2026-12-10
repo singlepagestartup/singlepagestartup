@@ -1,0 +1,15 @@
+{
+  "id": "20d03be4-f519-4fac-980b-3d703a3f0a66",
+  "createdAt": "2026-12-02T22:05:43.701Z",
+  "updatedAt": "2026-12-02T22:05:43.701Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "local-amethyst-scallop-2159"
+}

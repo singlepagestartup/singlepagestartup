@@ -1,0 +1,15 @@
+{
+  "id": "8173eb43-77fe-4a08-923c-723af5551715",
+  "createdAt": "2026-12-02T18:55:24.770Z",
+  "updatedAt": "2026-12-02T18:55:24.770Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "mammoth-peach-sturgeon-5477"
+}

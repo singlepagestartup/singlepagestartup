@@ -1,0 +1,17 @@
+{
+  "id": "a0761b79-8ec4-47ee-8c8f-ccd6ce05da2b",
+  "createdAt": "2026-12-08T14:50:35.473Z",
+  "updatedAt": "2026-12-08T14:50:35.473Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "joint-amaranth-stoat-7362"
+}

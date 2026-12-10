@@ -1,0 +1,17 @@
+{
+  "id": "cfb40f47-cd10-4e48-a1a3-a8f0b941327f",
+  "createdAt": "2026-11-19T23:55:59.220Z",
+  "updatedAt": "2026-11-19T23:55:59.220Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "testy-turquoise-gibbon-6321"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "fe07f03b-a39a-4f35-859f-d39c61eb82a2",
+  "createdAt": "2026-11-22T18:20:13.135Z",
+  "updatedAt": "2026-11-22T18:20:14.288Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "90",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "strong-amber-damselfly-6394"
+}

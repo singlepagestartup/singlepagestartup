@@ -1,0 +1,15 @@
+{
+  "id": "65733b98-1142-4aaa-bd6b-e338d0647723",
+  "createdAt": "2026-12-08T14:53:29.336Z",
+  "updatedAt": "2026-12-08T14:53:29.336Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "emotional-jade-fly-7480"
+}

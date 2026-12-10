@@ -1,0 +1,15 @@
+{
+  "id": "4d76655c-96e9-45e5-99db-e3836a1dbf87",
+  "createdAt": "2026-11-22T18:18:59.041Z",
+  "updatedAt": "2026-11-22T18:18:59.041Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "jolly-amethyst-crayfish-2133"
+}

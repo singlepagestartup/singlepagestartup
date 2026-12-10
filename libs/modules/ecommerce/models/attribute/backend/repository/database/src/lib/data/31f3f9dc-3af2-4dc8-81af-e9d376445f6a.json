@@ -1,0 +1,17 @@
+{
+  "id": "31f3f9dc-3af2-4dc8-81af-e9d376445f6a",
+  "createdAt": "2026-11-22T18:21:17.976Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "permanent-yellow-heron-9875"
+}

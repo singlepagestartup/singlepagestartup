@@ -1,0 +1,17 @@
+{
+  "id": "2e4ad4a7-e4cb-4471-8062-c13921efa60d",
+  "createdAt": "2026-11-22T18:21:18.700Z",
+  "updatedAt": "2026-11-22T18:21:18.700Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "stale-white-crawdad-1484"
+}

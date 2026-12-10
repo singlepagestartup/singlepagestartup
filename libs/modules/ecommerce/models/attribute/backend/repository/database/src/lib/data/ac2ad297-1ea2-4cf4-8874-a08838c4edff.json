@@ -1,0 +1,19 @@
+{
+  "id": "ac2ad297-1ea2-4cf4-8874-a08838c4edff",
+  "createdAt": "2026-12-01T20:40:26.089Z",
+  "updatedAt": "2026-12-01T20:40:26.089Z",
+  "variant": "bank-price",
+  "bankPrice": {
+    "sku": "demo-transfer-usd",
+    "fees": [],
+    "quoteSeconds": 1800
+  },
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": "2026-12-01T20:40:26.089Z",
+  "formula": null,
+  "string": {},
+  "adminTitle": "demo-transfer-usd",
+  "slug": "bank-price-ac2ad297-1ea2-4cf4-8874-a08838c4edff"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "1a599708-167b-45c4-961c-6318638161e6",
+  "createdAt": "2026-12-08T14:47:16.599Z",
+  "updatedAt": "2026-12-08T14:47:16.599Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "zygomorphic-violet-gayal-1908"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "473d7bb8-8cc8-47e3-83f1-dc3a0253b908",
+  "createdAt": "2026-12-03T23:31:30.500Z",
+  "updatedAt": "2026-12-03T23:31:30.500Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "powerful-lavender-stingray-9384"
+}

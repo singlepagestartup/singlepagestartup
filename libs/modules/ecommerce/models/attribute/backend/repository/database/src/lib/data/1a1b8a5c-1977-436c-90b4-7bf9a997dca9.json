@@ -1,0 +1,17 @@
+{
+  "id": "1a1b8a5c-1977-436c-90b4-7bf9a997dca9",
+  "createdAt": "2026-12-02T18:54:46.121Z",
+  "updatedAt": "2026-12-02T18:54:46.121Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "yawning-lime-halibut-8061"
+}

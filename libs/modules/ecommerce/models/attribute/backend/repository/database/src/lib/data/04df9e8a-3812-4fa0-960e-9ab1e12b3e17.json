@@ -1,0 +1,17 @@
+{
+  "id": "04df9e8a-3812-4fa0-960e-9ab1e12b3e17",
+  "createdAt": "2026-12-03T23:16:07.047Z",
+  "updatedAt": "2026-12-03T23:16:07.047Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "favourite-orange-snipe-9604"
+}

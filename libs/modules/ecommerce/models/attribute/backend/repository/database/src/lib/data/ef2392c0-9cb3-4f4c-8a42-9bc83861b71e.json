@@ -1,0 +1,17 @@
+{
+  "id": "ef2392c0-9cb3-4f4c-8a42-9bc83861b71e",
+  "createdAt": "2026-12-03T23:31:51.608Z",
+  "updatedAt": "2026-12-03T23:31:51.608Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "adequate-pink-sloth-6919"
+}

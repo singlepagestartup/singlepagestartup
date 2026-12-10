@@ -1,0 +1,15 @@
+{
+  "id": "0301a3d5-b022-4053-8a48-8166208b89db",
+  "createdAt": "2026-12-08T14:48:00.393Z",
+  "updatedAt": "2026-12-08T14:48:00.393Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "yappiest-pink-echidna-1554"
+}

@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Store order — SinglePageStartup",
+        "ru": "Карточка заказа — SinglePageStartup"
+      }
+    },
+    "seoDisplay": {
+      "twitterTitle": {
+        "en": "Store order — SinglePageStartup",
+        "ru": "Карточка заказа — SinglePageStartup"
+      },
+      "opengraphTitle": {
+        "en": "Store order — SinglePageStartup",
+        "ru": "Карточка заказа — SinglePageStartup"
+      },
+      "opengraphLocale": {
+        "en": "en_US",
+        "ru": "ru_RU"
+      }
+    }
+  },
+  "id": "a2b613af-d22f-4315-b854-2a6f24d3980a",
+  "title": "Store order",
+  "url": "/ecommerce/stores/[ecommerce.stores.slug]/orders/[ecommerce.orders.id]",
+  "slug": "store-order-detail",
+  "description": "Description",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store order"
+}

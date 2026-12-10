@@ -1,0 +1,18 @@
+{
+  "id": "5f15daed-f048-4a07-a88f-62f446c1aa80",
+  "createdAt": "2026-11-17T15:00:18.742Z",
+  "updatedAt": "2026-11-17T15:00:18.742Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1",
+    "ru": "1"
+  },
+  "adminTitle": "Pickup formula_version",
+  "slug": "cart-pickup-414-171126-formula_version"
+}

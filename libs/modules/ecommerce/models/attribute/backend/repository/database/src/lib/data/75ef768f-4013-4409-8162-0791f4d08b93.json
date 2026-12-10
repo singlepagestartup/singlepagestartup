@@ -1,0 +1,17 @@
+{
+  "id": "75ef768f-4013-4409-8162-0791f4d08b93",
+  "createdAt": "2026-11-22T18:18:53.031Z",
+  "updatedAt": "2026-11-22T18:18:53.031Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "normal-gray-boa-8470"
+}

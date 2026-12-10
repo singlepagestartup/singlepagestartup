@@ -1,0 +1,15 @@
+{
+  "id": "eb68598d-e1b2-4077-b40c-c3abe52d0e45",
+  "createdAt": "2026-12-08T14:53:22.522Z",
+  "updatedAt": "2026-12-08T14:53:22.522Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "estimated-azure-urial-554"
+}

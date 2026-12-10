@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Store orders — SinglePageStartup",
+        "ru": "Заказы магазина — SinglePageStartup"
+      },
+      "description": {
+        "en": "View orders placed at this store.",
+        "ru": "Заказы, оформленные в этом магазине."
+      }
+    },
+    "seoDisplay": {
+      "twitterTitle": {
+        "en": "Store orders — SinglePageStartup",
+        "ru": "Заказы магазина — SinglePageStartup"
+      },
+      "opengraphTitle": {
+        "en": "Store orders — SinglePageStartup",
+        "ru": "Заказы магазина — SinglePageStartup"
+      },
+      "opengraphLocale": {
+        "en": "en_US",
+        "ru": "ru_RU"
+      },
+      "twitterDescription": {
+        "en": "View orders placed at this store.",
+        "ru": "Заказы, оформленные в этом магазине."
+      },
+      "opengraphDescription": {
+        "en": "View orders placed at this store.",
+        "ru": "Заказы, оформленные в этом магазине."
+      }
+    }
+  },
+  "id": "07729b6f-9476-4e35-8de3-ad65b0dac425",
+  "title": "Store orders",
+  "url": "/ecommerce/stores/[ecommerce.stores.slug]/orders",
+  "slug": "store-orders",
+  "description": "View orders placed at this store.",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store orders"
+}

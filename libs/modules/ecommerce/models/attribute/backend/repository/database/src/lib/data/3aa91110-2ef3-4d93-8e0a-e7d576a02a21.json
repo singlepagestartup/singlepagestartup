@@ -1,0 +1,17 @@
+{
+  "id": "3aa91110-2ef3-4d93-8e0a-e7d576a02a21",
+  "createdAt": "2026-12-08T13:26:10.241Z",
+  "updatedAt": "2026-12-08T13:26:10.241Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "increasing-white-mite-2939"
+}

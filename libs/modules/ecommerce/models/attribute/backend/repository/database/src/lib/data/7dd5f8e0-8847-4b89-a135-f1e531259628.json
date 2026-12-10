@@ -1,0 +1,17 @@
+{
+  "id": "7dd5f8e0-8847-4b89-a135-f1e531259628",
+  "createdAt": "2026-12-03T23:29:20.714Z",
+  "updatedAt": "2026-12-03T23:29:20.714Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "primitive-pink-magpie-22"
+}

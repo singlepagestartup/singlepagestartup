@@ -1,0 +1,15 @@
+{
+  "id": "724d7ebe-cfdd-49f0-a534-9c8fbcfd9297",
+  "createdAt": "2026-12-08T14:50:04.493Z",
+  "updatedAt": "2026-12-08T14:50:04.493Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "fatal-turquoise-shark-5797"
+}

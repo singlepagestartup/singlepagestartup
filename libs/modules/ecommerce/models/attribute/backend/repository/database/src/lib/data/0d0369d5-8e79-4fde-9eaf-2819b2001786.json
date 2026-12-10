@@ -1,0 +1,15 @@
+{
+  "id": "0d0369d5-8e79-4fde-9eaf-2819b2001786",
+  "createdAt": "2026-12-02T18:55:17.657Z",
+  "updatedAt": "2026-12-02T18:55:17.657Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "distinguished-pink-galliform-2086"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "56c3bf01-b986-4e92-b905-b346f82e9e55",
+  "createdAt": "2026-12-08T14:53:12.306Z",
+  "updatedAt": "2026-12-08T14:53:12.306Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "liquid-salmon-eel-3854"
+}

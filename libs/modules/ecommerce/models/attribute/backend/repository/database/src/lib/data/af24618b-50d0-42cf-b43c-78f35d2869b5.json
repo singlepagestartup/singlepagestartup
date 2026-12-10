@@ -1,0 +1,15 @@
+{
+  "id": "af24618b-50d0-42cf-b43c-78f35d2869b5",
+  "createdAt": "2026-12-08T13:43:36.235Z",
+  "updatedAt": "2026-12-08T13:43:36.235Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "causal-copper-jay-563"
+}

@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "AI agent services",
-    "ru": "Услуги ИИ-агентов"
+    "en": "Prepare in AI Chat",
+    "ru": "Подготовить в AI-чате"
   },
   "subtitle": {},
-  "url": "/framework/services",
+  "url": "/",
   "className": "w-fit",
   "id": "08ea7092-c806-44bb-90e1-46b765be0c11",
   "createdAt": "2026-10-24T01:35:39.950Z",
-  "updatedAt": "2026-11-26T14:08:39.625Z",
+  "updatedAt": "2026-10-24T01:35:39.950Z",
   "variant": "primary",
-  "adminTitle": "AI agent services",
+  "adminTitle": "Prepare in AI Chat",
   "slug": "framework-journal-preparation-button-0"
 }

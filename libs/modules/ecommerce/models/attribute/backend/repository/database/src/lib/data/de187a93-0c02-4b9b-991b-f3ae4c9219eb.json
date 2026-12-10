@@ -1,0 +1,17 @@
+{
+  "id": "de187a93-0c02-4b9b-991b-f3ae4c9219eb",
+  "createdAt": "2026-11-20T00:00:38.490Z",
+  "updatedAt": "2026-11-20T00:00:38.490Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "structural-moccasin-orca-2262"
+}

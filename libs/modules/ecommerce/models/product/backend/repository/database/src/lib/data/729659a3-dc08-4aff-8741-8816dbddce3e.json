@@ -1,0 +1,21 @@
+{
+  "metadata": {},
+  "id": "729659a3-dc08-4aff-8741-8816dbddce3e",
+  "createdAt": "2026-11-19T13:16:39.790Z",
+  "updatedAt": "2026-11-19T14:28:52.335Z",
+  "variant": "default",
+  "kind": "service",
+  "type": "one_off",
+  "singleUnitPerOrder": true,
+  "slug": "marketplace-cover-studio",
+  "title": {
+    "en": "Marketplace product cover",
+    "ru": "Обложка товара для маркетплейса"
+  },
+  "shortDescription": {
+    "en": "Custom product cover, payable after preview approval.",
+    "ru": "Индивидуальная обложка по фотографии и материалам бренда. Оплата после приёмки превью."
+  },
+  "description": {},
+  "adminTitle": "extended blush kingfisher"
+}

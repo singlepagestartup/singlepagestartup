@@ -1,0 +1,17 @@
+{
+  "id": "45572b7d-5c8c-4473-a3d4-cde8359ece5f",
+  "createdAt": "2026-11-19T13:16:39.790Z",
+  "updatedAt": "2026-11-19T13:16:39.790Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "eastern-gold-reptile-3431"
+}

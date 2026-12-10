@@ -1,0 +1,15 @@
+{
+  "id": "dbfea8c5-c16f-4c86-ab47-0b19e605037b",
+  "createdAt": "2026-12-08T14:50:42.809Z",
+  "updatedAt": "2026-12-08T14:50:42.809Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "dusty-turquoise-angelfish-5785"
+}

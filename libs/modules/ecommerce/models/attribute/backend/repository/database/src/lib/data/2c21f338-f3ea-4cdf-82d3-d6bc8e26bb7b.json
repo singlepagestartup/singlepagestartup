@@ -1,0 +1,15 @@
+{
+  "id": "2c21f338-f3ea-4cdf-82d3-d6bc8e26bb7b",
+  "createdAt": "2026-11-20T00:25:24.180Z",
+  "updatedAt": "2026-11-20T00:25:25.501Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "90",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "moderate-indigo-aardvark-1181"
+}

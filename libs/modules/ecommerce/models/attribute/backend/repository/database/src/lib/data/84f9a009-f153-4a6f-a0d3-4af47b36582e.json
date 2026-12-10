@@ -1,0 +1,17 @@
+{
+  "id": "84f9a009-f153-4a6f-a0d3-4af47b36582e",
+  "createdAt": "2026-12-08T13:26:06.914Z",
+  "updatedAt": "2026-12-08T13:26:06.914Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "national-teal-quokka-4861"
+}

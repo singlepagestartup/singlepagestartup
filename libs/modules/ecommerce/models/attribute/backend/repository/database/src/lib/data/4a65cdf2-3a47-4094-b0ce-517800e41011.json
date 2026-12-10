@@ -1,0 +1,15 @@
+{
+  "id": "4a65cdf2-3a47-4094-b0ce-517800e41011",
+  "createdAt": "2026-12-02T22:05:55.306Z",
+  "updatedAt": "2026-12-02T22:05:55.306Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "resident-lime-badger-7468"
+}

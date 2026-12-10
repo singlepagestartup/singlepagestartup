@@ -1,0 +1,15 @@
+{
+  "id": "cb3c039e-eca8-40f0-ac8c-18d57843e1d9",
+  "createdAt": "2026-12-08T14:38:03.441Z",
+  "updatedAt": "2026-12-08T14:38:03.441Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "poor-cyan-buzzard-5877"
+}

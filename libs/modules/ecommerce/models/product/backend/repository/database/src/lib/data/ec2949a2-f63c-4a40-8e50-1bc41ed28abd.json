@@ -1,0 +1,18 @@
+{
+  "metadata": {},
+  "id": "ec2949a2-f63c-4a40-8e50-1bc41ed28abd",
+  "createdAt": "2026-12-01T20:40:25.850Z",
+  "updatedAt": "2026-12-01T20:40:25.850Z",
+  "variant": "default",
+  "kind": "service",
+  "type": "one_off",
+  "singleUnitPerOrder": false,
+  "slug": "demo-bank-448-transfer",
+  "title": {
+    "en": "Account transfer",
+    "ru": "Перевод между счетами"
+  },
+  "shortDescription": {},
+  "description": {},
+  "adminTitle": "Демо-банк #448 · перевод"
+}

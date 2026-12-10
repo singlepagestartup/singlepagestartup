@@ -1,0 +1,15 @@
+{
+  "id": "ef34c6f4-5e99-4187-b87a-33b44a16dfe0",
+  "createdAt": "2026-12-03T23:16:42.617Z",
+  "updatedAt": "2026-12-03T23:16:42.617Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "legal-black-bobolink-423"
+}

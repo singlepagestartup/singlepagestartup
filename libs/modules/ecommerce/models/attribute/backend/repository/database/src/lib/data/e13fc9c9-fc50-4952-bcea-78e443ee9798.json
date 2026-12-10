@@ -1,0 +1,15 @@
+{
+  "id": "e13fc9c9-fc50-4952-bcea-78e443ee9798",
+  "createdAt": "2026-11-19T23:58:31.980Z",
+  "updatedAt": "2026-11-19T23:58:31.980Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "friendly-amethyst-mosquito-7445"
+}

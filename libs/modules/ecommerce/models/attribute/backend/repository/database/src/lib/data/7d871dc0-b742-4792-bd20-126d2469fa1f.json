@@ -1,0 +1,17 @@
+{
+  "id": "7d871dc0-b742-4792-bd20-126d2469fa1f",
+  "createdAt": "2026-12-08T14:50:07.938Z",
+  "updatedAt": "2026-12-08T14:50:07.938Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "rainy-gold-stoat-903"
+}

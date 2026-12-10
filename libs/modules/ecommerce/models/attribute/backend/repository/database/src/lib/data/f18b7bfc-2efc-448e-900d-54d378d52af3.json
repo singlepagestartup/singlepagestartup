@@ -1,0 +1,17 @@
+{
+  "id": "f18b7bfc-2efc-448e-900d-54d378d52af3",
+  "createdAt": "2026-11-22T18:19:01.587Z",
+  "updatedAt": "2026-11-22T18:19:01.587Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "massive-cyan-wasp-9064"
+}

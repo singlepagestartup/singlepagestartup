@@ -1,0 +1,15 @@
+{
+  "title": {
+    "en": "Browse services",
+    "ru": "Выбрать услугу"
+  },
+  "subtitle": {},
+  "url": "/framework/services",
+  "className": "w-fit",
+  "id": "261e5f64-1e61-428a-ab3a-05c5f1450ff2",
+  "createdAt": "2026-12-01T21:18:28.365Z",
+  "updatedAt": "2026-12-01T21:18:28.365Z",
+  "variant": "action-inverse",
+  "adminTitle": "Framework | Browse services",
+  "slug": "framework-agent-services-entry"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "5b5d9776-c30a-4e2d-a4c2-94de4140de07",
+  "createdAt": "2026-12-08T14:17:08.612Z",
+  "updatedAt": "2026-12-08T14:17:08.612Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "chosen-jade-grouse-3782"
+}

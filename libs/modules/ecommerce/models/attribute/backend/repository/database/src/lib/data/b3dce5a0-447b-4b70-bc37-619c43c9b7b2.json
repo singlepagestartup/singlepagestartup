@@ -1,0 +1,17 @@
+{
+  "id": "b3dce5a0-447b-4b70-bc37-619c43c9b7b2",
+  "createdAt": "2026-11-19T23:57:38.201Z",
+  "updatedAt": "2026-11-19T23:57:38.201Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "tender-chocolate-panda-4690"
+}

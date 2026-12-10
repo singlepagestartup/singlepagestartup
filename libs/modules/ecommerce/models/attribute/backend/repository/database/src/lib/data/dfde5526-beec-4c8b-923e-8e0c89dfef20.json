@@ -1,0 +1,17 @@
+{
+  "id": "dfde5526-beec-4c8b-923e-8e0c89dfef20",
+  "createdAt": "2026-12-03T23:16:38.402Z",
+  "updatedAt": "2026-12-03T23:16:38.402Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "inner-yellow-bovid-210"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "b37a52a9-b84f-4392-92da-331736e6e85d",
+  "createdAt": "2026-12-08T14:16:45.533Z",
+  "updatedAt": "2026-12-08T14:16:45.533Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "informal-orange-krill-6197"
+}

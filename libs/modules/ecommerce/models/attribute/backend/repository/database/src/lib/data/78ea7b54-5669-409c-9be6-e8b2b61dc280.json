@@ -1,0 +1,17 @@
+{
+  "id": "78ea7b54-5669-409c-9be6-e8b2b61dc280",
+  "createdAt": "2026-12-08T14:47:36.748Z",
+  "updatedAt": "2026-12-08T14:47:36.748Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "yucky-magenta-moth-8453"
+}

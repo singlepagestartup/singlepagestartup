@@ -1,0 +1,15 @@
+{
+  "id": "7f385082-ef5e-4b71-88f0-736b8e1a8ea4",
+  "createdAt": "2026-12-08T13:24:01.809Z",
+  "updatedAt": "2026-12-08T13:24:01.809Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "real-black-tapir-549"
+}

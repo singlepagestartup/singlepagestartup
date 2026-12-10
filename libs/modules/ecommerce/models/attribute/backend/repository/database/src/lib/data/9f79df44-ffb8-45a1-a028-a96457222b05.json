@@ -1,0 +1,15 @@
+{
+  "id": "9f79df44-ffb8-45a1-a028-a96457222b05",
+  "createdAt": "2026-12-03T23:31:51.608Z",
+  "updatedAt": "2026-12-03T23:31:51.608Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "broken-plum-puffin-1552"
+}

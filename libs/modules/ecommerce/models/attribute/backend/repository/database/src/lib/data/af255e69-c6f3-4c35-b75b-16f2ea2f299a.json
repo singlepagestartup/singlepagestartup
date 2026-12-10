@@ -1,0 +1,15 @@
+{
+  "id": "af255e69-c6f3-4c35-b75b-16f2ea2f299a",
+  "createdAt": "2026-12-03T23:31:48.828Z",
+  "updatedAt": "2026-12-03T23:31:48.828Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "relevant-turquoise-goldfish-3351"
+}

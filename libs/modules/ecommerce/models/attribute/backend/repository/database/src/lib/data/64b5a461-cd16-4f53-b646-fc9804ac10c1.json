@@ -1,0 +1,17 @@
+{
+  "id": "64b5a461-cd16-4f53-b646-fc9804ac10c1",
+  "createdAt": "2026-12-08T13:40:45.550Z",
+  "updatedAt": "2026-12-08T13:40:45.550Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "near-azure-mockingbird-5009"
+}

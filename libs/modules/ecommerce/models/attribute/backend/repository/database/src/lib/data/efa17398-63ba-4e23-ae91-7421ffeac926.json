@@ -1,0 +1,17 @@
+{
+  "id": "efa17398-63ba-4e23-ae91-7421ffeac926",
+  "createdAt": "2026-11-22T18:21:16.112Z",
+  "updatedAt": "2026-11-22T18:21:16.112Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "strange-lime-mule-6410"
+}

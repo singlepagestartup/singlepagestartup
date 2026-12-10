@@ -1,0 +1,17 @@
+{
+  "id": "8766328e-1706-4a8f-b3d5-4e64c58dc0a5",
+  "createdAt": "2026-12-08T14:46:22.698Z",
+  "updatedAt": "2026-12-08T14:46:22.698Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "fine-azure-octopus-8239"
+}

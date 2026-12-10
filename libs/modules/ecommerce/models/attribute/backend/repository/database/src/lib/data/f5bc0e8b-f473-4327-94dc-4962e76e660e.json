@@ -1,0 +1,17 @@
+{
+  "id": "f5bc0e8b-f473-4327-94dc-4962e76e660e",
+  "createdAt": "2026-12-02T22:05:19.928Z",
+  "updatedAt": "2026-12-02T22:05:19.928Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "institutional-lavender-earwig-9891"
+}

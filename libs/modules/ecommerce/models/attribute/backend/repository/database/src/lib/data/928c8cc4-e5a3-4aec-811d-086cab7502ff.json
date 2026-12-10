@@ -1,0 +1,15 @@
+{
+  "id": "928c8cc4-e5a3-4aec-811d-086cab7502ff",
+  "createdAt": "2026-12-08T13:33:57.468Z",
+  "updatedAt": "2026-12-08T13:33:57.468Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "evil-pink-starfish-5643"
+}

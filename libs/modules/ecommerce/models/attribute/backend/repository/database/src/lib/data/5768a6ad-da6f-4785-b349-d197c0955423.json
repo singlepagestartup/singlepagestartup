@@ -1,0 +1,17 @@
+{
+  "id": "5768a6ad-da6f-4785-b349-d197c0955423",
+  "createdAt": "2026-11-22T18:21:15.305Z",
+  "updatedAt": "2026-11-22T18:21:15.305Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "anonymous-fuchsia-ant-6377"
+}

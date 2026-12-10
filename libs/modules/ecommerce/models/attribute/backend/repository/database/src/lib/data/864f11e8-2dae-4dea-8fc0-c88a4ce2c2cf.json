@@ -1,0 +1,15 @@
+{
+  "id": "864f11e8-2dae-4dea-8fc0-c88a4ce2c2cf",
+  "createdAt": "2026-12-03T23:16:40.656Z",
+  "updatedAt": "2026-12-03T23:16:40.656Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "human-magenta-sole-1619"
+}

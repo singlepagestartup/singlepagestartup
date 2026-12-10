@@ -1,0 +1,17 @@
+{
+  "id": "0a258b65-3430-4843-98c7-d78880224188",
+  "createdAt": "2026-12-08T13:43:36.235Z",
+  "updatedAt": "2026-12-08T13:43:36.235Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "labour-plum-marsupial-3431"
+}

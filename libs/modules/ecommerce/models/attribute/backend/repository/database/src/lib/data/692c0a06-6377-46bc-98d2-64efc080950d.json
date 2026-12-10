@@ -1,0 +1,17 @@
+{
+  "id": "692c0a06-6377-46bc-98d2-64efc080950d",
+  "createdAt": "2026-12-03T23:16:40.656Z",
+  "updatedAt": "2026-12-03T23:16:40.656Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "rear-silver-grouse-5670"
+}

@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Accounts and currencies",
+        "ru": "Счета и валюты"
+      }
+    }
+  },
+  "id": "d4c16254-d019-4950-a853-5812d2aea389",
+  "title": "RBAC | Accounts and currencies",
+  "url": "/rbac/subjects/wallets",
+  "slug": "rbac-wallet-accounts",
+  "description": "Description",
+  "createdAt": "2026-12-01T20:40:25.850Z",
+  "updatedAt": "2026-12-01T20:40:25.850Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Wallet accounts"
+}

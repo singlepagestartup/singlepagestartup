@@ -1,0 +1,17 @@
+{
+  "id": "50883f08-2ad6-4f4e-97ec-5845c751755b",
+  "createdAt": "2026-11-19T23:55:41.746Z",
+  "updatedAt": "2026-11-19T23:55:41.746Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "juicy-cyan-lemming-4547"
+}

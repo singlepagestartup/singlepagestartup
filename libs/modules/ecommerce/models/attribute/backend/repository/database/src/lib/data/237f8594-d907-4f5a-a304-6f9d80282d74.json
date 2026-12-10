@@ -1,0 +1,15 @@
+{
+  "id": "237f8594-d907-4f5a-a304-6f9d80282d74",
+  "createdAt": "2026-11-20T00:25:22.172Z",
+  "updatedAt": "2026-11-20T00:25:22.172Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "content-purple-louse-820"
+}

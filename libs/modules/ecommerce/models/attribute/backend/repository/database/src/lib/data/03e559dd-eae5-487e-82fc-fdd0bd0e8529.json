@@ -1,0 +1,15 @@
+{
+  "id": "03e559dd-eae5-487e-82fc-fdd0bd0e8529",
+  "createdAt": "2026-11-19T23:57:18.073Z",
+  "updatedAt": "2026-11-19T23:57:18.073Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "linear-jade-pike-6581"
+}

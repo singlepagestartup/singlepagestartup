@@ -1,0 +1,15 @@
+{
+  "id": "265775d7-2ab7-4f36-9dae-a897797a8d3e",
+  "createdAt": "2026-12-08T14:47:58.513Z",
+  "updatedAt": "2026-12-08T14:47:58.513Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "musical-fuchsia-tyrannosaurus-5874"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "ad7d2d53-0a99-4853-834f-915ad24c7a11",
+  "createdAt": "2026-12-08T13:33:01.113Z",
+  "updatedAt": "2026-12-08T13:33:01.113Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "agreed-apricot-landfowl-6956"
+}

@@ -17,8 +17,8 @@
     "ru": "Группы запросов с целевыми страницами и приоритетом"
   },
   "description": {
-    "en": "Search analyst. Inputs: Offer, region and a keyword report. Request changes to the preview before accepting and paying.",
-    "ru": "Исследователь спроса. Для работы: Предложение, регион и выгрузка запросов. После просмотра результата можно запросить правки. Оплата после приёмки."
+    "en": "Search analyst. Inputs: Offer, region and a keyword report. Review the draft in the order chat. After payment, you can request changes there.",
+    "ru": "Исследователь спроса. Для работы: Предложение, регион и выгрузка запросов. Черновик придёт в чат заказа. После оплаты там же можно запросить правки."
   },
   "adminTitle": "racial rose wildfowl"
 }

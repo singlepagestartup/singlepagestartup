@@ -1,0 +1,10 @@
+{
+  "title": "RBAC Execution worker",
+  "adminTitle": "RBAC Execution worker",
+  "id": "74492ecf-d118-4168-bb24-d588512ee32f",
+  "createdAt": "2026-12-08T21:50:08.032Z",
+  "updatedAt": "2026-12-08T21:50:08.032Z",
+  "variant": "default",
+  "slug": "rbac-module-executions-check",
+  "interval": "* * * * *"
+}

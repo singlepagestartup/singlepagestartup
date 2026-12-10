@@ -1,0 +1,19 @@
+{
+  "metadata": {},
+  "id": "4d016238-a092-4ae6-a2e9-25ec992f7961",
+  "createdAt": "2026-11-20T09:32:57.368Z",
+  "updatedAt": "2026-11-20T09:32:57.368Z",
+  "variant": "default",
+  "kind": "service",
+  "type": "one_off",
+  "singleUnitPerOrder": true,
+  "slug": "slippery-coral-condor-1894",
+  "title": {
+    "ru": "Тестовая обложка"
+  },
+  "shortDescription": {
+    "ru": ""
+  },
+  "description": {},
+  "adminTitle": "Тестовая обложка"
+}

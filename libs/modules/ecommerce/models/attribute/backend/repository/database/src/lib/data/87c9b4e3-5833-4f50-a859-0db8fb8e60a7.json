@@ -1,0 +1,17 @@
+{
+  "id": "87c9b4e3-5833-4f50-a859-0db8fb8e60a7",
+  "createdAt": "2026-11-17T07:10:37.139Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "intense-teal-silverfish-9576"
+}

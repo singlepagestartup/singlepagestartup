@@ -1,0 +1,17 @@
+{
+  "id": "6ffbab81-63a0-4b2b-90d2-b43cdabacb80",
+  "createdAt": "2026-11-19T23:58:35.506Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "ready-peach-centipede-9173"
+}

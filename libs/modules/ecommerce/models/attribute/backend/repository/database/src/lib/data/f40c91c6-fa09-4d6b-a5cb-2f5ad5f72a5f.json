@@ -1,0 +1,17 @@
+{
+  "id": "f40c91c6-fa09-4d6b-a5cb-2f5ad5f72a5f",
+  "createdAt": "2026-12-08T13:41:03.746Z",
+  "updatedAt": "2026-12-08T13:41:03.746Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "chief-chocolate-squirrel-6115"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "1662bc69-04ac-4377-aec8-3031fbcdd0c1",
+  "createdAt": "2026-12-08T13:24:02.160Z",
+  "updatedAt": "2026-12-08T13:24:02.160Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "increased-blue-meadowlark-9209"
+}

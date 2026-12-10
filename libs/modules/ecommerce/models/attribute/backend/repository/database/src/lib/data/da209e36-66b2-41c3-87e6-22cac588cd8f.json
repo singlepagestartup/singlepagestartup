@@ -1,0 +1,15 @@
+{
+  "id": "da209e36-66b2-41c3-87e6-22cac588cd8f",
+  "createdAt": "2026-12-08T13:23:57.194Z",
+  "updatedAt": "2026-12-08T13:23:57.194Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "patient-turquoise-kangaroo-8454"
+}

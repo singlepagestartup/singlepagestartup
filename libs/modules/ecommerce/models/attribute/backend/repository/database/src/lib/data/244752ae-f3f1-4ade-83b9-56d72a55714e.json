@@ -1,0 +1,17 @@
+{
+  "id": "244752ae-f3f1-4ade-83b9-56d72a55714e",
+  "createdAt": "2026-12-08T14:48:00.393Z",
+  "updatedAt": "2026-12-08T14:48:00.393Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "desirable-turquoise-mackerel-69"
+}

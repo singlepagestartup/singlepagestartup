@@ -1,0 +1,15 @@
+{
+  "id": "4284aa83-7e79-443d-8f97-4b69464eb77b",
+  "createdAt": "2026-12-02T18:50:28.900Z",
+  "updatedAt": "2026-12-02T18:50:28.900Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "commercial-amethyst-parakeet-7602"
+}

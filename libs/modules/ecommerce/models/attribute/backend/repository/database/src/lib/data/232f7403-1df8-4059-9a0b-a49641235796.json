@@ -1,0 +1,17 @@
+{
+  "id": "232f7403-1df8-4059-9a0b-a49641235796",
+  "createdAt": "2026-12-08T14:46:34.483Z",
+  "updatedAt": "2026-12-08T14:46:34.483Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "substantial-yellow-macaw-2013"
+}

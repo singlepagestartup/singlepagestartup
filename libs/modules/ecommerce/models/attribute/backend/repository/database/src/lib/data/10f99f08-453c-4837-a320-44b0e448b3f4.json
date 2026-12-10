@@ -1,0 +1,15 @@
+{
+  "id": "10f99f08-453c-4837-a320-44b0e448b3f4",
+  "createdAt": "2026-12-08T13:24:01.988Z",
+  "updatedAt": "2026-12-08T13:24:01.988Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "familiar-copper-penguin-7717"
+}

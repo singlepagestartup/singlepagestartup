@@ -1,0 +1,17 @@
+{
+  "id": "c44eb9db-e815-44cd-8a2c-3cc5cbe81a44",
+  "createdAt": "2026-12-08T13:32:03.137Z",
+  "updatedAt": "2026-12-08T13:32:03.137Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "beautiful-lavender-ant-8829"
+}

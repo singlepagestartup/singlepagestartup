@@ -1,0 +1,17 @@
+{
+  "id": "bd834b05-4e1b-40c6-8d85-c99b0439fa6f",
+  "createdAt": "2026-12-08T14:38:28.284Z",
+  "updatedAt": "2026-12-08T14:38:28.284Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "slim-maroon-amphibian-8397"
+}

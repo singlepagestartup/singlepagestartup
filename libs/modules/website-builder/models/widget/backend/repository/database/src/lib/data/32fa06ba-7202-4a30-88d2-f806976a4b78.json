@@ -1,0 +1,19 @@
+{
+  "title": {
+    "en": "AI agent services",
+    "ru": "Услуги ИИ-агентов"
+  },
+  "subtitle": {},
+  "description": {
+    "en": "Choose the deliverable you need. Share materials and request revisions in the order chat.",
+    "ru": "Выберите, какой результат вам нужен. Материалы и правки обсуждаются в чате заказа."
+  },
+  "anchor": null,
+  "className": "pb-12 sm:pb-16",
+  "id": "32fa06ba-7202-4a30-88d2-f806976a4b78",
+  "createdAt": "2026-12-01T21:18:28.365Z",
+  "updatedAt": "2026-12-01T21:18:28.365Z",
+  "variant": "content-service-list",
+  "adminTitle": "Framework | AI agent services",
+  "slug": "framework-services"
+}

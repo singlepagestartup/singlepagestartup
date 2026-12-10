@@ -1,0 +1,24 @@
+{
+  "metadata": {},
+  "id": "ef14fd8c-98ad-4fd6-b148-d9a0fc2dc70d",
+  "createdAt": "2026-12-02T00:13:46.290Z",
+  "updatedAt": "2026-12-02T23:14:06.923Z",
+  "variant": "hidden",
+  "kind": "digital",
+  "type": "one_off",
+  "singleUnitPerOrder": false,
+  "slug": "wallet-million-tokens",
+  "title": {
+    "en": "1 million wallet tokens",
+    "ru": "1 миллион токенов кошелька"
+  },
+  "shortDescription": {
+    "en": "Each pack adds 1,000,000 TOKEN to your wallet.",
+    "ru": "Каждый пакет пополняет кошелёк на 1 000 000 TOKEN."
+  },
+  "description": {
+    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Choose the number of packs you want. After payment, the tokens are added to your wallet.\"}]}]}",
+    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Выберите количество пакетов. После оплаты токены поступят в ваш кошелёк.\"}]}]}"
+  },
+  "adminTitle": "Wallet top-up · 1,000,000 TOKEN"
+}

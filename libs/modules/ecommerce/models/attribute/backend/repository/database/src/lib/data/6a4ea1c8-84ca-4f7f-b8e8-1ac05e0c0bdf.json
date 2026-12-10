@@ -1,0 +1,17 @@
+{
+  "id": "6a4ea1c8-84ca-4f7f-b8e8-1ac05e0c0bdf",
+  "createdAt": "2026-12-03T23:12:36.394Z",
+  "updatedAt": "2026-12-03T23:12:36.394Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "reasonable-black-hippopotamus-7495"
+}

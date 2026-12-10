@@ -1,0 +1,17 @@
+{
+  "id": "932bef1a-da4b-445e-89c0-25974717e60f",
+  "createdAt": "2026-12-08T13:23:57.498Z",
+  "updatedAt": "2026-12-08T13:23:57.498Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "chubby-crimson-wasp-5028"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "26c7520c-4fba-45e7-80e0-2e711f09947c",
+  "createdAt": "2026-12-01T20:40:26.097Z",
+  "updatedAt": "2026-12-01T20:40:26.097Z",
+  "variant": "bank-price",
+  "bankPrice": {
+    "sku": "demo-transfer-rub",
+    "fees": [],
+    "quoteSeconds": 1800
+  },
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": "2026-12-01T20:40:26.097Z",
+  "formula": null,
+  "string": {},
+  "adminTitle": "demo-transfer-rub",
+  "slug": "bank-price-26c7520c-4fba-45e7-80e0-2e711f09947c"
+}

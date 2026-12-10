@@ -1,0 +1,17 @@
+{
+  "id": "03cf4f6c-219c-4bae-bb8d-e21d547ebf8a",
+  "createdAt": "2026-12-08T14:53:15.240Z",
+  "updatedAt": "2026-12-08T14:53:15.240Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "provincial-maroon-jaguar-4238"
+}

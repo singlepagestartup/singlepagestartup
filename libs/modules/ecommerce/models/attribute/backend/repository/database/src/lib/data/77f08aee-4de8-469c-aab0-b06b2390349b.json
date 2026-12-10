@@ -3,10 +3,12 @@
   "createdAt": "2026-11-26T14:03:05.685Z",
   "updatedAt": "2026-11-26T14:03:05.685Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "2900",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "price",
   "slug": "recent-tomato-reptile-7413"

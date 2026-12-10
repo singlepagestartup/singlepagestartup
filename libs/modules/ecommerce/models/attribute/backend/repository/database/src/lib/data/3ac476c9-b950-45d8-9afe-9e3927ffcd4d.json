@@ -1,0 +1,17 @@
+{
+  "id": "3ac476c9-b950-45d8-9afe-9e3927ffcd4d",
+  "createdAt": "2026-12-08T14:50:42.809Z",
+  "updatedAt": "2026-12-08T14:50:42.809Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "hard-bronze-yak-2776"
+}

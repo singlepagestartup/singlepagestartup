@@ -1,0 +1,17 @@
+{
+  "id": "9f077432-73cc-4b67-8dcd-59cce2c97db2",
+  "createdAt": "2026-11-20T00:00:37.434Z",
+  "updatedAt": "2026-11-20T00:00:37.434Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "subjective-magenta-eagle-5095"
+}

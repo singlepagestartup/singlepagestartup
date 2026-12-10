@@ -1,0 +1,15 @@
+{
+  "id": "81f0b0c2-9576-4736-a4d2-3e83d994bda7",
+  "createdAt": "2026-12-08T13:26:10.241Z",
+  "updatedAt": "2026-12-08T13:26:10.241Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "systematic-sapphire-carp-5766"
+}

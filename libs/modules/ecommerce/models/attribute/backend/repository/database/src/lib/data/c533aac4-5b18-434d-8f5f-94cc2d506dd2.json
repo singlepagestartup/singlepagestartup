@@ -1,0 +1,17 @@
+{
+  "id": "c533aac4-5b18-434d-8f5f-94cc2d506dd2",
+  "createdAt": "2026-12-08T13:23:56.989Z",
+  "updatedAt": "2026-12-08T13:23:56.989Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "fixed-red-clownfish-1786"
+}

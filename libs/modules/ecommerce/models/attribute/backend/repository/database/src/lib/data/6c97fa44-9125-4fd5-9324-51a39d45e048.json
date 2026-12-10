@@ -1,0 +1,15 @@
+{
+  "id": "6c97fa44-9125-4fd5-9324-51a39d45e048",
+  "createdAt": "2026-11-22T18:19:01.587Z",
+  "updatedAt": "2026-11-22T18:19:01.587Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "helpful-harlequin-albatross-4103"
+}

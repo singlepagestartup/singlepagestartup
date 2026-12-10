@@ -1,0 +1,15 @@
+{
+  "id": "6fb1ba1b-62d8-4e92-ab4d-47a47d58bd05",
+  "createdAt": "2026-12-08T13:43:31.837Z",
+  "updatedAt": "2026-12-08T13:43:31.837Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "fuzzy-olive-whippet-6828"
+}

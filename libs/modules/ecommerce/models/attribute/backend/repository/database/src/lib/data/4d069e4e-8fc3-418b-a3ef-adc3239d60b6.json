@@ -1,0 +1,17 @@
+{
+  "id": "4d069e4e-8fc3-418b-a3ef-adc3239d60b6",
+  "createdAt": "2026-12-08T14:17:15.709Z",
+  "updatedAt": "2026-12-08T14:17:15.709Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "nearby-gold-boar-8039"
+}

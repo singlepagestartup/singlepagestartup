@@ -1,0 +1,15 @@
+{
+  "id": "7a7b4429-89a7-48c4-8cd1-3f2a63043cb3",
+  "createdAt": "2026-12-08T14:47:26.024Z",
+  "updatedAt": "2026-12-08T14:47:26.024Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "renewed-lime-vulture-3954"
+}

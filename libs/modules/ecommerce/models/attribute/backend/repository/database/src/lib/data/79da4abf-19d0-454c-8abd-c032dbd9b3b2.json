@@ -1,0 +1,15 @@
+{
+  "id": "79da4abf-19d0-454c-8abd-c032dbd9b3b2",
+  "createdAt": "2026-12-08T14:46:34.483Z",
+  "updatedAt": "2026-12-08T14:46:34.483Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "tart-indigo-booby-4443"
+}

@@ -17,8 +17,8 @@
     "ru": "Карточка предложения с условиями покупки и расчётом экономики"
   },
   "description": {
-    "en": "Business analyst. Inputs: Offer contents, prices and known costs. Request changes to the preview before accepting and paying.",
-    "ru": "Бизнес-аналитик. Для работы: Состав предложения, цены и известные затраты. После просмотра результата можно запросить правки. Оплата после приёмки."
+    "en": "Business analyst. Inputs: Offer contents, prices and known costs. Review the draft in the order chat. After payment, you can request changes there.",
+    "ru": "Бизнес-аналитик. Для работы: Состав предложения, цены и известные затраты. Черновик придёт в чат заказа. После оплаты там же можно запросить правки."
   },
   "adminTitle": "parliamentary turquoise reindeer"
 }

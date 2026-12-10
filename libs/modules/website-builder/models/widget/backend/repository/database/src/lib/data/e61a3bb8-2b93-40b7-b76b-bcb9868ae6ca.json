@@ -1,0 +1,19 @@
+{
+  "title": {
+    "en": "AI agent services",
+    "ru": "Услуги ИИ-агентов"
+  },
+  "subtitle": {},
+  "description": {
+    "en": "Choose the deliverable you need. Share materials and request revisions in the order chat.",
+    "ru": "Выберите, какой результат вам нужен. Материалы и правки обсуждаются в чате заказа."
+  },
+  "anchor": "workflow",
+  "className": null,
+  "id": "e61a3bb8-2b93-40b7-b76b-bcb9868ae6ca",
+  "createdAt": "2026-12-01T21:18:28.365Z",
+  "updatedAt": "2026-12-01T21:18:28.365Z",
+  "variant": "content-cta",
+  "adminTitle": "Framework | Service catalog entry",
+  "slug": "framework-agent-services-entry"
+}

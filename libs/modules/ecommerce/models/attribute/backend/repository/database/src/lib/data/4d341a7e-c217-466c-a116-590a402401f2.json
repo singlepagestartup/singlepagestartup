@@ -1,0 +1,17 @@
+{
+  "id": "4d341a7e-c217-466c-a116-590a402401f2",
+  "createdAt": "2026-11-17T07:10:37.190Z",
+  "updatedAt": "2026-11-17T07:10:37.190Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "conservative-olive-porpoise-3"
+}

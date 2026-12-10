@@ -1,0 +1,15 @@
+{
+  "id": "f84b70f2-62cd-4a54-9626-7afbf5b49b5c",
+  "createdAt": "2026-11-19T13:16:39.790Z",
+  "updatedAt": "2026-11-19T13:16:39.790Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "500",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "chubby-coral-loon-9822"
+}

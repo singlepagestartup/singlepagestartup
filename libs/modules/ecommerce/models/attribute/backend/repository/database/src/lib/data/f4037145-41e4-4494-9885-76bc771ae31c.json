@@ -1,0 +1,15 @@
+{
+  "id": "f4037145-41e4-4494-9885-76bc771ae31c",
+  "createdAt": "2026-12-08T14:38:32.210Z",
+  "updatedAt": "2026-12-08T14:38:32.210Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "awake-copper-bear-7384"
+}

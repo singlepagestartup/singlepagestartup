@@ -1,0 +1,17 @@
+{
+  "id": "ce0c0456-8412-4967-b65b-50e960371788",
+  "createdAt": "2026-11-20T00:25:24.180Z",
+  "updatedAt": "2026-11-20T00:25:24.180Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "voluminous-pink-aardwolf-1778"
+}

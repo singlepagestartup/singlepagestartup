@@ -1,0 +1,15 @@
+{
+  "id": "06ed117e-fbf6-4e58-8ef8-bd1896c8e9e4",
+  "createdAt": "2026-12-02T18:55:06.870Z",
+  "updatedAt": "2026-12-02T18:55:06.870Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "sheer-teal-mouse-9041"
+}

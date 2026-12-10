@@ -1,0 +1,21 @@
+{
+  "id": "e94354ca-07c4-49e0-a3ee-385aae23b65f",
+  "createdAt": "2026-12-01T20:40:26.031Z",
+  "updatedAt": "2026-12-01T20:40:26.031Z",
+  "variant": "bank-price",
+  "bankPrice": {
+    "ask": "87.668",
+    "bid": "85.932",
+    "sku": "demo-fx-usd-rub",
+    "fees": [],
+    "quoteSeconds": 1800
+  },
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": "2026-12-01T20:40:26.031Z",
+  "formula": null,
+  "string": {},
+  "adminTitle": "demo-fx-usd-rub",
+  "slug": "bank-price-e94354ca-07c4-49e0-a3ee-385aae23b65f"
+}

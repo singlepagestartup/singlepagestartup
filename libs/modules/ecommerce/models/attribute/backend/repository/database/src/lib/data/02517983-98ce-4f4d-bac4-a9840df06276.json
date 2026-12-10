@@ -1,0 +1,15 @@
+{
+  "id": "02517983-98ce-4f4d-bac4-a9840df06276",
+  "createdAt": "2026-12-08T14:46:35.950Z",
+  "updatedAt": "2026-12-08T14:46:35.950Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "different-coffee-quelea-2055"
+}

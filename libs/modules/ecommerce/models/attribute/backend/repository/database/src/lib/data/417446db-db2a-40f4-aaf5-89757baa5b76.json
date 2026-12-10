@@ -1,0 +1,15 @@
+{
+  "id": "417446db-db2a-40f4-aaf5-89757baa5b76",
+  "createdAt": "2026-12-08T13:41:03.746Z",
+  "updatedAt": "2026-12-08T13:41:03.746Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "robust-plum-tarsier-1213"
+}

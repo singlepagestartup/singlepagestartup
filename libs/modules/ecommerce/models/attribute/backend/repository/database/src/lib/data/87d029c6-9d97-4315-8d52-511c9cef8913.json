@@ -1,0 +1,17 @@
+{
+  "id": "87d029c6-9d97-4315-8d52-511c9cef8913",
+  "createdAt": "2026-11-19T23:55:59.220Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "human-silver-mammal-562"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "f66a6fd9-9c15-4741-a1e0-59682580862b",
+  "createdAt": "2026-12-02T18:55:24.770Z",
+  "updatedAt": "2026-12-02T18:55:24.770Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "latin-amethyst-rat-6370"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "f33ac919-7a8c-41fc-b7e7-ec899794ccd5",
+  "createdAt": "2026-11-22T18:18:55.949Z",
+  "updatedAt": "2026-11-22T18:18:55.949Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "redundant-orange-locust-1224"
+}

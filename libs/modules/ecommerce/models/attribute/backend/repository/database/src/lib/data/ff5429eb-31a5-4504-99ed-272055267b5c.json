@@ -1,0 +1,17 @@
+{
+  "id": "ff5429eb-31a5-4504-99ed-272055267b5c",
+  "createdAt": "2026-12-02T00:13:46.290Z",
+  "updatedAt": "2026-12-02T00:13:46.290Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "Wallet token pack · formula version",
+  "slug": "wallet-million-tokens-version"
+}

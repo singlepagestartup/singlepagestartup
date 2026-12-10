@@ -3,10 +3,12 @@
   "createdAt": "2026-11-17T10:50:44.285Z",
   "updatedAt": "2026-11-17T10:50:44.285Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "50",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "demo-ai-chat-setup rub",
   "slug": "demo-ai-chat-setup-92aefa1f-247b-49a9-b1b9-c8029cc840dc-rub"

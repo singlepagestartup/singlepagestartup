@@ -1,0 +1,15 @@
+{
+  "id": "c49feb23-3702-4cf8-b42d-c0bf478fd214",
+  "createdAt": "2026-12-08T14:46:39.247Z",
+  "updatedAt": "2026-12-08T14:46:39.247Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "architectural-pink-ant-5044"
+}

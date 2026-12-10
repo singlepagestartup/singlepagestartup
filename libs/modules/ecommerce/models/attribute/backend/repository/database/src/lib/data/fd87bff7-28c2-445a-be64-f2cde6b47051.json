@@ -1,0 +1,17 @@
+{
+  "id": "fd87bff7-28c2-445a-be64-f2cde6b47051",
+  "createdAt": "2026-11-20T00:00:34.884Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "like-purple-flea-4972"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "3c1e3390-bb7d-43e1-9217-c9e286af21d9",
+  "createdAt": "2026-11-17T07:10:37.139Z",
+  "updatedAt": "2026-11-17T07:10:37.139Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "150",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "damp-azure-salamander-6578"
+}

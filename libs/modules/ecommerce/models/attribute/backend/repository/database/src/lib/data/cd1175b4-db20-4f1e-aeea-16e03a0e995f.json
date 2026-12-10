@@ -1,0 +1,17 @@
+{
+  "id": "cd1175b4-db20-4f1e-aeea-16e03a0e995f",
+  "createdAt": "2026-12-08T14:53:12.306Z",
+  "updatedAt": "2026-12-08T14:53:12.306Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "frozen-coral-jaguar-3591"
+}

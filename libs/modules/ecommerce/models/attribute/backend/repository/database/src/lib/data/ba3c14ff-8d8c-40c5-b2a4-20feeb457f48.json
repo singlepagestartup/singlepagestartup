@@ -1,0 +1,15 @@
+{
+  "id": "ba3c14ff-8d8c-40c5-b2a4-20feeb457f48",
+  "createdAt": "2026-12-08T14:52:59.827Z",
+  "updatedAt": "2026-12-08T14:52:59.827Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "cuddly-red-mink-6956"
+}

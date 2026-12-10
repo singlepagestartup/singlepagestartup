@@ -1,0 +1,17 @@
+{
+  "id": "4be7dac9-82f7-4977-b6db-f5955939d79a",
+  "createdAt": "2026-12-08T13:26:14.169Z",
+  "updatedAt": "2026-12-08T13:26:14.169Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "concrete-amaranth-koala-4603"
+}

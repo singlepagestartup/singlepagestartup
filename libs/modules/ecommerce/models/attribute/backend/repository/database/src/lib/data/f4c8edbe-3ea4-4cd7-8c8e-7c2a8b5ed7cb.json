@@ -1,0 +1,17 @@
+{
+  "id": "f4c8edbe-3ea4-4cd7-8c8e-7c2a8b5ed7cb",
+  "createdAt": "2026-12-08T13:49:56.900Z",
+  "updatedAt": "2026-12-08T13:49:56.900Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "sufficient-apricot-wildebeest-7918"
+}

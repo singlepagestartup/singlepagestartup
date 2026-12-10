@@ -1,0 +1,17 @@
+{
+  "id": "e93ba7bb-6358-4191-bb2e-c9e6a7403ed0",
+  "createdAt": "2026-12-08T13:26:13.648Z",
+  "updatedAt": "2026-12-08T13:26:13.648Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "rainy-violet-cheetah-3030"
+}

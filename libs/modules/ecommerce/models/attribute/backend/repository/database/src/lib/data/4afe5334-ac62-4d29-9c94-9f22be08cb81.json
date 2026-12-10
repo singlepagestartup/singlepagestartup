@@ -1,0 +1,15 @@
+{
+  "id": "4afe5334-ac62-4d29-9c94-9f22be08cb81",
+  "createdAt": "2026-12-02T18:49:41.769Z",
+  "updatedAt": "2026-12-02T18:49:41.769Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "revolutionary-black-vicuna-2805"
+}

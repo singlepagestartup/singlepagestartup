@@ -1,0 +1,15 @@
+{
+  "id": "b4d8b60e-176c-47b9-8983-da1f6b128bb4",
+  "createdAt": "2026-12-08T14:38:09.717Z",
+  "updatedAt": "2026-12-08T14:38:09.717Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "fluffy-fuchsia-ermine-2699"
+}

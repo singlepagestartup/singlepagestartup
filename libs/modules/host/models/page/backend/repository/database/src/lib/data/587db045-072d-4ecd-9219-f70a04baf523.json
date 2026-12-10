@@ -1,0 +1,25 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Order",
+        "ru": "Заказ"
+      },
+      "description": {
+        "en": "Items, quantities, status and conversation for your order.",
+        "ru": "Позиции, количество, статус и переписка по вашему заказу."
+      }
+    }
+  },
+  "id": "587db045-072d-4ecd-9219-f70a04baf523",
+  "title": "[host.pages.metadata.seo.title]",
+  "url": "/rbac/subjects/orders/[ecommerce.orders.id]",
+  "slug": "customer-order",
+  "description": "[host.pages.metadata.seo.description]",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Profile | Order"
+}

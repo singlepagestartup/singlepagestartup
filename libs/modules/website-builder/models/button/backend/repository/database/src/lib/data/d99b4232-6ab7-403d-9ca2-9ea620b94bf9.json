@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "AI agent services",
-    "ru": "Услуги ИИ-агентов"
+    "en": "Prepare your product in AI Chat",
+    "ru": "Подготовить продукт в AI-чате"
   },
   "subtitle": {},
-  "url": "/framework/services",
+  "url": "/",
   "className": "w-fit",
   "id": "d99b4232-6ab7-403d-9ca2-9ea620b94bf9",
   "createdAt": "2026-10-24T01:06:16.345Z",
-  "updatedAt": "2026-11-26T14:08:39.015Z",
+  "updatedAt": "2026-10-24T01:06:16.345Z",
   "variant": "ghost",
-  "adminTitle": "AI agent services",
+  "adminTitle": "Prepare your product in AI Chat",
   "slug": "framework-journey-guide-startup-actions-3"
 }

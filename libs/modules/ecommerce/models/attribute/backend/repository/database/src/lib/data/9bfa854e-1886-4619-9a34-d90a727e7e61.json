@@ -1,0 +1,17 @@
+{
+  "id": "9bfa854e-1886-4619-9a34-d90a727e7e61",
+  "createdAt": "2026-12-08T14:46:13.627Z",
+  "updatedAt": "2026-12-08T14:46:13.627Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "live-tan-rat-4113"
+}

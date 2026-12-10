@@ -1,0 +1,15 @@
+{
+  "id": "e8202772-7de4-430a-a311-e588578b7e08",
+  "createdAt": "2026-11-19T23:58:35.506Z",
+  "updatedAt": "2026-11-19T23:58:35.506Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "intensive-harlequin-orca-1540"
+}

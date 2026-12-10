@@ -1,0 +1,15 @@
+{
+  "id": "517efc87-7a01-4e6d-98b9-88714e291d6c",
+  "createdAt": "2026-12-02T18:49:13.703Z",
+  "updatedAt": "2026-12-02T18:49:13.703Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "hissing-beige-bobolink-2241"
+}

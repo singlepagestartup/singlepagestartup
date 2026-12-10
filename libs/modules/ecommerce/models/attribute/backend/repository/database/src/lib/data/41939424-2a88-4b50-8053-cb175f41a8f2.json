@@ -1,0 +1,15 @@
+{
+  "id": "41939424-2a88-4b50-8053-cb175f41a8f2",
+  "createdAt": "2026-12-08T14:47:44.600Z",
+  "updatedAt": "2026-12-08T14:47:44.600Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "traditional-amaranth-raven-1511"
+}

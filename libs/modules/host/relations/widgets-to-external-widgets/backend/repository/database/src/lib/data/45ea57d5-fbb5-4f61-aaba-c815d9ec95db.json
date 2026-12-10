@@ -1,0 +1,11 @@
+{
+  "id": "45ea57d5-fbb5-4f61-aaba-c815d9ec95db",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "widgetId": "c9f2b7b1-0bfd-49e4-9a29-02451cc3c764",
+  "externalModule": "rbac",
+  "externalWidgetId": "0ce6d32c-4036-4774-aed6-038cdae890c1"
+}

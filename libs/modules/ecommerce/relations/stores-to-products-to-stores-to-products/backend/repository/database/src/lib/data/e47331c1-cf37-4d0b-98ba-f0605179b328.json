@@ -1,0 +1,11 @@
+{
+  "id": "e47331c1-cf37-4d0b-98ba-f0605179b328",
+  "createdAt": "2026-11-17T07:10:37.429Z",
+  "updatedAt": "2026-11-17T07:10:37.429Z",
+  "variant": "add-on",
+  "orderIndex": 0,
+  "className": null,
+  "sourceStoresToProductsId": "219b6466-2913-41d5-bdca-7831de89ce76",
+  "targetStoresToProductsId": "cc350c44-9e92-4073-ab2d-6e342eadb695",
+  "recurrence": "first"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "7dc58e4f-5023-48f7-9db5-bbc805960b9d",
+  "createdAt": "2026-12-08T14:38:00.789Z",
+  "updatedAt": "2026-12-08T14:38:00.789Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "educational-violet-crocodile-7951"
+}

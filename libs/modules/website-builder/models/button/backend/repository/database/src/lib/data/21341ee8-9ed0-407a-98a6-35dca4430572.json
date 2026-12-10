@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "All modules",
-    "ru": "Все модули"
+    "en": "Start",
+    "ru": "Начать"
   },
   "subtitle": {},
-  "url": "/framework/modules",
+  "url": "/rbac/subject/authentication/email-and-password/registration",
   "className": "",
   "id": "21341ee8-9ed0-407a-98a6-35dca4430572",
   "createdAt": "2026-10-26T00:12:49.704Z",
-  "updatedAt": "2026-11-26T14:08:38.933Z",
+  "updatedAt": "2026-11-10T23:51:16.389Z",
   "variant": "action-inverse",
-  "adminTitle": "All modules",
+  "adminTitle": "Начать",
   "slug": "framework-reviewed-cta-actions-0"
 }

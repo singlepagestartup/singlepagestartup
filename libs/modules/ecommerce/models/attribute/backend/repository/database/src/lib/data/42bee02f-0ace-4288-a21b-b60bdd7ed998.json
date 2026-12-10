@@ -1,0 +1,17 @@
+{
+  "id": "42bee02f-0ace-4288-a21b-b60bdd7ed998",
+  "createdAt": "2026-12-02T22:05:25.716Z",
+  "updatedAt": "2026-12-02T22:05:25.716Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "gigantic-rose-starfish-4214"
+}

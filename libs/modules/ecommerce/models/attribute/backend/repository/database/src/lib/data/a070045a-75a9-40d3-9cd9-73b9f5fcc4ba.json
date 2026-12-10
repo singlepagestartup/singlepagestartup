@@ -1,0 +1,17 @@
+{
+  "id": "a070045a-75a9-40d3-9cd9-73b9f5fcc4ba",
+  "createdAt": "2026-11-20T00:00:36.274Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "classical-indigo-wolverine-7541"
+}

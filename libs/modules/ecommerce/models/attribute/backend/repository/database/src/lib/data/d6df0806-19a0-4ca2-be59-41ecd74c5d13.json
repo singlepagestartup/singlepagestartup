@@ -1,0 +1,15 @@
+{
+  "id": "d6df0806-19a0-4ca2-be59-41ecd74c5d13",
+  "createdAt": "2026-12-08T14:47:36.748Z",
+  "updatedAt": "2026-12-08T14:47:36.748Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "digital-tomato-caterpillar-6525"
+}

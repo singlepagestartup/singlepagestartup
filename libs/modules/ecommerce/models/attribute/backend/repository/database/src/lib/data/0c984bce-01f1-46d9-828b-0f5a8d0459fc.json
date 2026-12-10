@@ -1,0 +1,17 @@
+{
+  "id": "0c984bce-01f1-46d9-828b-0f5a8d0459fc",
+  "createdAt": "2026-11-19T23:58:36.408Z",
+  "updatedAt": "2026-11-19T23:58:36.408Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "universal-maroon-aardwolf-8047"
+}

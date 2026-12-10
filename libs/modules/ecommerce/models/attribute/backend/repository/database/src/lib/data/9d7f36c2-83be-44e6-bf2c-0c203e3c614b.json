@@ -1,0 +1,17 @@
+{
+  "id": "9d7f36c2-83be-44e6-bf2c-0c203e3c614b",
+  "createdAt": "2026-11-19T23:55:41.746Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "specified-red-vulture-5106"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "60c2271e-e1f4-4364-a63d-34a59a0e6c29",
+  "createdAt": "2026-12-08T13:26:14.402Z",
+  "updatedAt": "2026-12-08T13:26:14.402Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "mad-bronze-wallaby-5318"
+}

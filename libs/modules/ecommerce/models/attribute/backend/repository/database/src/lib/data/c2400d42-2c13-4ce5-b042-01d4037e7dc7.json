@@ -1,0 +1,15 @@
+{
+  "id": "c2400d42-2c13-4ce5-b042-01d4037e7dc7",
+  "createdAt": "2026-12-02T00:13:46.290Z",
+  "updatedAt": "2026-12-02T00:13:46.290Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "1000000",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "Wallet credit · 1,000,000 TOKEN",
+  "slug": "wallet-million-tokens-credit"
+}

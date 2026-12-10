@@ -1,0 +1,15 @@
+{
+  "id": "91db250c-ca7e-4925-b909-703a94e6027c",
+  "createdAt": "2026-11-19T23:58:36.408Z",
+  "updatedAt": "2026-11-19T23:58:36.408Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "silly-chocolate-cuckoo-1293"
+}

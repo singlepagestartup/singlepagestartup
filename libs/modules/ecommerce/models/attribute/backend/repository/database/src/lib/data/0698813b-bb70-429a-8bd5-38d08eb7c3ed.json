@@ -1,0 +1,15 @@
+{
+  "id": "0698813b-bb70-429a-8bd5-38d08eb7c3ed",
+  "createdAt": "2026-12-08T14:17:29.700Z",
+  "updatedAt": "2026-12-08T14:17:29.700Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "definite-purple-hippopotamus-7074"
+}

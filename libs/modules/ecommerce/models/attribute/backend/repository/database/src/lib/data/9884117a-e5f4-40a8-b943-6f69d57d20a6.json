@@ -1,0 +1,17 @@
+{
+  "id": "9884117a-e5f4-40a8-b943-6f69d57d20a6",
+  "createdAt": "2026-12-03T23:16:09.132Z",
+  "updatedAt": "2026-12-03T23:16:09.132Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "olympic-peach-whale-9378"
+}

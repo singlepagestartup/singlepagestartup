@@ -1,0 +1,15 @@
+{
+  "id": "423488ad-1060-4432-be3b-a6732f8958f7",
+  "createdAt": "2026-12-08T13:38:23.834Z",
+  "updatedAt": "2026-12-08T13:38:23.834Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "anonymous-chocolate-gayal-1441"
+}

@@ -3,10 +3,12 @@
   "createdAt": "2026-11-26T14:02:01.830Z",
   "updatedAt": "2026-11-26T14:02:01.830Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "900",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "price",
   "slug": "philosophical-magenta-aardvark-4822"

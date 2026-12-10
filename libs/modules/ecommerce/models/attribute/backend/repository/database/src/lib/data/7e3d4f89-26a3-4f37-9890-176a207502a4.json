@@ -3,10 +3,12 @@
   "createdAt": "2026-11-17T07:14:49.881Z",
   "updatedAt": "2026-11-17T07:14:49.881Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "29",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "pro-offer-price-usd",
   "slug": "pro-offer-price-usd"
