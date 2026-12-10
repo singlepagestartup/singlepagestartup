@@ -1,0 +1,17 @@
+{
+  "id": "83bcfab4-cb09-46a8-990d-fc54e5aa9a47",
+  "createdAt": "2026-12-08T14:50:04.493Z",
+  "updatedAt": "2026-12-08T14:50:04.493Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "subjective-harlequin-sawfish-2362"
+}

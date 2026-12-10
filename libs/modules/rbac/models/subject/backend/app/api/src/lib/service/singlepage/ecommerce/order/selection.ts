@@ -1,5 +1,5 @@
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import type {
   IOfferQuote,
@@ -28,7 +28,9 @@ export interface IQuoteProps {
 }
 export interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
-  service: SubjectServiceDependencies<"ecommerceModuleOrderAssertAccess">;
+  service: SubjectServiceDependencies<
+    "ecommerceModuleOrderAssertAccess" | "customerWork"
+  >;
 }
 
 export class Service {
@@ -186,12 +188,7 @@ export class Service {
     const product = await service.modules.ecommerce.product.findById({
       id: primary.productId,
     });
-    if (
-      !product ||
-      (await new InitialGrantProducts(
-        service.modules.ecommerce.storesToProducts,
-      ).includes(product.id))
-    ) {
+    if (!product) {
       throw new Error(
         "Permission error. This product cannot be edited through the cart",
       );
@@ -374,6 +371,13 @@ export class Service {
             await service.modules.ecommerce.storesToProducts.findById({
               id: targetId,
             });
+          if (target?.settings?.workPaymentMode) {
+            await service.customerWork.assertOrderFunding({
+              storeId: target.storeId,
+              offerId: target.id,
+              productId: target.productId,
+            });
+          }
           if (target?.settings?.closedForNewOrders) {
             throw new Error(
               "Conflict error. This offer is closed to new orders",
@@ -444,6 +448,14 @@ export class Service {
             new Date(currentPrimary.selectionUpdatedAt).getTime() + 1,
           ),
         );
+        if (
+          currentEditable.hasWalletCheckout &&
+          current.some((line) => line.parentLineId === currentPrimary.id)
+        ) {
+          await service.modules.ecommerce.order.walletSettlement.cancelPrepared(
+            props.orderId,
+          );
+        }
         await this.persistSelection({
           orderId: props.orderId,
           timestamp,
@@ -476,7 +488,11 @@ export class Service {
   private async readEditable(props: {
     subjectId: string;
     orderId: string;
-  }): Promise<{ lines: ILine[]; fulfilledLineIds: string[] }> {
+  }): Promise<{
+    lines: ILine[];
+    fulfilledLineIds: string[];
+    hasWalletCheckout: boolean;
+  }> {
     const { service } = this.dependencies;
     await service.ecommerceModuleOrderAssertAccess(props);
     const owners = await service.module.subjectsToEcommerceModuleOrders.find({
@@ -517,7 +533,7 @@ export class Service {
       !order ||
       order.type !== "cart" ||
       order.status !== "new" ||
-      payments.length
+      payments.some((payment) => payment.variant !== walletCheckoutVariant)
     ) {
       throw new Error(
         "Conflict error. Only an editable cart order can change selection",
@@ -538,7 +554,7 @@ export class Service {
         });
       fulfilledLineIds = fulfillment.fulfilledLineIds;
     }
-    return { lines, fulfilledLineIds };
+    return { lines, fulfilledLineIds, hasWalletCheckout: payments.length > 0 };
   }
 
   private async otherCartQuantities(
@@ -597,7 +613,11 @@ export class Service {
     const editableIds = orders
       .filter(
         (order) =>
-          !paymentLinks.some((payment) => payment.orderId === order.id),
+          !paymentLinks.some(
+            (payment) =>
+              payment.orderId === order.id &&
+              payment.variant !== walletCheckoutVariant,
+          ),
       )
       .map((order) => order.id);
     if (!editableIds.length) {

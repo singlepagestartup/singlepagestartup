@@ -1,4 +1,5 @@
-import { workflowResources } from "../../admin/workflow/resources";
+import { workflowModels } from "../../admin/workflow/resources";
+import { workflowModelComponents } from "../../admin/workflow/models";
 import { cn, isAdminRoute } from "@sps/shared-frontend-client-utils";
 import { Button } from "@sps/shared-ui-shadcn";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -55,28 +56,49 @@ export function Component(props: IComponentProps) {
 
       {isCurrentModule ? (
         <div className="mt-2 space-y-1 pl-3">
-          {workflowResources.map((name) => (
-            <Button
-              asChild
-              key={name}
-              variant="outline"
-              className={cn(
-                "w-full justify-start",
-                isAdminRoute(props.url, "crm", name) &&
-                  "bg-slate-900 text-white",
-              )}
-            >
-              <Link href={ADMIN_BASE_PATH + "/crm/" + name}>
-                <span className="truncate">{name}</span>
-              </Link>
-            </Button>
-          ))}
-          <Form isServer={props.isServer} url={props.url} />
-          <Input isServer={props.isServer} url={props.url} />
-          <Option isServer={props.isServer} url={props.url} />
-          <Request isServer={props.isServer} url={props.url} />
-          <Step isServer={props.isServer} url={props.url} />
-          <Widget isServer={props.isServer} url={props.url} />
+          {workflowModels.map((name) => {
+            const Model = workflowModelComponents[name];
+            return (
+              <Model
+                key={name}
+                variant="admin-v2-sidebar-item"
+                language={props.language}
+                isServer={props.isServer}
+                href={`/${props.language}${ADMIN_BASE_PATH}/crm/${name}`}
+                isActive={isAdminRoute(props.url, "crm", name)}
+              />
+            );
+          })}
+          <Form
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Input
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Option
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Request
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Step
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
+          <Widget
+            language={props.language}
+            isServer={props.isServer}
+            url={props.url}
+          />
         </div>
       ) : null}
     </div>

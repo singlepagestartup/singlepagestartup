@@ -1,0 +1,17 @@
+{
+  "id": "fa6c0b5c-593a-41a3-b9ac-2acff6f4d18d",
+  "createdAt": "2026-12-08T14:37:57.429Z",
+  "updatedAt": "2026-12-08T14:37:57.429Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "salty-fuchsia-gayal-9729"
+}

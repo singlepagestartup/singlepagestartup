@@ -15,6 +15,7 @@ import { Component as Thread } from "../";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -25,6 +26,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ThreadsToMessages
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Thread"
@@ -36,6 +38,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Thread
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.threadId } as any}
@@ -49,6 +52,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Message
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.messageId } as any}
@@ -78,6 +82,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ThreadsToActions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Thread"
@@ -89,6 +94,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Thread
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.threadId } as any}
@@ -102,6 +108,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Action
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.threadId } as any}
@@ -131,6 +138,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ChatsToThreads
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Chat"
@@ -142,6 +150,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Chat
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.chatId } as any}
@@ -155,6 +164,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Thread
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.threadId } as any}
@@ -184,6 +194,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ThreadsToEcommerceModuleProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Thread"
@@ -195,6 +206,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Thread
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.threadId } as any}
@@ -208,6 +220,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <EcommerceProduct
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.ecommerceModuleProductId } as any}

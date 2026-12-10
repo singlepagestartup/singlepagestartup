@@ -1,0 +1,17 @@
+{
+  "id": "ad610c54-e80d-44fc-bdbe-4e9331b5cc2f",
+  "createdAt": "2026-11-20T00:25:31.878Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "graceful-green-catshark-2894"
+}

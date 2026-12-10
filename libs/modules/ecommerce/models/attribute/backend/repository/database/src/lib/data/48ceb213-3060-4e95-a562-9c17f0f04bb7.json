@@ -1,0 +1,15 @@
+{
+  "id": "48ceb213-3060-4e95-a562-9c17f0f04bb7",
+  "createdAt": "2026-12-08T13:23:56.989Z",
+  "updatedAt": "2026-12-08T13:23:56.989Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "right-turquoise-prawn-9953"
+}

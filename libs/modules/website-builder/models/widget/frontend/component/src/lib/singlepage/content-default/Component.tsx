@@ -44,6 +44,7 @@ export function Component(props: IComponentPropsExtended) {
             </div>
           ) : null}
           <WidgetsToButtonsArrays
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -77,6 +78,7 @@ export function Component(props: IComponentPropsExtended) {
           {props.children}
         </div>
         <WidgetsToFileStorageModuleFiles
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -108,6 +110,7 @@ export function Component(props: IComponentPropsExtended) {
           }
         </WidgetsToFileStorageModuleFiles>
         <WidgetsToSliders
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -139,6 +142,7 @@ export function Component(props: IComponentPropsExtended) {
           }
         </WidgetsToSliders>
         <WidgetsToFeatures
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{

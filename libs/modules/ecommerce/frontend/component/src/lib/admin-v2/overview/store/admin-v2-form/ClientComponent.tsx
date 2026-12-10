@@ -1,5 +1,7 @@
 "use client";
 
+import { Component as BillingModuleWallet } from "@sps/billing/models/wallet/frontend/component";
+import { StoreWallets } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/frontend/component";
 import { Component as ParentComponent } from "@sps/ecommerce/models/store/frontend/component";
 import { Component as StoresToAttributes } from "@sps/ecommerce/relations/stores-to-attributes/frontend/component";
 import { Component as StoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
@@ -13,9 +15,44 @@ import { Component as Order } from "../../order";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
+      storesToBillingModuleWallets={({ data: store, language }) => (
+        <StoreWallets
+          language={language}
+          storeId={store.id}
+          manageWalletAssignmentsHref={props.storeWalletAssignmentsHref?.(
+            store.slug,
+          )}
+          billingModuleWalletHref={props.billingModuleWalletHref}
+          leftModelAdminFormLabel="Store"
+          leftModelAdminForm={({ data }) =>
+            data?.storeId === store.id && (
+              <Store
+                language={language}
+                isServer={false}
+                variant="admin-v2-form"
+                data={store}
+                billingModuleWalletHref={props.billingModuleWalletHref}
+                storeWalletAssignmentsHref={props.storeWalletAssignmentsHref}
+              />
+            )
+          }
+          rightModelAdminFormLabel="Wallet"
+          rightModelAdminForm={({ data }) =>
+            data && (
+              <BillingModuleWallet
+                language={language}
+                isServer={false}
+                variant="admin-v2-details"
+                walletId={data.walletId}
+              />
+            )
+          }
+        />
+      )}
       storesToAttributes={({ data }) => {
         if (!data) {
           return;
@@ -23,6 +60,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <StoresToAttributes
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Store"
@@ -34,6 +72,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Store
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.storeId } as any}
@@ -47,6 +86,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Attribute
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.attributeId } as any}
@@ -76,6 +116,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <StoresToProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Store"
@@ -87,6 +128,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Store
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.storeId } as any}
@@ -100,6 +142,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -129,6 +172,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <StoresToOrders
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Store"
@@ -140,6 +184,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Store
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.storeId } as any}
@@ -153,6 +198,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Order
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.orderId } as any}

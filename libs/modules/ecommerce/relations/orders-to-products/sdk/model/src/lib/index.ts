@@ -1,3 +1,8 @@
+import type {
+  ISelectSchema,
+  IOrderLineSelection,
+} from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
+export type IModel = ISelectSchema & IOrderLineSelection;
 import type { IModel as IBillingModuleCurrency } from "@sps/billing/models/currency/sdk/model";
 
 export interface IUnpricedOrderToProduct {
@@ -15,7 +20,6 @@ export interface IOrderLineTotals {
 }
 
 export {
-  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
   selectSchema,

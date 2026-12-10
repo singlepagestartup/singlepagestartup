@@ -11,7 +11,7 @@ export function Component({
   ecommerceModuleProductListPath = "/ecommerce/products",
 }: IComponentPropsExtended) {
   return (
-    <ServiceOffers isServer={isServer}>
+    <ServiceOffers language={language} isServer={isServer}>
       {(entries) => (
         <ServiceFrame widget={data} isServer={isServer} language={language}>
           {entries.length

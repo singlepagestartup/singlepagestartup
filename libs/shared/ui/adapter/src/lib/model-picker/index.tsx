@@ -34,6 +34,7 @@ interface ModelOptionProps {
   id: string;
   name: string;
   details: string;
+  modelId?: string;
   isSelected: boolean;
   favoriteId?: string;
   favoriteLabel?: string;
@@ -62,11 +63,23 @@ const ModelOption = memo(function ModelOption(props: ModelOptionProps) {
           )}
         />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{props.name}</span>
+          <span
+            className={cn(
+              "font-medium",
+              props.modelId ? "break-words" : "truncate",
+            )}
+          >
+            {props.name}
+          </span>
           {props.details && (
             <span className="truncate text-xs text-muted-foreground">
               {props.details}
             </span>
+          )}
+          {props.modelId && (
+            <code className="break-all text-xs text-muted-foreground">
+              {props.modelId}
+            </code>
           )}
         </span>
       </button>
@@ -106,11 +119,13 @@ export function ModelPicker<TEffort extends string>(
   const query = search.trim().toLowerCase();
   const { modelLabel, autoLabel, favoriteModelIds = emptyFavorites } = props;
   const unavailableLabel = ru ? "Модель недоступна" : "Model unavailable";
-  const selectedLabel = props.isSelectionUnavailable
-    ? unavailableLabel
-    : props.selectedModelId === "auto"
-      ? autoLabel
-      : props.selectedModelLabel;
+  const isAutomatic = props.selectedModelId === "auto";
+  const selectedLabel =
+    props.isSelectionUnavailable && !props.showModelId
+      ? unavailableLabel
+      : isAutomatic
+        ? autoLabel
+        : props.selectedModelLabel;
 
   const { favorites, groups } = useMemo(() => {
     const models = new Map<string, IModelPickerOption[]>();
@@ -196,7 +211,7 @@ export function ModelPicker<TEffort extends string>(
         ? `Добавить «${modelName}» в избранное`
         : `Add ${modelName} to favorites`;
     const details = [
-      model.id !== model.name && model.id,
+      !props.showModelId && model.id !== model.name && model.id,
       props.showModelDescription && model.description,
     ]
       .filter(Boolean)
@@ -208,6 +223,9 @@ export function ModelPicker<TEffort extends string>(
         id={model.id}
         name={model.name}
         details={details}
+        modelId={
+          props.showModelId && model.id !== model.name ? model.id : undefined
+        }
         isSelected={props.selectedModelId === model.id}
         isFavorite={isFavorite}
         favoriteId={favoriteId}
@@ -237,6 +255,7 @@ export function ModelPicker<TEffort extends string>(
             id={props.id}
             className={cn(
               "h-9 w-auto max-w-44 gap-1.5 px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground",
+              props.showModelId && "h-auto justify-start text-left",
               props.modelTriggerClassName,
             )}
             aria-label={modelLabel}
@@ -245,18 +264,39 @@ export function ModelPicker<TEffort extends string>(
               .join(" ")}
           >
             <Bot className="size-4 shrink-0" aria-hidden="true" />
-            <span id={modelLabelId} className="truncate">
+            <span
+              id={modelLabelId}
+              className={cn(
+                "min-w-0",
+                props.showModelId ? "grid flex-1 gap-0.5" : "truncate",
+              )}
+            >
               {selectedLabel}
+              {props.showModelId &&
+                !isAutomatic &&
+                props.selectedModelId !== props.selectedModelLabel && (
+                  <code className="break-all text-xs text-muted-foreground">
+                    {props.selectedModelId}
+                  </code>
+                )}
+              {props.showModelId && props.isSelectionUnavailable && (
+                <span className="text-xs text-muted-foreground">
+                  {unavailableLabel}
+                </span>
+              )}
             </span>
             <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          align="end"
-          side="top"
+          align={props.showModelId ? "start" : "end"}
+          side={props.showModelId ? "bottom" : "top"}
           sideOffset={8}
           collisionPadding={12}
-          className="flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl p-0"
+          className={cn(
+            "flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl p-0",
+            props.showModelId && "w-104",
+          )}
           aria-label={modelLabel}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -289,7 +329,10 @@ export function ModelPicker<TEffort extends string>(
           </div>
           <div
             ref={optionsRef}
-            className="max-h-80 min-h-0 overflow-y-auto p-1"
+            className={cn(
+              "max-h-80 min-h-0 overflow-y-auto p-1",
+              props.showModelId && "max-h-96",
+            )}
           >
             {!query && (
               <ul>

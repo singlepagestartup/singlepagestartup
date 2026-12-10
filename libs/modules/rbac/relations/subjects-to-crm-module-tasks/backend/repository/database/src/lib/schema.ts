@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as CrmModuleTask } from "@sps/crm/models/task/backend/repository/database";
@@ -27,7 +28,12 @@ export const Table = pgTable(
   (row) => [
     pgCore
       .uniqueIndex("rc_task_subject_role")
-      .on(row.crmModuleTaskId, row.variant),
+      .on(row.crmModuleTaskId, row.variant)
+      .where(sql`${row.variant} in ('customer', 'opened-by', 'active')`),
+    pgCore
+      .uniqueIndex("rc_task_participant")
+      .on(row.crmModuleTaskId, row.subjectId)
+      .where(sql`${row.variant} in ('default', 'active')`),
     pgCore.index("rc_subject_tasks").on(row.subjectId, row.variant),
   ],
 );

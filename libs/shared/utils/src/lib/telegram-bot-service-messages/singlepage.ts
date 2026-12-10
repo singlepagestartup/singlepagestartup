@@ -27,17 +27,9 @@ export const util = {
     ru: "Чтобы продолжить работу с ботом, подпишитесь на Telegram-канал проекта SinglePageStartup.",
     en: "To continue using the bot, subscribe to the SinglePageStartup Telegram channel.",
   },
-  ecommerceModuleSelectSubscriptionProductsOffer: {
-    ru: "Пожалуйста, выберите одну из наших подписок, чтобы продолжить.",
-    en: "Please select one of our subscription products to continue.",
-  },
-  openRouterNotFoundSubscription: {
-    ru: "У вас нет активной подписки. Пожалуйста, оформите подписку, чтобы использовать эту функцию.",
-    en: "You do not have an active subscription. Please subscribe to use this feature.",
-  },
-  openRouterNotEnoughTokens: {
-    ru: "Недостаточно токенов для генерации ответа. Пополните баланс или дождитесь следующего начисления по подписке.",
-    en: "You do not have enough tokens to generate a response. Top up your balance or wait for your next subscription allowance.",
+  workPaymentRequired: {
+    ru: "Оплатить работу не удалось. Проверьте лимит запроса и доступный остаток на счёте в USD.",
+    en: "The work payment could not be authorized. Check the request limit and the available USD account balance.",
   },
   openRouterContextResetByNew: {
     ru: "Контекст очищен. Следующий ответ будет строиться только от новых сообщений после /new.",

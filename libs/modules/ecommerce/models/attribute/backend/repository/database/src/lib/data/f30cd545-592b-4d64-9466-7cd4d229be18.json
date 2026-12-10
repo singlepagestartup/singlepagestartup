@@ -1,0 +1,15 @@
+{
+  "id": "f30cd545-592b-4d64-9466-7cd4d229be18",
+  "createdAt": "2026-12-08T14:53:02.363Z",
+  "updatedAt": "2026-12-08T14:53:02.363Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "easy-gray-lizard-4726"
+}

@@ -42,6 +42,7 @@ describe("GIVEN: admin-v2 form client loader", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         data={{ id: "entity-1" } as any}
@@ -74,6 +75,7 @@ describe("GIVEN: admin-v2 form client loader", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         data={{ id: "entity-2" } as any}
@@ -98,6 +100,7 @@ describe("GIVEN: admin-v2 form client loader", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-form"
         isServer={false}
         api={{ findById } as any}

@@ -1,0 +1,17 @@
+{
+  "id": "f40dd930-f214-4233-a029-43ee3b9ec869",
+  "createdAt": "2026-11-20T00:02:47.992Z",
+  "updatedAt": "2026-11-20T00:02:47.992Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "stiff-blue-hookworm-2885"
+}

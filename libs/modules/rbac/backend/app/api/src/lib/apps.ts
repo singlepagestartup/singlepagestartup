@@ -1,3 +1,10 @@
+import { serviceBootstrap as subjectsToEcommerceModuleStoresToSubjectsApp } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as executionsToBillingModuleTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as executionsToCrmModuleTasksToStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as executionsToSocialModuleMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToExecutions } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as execution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as SubjectsToBillingModuleTransactionsApp } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToCrmModuleTasks } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToSocialModuleChats } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToBillingModuleWalletsApp } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
@@ -14,6 +21,7 @@ import { serviceBootstrap as action } from "@sps/rbac/models/action/backend/app/
 import { serviceBootstrap as permission } from "@sps/rbac/models/permission/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as identity } from "@sps/rbac/models/identity/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as rolesToPermissions } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as subjectsToFileStorageModuleFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToActions } from "@sps/rbac/relations/subjects-to-actions/backend/app/api/src/lib/bootstrap";
@@ -22,7 +30,6 @@ import { serviceBootstrap as subjectsToNotificationModuleTopics } from "@sps/rba
 import { serviceBootstrap as subjectsToBillingModulePaymentIntentsApp } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as subjectsToBlogModuleArticlesApp } from "@sps/rbac/relations/subjects-to-blog-module-articles/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as rolesToEcommerceModuleProductsApp } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as subjectsToBillingModuleCurrenciesApp } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as permissionsToBillingModuleCurrenciesApp } from "@sps/rbac/relations/permissions-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import {
   createModuleChildApp,
@@ -45,6 +52,56 @@ export class Apps {
   }
 
   bindApps() {
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-ecommerce-module-stores-to-subjects",
+      app: createModuleChildApp(
+        subjectsToEcommerceModuleStoresToSubjectsApp,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/executions-to-billing-module-transactions",
+      app: createModuleChildApp(
+        executionsToBillingModuleTransactions,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/executions-to-crm-module-tasks-to-stages",
+      app: createModuleChildApp(
+        executionsToCrmModuleTasksToStages,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/executions-to-social-module-messages",
+      app: createModuleChildApp(
+        executionsToSocialModuleMessages,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-executions",
+      app: createModuleChildApp(subjectsToExecutions, this.assembly),
+    });
+    this.apps.push({
+      type: "model",
+      route: "/executions",
+      app: createModuleChildApp(execution, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/subjects-to-billing-module-transactions",
+      app: createModuleChildApp(
+        SubjectsToBillingModuleTransactionsApp,
+        this.assembly,
+      ),
+    });
     this.apps.push({
       type: "relation",
       route: "/subjects-to-crm-module-tasks",
@@ -156,6 +213,14 @@ export class Apps {
     });
     this.apps.push({
       type: "relation",
+      route: "/subjects-to-file-storage-module-files",
+      app: createModuleChildApp(
+        subjectsToFileStorageModuleFiles,
+        this.assembly,
+      ),
+    });
+    this.apps.push({
+      type: "relation",
       route: "/subjects-to-notification-module-topics",
       app: createModuleChildApp(
         subjectsToNotificationModuleTopics,
@@ -182,14 +247,6 @@ export class Apps {
       type: "relation",
       route: "/subjects-to-blog-module-articles",
       app: createModuleChildApp(subjectsToBlogModuleArticlesApp, this.assembly),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/subjects-to-billing-module-currencies",
-      app: createModuleChildApp(
-        subjectsToBillingModuleCurrenciesApp,
-        this.assembly,
-      ),
     });
     this.apps.push({
       type: "relation",

@@ -9,6 +9,7 @@ import { Component as Invoice } from "../";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -19,6 +20,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <PaymentIntentsToInvoices
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Payment intent"
@@ -30,6 +32,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <PaymentIntent
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.paymentIntentId } as any}
@@ -43,6 +46,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Invoice
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.invoiceId } as any}

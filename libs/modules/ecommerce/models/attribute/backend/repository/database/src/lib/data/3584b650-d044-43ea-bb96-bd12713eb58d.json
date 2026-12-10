@@ -1,0 +1,17 @@
+{
+  "id": "3584b650-d044-43ea-bb96-bd12713eb58d",
+  "createdAt": "2026-11-20T00:02:44.011Z",
+  "updatedAt": "2026-11-20T00:02:44.011Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "practical-cyan-whippet-1151"
+}

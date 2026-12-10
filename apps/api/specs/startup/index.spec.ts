@@ -17,6 +17,20 @@ describe("apps/api startup contract", () => {
     );
 
     expect(appSource).toContain("startup: startupApp");
-    expect(appSource).toContain('app.route("/api/" + name, module.hono)');
+    expect(appSource).toContain("mountApiModules(app, apiModules)");
+  });
+
+  it("only imports business applications through their public module APIs", () => {
+    const source = readFileSync(
+      resolve(process.cwd(), "apps/api/app.ts"),
+      "utf8",
+    );
+    const apiImports = Array.from(
+      source.matchAll(/from "(@sps\/[^"]+\/backend\/app\/api[^"]*)"/g),
+      (match) => match[1],
+    );
+    expect(apiImports).toContain("@sps/rbac/backend/app/api");
+    for (const path of apiImports)
+      expect(path).toMatch(/^@sps\/[^/]+\/backend\/app\/api$/);
   });
 });

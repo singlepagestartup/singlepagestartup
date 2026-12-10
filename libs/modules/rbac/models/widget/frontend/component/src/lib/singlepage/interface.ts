@@ -1,3 +1,4 @@
+import type { IComponentProps as ISubjectMeWalletAccounts } from "./subject/me/billing-module/wallet/accounts/interface";
 import type { IComponentProps as IServiceListDefaultProps } from "./subject/ecommerce-module/service/list/interface";
 import type { IComponentProps as IServiceDetailDefaultProps } from "./subject/ecommerce-module/service/detail/interface";
 import type { IComponentProps as IServiceConsultantDefaultProps } from "./subject/ecommerce-module/service/consultant/interface";
@@ -13,6 +14,7 @@ import type { IComponentProps as ISubjectMeStoreEmployeeCreate } from "./subject
 import type { IComponentProps as ISubjectMeStoreProductDetail } from "./subject/me/ecommerce-module/store/products/detail/interface";
 import type { IComponentProps as ISubjectMeStoreProductEdit } from "./subject/me/ecommerce-module/store/products/edit/interface";
 import type { IComponentProps as ISubjectMeStoreProductCreate } from "./subject/me/ecommerce-module/store/products/create/interface";
+import type { IComponentProps as IStoreWallets } from "./subject/me/ecommerce-module/store/wallets/interface";
 import type { IComponentProps as ISubjectMeEcommerceModuleStoreSettings } from "./subject/me/ecommerce-module/store/settings/interface";
 import type { IComponentProps as ISubjectMeEcommerceModuleStoreCreate } from "./subject/me/ecommerce-module/store/create/interface";
 import type { IComponentProps as ISubjectMeEcommerceModuleStoreOrders } from "./subject/me/ecommerce-module/store/orders/interface";
@@ -66,6 +68,7 @@ import { IComponentProps as ISubjectOverviewDefaultComponentProps } from "./subj
 import { IComponentProps as ISubjectListDefaultComponentProps } from "./subject/list/default/interface";
 
 export type IComponentProps =
+  | ISubjectMeWalletAccounts
   | ISubjectMeCustomerOrderProps
   | ISubjectMeCustomerOrdersProps
   | IServiceListDefaultProps
@@ -96,6 +99,7 @@ export type IComponentProps =
   | IStoreOrderDetail
   | ISubjectMeEcommerceModuleStoreOrders
   | ISubjectMeEcommerceModuleStoreEmployees
+  | IStoreWallets
   | ISubjectMeEcommerceModuleStoreSettings
   | ISubjectMeEcommerceModuleStoreOverviewDefault
   | ISubjectMeEcommerceModuleCategoryOverviewDefault

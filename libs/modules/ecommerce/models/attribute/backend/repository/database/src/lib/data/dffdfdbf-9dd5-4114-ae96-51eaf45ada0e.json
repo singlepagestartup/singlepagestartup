@@ -1,0 +1,17 @@
+{
+  "id": "dffdfdbf-9dd5-4114-ae96-51eaf45ada0e",
+  "createdAt": "2026-12-03T23:32:12.453Z",
+  "updatedAt": "2026-12-03T23:32:12.453Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "zygomorphic-gold-horse-91"
+}

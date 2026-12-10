@@ -1,0 +1,17 @@
+{
+  "id": "eb251052-7ecf-42b4-9b8a-8a9d5a29733b",
+  "createdAt": "2026-11-20T00:02:46.690Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "interesting-lime-smelt-239"
+}

@@ -163,12 +163,16 @@ paths:
         - "agent-agent"
       summary: Check the agent schedule
       description: >-
-        Anyone can request a tick. The scheduler chooses due agents and available
-        worker slots. Repeated requests in the same minute are coalesced.
-      security: []
+        The operator requests a tick. The scheduler chooses due agents and
+        available worker slots. Repeated authorized requests in the same minute
+        are coalesced.
+      security:
+        - rbacServiceKey: []
       responses:
         "204":
           description: Tick processed or coalesced. The response has no body.
+        "403":
+          description: The operator credential is required.
 
   /agent/agents/dummy:
     post:
@@ -519,6 +523,20 @@ paths:
                       - ok
                 required:
                   - data
+
+  /agent/agents/rbac-module-executions-check:
+    post:
+      operationId: checkScheduledRbacExecutions
+      tags: [agent-agent]
+      summary: Process scheduled RBAC work
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      responses:
+        "204":
+          description: The RBAC execution worker processed the tick.
+        "403":
+          description: The caller lacks permission to run this Agent handler.
 
   /agent/agents/rbac-module-subjects-check:
     post:

@@ -1,0 +1,17 @@
+{
+  "id": "1e9caed6-5776-4a24-8e81-0287ada5f42e",
+  "createdAt": "2026-12-02T18:54:56.622Z",
+  "updatedAt": "2026-12-02T18:54:56.622Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "yielding-jade-trout-2092"
+}

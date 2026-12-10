@@ -1,0 +1,15 @@
+{
+  "id": "6ff3798c-0748-4040-8dda-2a2f66c96b5c",
+  "createdAt": "2026-12-08T13:26:14.402Z",
+  "updatedAt": "2026-12-08T13:26:14.402Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "selected-bronze-cow-3715"
+}

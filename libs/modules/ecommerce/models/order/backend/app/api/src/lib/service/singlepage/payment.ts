@@ -19,7 +19,7 @@ export class Service extends PaymentIntent {
   override settlePayment(props: IExecuteProps) {
     const settlement = this.settlement;
     return settlement.withInvoice(props, async (invoice, intents) => {
-      settlement.validate(props, invoice, intents);
+      await settlement.validate(props, invoice, intents);
       const paymentIntentIds = intents.map((intent) => intent.id);
       const canceled = settlement.isCanceled(invoice, intents);
       if (

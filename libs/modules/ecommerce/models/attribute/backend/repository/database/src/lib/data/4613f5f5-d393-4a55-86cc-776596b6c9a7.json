@@ -1,0 +1,17 @@
+{
+  "id": "4613f5f5-d393-4a55-86cc-776596b6c9a7",
+  "createdAt": "2026-11-20T00:02:45.155Z",
+  "updatedAt": "2026-11-20T00:02:45.155Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "solid-harlequin-swallow-7235"
+}

@@ -126,13 +126,10 @@ An unbilled new cart uses current Product prices. If its previously selected
 currency is no longer offered, its extended read can show the saved
 Order-to-Currency amount. This keeps an old cart inspectable; the checkout
 attributes command still requires a current Product price in that currency.
-The internal initial-Free zero one-off settlement retains its Product's
-subscription delivery contract. No retired price is added to the public catalog
-or new checkout through this read compatibility.
 
 At expiry the fulfillment service sets `status=expired` and removes access
 unless another paid Order still grants it. The expired Order keeps its paid
-Invoice. Role changes, credits and period acceptance share one transaction
+Invoice. Role changes and period acceptance share one transaction
 under Subject and Order locks. Notifications run after commit. The scheduler
 processes pending payments and cleanup before scanning for due renewals.
 
@@ -218,10 +215,10 @@ The payment lock permits a separate request to create a child relation that
 references the Order without updating it.
 Receipts and attachments run after the paid transition commits.
 
-SinglePageStartup uses the confirmed Order check to deliver paid work. The
-delivery service revalidates the recorded invoice and payment intent, then
-grants the buyer access to the receipt and the original of the paid version.
-The Agent outbox retries deferred delivery. To retry one order, send an
+RBAC Subject connects its order conversations to Order status changes and
+confirmed payments when its service is created. For a paid service with a draft,
+Subject grants the buyer access to the original, sends it in the order
+conversation and issues the receipt. To retry the payment check, send an
 authenticated `POST /api/ecommerce/orders/{id}/check` as an operator.
 
 Runtime SDK create calls generate IDs. For partial retries, find an existing side effect by a stable unique key, such as a slug, and use the returned ID in relations. Include all required relation fields when updating a link.
@@ -251,20 +248,26 @@ pending for reconciliation.
 
 ## Order fulfillment
 
-The Order stores its fulfillment history in the `fulfillmentWork` column, with the buyer, store and CRM task IDs. The order API exposes the buyer’s view through RBAC Subject routes. A physical order keeps its preparation, tracking and delivery history here. A commissioned service attaches the private preview and original to the order through `orders-to-file-storage-module-files`. The price and currency agreed for a file are stored on its order.
+The Order records its buyer, store, CRM task, files and payment in `fulfillmentWork`. The cart and product page link to the order’s Social thread. The buyer can send text and files there.
 
-The offer and cart link to the order’s Social thread. Its message composer accepts both text and files. When the assigned agent publishes a result, its reply references the preview file. The buyer can view the image preview in that message and use the same acceptance controls as in the cart.
+For a fixed-price service, the assigned Subject publishes a private draft from the stage marked `invoiceAfterResult`. The order issues one invoice at the current offer price. The draft stays visible while payment is pending. Once the payment is verified, Subject posts the original and the receipt in the same thread. Later corrections arrive there as files and use the same paid order. The decision model checks the stage instructions and the conversation before advancing.
 
-The customer can request changes or accept the current file. Acceptance starts checkout for that file. A cost-based price also records the settled reservations, conversion rate, source, timestamp and multiplier that produced it. Checkout uses the accepted amount and selected order lines. Editing the catalogue later affects future quotes.
+For a metered service, each execution uses the current store formula. The original is available when the agent sends it. The buyer and authorized store employees can download files through the protected order endpoints.
 
-The order service checks the payment intent, invoice, amount, currency and accepted file before recording payment. Payment makes the receipt available and notifies the task. To send the purchased file, the assigned agent calls `deliver_order_file` for its current task. The server checks the buyer, order, payment and accepted file before granting access. A repeated call returns the same delivery. For a physical order, the assigned employee records preparation, tracking and delivery evidence through the CRM workspace or Subject order API.
+For physical orders the assigned employee records preparation, tracking and delivery through the CRM workspace or Subject order API.
 
 Previously delivered orders keep their historical specification snapshots. The employee’s knowledge stays on the employee profile.
 
 For the public Subject routes and authorized artifact reads, see the [order work SDK](../../../rbac/models/subject/sdk/model/src/lib/order-work.ts). To migrate previously public receipts, use the [Ecommerce receipt procedure](../../README.md#legacy-order-receipts).
 
-During the upgrade, stop the old API and workers and run `api:db:migrate`.
-Each Order receives its historical fulfillment record, including existing file references,
-decisions, settlement data, receipt IDs and dispatch state. The former tables
-are archived. Histories whose Order was previously deleted remain available
-in `archived_sps_ee_order_work`.
+## Wallet checkout
+
+A merchant assigns a revenue wallet for the purchase currency. The buyer's Subject calls `checkoutOptions` with the original Order ID and currency to see eligible accounts and the bank's optional transfer offers.
+
+`preparePayment` creates a Billing PaymentIntent and a draft Invoice. The existing Order–PaymentIntent relation stores the accepted seller, wallets, gross debit, net credit, fees and expiry. Repeating preparation for the same valid terms returns the same PaymentIntent. The buyer confirms with `pay`, passing the original Order ID, `paymentIntentId` and an operation key.
+
+Confirmation posts the wallet movements, pays the Invoice, succeeds the PaymentIntent, consumes inventory and advances the same Order in one transaction. Repeating a successful confirmation returns the existing receipt. Card checkout retains its provider flow. Wallet and card checkout serialize on the same Order to prevent duplicate collection.
+
+The `orderPayments` command returns payment amounts, any refunds recorded previously and the original receipt IDs. Each project handles new product returns under its own policy. Separately authorized sellers can read work expenses for the Order.
+
+[Order payment allocations](../../relations/orders-to-billing-module-transactions/README.md) · [Store wallet assignments](../../relations/stores-to-billing-module-wallets/README.md)

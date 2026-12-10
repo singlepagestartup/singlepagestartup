@@ -1,0 +1,71 @@
+type: object
+required: [subjectId, operation]
+properties:
+  subjectId:
+    {
+      type: string,
+      format: uuid,
+      description: Agent that owns the outbound Identity,
+    }
+  operation: { type: string, enum: [connect, rotate, revoke] }
+  provider: { type: string, enum: [openai, openrouter] }
+  label: { type: string }
+  externalAccount: { type: string }
+  connectionId: { type: string, format: uuid }
+  expectedVersion: { type: string, format: uuid }
+  secret: { type: string, writeOnly: true, minLength: 8, maxLength: 8192 }
+  models:
+    type: array
+    description: OpenRouter requires at least one model and rate. Omitting models during rotation preserves the previous rates.
+    items:
+      type: object
+      required: [capability, model, terms]
+      properties:
+        capability:
+          {
+            type: string,
+            enum:
+              [
+                text,
+                decision,
+                image,
+                transcription,
+                embedding,
+                vision,
+                compression,
+              ],
+          }
+        model: { type: string }
+        terms:
+          type: object
+          required:
+            [
+              maxInputTokens,
+              maxOutputTokens,
+              maxCostUsd,
+              inputUsdPerMillion,
+              outputUsdPerMillion,
+              settlementCurrency,
+              workMultiplier,
+              version,
+            ]
+          properties:
+            maxInputTokens: { type: integer, minimum: 1, maximum: 2000000 }
+            maxOutputTokens: { type: integer, minimum: 1, maximum: 512000 }
+            maxCostUsd: { type: string }
+            inputUsdPerMillion: { type: string }
+            outputUsdPerMillion: { type: string }
+            cachedInputUsdPerMillion: { type: string }
+            cacheWriteUsdPerMillion: { type: string }
+            inputAudioUsdPerMillion: { type: string }
+            audioUsdPerMinute: { type: string }
+            settlementCurrency: { type: string, enum: [usd] }
+            workMultiplier: { type: string }
+            version: { type: string }
+oneOf:
+  - required: [provider, label, externalAccount, secret]
+    properties: { operation: { type: string, enum: [connect] } }
+  - required: [connectionId, expectedVersion, secret]
+    properties: { operation: { type: string, enum: [rotate] } }
+  - required: [connectionId, expectedVersion]
+    properties: { operation: { type: string, enum: [revoke] } }

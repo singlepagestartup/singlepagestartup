@@ -9,6 +9,7 @@ export interface IReservationLine {
   offerId: string;
   quantity: number;
   snapshot: IPurchaseSnapshot;
+  depositWalletId?: string;
 }
 
 interface IConstructorProps {
@@ -17,6 +18,8 @@ interface IConstructorProps {
     PaymentRelationService,
     "find" | "create" | "update" | "stockForOffers" | "reservedQuantities"
   > & {
+    walletsByAllocation: (ids: string[]) => Promise<Map<string, string>>;
+    bindDepositWallet: (id: string, walletId: string) => Promise<unknown>;
     writeStock: (attributeId: string, quantity: number) => Promise<void>;
   };
 }
@@ -41,6 +44,9 @@ export class Service {
         },
       },
     });
+    const wallets = await service.walletsByAllocation(
+      existing.map((row) => row.id),
+    );
     const quantities = new Map<string, number>();
     const lineIds = new Set<string>();
     for (const line of props.lines) {
@@ -62,6 +68,7 @@ export class Service {
           previous.reservationStatus !== "held" ||
           previous.offerId !== line.offerId ||
           previous.reservationQuantity !== line.quantity ||
+          wallets.get(previous.id) !== line.depositWalletId ||
           !isDeepStrictEqual(
             previous.purchaseSnapshot,
             JSON.parse(JSON.stringify(line.snapshot)),
@@ -104,7 +111,7 @@ export class Service {
       if (existing.some((row) => row.orderLineId === line.orderLineId)) {
         continue;
       }
-      await service.create({
+      const allocation = await service.create({
         data: {
           orderId: line.orderId,
           billingModulePaymentIntentId: props.paymentIntentId,
@@ -115,6 +122,13 @@ export class Service {
           purchaseSnapshot: line.snapshot,
         },
       });
+      if (line.depositWalletId) {
+        if (!allocation)
+          throw new Error(
+            "Conflict error. Deposit allocation could not be created",
+          );
+        await service.bindDepositWallet(allocation.id, line.depositWalletId);
+      }
     }
   }
 
@@ -200,7 +214,7 @@ export class Service {
         if (row.reservationStatus !== "reconciliation") {
           await service.update({
             id: row.id,
-            data: { ...row, reservationStatus: "reconciliation" },
+            data: { reservationStatus: "reconciliation" },
           });
         }
       }
@@ -215,7 +229,7 @@ export class Service {
     for (const row of remaining) {
       await service.update({
         id: row.id,
-        data: { ...row, reservationStatus: "consumed" },
+        data: { reservationStatus: "consumed" },
       });
     }
     for (const [offerId, quantity] of quantities) {
@@ -255,7 +269,7 @@ export class Service {
       if (current?.reservationStatus === "held") {
         await service.update({
           id: row.id,
-          data: { ...row, reservationStatus: "released" },
+          data: { reservationStatus: "released" },
         });
       }
     }

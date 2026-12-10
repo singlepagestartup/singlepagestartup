@@ -11,10 +11,20 @@ import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/reposi
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
-  setProviderAssignment(
-    ...args: Parameters<Repository["setProviderAssignment"]>
-  ) {
-    return this.repository.setProviderAssignment(...args);
+  notificationEmail(subjectId: string) {
+    return this.repository.notificationEmail(subjectId);
+  }
+
+  adminRecords(...args: Parameters<Repository["adminRecords"]>) {
+    return this.repository.adminRecords(...args);
+  }
+
+  deleteAdminRecord(id: string) {
+    return this.repository.deleteAdminRecord(id);
+  }
+
+  withProviderSubjectLock<T>(subjectId: string, operation: () => Promise<T>) {
+    return this.repository.withProviderSubjectLock(subjectId, operation);
   }
 
   updateProviderConnection(
@@ -25,29 +35,22 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   createProviderConnection(
     ...args: Parameters<Repository["createProviderConnection"]>
-  ) {
+  ): ReturnType<Repository["createProviderConnection"]> {
     return this.repository.createProviderConnection(...args);
   }
 
-  providerAssignments(...args: Parameters<Repository["providerAssignments"]>) {
-    return this.repository.providerAssignments(...args);
+  providerConnection(subjectId: string) {
+    return this.repository.providerConnection(subjectId);
   }
 
-  providerConnections(...args: Parameters<Repository["providerConnections"]>) {
-    return this.repository.providerConnections(...args);
+  historicalProviderConnection(id: string) {
+    return this.repository.historicalProviderConnection(id);
   }
 
   private assertLoginVariant(variant: unknown) {
-    if (
-      typeof variant === "string" &&
-      [
-        "provider-connection",
-        "provider-default",
-        "provider-assignment",
-      ].includes(variant)
-    ) {
+    if (typeof variant === "string" && variant.startsWith("provider-")) {
       throw new Error(
-        "Permission error. Provider identities are managed by their store owner",
+        "Permission error. Manage provider identities through the Subject provider connection",
       );
     }
   }

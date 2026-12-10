@@ -23,6 +23,7 @@ import { Service as FindByIdCheckoutAttributesService } from "./service/startup/
 import { Service as FindByIdTotalService } from "./service/startup/find-by-id/total";
 import { Service as FindByIdQuantityService } from "./service/startup/find-by-id/quantity";
 import { createModule } from "./service/module";
+import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 
 export type IBootstrapResult = Awaited<ReturnType<typeof bootstrap>>;
 
@@ -77,6 +78,10 @@ export function createOrderBootstrap(
   paymentIntent?: BillingPaymentIntentService,
 ) {
   return createAppBootstrap<App, Service>(bindings, (container, assembly) => {
+    const storage = assembly.getOrCreate(createModules).fileStorage.file;
+    storage.configureCommerceReceiptGuard((files) =>
+      container.get<Service>(DI.IService).work.protectedReceiptFileIds(files),
+    );
     container
       .bind<OrdersToBillingModulePaymentIntentsService>(
         OrderDI.IOrdersToBillingModulePaymentIntentsService,

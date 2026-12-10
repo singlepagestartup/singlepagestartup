@@ -1,0 +1,15 @@
+{
+  "id": "ac67c642-6b64-4c74-933b-16ee1543ec61",
+  "createdAt": "2026-11-19T23:57:35.331Z",
+  "updatedAt": "2026-11-19T23:57:35.331Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "sensitive-tan-bear-1697"
+}

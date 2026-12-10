@@ -10,7 +10,7 @@ import { api as subjectsToRolesApi } from "@sps/rbac/relations/subjects-to-roles
 import { api as storeApi } from "@sps/ecommerce/models/store/sdk/server";
 import { api as productApi } from "@sps/ecommerce/models/product/sdk/server";
 import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
-import { api as linksApi } from "@sps/ecommerce/relations/offers-to-offers/sdk/server";
+import { api as linksApi } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/server";
 import { api as attributeApi } from "@sps/ecommerce/models/attribute/sdk/server";
 import { api as keyApi } from "@sps/ecommerce/models/attribute-key/sdk/server";
 import { api as keyAttributesApi } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/server";
@@ -64,7 +64,7 @@ async function create(
       : api === offerApi
         ? "stores-to-products"
         : api === linksApi
-          ? "offers-to-offers"
+          ? "stores-to-products-to-stores-to-products"
           : undefined;
   const record =
     subjectId && entity
@@ -314,8 +314,8 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   await create(
     linksApi,
     {
-      sourceOfferId: main.offer.id,
-      targetOfferId: delivery.offer.id,
+      sourceStoresToProductsId: main.offer.id,
+      targetStoresToProductsId: delivery.offer.id,
       variant: "delivery",
     },
     seller.options,
@@ -323,8 +323,8 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   await create(
     linksApi,
     {
-      sourceOfferId: main.offer.id,
-      targetOfferId: assembly.offer.id,
+      sourceStoresToProductsId: main.offer.id,
+      targetStoresToProductsId: assembly.offer.id,
       variant: "add-on",
     },
     seller.options,
@@ -737,8 +737,8 @@ it("quotes the same contractor services for guests and buyers when the retail st
     await create(
       linksApi,
       {
-        sourceOfferId: mainA.offer.id,
-        targetOfferId: delivery.offer.id,
+        sourceStoresToProductsId: mainA.offer.id,
+        targetStoresToProductsId: delivery.offer.id,
         variant: "delivery",
       },
       a.options,
@@ -746,8 +746,8 @@ it("quotes the same contractor services for guests and buyers when the retail st
     await create(
       linksApi,
       {
-        sourceOfferId: mainA.offer.id,
-        targetOfferId: assembly.offer.id,
+        sourceStoresToProductsId: mainA.offer.id,
+        targetStoresToProductsId: assembly.offer.id,
         variant: "add-on",
       },
       a.options,

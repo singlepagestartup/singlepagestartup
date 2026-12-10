@@ -1,3 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
+import {
+  workDecisionBody,
+  readWorkDecision,
+  type TWorkDecisionAnswer,
+  type IWorkDecision,
+} from "../open-ai/work-decisions";
 import { z } from "zod";
 import Decimal from "decimal.js";
 import type {
@@ -25,9 +32,23 @@ export { ProviderRejected, WorkInputFileRejected, type IWorkInputFile };
 import {
   ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS,
   openAIStageTextModel,
+  openAIWorkTextModel,
   OPEN_AI_WORK_MODELS,
   type TProviderReasoningEffort,
 } from "@sps/shared-utils";
+
+export type TWorkRequestAuthorization =
+  | string
+  | ((start: (secret: string) => Promise<Response>) => Promise<Response>);
+
+export function startWorkRequest(
+  authorization: TWorkRequestAuthorization,
+  start: (secret: string) => Promise<Response>,
+) {
+  return typeof authorization === "string"
+    ? start(authorization)
+    : authorization(start);
+}
 
 export interface IWorkMessage {
   role: "system" | "user" | "assistant";
@@ -49,6 +70,7 @@ export interface IWorkRequest {
   replyImage?: Uint8Array;
   inputFiles?: IWorkInputFile[];
   capability: "text" | "compression" | "decision";
+  decision?: IWorkDecision;
   reasoning?: TProviderReasoningEffort;
   actions?: Array<{ id: string; instruction: string }>;
   cartOffers?: Array<{ offerId: string; prices: { currencyId: string }[] }>;
@@ -66,6 +88,7 @@ export interface IWorkRequest {
   outputUsdPerMillion: string;
 }
 export interface ICompletedWork {
+  decisionAnswer?: TWorkDecisionAnswer;
   providerRequestId: string;
   usage: {
     inputTokens: number;
@@ -310,10 +333,90 @@ function workMessages(request: IWorkRequest, files: TWorkInputFile[]) {
   return messages;
 }
 
-export function estimateWork(request: IWorkRequest) {
+/** Byte-based estimator used by the reservation and by dialogue selection. */
+function workMessageCost(message: IWorkMessage) {
+  return 64 + Buffer.byteLength(message.content);
+}
+
+export function fitWorkMessages(
+  messages: IWorkMessage[],
+  budget: number,
+  evidence: ReadonlySet<IWorkMessage>,
+  optionalContext?: ReadonlySet<IWorkMessage>,
+) {
+  if (
+    messages.reduce((total, message) => total + workMessageCost(message), 0) <=
+    budget
+  ) {
+    return messages;
+  }
+  const lastUser = messages.findLastIndex(({ role }) => role === "user");
+  const kept = new Set<number>();
+  let remaining = budget;
+  function keep(index: number, required = false) {
+    if (index < 0 || kept.has(index)) {
+      return;
+    }
+    const cost = workMessageCost(messages[index]);
+    if (cost <= remaining || required) {
+      kept.add(index);
+      remaining -= cost;
+    }
+  }
+  // An oversized current request must reach the normal limit check intact.
+  keep(0, true);
+  keep(lastUser, true);
+  const recent: number[] = [];
+  const optional: number[] = [];
+  for (const [index, message] of messages.entries()) {
+    if (optionalContext?.has(message)) {
+      optional.push(index);
+    } else if (message.role === "system" && !evidence.has(message)) {
+      keep(index, true);
+    } else if (message.role !== "system" && index !== lastUser) {
+      recent.push(index);
+    }
+  }
+  recent.reverse();
+  for (const index of recent.slice(0, 2)) {
+    keep(index);
+  }
+  for (const [index, message] of messages.entries()) {
+    if (evidence.has(message)) {
+      keep(index);
+    }
+  }
+  const terms = new Set(
+    messages[lastUser]?.content.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu),
+  );
+  const candidates = [...recent, ...optional];
+  const relevance = new Map(
+    candidates.map((index) => {
+      const words = new Set(
+        messages[index].content.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu),
+      );
+      return [
+        index,
+        [...terms].filter((word) => words.has(word)).length,
+      ] as const;
+    }),
+  );
+  candidates.sort(
+    (left, right) =>
+      relevance.get(right)! - relevance.get(left)! || right - left,
+  );
+  for (const index of candidates) {
+    keep(index);
+  }
+  return messages.filter((_, index) => kept.has(index));
+}
+
+function workInputSize(request: IWorkRequest) {
   // UTF-8 bytes upper-bound tokens for supported byte-based text tokenizers.
   // Include delimiters and roles, and run the same calculation after composing knowledge.
+  const decision = workDecisionBody(request);
   let input =
+    (decision ? Buffer.byteLength(JSON.stringify(decision.questions)) : 0) +
     128 +
     replyImageInputTokens(request) +
     (request.responseStates
@@ -326,7 +429,7 @@ export function estimateWork(request: IWorkRequest) {
       ? Buffer.byteLength(JSON.stringify(request.toolHistory))
       : 0) +
     request.messages.reduce(
-      (sum, message) => sum + 64 + Buffer.byteLength(message.content, "utf8"),
+      (sum, message) => sum + workMessageCost(message),
       0,
     );
   let reserveInputLimit = false;
@@ -339,22 +442,47 @@ export function estimateWork(request: IWorkRequest) {
     } else {
       // A compressed document, recording or model-specific image encoding has
       // no reliable token count from the length of its transport bytes.
-      if (!request.maxInputTokens || request.maxCostUsd === undefined) {
+      if (!request.maxInputTokens) {
         throw new WorkInputFileRejected(request.model, file.name);
       }
       reserveInputLimit = true;
     }
   }
+  return {
+    input,
+    reserveInputLimit,
+    hasAudio: files.some(({ kind }) => kind === "audio"),
+  };
+}
+
+export function fitTextWork(
+  request: IWorkRequest,
+  maxInputTokens: number,
+  evidence: ReadonlySet<IWorkMessage>,
+  optionalContext?: ReadonlySet<IWorkMessage>,
+) {
+  const size = workInputSize(request);
+  const text = request.messages.reduce(
+    (total, message) => total + workMessageCost(message),
+    0,
+  );
+  return fitWorkMessages(
+    request.messages,
+    maxInputTokens - (size.input - text),
+    evidence,
+    optionalContext,
+  );
+}
+
+export function estimateWork(request: IWorkRequest) {
+  const { reserveInputLimit, hasAudio, ...size } = workInputSize(request);
+  let input = size.input;
   if (reserveInputLimit) {
     input = Math.max(input, request.maxInputTokens!);
   }
-  let usd = estimatedUsd(
-    request,
-    input,
-    files.some(({ kind }) => kind === "audio"),
-  );
-  if (reserveInputLimit) {
-    usd = Price.max(usd, request.maxCostUsd!);
+  let usd = estimatedUsd(request, input, hasAudio);
+  if (reserveInputLimit && request.maxCostUsd !== undefined) {
+    usd = Price.max(usd, request.maxCostUsd);
   }
   return { input, usd };
 }
@@ -429,7 +557,7 @@ export async function estimateWorkWithFiles(
 
 export async function sendWork(
   request: IWorkRequest,
-  secret: string,
+  authorization: TWorkRequestAuthorization,
   network: (
     input: Parameters<typeof fetch>[0],
     init?: RequestInit,
@@ -437,18 +565,25 @@ export async function sendWork(
 ): Promise<ICompletedWork> {
   const router = request.provider === "openrouter";
   const files = workInputFiles(request);
+  const responsesOnly =
+    !router && openAIWorkTextModel(request.model)?.responsesOnly === true;
   const responses =
     !router &&
-    Boolean(
-      request.tools?.length ||
-      request.toolHistory?.length ||
-      files.some(({ kind }) => kind !== "audio"),
-    );
-  const url = router
-    ? "https://openrouter.ai/api/v1/chat/completions"
-    : responses
-      ? "https://api.openai.com/v1/responses"
-      : "https://api.openai.com/v1/chat/completions";
+    (responsesOnly ||
+      Boolean(
+        request.tools?.length ||
+        request.toolHistory?.length ||
+        files.some(({ kind }) => kind !== "audio"),
+      ));
+  const decision = workDecisionBody(request);
+  let url = "https://api.openai.com/v1/chat/completions";
+  if (decision) {
+    url = "https://api.openai.com/v1/decisions";
+  } else if (router) {
+    url = "https://openrouter.ai/api/v1/chat/completions";
+  } else if (responses) {
+    url = "https://api.openai.com/v1/responses";
+  }
   const control = router
     ? {
         max_tokens: request.maxOutputTokens,
@@ -495,21 +630,26 @@ export async function sendWork(
         }
       : responseFormat && { response_format: responseFormat }),
   };
-  const response = await network(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      "Content-Type": "application/json",
-      ...(request.clientRequestId
-        ? { "X-Client-Request-Id": request.clientRequestId }
-        : {}),
-    },
-    body: JSON.stringify(
-      responses ? workResponsesBody(request, responseFormat, messages) : body,
-    ),
-    redirect: "error",
-    signal: AbortSignal.timeout(90_000),
-  });
+  const response = await startWorkRequest(authorization, (secret) =>
+    network(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+        ...(request.clientRequestId
+          ? { "X-Client-Request-Id": request.clientRequestId }
+          : {}),
+      },
+      body: JSON.stringify(
+        decision ??
+          (responses
+            ? workResponsesBody(request, responseFormat, messages)
+            : body),
+      ),
+      redirect: "error",
+      signal: AbortSignal.timeout(responsesOnly ? 10 * 60_000 : 90_000),
+    }),
+  );
   if ([400, 404, 413, 415, 422].includes(response.status) && files.length) {
     const payload = await response.json().catch(() => null);
     const unsupported = rejectedWorkFile(
@@ -539,9 +679,17 @@ export async function sendWork(
         .safeParse(response.headers.get("x-request-id")).data ?? completionId);
   if (!response.ok) throw new ProviderOutcomeUnknown(requestId);
   const native = responses ? readWorkResponse(payload) : undefined;
-  const parsed = completionSchema.safeParse(
-    responses ? native?.completion : payload,
-  );
+  const choice =
+    decision && request.decision
+      ? readWorkDecision(payload, request.decision, requestId)
+      : undefined;
+  let completion: unknown = payload;
+  if (decision) {
+    completion = choice?.completion;
+  } else if (responses) {
+    completion = native?.completion;
+  }
+  const parsed = completionSchema.safeParse(completion);
   if (!parsed.success || (router && parsed.data.usage.cost === undefined))
     throw new ProviderOutcomeUnknown(requestId);
   const { usage, choices, id } = parsed.data;
@@ -581,6 +729,18 @@ export async function sendWork(
       .div(1_000_000);
   }
   let text = choices[0].message.content ?? "";
+  if (request.decision && !decision) {
+    // A JSON completion only authorizes choices offered for this input.
+    try {
+      const proposed: unknown = JSON.parse(text);
+      const allowed = request.decision.choices.find(({ result }) =>
+        isDeepStrictEqual(proposed, JSON.parse(result)),
+      );
+      text = allowed?.result ?? "";
+    } catch {
+      text = "";
+    }
+  }
   let actionId: string | undefined;
   let cartSelection: IWorkCartSelection | undefined;
   let artifactText: string | undefined;
@@ -682,6 +842,7 @@ export async function sendWork(
   }
   return {
     providerRequestId: requestId ?? id,
+    ...(choice && { decisionAnswer: choice.answer }),
     ...(native?.state && { responseState: native.state }),
     text,
     actionId,
@@ -703,16 +864,18 @@ export async function sendWork(
 // The generation endpoint returns usage and cost. It does not return the original answer.
 export async function readWorkUsage(
   id: string,
-  secret: string,
+  authorization: TWorkRequestAuthorization,
   network: typeof fetch = fetch,
 ) {
   const url = new URL("https://openrouter.ai/api/v1/generation");
   url.searchParams.set("id", id);
-  const response = await network(url, {
-    headers: { Authorization: `Bearer ${secret}` },
-    redirect: "error",
-    signal: AbortSignal.timeout(15_000),
-  });
+  const response = await startWorkRequest(authorization, (secret) =>
+    network(url, {
+      headers: { Authorization: `Bearer ${secret}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    }),
+  );
   if (!response.ok) return null;
   const data = z
     .object({

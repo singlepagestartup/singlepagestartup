@@ -181,7 +181,7 @@ export const recommendations: Record<"ru" | "en", ISetupRecommendation[]> = {
       steps: [
         "Для сводок безопасности и обработки заказов пользователей создайте Agent со Slug «rbac-module-subjects-check», Variant «default» и Interval «* * * * *» — раз в минуту.",
         "Для повторной отправки обычных уведомлений со статусом new: Slug «notification-module-topics-send-all». Для удаления устаревших сообщений Broadcast: «broadcast-module-messages-delete-expired». Укажите подходящий Interval в формате cron.",
-        "Запись расписания сама не запускает сервер. Планировщик развёртывания должен регулярно вызывать /api/agent/agents/cron; при локальной установке это нужно настроить отдельно. Повторы сводок контролируются отдельно и не попадают в обычную рассылку.",
+        "Планировщик установки вызывает /api/agent/agents/cron с ключом оператора. При локальной установке настройте этот вызов отдельно. Повторы сводок контролируются отдельно и не попадают в обычную рассылку.",
       ],
       links: [{ label: "Задачи Agent", path: "agent/agent" }],
     },
@@ -258,7 +258,7 @@ export const recommendations: Record<"ru" | "en", ISetupRecommendation[]> = {
       steps: [
         "For security summaries and Subject order processing, create an Agent with Slug rbac-module-subjects-check, Variant default and Interval * * * * * (every minute).",
         "To retry ordinary notifications with status new, use Slug notification-module-topics-send-all. To remove expired Broadcast messages, use broadcast-module-messages-delete-expired. Set a suitable cron Interval.",
-        "A schedule record does not start the server. The deployment scheduler must call /api/agent/agents/cron regularly; configure this separately for a local installation. Summary retries are bounded independently and are excluded from ordinary delivery.",
+        "The deployment scheduler calls /api/agent/agents/cron with the operator credential. Configure this call separately for a local installation. Summary retries are bounded independently and are excluded from ordinary delivery.",
       ],
       links: [{ label: "Agent tasks", path: "agent/agent" }],
     },

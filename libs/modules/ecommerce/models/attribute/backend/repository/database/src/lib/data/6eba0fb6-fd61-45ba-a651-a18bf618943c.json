@@ -1,8 +1,9 @@
 {
   "id": "6eba0fb6-fd61-45ba-a651-a18bf618943c",
   "createdAt": "2026-11-26T14:02:01.830Z",
-  "updatedAt": "2026-11-28T12:36:19.561Z",
+  "updatedAt": "2026-12-02T01:05:19.336Z",
   "variant": "default",
+  "bankPrice": null,
   "number": null,
   "boolean": null,
   "date": null,

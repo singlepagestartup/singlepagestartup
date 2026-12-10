@@ -1,7 +1,7 @@
 import type { CRUDService } from "@sps/shared-backend-api";
 import type { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
-import type { Table as Link } from "@sps/ecommerce/relations/offers-to-offers/backend/repository/database";
+import type { Table as Link } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/backend/repository/database";
 import type { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/repository/database";
 import type { Table as ProductAttribute } from "@sps/ecommerce/relations/products-to-attributes/backend/repository/database";
 import type { Table as StoreAttribute } from "@sps/ecommerce/relations/stores-to-attributes/backend/repository/database";
@@ -12,7 +12,9 @@ import type { Table as ValueCurrency } from "@sps/ecommerce/relations/attributes
 import type { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
 
 export interface IConstructorProps {
-  offers: Pick<CRUDService<typeof Table.$inferSelect>, "find">;
+  offers: Pick<CRUDService<typeof Table.$inferSelect>, "find"> & {
+    bankOfferIds?: (ids: string[]) => Promise<string[]>;
+  };
   products: Pick<CRUDService<typeof Product.$inferSelect>, "find">;
   links: Pick<CRUDService<typeof Link.$inferSelect>, "find">;
   offerAttributes: Pick<
@@ -78,14 +80,14 @@ export class Service {
     const sourceIds = siblings.map((offer) => offer.id);
     const links = await this.list(
       this.dependencies.links,
-      "sourceOfferId",
+      "sourceStoresToProductsId",
       sourceIds,
     );
     const options = links.filter((link) => link.variant !== "fulfilled-by");
     const fulfilment = await this.list(
       this.dependencies.links,
-      "sourceOfferId",
-      options.map((link) => link.targetOfferId),
+      "sourceStoresToProductsId",
+      options.map((link) => link.targetStoresToProductsId),
     );
     const providers = [
       ...new Map(
@@ -97,22 +99,24 @@ export class Service {
     const offerIds = [
       ...roots,
       ...sourceIds,
-      ...options.map((link) => link.targetOfferId),
-      ...providers.map((link) => link.targetOfferId),
+      ...options.map((link) => link.targetStoresToProductsId),
+      ...providers.map((link) => link.targetStoresToProductsId),
     ];
     const offers = await this.list(this.dependencies.offers, "id", offerIds);
     const productIds = offers.map((offer) => offer.productId);
     const storeIds = offers.map((offer) => offer.storeId);
-    const [products, byOffer, byProduct, byStore] = await Promise.all([
-      this.list(this.dependencies.products, "id", productIds),
-      this.list(
-        this.dependencies.offerAttributes,
-        "storesToProductsId",
-        offerIds,
-      ),
-      this.list(this.dependencies.productAttributes, "productId", productIds),
-      this.list(this.dependencies.storeAttributes, "storeId", storeIds),
-    ]);
+    const [products, byOffer, byProduct, byStore, bankOfferIds] =
+      await Promise.all([
+        this.list(this.dependencies.products, "id", productIds),
+        this.list(
+          this.dependencies.offerAttributes,
+          "storesToProductsId",
+          offerIds,
+        ),
+        this.list(this.dependencies.productAttributes, "productId", productIds),
+        this.list(this.dependencies.storeAttributes, "storeId", storeIds),
+        this.dependencies.offers.bankOfferIds?.(offerIds) ?? [],
+      ]);
     const ids = [...byOffer, ...byProduct, ...byStore].map(
       (row) => row.attributeId,
     );
@@ -121,7 +125,7 @@ export class Service {
       this.list(this.dependencies.keyValues, "attributeId", ids),
       this.list(this.dependencies.valueCurrencies, "attributeId", ids),
     ]);
-    const [keys, currencies] = await Promise.all([
+    const [keys, linkedCurrencies, usdCurrencies] = await Promise.all([
       this.list(
         this.dependencies.attributeKeys,
         "id",
@@ -132,7 +136,15 @@ export class Service {
         "id",
         currencyLinks.map((row) => row.billingModuleCurrencyId),
       ),
+      products.some(({ kind }) => kind === "service")
+        ? this.list(this.dependencies.currencies, "slug", ["usd"])
+        : [],
     ]);
+    const currencies = [
+      ...new Map(
+        [...linkedCurrencies, ...usdCurrencies].map((row) => [row.id, row]),
+      ).values(),
+    ];
     const keyById = new Map(keys.map((key) => [key.id, key]));
     const attrById = new Map(attributes.map((attr) => [attr.id, attr]));
     const currenciesByAttribute = new Map<string, string[]>();
@@ -175,6 +187,7 @@ export class Service {
       return grouped;
     }
     return {
+      bankOfferIds: new Set(bankOfferIds),
       offers: new Map(offers.map((offer) => [offer.id, offer])),
       products: new Map(products.map((product) => [product.id, product])),
       links: options,
@@ -200,7 +213,11 @@ export class Service {
         params: {
           filters: {
             and: [
-              { column: "targetOfferId", method: "eq", value: offerId },
+              {
+                column: "targetStoresToProductsId",
+                method: "eq",
+                value: offerId,
+              },
               { column: "variant", method: "eq", value: "delivery" },
             ],
           },

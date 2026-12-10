@@ -1,0 +1,15 @@
+{
+  "id": "696b9588-4f00-400d-9ed9-830f96fea034",
+  "createdAt": "2026-12-02T18:55:12.519Z",
+  "updatedAt": "2026-12-02T18:55:12.519Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "stable-scarlet-lemming-4983"
+}

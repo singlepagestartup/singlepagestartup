@@ -1,0 +1,17 @@
+{
+  "id": "7d711cab-913b-488f-ac15-6b73b1a4c6c2",
+  "createdAt": "2026-12-08T14:38:32.210Z",
+  "updatedAt": "2026-12-08T14:38:32.210Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "proud-bronze-salamander-5450"
+}

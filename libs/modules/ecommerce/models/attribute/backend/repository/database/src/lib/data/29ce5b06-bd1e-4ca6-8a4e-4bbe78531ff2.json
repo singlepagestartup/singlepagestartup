@@ -1,0 +1,17 @@
+{
+  "id": "29ce5b06-bd1e-4ca6-8a4e-4bbe78531ff2",
+  "createdAt": "2026-12-02T18:55:12.519Z",
+  "updatedAt": "2026-12-02T18:55:12.519Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "endless-aquamarine-aardvark-3361"
+}

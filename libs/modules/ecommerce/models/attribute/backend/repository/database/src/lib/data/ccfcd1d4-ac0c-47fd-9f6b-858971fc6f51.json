@@ -1,0 +1,15 @@
+{
+  "id": "ccfcd1d4-ac0c-47fd-9f6b-858971fc6f51",
+  "createdAt": "2026-12-03T23:15:50.207Z",
+  "updatedAt": "2026-12-03T23:15:50.207Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "moral-brown-tiglon-948"
+}

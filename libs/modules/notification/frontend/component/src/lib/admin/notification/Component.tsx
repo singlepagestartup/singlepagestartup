@@ -4,14 +4,16 @@ import { Component as ParentComponent } from "@sps/notification/models/notificat
 import { Component as TopicsToNotifications } from "@sps/notification/relations/topics-to-notifications/frontend/component";
 import { Component as NotificationsToTemplates } from "@sps/notification/relations/notifications-to-templates/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -22,6 +24,7 @@ export function Component() {
 
               return (
                 <TopicsToNotifications
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -47,6 +50,7 @@ export function Component() {
 
               return (
                 <NotificationsToTemplates
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

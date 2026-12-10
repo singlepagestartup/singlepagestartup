@@ -1,0 +1,15 @@
+{
+  "id": "59c2b4d9-e980-47ac-9527-2af59262c2e8",
+  "createdAt": "2026-12-08T13:34:20.458Z",
+  "updatedAt": "2026-12-08T13:34:20.458Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "devoted-red-wildfowl-6047"
+}

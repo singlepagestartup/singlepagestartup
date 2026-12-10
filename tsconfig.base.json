@@ -111,6 +111,9 @@
         "./tools/plugins/sps-generator-plugin/src/index.ts"
       ],
       "@sps/startup/*": ["./libs/modules/startup/*"],
+      "@sps/ui-adapter/metadata-editor": [
+        "./libs/shared/ui/adapter/src/lib/metadata-editor/index.tsx"
+      ],
       "@sps/ui-adapter/toast": [
         "./libs/shared/ui/adapter/src/lib/toast/index.tsx"
       ],

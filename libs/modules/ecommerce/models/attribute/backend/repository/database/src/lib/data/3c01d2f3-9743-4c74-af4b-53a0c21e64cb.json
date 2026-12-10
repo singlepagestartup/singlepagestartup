@@ -1,0 +1,15 @@
+{
+  "id": "3c01d2f3-9743-4c74-af4b-53a0c21e64cb",
+  "createdAt": "2026-12-08T14:53:36.110Z",
+  "updatedAt": "2026-12-08T14:53:36.110Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "objective-salmon-rabbit-7645"
+}

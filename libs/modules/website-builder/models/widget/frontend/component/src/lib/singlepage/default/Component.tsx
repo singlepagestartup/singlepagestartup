@@ -39,6 +39,7 @@ export function Component(props: IComponentPropsExtended) {
         ) : null}
         <div className="mx-auto my-5 max-w-md flex flex-col sm:flex-row justify-center md:mt-8 gap-4">
           <WidgetsToButtonsArrays
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -73,6 +74,7 @@ export function Component(props: IComponentPropsExtended) {
         {props.children}
         <div className="w-full">
           <WidgetsToFileStorageFiles
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -106,6 +108,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
         <div className="w-full flex">
           <WidgetsToSliders
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -139,6 +142,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
         <div className="w-full flex">
           <WidgetsToFeatures
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{

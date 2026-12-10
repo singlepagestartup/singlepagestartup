@@ -51,6 +51,8 @@ If you encounter a mismatch:
 
 ## Verification Approach
 
+Run database-backed checks against the [connected development database](../../contracts/engineering/repository-context.md#connected-development-database).
+
 Follow `AGENTS.md`, "Validation timing and machine resources". Collect each
 phase's success criteria during implementation. Run the checks only after the
 requested changes are complete, before a commit or final results message. When

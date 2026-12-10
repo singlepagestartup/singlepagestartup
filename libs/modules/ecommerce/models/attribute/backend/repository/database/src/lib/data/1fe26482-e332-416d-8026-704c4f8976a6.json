@@ -1,0 +1,17 @@
+{
+  "id": "1fe26482-e332-416d-8026-704c4f8976a6",
+  "createdAt": "2026-12-08T14:17:25.027Z",
+  "updatedAt": "2026-12-08T14:17:25.027Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "crazy-gray-centipede-6976"
+}

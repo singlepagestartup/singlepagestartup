@@ -1,0 +1,15 @@
+{
+  "id": "962e6c00-7153-44c5-9689-55c837397502",
+  "createdAt": "2026-12-03T23:16:38.402Z",
+  "updatedAt": "2026-12-03T23:16:38.402Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "repulsive-bronze-bison-401"
+}

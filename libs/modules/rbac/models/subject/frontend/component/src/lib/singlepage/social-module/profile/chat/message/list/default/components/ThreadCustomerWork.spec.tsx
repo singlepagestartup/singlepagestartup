@@ -12,14 +12,10 @@ import type {
 } from "@sps/rbac/models/subject/sdk/model";
 import { ThreadCustomerWork, ThreadOrderStage } from "./ThreadCustomerWork";
 import { OrderPaymentButtons } from "./OrderPaymentButtons";
-import { ResultReview } from "../../../../../../../ecommerce-module/order/create-default/customer-work/ResultReview";
+import { OrderResult } from "../../../../../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 
 const mockChatCheckout = jest.fn();
 const mockOrderWorkRead = jest.fn();
-const mockOrderDecision = jest.fn();
-const mockUseOrderDecision = jest.fn(() => ({
-  mutateAsync: mockOrderDecision,
-}));
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: jest.fn() }),
 }));
@@ -32,7 +28,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     orderWork: {
       read: () => mockOrderWorkRead(),
-      decision: () => mockUseOrderDecision(),
     },
     changeCustomerWork: () => ({ mutateAsync: mockChatCheckout }),
     identityFind: () => ({}),
@@ -81,7 +76,6 @@ const work: ICustomerWorkView = {
 
 beforeEach(() => {
   mockOrderWorkRead.mockReset().mockReturnValue({});
-  mockUseOrderDecision.mockClear();
 });
 
 function renderOrder(order: ICustomerWorkView) {
@@ -104,8 +98,6 @@ it("keeps attachment preview access without purchase actions for staff", () => {
     taskId: "task",
     storeId: "store",
     state: "awaiting-result",
-    acceptedFileId: null,
-    paidFileId: null,
     files: [
       {
         id: "version",
@@ -127,25 +119,22 @@ it("keeps attachment preview access without purchase actions for staff", () => {
     checkoutHref: "/checkout",
     onReadArtifact: jest.fn(),
   };
-  const { rerender } = render(<ResultReview {...props} work={order} />);
+  const { rerender } = render(<OrderResult {...props} work={order} />);
   expect(screen.queryByRole("combobox")).toBeNull();
-  expect(screen.getByRole("button", { name: "Download preview" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Draft/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /accept|decline/i })).toBeNull();
   rerender(
-    <ResultReview
+    <OrderResult
       {...props}
       work={{
         ...order,
         state: "awaiting-payment",
-        acceptedFileId: "version",
       }}
     />,
   );
   expect(
     screen.queryByRole("link", { name: "Continue to payment" }),
   ).toBeNull();
-  expect(mockUseOrderDecision).not.toHaveBeenCalled();
-  expect(mockOrderDecision).not.toHaveBeenCalled();
 });
 
 it("shows the paid original without a version selector", () => {
@@ -162,8 +151,6 @@ it("shows the paid original without a version selector", () => {
     taskId: "task",
     storeId: "store",
     state: "delivered",
-    acceptedFileId: "paid",
-    paidFileId: "paid",
     files: [
       version,
       {
@@ -184,9 +171,9 @@ it("shows the paid original without a version selector", () => {
     work: order,
     onReadArtifact: jest.fn(),
   };
-  render(<ResultReview {...props} />);
+  render(<OrderResult {...props} />);
   expect(screen.queryByRole("combobox")).toBeNull();
-  expect(screen.getByText("Paid")).toBeTruthy();
+  expect(screen.getByText("Delivered")).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "Download original" }),
   ).toBeTruthy();
@@ -274,13 +261,11 @@ it("keeps the manager section visible while the buyer’s handoff is pending", (
   ).toBeNull();
 });
 
-const accepted: IOrderWorkView = {
+const awaitingPayment: IOrderWorkView = {
   orderId: "order",
   storeId: "store",
   taskId: "task",
   state: "awaiting-payment",
-  acceptedFileId: "v2",
-  paidFileId: null,
   files: [
     {
       id: "v1",
@@ -305,8 +290,8 @@ const accepted: IOrderWorkView = {
   deliveryStatus: "pending",
 };
 
-it("links the accepted file to the checkout of its exact order and official offer", () => {
-  mockOrderWorkRead.mockReturnValue({ data: accepted });
+it("links the draft to the checkout of its exact order and official offer", () => {
+  mockOrderWorkRead.mockReturnValue({ data: awaitingPayment });
   renderOrder({
     ...work,
     productSlug: "old-slug",
@@ -323,7 +308,7 @@ it("links the accepted file to the checkout of its exact order and official offe
       offerId: "exact-offer",
     },
   });
-  expect(screen.getByText(/Файл принят.*500/)).toBeTruthy();
+  expect(screen.getByText("Ожидает оплаты")).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "Перейти к оплате" }).getAttribute("href"),
   ).toBe(
@@ -331,56 +316,12 @@ it("links the accepted file to the checkout of its exact order and official offe
   );
 });
 
-it("binds revision requests to the current preview without an inline form", async () => {
-  const pending = {
-    ...accepted,
-    state: "awaiting-result" as const,
-    acceptedFileId: null,
-  };
-  const review = (fileId: string) => (
-    <ResultReview
-      subjectId="buyer"
-      work={pending}
-      language="ru"
-      promptMessageId="review-message"
-      prompt={{
-        fileId,
-        acceptText: "Принять файл",
-        declineText: "Запросить правки",
-      }}
-    />
-  );
-  const { rerender } = render(review("v1"));
-  expect(screen.queryByRole("button")).toBeNull();
-  rerender(review("v2"));
-  expect(
-    (screen.getByRole("button", { name: "Принять файл" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Запросить правки" }));
-  expect(screen.queryByRole("textbox")).toBeNull();
-  await waitFor(() =>
-    expect(mockOrderDecision).toHaveBeenCalledWith({
-      id: "buyer",
-      orderId: "order",
-      data: {
-        operation: "request-changes",
-        fileId: "v2",
-        messageId: "review-message",
-        storeId: "store",
-        taskId: "task",
-        operationKey: expect.any(String),
-      },
-    }),
-  );
-});
-
 it("starts conversational checkout and leaves paid documents in their own messages", () => {
   mockChatCheckout.mockResolvedValue({});
-  mockOrderWorkRead.mockReturnValue({ data: accepted });
+  mockOrderWorkRead.mockReturnValue({ data: awaitingPayment });
   const stage = (
     orderStep:
-      "review" | "ecommerce-module-order-payment" | "order-file-delivery",
+      "ecommerce-module-order-payment" | "order-file-delivery" | undefined,
   ) => (
     <ThreadOrderStage
       subjectId="buyer"
@@ -392,7 +333,7 @@ it("starts conversational checkout and leaves paid documents in their own messag
       language="en"
     />
   );
-  const { rerender } = render(stage("review"));
+  const { rerender } = render(stage(undefined));
   expect(screen.queryByLabelText("Payment method")).toBeNull();
   rerender(stage("ecommerce-module-order-payment"));
   expect(mockChatCheckout).toHaveBeenCalledWith(
@@ -415,9 +356,8 @@ it("starts conversational checkout and leaves paid documents in their own messag
   ).toBeNull();
   mockOrderWorkRead.mockReturnValue({
     data: {
-      ...accepted,
+      ...awaitingPayment,
       state: "paid",
-      paidFileId: accepted.acceptedFileId,
       receipt: { id: "receipt", path: "/receipt" },
     },
   });
@@ -428,9 +368,8 @@ it("starts conversational checkout and leaves paid documents in their own messag
   expect(screen.queryByRole("button", { name: "Download receipt" })).toBeNull();
   mockOrderWorkRead.mockReturnValue({
     data: {
-      ...accepted,
+      ...awaitingPayment,
       state: "delivered",
-      paidFileId: accepted.acceptedFileId,
       deliveryStatus: "available",
       result: { id: "original", path: "/original" },
     },
@@ -444,13 +383,13 @@ it("starts conversational checkout and leaves paid documents in their own messag
   ).toBeNull();
 });
 
-it("hides checkout when the accepted file was invalidated", () => {
+it("hides checkout when the draft was invalidated", () => {
   mockOrderWorkRead.mockReturnValue({
     data: {
-      ...accepted,
+      ...awaitingPayment,
       files: [
-        accepted.files[0],
-        { ...accepted.files[1], invalidatedByCartEdit: true },
+        awaitingPayment.files[0],
+        { ...awaitingPayment.files[1], invalidatedByCartEdit: true },
       ],
     },
   });
@@ -461,7 +400,7 @@ it("hides checkout when the accepted file was invalidated", () => {
 
 it("discards order work from a different scope", () => {
   mockOrderWorkRead.mockReturnValue({
-    data: { ...accepted, orderId: "another-order" },
+    data: { ...awaitingPayment, orderId: "another-order" },
   });
   renderOrder(work);
   expect(screen.queryByText(/Принята версия/)).toBeNull();
@@ -471,34 +410,30 @@ it("discards order work from a different scope", () => {
 it("makes the receipt available while the buyer waits for the employee to send the file", () => {
   mockOrderWorkRead.mockReturnValue({
     data: {
-      ...accepted,
+      ...awaitingPayment,
       state: "paid",
-      paidFileId: "v2",
       receipt: { id: "receipt", path: "/receipt" },
     },
   });
   renderOrder(work);
-  expect(
-    screen.getByText("Оплата подтверждена. Ожидаем файл от исполнителя."),
-  ).toBeTruthy();
+  expect(screen.getByText("Оплачен")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Скачать чек" })).toBeTruthy();
   expect(screen.queryByText(/Принята версия/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Скачать оригинал" })).toBeNull();
 });
 
-it("shows the original and receipt after the employee sends the accepted file", () => {
+it("shows the original and receipt after the employee sends the draft", () => {
   mockOrderWorkRead.mockReturnValue({
     data: {
-      ...accepted,
+      ...awaitingPayment,
       state: "delivered",
-      paidFileId: "v2",
       result: { id: "original-2", path: "/original-2" },
       receipt: { id: "receipt", path: "/receipt" },
       deliveryStatus: "available",
     },
   });
   renderOrder(work);
-  expect(screen.getByText("Оплачено")).toBeTruthy();
+  expect(screen.getByText("Вручён")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Скачать оригинал" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Скачать чек" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Перейти к оплате" })).toBeNull();

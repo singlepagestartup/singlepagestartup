@@ -1,0 +1,17 @@
+{
+  "id": "938a4a23-4a04-45cf-8d22-e36ec96638fb",
+  "createdAt": "2026-12-02T18:55:00.373Z",
+  "updatedAt": "2026-12-02T18:55:00.373Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "musical-scarlet-butterfly-3417"
+}

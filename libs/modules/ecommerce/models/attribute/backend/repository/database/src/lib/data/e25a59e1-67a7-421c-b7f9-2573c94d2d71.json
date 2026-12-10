@@ -1,0 +1,17 @@
+{
+  "id": "e25a59e1-67a7-421c-b7f9-2573c94d2d71",
+  "createdAt": "2026-12-08T13:33:01.113Z",
+  "updatedAt": "2026-12-08T13:33:01.113Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "determined-apricot-otter-2556"
+}

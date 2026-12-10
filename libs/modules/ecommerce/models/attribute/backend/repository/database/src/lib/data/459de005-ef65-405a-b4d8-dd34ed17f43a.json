@@ -1,0 +1,15 @@
+{
+  "id": "459de005-ef65-405a-b4d8-dd34ed17f43a",
+  "createdAt": "2026-12-08T13:31:36.820Z",
+  "updatedAt": "2026-12-08T13:31:36.820Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "strong-moccasin-parrot-7401"
+}

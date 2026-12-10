@@ -1,4 +1,4 @@
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
+import { DepositWallets } from "../../billing/accounts/deposits";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceProductCheckoutInput } from "@sps/rbac/models/subject/sdk/model";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
@@ -7,7 +7,6 @@ import {
   assertSingleUnitPerOrder,
   providerMinorUnits,
 } from "@sps/backend-utils";
-import { paymentProviderPrecision } from "@sps/billing/models/payment-intent/sdk/model";
 
 export interface IExecuteProps {
   id: string;
@@ -55,20 +54,14 @@ export class Service {
       throw new Error("Not Found error. Product not found");
     }
     assertSingleUnitPerOrder(product, quantity);
-    if (
-      await new InitialGrantProducts(
-        this.service.modules.ecommerce.storesToProducts,
-      ).includes(product.id)
-    ) {
-      throw new Error(
-        "Permission error. Initial Free is available only through authentication bootstrap",
-      );
-    }
-    const offers =
+    const listedOffers =
       await this.service.modules.ecommerce.storesToProducts.offersForProduct({
         productId,
         ...(data.storeId ? { storeId: data.storeId } : {}),
       });
+    const offers = listedOffers.filter(
+      ({ settings }) => !settings?.closedForNewOrders,
+    );
     let offer;
     if (data.offerId) {
       offer = offers.find((candidate) => candidate.id === data.offerId);
@@ -139,7 +132,10 @@ export class Service {
     }
     providerMinorUnits(
       quote.amount,
-      paymentProviderPrecision(data.provider, currency),
+      this.service.modules.ecommerce.order.paymentIntent.paymentProviderPrecision(
+        data.provider,
+        currency,
+      ),
     );
     const entity = await this.service.findById({ id });
     if (!entity) {
@@ -166,6 +162,28 @@ export class Service {
         }
       }
     }
+    if (quote.walletDeposit && product.type !== "one_off") {
+      throw new Error(
+        "Configuration error. Wallet deposits require a one-off product",
+      );
+    }
+    if (
+      quote.walletDeposit &&
+      !this.service.modules.ecommerce.order.paymentIntent.isWalletDepositPaymentProvider(
+        data.provider,
+      )
+    ) {
+      throw new Error(
+        "Validation error. Selected payment provider is unavailable for wallet deposits",
+      );
+    }
+    const depositWalletId = quote.walletDeposit
+      ? await new DepositWallets(
+          this.service.module.subjectsToBillingModuleWallets,
+          this.service.modules.billing,
+          this.service.modules.ecommerce.storesToBillingModuleWallets,
+        ).select(id, quote, data.depositWalletId)
+      : undefined;
     const created = await this.service.ecommerceModuleOrderCreate({
       subjectId: id,
       productId,
@@ -183,6 +201,7 @@ export class Service {
       email: data.email,
       account: data.account,
       provider: data.provider,
+      ...(depositWalletId && { depositWalletId }),
       ecommerceModule: { orders: [{ id: created.orderId }] },
       comment: data.comment,
     });

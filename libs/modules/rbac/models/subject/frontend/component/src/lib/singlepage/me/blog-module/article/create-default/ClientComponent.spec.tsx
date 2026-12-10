@@ -59,12 +59,12 @@ beforeEach(() => {
   mutateAsync.mockReset();
 });
 
-function openDraft() {
+function openDraft(language = "en") {
   render(
     <Component
       isServer={false}
       variant="me-blog-module-article-create-default"
-      language="en"
+      language={language}
       authenticated
       data={{ id: "subject-1" } as any}
     />,
@@ -82,6 +82,42 @@ function openDraft() {
     target: { value: "category-1" },
   });
 }
+
+it.each([
+  ["ru", "ru"],
+  ["en", "en"],
+  ["fr", "en"],
+])(
+  "links guests and authors to the supported locale for %s",
+  (language, locale) => {
+    const props = {
+      isServer: false,
+      variant: "me-blog-module-article-create-default",
+      language,
+    } as const;
+    const view = render(<Component {...props} authenticated={false} />);
+    expect(screen.getByRole("link").getAttribute("href")).toBe(
+      `/${locale}/rbac/subject/authentication/select-method`,
+    );
+    view.rerender(
+      <Component {...props} authenticated data={{ id: "subject-1" } as any} />,
+    );
+    expect(screen.getByRole("link").getAttribute("href")).toBe(
+      `/${locale}/blog`,
+    );
+  },
+);
+
+it("opens a published article using the fallback locale and one encoded slug", async () => {
+  mutateAsync.mockResolvedValueOnce({ article: { slug: "editor notes #2" } });
+  openDraft("fr");
+  fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
+  await waitFor(() =>
+    expect(push).toHaveBeenCalledWith(
+      "/en/blog/articles/editor%20notes%20%232",
+    ),
+  );
+});
 
 it("preserves a rejected draft, then uses a new request ID after an explicit edit", async () => {
   mutateAsync

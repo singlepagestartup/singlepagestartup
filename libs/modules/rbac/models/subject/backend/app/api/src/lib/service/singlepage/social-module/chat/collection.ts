@@ -132,6 +132,7 @@ export class Service {
     const chats = await new ChatActivity(this.service).forChats(
       props.subjectId,
       allowedChats,
+      props.includeSubjectProfiles ? undefined : props.socialModuleProfileId,
     );
     if (!props.includeParticipants || !chats.length) {
       return chats;

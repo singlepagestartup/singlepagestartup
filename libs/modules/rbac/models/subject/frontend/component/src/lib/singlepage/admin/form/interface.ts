@@ -13,6 +13,9 @@ export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
 > {
+  subjectsToBillingModuleWallets?: ReactNode;
+  subjectsToExecutions?: ReactNode;
+  subjectsToFileStorageModuleFiles?: ReactNode;
   subjectsToEcommerceModuleStores?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
@@ -39,9 +42,6 @@ export interface IComponentProps extends IParentComponentProps<
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
   subjectsToBlogModuleArticles?: (
-    props: ISpsComponentBase & { data?: IModel },
-  ) => ReactNode;
-  subjectsToBillingModuleCurrencies?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;
 }

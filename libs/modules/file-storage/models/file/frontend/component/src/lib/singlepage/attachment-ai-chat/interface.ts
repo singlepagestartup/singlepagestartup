@@ -9,7 +9,6 @@ import type {
 
 export const variant = "attachment-ai-chat" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   layout?: IFilePreviewProps["layout"];
   apiProps?: IParent<IModel, typeof variant>["apiProps"] & {
     reactQueryOptions?: Partial<UseQueryOptions<IModel | undefined>>;

@@ -1,0 +1,15 @@
+{
+  "id": "e70c16b9-fecf-4fc0-9865-2713a6fc351c",
+  "createdAt": "2026-12-02T18:51:36.559Z",
+  "updatedAt": "2026-12-02T18:51:36.559Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "lucky-black-alpaca-431"
+}

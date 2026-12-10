@@ -1,0 +1,15 @@
+{
+  "id": "2d43e5b3-5f05-4d42-bdf8-87b3d756bae6",
+  "createdAt": "2026-12-08T13:34:06.940Z",
+  "updatedAt": "2026-12-08T13:34:06.940Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "helpless-silver-constrictor-5615"
+}

@@ -1,14 +1,18 @@
 import { Component as PaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
-import { isAdminRoute } from "@sps/shared-frontend-client-utils";
 
-export function Component(props: { url: string; isServer: boolean }) {
-  const isActive = isAdminRoute(props.url, "billing", "payment-intent");
-
+export function Component(props: {
+  href: string;
+  isActive: boolean;
+  language: string;
+  isServer: boolean;
+}) {
   return (
     <PaymentIntent
+      language={props.language}
       isServer={props.isServer}
       variant="admin-v2-sidebar-item"
-      isActive={isActive}
+      isActive={props.isActive}
+      href={props.href}
     />
   );
 }

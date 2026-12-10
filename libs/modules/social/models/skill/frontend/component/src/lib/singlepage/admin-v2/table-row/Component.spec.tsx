@@ -74,6 +74,7 @@ describe("GIVEN: social skill admin-v2 table row form wiring", () => {
     act(() => {
       root.render(
         <Component
+          language="en"
           isServer={false}
           module="social"
           name="skill"

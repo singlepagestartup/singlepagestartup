@@ -1,0 +1,15 @@
+{
+  "id": "4f36b365-d001-42e7-87df-5703f2d1b1c9",
+  "createdAt": "2026-12-03T23:16:07.047Z",
+  "updatedAt": "2026-12-03T23:16:07.047Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "rigid-maroon-falcon-448"
+}

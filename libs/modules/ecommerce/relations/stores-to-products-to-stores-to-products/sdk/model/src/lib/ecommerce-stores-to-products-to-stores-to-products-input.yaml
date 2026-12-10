@@ -1,0 +1,3 @@
+type: string
+description: JSON string
+example: '{"variant": "delivery", "orderIndex": 0, "className": "example-class", "sourceStoresToProductsId": "a1502fe0-f2b6-4b86-b626-161bfd4032e1", "targetStoresToProductsId": "57620823-77dd-4773-b79e-967585bdbccd"}'

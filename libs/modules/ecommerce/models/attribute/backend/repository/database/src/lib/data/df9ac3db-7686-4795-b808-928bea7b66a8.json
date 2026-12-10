@@ -1,0 +1,15 @@
+{
+  "id": "df9ac3db-7686-4795-b808-928bea7b66a8",
+  "createdAt": "2026-12-08T14:43:14.843Z",
+  "updatedAt": "2026-12-08T14:43:14.843Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "precise-fuchsia-guineafowl-3433"
+}

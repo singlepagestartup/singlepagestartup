@@ -19,6 +19,7 @@ export interface IProps {
   revalidate?: number;
   params?: {
     threadId?: string;
+    profileId?: string;
     variant?: typeof SUPPORT_THREAD_VARIANT;
     [key: string]: any;
   };

@@ -1,0 +1,17 @@
+{
+  "id": "0d0ff995-3839-4698-99c6-ec39508adaec",
+  "createdAt": "2026-11-22T18:21:16.112Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "immense-indigo-crawdad-2069"
+}

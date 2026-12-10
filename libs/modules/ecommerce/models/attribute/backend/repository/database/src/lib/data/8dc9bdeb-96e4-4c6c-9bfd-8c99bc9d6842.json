@@ -1,0 +1,17 @@
+{
+  "id": "8dc9bdeb-96e4-4c6c-9bfd-8c99bc9d6842",
+  "createdAt": "2026-12-08T14:52:56.326Z",
+  "updatedAt": "2026-12-08T14:52:56.326Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "supporting-maroon-woodpecker-2600"
+}

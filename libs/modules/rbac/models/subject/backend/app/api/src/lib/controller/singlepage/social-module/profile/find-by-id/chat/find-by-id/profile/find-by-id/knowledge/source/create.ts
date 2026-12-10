@@ -29,7 +29,7 @@ export class Handler {
       }
 
       const data = await readSourceDraft(c);
-      const storeId = c.get("storeEmployeeTrainingStoreId");
+      const employee = c.get("storeEmployeeTrainingScope");
       const title = data.title;
       const content = data.content.trim();
 
@@ -43,17 +43,21 @@ export class Handler {
         );
       }
 
-      const learned = await this.knowledge.create(actorId, {
-        profileId: targetSocialModuleProfileId,
-        storeId,
-        slug: data.operationKey
-          ? `profile-knowledge-${targetSocialModuleProfileId}-${data.operationKey}`
-          : undefined,
-        title,
-        content,
-        files: data.files,
-        orderIndex: toOrderIndex(data.orderIndex),
-      });
+      const learned = await this.knowledge.create(
+        actorId,
+        {
+          profileId: targetSocialModuleProfileId,
+          storeId: employee?.storeId,
+          slug: data.operationKey
+            ? `profile-knowledge-${targetSocialModuleProfileId}-${data.operationKey}`
+            : undefined,
+          title,
+          content,
+          files: data.files,
+          orderIndex: toOrderIndex(data.orderIndex),
+        },
+        await this.knowledge.knowledgeFor(employee),
+      );
 
       return c.json({
         data: learned.source,

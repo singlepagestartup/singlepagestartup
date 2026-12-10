@@ -61,6 +61,7 @@ function useThreadQuery<TData, IsIndex extends boolean>(
     `social.chats.${props.socialModuleChatId}.threads.${props.socialModuleThreadId}.messages`,
     `social.threads.${props.socialModuleThreadId}.messages`,
     "social.messages",
+    "social.profiles-to-messages",
   ];
   if (props.attachmentIndex || props.params?.attachmentMessageId) {
     topics.push(

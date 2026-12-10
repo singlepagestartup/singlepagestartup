@@ -21,7 +21,19 @@ it("projects a departed actor only through the selected authorized Action link",
     },
   } as any);
   const result = await service.enrich([{ id: "visible" }] as any);
-  expect(profilePresentation).toHaveBeenCalledTimes(1);
+  const [selected] = await service.enrich([
+    {
+      id: "visible",
+      variant: "chat-button",
+      payload: {
+        input: { value: "private choice" },
+        placement: "server receipt",
+        label: "Order tea",
+      },
+    },
+  ] as any);
+  expect(selected.payload).toEqual({ label: "Order tea" });
+  expect(profilePresentation).toHaveBeenCalledTimes(2);
   expect(profilePresentation).toHaveBeenCalledWith({ id: "departed" });
   expect(result[0].actorProfileIds).toEqual(["departed"]);
   expect(result[0].actorProfiles[0]).toEqual({

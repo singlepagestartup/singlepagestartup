@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { addMoney, getHttpErrorType } from "@sps/backend-utils";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
@@ -10,7 +10,7 @@ import {
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
 import { collectOrderLines, distinctDeliveries, lineDelivery } from "./utils";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
-import { Service as TokenExpenses } from "../token-expenses";
+import { Service as WorkExpenses } from "../work-expenses";
 import { Service as Checkout } from "./checkout";
 import type { ISubjectCustomerOrderDetails } from "@sps/rbac/models/subject/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
@@ -83,11 +83,12 @@ export class Service {
       if (!work || work.customerId !== subjectId || work.orderId !== orderId) {
         continue;
       }
-      const accepted = work.files.find(
-        (file) => file.id === work.acceptedFileId,
-      );
-      const price = work.paid ?? accepted;
-      if (price && !isTokenPaymentMode(work.paymentMode)) {
+      const price =
+        work.paid ??
+        (work.workPricing?.mode === "fixed-result"
+          ? work.workPricing
+          : undefined);
+      if (price && !isMeteredPaymentMode(work.paymentMode)) {
         workPrices.set(orderId, {
           price: price.price,
           currencyId: price.currencyId,
@@ -95,27 +96,23 @@ export class Service {
         currencyIds.add(price.currencyId);
       }
       if (orderId === requestedOrderId) {
-        if (isTokenPaymentMode(work.paymentMode)) {
-          const expenses = await new TokenExpenses(service).forOrder(work);
+        if (isMeteredPaymentMode(work.paymentMode)) {
+          const expenses = await new WorkExpenses(service).forOrder(work);
           if (expenses) {
-            exactCheckout.tokenExpenses = expenses;
+            exactCheckout.workExpenses = expenses;
           }
         }
         const includesResult =
-          isTokenPaymentMode(work.paymentMode) && deliveredOrderWorkFile(work);
+          isMeteredPaymentMode(work.paymentMode) &&
+          deliveredOrderWorkFile(work);
         if (work.paid) {
           exactCheckout.paidAt = work.paid.paidAt;
         }
-        const sharedDocument =
-          work.workTokenTariff &&
-          work.state === "completed" &&
-          work.sharedDocument;
         if (
           work.kind === "individual-service" &&
-          (sharedDocument ||
-            (work.deliveredAt &&
-              work.resultFileId &&
-              (work.paid || includesResult)))
+          work.deliveredAt &&
+          work.resultFileId &&
+          (work.paid || includesResult)
         ) {
           exactCheckout.delivery = [{ kind: "digital" }];
           const result = await service.orderWork.profileKnowledgeResult(
@@ -203,8 +200,16 @@ export class Service {
             link.orderLineId === line.id &&
             link.purchaseSnapshot?.charge.productId === line.productId,
         )?.purchaseSnapshot;
+        const walletLine = payment?.wallet?.lines.find(
+          (entry) =>
+            entry.lineId === line.id && entry.productId === line.productId,
+        );
         const charge = snapshot?.charge;
-        const quantity = charge?.quantity ?? saved?.quantity ?? line.quantity;
+        const quantity =
+          walletLine?.quantity ??
+          charge?.quantity ??
+          saved?.quantity ??
+          line.quantity;
         const historical = saved?.products?.find(
           (entry) => entry.id === line.productId,
         )?.title;
@@ -218,8 +223,10 @@ export class Service {
           title = { und: charge.title };
         }
         let price = checkout.money(
-          snapshot?.amount,
-          currencyById.get(snapshot?.currencyId ?? ""),
+          walletLine?.amount ?? snapshot?.amount,
+          currencyById.get(
+            (walletLine && payment?.currencyId) || snapshot?.currencyId || "",
+          ),
         );
         const checkoutCurrency = currencyById.get(payment?.currencyId ?? "");
         if (

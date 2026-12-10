@@ -1,0 +1,17 @@
+{
+  "id": "0e64be0d-2a61-4934-bf0b-3377d96a2c7c",
+  "createdAt": "2026-11-17T07:10:36.979Z",
+  "updatedAt": "2026-11-17T07:10:36.979Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "striped-ivory-sole-9768"
+}

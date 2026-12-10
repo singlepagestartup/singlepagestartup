@@ -41,7 +41,7 @@ describe("seller Product classification", () => {
     expect(
       catalogCreateOfferSchema.safeParse({
         ...offer,
-        settings: { requiresResultAcceptance: true },
+        settings: { workPaymentMode: "fixed-result" as const },
       }).success,
     ).toBe(true);
     expect(

@@ -1,0 +1,17 @@
+{
+  "id": "2a539709-b039-41d4-a090-a8f208a14d67",
+  "createdAt": "2026-12-02T18:55:20.156Z",
+  "updatedAt": "2026-12-02T18:55:20.156Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "icy-amethyst-constrictor-2149"
+}

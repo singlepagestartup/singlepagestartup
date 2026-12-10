@@ -1,0 +1,15 @@
+{
+  "id": "b1b0f4f7-c410-4d15-8548-aa67411a2c6a",
+  "createdAt": "2026-12-08T13:24:02.160Z",
+  "updatedAt": "2026-12-08T13:24:02.160Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "pale-amethyst-angelfish-5292"
+}

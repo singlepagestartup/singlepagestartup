@@ -2,7 +2,7 @@ import { Component as SharedIcon } from "../../../../shared/icon";
 import type { IComponentProps } from "./interface";
 
 const labels = {
-  locked: "Ожидает принятия превью",
+  locked: "Ожидает черновик",
   ready: "Готов к оплате",
   pending: "Ожидаем подтверждение оплаты",
   failed: "Оплата не прошла",

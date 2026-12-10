@@ -1,0 +1,15 @@
+{
+  "id": "8d75e84b-b6f9-41bb-b17c-f927040f70a4",
+  "createdAt": "2026-12-03T23:32:16.701Z",
+  "updatedAt": "2026-12-03T23:32:16.701Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "net-pink-tuna-6512"
+}

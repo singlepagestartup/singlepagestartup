@@ -1,0 +1,21 @@
+{
+  "className": "",
+  "id": "f4731c2b-fe2e-401c-85d6-94419f60b060",
+  "createdAt": "2026-10-27T08:40:59.294Z",
+  "updatedAt": "2026-12-02T00:50:15.017Z",
+  "variant": "landing-disclosure",
+  "title": {
+    "en": "Access, tokens and your materials",
+    "ru": "Доступ, токены и ваши материалы"
+  },
+  "subtitle": {
+    "en": "",
+    "ru": ""
+  },
+  "description": {
+    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Business brief work is paid for in USD from your bank wallet.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Cost of a brief\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"The charge equals twice the provider’s USD cost. The maximum charge per run is 1.50 USD.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Card deposits\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Choose your RUB wallet and enter the amount in rubles and kopecks. After payment confirmation, the full amount is added to the wallet. Cash refunds are reviewed individually.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Currency exchange\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Use your bank wallet to exchange RUB for USD. The bank shows the rate and fee before you confirm.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Support\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Initial requests receive a response within 24 hours. This is the first-response time; resolution time depends on the issue. We do not currently offer round-the-clock support chat.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Materials\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Before uploading, read how your materials are processed and stored. Deleting your account removes active data. Infrastructure backups may remain for up to six months.\"}]}]}",
+    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Работа над бизнес-брифом оплачивается в USD из банковского кошелька.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Стоимость брифа\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Стоимость работы равна удвоенной стоимости услуг ИИ-провайдера в USD. Лимит одного запуска — 1,50 USD.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Пополнение картой\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Выберите рублёвый кошелёк и укажите сумму в рублях и копейках. После подтверждения оплаты вся сумма поступит на этот кошелёк. Возврат денег рассматривается индивидуально.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Обмен валюты\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Обменяйте RUB на USD в банковском кошельке. Перед подтверждением банк покажет курс и комиссию.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Поддержка\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Первое обращение обрабатывается в течение 24 часов. Это срок первого ответа; срок решения зависит от вопроса. Круглосуточного чата поддержки сейчас нет.\"}]},{\"type\":\"heading\",\"attrs\":{\"level\":3},\"content\":[{\"type\":\"text\",\"text\":\"Материалы\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Перед загрузкой прочитайте, как обрабатываются и хранятся ваши материалы. При удалении аккаунта активные данные удаляются. Резервные копии инфраструктуры могут храниться до шести месяцев.\"}]}]}"
+  },
+  "adminTitle": "AI Chat: terms",
+  "slug": "ai-chat-editable-terms"
+}

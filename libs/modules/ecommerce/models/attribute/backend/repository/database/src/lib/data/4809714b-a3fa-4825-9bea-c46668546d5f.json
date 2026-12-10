@@ -1,0 +1,15 @@
+{
+  "id": "4809714b-a3fa-4825-9bea-c46668546d5f",
+  "createdAt": "2026-12-08T14:47:16.599Z",
+  "updatedAt": "2026-12-08T14:47:16.599Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "electronic-coffee-dog-3341"
+}

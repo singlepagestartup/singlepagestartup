@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Product attributes — SinglePageStartup",
+        "ru": "Атрибуты товаров — SinglePageStartup"
+      }
+    },
+    "seoDisplay": {
+      "twitterTitle": {
+        "en": "Product attributes — SinglePageStartup",
+        "ru": "Атрибуты товаров — SinglePageStartup"
+      },
+      "opengraphTitle": {
+        "en": "Product attributes — SinglePageStartup",
+        "ru": "Атрибуты товаров — SinglePageStartup"
+      },
+      "opengraphLocale": {
+        "en": "en_US",
+        "ru": "ru_RU"
+      }
+    }
+  },
+  "id": "ea8a664b-eacd-4dfd-9861-b6fb0c87fb77",
+  "title": "Product attributes",
+  "url": "/ecommerce/stores/[ecommerce.stores.slug]/products/attributes",
+  "slug": "store-product-attributes",
+  "description": "Description",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Product attributes"
+}

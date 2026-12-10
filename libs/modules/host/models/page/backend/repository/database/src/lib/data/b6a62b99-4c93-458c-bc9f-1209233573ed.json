@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Store Wallets — SinglePageStartup",
+        "ru": "Кошельки магазина — SinglePageStartup"
+      },
+      "description": {
+        "en": "View wallets linked to this store.",
+        "ru": "Кошельки, привязанные к этому магазину."
+      }
+    },
+    "seoDisplay": {
+      "twitterTitle": {
+        "en": "Store Wallets — SinglePageStartup",
+        "ru": "Кошельки магазина — SinglePageStartup"
+      },
+      "opengraphTitle": {
+        "en": "Store Wallets — SinglePageStartup",
+        "ru": "Кошельки магазина — SinglePageStartup"
+      },
+      "opengraphLocale": {
+        "en": "en_US",
+        "ru": "ru_RU"
+      },
+      "twitterDescription": {
+        "en": "View wallets linked to this store.",
+        "ru": "Кошельки, привязанные к этому магазину."
+      },
+      "opengraphDescription": {
+        "en": "View wallets linked to this store.",
+        "ru": "Кошельки, привязанные к этому магазину."
+      }
+    }
+  },
+  "id": "b6a62b99-4c93-458c-bc9f-1209233573ed",
+  "title": "Store Wallets",
+  "url": "/ecommerce/stores/[ecommerce.stores.slug]/wallets",
+  "slug": "store-wallets",
+  "description": "View wallets linked to this store.",
+  "createdAt": "2026-12-04T00:54:44.341Z",
+  "updatedAt": "2026-12-04T00:54:44.341Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store Wallets"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "68d46394-678f-48a3-9228-539654920a60",
+  "createdAt": "2026-12-08T14:45:14.790Z",
+  "updatedAt": "2026-12-08T14:45:14.790Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "chronic-sapphire-gecko-8564"
+}

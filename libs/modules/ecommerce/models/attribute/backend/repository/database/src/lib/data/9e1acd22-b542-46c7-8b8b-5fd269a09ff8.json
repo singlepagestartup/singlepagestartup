@@ -1,0 +1,15 @@
+{
+  "id": "9e1acd22-b542-46c7-8b8b-5fd269a09ff8",
+  "createdAt": "2026-12-02T18:51:02.481Z",
+  "updatedAt": "2026-12-02T18:51:02.481Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "fit-teal-crow-2851"
+}

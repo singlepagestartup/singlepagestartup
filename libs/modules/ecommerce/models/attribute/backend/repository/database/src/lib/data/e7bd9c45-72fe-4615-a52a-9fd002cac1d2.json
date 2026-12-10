@@ -1,0 +1,15 @@
+{
+  "id": "e7bd9c45-72fe-4615-a52a-9fd002cac1d2",
+  "createdAt": "2026-12-08T14:53:37.672Z",
+  "updatedAt": "2026-12-08T14:53:37.672Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "abundant-purple-ostrich-9800"
+}

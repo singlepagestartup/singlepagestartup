@@ -59,6 +59,7 @@ export function Component(props: IComponentPropsExtended) {
     >
       <div className="flex flex-col gap-6">
         <Source
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="sourceId"
@@ -66,6 +67,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <FileStorageModuleFile
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"

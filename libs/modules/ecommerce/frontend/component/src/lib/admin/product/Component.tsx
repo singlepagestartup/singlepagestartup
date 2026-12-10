@@ -9,14 +9,16 @@ import { Component as ProductsToFileStorageModuleWidgets } from "@sps/ecommerce/
 import { Component as ProductsToWebsiteBuilderModuleWidgets } from "@sps/ecommerce/relations/products-to-website-builder-module-widgets/frontend/component";
 import { Component as WidgetsToProducts } from "@sps/ecommerce/relations/widgets-to-products/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -27,6 +29,7 @@ export function Component() {
 
               return (
                 <ProductsToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -52,6 +55,7 @@ export function Component() {
 
               return (
                 <WidgetsToProducts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -77,6 +81,7 @@ export function Component() {
 
               return (
                 <ProductsToFileStorageModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -102,6 +107,7 @@ export function Component() {
 
               return (
                 <ProductsToWebsiteBuilderModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -127,6 +133,7 @@ export function Component() {
 
               return (
                 <CategoriesToProducts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -152,6 +159,7 @@ export function Component() {
 
               return (
                 <StoresToProducts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -177,6 +185,7 @@ export function Component() {
 
               return (
                 <OrdersToProducts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

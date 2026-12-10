@@ -1,0 +1,17 @@
+{
+  "id": "731f5b49-77db-49f5-8e4c-87d7e336f5ad",
+  "createdAt": "2026-12-08T13:24:01.988Z",
+  "updatedAt": "2026-12-08T13:24:01.988Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "cool-beige-cockroach-8767"
+}

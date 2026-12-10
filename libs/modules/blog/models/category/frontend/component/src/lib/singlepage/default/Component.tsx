@@ -31,6 +31,7 @@ export const Component = memo(function Component(
       )}
     >
       <CategoriesToArticles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

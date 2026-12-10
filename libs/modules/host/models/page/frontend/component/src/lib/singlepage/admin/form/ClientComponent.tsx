@@ -69,7 +69,6 @@ export function Component(props: IComponentPropsExtended) {
       status={status}
     >
       <div className="flex flex-col gap-6">
-        <MetadataField form={form} />
         <FormField
           ui="shadcn"
           type="text"
@@ -125,6 +124,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToLayouts
           ? props.pagesToLayouts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -133,6 +133,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToMetadata
           ? props.pagesToMetadata({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -141,11 +142,13 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.pagesToWidgets
           ? props.pagesToWidgets({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
             })
           : null}
+        <MetadataField form={form} />
       </div>
     </ParentAdminForm>
   );

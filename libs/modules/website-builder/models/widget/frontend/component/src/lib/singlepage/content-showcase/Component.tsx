@@ -42,6 +42,7 @@ export function Component(props: IComponentPropsExtended) {
             </div>
           </header>
           <WidgetsToFeatures
+            language={props.language}
             isServer={isServer}
             variant="find"
             apiProps={{

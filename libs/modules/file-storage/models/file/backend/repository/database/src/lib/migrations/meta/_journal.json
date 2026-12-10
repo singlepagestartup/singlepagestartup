@@ -50,6 +50,13 @@
       "when": 1795524644167,
       "tag": "0006_confused_victor_mancha",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796235813362,
+      "tag": "0007_narrow_frank_castle",
+      "breakpoints": true
     }
   ]
 }

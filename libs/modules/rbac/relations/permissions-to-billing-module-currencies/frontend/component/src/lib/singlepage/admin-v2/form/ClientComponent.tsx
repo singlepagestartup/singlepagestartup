@@ -99,6 +99,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Permission
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="permissionId"
@@ -106,6 +107,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <BillingModuleCurrency
+          language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
           formFieldName="billingModuleCurrencyId"

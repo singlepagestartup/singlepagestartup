@@ -3,10 +3,12 @@
   "createdAt": "2026-11-26T14:02:43.204Z",
   "updatedAt": "2026-11-26T14:02:43.204Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "4900",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "price",
   "slug": "crazy-fuchsia-tahr-8084"

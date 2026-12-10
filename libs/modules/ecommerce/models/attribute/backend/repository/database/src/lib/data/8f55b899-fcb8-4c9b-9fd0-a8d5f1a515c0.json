@@ -1,0 +1,15 @@
+{
+  "id": "8f55b899-fcb8-4c9b-9fd0-a8d5f1a515c0",
+  "createdAt": "2026-12-08T13:29:44.803Z",
+  "updatedAt": "2026-12-08T13:29:44.803Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "solar-green-vicuna-393"
+}

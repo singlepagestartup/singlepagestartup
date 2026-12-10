@@ -1,0 +1,15 @@
+{
+  "id": "ed92952d-1c6b-434a-aacd-142e129dd082",
+  "createdAt": "2026-12-02T00:13:46.290Z",
+  "updatedAt": "2026-12-02T00:13:46.290Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "Wallet token pack · price formula",
+  "slug": "wallet-million-tokens-formula"
+}

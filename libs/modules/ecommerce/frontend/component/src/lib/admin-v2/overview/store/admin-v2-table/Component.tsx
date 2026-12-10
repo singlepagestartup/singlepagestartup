@@ -4,9 +4,12 @@ import { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
     <ClientComponent
+      language={props.language}
       isServer={props.isServer}
       url={props.url}
       variant={props.variant}
+      billingModuleWalletHref={props.billingModuleWalletHref}
+      storeWalletAssignmentsHref={props.storeWalletAssignmentsHref}
     />
   );
 }

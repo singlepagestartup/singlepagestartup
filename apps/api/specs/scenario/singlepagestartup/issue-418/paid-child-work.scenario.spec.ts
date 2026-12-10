@@ -1,4 +1,8 @@
+import { connectAgentProvider } from "../../test-utils/agent-provider";
+import { workAccounts } from "../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
+import { loadScenarioEnv } from "../issue-154/test-utils/env";
+
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -8,25 +12,17 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { WorkLedger } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
+import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 
 const rollback = new Error("Remove nested-work scenario fixtures");
-const previousKey = process.env.OPEN_AI_API_KEY;
+loadScenarioEnv();
 const secret = "customer-qa-fixture-key";
 
-beforeAll(() => {
-  process.env.OPEN_AI_API_KEY = secret;
-});
-
 afterAll(async () => {
-  if (previousKey === undefined) {
-    delete process.env.OPEN_AI_API_KEY;
-  } else {
-    process.env.OPEN_AI_API_KEY = previousKey;
-  }
   await getPostgresClient().end();
   resetPostgresClient();
   const kv = new KvProvider({ type: KV_PROVIDER }).client;
@@ -35,7 +31,7 @@ afterAll(async () => {
   }
 });
 
-it("reserves separate private steps through the server OpenAI key and publishes one final reply", async () => {
+it("runs separate private steps through the employee Identity and publishes one final reply", async () => {
   await getDrizzle({})
     .transaction(async (tx) => {
       await withConsistencyDatabase(tx, async () => {
@@ -67,6 +63,13 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           throw new Error("Expected a store employee");
         }
         const assigneeId = created.data.id;
+        await connectAgentProvider(
+          subject,
+          owner.id,
+          store.id,
+          assigneeId,
+          secret,
+        );
         const assignedRole =
           "Use the support handbook. ".repeat(180) +
           "Assigned role final sentence.";
@@ -84,31 +87,35 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             sku: randomUUID(),
           },
         });
-        const currency = await billing.currency.create({
-          data: {
-            slug: `fixture-credits-${randomUUID()}`,
-            title: "Work credits",
-            symbol: "SPS",
-          },
-        });
-        await tx.insert(Wallet).values({
-          subjectId: owner.id,
-          billingModuleCurrencyId: currency.id,
-          amount: "10",
-        });
-        const draft = await crm.funnel.save({
+        const {
+          usd: currency,
+          storeWallet,
+          open,
+        } = await workAccounts(subject, store.id, owner.id);
+        await open(assigneeId);
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          currency.id,
+          "10",
+        );
+        const ownerWalletId =
+          await subject.module.subjectsToBillingModuleWallets.ensureDefaultWallet(
+            owner.id,
+          );
+        await billing.wallet.updateCurrencyPolicy(ownerWalletId, "single", [
+          currency.id,
+        ]);
+        await billing.walletsToCurrencies.applyDelta(
+          ownerWalletId,
+          currency.id,
+          "10",
+        );
+        const draft = await ecommerce.storesToCrmModuleFunnels.save({
           storeId: store.id,
           name: "Classify and answer",
           kind: "consultation",
-          bindings: { offerIds: [offer.id] },
           definition: {
             initialStageId: "reply",
-            workFunding: {
-              payer: "store-owner",
-              currencyId: currency.id,
-              maxTaskAmount: "10",
-              maxRunAmount: "2",
-            },
             stages: [
               {
                 id: "reply",
@@ -118,6 +125,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
                 operations: ["request-routing"],
                 actions: [],
               },
+              { id: "review", name: "Review", actions: [] },
             ],
           },
         });
@@ -133,7 +141,7 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           taskId: intake.taskId,
         });
         expect(task.assigneeId).toBe(assigneeId);
-        const connections = subject.providerConnections;
+        const connections = new ProviderConnections(worker);
         const legacyReplyModel = "gpt-5.4-mini-2026-03-17";
         const [customerProfile] =
           await rbac.subjectsToSocialModuleProfiles.find({
@@ -157,14 +165,8 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             ).toBe(true);
             const content = String(options?.body);
             expect(content).not.toContain(secret);
-            const attempts = await worker.find({
-              params: {
-                filters: {
-                  and: [{ column: "taskId", method: "eq", value: task.id }],
-                },
-              },
-            });
-            const step = attempts.find(
+            const executions = await worker.findForTask({ taskId: task.id });
+            const step = executions.find(
               (entry) => entry.state === "dispatching",
             );
             expect(step).toBeDefined();
@@ -202,8 +204,8 @@ it("reserves separate private steps through the server OpenAI key and publishes 
                 },
               ],
               usage: {
-                prompt_tokens: 30,
-                completion_tokens: 12,
+                prompt_tokens: decision ? 1250 : 30,
+                completion_tokens: decision ? 625 : 12,
               },
             });
           });
@@ -236,15 +238,6 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           const metadata = {
             provider: { modelId: legacyReplyModel, reasoning: "high" },
           };
-          delete process.env.OPEN_AI_API_KEY;
-          try {
-            await expect(
-              subject.customerWork.messageFromThread({ ...input, metadata }),
-            ).rejects.toThrow("server OpenAI work key is unavailable");
-            expect(external).not.toHaveBeenCalled();
-          } finally {
-            process.env.OPEN_AI_API_KEY = secret;
-          }
           const saved = await subject.customerWork.messageFromThread({
             ...input,
             metadata,
@@ -271,15 +264,55 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           }
           const operationCalls = () => external.mock.calls;
           const run = { ...message, capability: "text" as const };
+          const settlementFailure = new Error(
+            "Temporary failure before wallet posting",
+          );
+          const interrupted = jest
+            .spyOn(WorkLedger.prototype, "settleByReservationId")
+            .mockRejectedValueOnce(settlementFailure);
+          try {
+            await expect(worker.dispatch(run)).rejects.toBe(settlementFailure);
+          } finally {
+            interrupted.mockRestore();
+          }
+          const [received] = await worker.findForTask({ taskId: task.id });
+          expect(received).toMatchObject({
+            state: "received",
+            stepKey: "request-routing",
+            executorId: assigneeId,
+            providerMode: "identity",
+            result: { usage: { basis: "rate-card", usd: "0.0015" } },
+          });
+          const reservationId = (await worker.transactionIds(received.id)).get(
+            "reservation",
+          );
+          expect(reservationId).toBeDefined();
+          await worker.reconcile(30, store.id);
+          const recovered = await worker.transactionIds(received.id);
+          expect(recovered.get("reservation")).toBe(reservationId);
+          const transfers = (
+            await connections.list(owner.id, store.id)
+          ).operations.filter((entry) => entry.reservationId === reservationId);
+          expect(transfers).toEqual([
+            expect.objectContaining({
+              id: recovered.get("payout"),
+              senderId: owner.id,
+              recipientId: assigneeId,
+              amount: "0.001500000000",
+            }),
+          ]);
+          await worker.reconcile(30, store.id);
+          expect(await worker.transactionIds(received.id)).toEqual(recovered);
+          expect(operationCalls()).toHaveLength(1);
           // The routing step has already settled when preparing the final reply fails.
-          const createAttempt = worker.create.bind(worker);
+          const createExecution = worker.create.bind(worker);
           const outage = jest
             .spyOn(worker, "create")
             .mockImplementation(async (props) => {
               if (props.data.stepKey === "reply") {
                 throw new Error("Temporary failure preparing the reply");
               }
-              return createAttempt(props);
+              return createExecution(props);
             });
           try {
             await worker.drain(1, run.taskId);
@@ -299,6 +332,71 @@ it("reserves separate private steps through the server OpenAI key and publishes 
             createService(createAppAssembly()).dispatch(run),
           ).resolves.toEqual(result);
           expect(operationCalls()).toHaveLength(2);
+          const [originStage, relatedStage] = await Promise.all([
+            crm.tasksToStages.stateForTask(task.id, "reply"),
+            crm.tasksToStages.stateForTask(task.id, "review"),
+          ]);
+          if (!originStage || !relatedStage) {
+            throw new Error("Expected two stable stages on the task");
+          }
+          const relatedStageInput = {
+            executionId: result.id,
+            crmModuleTaskStageId: relatedStage.id,
+          };
+          const relatedLink = await worker.stageLinks.link(relatedStageInput);
+          await expect(
+            worker.stageLinks.link(relatedStageInput),
+          ).resolves.toEqual(relatedLink);
+          const executions = await worker.findForTask({ taskId: task.id });
+          expect(executions.map(({ stepKey }) => stepKey).sort()).toEqual([
+            "reply",
+            "request-routing",
+          ]);
+          const stageLinks = await worker.stageLinks.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "executionId",
+                    method: "inArray",
+                    value: executions.map(({ id }) => id),
+                  },
+                ],
+              },
+            },
+          });
+          expect(
+            stageLinks.filter(
+              ({ crmModuleTaskStageId }) =>
+                crmModuleTaskStageId === originStage.id,
+            ),
+          ).toHaveLength(2);
+          expect(
+            stageLinks
+              .filter(({ executionId }) => executionId === result.id)
+              .map(({ variant, crmModuleTaskStageId }) => [
+                variant,
+                crmModuleTaskStageId,
+              ])
+              .sort(),
+          ).toEqual([
+            ["event", run.eventId],
+            ["origin-stage", originStage.id],
+            ["stage", relatedStage.id],
+          ]);
+          await subject.workParticipants.create({
+            data: {
+              executionId: result.id,
+              variant: "executor",
+              subjectId: owner.id,
+            },
+          });
+          expect(await worker.findExecution(result.id)).toMatchObject({
+            executorId: assigneeId,
+            requesterId: customer.id,
+            stageId: "reply",
+            eventId: run.eventId,
+          });
           const settings = await connections.list(owner.id, store.id);
           const journal = settings.operations.flatMap((entry) =>
             entry.providerWork ? [entry.providerWork] : [],
@@ -348,19 +446,13 @@ it("reserves separate private steps through the server OpenAI key and publishes 
               knowledgeModuleSourceId: source.id,
             },
           });
-          const indexDraft = await crm.funnel.save({
+          const indexDraft = await ecommerce.storesToCrmModuleFunnels.save({
             storeId: store.id,
             kind: "consultation",
             name: "Index phone",
             definition: {
               initialStageId: "index",
               maintenanceSourceId: source.id,
-              workFunding: {
-                payer: "store-owner",
-                currencyId: currency.id,
-                maxTaskAmount: "10",
-                maxRunAmount: "2",
-              },
               stages: [
                 { id: "index", name: "Index", instruction: "", actions: [] },
               ],
@@ -466,27 +558,20 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           if (otherEmployee.kind !== "create-employee") {
             throw new Error("Expected another store employee");
           }
-          await crm.funnel.save({
+          await open(otherEmployee.data.id);
+          await ecommerce.storesToCrmModuleFunnels.save({
             storeId: store.id,
             funnelId: draft.id,
             expectedRevision: draft.revision,
             name: "Classify and answer",
             kind: "consultation",
-            bindings: { offerIds: [offer.id] },
             definition: {
               initialStageId: "reply",
-              workFunding: {
-                payer: "store-owner",
-                currencyId: currency.id,
-                maxTaskAmount: "10",
-                // The complete employee profile counts toward the provider reservation.
-                maxRunAmount: "5",
-              },
               stages: [
                 {
                   id: "reply",
                   name: "Reply",
-                  defaultAssigneeSubjectId: otherEmployee.data.id,
+                  defaultAssigneeSubjectId: assigneeId,
                   instruction: "Use the scoped phone reference.",
                   operations: [
                     "tool-selection",
@@ -614,7 +699,11 @@ it("reserves separate private steps through the server OpenAI key and publishes 
               expect(String(url)).toMatch(/embeddings$/);
               expect(JSON.parse(String(options?.body))).toMatchObject({
                 dimensions: 768,
-                input: ["Does the phone have a warranty? Question 9"],
+                input: [
+                  expect.stringContaining(
+                    "Does the phone have a warranty? Question 9",
+                  ),
+                ],
               });
               return Response.json({
                 id: "nest-embedding",
@@ -680,144 +769,10 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           ).toEqual([
             expect.objectContaining({
               state: "posted",
-              amount: "0.014400000000",
+              amount: "0.000720000000",
               senderId: owner.id,
             }),
           ]);
-
-          const executor = await subject.create({ data: {} });
-          const oldRequest = "historic-identity-request";
-          const historic = await worker.create({
-            data: {
-              storeId: store.id,
-              taskId: task.id,
-              eventId: randomUUID(),
-              stageId: "reply",
-              assigneeId,
-              assignmentRevision: task.assignmentRevision,
-              stepKey: "request-routing",
-              capability: "decision",
-              ownerId: owner.id,
-              payerId: owner.id,
-              executorId: executor.id,
-              connectionId: randomUUID(),
-              identityId: randomUUID(),
-              credentialVersion: randomUUID(),
-              provider: "openrouter",
-              externalAccount: "historic-account",
-              model: "openai/gpt-4.1-mini",
-              terms: {
-                maxInputTokens: 6000,
-                maxOutputTokens: 128,
-                maxCostUsd: "0.5",
-                inputUsdPerMillion: "2",
-                outputUsdPerMillion: "4",
-                usdPerSps: "0.01",
-                workMultiplier: "1.5",
-                version: "historic-rate",
-              },
-              currencyId: currency.id,
-              maximum: "1",
-              state: "received",
-              providerRequestId: oldRequest,
-              result: {
-                providerRequestId: oldRequest,
-                text: '{"route":"answer"}',
-                usage: {
-                  usd: "0.001",
-                  inputTokens: 20,
-                  outputTokens: 10,
-                  basis: "provider",
-                },
-              },
-            },
-          });
-          const key = `work:${historic.id}`;
-          const hold = await subject.workLedger.reserve({
-            storeId: store.id,
-            taskId: task.id,
-            actorId: assigneeId,
-            senderId: owner.id,
-            recipientId: assigneeId,
-            currencyId: currency.id,
-            operationKey: key,
-            purpose: "agent-work",
-            amount: "1",
-            budget: "10",
-          });
-          await subject.workLedger.changeProviderWork(store.id, key, () => ({
-            attemptId: historic.id,
-            executorId: executor.id,
-            connectionId: historic.connectionId!,
-            provider: "openrouter",
-            externalAccount: historic.externalAccount,
-            model: historic.model,
-            state: "received",
-            providerRequestId: oldRequest,
-          }));
-          await worker.reconcile(30, store.id);
-          await worker.reconcile(30, store.id);
-          const settled = await worker.findById({ id: historic.id });
-          expect(settled).toMatchObject({
-            providerMode: "identity",
-            state: "delivered",
-          });
-          const previousTransfers = (
-            await connections.list(owner.id, store.id)
-          ).operations.filter(({ reservationId }) => reservationId === hold.id);
-          expect(previousTransfers).toHaveLength(2);
-          expect(previousTransfers).toEqual(
-            expect.arrayContaining([
-              expect.objectContaining({
-                id: settled?.workReceiptId,
-                senderId: owner.id,
-                recipientId: assigneeId,
-                amount: "0.150000000000",
-              }),
-              expect.objectContaining({
-                id: settled?.expenseReceiptId,
-                senderId: assigneeId,
-                recipientId: executor.id,
-                amount: "0.100000000000",
-              }),
-            ]),
-          );
-          expect(operationCalls()).toHaveLength(7);
-
-          const ledger = subject.workLedger;
-          const budgetTaskId = randomUUID();
-          const budgetEventId = randomUUID();
-          const reserve = (stageId: string, eventId: string, amount: string) =>
-            ledger.reserve({
-              storeId: store.id,
-              taskId: budgetTaskId,
-              actorId: assigneeId,
-              senderId: owner.id,
-              recipientId: assigneeId,
-              currencyId: currency.id,
-              operationKey: randomUUID(),
-              purpose: "agent-work",
-              stageId,
-              eventId,
-              amount,
-              budget: "1",
-              taskBudget: "1",
-              runBudget: "0.8",
-            });
-          const reserved = await reserve("intake", budgetEventId, "0.6");
-          await expect(reserve("intake", budgetEventId, "0.3")).rejects.toThrow(
-            "Run spending limit reached",
-          );
-          await expect(reserve("intake", randomUUID(), "0.5")).rejects.toThrow(
-            "Stage spending limit reached",
-          );
-          await expect(reserve("design", randomUUID(), "0.6")).rejects.toThrow(
-            "Task spending limit reached",
-          );
-          await ledger.release(store.id, reserved.operationKey);
-          await expect(
-            reserve("intake", randomUUID(), "0.6"),
-          ).resolves.toMatchObject({ state: "held" });
 
           const uncertainMessage = await subject.customerWork.messageFromThread(
             {
@@ -883,25 +838,14 @@ it("reserves separate private steps through the server OpenAI key and publishes 
           const currentStage = activeFunnel.definition.stages.find(
             ({ id }) => id === assigned.stageId,
           )!;
-          const suspended = await subject.customerWork.assignStageEmployee(
+          const selected = await subject.customerWork.assignStageEmployee(
             assigned,
             currentStage,
           );
-          expect(suspended.assigneeId).toBeNull();
-          expect(
-            await crm.tasksToStages.byOperation(
-              assigned.id,
-              `release-agent:${assigned.assignmentRevision}`,
-            ),
-          ).toMatchObject({ kind: "assignment-released", actorKind: "system" });
+          expect(selected.assigneeId).toBe(assigneeId);
           await subject.module.subjectsToEcommerceModuleProducts.delete({
             id: competing.id,
           });
-          const restored = await subject.customerWork.assignStageEmployee(
-            suspended,
-            currentStage,
-          );
-          expect(restored.assigneeId).toBe(assigneeId);
         } finally {
           external.mockRestore();
         }

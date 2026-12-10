@@ -11,9 +11,10 @@ import { Select } from "@sps/ui-adapter";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import Link from "next/link";
-import type {
-  ICustomerWorkView,
-  IEcommerceCartSelection,
+import {
+  attachedProductDraftKey,
+  type ICustomerWorkView,
+  type IEcommerceCartSelection,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   getStoreOffersForProduct,
@@ -169,21 +170,24 @@ export function Component(props: IComponentPropsExtended) {
     productId: props.ecommerceModuleProduct.id,
   });
   const workMetered = workQuery.data?.workMetered;
-  const tokenTariff = workQuery.data?.workTokenTariff;
-  const canBookMeteredOffer = Boolean(workMetered && tokenTariff?.rates.length);
+  const workTariff = workQuery.data?.workTariff;
+  const canBookMeteredOffer = Boolean(
+    workQuery.data?.order && workMetered && workTariff?.rates.length,
+  );
   const pendingRateText = ru ? "Загружаем тариф…" : "Loading the rate…";
   const unavailableRateText = ru
     ? "Тариф сейчас недоступен."
     : "The rate is currently unavailable.";
-  const usesServiceDiscussion =
-    workQuery.data?.payAfterAcceptance || workMetered;
+  const usesServiceDiscussion = workQuery.data?.workPaymentMode || workMetered;
   const startsServiceDiscussion =
     props.openServiceDiscussionOnSubmit && usesServiceDiscussion;
+  const workFundingRequired = Boolean(workQuery.data?.workFundingRequired);
   const serviceUnavailable =
-    props.openServiceDiscussionOnSubmit &&
-    offerUsesOrderDiscussion(consultationOffer?.settings) &&
-    !workQuery.isPending &&
-    !startsServiceDiscussion;
+    workFundingRequired ||
+    (props.openServiceDiscussionOnSubmit &&
+      offerUsesOrderDiscussion(consultationOffer?.settings) &&
+      !workQuery.isPending &&
+      !startsServiceDiscussion);
   const workMutation = api.changeCustomerWork();
   const [selectionWork, setSelectionWork] = useState<{
     identity: string;
@@ -231,7 +235,31 @@ export function Component(props: IComponentPropsExtended) {
       });
       workRequest.current = undefined;
       if (currentIdentity.current === identity) {
-        const href = `/${props.language}/social/chats/${result.chatId}/threads/${result.threadId}`;
+        const entryId = crypto.randomUUID();
+        const product = props.ecommerceModuleProduct;
+        const key = attachedProductDraftKey(
+          props.data.id,
+          result.chatId,
+          result.threadId,
+          entryId,
+        );
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({
+            storeId: consultationOffer.storeId,
+            productId: product.id,
+            offerId: consultationOffer.id,
+            title: {
+              [props.language]:
+                product.title?.[props.language] ||
+                product.title?.en ||
+                product.slug ||
+                (ru ? "Товар" : "Product"),
+            },
+            configurationKey: consultationOffer.configurationKey || undefined,
+          }),
+        );
+        const href = `/${props.language}/social/chats/${result.chatId}/threads/${result.threadId}?question=${entryId}`;
         setOpenedQuestion({ identity, href });
         router.push(href);
       }
@@ -753,7 +781,16 @@ export function Component(props: IComponentPropsExtended) {
               ) : quantityPolicy || resolvedQuote ? (
                 <QuantityInput
                   id={`${formId}-quantity`}
-                  label={ru ? "Количество" : "Quantity"}
+                  walletDeposit={metadata?.walletDeposit}
+                  label={
+                    metadata?.walletDeposit
+                      ? ru
+                        ? "Сумма, ₽"
+                        : "Deposit amount, RUB"
+                      : ru
+                        ? "Количество"
+                        : "Quantity"
+                  }
                   contextLabel={productTitle}
                   decreaseLabel={`${ru ? "Уменьшить количество товара" : "Decrease product quantity"}: ${productTitle}`}
                   increaseLabel={`${ru ? "Увеличить количество товара" : "Increase product quantity"}: ${productTitle}`}
@@ -799,7 +836,7 @@ export function Component(props: IComponentPropsExtended) {
                   />
                 </div>
               )}
-              {!meteredOffer && (
+              {!meteredOffer && !metadata?.walletDeposit && (
                 <div className="col-span-2 flex min-w-0 flex-col items-end justify-center gap-0.5 text-right leading-tight @[420px]:col-span-1 @[420px]:min-h-12">
                   <output
                     aria-label={ru ? "Цена за 1 шт." : "Unit price"}
@@ -1058,9 +1095,13 @@ export function Component(props: IComponentPropsExtended) {
                   ? ru
                     ? "Количество услуги не может превышать количество товара."
                     : "Service quantity cannot exceed product quantity."
-                  : ru
-                    ? "Укажите целое положительное количество."
-                    : "Enter a positive whole quantity."}
+                  : metadata?.walletDeposit
+                    ? ru
+                      ? "Введите положительную сумму с точностью до копеек."
+                      : "Enter a positive RUB amount with up to two decimal places."
+                    : ru
+                      ? "Укажите целое положительное количество."
+                      : "Enter a positive whole quantity."}
               </p>
             ) : null}
             {currencyUnavailable ? (
@@ -1096,9 +1137,9 @@ export function Component(props: IComponentPropsExtended) {
             ) : null}
             {meteredOffer ? (
               <div className="space-y-2">
-                {tokenTariff?.rates.length ? (
+                {workTariff?.rates.length ? (
                   <WorkTokenTariff
-                    tariff={tokenTariff}
+                    tariff={workTariff}
                     language={props.language}
                   />
                 ) : (
@@ -1108,11 +1149,13 @@ export function Component(props: IComponentPropsExtended) {
                       : unavailableRateText}
                   </p>
                 )}
-                <p className="text-sm text-muted-foreground">
-                  {ru
-                    ? "Подтвердите тариф в чате заказа перед началом работы. Оплата зависит от числа использованных токенов."
-                    : "Approve the rate in the order chat before work begins. The charge depends on the tokens used."}
-                </p>
+                {workTariff?.rates.length ? (
+                  <p className="text-sm text-muted-foreground">
+                    {ru
+                      ? "После оформления опишите задачу в чате заказа. Стоимость работы спишется с вашего USD-кошелька по фактическим затратам и условиям заказа."
+                      : "Describe your task in the order chat. Your USD wallet is charged for actual usage under the terms of your order."}
+                  </p>
+                ) : null}
               </div>
             ) : (
               <section
@@ -1161,7 +1204,10 @@ export function Component(props: IComponentPropsExtended) {
                               (option) => option.offerId === charge.offerId,
                             )?.title ||
                             (ru ? "Услуга" : "Service")}{" "}
-                        × {charge.quantity}
+                        {!(
+                          currentQuote.walletDeposit &&
+                          charge.role === "product"
+                        ) && <>× {charge.quantity}</>}
                       </dt>
                       <dd className="shrink-0 tabular-nums">
                         {formatCurrencyAmount(charge.amount, props.language)}{" "}
@@ -1196,37 +1242,41 @@ export function Component(props: IComponentPropsExtended) {
                   : "You can finish fulfillment, address and services in the cart. Complete the selection before payment."}
               </p>
             ) : null}
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={
-                pending || !ready || (meteredOffer && !canBookMeteredOffer)
-              }
-              className="min-h-11 w-full rounded-xl"
-            >
-              {continueConsultation
-                ? ru
-                  ? "Перейти в чат заказа"
-                  : "Go to order chat"
-                : pending
+            {!workFundingRequired && (
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={
+                  pending || !ready || (meteredOffer && !canBookMeteredOffer)
+                }
+                className="min-h-11 w-full rounded-xl"
+              >
+                {continueConsultation
                   ? ru
-                    ? "Добавляем…"
-                    : "Adding…"
-                  : startsServiceDiscussion
+                    ? "Перейти в чат заказа"
+                    : "Go to order chat"
+                  : pending
                     ? ru
-                      ? "Заказать и открыть чат"
-                      : "Book and open chat"
-                    : ru
-                      ? "Добавить в корзину"
-                      : "Add to cart"}
-            </Button>
-            {workQuery.data?.payAfterAcceptance && (
-              <p className="text-xs text-muted-foreground">
-                {ru
-                  ? "Оплата откроется после принятия версии в обсуждении заказа."
-                  : "Payment opens after you accept a version in the order discussion."}
-              </p>
+                      ? "Добавляем…"
+                      : "Adding…"
+                    : startsServiceDiscussion ||
+                        (meteredOffer && props.openServiceDiscussionOnSubmit)
+                      ? ru
+                        ? "Заказать и открыть чат"
+                        : "Book and open chat"
+                      : ru
+                        ? "Добавить в корзину"
+                        : "Add to cart"}
+              </Button>
             )}
+            {!workFundingRequired &&
+              workQuery.data?.workPaymentMode === "fixed-result" && (
+                <p className="text-xs text-muted-foreground">
+                  {ru
+                    ? "Черновик и счёт придут в чат заказа."
+                    : "The draft and invoice will appear in the order chat."}
+                </p>
+              )}
             {added ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {ru ? "Товар в корзине." : "Added to your cart."}
@@ -1261,9 +1311,13 @@ export function Component(props: IComponentPropsExtended) {
       )}
       {serviceUnavailable && (
         <p role="status" className="text-sm text-muted-foreground">
-          {ru
-            ? "Услуга сейчас недоступна для заказа."
-            : "This service is currently unavailable to book."}
+          {workFundingRequired
+            ? ru
+              ? "Магазин пока не подключил оплату работы исполнителя в USD. Заказ временно недоступен."
+              : "The store has not set up USD payments to the agent yet. Booking is temporarily unavailable."
+            : ru
+              ? "Услуга сейчас недоступна для заказа."
+              : "This service is currently unavailable to book."}
         </p>
       )}
       {work && !props.hideConfiguration && (
@@ -1274,7 +1328,8 @@ export function Component(props: IComponentPropsExtended) {
           {ru ? "Открыть обсуждение" : "Open discussion"}
         </Link>
       )}
-      {!usesServiceDiscussion &&
+      {!workFundingRequired &&
+        !usesServiceDiscussion &&
         !meteredOffer &&
         props.checkoutSlot?.(configuration, {
           refreshQuote: () => quote.refetch(),

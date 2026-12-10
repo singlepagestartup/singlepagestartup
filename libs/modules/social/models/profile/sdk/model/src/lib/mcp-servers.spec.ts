@@ -3,7 +3,7 @@
  *
  * Given: profiles opt into MCP servers by stable identifier.
  * When: schema defaults and configured identifiers are resolved.
- * Then: MCP access defaults to empty and only the SinglePageStartup server is supported.
+ * Then: MCP access defaults to empty and each supported server can be enabled independently.
  */
 
 import { insertSchema } from "./index";
@@ -40,6 +40,20 @@ describe("GIVEN: social profile MCP server configuration", () => {
       ],
       stale: [],
     });
+  });
+
+  test("validates Exa without changing the existing local MCP selection", () => {
+    const enabled = setMcpServerEnabled(["singlepagestartup"], "exa", true);
+
+    expect(insertSchema.parse({ allowedMcpServerIds: enabled })).toMatchObject({
+      allowedMcpServerIds: ["singlepagestartup", "exa"],
+    });
+    expect(
+      resolveMcpServerConfiguration(enabled).supported.map(({ id }) => id),
+    ).toEqual(["singlepagestartup", "exa"]);
+    expect(setMcpServerEnabled(enabled, "exa", false)).toEqual([
+      "singlepagestartup",
+    ]);
   });
 
   /**

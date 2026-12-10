@@ -1,0 +1,17 @@
+{
+  "id": "b661758a-6164-40a6-8fa7-0095ad870e40",
+  "createdAt": "2026-11-19T23:57:35.331Z",
+  "updatedAt": "2026-11-19T23:57:35.331Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "new-indigo-hummingbird-4468"
+}

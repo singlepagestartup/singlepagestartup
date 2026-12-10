@@ -30,7 +30,11 @@ import { StoreSection } from "../../StoreSection";
 import { StoreSectionStatus } from "../../StoreSectionStatus";
 import type { IProductPageProps } from "../interface";
 import { ProductStatus } from "../ProductStatus";
-import { priceIdentifier, productName } from "../view-model";
+import {
+  priceIdentifier,
+  productName,
+  storeOfferIsClosed,
+} from "../view-model";
 import {
   newPriceChanges,
   priceChanges,
@@ -40,6 +44,8 @@ import {
   type INewPriceDraft,
 } from "./PriceFields";
 import { ProductOfferPayment } from "./ProductOfferPayment";
+import { BankOfferEditor } from "../../settings/BankOfferEditor";
+import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import { ProductPriceFormula } from "./ProductPriceFormula";
 import { ProductRelations } from "./ProductRelations";
 import {
@@ -49,6 +55,7 @@ import {
 } from "./ProductTranslations";
 
 interface IProductEditFormProps {
+  canManageBank?: boolean;
   subjectId: string;
   storeId: string;
   storeSlug: string;
@@ -209,14 +216,19 @@ function missingFormulaPrice(draft: IOfferDraft | undefined) {
 }
 
 function ProductTariff(
-  props: Pick<IProductEditFormProps, "subjectId" | "storeId" | "language"> & {
+  props: Pick<
+    IProductEditFormProps,
+    "subjectId" | "storeId" | "language" | "canManageBank"
+  > & {
     productId: string;
     offerId?: string;
+    offerPrices?: IStoreProductOffer["prices"];
     metered?: boolean;
     editableOfferId?: string;
     priceFormula: IStoreProductDetail["priceFormula"];
     onRefresh: IProductEditFormProps["reload"];
     onFormulaDirtyChange: (dirty: boolean) => void;
+    onPaymentDirtyChange: (dirty: boolean) => void;
   },
 ) {
   const catalog = api.ecommerceModuleCatalogContext({ id: props.subjectId });
@@ -228,27 +240,50 @@ function ProductTariff(
       item.storeId === props.storeId &&
       item.productId === props.productId,
   );
+  const canEditWorkPayment = offer && !offer.settings.walletDeposit;
   return (
     <div className={`${settingsFormStyles.panel} grid gap-5`}>
-      {props.priceFormula && (
-        <ProductPriceFormula
+      {props.priceFormula &&
+        (!canEditWorkPayment ||
+          (!props.metered && !offer.settings.workPaymentMode)) && (
+          <ProductPriceFormula
+            subjectId={props.subjectId}
+            storeId={props.storeId}
+            productId={props.productId}
+            offerId={props.offerId}
+            priceFormula={props.priceFormula}
+            language={props.language}
+            context={context}
+            onRefresh={props.onRefresh}
+            onDirtyChange={props.onFormulaDirtyChange}
+          />
+        )}
+      {props.canManageBank && offer && context && (
+        <BankOfferEditor
           subjectId={props.subjectId}
           storeId={props.storeId}
-          productId={props.productId}
-          offerId={props.offerId}
-          priceFormula={props.priceFormula}
           language={props.language}
-          context={context}
-          onRefresh={props.onRefresh}
-          onDirtyChange={props.onFormulaDirtyChange}
+          offer={offer}
+          currencies={context.currencies.map((c) => ({
+            id: c.id,
+            code: c.slug.toUpperCase(),
+            title: c.title,
+            precision: currencyPrecision(c),
+          }))}
         />
       )}
-      {offer && !props.metered && (
+      {canEditWorkPayment && context && (
         <ProductOfferPayment
           key={offer.id}
           subjectId={props.subjectId}
+          storeId={props.storeId}
+          productId={props.productId}
           language={props.language}
           offer={offer}
+          prices={props.offerPrices ?? []}
+          priceFormula={props.priceFormula}
+          context={context}
+          onDirtyChange={props.onPaymentDirtyChange}
           onRefresh={async () => {
             await catalog.refetch();
             await props.onRefresh();
@@ -271,6 +306,7 @@ function ProductTariff(
 }
 
 function ProductEditForm({
+  canManageBank,
   subjectId,
   storeId,
   storeSlug,
@@ -283,6 +319,7 @@ function ProductEditForm({
   const [tab, setTab] = useState("details");
   const [tariffVisited, setTariffVisited] = useState(false);
   const [formulaDirty, setFormulaDirty] = useState(false);
+  const [paymentDirty, setPaymentDirty] = useState(false);
   const [relationsBusy, setRelationsBusy] = useState(false);
   const [translationDraft, setTranslationDraft] = useState<ITranslationDraft>();
   const [selectedOfferId, setSelectedOfferId] = useState<string>();
@@ -290,6 +327,10 @@ function ProductEditForm({
     {},
   );
   const titleInput = useRef<HTMLInputElement>(null);
+  const [workflowDraft, setWorkflowDraft] = useState<{
+    funnelId: string;
+    expectedFunnelId: string | null;
+  }>();
   const [saved, setSaved] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
@@ -298,8 +339,18 @@ function ProductEditForm({
   const product = translationDraft?.base ?? data.product;
   const translations = translationDraft?.values ?? {};
   const { offers } = data;
+  const openOffers = offers.filter(
+    (candidate) => !storeOfferIsClosed(candidate),
+  );
+  const standardOffers = openOffers.filter(
+    ({ variant }) => variant === "default",
+  );
   const offer =
     offers.find(({ id }) => id === selectedOfferId) ??
+    standardOffers.find(({ editable }) => editable) ??
+    standardOffers[0] ??
+    openOffers.find(({ editable }) => editable) ??
+    openOffers[0] ??
     offers.find(({ editable }) => editable) ??
     offers[0];
   const offerDraft = offer?.editable ? offerDrafts[offer.id] : undefined;
@@ -336,11 +387,13 @@ function ProductEditForm({
     );
   const invalidOffer =
     pendingCurrency || duplicateCurrency || formulaPriceMissing;
-  const dirty = localizedChanged || Boolean(offerDraft);
+  const dirty =
+    localizedChanged || Boolean(offerDraft) || Boolean(workflowDraft);
   const hasUnsavedChanges =
+    Boolean(workflowDraft) ||
     localizedChanged ||
     Object.keys(offerDrafts).length > 0 ||
-    (hasTariff && formulaDirty);
+    (hasTariff && (formulaDirty || paymentDirty));
   const catalogCurrencies = data.relations?.currencyOptions;
   const conflict = hasStatus(update.error, 409);
   const offerTitle = ru ? "Предложение магазина" : "Store offer";
@@ -452,6 +505,7 @@ function ProductEditForm({
       return;
     }
     const changes: IStoreProductUpdate = {};
+    if (workflowDraft) changes.workflow = workflowDraft;
     if (localizedChanged) {
       changes.translations = {
         expectedUpdatedAt: product.updatedAt,
@@ -473,6 +527,7 @@ function ProductEditForm({
       { id: subjectId, storeId, productId: product.id, data: changes },
       {
         onSuccess() {
+          if (changes.workflow) setWorkflowDraft(undefined);
           if (localizedChanged) {
             setTranslationDraft(undefined);
             setValidateTitle(false);
@@ -497,6 +552,14 @@ function ProductEditForm({
       if (!latest) {
         setRefreshError(true);
         return;
+      }
+      if (latest.workflow && workflowDraft) {
+        const id = latest.workflow.funnelId;
+        setWorkflowDraft(
+          id === workflowDraft.funnelId
+            ? undefined
+            : { ...workflowDraft, expectedFunnelId: id },
+        );
       }
       const translations = translationChanges(latest.product, localizedChanges);
       setTranslationDraft(
@@ -580,6 +643,32 @@ function ProductEditForm({
           className="mt-4"
         >
           <form onSubmit={submit} className="grid min-w-0 gap-4">
+            {data.workflow && (
+              <label className="grid gap-2 text-sm font-medium">
+                {ru ? "Воронка услуги" : "Service funnel"}
+                <Select
+                  ui="shadcn"
+                  disabled={update.isPending || refreshing}
+                  placeholder={ru ? "Выберите воронку" : "Choose a funnel"}
+                  value={
+                    workflowDraft?.funnelId ?? data.workflow.funnelId ?? ""
+                  }
+                  options={data.workflow.options.map(({ id, title }) => ({
+                    value: id,
+                    label: title,
+                  }))}
+                  onValueChange={(funnelId) => {
+                    const expectedFunnelId = data.workflow!.funnelId;
+                    setWorkflowDraft(
+                      funnelId === expectedFunnelId
+                        ? undefined
+                        : { funnelId, expectedFunnelId },
+                    );
+                    setSaved(false);
+                  }}
+                />
+              </label>
+            )}
             <fieldset
               disabled={update.isPending || refreshing}
               className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]"
@@ -630,8 +719,14 @@ function ProductEditForm({
                   >
                     {offerTitle}
                   </h2>
+                  {offers.length === 1 && storeOfferIsClosed(offer) && (
+                    <p className="text-sm text-muted-foreground">
+                      {ru
+                        ? "Закрыто для новых заказов"
+                        : "Closed to new orders"}
+                    </p>
+                  )}
                   {product.kind === "physical" &&
-                    !offer.settings?.requiresResultAcceptance &&
                     billingMode !== "formula" &&
                     priceFormula?.editable &&
                     priceFormula.expression === null && (
@@ -796,8 +891,10 @@ function ProductEditForm({
           >
             {tariffVisited && (
               <ProductTariff
+                canManageBank={canManageBank}
                 key={offer?.id}
                 offerId={offer?.id}
+                offerPrices={offer?.prices}
                 metered={billingMode === "formula"}
                 subjectId={subjectId}
                 storeId={storeId}
@@ -807,6 +904,7 @@ function ProductEditForm({
                 language={language}
                 onRefresh={reload}
                 onFormulaDirtyChange={setFormulaDirty}
+                onPaymentDirtyChange={setPaymentDirty}
               />
             )}
           </TabsContent>
@@ -841,6 +939,7 @@ function ProductEditForm({
 }
 
 function ProductEdit({
+  canManageBank,
   subjectId,
   storeId,
   storeSlug,
@@ -852,6 +951,7 @@ function ProductEdit({
   storeSlug: string;
   productId: string;
   language: string;
+  canManageBank?: boolean;
 }) {
   const reading = api.storeProducts.useDetail(subjectId, storeId, productId);
   if (!reading.data || hasStatus(reading.error, 401, 403, 404)) {
@@ -878,6 +978,7 @@ function ProductEdit({
   }
   return (
     <ProductEditForm
+      canManageBank={canManageBank}
       data={reading.data}
       language={language}
       subjectId={subjectId}
@@ -907,6 +1008,7 @@ export function ClientComponent({
       {(session) =>
         session.access?.store.canManageCatalog ? (
           <ProductEdit
+            canManageBank={session.access.store.canManageProviderSettings}
             key={`${session.access.subjectId}:${ecommerceModuleStore.id}:${ecommerceModuleProductId}:${language}`}
             subjectId={session.access.subjectId}
             storeId={ecommerceModuleStore.id}

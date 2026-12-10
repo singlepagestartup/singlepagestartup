@@ -1,0 +1,17 @@
+{
+  "id": "becf0b72-349a-485c-b902-8b0251b58ca8",
+  "createdAt": "2026-12-08T14:38:03.441Z",
+  "updatedAt": "2026-12-08T14:38:03.441Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "joyous-coffee-llama-4550"
+}

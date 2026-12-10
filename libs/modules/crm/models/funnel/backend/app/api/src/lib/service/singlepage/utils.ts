@@ -1,7 +1,6 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import {
-  customerPaysForWork,
-  stageWorkFunding,
+  systemEvidence,
+  serviceFunnelAssignee,
   type IFunnelDefinition,
   type TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
@@ -9,19 +8,10 @@ import {
 export function validateFunnelDefinition(
   definition: IFunnelDefinition,
   kind: TFunnelKind,
-  { existing = false } = {},
 ) {
-  if (
-    definition.maintenanceSourceId &&
-    (kind !== "consultation" ||
-      !definition.stages.some(
-        (stage) =>
-          !stage.archived &&
-          stageWorkFunding(definition, stage)?.payer === "store-owner",
-      ))
-  ) {
+  if (definition.maintenanceSourceId && kind !== "consultation") {
     throw new Error(
-      "Validation error. An index maintenance funnel requires store-owner funding",
+      "Validation error. Index maintenance requires a consultation funnel",
     );
   }
   const stageIds = new Set(definition.stages.map((stage) => stage.id));
@@ -38,68 +28,34 @@ export function validateFunnelDefinition(
       "Validation error. The initial stage must be in the funnel",
     );
   }
+  if (kind === "individual-service" && !serviceFunnelAssignee(definition)) {
+    throw new Error(
+      "Validation error. Select one store AI employee for the entire service funnel",
+    );
+  }
   for (const stage of definition.stages) {
     if (stage.archived) {
       continue;
     }
-    const funding = stageWorkFunding(definition, stage);
-    if (
-      stage.workFunding &&
-      definition.workFunding &&
-      stage.workFunding.currencyId !== definition.workFunding.currencyId
-    ) {
+    if (stage.operations?.length && definition.maintenanceSourceId) {
       throw new Error(
-        "Validation error. Stage work must use the currency of the existing task budget",
+        "Validation error. Reply operations require a customer workflow",
       );
     }
     if (
-      stage.operations?.length &&
-      (!funding || definition.maintenanceSourceId)
+      stage.output &&
+      stage.output !== "chat" &&
+      kind !== "individual-service"
     ) {
       throw new Error(
-        "Validation error. Paid reply operations require a funded customer workflow",
+        "Validation error. File output requires an individual-service funnel",
       );
-    }
-    if (stage.output && stage.output !== "chat") {
-      if (kind !== "individual-service" || !funding) {
-        throw new Error(
-          "Validation error. File output requires a funded individual-service funnel",
-        );
-      }
-    }
-    if (
-      stage.resultPricing?.kind === "confirmed-cost" &&
-      (kind !== "individual-service" || !funding)
-    ) {
-      throw new Error(
-        "Validation error. Confirmed-cost pricing requires funded individual work",
-      );
-    }
-    if (isTokenPaymentMode(stage.resultPricing?.kind)) {
-      const acceptance = stage.actions.filter(
-        (action) =>
-          action.actors.includes("system") &&
-          action.evidence.includes("result-accepted"),
-      );
-      if (
-        kind !== "individual-service" ||
-        !customerPaysForWork(funding) ||
-        (!existing && !funding.orderFormula) ||
-        acceptance.length !== 1 ||
-        acceptance[0].outcome !== "completed"
-      ) {
-        throw new Error(
-          "Validation error. Token-funded work must complete when the customer accepts the result",
-        );
-      }
     }
     const actionIds = new Set<string>();
     for (const action of stage.actions) {
       if (
         action.deliveryStage &&
-        ((kind !== "physical-order" &&
-          stage.behavior !== "order-file-delivery") ||
-          !action.evidence.includes("delivery"))
+        (kind !== "physical-order" || !action.evidence.includes("delivery"))
       ) {
         throw new Error(
           "Validation error. A fulfillment milestone requires physical delivery evidence",
@@ -122,18 +78,11 @@ export function validateFunnelDefinition(
         );
       }
       if (
-        action.evidence.some(
-          (kind) =>
-            kind === "payment" ||
-            kind === "delivery" ||
-            kind === "file-access" ||
-            kind === "result-accepted" ||
-            kind === "order-created",
-        ) &&
+        action.evidence.some((kind) => systemEvidence.has(kind)) &&
         !action.actors.includes("system")
       ) {
         throw new Error(
-          "Validation error. Commerce evidence requires a system action",
+          "Validation error. System evidence requires a system action",
         );
       }
     }
@@ -142,7 +91,11 @@ export function validateFunnelDefinition(
     if (waiting) {
       let previousSeconds = 0;
       for (const seconds of waiting.reminderSeconds) {
-        if (seconds <= previousSeconds || seconds >= waiting.deadlineSeconds) {
+        if (
+          waiting.deadlineSeconds === undefined ||
+          seconds <= previousSeconds ||
+          seconds >= waiting.deadlineSeconds
+        ) {
           throw new Error(
             "Validation error. Reminder times must increase and fall before the deadline",
           );
@@ -151,8 +104,7 @@ export function validateFunnelDefinition(
       }
       if (
         !(
-          definition.progression === "linear" &&
-          waiting.expectedEvent === "message"
+          kind === "individual-service" && waiting.expectedEvent === "message"
         ) &&
         !stage.actions.some((action) =>
           action.evidence.includes(waiting.expectedEvent),

@@ -1,8 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 let mockProfiles: any[] = [];
 let mockAuthenticated = false;
-let mockWork: { chatId: string } | undefined;
-const mockPrivateThread = jest.fn();
 const mockGuestThreads = jest.fn();
 const mockRead = jest.fn();
 const mockOverview = jest.fn();
@@ -25,10 +23,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     socialModuleChatFindByIdThreadFind: (input: unknown) =>
       mockGuestThreads(input),
-    customerWorkForThread: (input: unknown) => {
-      mockPrivateThread(input);
-      return { data: mockWork, isPending: false };
-    },
   },
 }));
 jest.mock("../../../../../authentication/me-default/client", () => ({
@@ -50,7 +44,6 @@ import { Component } from "./Component";
 import Client from "./client";
 beforeEach(() => {
   jest.clearAllMocks();
-  mockWork = undefined;
   mockGuestThreads.mockReturnValue({ data: [], isPending: false });
   mockAuthenticated = false;
   mockProfiles = [
@@ -60,7 +53,12 @@ beforeEach(() => {
 });
 
 it("opens the exact verified guest thread and declines mismatched chat ids", () => {
-  mockWork = { chatId: "own-chat" };
+  mockGuestThreads.mockImplementation(({ socialModuleChatId, params }) => ({
+    data:
+      socialModuleChatId === "own-chat" && params.threadId === "own-thread"
+        ? [{ id: "own-thread", hasCustomerWork: true }]
+        : [],
+  }));
   function thread(chatId: string) {
     return renderToStaticMarkup(
       <Client
@@ -73,10 +71,13 @@ it("opens the exact verified guest thread and declines mismatched chat ids", () 
     );
   }
   expect(thread("own-chat")).toContain("Authorized chat");
-  expect(mockPrivateThread).toHaveBeenCalledWith({
-    id: "verified-guest",
-    threadId: "own-thread",
-  });
+  expect(mockGuestThreads).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: "verified-guest",
+      socialModuleChatId: "own-chat",
+      params: { threadId: "own-thread" },
+    }),
+  );
   expect(thread("another-chat")).not.toContain("Authorized chat");
   expect(mockOverview).toHaveBeenCalledTimes(1);
 });
@@ -130,14 +131,13 @@ it("opens a signed-in member's Social thread without querying for a private orde
     />,
   );
   expect(html).toContain("Authorized chat");
-  expect(mockPrivateThread).not.toHaveBeenCalled();
+  expect(mockGuestThreads).not.toHaveBeenCalled();
 });
 
 it("resolves a guest order from its bare chat URL before verifying the customer", () => {
   mockGuestThreads.mockReturnValue({
     data: [{ id: "order-thread", hasCustomerWork: true }],
   });
-  mockWork = { chatId: "order-chat" };
   const html = renderToStaticMarkup(
     <Client
       isServer={false}
@@ -146,9 +146,12 @@ it("resolves a guest order from its bare chat URL before verifying the customer"
       socialModuleChatId="order-chat"
     />,
   );
-  expect(mockPrivateThread).toHaveBeenCalledWith({
-    id: "verified-guest",
-    threadId: "order-thread",
-  });
+  expect(mockGuestThreads).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: "verified-guest",
+      socialModuleChatId: "order-chat",
+      params: { threadId: undefined },
+    }),
+  );
   expect(html).toContain("Authorized chat");
 });

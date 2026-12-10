@@ -1,0 +1,1 @@
+ALTER TABLE "sps_f_s_file" DROP COLUMN "private_owner_id";

@@ -3,149 +3,15 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { jsPDF } from "jspdf";
 import sharp from "sharp";
-import Decimal from "decimal.js";
-import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
-import type {
-  IOrderWorkPurchaseQuote,
-  TOrderWorkPriceBasis,
-} from "@sps/ecommerce/models/order/sdk/model";
-
-const Money = Decimal.clone({ precision: 64 });
-type TConfirmedCostPricing = Extract<
-  NonNullable<IFunnelStage["resultPricing"]>,
-  { kind: "confirmed-cost" }
->;
-type TConfirmedCostBasis = Extract<
-  TOrderWorkPriceBasis,
-  { kind: "confirmed-cost" }
->;
-
-interface IReadReservedCost {
-  id: string;
-  currencyId: string;
-  settlement: { workAmount: string } | null;
-}
-
-export function calculateConfirmedResultPrice(input: {
-  reservations: IReadReservedCost[];
-  currencyId: string;
-  precision: number;
-  tariff: TConfirmedCostPricing;
-  quotedAt: string;
-}): { price: string; costs: TConfirmedCostBasis["costs"] } {
-  const grouped = new Map<
-    string,
-    { amount: Decimal; reservationIds: string[] }
-  >();
-  for (const { id, currencyId, settlement } of input.reservations) {
-    if (!settlement) {
-      throw new Error(
-        "Conflict error. Confirmed work is missing settlement details",
-      );
-    }
-    const cost = grouped.get(currencyId) ?? {
-      amount: new Money(0),
-      reservationIds: [],
-    };
-    cost.amount = cost.amount.plus(settlement.workAmount);
-    cost.reservationIds.push(id);
-    grouped.set(currencyId, cost);
-  }
-  let amount = new Money(0);
-  const costs: TConfirmedCostBasis["costs"] = [];
-  for (const [currencyId, cost] of grouped) {
-    const conversion = input.tariff.conversions.find(
-      (entry) =>
-        entry.fromCurrencyId === currencyId &&
-        entry.toCurrencyId === input.currencyId,
-    );
-    if (
-      conversion &&
-      Date.parse(conversion.observedAt) > Date.parse(input.quotedAt)
-    ) {
-      throw new Error(
-        "Conflict error. The configured exchange rate is dated in the future",
-      );
-    }
-    if (!conversion && currencyId !== input.currencyId) {
-      throw new Error(
-        "Conflict error. No exchange rate is configured for the confirmed work currency",
-      );
-    }
-    amount = amount.plus(
-      conversion ? cost.amount.times(conversion.rate) : cost.amount,
-    );
-    costs.push({
-      currencyId,
-      amount: cost.amount.toFixed(),
-      reservationIds: cost.reservationIds,
-      ...(conversion
-        ? {
-            conversion: {
-              fromCurrencyId: conversion.fromCurrencyId,
-              toCurrencyId: conversion.toCurrencyId,
-              rate: conversion.rate,
-              source: conversion.source,
-              observedAt: conversion.observedAt,
-            },
-          }
-        : {}),
-    });
-  }
-  const price = amount
-    .times(input.tariff.multiplier)
-    .toDecimalPlaces(input.precision, Decimal.ROUND_HALF_UP);
-  if (!price.gt(0)) {
-    throw new Error(
-      "Conflict error. Confirmed work does not produce a positive result price",
-    );
-  }
-  return { price: price.toFixed(input.precision), costs };
-}
-
-export function priceResultCharges(
-  quote: IOrderWorkPurchaseQuote,
-  price: string,
-  publicationId: string,
-): IOrderWorkPurchaseQuote {
-  const fixedCharges = quote.charges
-    .filter((charge) => charge.role !== "product")
-    .reduce((sum, charge) => sum.plus(charge.amount), new Money(0));
-  const itemCharge = new Money(price).minus(fixedCharges);
-  if (itemCharge.isNegative()) {
-    throw new Error(
-      "Conflict error. Result price is smaller than the selected service charges",
-    );
-  }
-  return {
-    ...quote,
-    charges: quote.charges.map((charge) =>
-      charge.role === "product"
-        ? {
-            ...charge,
-            amount: itemCharge.toFixed(),
-            unitAmount: null,
-            formula: "confirmed_work_cost * multiplier",
-            formulaVersion: publicationId,
-            inputs: {
-              result_price: price,
-              fixed_service_charges: fixedCharges.toFixed(),
-            },
-          }
-        : charge,
-    ),
-  };
-}
-
 function makePdf(
-  attemptId: string,
+  executionId: string,
   text: string,
   font: string,
   preview: boolean,
 ) {
   const document = new jsPDF({ compress: true });
   const token = createHash("sha256")
-    .update(`${attemptId}:${preview}`)
+    .update(`${executionId}:${preview}`)
     .digest("hex")
     .slice(0, 32);
   document.setFileId(token);
@@ -194,43 +60,24 @@ async function workPdfContent(text: string) {
   return { content, font };
 }
 
-export async function pdfChatDocument(attemptId: string, text: string) {
-  const { content, font } = await workPdfContent(text);
-  return {
-    name: "result.pdf",
-    mimeType: "application/pdf",
-    bytes: makePdf(attemptId, content, font, false),
-  };
-}
-
-export async function pdfOrderResult(
-  attemptId: string,
-  text: string,
-  { fullTextPreview = false }: { fullTextPreview?: boolean } = {},
-) {
+export async function pdfOrderResult(executionId: string, text: string) {
   const { content, font } = await workPdfContent(text);
   const excerptLength = Math.min(480, Math.floor(content.length / 2));
-  const preview = fullTextPreview
-    ? {
-        name: "draft.txt",
-        mimeType: "text/plain",
-        bytes: Buffer.from(content),
-      }
-    : {
-        name: "preview.pdf",
-        mimeType: "application/pdf",
-        bytes: makePdf(
-          attemptId,
-          `${content.slice(0, excerptLength).trimEnd()}…`,
-          font,
-          true,
-        ),
-      };
+  const preview = {
+    name: "preview.pdf",
+    mimeType: "application/pdf",
+    bytes: makePdf(
+      executionId,
+      `${content.slice(0, excerptLength).trimEnd()}…`,
+      font,
+      true,
+    ),
+  };
   return {
     original: {
       name: "result.pdf",
       mimeType: "application/pdf",
-      bytes: makePdf(attemptId, content, font, false),
+      bytes: makePdf(executionId, content, font, false),
     },
     preview,
   };
@@ -266,16 +113,10 @@ export async function readOrderPdfText(bytes: Uint8Array) {
   }
 }
 
-export async function imageOrderResult(
-  bytes: Uint8Array,
-  { preserveOriginal = false }: { preserveOriginal?: boolean } = {},
-) {
-  const original = preserveOriginal
-    ? bytes
-    : await sharp(bytes).rotate().png().toBuffer();
+export async function imageOrderResult(original: Uint8Array) {
   const image = sharp(original);
   const size = await image.metadata();
-  if (preserveOriginal && size.format !== "png") {
+  if (size.format !== "png") {
     throw new Error("Validation error. The original image must be a PNG");
   }
   if (!size.width || !size.height || Math.max(size.width, size.height) < 16) {

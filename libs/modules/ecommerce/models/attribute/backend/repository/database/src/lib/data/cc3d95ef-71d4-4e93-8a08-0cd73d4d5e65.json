@@ -1,0 +1,17 @@
+{
+  "id": "cc3d95ef-71d4-4e93-8a08-0cd73d4d5e65",
+  "createdAt": "2026-12-02T22:05:30.249Z",
+  "updatedAt": "2026-12-02T22:05:30.249Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "bloody-crimson-limpet-6078"
+}

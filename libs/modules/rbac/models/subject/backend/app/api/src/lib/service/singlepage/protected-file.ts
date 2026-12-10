@@ -48,7 +48,19 @@ export class ProtectedFile {
 
   async content(subjectId: string, id: string, method: string) {
     const storage = this.subject.modules.fileStorage.file.privateContent;
-    const owner = await storage.ownedBy(id, subjectId);
+    const [owner] =
+      await this.subject.module.subjectsToFileStorageModuleFiles.find({
+        params: {
+          filters: {
+            and: [
+              { column: "subjectId", method: "eq", value: subjectId },
+              { column: "fileStorageModuleFileId", method: "eq", value: id },
+              { column: "variant", method: "eq", value: "owner" },
+            ],
+          },
+          limit: 1,
+        },
+      });
     if (
       !owner &&
       !(await this.hasGrant(

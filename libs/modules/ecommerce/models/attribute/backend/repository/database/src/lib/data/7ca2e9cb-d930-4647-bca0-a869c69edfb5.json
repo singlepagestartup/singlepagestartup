@@ -1,0 +1,15 @@
+{
+  "id": "7ca2e9cb-d930-4647-bca0-a869c69edfb5",
+  "createdAt": "2026-12-08T14:46:13.627Z",
+  "updatedAt": "2026-12-08T14:46:13.627Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "roasted-moccasin-newt-2011"
+}

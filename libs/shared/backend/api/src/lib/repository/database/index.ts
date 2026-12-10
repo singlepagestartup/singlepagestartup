@@ -1,9 +1,14 @@
 import { readDump } from "../../seeder/read-dump";
-import { logger } from "@sps/backend-utils";
+import {
+  getHttpErrorType,
+  isUniqueConstraintError,
+  logger,
+} from "@sps/backend-utils";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import * as methods from "drizzle-orm";
 import {
   getTableConfig,
+  type PgColumn,
   type PgTable,
   PgTableWithColumns,
 } from "drizzle-orm/pg-core";
@@ -22,7 +27,11 @@ import { queryBuilder } from "../../query-builder";
 import { type IFilter } from "../../query-builder/filters";
 import { FindServiceProps } from "../../services/interfaces";
 import { type IRepository, type IResourceDescription } from "../interface";
-import { consistencyContext, trackRepositoryRead } from "./context";
+import {
+  consistencyContext,
+  trackRepositoryRead,
+  withConsistencyTransaction,
+} from "./context";
 
 /**
  * Sort directions `find` accepts in `orderBy.and[].method`. The method names
@@ -128,6 +137,13 @@ export class Database<
     };
   }
 
+  inTransaction<R>(operation: () => Promise<R>): Promise<R> {
+    if (consistencyContext.getStore()?.database) {
+      return operation();
+    }
+    return withConsistencyTransaction(this.db, operation);
+  }
+
   protected async trackRead(
     filters?: Parameters<typeof trackRepositoryRead>[2],
   ) {
@@ -142,19 +158,53 @@ export class Database<
     return this.readScope;
   }
 
+  /** Generic reads and RETURNING clauses only select public columns of sensitive models. */
+  private get queryColumns(): Record<string, PgColumn> {
+    const columns = methods.getTableColumns(this.Table);
+    if (!this.configuration.repository.sensitive) return columns;
+    return Object.fromEntries(
+      Object.keys(this.selectSchema.shape).map((field) => [
+        field,
+        columns[field],
+      ]),
+    );
+  }
+
+  private fail(error: unknown, log = true): never {
+    if (this.configuration.repository.sensitive) {
+      // Driver causes and bound parameters can contain the entire credential row.
+      if (isUniqueConstraintError(error))
+        throw Object.assign(
+          new Error("Conflict error. Entity already exists"),
+          { code: "23505" },
+        );
+      if (error instanceof ZodError)
+        throw new Error("Unprocessable Entity error. Invalid credential data");
+      const { category } = getHttpErrorType(error);
+      throw new Error(`${category}. Credential record operation failed`);
+    }
+    if (log) logger.error(error);
+    if (error instanceof ZodError)
+      throw new Error(JSON.stringify({ zodError: error.issues }));
+    throw error;
+  }
+
   async find(props?: FindServiceProps): Promise<T["$inferSelect"][]> {
     try {
-      await this.trackRead(props?.params?.filters);
       const filters = queryBuilder.filters({
-        table: this.Table as T,
+        table: this.queryColumns as Partial<T>,
         queryFunctions: methods,
         filters: props?.params?.filters,
+        orColumns: (
+          this.configuration.repository.outputSchema ?? this.selectSchema
+        ).shape,
       });
 
       const order = this.prepareOrderBy(props?.params?.orderBy);
+      await this.trackRead(props?.params?.filters);
 
       const records = await this.db
-        .select()
+        .select(this.queryColumns)
         .from(this.Table as PgTable)
         .where(methods.and(this.readScope, ...(filters || [])))
         .limit(Number(props?.params?.limit) as number)
@@ -169,24 +219,21 @@ export class Database<
 
       return sanitizedRecords;
     } catch (error: any) {
-      logger.error(error);
-
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error);
     }
   }
 
   async count(props?: FindServiceProps): Promise<number> {
     try {
-      await this.trackRead(props?.params?.filters);
       const filters = queryBuilder.filters({
-        table: this.Table as T,
+        table: this.queryColumns as Partial<T>,
         queryFunctions: methods,
         filters: props?.params?.filters,
+        orColumns: (
+          this.configuration.repository.outputSchema ?? this.selectSchema
+        ).shape,
       });
+      await this.trackRead(props?.params?.filters);
 
       const [record] = await this.db
         .select({ count: methods.count() })
@@ -196,18 +243,15 @@ export class Database<
 
       return Number(record?.count ?? 0);
     } catch (error: any) {
-      logger.error(error);
-
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error);
     }
   }
 
   async findByField(field: string, value: any): Promise<any> {
     try {
+      if (!Object.hasOwn(this.queryColumns, field)) {
+        throw new Error("Validation error. Unknown query field");
+      }
       await this.trackRead({
         and: [{ column: field, method: "eq", value }],
       });
@@ -218,7 +262,7 @@ export class Database<
       }
 
       const records = await this.db
-        .select()
+        .select(this.queryColumns)
         .from(this.Table as PgTable)
         .where(
           methods.and(this.readScope, methods.eq(this.Table[field], value)),
@@ -232,13 +276,7 @@ export class Database<
 
       return sanitizedRecords;
     } catch (error: any) {
-      logger.error(error);
-
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error);
     }
   }
 
@@ -248,13 +286,7 @@ export class Database<
 
       return record;
     } catch (error: any) {
-      logger.error(error);
-
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error);
     }
   }
 
@@ -289,18 +321,14 @@ export class Database<
       const [record] = await this.db
         .insert(this.Table)
         .values(plainData)
-        .returning()
+        .returning(this.queryColumns)
         .execute();
 
       const sanitizedRecord = this.selectSchema.parse(record);
 
       return sanitizedRecord;
     } catch (error: any) {
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error, false);
     }
   }
 
@@ -323,7 +351,7 @@ export class Database<
               methods.eq(this.Table[field], record[field]),
             ),
           )
-          .returning()
+          .returning(this.queryColumns)
           .execute();
 
         if (result) {
@@ -333,13 +361,7 @@ export class Database<
         }
       }
     } catch (error: any) {
-      logger.error(error);
-
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error);
     }
   }
 
@@ -364,20 +386,14 @@ export class Database<
             methods.eq(this.Table[field], record[field]),
           ),
         )
-        .returning()
+        .returning(this.queryColumns)
         .execute();
 
       const sanitizedRecord = this.selectSchema.parse(result);
 
       return sanitizedRecord;
     } catch (error: any) {
-      logger.error(error);
-
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error);
     }
   }
 
@@ -422,7 +438,7 @@ export class Database<
             ...(predicates || []),
           ),
         )
-        .returning()
+        .returning(this.queryColumns)
         .execute();
 
       if (!result) {
@@ -433,13 +449,7 @@ export class Database<
 
       return sanitizedRecord;
     } catch (error: any) {
-      logger.error(error);
-
-      if (error instanceof ZodError) {
-        throw new Error(JSON.stringify({ zodError: error.issues }));
-      }
-
-      throw error;
+      this.fail(error);
     }
   }
 
@@ -477,7 +487,7 @@ export class Database<
     const order = orderBy.and.map((item) => {
       const method = parseOrderByMethod(item.method);
       const column = parseOrderByColumn(item.column);
-      const tableColumn = this.Table[column];
+      const tableColumn = this.queryColumns[column];
 
       // The table object also carries functions, such as `enableRLS` and its
       // prototype members, which a truthiness check would take for columns.

@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full flex", props.data.className, props.className)}
     >
       <PaymentIntent
+        language={props.language}
         variant="find"
         isServer={props.isServer}
         apiProps={{
@@ -32,6 +33,7 @@ export function Component(props: IComponentPropsExtended) {
           return data?.map((entity, index) => {
             return (
               <PaymentIntent
+                language={props.language}
                 key={index}
                 isServer={props.isServer}
                 variant={entity.variant as any}

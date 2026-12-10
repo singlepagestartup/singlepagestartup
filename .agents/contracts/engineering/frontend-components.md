@@ -6,6 +6,67 @@ its client/server composition. It governs model and relation variants under
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
 
+## Admin V2 relation tables
+
+Open the same relation from each endpoint model. Both forms use the owning
+relation's `admin-v2-table` and the shared table controller, row and form
+components. The parent supplies the current record's ID as a filter. Use the
+saved relation ID for row keys, editing, selection and removal. Search, field
+selection, pagination and totals must use the same parent filter as the rows.
+Name the tab after the related model and show the relation's variant on the row.
+
+Keep the table variant in the relation's `frontend/component` package even
+when the owning API exposes a list reader only. Bind that reader to the shared
+Admin V2 table. Host composes endpoint actions and supplies the parent filter
+through the relation's public entrypoint.
+Show models in the module overview and sidebar. Open relation tables from
+the Relations tab on their endpoint records.
+
+Compose the forms where both endpoints are available, in the Host admin route
+or its module overview. The Subject form in
+`libs/modules/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form/ClientComponent.tsx`
+shows the pattern for Identities. Pass labelled left and right form renderers
+down to the relation row. Each arrow opens the corresponding record using
+that row's foreign key, including when a secondary role matched the parent
+filter. Mount nested forms when opened. Keep cross-module imports in the
+composition layer.
+
+For editable associations, expose Add, Edit, both endpoint actions, Delete,
+per-row selection and confirmed deletion of selected rows. Delete removes the
+selected relation by its stored ID. The owning API enforces the administrative
+DELETE permission and reports any dependencies that prevent removal. Use the
+same delete action for a row reached from either endpoint. Expose domain
+commands such as revoking a provider connection under their own names. A
+revoked connection remains eligible for explicit deletion. Keep endpoint
+navigation, search and pagination available on historical and protected rows.
+Use the authorized details reader for an endpoint whose ordinary form cannot
+read that kind of record.
+
+Verify a populated tab in the browser. Open both arrows and check the actual
+record IDs. In a tab that mixes variants, check each variant, select a single
+row and a page, then check the bulk action's scope. Verify search and page
+changes retain the parent filter. Exercise a write on disposable data when
+testing a mutation, and verify both endpoints after the change.
+
+## Admin routing and reuse
+
+The Host composition owns the project’s URLs. Pass the selected model, record
+ID, parent filter, language and navigation actions or destinations as explicit
+props where they are needed. A table, row or nested form must show the same
+record when mounted on a different route or inside another model’s drawer.
+Read persisted values through the owning SDK. Use static imports of effective
+module components at the top of the composition file so Startup overrides
+reach rows, forms and both ends of a relation.
+
+Start with an existing model or relation that has the same interaction and
+follow it to the shared component. Extend the shared component for behavior
+common to its callers. Keep a domain-specific variant local when its inputs or
+behavior genuinely differ. When a second owner needs the same behavior,
+extract it into the existing shared component and switch both callers. Shared
+readers load typed SDK results. Keep presentation and formatting in the view,
+and calculate business values in the owning domain. Review custom readers,
+variant switches and wrappers against the existing template before adding them.
+
 ## Reuse the component template
 
 Inspect a neighboring variant of the same kind and the applicable generator
@@ -82,6 +143,10 @@ inside an ISR fallback can fail with `DYNAMIC_SERVER_USAGE`. Test the built
 Host as well as dev when changing this boundary.
 
 ## Public types and import names
+
+The shared `ISpsComponentBase` requires the page language. Pass it through
+model and relation variants, local readers, admin forms, table callbacks and
+loading views. Host supplies the route language at the page boundary.
 
 Declare public props and any public payload types in the owning `interface.ts`,
 including types used by interactive views. A variant discriminator is its exact

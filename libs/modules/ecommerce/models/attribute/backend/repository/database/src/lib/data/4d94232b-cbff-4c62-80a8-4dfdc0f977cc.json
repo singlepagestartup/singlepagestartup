@@ -1,0 +1,17 @@
+{
+  "id": "4d94232b-cbff-4c62-80a8-4dfdc0f977cc",
+  "createdAt": "2026-11-20T00:25:27.070Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "eager-harlequin-parrot-1193"
+}

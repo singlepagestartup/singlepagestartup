@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full flex flex-col", props.className)}
     >
       <SubjectsToSocialModuleProfiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -32,6 +33,7 @@ export function Component(props: IComponentPropsExtended) {
           return data?.map((subjectToSocialModuleProfile, index) => {
             return (
               <SocialModuleProfile
+                language={props.language}
                 key={index}
                 isServer={props.isServer}
                 variant="find"

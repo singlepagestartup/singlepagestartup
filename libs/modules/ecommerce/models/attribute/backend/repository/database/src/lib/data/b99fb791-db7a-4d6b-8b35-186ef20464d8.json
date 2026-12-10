@@ -1,0 +1,17 @@
+{
+  "id": "b99fb791-db7a-4d6b-8b35-186ef20464d8",
+  "createdAt": "2026-12-08T14:46:16.758Z",
+  "updatedAt": "2026-12-08T14:46:16.758Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "glorious-tomato-mandrill-5856"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "4303122c-906f-4e58-a775-59250930ab3d",
+  "createdAt": "2026-12-08T14:50:10.253Z",
+  "updatedAt": "2026-12-08T14:50:10.253Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "decisive-aqua-gull-7403"
+}

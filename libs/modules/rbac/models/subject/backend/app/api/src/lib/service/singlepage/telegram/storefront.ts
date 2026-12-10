@@ -10,6 +10,7 @@ import {
   Service as CustomerDelivery,
   telegramCustomerWorkDestination,
 } from "../ecommerce/customer-work/delivery";
+import type { IStorefrontDialogContext } from "../ecommerce/customer-work/storefront-dialog";
 import { criteria } from "../ecommerce/customer-work/utils";
 
 export class Service {
@@ -22,6 +23,7 @@ export class Service {
     customerId: string,
     input: TTelegramStorefrontTurn,
     files: File[],
+    senderAccessToken?: string,
   ) {
     const { kind, operationKey, language } = input;
     const common = { operationKey, language };
@@ -61,9 +63,27 @@ export class Service {
 
     return this.subject.storefront.dialog(customerId, turn, {
       scope: "telegram",
+      telegramChatId: this.telegramChatId,
+      senderAccessToken,
       files,
       sourceSystemId,
       replyToMessageId,
+      ...this.options(customerId, kind),
+      verifyThread,
+    });
+  }
+
+  options(
+    customerId: string,
+    kind: TTelegramStorefrontTurn["kind"],
+  ): Pick<IStorefrontDialogContext, "onReply" | "verifyThread"> & {
+    onSelect: (conversation: IStorefrontConversation) => Promise<void>;
+  } {
+    return {
+      ...(kind === "button" && {
+        verifyThread: (conversation: IStorefrontConversation) =>
+          this.verifyDestination(customerId, conversation),
+      }),
       onReply: async ({ chatId, threadId }, message) => {
         await new CustomerDelivery(this.subject).queue({
           customerId,
@@ -100,8 +120,7 @@ export class Service {
           await this.queuePrompts(customerId, view);
         }
       },
-      verifyThread,
-    });
+    };
   }
 
   private async queuePrompts(customerId: string, view: ICustomerWorkView) {

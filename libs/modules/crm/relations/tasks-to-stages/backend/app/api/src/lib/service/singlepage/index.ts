@@ -1,14 +1,16 @@
 import "reflect-metadata";
-import type { TTaskStageState } from "@sps/crm/relations/tasks-to-stages/sdk/model/src/lib/workflow";
-
+import { randomUUID } from "node:crypto";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
+import { stageSchema } from "@sps/crm/models/funnel/sdk/model";
+import type { TTaskStatus } from "@sps/crm/models/task/sdk/model";
+import type {
+  IModel,
+  ITaskEventDetail,
+  ITaskEventReferenceInput,
+  TTaskStageState,
+} from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
-import {
-  normalizeStageBehavior,
-  type IPageInput,
-  type TEvidenceKind,
-} from "@sps/crm/models/funnel/sdk/model";
 import type { Repository } from "../../repository";
 
 interface IStageStateTask {
@@ -17,27 +19,40 @@ interface IStageStateTask {
   revision: number;
   assignmentRevision: number;
 }
-
+type TTaskEvent = IModel & Record<string, unknown>;
+type TEventInput = typeof Table.$inferInsert & ITaskEventReferenceInput;
+interface ITaskEvents {
+  find(props?: FindServiceProps): Promise<TTaskEvent[]>;
+  count(props?: FindServiceProps): Promise<number>;
+  findById(input: { id: string }): Promise<TTaskEvent | null>;
+  append(input: TEventInput): Promise<unknown>;
+}
 @injectable()
 @injectFromBase()
-export class Service extends CRUDService<typeof Table.$inferSelect> {
-  private owner() {
+export class Service extends CRUDService<TTaskEvent> {
+  private projection?: ITaskEvents;
+  configureEvents(events: ITaskEvents) {
+    this.projection = events;
+  }
+  private get events() {
+    if (!this.projection)
+      throw new Error("Configuration error. Task event reader is unavailable");
+    return this.projection;
+  }
+  protected owner() {
     return this.repository as Repository;
   }
-
-  async byOperation(taskId: string, operationKey: string) {
-    const [row] = await this.find({
-      params: {
-        filters: {
-          and: [
-            { column: "taskId", method: "eq", value: taskId },
-            { column: "operationKey", method: "eq", value: operationKey },
-            { column: "variant", method: "eq", value: "history" },
-          ],
-        },
-      },
-    });
-    return row;
+  override find(props?: FindServiceProps) {
+    return this.events.find(props);
+  }
+  override count(props?: FindServiceProps) {
+    return this.events.count(props);
+  }
+  override findById(input: { id: string }) {
+    return this.events.findById(input);
+  }
+  append(data: TEventInput) {
+    return this.events.append(data);
   }
 
   async stageStates(taskId: string): Promise<Record<string, TTaskStageState>> {
@@ -80,7 +95,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         status: "unknown",
         operationKey: key,
         operationDigest: "",
-        detail: { stageId: key },
+        detail: {},
       };
     });
     await this.owner().addStageStates(rows);
@@ -97,14 +112,18 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       closed,
     );
     return rows.map(({ stage }) => ({
-      ...stage.configuration,
-      ...(stage.configuration.behavior && {
-        behavior: normalizeStageBehavior(stage.configuration.behavior),
+      ...stageSchema.parse({
+        ...stage.configuration,
+        id: stage.key,
+        name: stage.name,
       }),
-      id: stage.key,
-      name: stage.name,
       archived: true,
     }));
+  }
+
+  async stateForTask(taskId: string, key: string) {
+    const row = await this.owner().stateForTask(taskId, key);
+    return row && { ...row, detail: { ...row.detail, stageId: key } };
   }
 
   stageForTask(taskId: string, key: string) {
@@ -121,57 +140,24 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     );
   }
 
+  async recordStageVisit(task: IStageStateTask & { status: TTaskStatus }) {
+    const stage = await this.stageForTask(task.id, task.stageId);
+    await this.owner().insert({
+      taskId: task.id,
+      stageId: stage.id,
+      status: task.status,
+      revision: task.revision,
+      assignmentRevision: task.assignmentRevision,
+      variant: "history",
+      kind: "stage-state",
+      operationKey: randomUUID(),
+      operationDigest: "",
+      detail: {},
+    });
+  }
+
   setPending(id: string, pending: boolean) {
     return this.owner().setPending(id, pending);
-  }
-
-  linkReplyAction(id: string, actionId: string) {
-    return this.owner().linkReplyAction(id, actionId);
-  }
-
-  finishPending(id: string, onFinish: (actionId?: string) => Promise<void>) {
-    return this.owner().finishPending(id, onFinish);
-  }
-
-  retryPreparation(id: string, failures: number, delayMs: number) {
-    return this.owner().retryPreparation(id, failures, delayMs);
-  }
-
-  defer(id: string) {
-    return this.owner().defer(id);
-  }
-
-  pendingEvents(limit: number, taskId?: string) {
-    return this.owner().pendingEvents(limit, taskId);
-  }
-
-  async pendingHeads(limit: number, taskId?: string) {
-    const events = await this.pendingEvents(limit, taskId);
-    return events.map(({ id }) => ({ id }));
-  }
-
-  forMessages(taskId: string | undefined, messageIds: string[]) {
-    return this.owner().forMessages(taskId, messageIds);
-  }
-
-  page(taskId: string, input: IPageInput) {
-    return this.owner().page(taskId, input);
-  }
-
-  visitedStageIds(taskId: string, revision: number) {
-    return this.owner().visitedStageIds(taskId, revision);
-  }
-
-  qualifyingEvidence(
-    taskId: string,
-    fromRevision: number,
-    kinds: TEvidenceKind[],
-  ) {
-    return this.owner().qualifyingEvidence(taskId, fromRevision, kinds);
-  }
-
-  append(data: typeof Table.$inferInsert) {
-    return this.insert(data);
   }
 
   override async create(): Promise<never> {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useId } from "react";
-import { Component as SocialChat } from "../../../widget/singlepage/chat-overview-default";
 import { Component as SharedIcon } from "../../../../shared/icon";
 import type { IComponentProps, IWorkResultFile } from "./interface";
 
@@ -18,71 +17,62 @@ export function Component(props: IComponentProps) {
     ? `Заказ ${props.orderId}`
     : `Консультация ${props.reference}`;
 
-  return (
-    <SocialChat
-      key={props.reference}
-      chat={{
+  return props.renderChat({
+    chat: {
+      id: props.reference,
+      name: props.title,
+      description: reference,
+      icon: "general",
+      unread: 0,
+      memberIds: ["customer", "operator"],
+    },
+    conversation: {
+      thread: {
         id: props.reference,
-        name: props.title,
-        description: reference,
-        icon: "general",
+        title: props.title,
+        description: `${reference} · ${participant}`,
+        excerpt: "",
+        date: "",
         unread: 0,
-        memberIds: ["customer", "operator"],
-      }}
-      conversation={{
-        thread: {
-          id: props.reference,
-          title: props.title,
-          description: `${reference} · ${participant}`,
-          excerpt: "",
-          date: "",
-          unread: 0,
-        },
-        messages: props.messages.map((message) => ({
-          id: message.id,
-          author: message.author || "Магазин",
-          role: "",
-          time: "",
-          side: message.kind === "customer" ? "outgoing" : "incoming",
-          body: message.body,
-          attachments: message.attachments,
-          reactions: [],
-        })),
-        onSend: props.onSend,
-        actions: props.handoff === "assistant" && (
+      },
+      messages: props.messages.map((message) => ({
+        id: message.id,
+        author: message.author || "Магазин",
+        role: "",
+        time: "",
+        side: message.kind === "customer" ? "outgoing" : "incoming",
+        body: message.body,
+        attachments: message.attachments,
+        reactions: [],
+      })),
+      onSend: props.onSend,
+      actions: props.handoff === "assistant" && (
+        <button type="button" className={actionClass} onClick={props.onHandoff}>
+          Позвать менеджера
+        </button>
+      ),
+      timelineFooter: props.resultStatus ? (
+        <>
+          <OrderResult {...props} resultId={resultId} />
+          {props.delivery}
+        </>
+      ) : (
+        props.onAddToCart && (
           <button
             type="button"
             className={actionClass}
-            onClick={props.onHandoff}
+            onClick={props.onAddToCart}
           >
-            Позвать менеджера
+            Добавить в корзину · {props.price.toLocaleString("ru-RU")} ₽
           </button>
-        ),
-        timelineFooter: props.resultStatus ? (
-          <>
-            <ResultReview {...props} resultId={resultId} />
-            {props.delivery}
-          </>
-        ) : (
-          props.onAddToCart && (
-            <button
-              type="button"
-              className={actionClass}
-              onClick={props.onAddToCart}
-            >
-              Добавить в корзину · {props.price.toLocaleString("ru-RU")} ₽
-            </button>
-          )
-        ),
-      }}
-    />
-  );
+        )
+      ),
+    },
+  });
 }
 
-function ResultReview(props: IComponentProps & { resultId: string }) {
-  const active =
-    props.files?.find((file) => file.id === props.acceptedFileId) ??
-    props.files?.at(-1);
+function OrderResult(props: IComponentProps & { resultId: string }) {
+  const active = props.files?.at(-1);
   const status = props.resultStatus;
 
   return (
@@ -94,7 +84,7 @@ function ResultReview(props: IComponentProps & { resultId: string }) {
       <h2 className="text-lg font-semibold">Результат работы</h2>
       {status === "preparing" && (
         <p role="status" className="mt-3 rounded-xl bg-muted p-3 text-sm">
-          Готовим превью. Оплата откроется после подтверждения файла.
+          Готовим черновик.
         </p>
       )}
       {status === "declined" && (
@@ -103,57 +93,19 @@ function ResultReview(props: IComponentProps & { resultId: string }) {
         </p>
       )}
       {active && <FilePreview file={active} />}
-      {status === "review" && active && (
-        <>
-          <p className="mt-4 text-sm font-medium">
-            К оплате после принятия · {props.price.toLocaleString("ru-RU")} ₽
-          </p>
-          <button
-            type="button"
-            className={`${primaryClass} mt-3 w-full`}
-            onClick={() => props.onAccept(active.id)}
-          >
-            Подтвердить файл
-          </button>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {props.onRevision && (
-              <button
-                type="button"
-                className={actionClass}
-                onClick={props.onRevision}
-              >
-                Попросить правку
-              </button>
-            )}
-            <button
-              type="button"
-              className={actionClass}
-              onClick={props.onDecline}
-            >
-              Отказаться
-            </button>
-          </div>
-        </>
+      {status === "awaiting-payment" && (
+        <button
+          type="button"
+          className={`${primaryClass} mt-3 w-full`}
+          onClick={props.onCheckout}
+        >
+          Оплатить заказ · {props.price.toLocaleString("ru-RU")} ₽
+        </button>
       )}
-      {(status === "accepted" || status === "paid") && active && (
-        <>
-          <p
-            role="status"
-            className="mt-4 flex items-center gap-2 text-sm font-medium"
-          >
-            <SharedIcon variant="phosphor" name="check-circle" size={20} />
-            {status === "accepted" ? "Файл подтверждён" : "Файл оплачен"}
-          </p>
-          <button
-            type="button"
-            className={`${primaryClass} mt-3 w-full`}
-            onClick={props.onCheckout}
-          >
-            {status === "accepted"
-              ? "Перейти к оплате"
-              : "Открыть файлы заказа"}
-          </button>
-        </>
+      {status === "paid" && (
+        <p role="status" className="mt-4 text-sm">
+          Заказ оплачен. Напишите в чат, если нужны правки.
+        </p>
       )}
     </aside>
   );

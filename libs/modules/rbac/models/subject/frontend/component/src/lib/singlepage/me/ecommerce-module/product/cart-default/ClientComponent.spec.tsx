@@ -38,6 +38,7 @@ jest.mock("@tanstack/react-query", () => ({
   useIsMutating: () => 0,
 }));
 jest.mock("@sps/shared-frontend-client-utils", () => ({
+  ...jest.requireActual("@sps/shared-frontend-client-utils"),
   cn: () => "",
   formatCurrencyAmount: (amount: string) => amount,
 }));
@@ -152,7 +153,7 @@ it("does not treat a child service as a saved primary on the service page", () =
   expect(screen.queryByText("Buy this configuration")).toBeNull();
 });
 
-it("only offers acceptance of the current order file", () => {
+it("shows the current order draft before payment", () => {
   mockWork = {
     orderId: "saved-chair",
     storeId: "workshop",
@@ -161,7 +162,6 @@ it("only offers acceptance of the current order file", () => {
     files: [
       {
         id: "version-old",
-        number: 1,
         createdAt: "2026-11-17T00:00:00.000Z",
         price: "2000",
         currencyId: "rub",
@@ -170,15 +170,12 @@ it("only offers acceptance of the current order file", () => {
       },
       {
         id: "version-new",
-        number: 2,
         createdAt: "2026-11-18T00:00:00.000Z",
         price: "1000",
         currencyId: "rub",
         preview: { id: "preview-new", path: "/preview-new" },
       },
     ],
-    acceptedFileId: null,
-    paidFileId: null,
     result: null,
     receipt: null,
     deliveryStatus: "pending",
@@ -186,5 +183,6 @@ it("only offers acceptance of the current order file", () => {
   };
   renderProduct("chair");
   expect(screen.queryByRole("option", { name: "Версия 1" })).toBeNull();
-  expect(screen.getByRole("button", { name: /Принять файл/ })).toBeTruthy();
+  expect(screen.getByText("Черновик")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Скачать оригинал/ })).toBeNull();
 });

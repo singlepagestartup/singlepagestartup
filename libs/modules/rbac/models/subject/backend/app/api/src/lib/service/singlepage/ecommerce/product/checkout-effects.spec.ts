@@ -161,7 +161,10 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
           })),
         },
         order: {
-          paymentIntent: { isProviderAllowed: jest.fn(() => true) },
+          paymentIntent: {
+            isProviderAllowed: jest.fn(() => true),
+            paymentProviderPrecision: jest.fn(() => 2),
+          },
         },
       },
       billing: {

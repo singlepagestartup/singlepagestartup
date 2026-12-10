@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  getMcpServerDisplay,
   resolveMcpServerConfiguration,
   setMcpServerEnabled,
   supportedMcpServerDescriptors,
@@ -23,6 +24,7 @@ interface McpServersDialogProps {
   language?: string;
   isOpen: boolean;
   isSaving?: boolean;
+  assignedWork?: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (allowedMcpServerIds: TSupportedMcpServerIdentifier[]) => void;
   profile: ISocialModuleProfile | null;
@@ -33,6 +35,9 @@ export function McpServersDialog(props: McpServersDialogProps) {
   const [configuredServerIds, setConfiguredServerIds] = useState<
     TSupportedMcpServerIdentifier[]
   >([]);
+  const servers = supportedMcpServerDescriptors.filter(
+    (server) => props.assignedWork || !server.assignedWorkOnly,
+  );
 
   useEffect(() => {
     if (!props.isOpen || !props.profile) {
@@ -64,9 +69,10 @@ export function McpServersDialog(props: McpServersDialogProps) {
         />
         <form className="grid gap-6" onSubmit={handleSubmit}>
           <div className="space-y-2">
-            {supportedMcpServerDescriptors.map((server) => {
+            {servers.map((server) => {
               const inputId = `profile-mcp-server-${server.id}`;
               const isEnabled = configuredServerIds.includes(server.id);
+              const copy = getMcpServerDisplay(server, props.language);
 
               return (
                 <div
@@ -90,13 +96,11 @@ export function McpServersDialog(props: McpServersDialogProps) {
                   <ServerCog className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Label htmlFor={inputId}>{server.title}</Label>
+                      <Label htmlFor={inputId}>{copy.title}</Label>
                       <Badge variant="outline">{server.id}</Badge>
                     </div>
                     <p className="text-sm leading-6 text-muted-foreground">
-                      {ru && server.id === "singlepagestartup"
-                        ? "Локальный сервер MCP для этой установки SinglePageStartup."
-                        : server.description}
+                      {copy.description}
                     </p>
                   </div>
                 </div>

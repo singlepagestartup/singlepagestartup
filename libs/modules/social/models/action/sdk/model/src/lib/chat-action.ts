@@ -8,3 +8,5 @@ export interface IChatAction extends IModel {
 }
 
 export const CHAT_TYPING_TTL_MS = 8000;
+
+export const CHAT_BUTTON_ACTION_VARIANT = "chat-button";

@@ -54,6 +54,7 @@ export function Component(props: IComponentPropsExtended) {
             </CardHeader>
             <CardContent className="hidden">
               <Subject
+                language={props.language}
                 isServer={props.isServer}
                 variant="authentication-logout-action-default"
               />

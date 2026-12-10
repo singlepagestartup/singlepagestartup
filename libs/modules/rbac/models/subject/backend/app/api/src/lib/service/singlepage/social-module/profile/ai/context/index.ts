@@ -316,6 +316,7 @@ export class Service implements IAiContextService {
       params: {
         filters: {
           and: [
+            { column: "variant", method: "eq", value: "default" },
             {
               column: "messageId",
               method: "inArray",

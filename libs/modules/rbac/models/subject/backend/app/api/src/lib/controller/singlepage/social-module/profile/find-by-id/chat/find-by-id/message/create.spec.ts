@@ -1,5 +1,5 @@
 jest.mock("@sps/shared-backend-api", () => ({
-  withConsistencyDatabase: async (
+  withConsistencyTransaction: async (
     _db: unknown,
     operation: () => Promise<unknown>,
   ) => operation(),
@@ -20,12 +20,10 @@ jest.mock("@sps/shared-backend-database-config", () => ({
 
 const mockSocialModuleProfilesToMessagesCreate = jest.fn();
 const mockSocialModuleMessageCreate = jest.fn();
-const mockSocialModuleMessageUpdate = jest.fn();
 const mockSocialModuleChatsToMessagesCreate = jest.fn();
 const mockSocialModuleThreadsToMessagesCreate = jest.fn();
 const mockSocialModuleMessagesToFilesCreate = jest.fn();
 const mockFileStorageFileCreate = jest.fn();
-const mockRbacSubjectNotify = jest.fn();
 
 jest.mock("@sps/shared-utils", () => {
   return {
@@ -70,7 +68,6 @@ jest.mock("@sps/social/models/message/sdk/server", () => {
   return {
     api: {
       create: (...args: unknown[]) => mockSocialModuleMessageCreate(...args),
-      update: (...args: unknown[]) => mockSocialModuleMessageUpdate(...args),
     },
   };
 });
@@ -113,15 +110,7 @@ jest.mock("@sps/file-storage/models/file/sdk/server", () => {
   };
 });
 
-jest.mock("@sps/rbac/models/subject/sdk/server", () => {
-  return {
-    api: {
-      notify: (...args: unknown[]) => mockRbacSubjectNotify(...args),
-    },
-  };
-});
-
-import { AUDIO_TRANSCRIPTION_METADATA_KEY } from "@sps/shared-utils";
+import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
 import { Handler } from "./create";
 
 function createContext(
@@ -159,6 +148,8 @@ function createContext(
 
 function createService() {
   return {
+    wakeMessage: jest.fn(),
+    messageDelivery: { handleTelegramRequest: jest.fn() },
     customerWork: {
       messageFromThread: jest.fn().mockResolvedValue(null),
       sendEmployeeTraining: jest.fn(),
@@ -244,8 +235,6 @@ describe("Given: rbac social message create author relation", () => {
     mockSocialModuleProfilesToMessagesCreate.mockResolvedValue({});
     mockSocialModuleMessagesToFilesCreate.mockResolvedValue({});
     mockFileStorageFileCreate.mockResolvedValue({});
-    mockSocialModuleMessageUpdate.mockResolvedValue({});
-    mockRbacSubjectNotify.mockResolvedValue({});
   });
 
   it("uses human support without starting a workflow or dispatching an AI reaction", async () => {
@@ -389,9 +378,6 @@ describe("Given: rbac social message create author relation", () => {
       form.append("files", file);
       mockFileStorageFileCreate.mockResolvedValueOnce({ id: "media-file" });
       const handler = new Handler(createService());
-      handler.notifyOtherSubjectsInChat = jest
-        .fn()
-        .mockResolvedValue(undefined);
 
       await handler.execute(context, jest.fn());
 
@@ -533,7 +519,6 @@ describe("Given: rbac social message create author relation", () => {
       mockFileStorageFileCreate.mockResolvedValueOnce({ id: file.name });
     }
     const handler = new Handler(createService());
-    handler.notifyOtherSubjectsInChat = jest.fn().mockResolvedValue(undefined);
 
     await handler.execute(context, jest.fn());
 
@@ -577,12 +562,6 @@ describe("Given: rbac social message create author relation", () => {
     );
 
     const handler = new Handler(createService());
-    handler.notifyOtherSubjectsInChat = jest.fn(() => {
-      events.push("notify");
-
-      return Promise.resolve();
-    });
-
     const context = createContext(events);
 
     await handler.execute(context, jest.fn());
@@ -597,7 +576,6 @@ describe("Given: rbac social message create author relation", () => {
     expect(events.indexOf("response")).toBeGreaterThan(
       events.indexOf("profiles-to-messages"),
     );
-    expect(handler.notifyOtherSubjectsInChat).toHaveBeenCalled();
     expect(context.json).toHaveBeenCalledWith({
       data: expect.objectContaining({
         authorProfileIds: ["profile-1"],
@@ -634,16 +612,18 @@ describe("Given: rbac social message create author relation", () => {
     });
 
     const handler = new Handler(createService());
-    handler.notifyOtherSubjectsInChat = jest.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          markNotificationStarted?.();
-          finishNotification = () => {
-            events.push("notify");
-            resolve();
-          };
-        }),
-    );
+    const receipt = jest
+      .spyOn(TelegramMessageDelivery.prototype, "waitForReceipt")
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            markNotificationStarted?.();
+            finishNotification = () => {
+              events.push("notify");
+              resolve();
+            };
+          }),
+      );
 
     const executePromise = handler.execute(
       createContext(events, {
@@ -667,6 +647,12 @@ describe("Given: rbac social message create author relation", () => {
     await executePromise;
 
     expect(events).toEqual(["notify", "response"]);
+    expect(receipt).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "message-1" }),
+      "chat-1",
+      "thread-1",
+    );
+    receipt.mockRestore();
   });
 
   /**
@@ -678,7 +664,6 @@ describe("Given: rbac social message create author relation", () => {
   it("When: AI reaction intent is persisted Then: action dispatch is not suppressed", async () => {
     const events: string[] = [];
     const handler = new Handler(createService());
-    handler.notifyOtherSubjectsInChat = jest.fn().mockResolvedValue(undefined);
     const context = createContext(events, {
       description: "Use MCP",
       metadata: {
@@ -728,7 +713,6 @@ describe("Given: rbac social message create author relation", () => {
       },
     });
     const handler = new Handler(service);
-    handler.notifyOtherSubjectsInChat = jest.fn().mockResolvedValue(undefined);
     const data = {
       description: "Prepare the brief",
       metadata: {
@@ -749,157 +733,4 @@ describe("Given: rbac social message create author relation", () => {
       data: { messageId: "message-1", threadId: "thread-1" },
     });
   });
-
-  /**
-   * BDD Scenario
-   * Given: an audio attachment is created as a processing social message.
-   * When: the handler persists the message and attached audio.
-   * Then: it skips ordinary chat notifications so Telegram does not echo the transient audio attachment.
-   */
-  it("When: audio transcription is processing Then: ordinary chat notification is skipped", async () => {
-    const events: string[] = [];
-
-    mockSocialModuleMessageCreate.mockResolvedValueOnce({
-      id: "message-1",
-      description: "",
-      metadata: {
-        [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
-          status: "processing",
-        },
-      },
-    });
-
-    const handler = new Handler(createService());
-    handler.notifyOtherSubjectsInChat = jest.fn(() => {
-      events.push("notify");
-
-      return Promise.resolve();
-    });
-
-    const context = createContext(events, {
-      description: "",
-      metadata: {
-        [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
-          status: "processing",
-        },
-      },
-    });
-
-    await handler.execute(context, jest.fn());
-
-    expect(mockSocialModuleProfilesToMessagesCreate).toHaveBeenCalledWith({
-      data: {
-        messageId: "message-1",
-        profileId: "profile-1",
-      },
-    });
-    expect(handler.notifyOtherSubjectsInChat).not.toHaveBeenCalled();
-    expect(events).toEqual(["response"]);
-  });
-
-  /**
-   * BDD Scenario
-   * Given: Telegram delivery completes after another request has replaced a placeholder with interactive menu content.
-   * When: the delivery path persists Telegram's source-system message id from its stale create-time snapshot.
-   * Then: it patches only the source-system id and cannot restore the stale placeholder fields.
-   */
-  it("When: Telegram delivery finishes late Then: newer message content is preserved", async () => {
-    const service = {
-      find: jest.fn().mockResolvedValue([{ id: "subject-2" }]),
-      modules: {
-        social: {
-          chat: {
-            findById: jest.fn().mockResolvedValue({
-              id: "chat-1",
-              sourceSystemId: "153077581",
-              variant: "telegram",
-            }),
-          },
-          thread: {
-            findById: jest.fn().mockResolvedValue({ id: "thread-1" }),
-          },
-          profilesToChats: {
-            find: jest
-              .fn()
-              .mockResolvedValue([
-                { chatId: "chat-1", profileId: "profile-2" },
-              ]),
-          },
-          profile: {
-            find: jest.fn().mockResolvedValue([{ id: "profile-2" }]),
-          },
-        },
-        notification: {
-          template: {
-            find: jest.fn().mockResolvedValue([
-              {
-                id: "template-1",
-                variant: "telegram-social-module-message-created",
-              },
-            ]),
-          },
-        },
-      },
-      module: {
-        subjectsToSocialModuleProfiles: {
-          find: jest.fn().mockResolvedValue([
-            {
-              subjectId: "subject-2",
-              socialModuleProfileId: "profile-2",
-            },
-          ]),
-        },
-      },
-    } as any;
-    const staleCreateTimeMessage = {
-      id: "message-1",
-      description: "Готовлю меню управления ассистентом…",
-      interaction: {},
-      messagesToFileStorageModuleFiles: [],
-    } as any;
-
-    mockRbacSubjectNotify.mockResolvedValueOnce({
-      notificationService: {
-        notifications: [{ sourceSystemId: "5263" }],
-      },
-    });
-
-    await new Handler(service).notifyOtherSubjectsInChat({
-      id: "subject-1",
-      socialModuleChatId: "chat-1",
-      socialModuleThreadId: "thread-1",
-      socialModuleProfileId: "profile-1",
-      extendedSocialModuleMessage: staleCreateTimeMessage,
-    });
-
-    expect(mockSocialModuleMessageUpdate).toHaveBeenCalledWith({
-      id: "message-1",
-      data: {
-        sourceSystemId: "5263",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
-    });
-  });
-});
-
-it("rejects unsupported AI Chat uploads before creating a message or uploading any file", async () => {
-  jest.clearAllMocks();
-  const context = createContext([]);
-  const body = new FormData();
-  body.set("data", JSON.stringify({ description: "Review the logo" }));
-  body.set(
-    "files",
-    new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }),
-  );
-  context.req.formData.mockResolvedValue(body);
-  const handler = new Handler(createService());
-  await expect(handler.execute(context, jest.fn())).rejects.toThrow(
-    "Unsupported files: logo.svg",
-  );
-  expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
-  expect(mockFileStorageFileCreate).not.toHaveBeenCalled();
 });

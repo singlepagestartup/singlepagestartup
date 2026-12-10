@@ -15,6 +15,7 @@ export default async function Server(props: IComponentProps) {
     return (
       <div className={cn("w-full flex flex-col", props.className)}>
         <SelectMethod
+          language={props.language}
           isServer={props.isServer}
           variant="authentication-select-method-default"
         />

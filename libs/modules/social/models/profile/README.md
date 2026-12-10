@@ -21,14 +21,13 @@ Profiles store localized user-facing information for social features.
 
 ## MCP Servers
 
-The only supported identifier is `singlepagestartup`, which resolves to the
-local SinglePageStartup `apps.mcp` service through environment configuration.
-Unknown stored identifiers are shown as unavailable in the admin form and are
-never treated as active servers.
+Enable servers independently in the profile's MCP tools editor.
 
-The JSONB identifier list is an initial SinglePageStartup-MCP configuration
-mechanism. A future dedicated MCP-server model and profile relation will own
-connection parameters for additional servers.
+- `singlepagestartup` connects to the configured local SinglePageStartup MCP service.
+- `exa` searches public web pages and returns sources during assigned work.
+  Exa receives search terms. The profile does not need an API key.
+
+The admin form marks unknown identifiers as unavailable.
 
 ## Variants
 

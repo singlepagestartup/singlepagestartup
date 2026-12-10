@@ -494,13 +494,22 @@ Put the same application pair in `apps/api/.env`, then restart the local API.
 If PostgreSQL is still starting, wait for it to accept connections before
 running the two `exec` commands.
 
-### Agent cron
+### Agent and RBAC worker schedules
 
-`api.sh` installs an empty POST to `/api/agent/agents/cron` every minute.
-No credential is needed in cron or GitHub Secrets for this call. Apply the
-agent repository migration before starting the updated API. The queue in
-PostgreSQL keeps track of running jobs and their next eligible interval.
-The API uses its own RBAC credential to dispatch individual handlers.
+`api.sh` schedules one POST per minute to `/api/agent/agents/cron`. The
+scheduler reads its operator header from `/root/.sps-agent-cron-header` (mode
+`0600`). Custom schedulers for this route must also send the API operator
+credential in `X-RBAC-SECRET-KEY`. The API dispatches Agent records whose
+intervals are due. Projects that use paid RBAC work configure an Agent with slug
+`rbac-module-executions-check` and interval `* * * * *` through the Agent
+admin, SDK or project seed. This also schedules retries and funnel reminders
+when no new message arrives. Set an empty interval to pause the job.
+
+On installations that previously used a separate crontab entry for
+`/api/rbac/executions/cron`, configure that Agent before redeploying if the
+worker is still required. Deployment removes the separate entry and its
+credentials file. A database migration alone preserves the existing Agent
+records.
 
 The job calls the public API hostname and verifies its certificate. With
 `USE_CLOUDFLARE_SSL=true` the hostname resolves to Cloudflare, which presents
@@ -1048,6 +1057,15 @@ shared preparation job first pulls every unique release image through the
 Portainer Docker API and waits for extraction to finish. This prevents API,
 Host, LLM, MCP, and Telegram Swarm tasks from concurrently extracting the same
 large image before their webhooks run.
+
+The release passes the published manifest digest to both the preparation job
+and the service webhooks. Both pulls use that digest. When given a tag alone,
+the standalone preparation job and the Ansible playbook resolve it in the
+registry before pulling. If cleanup runs between preparation and service
+startup, the webhook can fetch the same digest again. After the last container
+using an image is removed, the server's regular `docker image prune` can
+reclaim it. Release tags remain available in the registry. Local tags created
+by earlier deployments still retain their images.
 
 The preparation job removes stopped containers and dangling images before the
 pull. A failed pull is retried up to three times. When Docker reports

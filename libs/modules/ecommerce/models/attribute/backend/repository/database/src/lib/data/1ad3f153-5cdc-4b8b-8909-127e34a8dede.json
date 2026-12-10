@@ -1,0 +1,15 @@
+{
+  "id": "1ad3f153-5cdc-4b8b-8909-127e34a8dede",
+  "createdAt": "2026-12-02T00:46:42.596Z",
+  "updatedAt": "2026-12-02T00:46:42.596Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "RUB wallet deposit formula",
+  "slug": "wallet-rub-deposit-formula"
+}

@@ -2,17 +2,23 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import {
+  adminRecordsRoute,
   variants,
   insertSchema,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
-import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import {
+  api,
+  queryClient,
+} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
+import { Input } from "@sps/shared-ui-shadcn";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { Component as SubjectSelectInput } from "@sps/rbac/models/subject/frontend/component";
 import { Component as IdentitySelectInput } from "@sps/rbac/models/identity/frontend/component";
+import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 const formSchema = insertSchema.pick({
@@ -24,8 +30,14 @@ const formSchema = insertSchema.pick({
 });
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const reactQueryOptions = {
+    onSuccess: () => invalidateRouteQueries(queryClient, adminRecordsRoute),
+  };
+  const updateEntity = api.update({
+    id: props.data?.id ?? "",
+    reactQueryOptions,
+  });
+  const createEntity = api.create({ reactQueryOptions });
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -38,8 +50,8 @@ export function Component(props: IComponentPropsExtended) {
       variant: props.data?.variant || "default",
       orderIndex: props.data?.orderIndex || 0,
       className: props.data?.className || "",
-      subjectId: props.data?.subjectId || "",
-      identityId: props.data?.identityId || "",
+      subjectId: props.data?.subjectId ?? props.subjectId ?? "",
+      identityId: props.data?.identityId ?? props.identityId ?? "",
     },
   });
 
@@ -96,19 +108,35 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
 
-        <SubjectSelectInput
-          isServer={false}
-          variant="admin-v2-select-input"
-          formFieldName="subjectId"
-          form={form}
-        />
+        {!props.data?.id && props.subjectId ? (
+          <label className="grid gap-2 text-sm">
+            <span>Subject ID</span>
+            <Input readOnly {...form.register("subjectId")} />
+          </label>
+        ) : (
+          <SubjectSelectInput
+            language={props.language}
+            isServer={false}
+            variant="admin-v2-select-input"
+            formFieldName="subjectId"
+            form={form}
+          />
+        )}
 
-        <IdentitySelectInput
-          isServer={false}
-          variant="admin-v2-select-input"
-          formFieldName="identityId"
-          form={form}
-        />
+        {!props.data?.id && props.identityId ? (
+          <label className="grid gap-2 text-sm">
+            <span>Identity ID</span>
+            <Input readOnly {...form.register("identityId")} />
+          </label>
+        ) : (
+          <IdentitySelectInput
+            language={props.language}
+            isServer={false}
+            variant="admin-v2-select-input"
+            formFieldName="identityId"
+            form={form}
+          />
+        )}
       </div>
     </ParentAdminForm>
   );

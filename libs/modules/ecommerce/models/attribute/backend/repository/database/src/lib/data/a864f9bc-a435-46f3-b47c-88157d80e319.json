@@ -1,0 +1,15 @@
+{
+  "id": "a864f9bc-a435-46f3-b47c-88157d80e319",
+  "createdAt": "2026-12-08T13:40:17.880Z",
+  "updatedAt": "2026-12-08T13:40:17.880Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "coastal-harlequin-guppy-761"
+}

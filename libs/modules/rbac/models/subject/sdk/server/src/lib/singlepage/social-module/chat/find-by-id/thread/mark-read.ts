@@ -10,7 +10,7 @@ export interface IProps {
   id: string;
   socialModuleChatId: string;
   socialModuleThreadId: string;
-  data: { messageId: string };
+  data: { messageId: string; profileId?: string };
   host?: string;
   options?: Partial<NextRequestOptions>;
 }

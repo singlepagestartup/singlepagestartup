@@ -1,0 +1,17 @@
+{
+  "id": "8e3fdb38-993d-4a00-b02a-afa7384cb503",
+  "createdAt": "2026-12-08T14:47:58.513Z",
+  "updatedAt": "2026-12-08T14:47:58.513Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "overall-red-galliform-7038"
+}

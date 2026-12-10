@@ -136,12 +136,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.formsToSteps
           ? props.formsToSteps({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}{" "}
         {props.stepsToInputs
           ? props.stepsToInputs({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

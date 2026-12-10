@@ -1,14 +1,17 @@
 {
   "id": "bca4a351-3b55-4536-b197-246539f83911",
   "createdAt": "2026-11-17T07:14:50.226Z",
-  "updatedAt": "2026-11-17T07:14:50.226Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
   "variant": "default",
+  "bankPrice": null,
   "number": null,
   "boolean": null,
   "date": null,
   "datetime": null,
   "formula": "unit_price * quantity",
-  "string": {},
+  "string": {
+    "en": "unit_price * quantity"
+  },
   "adminTitle": "ai-chat-tokens-1000-rub-price-formula",
   "slug": "ai-chat-tokens-1000-rub-price-formula"
 }

@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Store customers — SinglePageStartup",
+        "ru": "Клиенты магазина — SinglePageStartup"
+      }
+    },
+    "seoDisplay": {
+      "twitterTitle": {
+        "en": "Store customers — SinglePageStartup",
+        "ru": "Клиенты магазина — SinglePageStartup"
+      },
+      "opengraphTitle": {
+        "en": "Store customers — SinglePageStartup",
+        "ru": "Клиенты магазина — SinglePageStartup"
+      },
+      "opengraphLocale": {
+        "en": "en_US",
+        "ru": "ru_RU"
+      }
+    }
+  },
+  "id": "4ec85083-0863-4092-b967-45f41b18aac9",
+  "title": "Store customers",
+  "url": "/ecommerce/stores/[ecommerce.stores.slug]/customers",
+  "slug": "store-customers",
+  "description": "Description",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Store customers"
+}

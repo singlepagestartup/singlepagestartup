@@ -21,6 +21,8 @@ jest.mock("@sps/shared-utils", () => ({
   entityMetadataSchema:
     jest.requireActual("@sps/shared-utils").entityMetadataSchema,
   RBAC_SECRET_KEY: "test-rbac-secret",
+  RBAC_JWT_SECRET: "test-telegram-customer-signing-key",
+  RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS: 1800,
   TELEGRAM_SERVICE_BOT_TOKEN: "test-telegram-token",
 }));
 
@@ -71,6 +73,58 @@ jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/server", () => ({
 }));
 
 import { Service } from "./bootstrap";
+import { verifyJwt } from "@sps/backend-utils";
+
+it("issues a customer access JWT only for a personal sender with one Telegram identity", async () => {
+  const identity = { id: "telegram-identity", usage: "inbound" };
+  const findIdentity = jest.fn().mockResolvedValue([identity]);
+  const findOwner = jest.fn().mockResolvedValue([{ subjectId: "buyer" }]);
+  const findById = jest
+    .fn()
+    .mockResolvedValue({ id: "buyer", variant: "default" });
+  const service = new Service({
+    identity: { find: findIdentity },
+    subjectsToIdentities: { find: findOwner },
+    findById,
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  const sender = await service.executeCustomer("9", true);
+  expect(findIdentity).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [
+          { column: "account", method: "eq", value: "9" },
+          { column: "provider", method: "eq", value: "telegram" },
+        ],
+      },
+    },
+  });
+  expect(findById).toHaveBeenCalledWith({ id: "buyer" });
+  const claims = await verifyJwt(
+    sender.senderAccessToken!,
+    "test-telegram-customer-signing-key",
+    { type: "access" },
+  );
+  expect(claims.subject).toEqual({ id: "buyer" });
+  expect(claims.exp! - claims.iat!).toBe(1800);
+  expect(
+    (await service.executeCustomer("9", false)).senderAccessToken,
+  ).toBeUndefined();
+  findOwner.mockResolvedValueOnce([
+    { subjectId: "buyer" },
+    { subjectId: "other" },
+  ]);
+  await expect(service.executeCustomer("9", true)).rejects.toThrow(
+    "multiple subjects",
+  );
+  findIdentity.mockResolvedValueOnce([{ ...identity, usage: "outbound_api" }]);
+  await expect(service.executeCustomer("9", true)).rejects.toThrow(
+    "unavailable",
+  );
+  findById.mockResolvedValueOnce({ id: "system", variant: "provider-agent" });
+  await expect(service.executeCustomer("9", true)).rejects.toThrow(
+    "unavailable",
+  );
+});
 
 it("keeps a completed Telegram discussion as the default thread when support exists", async () => {
   const discussion = { id: "work", variant: "closed" };

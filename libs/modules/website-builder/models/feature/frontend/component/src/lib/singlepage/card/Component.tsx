@@ -20,6 +20,7 @@ export function Component(props: IComponentPropsExtended) {
       )}
     >
       <FeaturesToFileStorageModuleFiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -71,6 +72,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
       ) : null}
       <FeaturesToButtonsArrays
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

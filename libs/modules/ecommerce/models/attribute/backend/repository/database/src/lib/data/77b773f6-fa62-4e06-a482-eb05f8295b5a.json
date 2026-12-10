@@ -3,10 +3,12 @@
   "createdAt": "2026-01-12T18:54:58.808Z",
   "updatedAt": "2026-03-03T09:56:11.028Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "1000",
   "boolean": false,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "Pro Subscription | 1000 RUB",
   "slug": "entitled-plum-piranha"

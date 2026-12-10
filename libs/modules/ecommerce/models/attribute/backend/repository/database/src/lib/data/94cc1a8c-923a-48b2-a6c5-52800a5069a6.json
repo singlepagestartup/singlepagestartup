@@ -1,0 +1,17 @@
+{
+  "id": "94cc1a8c-923a-48b2-a6c5-52800a5069a6",
+  "createdAt": "2026-12-02T22:05:55.306Z",
+  "updatedAt": "2026-12-02T22:05:55.306Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "pregnant-harlequin-meerkat-4830"
+}

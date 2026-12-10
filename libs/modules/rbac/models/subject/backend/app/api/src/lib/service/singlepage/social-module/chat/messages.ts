@@ -13,7 +13,7 @@ import {
 } from "../../ecommerce/customer-work/media";
 
 export class Service {
-  constructor(readonly service: SubjectServiceDependencies) {}
+  constructor(readonly service: SubjectServiceDependencies<"repository">) {}
 
   async editable(input: {
     chatId: string;
@@ -227,7 +227,15 @@ export class Service {
     return result;
   }
 
-  async enrich(messages: IModel[]): Promise<IChatMessage[]> {
+  async enrich(
+    messages: IModel[],
+    scope?: {
+      subjectId: string;
+      profileId?: string;
+      chatId: string;
+      threadId: string;
+    },
+  ): Promise<IChatMessage[]> {
     if (!messages.length) return [];
     const params = {
       filters: {
@@ -240,7 +248,7 @@ export class Service {
         ],
       },
     };
-    const [authors, { links, records: files }] = await Promise.all([
+    const [profileLinks, { links, records: files }] = await Promise.all([
       this.service.modules.social.profilesToMessages.find({ params }),
       this.attachmentRecords(messages.map(({ id }) => id)),
     ]);
@@ -270,14 +278,56 @@ export class Service {
     }
     const filesById = new Map(safeFiles.map((file) => [file.id, file]));
     const messageIds = new Set(messages.map((message) => message.id));
-    const scopedAuthors = authors.filter((link) =>
-      messageIds.has(link.messageId),
+    const scopedAuthors = profileLinks.filter(
+      (link) => link.variant === "default" && messageIds.has(link.messageId),
     );
-    const profiles = await new Presentations(this.service).find(
-      scopedAuthors.map((link) => link.profileId),
+    const readLinks = profileLinks.filter(
+      (link) => link.variant === "read" && messageIds.has(link.messageId),
     );
+    const ownMessages =
+      scope && readLinks.length
+        ? await this.service.repository.authoredThreadMessages({
+            ...scope,
+            messageIds: [...new Set(readLinks.map((link) => link.messageId))],
+          })
+        : new Set<string>();
+    const readerLinks = readLinks.filter(
+      (link) =>
+        ownMessages.has(link.messageId) &&
+        !scopedAuthors.some(
+          (author) =>
+            author.messageId === link.messageId &&
+            author.profileId === link.profileId,
+        ),
+    );
+    const profiles = await new Presentations(this.service).find([
+      ...scopedAuthors.map((link) => link.profileId),
+      ...readerLinks.map((link) => link.profileId),
+    ]);
     return messages.map((message) => ({
       ...projectCustomerWorkAttachments(message),
+      readerProfileIds: readLinks
+        .filter(
+          (link) =>
+            link.messageId === message.id &&
+            (!scope?.profileId ||
+              ownMessages.has(message.id) ||
+              link.profileId === scope.profileId),
+        )
+        .map((link) => link.profileId),
+      ...(ownMessages.has(message.id) && {
+        readReceipts: readerLinks
+          .filter((link) => link.messageId === message.id)
+          .flatMap((link) => {
+            const profile = profiles.get(link.profileId);
+            return profile ? [{ profile, readAt: link.createdAt }] : [];
+          })
+          .sort(
+            (a, b) =>
+              new Date(b.readAt).getTime() - new Date(a.readAt).getTime() ||
+              a.profile.id.localeCompare(b.profile.id),
+          ),
+      }),
       authorProfileIds: scopedAuthors
         .filter((link) => link.messageId === message.id)
         .map((link) => link.profileId),

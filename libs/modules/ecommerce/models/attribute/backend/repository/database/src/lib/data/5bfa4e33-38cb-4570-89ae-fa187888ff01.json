@@ -3,10 +3,12 @@
   "createdAt": "2026-01-17T16:45:27.148Z",
   "updatedAt": "2026-01-17T16:45:27.148Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "0",
   "boolean": false,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "Free Subscription | 0 Stars",
   "slug": "labour-salmon-caribou"

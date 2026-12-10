@@ -1,4 +1,5 @@
-import { serviceBootstrap as FunnelsToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as requestsToTasksToStagesApp } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as tasksToTasksApp } from "@sps/crm/relations/tasks-to-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToTasksApp } from "@sps/crm/relations/funnels-to-tasks/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelsToStagesApp } from "@sps/crm/relations/funnels-to-stages/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as TasksToStagesApp } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/bootstrap";
@@ -24,8 +25,6 @@ import { serviceBootstrap as formsToRequestsApp } from "@sps/crm/relations/forms
 import { serviceBootstrap as widgetsToWebsiteBuilderModuleWidgets } from "@sps/crm/relations/widgets-to-website-builder-module-widgets/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as FunnelApp } from "@sps/crm/models/funnel/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as TaskApp } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as TasksToEcommerceModuleStoresToProductsApp } from "@sps/crm/relations/tasks-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
-import { serviceBootstrap as TasksToEcommerceModuleOrdersApp } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 
 export class Apps {
   apps: IModuleAppEntry[] = [];
@@ -37,11 +36,13 @@ export class Apps {
   bindApps() {
     this.apps.push({
       type: "relation",
-      route: "/funnels-to-ecommerce-module-stores-to-products",
-      app: createModuleChildApp(
-        FunnelsToEcommerceModuleStoresToProductsApp,
-        this.assembly,
-      ),
+      route: "/requests-to-tasks-to-stages",
+      app: createModuleChildApp(requestsToTasksToStagesApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/tasks-to-tasks",
+      app: createModuleChildApp(tasksToTasksApp, this.assembly),
     });
     this.apps.push({
       type: "relation",
@@ -140,19 +141,6 @@ export class Apps {
       type: "model",
       route: "/tasks",
       app: createModuleChildApp(TaskApp, this.assembly),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/tasks-to-ecommerce-module-stores-to-products",
-      app: createModuleChildApp(
-        TasksToEcommerceModuleStoresToProductsApp,
-        this.assembly,
-      ),
-    });
-    this.apps.push({
-      type: "relation",
-      route: "/tasks-to-ecommerce-module-orders",
-      app: createModuleChildApp(TasksToEcommerceModuleOrdersApp, this.assembly),
     });
   }
 }

@@ -4,6 +4,7 @@ import { providerReasoningEffortValues } from "@sps/shared-utils";
 const text = z.string().trim().min(1).max(150);
 const secret = z.string().min(8).max(8192).regex(/^\S+$/);
 const money = z.string().regex(/^(0|[1-9]\d{0,15})(\.\d{1,12})?$/);
+const walletAmount = z.string().regex(/^(0|[1-9]\d{0,25})(\.\d{1,18})?$/);
 export const PROVIDER_MODEL_SELECTION_METADATA_KEY = "provider";
 export const providerModelSelection = z
   .object({
@@ -36,7 +37,7 @@ export const providerTerms = z
     cacheWriteUsdPerMillion: money.optional(),
     outputUsdPerMillion: money,
     audioUsdPerMinute: money.optional(),
-    usdPerSps: money,
+    settlementCurrency: z.literal("usd"),
     workMultiplier: money,
     version: text,
   })
@@ -53,124 +54,133 @@ export const externalResolution = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
-export const connectionCommand = z.discriminatedUnion("operation", [
+export const providerModelBindings = z
+  .array(
+    z.strictObject({
+      capability: providerCapability,
+      model: text.refine((value) => value !== "auto"),
+      terms: providerTerms.refine(
+        (terms) =>
+          /[1-9]/.test(terms.maxCostUsd) &&
+          !terms.workMultiplier.startsWith("0"),
+      ),
+    }),
+  )
+  .max(100)
+  .refine(
+    (models) =>
+      new Set(
+        models.map(({ capability, model }) =>
+          JSON.stringify([capability, model]),
+        ),
+      ).size === models.length,
+    "Duplicate model and capability",
+  );
+export type IProviderModelBinding = z.infer<
+  typeof providerModelBindings
+>[number];
+const target = { storeId: z.uuid().optional(), subjectId: z.uuid() };
+const existing = {
+  ...target,
+  connectionId: z.uuid(),
+  expectedVersion: z.uuid(),
+};
+const accountCommands = [
   z
-    .object({
+    .strictObject({
+      ...target,
       operation: z.literal("connect"),
-      storeId: z.uuid(),
       label: text,
       externalAccount: text,
       provider: providerType,
-      executorId: z.uuid().optional(),
       secret,
+      models: providerModelBindings.optional(),
     })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("rotate"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      expectedVersion: z.uuid(),
-      secret,
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("revoke"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      expectedVersion: z.uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("assign-default"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      capability: providerCapability,
-      model: text,
-      terms: providerTerms,
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("assign"),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      assistantId: z.uuid(),
-      capability: providerCapability,
-      model: text,
-      terms: providerTerms,
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("reconcile"),
-      resolution: externalResolution.optional(),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      attemptId: z.uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      operation: z.literal("fund"),
-      attemptId: z.uuid().optional(),
-      storeId: z.uuid(),
-      connectionId: z.uuid(),
-      currencyId: z.uuid(),
-      taskId: z.uuid(),
-      operationKey: text,
-      amount: money,
-    })
-    .strict(),
+    .refine(
+      ({ provider, models }) =>
+        provider !== "openrouter" || Boolean(models?.length),
+      {
+        path: ["models"],
+        message: "OpenRouter requires a model and its rates",
+      },
+    ),
+  z.strictObject({
+    ...existing,
+    operation: z.literal("rotate"),
+    secret,
+    models: providerModelBindings.optional(),
+  }),
+  z.strictObject({ ...existing, operation: z.literal("revoke") }),
+] as const;
+const reconcile = z.strictObject({
+  operation: z.literal("reconcile"),
+  executionId: z.uuid(),
+  resolution: externalResolution.optional(),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+});
+const fund = z.strictObject({
+  operation: z.literal("fund"),
+  storeId: z.uuid(),
+  connectionId: z.uuid(),
+  executionId: z.uuid(),
+  currencyId: z.uuid(),
+  taskId: z.uuid(),
+  operationKey: text,
+  amount: walletAmount,
+});
+export const connectionCommand = z.discriminatedUnion("operation", [
+  ...accountCommands,
+  reconcile,
+  fund,
 ]);
 export type IConnectionCommand = z.infer<typeof connectionCommand>;
 export type IProviderType = z.infer<typeof providerType>;
 export type IProviderCapability = z.infer<typeof providerCapability>;
-export interface IProviderTerms extends z.infer<typeof providerTerms> {
-  topupUsd?: string;
-  topupTokens?: string;
-  topupProductId?: string;
-  /** Serialized order tariff saved with the work attempt. */
-  workTokenTariff?: string;
+export interface IProviderTerms extends Omit<
+  z.infer<typeof providerTerms>,
+  "settlementCurrency" | "maxCostUsd"
+> {
+  maxCostUsd?: string;
+  settlementPolicy?: "actual-usd";
+  settlementCurrency?: "usd";
+  /** Serialized order tariff saved with the execution. */
+  workTariff?: string;
 }
 
 export interface IProviderConnection {
   id: string;
   identityId: string;
   subjectId: string;
-  ownerId: string;
-  storeId: string;
+  provider: IProviderType;
+  models: IProviderModelBinding[];
   label: string;
   externalAccount: string;
   version: string;
   active: boolean;
 }
 
-export interface IProviderAssignment {
-  id: string;
-  subjectId: string | null;
-  storeId: string;
-  executorId: string;
-  identityId: string;
-  capability: string;
-  model: string;
-  terms: unknown;
+type IWorkReceipt =
+  import("@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model").IWorkReceipt;
+type IReportedProviderWork = NonNullable<IWorkReceipt["providerWork"]> & {
+  executionId: string;
+  stepKey?: string;
+  eventId?: string;
+  publicationId?: string;
+};
+export interface IProviderAssociationSettings {
+  connections: IProviderConnection[];
 }
 
-export interface IProviderSettings {
+export interface IProviderSettings extends IProviderAssociationSettings {
   nextCursor: string | null;
   assistants: Array<{ id: string; label: string }>;
-  executorSubjects?: Array<{ id: string; label: string }>;
-  connections: Array<
-    Omit<IProviderConnection, "ownerId" | "storeId"> & {
-      provider: IProviderType;
-    }
-  >;
-  assignments: IProviderAssignment[];
   operations: Array<
-    import("@sps/billing/models/transaction/sdk/model").IModel & {
+    Omit<
+      IWorkReceipt,
+      "providerWork" | "providerWalletId" | "fundingPrecision"
+    > & {
+      providerWork: IReportedProviderWork | null;
       senderWalletId: string;
       recipientWalletId: string;
       advanceRecipientWalletId: string | null;

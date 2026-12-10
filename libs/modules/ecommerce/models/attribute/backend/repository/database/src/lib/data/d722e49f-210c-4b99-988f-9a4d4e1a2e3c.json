@@ -1,0 +1,17 @@
+{
+  "id": "d722e49f-210c-4b99-988f-9a4d4e1a2e3c",
+  "createdAt": "2026-11-20T00:25:31.878Z",
+  "updatedAt": "2026-11-20T00:25:31.878Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "frightened-olive-kite-9597"
+}

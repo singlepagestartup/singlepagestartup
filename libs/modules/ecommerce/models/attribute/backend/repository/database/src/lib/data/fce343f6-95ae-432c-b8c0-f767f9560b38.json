@@ -1,0 +1,17 @@
+{
+  "id": "fce343f6-95ae-432c-b8c0-f767f9560b38",
+  "createdAt": "2026-11-20T00:00:34.884Z",
+  "updatedAt": "2026-11-20T00:00:34.884Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "fine-brown-dragonfly-2359"
+}

@@ -58,6 +58,7 @@ import type { IComponentProps } from "./interface";
 function renderPurchase(props: Partial<IComponentProps> = {}) {
   return renderToStaticMarkup(
     createElement(Component, {
+      language: "en",
       isServer: false,
       variant: "purchase-ai-chat",
       data: {
@@ -362,15 +363,22 @@ describe("Paid purchase details", () => {
     expect(html).not.toContain("href=");
     expect(html).not.toContain("Receipt");
   });
-  it("keeps total failures local to the purchase details", () => {
-    mockTotal.mockReturnValue({ isPending: false, isError: true });
-    const html = renderPurchase();
-    expect(html).toContain("Сумма недоступна");
-    expect(html).toContain("SPS-2026-1042");
-  });
+  it.each([
+    ["ru", "Сумма недоступна"],
+    ["en", "Total unavailable"],
+  ])(
+    "keeps total failures local to the %s purchase details",
+    (language, label) => {
+      mockTotal.mockReturnValue({ isPending: false, isError: true });
+      const html = renderPurchase({ language });
+      expect(html).toContain(label);
+      expect(html).toContain("SPS-2026-1042");
+    },
+  );
   it("renders parent-owned purchase details without generic totals or receipt queries", () => {
     const html = renderToStaticMarkup(
       createElement(Component, {
+        language: "en",
         isServer: false,
         variant: "purchase-ai-chat",
         dataSource: "props",
@@ -402,59 +410,68 @@ describe("Paid purchase details", () => {
     expect(mockReceiptLinks).not.toHaveBeenCalled();
     expect(mockReceiptFiles).not.toHaveBeenCalled();
   });
-  it("keeps an expired subscription purchase visible without exposing the public receipt", () => {
-    const html = renderToStaticMarkup(
-      createElement(Component, {
-        isServer: false,
-        variant: "purchase-ai-chat",
-        dataSource: "props",
-        data: {
-          id: "expired-order",
-          receipt: "SPS-EXPIRED",
-          createdAt: "2026-10-08T12:00:00.000Z",
-          status: "expired",
-        } as any,
-        purchaseDetails: {
-          totals: [
-            {
-              total: 42,
-              billingModuleCurrency: {
-                id: "usd",
-                slug: "usd",
-                symbol: "$",
-              } as any,
-            },
-          ],
-          receipts: [
-            {
-              id: "receipt-file",
-              file: "/file-storage/static/expired.pdf",
-            } as any,
-          ],
-        },
-      }),
-    );
-    expect(html).toContain("Срок истёк");
-    expect(html).toContain("SPS-EXPIRED");
-    expect(html).toContain("42 USD");
-    expect(html).not.toContain("/public/file-storage/static/expired.pdf");
-    expect(mockTotal).not.toHaveBeenCalled();
-    expect(mockReceiptLinks).not.toHaveBeenCalled();
-  });
   it.each([
-    ["paying", "Ожидает оплаты"],
-    ["failed", "Ошибка оплаты"],
-    ["canceled", "Отменён"],
-    ["canceling", "Отменяется"],
-    ["requested_cancelation", "Запрошена отмена"],
-    ["approving", "На подтверждении"],
+    ["ru", "Срок истёк"],
+    ["en", "Expired"],
   ])(
-    "renders the real %s status and parent-owned action and confirmation slots",
-    (status, label) => {
+    "shows an expired subscription in %s without exposing the public receipt",
+    (language, label) => {
       const html = renderToStaticMarkup(
         createElement(Component, {
+          language,
           isServer: false,
           variant: "purchase-ai-chat",
+          dataSource: "props",
+          data: {
+            id: "expired-order",
+            receipt: "SPS-EXPIRED",
+            createdAt: "2026-10-08T12:00:00.000Z",
+            status: "expired",
+          } as any,
+          purchaseDetails: {
+            totals: [
+              {
+                total: 42,
+                billingModuleCurrency: {
+                  id: "usd",
+                  slug: "usd",
+                  symbol: "$",
+                } as any,
+              },
+            ],
+            receipts: [
+              {
+                id: "receipt-file",
+                file: "/file-storage/static/expired.pdf",
+              } as any,
+            ],
+          },
+        }),
+      );
+      expect(html).toContain(label);
+      expect(html).toContain("SPS-EXPIRED");
+      expect(html).toContain("42 USD");
+      expect(html).not.toContain("/public/file-storage/static/expired.pdf");
+      expect(mockTotal).not.toHaveBeenCalled();
+      expect(mockReceiptLinks).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    ["paying", "Ожидает оплаты", "Awaiting payment"],
+    ["failed", "Ошибка оплаты", "Payment failed"],
+    ["canceled", "Отменён", "Canceled"],
+    ["canceling", "Отменяется", "Canceling"],
+    ["requested_cancelation", "Запрошена отмена", "Cancellation requested"],
+    ["approving", "На подтверждении", "Awaiting approval"],
+  ])(
+    "renders the real %s status and parent-owned action and confirmation slots",
+    (status, russianLabel, englishLabel) => {
+      for (const [language, label, paid] of [
+        ["ru", russianLabel, "Оплачено"],
+        ["en", englishLabel, "Paid"],
+      ]) {
+        const html = renderPurchase({
+          language,
           dataSource: "props",
           data: {
             id: "historical-order",
@@ -464,12 +481,12 @@ describe("Paid purchase details", () => {
           actions: createElement("button", { type: "button" }, "Repeat order"),
           footer: createElement("p", null, "Replace cart contents?"),
           purchaseDetails: { totals: [], receipts: [] },
-        }),
-      );
-      expect(html).toContain(label);
-      expect(html).not.toContain("Оплачено");
-      expect(html).toContain("Repeat order");
-      expect(html).toContain("Replace cart contents?");
+        });
+        expect(html).toContain(label);
+        expect(html).not.toContain(paid);
+        expect(html).toContain("Repeat order");
+        expect(html).toContain("Replace cart contents?");
+      }
       expect(mockTotal).not.toHaveBeenCalled();
       expect(mockReceiptLinks).not.toHaveBeenCalled();
     },
@@ -486,6 +503,7 @@ describe("Paid purchase details", () => {
     ]);
     const options = { headers: { "Cache-Control": "no-store" } };
     const result = await Server({
+      language: "en",
       isServer: true,
       variant: "purchase-ai-chat",
       data: {

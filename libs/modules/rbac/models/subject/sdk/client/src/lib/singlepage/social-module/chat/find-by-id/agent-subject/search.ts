@@ -22,12 +22,10 @@ export type IResult =
   IParentResult["ISocialModuleChatFindByIdAgentSubjectSearchResult"];
 
 export function action(props: IProps) {
-  const normalizedQuery = props.q.trim();
-
   return useQuery<IResult, DefaultError>({
     queryKey: [
       `${route}/${props.id}/social-module/chats/${props.socialModuleChatId}/agent-subjects/search`,
-      normalizedQuery,
+      props.q,
       props.limit,
     ],
     queryFn: async () => {
@@ -35,7 +33,7 @@ export function action(props: IProps) {
         return await api.socialModuleChatFindByIdAgentSubjectSearch({
           id: props.id,
           socialModuleChatId: props.socialModuleChatId,
-          q: normalizedQuery,
+          q: props.q,
           limit: props.limit,
           options: {
             headers: saturateHeaders(undefined),
@@ -47,7 +45,7 @@ export function action(props: IProps) {
         throw error;
       }
     },
-    enabled: normalizedQuery.length >= 2,
+    enabled: props.q.length >= 2,
     ...props.reactQueryOptions,
   });
 }

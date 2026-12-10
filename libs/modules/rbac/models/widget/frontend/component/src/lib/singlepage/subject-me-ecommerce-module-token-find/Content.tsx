@@ -22,14 +22,15 @@ export function Component(props: IContentProps) {
   const unavailable = (
     <p role="alert" className="p-6 text-sm text-muted-foreground">
       {props.language === "ru"
-        ? "Каталог токенов временно недоступен."
-        : "The token catalogue is currently unavailable."}
+        ? "Пополнение временно недоступно."
+        : "Deposits are currently unavailable."}
     </p>
   );
   if (!props.widgetId) return unavailable;
 
   return (
     <WidgetsToEcommerceModuleWidgets
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -45,11 +46,12 @@ export function Component(props: IContentProps) {
     >
       {({ data: owners }) =>
         owners === undefined ? (
-          <CollectionSkeleton />
+          <CollectionSkeleton language={props.language} />
         ) : owners.length !== 1 || !owners[0]?.ecommerceModuleWidgetId ? (
           unavailable
         ) : (
           <EcommerceModuleWidgetsToProducts
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{
@@ -75,16 +77,18 @@ export function Component(props: IContentProps) {
           >
             {({ data: links }) =>
               links === undefined ? (
-                <CollectionSkeleton />
-              ) : links.length !== 6 ||
+                <CollectionSkeleton language={props.language} />
+              ) : !links.length ||
                 links.some((link) => !link.productId) ||
-                new Set(links.map((link) => link.productId)).size !== 6 ? (
+                new Set(links.map((link) => link.productId)).size !==
+                  links.length ? (
                 unavailable
               ) : (
                 <EcommerceModuleProduct
+                  language={props.language}
                   isServer={props.isServer}
                   variant="find"
-                  skeleton={<CollectionSkeleton />}
+                  skeleton={<CollectionSkeleton language={props.language} />}
                   apiProps={{
                     params: {
                       filters: {
@@ -100,35 +104,22 @@ export function Component(props: IContentProps) {
                   }}
                 >
                   {({ data: products }) => {
-                    if (products === undefined) return <CollectionSkeleton />;
+                    if (products === undefined)
+                      return <CollectionSkeleton language={props.language} />;
                     const ordered = links.flatMap((link) => {
                       const product = products.find(
                         (candidate) => candidate.id === link.productId,
                       );
                       return product ? [product] : [];
                     });
-                    const subscriptions = ordered.filter(
-                      (product) => product.type === "subscription",
-                    );
                     const topups = ordered.filter(
                       (product) => product.type === "one_off",
                     );
-                    if (
-                      ordered.length !== 6 ||
-                      subscriptions.length !== 1 ||
-                      topups.length !== 5
-                    )
+                    if (ordered.length !== links.length || !topups.length)
                       return unavailable;
-                    const pro = subscriptions[0];
                     return (
                       <ClientComponent
                         language={props.language}
-                        proCard={
-                          <ProductCard
-                            ecommerceModuleProduct={pro}
-                            language={props.language}
-                          />
-                        }
                         topups={topups.map((product) => ({
                           id: product.id,
                           title:

@@ -1,0 +1,15 @@
+{
+  "id": "33113909-df86-4818-91e0-88df57910de3",
+  "createdAt": "2026-12-02T22:05:25.716Z",
+  "updatedAt": "2026-12-02T22:05:25.716Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "poor-copper-snipe-4734"
+}

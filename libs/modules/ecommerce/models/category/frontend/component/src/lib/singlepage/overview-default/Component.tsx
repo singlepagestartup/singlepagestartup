@@ -32,6 +32,7 @@ export function Component(props: IComponentPropsExtended) {
         )}
       </header>
       <CategoriesToFiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -77,6 +78,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
       )}
       <CategoriesToWidgets
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

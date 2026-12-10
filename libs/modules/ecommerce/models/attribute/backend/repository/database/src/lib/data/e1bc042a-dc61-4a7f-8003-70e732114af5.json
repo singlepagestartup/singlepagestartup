@@ -1,0 +1,17 @@
+{
+  "id": "e1bc042a-dc61-4a7f-8003-70e732114af5",
+  "createdAt": "2026-11-20T00:02:49.004Z",
+  "updatedAt": "2026-11-20T00:02:49.004Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "given-amber-raven-576"
+}

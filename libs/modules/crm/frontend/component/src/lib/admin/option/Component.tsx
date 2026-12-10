@@ -6,14 +6,16 @@ import { Component as InputsToOptions } from "@sps/crm/relations/inputs-to-optio
 
 import { Component as OptionsToFileStorageModuleFiles } from "@sps/crm/relations/options-to-file-storage-module-files/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -24,6 +26,7 @@ export function Component() {
 
               return (
                 <OptionsToFileStorageModuleFiles
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -49,6 +52,7 @@ export function Component() {
 
               return (
                 <InputsToOptions
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

@@ -18,6 +18,7 @@ import { Handler as NotificationModuleTopicsSendAll } from "./notification-modul
 import { Handler as BroadcastModuleMessageDeleteExpired } from "./broadcast-module/message/delete-expied";
 import { Handler as RbacModuleSubjectDeleteAnonymous } from "./rbac-module/subject/delete-anonymous";
 import { Handler as RbacModuleSubjectCheck } from "./rbac-module/subject/check";
+import { Handler as RbacModuleExecutionCheck } from "./rbac-module/execution/check";
 import { AgentRun, CronTick } from "../../../../../middlewares";
 
 @injectable()
@@ -144,6 +145,12 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [agentRun],
         handler: this.rbacModuleSubjectCheck,
       },
+      {
+        method: "POST",
+        path: "/rbac-module-executions-check",
+        middlewares: [agentRun],
+        handler: this.rbacModuleExecutionCheck,
+      },
     ]);
   }
 
@@ -231,5 +238,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
   async rbacModuleSubjectCheck(c: Context, next: any): Promise<Response> {
     return new RbacModuleSubjectCheck(this.service).execute(c, next);
+  }
+
+  async rbacModuleExecutionCheck(c: Context): Promise<Response> {
+    return new RbacModuleExecutionCheck().execute(c);
   }
 }

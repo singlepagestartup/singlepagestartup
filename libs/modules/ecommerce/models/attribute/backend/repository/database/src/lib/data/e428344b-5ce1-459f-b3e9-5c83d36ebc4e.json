@@ -1,0 +1,15 @@
+{
+  "id": "e428344b-5ce1-459f-b3e9-5c83d36ebc4e",
+  "createdAt": "2026-11-22T18:21:15.305Z",
+  "updatedAt": "2026-11-22T18:21:15.305Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "estimated-amber-chipmunk-9552"
+}

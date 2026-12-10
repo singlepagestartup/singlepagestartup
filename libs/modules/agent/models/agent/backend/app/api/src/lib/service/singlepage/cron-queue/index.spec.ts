@@ -133,6 +133,13 @@ it("counts a handed-off run across ticks, then takes the oldest waiting job firs
   ]);
 });
 
+it("does not claim work for an installation without scheduled agents", async () => {
+  const f = fixture([]);
+  await f.queue.tick();
+  expect(f.markers).not.toHaveBeenCalled();
+  expect(f.dispatch).not.toHaveBeenCalled();
+});
+
 it("keeps an existing finished schedule after the old Broadcast messages expire", async () => {
   const f = fixture();
   const old = {

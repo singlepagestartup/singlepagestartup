@@ -1,0 +1,15 @@
+{
+  "id": "c917a0bd-ba36-48a2-97b5-a5cee5f12605",
+  "createdAt": "2026-11-17T07:10:36.979Z",
+  "updatedAt": "2026-11-19T06:34:43.627Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "3",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "stock_quantity",
+  "slug": "outside-amaranth-marmot-2478"
+}

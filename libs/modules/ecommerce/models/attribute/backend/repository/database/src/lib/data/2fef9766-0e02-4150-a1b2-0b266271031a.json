@@ -1,0 +1,17 @@
+{
+  "id": "2fef9766-0e02-4150-a1b2-0b266271031a",
+  "createdAt": "2026-11-19T23:55:59.977Z",
+  "updatedAt": "2026-11-19T23:55:59.977Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "wicked-rose-sailfish-9027"
+}

@@ -8,7 +8,7 @@ export default async function Server(props: IComponentProps) {
     ...props.apiProps?.options,
     next: { ...props.apiProps?.options?.next, revalidate: 0 },
   };
-  const [profiles, identities, balance] = await Promise.all([
+  const [profiles, identities] = await Promise.all([
     subjectApi
       .socialModuleProfileFind({
         id: props.data.id,
@@ -22,9 +22,6 @@ export default async function Server(props: IComponentProps) {
       .catch(() => undefined),
     subjectApi
       .identityFind({ id: props.data.id, options })
-      .catch(() => undefined),
-    subjectApi
-      .billingModuleBalance({ id: props.data.id, options })
       .catch(() => undefined),
   ]);
   const profile = profiles?.[0];
@@ -46,7 +43,6 @@ export default async function Server(props: IComponentProps) {
       accountProfile={profile}
       accountIdentities={identities}
       accountAvatar={avatar}
-      accountBalance={balance}
     />
   );
 }

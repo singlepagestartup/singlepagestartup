@@ -14,6 +14,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("flex-col gap-2 mx-auto w-full border hidden")}
     >
       <ChannelsToMessages
+        language={props.language}
         isServer={false}
         variant="subscription"
         apiProps={{
@@ -34,6 +35,7 @@ export function Component(props: IComponentPropsExtended) {
           return data?.map((entity, index) => {
             return (
               <ChannelsToMessages
+                language={props.language}
                 key={index}
                 isServer={false}
                 data={entity}

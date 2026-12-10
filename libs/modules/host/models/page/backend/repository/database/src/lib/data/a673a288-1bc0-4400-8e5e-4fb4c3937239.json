@@ -1,0 +1,25 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "AI agent services",
+        "ru": "Услуги ИИ-агентов"
+      },
+      "description": {
+        "en": "Choose the deliverable you need. Share materials and request revisions in the order chat.",
+        "ru": "Выберите, какой результат вам нужен. Материалы и правки обсуждаются в чате заказа."
+      }
+    }
+  },
+  "id": "a673a288-1bc0-4400-8e5e-4fb4c3937239",
+  "title": "[host.pages.metadata.seo.title]",
+  "url": "/framework/services",
+  "slug": "framework-services",
+  "description": "[host.pages.metadata.seo.description]",
+  "createdAt": "2026-12-01T21:18:28.365Z",
+  "updatedAt": "2026-12-01T21:18:28.365Z",
+  "variant": "default",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Framework | AI agent services"
+}

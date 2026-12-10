@@ -1,7 +1,12 @@
+import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
+import { Hono } from "hono";
+import { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/singlepage";
+import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/id/work";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -13,27 +18,22 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { createService as createWorker } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { KV_PROVIDER } from "@sps/shared-utils";
+import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   orderWorkPath,
-  protectedFileContentPath,
   type IOrderWorkView,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Table as PublicFile } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
-import { Table as WalletOperation } from "@sps/billing/models/transaction/backend/repository/database";
-import { Table as WalletBalance } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
-import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
-import { Table as BroadcastDelivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
-import type {
-  IFunnelStage,
-  ISaveFunnel,
-} from "@sps/crm/models/funnel/sdk/model";
+import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
+import { type ISaveFunnel } from "@sps/crm/models/funnel/sdk/model";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
 import { getApiUrl, getRequiredEnv } from "../issue-154/test-utils/env";
+
+import { workAccounts } from "../../test-utils/work-accounts";
 
 const cleanup: Array<() => Promise<unknown>> = [];
 const by = (column: string, value: string) => ({
@@ -42,17 +42,48 @@ const by = (column: string, value: string) => ({
 const operator = () => ({
   "X-RBAC-SECRET-KEY": getRequiredEnv("RBAC_SECRET_KEY"),
 });
-const request = (path: string, init?: RequestInit) =>
-  fetch(getApiUrl() + path, init);
+async function request(path: string, init?: RequestInit) {
+  const url = getApiUrl() + path;
+  const response = await fetch(url, init);
+  if (response.status !== 503) {
+    return response;
+  }
+  const refusal = await response.clone().text();
+  if (!refusal.includes("Request admission unavailable")) {
+    return response;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  return fetch(url, init);
+}
 const json = (headers: Record<string, string>, data: unknown) => ({
   method: "POST",
   headers: { ...headers, "Content-Type": "application/json" },
   body: JSON.stringify(data),
 });
 
+beforeEach(() => {
+  jest
+    .spyOn(FileService.prototype, "renderOrderReceipt")
+    .mockResolvedValue(
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    );
+});
+
 afterEach(async () => {
+  jest.restoreAllMocks();
+  const failures: unknown[] = [];
   for (const remove of cleanup.splice(0).reverse()) {
-    await remove();
+    try {
+      await remove();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) {
+    throw new AggregateError(failures, "Unable to remove order fixture data");
   }
 });
 
@@ -65,16 +96,8 @@ afterAll(async () => {
   }
 });
 
-async function fixture(
-  kind: "individual-service" | "physical-order",
-  quantity = 1,
-  fileDelivery?:
-    | "direct"
-    | "after-inspection"
-    | "agent-followup"
-    | "agent-terminal"
-    | "agent-legacy",
-) {
+async function physicalFixture() {
+  const kind = "physical-order";
   const assembly = createAppAssembly();
   const subjects = createSubject(assembly);
   const { ecommerce, crm, billing } = subjects.modules;
@@ -111,20 +134,25 @@ async function fixture(
   cleanup.push(async () => {
     await getPostgresClient().begin(async (sql) => {
       const funnels =
-        await sql`select id from sps_cm_funnel where store_id=${store.id}`;
-      const funnelIds = funnels.map((row) => row.id);
+        await sql`select funnel_id from sps_ee_stores_to_crm_funnels where store_id=${store.id}`;
+      const funnelIds = funnels.map((row) => row.funnel_id);
       const tasks =
         await sql`select task_id from sps_cm_funnels_to_tasks where funnel_id=any(${funnelIds}::uuid[])`;
       const taskIds = tasks.map((row) => row.task_id);
       const stages =
         await sql`delete from sps_cm_funnels_to_stages where funnel_id=any(${funnelIds}::uuid[]) returning stage_id`;
+      await sql`delete from sps_rc_execution where id in (
+        select execution.execution_id
+        from sps_rc_execution_task_stage execution
+        join sps_cm_tasks_to_stages stage
+          on stage.id = execution.crm_task_stage_id
+        where stage.task_id = any(${taskIds}::uuid[])
+      )`;
       await sql`delete from sps_cm_tasks_to_stages where task_id=any(${taskIds}::uuid[])`;
       await sql`delete from sps_cm_funnels_to_tasks where funnel_id=any(${funnelIds}::uuid[])`;
-      await sql`delete from sps_cm_tasks_to_offers where task_id=any(${taskIds}::uuid[])`;
-      await sql`delete from sps_cm_tasks_to_orders where task_id=any(${taskIds}::uuid[])`;
       await sql`delete from sps_cm_task where id=any(${taskIds}::uuid[])`;
       await sql`delete from sps_cm_stage where id=any(${stages.map((row) => row.stage_id)}::uuid[])`;
-      await sql`delete from sps_cm_funnels_to_offers where funnel_id=any(${funnelIds}::uuid[])`;
+      await sql`delete from sps_ee_stores_to_crm_funnels where funnel_id=any(${funnelIds}::uuid[])`;
       await sql`delete from sps_cm_funnel where id=any(${funnelIds}::uuid[])`;
     });
     await ecommerce.store.delete({ id: store.id });
@@ -151,14 +179,11 @@ async function fixture(
       storeId: store.id,
       product: {
         title: { en: "Fixture SKU" },
-        kind: kind === "physical-order" ? "physical" : "service",
+        kind: "physical",
         formula: "unit_price * quantity",
       },
       prices: [{ currencyId: currency.id, amount: "25" }],
-      settings: {
-        requiresResultAcceptance: kind === "individual-service",
-        standalone: kind === "individual-service",
-      },
+      settings: {},
     },
   });
   cleanup.push(() => ecommerce.product.delete({ id: product.id }));
@@ -169,7 +194,7 @@ async function fixture(
     productId: product.id,
     offerId: offer.id,
     billingModuleCurrencyId: currency.id,
-    quantity,
+    quantity: 1,
   });
   const { orderId } = selection;
   cleanup.push(async () => {
@@ -186,7 +211,9 @@ async function fixture(
     );
     fileIds.push(
       ...receipts.flatMap((link) =>
-        link.privateReceiptFileId ? [link.privateReceiptFileId] : [],
+        link.variant === "receipt-private"
+          ? [link.fileStorageModuleFileId]
+          : [],
       ),
     );
     const relation = ecommerce.order.ordersToBillingModulePaymentIntents;
@@ -202,14 +229,19 @@ async function fixture(
         invoiceIds.add(link.invoiceId);
       }
     }
+    // Remove the fixture's evidence and payment selections before their file and line.
+    await getPostgresClient().begin(async (sql) => {
+      await sql`delete from sps_ee_payment_order_line where order_line_id in
+        (select id from sps_ee_os_to_ps_d4c where or_id = ${orderId})`;
+    });
     await ecommerce.order.delete({ id: orderId });
     for (const id of new Set(
       intents.map((link) => link.billingModulePaymentIntentId),
     )) {
-      await billing.paymentIntent.delete({ id });
+      await db.delete(PaymentIntent).where(eq(PaymentIntent.id, id));
     }
     for (const id of invoiceIds) {
-      await billing.invoice.delete({ id });
+      await db.delete(Invoice).where(eq(Invoice.id, id));
     }
     for (const id of new Set(fileIds)) {
       await subjects.modules.fileStorage.file.privateContent.delete({ id });
@@ -229,101 +261,51 @@ async function fixture(
     }),
   );
   const initialStageId = "initial";
-  const deliveryStages: ISaveFunnel["definition"]["stages"] =
-    kind === "physical-order"
-      ? [
-          {
-            id: "delivery",
-            name: "Awaiting assembly",
-            actions: [
-              {
-                id: "prepare",
-                name: "Begin assembly",
-                actors: ["system"],
-                evidence: ["delivery"],
-                deliveryStage: "preparing",
-                nextStageId: "shipping",
-              },
-            ],
-          },
-          {
-            id: "shipping",
-            name: "Assembling",
-            actions: [
-              {
-                id: "ship",
-                name: "Ship",
-                actors: ["system"],
-                evidence: ["delivery"],
-                deliveryStage: "in-transit",
-                nextStageId: "carrier",
-              },
-            ],
-          },
-          {
-            id: "carrier",
-            name: "With carrier",
-            actions: [
-              {
-                id: "deliver",
-                name: "Hand over",
-                actors: ["system"],
-                evidence: ["delivery"],
-                deliveryStage: "delivered",
-                outcome: "completed",
-              },
-            ],
-          },
-        ]
-      : [];
-  const createAgent = async () => {
-    const agent = await subjects.create({
-      data: { variant: "agent", slug: `issue418-${randomUUID()}` },
-    });
-    const profile = await subjects.modules.social.profile.create({
-      data: {
-        variant: "artificial-intelligence",
-        title: { en: "Order support" },
-      },
-    });
-    await subjects.module.subjectsToSocialModuleProfiles.create({
-      data: {
-        subjectId: agent.id,
-        socialModuleProfileId: profile.id,
-        variant: "default",
-      },
-    });
-    await subjects.module.subjectsToEcommerceModuleStores.create({
-      data: {
-        subjectId: agent.id,
-        ecommerceModuleStoreId: store.id,
-        variant: "crm-agent",
-      },
-    });
-    cleanup.push(async () => {
-      await subjects.modules.social.profile.delete({ id: profile.id });
-      await subjects.delete({ id: agent.id });
-    });
-    return agent.id;
-  };
-  const supportAgent = fileDelivery?.startsWith("agent-")
-    ? await createAgent()
-    : undefined;
-  const nextAgent =
-    fileDelivery === "agent-followup" || fileDelivery === "agent-legacy"
-      ? await createAgent()
-      : undefined;
-  const [token] = supportAgent
-    ? await billing.currency.find(by("slug", "token"))
-    : [];
-  const agentFunding = {
-    payer: "customer" as const,
-    multiplier: "0",
-    currencyId: token?.id ?? currency.id,
-    maxStageAmount: "0",
-    maxRunAmount: "0",
-  };
-  const draft = await crm.funnel.save({
+  const deliveryStages: ISaveFunnel["definition"]["stages"] = [
+    {
+      id: "delivery",
+      name: "Awaiting assembly",
+      actions: [
+        {
+          id: "prepare",
+          name: "Begin assembly",
+          actors: ["system"],
+          evidence: ["delivery"],
+          deliveryStage: "preparing",
+          nextStageId: "shipping",
+        },
+      ],
+    },
+    {
+      id: "shipping",
+      name: "Assembling",
+      actions: [
+        {
+          id: "ship",
+          name: "Ship",
+          actors: ["system"],
+          evidence: ["delivery"],
+          deliveryStage: "in-transit",
+          nextStageId: "carrier",
+        },
+      ],
+    },
+    {
+      id: "carrier",
+      name: "With carrier",
+      actions: [
+        {
+          id: "deliver",
+          name: "Hand over",
+          actors: ["system"],
+          evidence: ["delivery"],
+          deliveryStage: "delivered",
+          outcome: "completed",
+        },
+      ],
+    },
+  ];
+  const draft = await ecommerce.storesToCrmModuleFunnels.save({
     storeId: store.id,
     name: `Fixture ${kind}`,
     kind,
@@ -333,121 +315,17 @@ async function fixture(
         {
           id: initialStageId,
           name: "Open",
-          actions: [
-            kind === "individual-service"
-              ? {
-                  id: "accept",
-                  name: "Accept",
-                  actors: ["system"],
-                  evidence: ["result-accepted"],
-                  nextStageId: "payment",
-                }
-              : {
-                  id: "payment",
-                  name: "Paid",
-                  actors: ["system"],
-                  evidence: ["payment"],
-                  nextStageId: "delivery",
-                },
-          ],
-        },
-        {
-          id: "payment",
-          name: "Awaiting payment",
-          ...(fileDelivery && { behavior: "ecommerce-module-order-payment" }),
-          ...(supportAgent && {
-            defaultAssigneeSubjectId: supportAgent,
-            workFunding: agentFunding,
-          }),
+          behavior: "external-event",
           actions: [
             {
-              id: "paid",
+              id: "payment",
               name: "Paid",
               actors: ["system"],
-              evidence: ["payment"],
-              ...(fileDelivery && fileDelivery !== "agent-terminal"
-                ? {
-                    nextStageId:
-                      fileDelivery === "after-inspection"
-                        ? "inspection"
-                        : fileDelivery === "agent-followup"
-                          ? "followup"
-                          : "file-delivery",
-                  }
-                : { outcome: "completed" }),
+              evidence: ["external-event"],
+              nextStageId: "delivery",
             },
           ],
         },
-        ...(fileDelivery === "after-inspection"
-          ? [
-              {
-                id: "inspection",
-                name: "Inspect paid order",
-                actions: [
-                  {
-                    id: "verified",
-                    name: "Verified",
-                    actors: ["manager" as const],
-                    evidence: ["manual" as const],
-                    nextStageId: "file-delivery",
-                  },
-                ],
-              },
-            ]
-          : []),
-        ...(fileDelivery && (!supportAgent || fileDelivery === "agent-legacy")
-          ? [
-              {
-                id: "file-delivery",
-                name: "Release purchased file",
-                behavior: "order-file-delivery" as const,
-                ...(supportAgent && {
-                  defaultAssigneeSubjectId: supportAgent,
-                  workFunding: agentFunding,
-                }),
-                actions: [
-                  {
-                    id: "issue-file",
-                    name: "Deliver file",
-                    actors: ["system" as const],
-                    evidence: ["delivery" as const],
-                    deliveryStage: "delivered" as const,
-                    ...(nextAgent
-                      ? { nextStageId: "followup" }
-                      : { outcome: "completed" as const }),
-                  },
-                ],
-              },
-            ]
-          : []),
-        ...(nextAgent
-          ? [
-              {
-                id: "followup",
-                name: "Send the original",
-                waiting: {
-                  expectedEvent: "message" as const,
-                  deadlineSeconds: 600,
-                  reminderSeconds: [60],
-                  completionEvidence: ["manual" as const],
-                },
-                output: "chat" as const,
-                instruction:
-                  "Send the accepted original if the order was paid.",
-                defaultAssigneeSubjectId: nextAgent,
-                workFunding: agentFunding,
-                actions: [
-                  {
-                    id: "close",
-                    name: "Complete",
-                    actors: ["manager" as const],
-                    evidence: ["manual" as const, "message" as const],
-                    outcome: "completed" as const,
-                  },
-                ],
-              },
-            ]
-          : []),
         ...deliveryStages,
       ],
     },
@@ -488,18 +366,21 @@ async function fixture(
       }
     }
   });
-  if (kind === "physical-order") {
-    await crm.task.assign({
-      ...scope,
-      assigneeId: manager.id,
-      assigneeKind: "human",
-      actorId: manager.id,
-      expectedRevision: task.revision,
-      operationKey: randomUUID(),
-    });
-  }
+  await crm.task.assign({
+    ...scope,
+    assigneeId: manager.id,
+    assigneeKind: "human",
+    actorId: manager.id,
+    expectedRevision: task.revision,
+    operationKey: randomUUID(),
+  });
   const work = ecommerce.order.work;
-  await work.register({ ...scope, orderId, customerId: buyer.id, kind });
+  await work.register({
+    ...scope,
+    orderId,
+    customerId: buyer.id,
+    kind,
+  });
   const route = orderWorkPath(buyer.id, orderId);
   const getWork = async () => {
     const response = await request(route + "?" + new URLSearchParams(scope), {
@@ -508,15 +389,16 @@ async function fixture(
     expect(response.status).toBe(200);
     return ((await response.json()) as { data: IOrderWorkView }).data;
   };
+  const checkoutInput = (ids: string[]) => ({
+    email: buyer.email,
+    provider: "dummy" as const,
+    ecommerceModule: { orders: ids.map((id) => ({ id })) },
+  });
   const checkout = (ids = [orderId]) =>
     subjectApi.ecommerceModuleOrderCheckout({
       id: buyer.id,
       options: { headers: buyer.headers },
-      data: {
-        email: buyer.email,
-        provider: "dummy",
-        ecommerceModule: { orders: ids.map((id) => ({ id })) },
-      },
+      data: checkoutInput(ids),
     });
   const webhook = (invoiceId: string) =>
     request(
@@ -528,25 +410,8 @@ async function fixture(
       method: "POST",
       headers: operator(),
     });
-  const accept = async (fileId: string) => {
-    const command = json(buyer.headers, {
-      ...scope,
-      operation: "accept",
-      fileId,
-      operationKey: randomUUID(),
-    });
-    const response = await request(route, command);
-    if (response.status === 503) {
-      // The shared rate limiter may briefly refuse a request when its KV store is busy.
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-      return request(route, command);
-    }
-    return response;
-  };
   return {
     assembly,
-    supportAgent,
-    nextAgent,
     subjects,
     crm,
     ecommerce,
@@ -568,1142 +433,500 @@ async function fixture(
     checkout,
     webhook,
     check,
-    accept,
   };
 }
 
-it("replaces an accepted result after correcting a legacy single-unit cart", async () => {
-  const f = await fixture("individual-service", 2);
-  const channel = await f.subjects.customerWork.ensureWorkspaceChannel(
-    f.buyer.id,
-    f.task,
-  );
-  const threadOrderStep = async () =>
-    (await f.subjects.customerWork.viewForThread(f.buyer.id, channel.threadId))
-      ?.workflow?.orderStep;
-  expect(await threadOrderStep()).toBe("review");
-  const publish = async (quantity: number) => {
-    const quote = await f.ecommerce.storesToProducts.quote({
-      offerId: f.offer.id,
-      quantity,
-      currencyId: f.currency.id,
-      lineId: f.lineId,
-    });
-    return f.work.publishResult({
-      ...f.scope,
-      orderId: f.orderId,
-      customerId: f.buyer.id,
-      actorId: f.manager.id,
-      currencyId: f.currency.id,
-      price: quote.amount!,
-      purchaseQuote: {
-        version: quote.version,
-        destination: {},
-        charges: quote.charges,
-        lines: [
-          {
-            id: f.lineId,
-            offerId: f.offer.id,
-            quantity,
-            parentLineId: null,
-          },
-        ],
-      },
-      operationKey: randomUUID(),
-      original: {
-        name: "cover.png",
-        mimeType: "image/png",
-        bytes: Buffer.from(`original ${quantity}`),
-      },
-      preview: {
-        name: "preview.jpg",
-        mimeType: "image/jpeg",
-        bytes: Buffer.from(`preview ${quantity}`),
-      },
-    });
-  };
-  const old = await publish(2);
-  await f.ecommerce.product.update({
-    id: f.product.id,
-    data: { singleUnitPerOrder: true },
-  });
-  expect((await f.accept(old.id)).status).toBe(400);
-  expect((await f.crm.task.get(f.scope)).stageId).toBe("initial");
-
-  // Reproduce an acceptance recorded before the restriction was enabled.
-  await f.ecommerce.product.update({
-    id: f.product.id,
-    data: { singleUnitPerOrder: false },
-  });
-  expect((await f.accept(old.id)).status).toBe(200);
-  expect((await f.crm.task.get(f.scope)).stageId).toBe("payment");
-  expect(await threadOrderStep()).toBe("ecommerce-module-order-payment");
-  await f.ecommerce.product.update({
-    id: f.product.id,
-    data: { singleUnitPerOrder: true },
-  });
-
-  await expect(f.checkout()).rejects.toThrow(/one unit at a time/i);
-  expect(
-    await f.ecommerce.order.ordersToBillingModulePaymentIntents.find(
-      by("orderId", f.orderId),
-    ),
-  ).toHaveLength(0);
-  await f.subjects.ecommerceModuleOrderMutateCart({
-    subjectId: f.buyer.id,
-    orderId: f.orderId,
-    lines: [{ id: f.lineId, quantity: 1 }],
-  });
-  expect(await f.getWork()).toMatchObject({
-    acceptedFileId: null,
-    state: "awaiting-result",
-    files: [
-      expect.objectContaining({ id: old.id, invalidatedByCartEdit: true }),
-    ],
-  });
-  expect(await f.work.resultPriceForOrder(f.orderId)).toBeNull();
-  expect((await f.accept(old.id)).status).toBe(409);
-  expect((await f.crm.task.get(f.scope)).stageId).toBe("payment");
-  await expect(f.checkout()).rejects.toThrow(/accept a result/i);
-
-  const corrected = await publish(1);
-  expect((await f.accept(corrected.id)).status).toBe(200);
-  expect((await f.crm.task.get(f.scope)).stageId).toBe("payment");
-  const [invoice] = (await f.checkout()).billingModule.invoices;
-  expect(Number(invoice.amount)).toBe(25);
-});
-
-it("keeps a converted result price in cart totals and the invoice after an offer price change", async () => {
-  const f = await fixture("individual-service");
-  const assignee = await f.subjects.create({ data: { variant: "agent" } });
-  cleanup.push(() => f.subjects.delete({ id: assignee.id }));
-  const executor = await f.subjects.create({ data: { variant: "agent" } });
-  cleanup.push(() => f.subjects.delete({ id: executor.id }));
-  const expenses = await f.billing.currency.create({
-    data: {
-      slug: `work-cost-${randomUUID()}`,
-      title: "Work credits",
-      symbol: "SPS",
-      minorUnitDigits: 8,
-    },
-  });
-  cleanup.push(async () => {
-    await f.db
-      .delete(WalletOperation)
-      .where(eq(WalletOperation.taskId, f.task.id));
-    await f.db
-      .delete(WalletBalance)
-      .where(eq(WalletBalance.billingModuleCurrencyId, expenses.id));
-    await f.billing.currency.delete({ id: expenses.id });
-  });
-  await f.subjects.module.subjectsToBillingModuleCurrencies.create({
-    data: {
-      subjectId: f.manager.id,
-      billingModuleCurrencyId: expenses.id,
-      amount: "100",
-    },
-  });
-  const assigned = await f.crm.task.assign({
-    ...f.scope,
-    assigneeId: assignee.id,
-    assigneeKind: "ai",
-    actorId: f.manager.id,
-    expectedRevision: f.task.revision,
-    operationKey: randomUUID(),
-  });
-  const configure = async (resultPricing?: IFunnelStage["resultPricing"]) => {
-    const task = await f.crm.task.get(f.scope);
-    const current = await f.crm.funnel.get(f.scope.storeId, task.funnelId);
-    const saved = await f.crm.funnel.save({
-      storeId: f.scope.storeId,
-      funnelId: current.id,
-      expectedRevision: current.revision,
-      kind: current.kind,
-      name: current.name,
-      bindings: current.bindings,
-      definition: {
-        ...current.definition,
-        workFunding: {
-          payer: "store-owner",
-          currencyId: expenses.id,
-          maxTaskAmount: "50",
-          maxRunAmount: "10",
-        },
-        stages: current.definition.stages.map((stage) =>
-          stage.id === task.stageId
-            ? { ...stage, output: "image", resultPricing }
-            : stage,
-        ),
-      },
-    });
-    expect(await f.crm.task.getFunnel(f.scope)).toMatchObject({
-      id: saved.id,
-      definition: saved.definition,
-    });
-    return saved;
-  };
-  const artifacts = (number: number, assignmentRevision: number) => ({
-    ...f.scope,
-    assigneeId: assignee.id,
-    assignmentRevision,
-    attemptId: randomUUID(),
-    original: {
-      name: `cover-${number}.png`,
-      mimeType: "image/png",
-      bytes: Buffer.from(`result ${number}`),
-    },
-    preview: {
-      name: `preview-${number}.jpg`,
-      mimeType: "image/jpeg",
-      bytes: Buffer.from(`preview ${number}`),
-    },
-  });
-
-  await configure();
-  await expect(
-    f.subjects.orderWork.publishResultFromRun(
-      artifacts(1, assigned.assignmentRevision),
-    ),
-  ).rejects.toThrow("The task assignment has changed");
-  const liveTask = await f.crm.task.get(f.scope);
-  const first = await f.subjects.orderWork.publishResultFromRun(
-    artifacts(1, liveTask.assignmentRevision),
-  );
-  expect(first).toMatchObject({
-    price: "25.00000000",
-    priceBasis: { kind: "offer" },
-  });
-
-  const work = f.subjects.workLedger;
-  const reserve = await work.reserve({
-    ...f.scope,
-    actorId: f.manager.id,
-    senderId: f.manager.id,
-    recipientId: assignee.id,
-    operationKey: randomUUID(),
-    purpose: "agent-work",
-    currencyId: expenses.id,
-    amount: "8",
-    budget: "50",
-  });
-  await work.advance(
-    {
-      ...f.scope,
-      actorId: f.manager.id,
-      senderId: f.manager.id,
-      recipientId: executor.id,
-      operationKey: randomUUID(),
-      purpose: "provider-advance",
-      currencyId: expenses.id,
-      amount: "2",
-    },
-    reserve.operationKey,
-  );
-  await work.settle({
-    storeId: f.scope.storeId,
-    reservationKey: reserve.operationKey,
-    recipientId: assignee.id,
-    providerSubjectId: executor.id,
-    workAmount: "3.24",
-    providerAmount: "2.2",
-  });
-  const conversion = {
-    fromCurrencyId: expenses.id,
-    toCurrencyId: f.currency.id,
-    source: "Fixture rate card",
-    observedAt: "2026-11-18T12:00:00.000Z",
-    rate: "2.5",
-  };
-  await configure({
-    kind: "confirmed-cost",
-    multiplier: "1.3333",
-    conversions: [],
-  });
-  const secondInput = artifacts(
-    2,
-    (await f.crm.task.get(f.scope)).assignmentRevision,
-  );
-  await expect(
-    f.subjects.orderWork.publishResultFromRun(secondInput),
-  ).rejects.toThrow("No exchange rate is configured");
-  const funnel = await configure({
-    kind: "confirmed-cost",
-    multiplier: "1.3333",
-    conversions: [conversion],
-  });
-  const second = await f.subjects.orderWork.publishResultFromRun(
-    artifacts(2, (await f.crm.task.get(f.scope)).assignmentRevision),
-  );
-  expect(second).toMatchObject({
-    price: "10.80000000",
-    currencyId: f.currency.id,
-    priceBasis: {
-      kind: "confirmed-cost",
-      publicationId: funnel.id,
-      multiplier: "1.3333",
-      costs: [
-        {
-          currencyId: expenses.id,
-          amount: "3.24",
-          reservationIds: [reserve.id],
-          conversion,
-        },
-      ],
-    },
-  });
-  expect(second.id).not.toBe(first.id);
-  expect((await f.accept(second.id)).status).toBe(200);
-  await f.subjects.ecommerceCatalog.setAttribute({
-    subjectId: f.manager.id,
-    data: {
-      owner: { type: "offer", id: f.offer.id },
-      key: "price",
-      field: "number",
-      type: "price",
-      currencyId: f.currency.id,
-      number: "90",
-    },
-  });
-  const cart = await f.subjects.ecommerceModuleOrderCartDetails({
-    subjectId: f.buyer.id,
-    orderId: f.orderId,
-  });
-  expect(cart).toMatchObject({
-    fixedResultPrice: true,
-    billingModuleCurrencyId: f.currency.id,
-    totals: [{ total: 10.8 }],
-    work: {
-      paymentTiming: "after-acceptance",
-      state: "awaiting-payment",
-      orderId: f.orderId,
-      storeId: f.scope.storeId,
-    },
-  });
-  const [invoice] = (await f.checkout()).billingModule.invoices;
-  expect(invoice.amount).toBe(10.8);
-  const links =
-    await f.ecommerce.order.ordersToBillingModulePaymentIntents.find(
-      by("orderId", f.orderId),
-    );
-  expect(links).toMatchObject([
-    {
-      purchaseSnapshot: {
-        amount: "10.8",
-        orderAmount: "10.80000000",
-        currencyId: f.currency.id,
-        quoteVersion: `result:${second.id}`,
-      },
-    },
-  ]);
-  const webhooks = await Promise.all([
-    f.webhook(invoice.id),
-    f.webhook(invoice.id),
-  ]);
-  expect(webhooks.map(({ status }) => status)).toEqual([200, 200]);
-  const checks = await Promise.all([f.check(), f.check()]);
-  expect(checks.map(({ ok }) => ok)).toEqual([true, true]);
-  const view = await f.getWork();
-  expect(view).toMatchObject({
-    state: "paid",
-    paidFileId: second.id,
-    result: null,
-  });
-  for (const method of ["GET", "HEAD"]) {
+it("sends a draft, issues one invoice, and releases originals and corrections only to the paying buyer", async () => {
+  const rollback = new Error("Discard the fixed result order fixture");
+  const worker = createWorker(createAppAssembly());
+  const subjects = worker.modules.rbac.subject;
+  const credential = "offline-order-file-editor";
+  const claim = "I have already paid.";
+  const correction = "Please correct the contact details in the footer.";
+  const approval = "The corrected document is approved.";
+  const decisions: string[] = [];
+  let handoverDuringPaymentReply: (() => Promise<void>) | undefined;
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     expect(
-      (
-        await request(f.route + "/artifacts/" + second.originalFileId, {
-          method,
-          headers: f.buyer.headers,
-        })
-      ).ok,
-    ).toBe(false);
-  }
-  expect((await f.check()).ok).toBe(true);
-  expect((await f.getWork()).receipt?.id).toBe(view.receipt?.id);
-});
-
-it("keeps a paid original private both during inspection and after entering a delivery stage without an agent decision", async () => {
-  const f = await fixture("individual-service", 1, "after-inspection");
-  await f.work.startServiceDiscussion({
-    ...f.scope,
-    orderId: f.orderId,
-    customerId: f.buyer.id,
-  });
-  expect(await f.ecommerce.order.findById({ id: f.orderId })).toMatchObject({
-    type: "history",
-    status: "delivering",
-  });
-  await expect(f.checkout()).rejects.toThrow();
-  const file = await f.work.publishResult({
-    ...f.scope,
-    orderId: f.orderId,
-    customerId: f.buyer.id,
-    actorId: f.manager.id,
-    currencyId: f.currency.id,
-    price: "25",
-    operationKey: randomUUID(),
-    original: {
-      name: "original.png",
-      mimeType: "image/png",
-      bytes: Buffer.from("purchased original"),
-    },
-    preview: {
-      name: "preview.jpg",
-      mimeType: "image/jpeg",
-      bytes: Buffer.from("preview"),
-    },
-  });
-  expect((await f.accept(file.id)).status).toBe(200);
-  const [invoice] = (await f.checkout()).billingModule.invoices;
-  expect((await f.webhook(invoice.id)).status).toBe(200);
-  expect((await f.check()).ok).toBe(true);
-  const paid = (await f.work.findByOrder(f.orderId))!.paid!;
-  const event = { orderId: f.orderId, eventId: paid.id };
-  await f.subjects.orderWork.consumePayment(event);
-  const inspection = await f.crm.task.get(f.scope);
-  expect(inspection.stageId).toBe("inspection");
-  expect(await f.getWork()).toMatchObject({
-    state: "paid",
-    deliveryStatus: "pending",
-    result: null,
-  });
-  const content = `${f.route}/artifacts/${file.originalFileId}`;
-  for (const method of ["GET", "HEAD"]) {
-    const options = { method, headers: f.buyer.headers };
-    const grantedContent = protectedFileContentPath(
-      f.buyer.id,
-      file.originalFileId,
-    );
-    expect((await request(content, options)).ok).toBe(false);
-    expect((await request(grantedContent, options)).ok).toBe(false);
-  }
-  await f.crm.task.transition({
-    ...f.scope,
-    actorKind: "manager",
-    actorId: f.manager.id,
-    expectedRevision: inspection.revision,
-    actionId: "verified",
-    operationKey: randomUUID(),
-    evidence: { kind: "manual", reason: "Checked" },
-  });
-  await f.subjects.orderWork.consumePayment(event);
-  await f.subjects.orderWork.consumePayment(event);
-  expect(await f.getWork()).toMatchObject({
-    result: null,
-    deliveryStatus: "pending",
-  });
-  expect((await request(content, { headers: f.buyer.headers })).ok).toBe(false);
-  expect((await f.crm.task.get(f.scope)).revision).toBe(
-    inspection.revision + 1,
-  );
-  const receiptId = (await f.work.findByOrder(f.orderId))!.receiptFileId!;
-  const [notice, ...duplicates] = await f.subjects.modules.social.message.find(
-    by("workReplyKey", `order-receipt:${paid.id}`),
-  );
-  expect(duplicates).toHaveLength(0);
-  expect(notice?.metadata?.customerWorkAttachments).toEqual([
-    expect.objectContaining({
-      id: receiptId,
-      name: `receipt-${f.orderId}.png`,
-      mimeType: "image/png",
-    }),
-  ]);
-  const receipt = await request(
-    protectedFileContentPath(f.buyer.id, receiptId),
-    { headers: f.buyer.headers },
-  );
-  expect(receipt.status).toBe(200);
-  expect(receipt.headers.get("content-type")).toContain("image/png");
-  expect(
-    Buffer.from(await receipt.arrayBuffer())
-      .subarray(0, 8)
-      .toString("hex"),
-  ).toBe("89504e470d0a1a0a");
-});
-
-it.each(["agent-followup", "agent-terminal", "agent-legacy"] as const)(
-  "releases a paid original only on the assigned agent's decision (%s)",
-  async (flow) => {
-    const f = await fixture("individual-service", 1, flow);
-    const conversations = f.subjects.customerWork;
-    const channel = await conversations.ensureWorkspaceChannel(
-      f.buyer.id,
-      f.task,
-    );
-    const { social } = f.subjects.modules;
-    const messages = async () => {
-      const links = await social.threadsToMessages.find(
-        by("threadId", channel.threadId),
-      );
-      return Promise.all(
-        links.map(({ messageId }) =>
-          social.message.findById({ id: messageId }),
-        ),
-      );
-    };
-    const notices = async () =>
-      (await messages()).filter((entry) =>
-        entry?.workReplyKey?.startsWith("order-payment:"),
-      );
-    const file = await f.work.publishResult({
-      ...f.scope,
-      orderId: f.orderId,
-      customerId: f.buyer.id,
-      actorId: f.manager.id,
-      currencyId: f.currency.id,
-      price: "25",
-      operationKey: randomUUID(),
-      original: {
-        name: "original.png",
-        mimeType: "image/png",
-        bytes: Buffer.from("original"),
-      },
-      preview: {
-        name: "preview.jpg",
-        mimeType: "image/jpeg",
-        bytes: Buffer.from("preview"),
-      },
-    });
-    expect((await f.accept(file.id)).ok).toBe(true);
-    expect(await f.crm.task.get(f.scope)).toMatchObject({
-      stageId: "payment",
-      assigneeId: f.supportAgent,
-    });
-    const checkoutMessages = (await messages()).filter((message) =>
-      message?.workReplyKey?.startsWith("order-checkout:"),
-    );
-    expect(
-      checkoutMessages.some(
-        (message) => message?.interaction?.inline_keyboard?.length,
-      ),
+      new Headers(init?.headers).get("authorization") ===
+        `Bearer ${credential}`,
     ).toBe(true);
-    await conversations.execute(f.buyer.id, {
-      operation: "message",
-      ...f.scope,
-      text: "I already paid, what is the status?",
-      operationKey: randomUUID(),
-    });
-    const [question] = await conversations.listPendingWork({
-      taskId: f.task.id,
-    });
-    expect(question.assigneeId).toBe(f.supportAgent);
-    async function dispatchReply(
-      input: typeof question,
-      answer: string,
-      serverStatus: string,
-      tx?: Parameters<Parameters<typeof f.db.transaction>[0]>[0],
-      decision?: "reply" | "send" | "foreign",
-    ) {
-      const oldKey = process.env.OPEN_AI_API_KEY;
-      process.env.OPEN_AI_API_KEY = "test-payment-conversation";
-      const http = jest
-        .spyOn(globalThis, "fetch")
-        .mockImplementation(async (url, init) => {
-          const payload = JSON.parse(String(init?.body));
-          if (decision) {
-            expect(String(url)).toBe("https://api.openai.com/v1/responses");
-            expect(JSON.stringify(payload.input)).toContain(serverStatus);
-            expect(payload.tools).toContainEqual(
-              expect.objectContaining({
-                type: "function",
-                name: "deliver_order_file",
-              }),
-            );
-            const output =
-              decision === "reply"
-                ? [
-                    {
-                      type: "message",
-                      role: "assistant",
-                      content: [{ type: "output_text", text: answer }],
-                    },
-                  ]
-                : [
-                    {
-                      type: "function_call",
-                      id: "fc_fixture",
-                      call_id: "call_fixture",
-                      name: "deliver_order_file",
-                      arguments:
-                        decision === "send"
-                          ? "{}"
-                          : JSON.stringify({ fileId: "foreign-file" }),
-                    },
-                  ];
-            return Response.json({
-              id: "resp_fixture",
-              status: "completed",
-              output,
-              usage: { input_tokens: 10, output_tokens: 5 },
-            });
-          }
-          expect(String(url)).toBe(
-            "https://api.openai.com/v1/chat/completions",
-          );
-          expect(payload.tools).toBeUndefined();
-          expect(payload.messages).toContainEqual(
-            expect.objectContaining({
-              role: "system",
-              content: expect.stringContaining(serverStatus),
-            }),
-          );
-          return Response.json({
-            id: "fixture",
-            choices: [{ message: { content: answer } }],
-            usage: { prompt_tokens: 10, completion_tokens: 5 },
-          });
-        });
-      const rollback = new Error("Rollback simulated agent reply");
-      try {
-        await expect(
-          (tx ?? f.db).transaction((replyTx) =>
-            withConsistencyDatabase(replyTx, async () => {
-              const worker = createWorker(createAppAssembly());
-              const retryPublication =
-                decision === "send" && flow === "agent-terminal";
-              const orderService = Object.getPrototypeOf(
-                f.subjects.orderWork,
-              ) as typeof f.subjects.orderWork;
-              const publication = retryPublication
-                ? jest
-                    .spyOn(orderService, "finishAgentFileStage")
-                    .mockImplementationOnce(async () => {
-                      throw new Error("CRM history write was rolled back", {
-                        cause: Object.assign(new Error("deadlock detected"), {
-                          code: "40P01",
-                        }),
-                      });
-                    })
-                : undefined;
-              let result: Awaited<ReturnType<typeof worker.dispatch>>;
-              try {
-                result = await worker.dispatch(input);
-                if (publication) {
-                  expect(publication).toHaveBeenCalledTimes(2);
-                }
-              } finally {
-                publication?.mockRestore();
-              }
-              expect(result.state).toBe(
-                decision === "foreign" ? "failed" : "delivered",
-              );
-              expect(await worker.dispatch(input)).toEqual(result);
-              expect(http).toHaveBeenCalledTimes(1);
-              const replies = await messages();
-              if (decision === "send") {
-                const order = (await f.work.findByOrder(f.orderId))!;
-                expect(order.resultFileId).toBe(file.originalFileId);
-                expect(order.deliveredAt).toBeTruthy();
-                const delivered = replies.filter(
-                  (message) =>
-                    message?.workReplyKey ===
-                    `order-file-delivery:${order.paid!.id}`,
-                );
-                expect(delivered).toHaveLength(1);
-                expect(delivered[0]?.metadata?.orderResultFileId).toBe(
-                  file.originalFileId,
-                );
-                expect(delivered[0]?.metadata?.customerWorkAttachments).toEqual(
-                  [
-                    expect.objectContaining({
-                      id: file.originalFileId,
-                      name: "original.png",
-                    }),
-                  ],
-                );
-                for (const method of ["GET", "HEAD"] as const) {
-                  const artifact = await f.subjects.orderWork.artifact(
-                    f.buyer.id,
-                    f.orderId,
-                    file.originalFileId,
-                    method,
-                  );
-                  expect(artifact.bytes.toString()).toBe("original");
-                  await expect(
-                    f.subjects.orderWork.artifact(
-                      f.stranger.id,
-                      f.orderId,
-                      file.originalFileId,
-                      method,
-                    ),
-                  ).rejects.toThrow();
-                }
-                const latest = await f.crm.task.get(f.scope);
-                expect(latest.status).toBe(
-                  flow === "agent-terminal" ? "closed" : "active",
-                );
-                const purchase = await f.ecommerce.order.findById({
-                  id: f.orderId,
-                });
-                expect(purchase?.status).toBe(
-                  flow === "agent-terminal" ? "completed" : "delivered",
-                );
-                await f.subjects.ecommerceOrderProceed({
-                  subjectId: f.buyer.id,
-                });
-                expect(
-                  (await f.ecommerce.order.findById({ id: f.orderId }))?.status,
-                ).toBe(purchase?.status);
-                if (flow === "agent-terminal") {
-                  expect(latest.outcome).toBe("completed");
-                  await expect(
-                    conversations.execute(f.buyer.id, {
-                      ...f.scope,
-                      operation: "message",
-                      operationKey: randomUUID(),
-                      text: "Есть ещё вопрос",
-                    }),
-                  ).rejects.toThrow("The task is closed");
-                  expect(await messages()).toHaveLength(replies.length);
-                }
-                if (flow === "agent-legacy") {
-                  expect(latest.stageId).toBe("followup");
-                  const queued = await conversations.listPendingWork({
-                    taskId: f.task.id,
-                  });
-                  expect(queued).toContainEqual(
-                    expect.objectContaining({ assigneeId: f.nextAgent }),
-                  );
-                }
-              } else {
-                if (decision !== "foreign") {
-                  expect(
-                    replies.some((message) => message?.description === answer),
-                  ).toBe(true);
-                }
-                expect(
-                  (await f.work.findByOrder(f.orderId))!.resultFileId,
-                ).toBeNull();
-              }
-              throw rollback;
-            }),
-          ),
-        ).rejects.toBe(rollback);
-      } finally {
-        http.mockRestore();
-        if (oldKey === undefined) {
-          delete process.env.OPEN_AI_API_KEY;
-        } else {
-          process.env.OPEN_AI_API_KEY = oldKey;
-        }
+    if (String(url) !== "https://api.openai.com/v1/chat/completions")
+      throw new Error("Unexpected external request in the order scenario");
+    const context = JSON.stringify(JSON.parse(String(init?.body)).messages);
+    let content: string;
+    if (context.includes("Decide whether the current CRM stage condition")) {
+      decisions.push(context);
+      const complete =
+        !handoverDuringPaymentReply &&
+        (context.includes("verified by the order service is paid") ||
+          (context.includes("verified by the order service is unpaid") &&
+            context.includes(claim)) ||
+          context.includes(approval));
+      content = JSON.stringify({ complete });
+    } else if (context.includes("PDF content as plain text")) {
+      const updated = context.includes(correction);
+      content = JSON.stringify({
+        reply: updated
+          ? "The corrected document is attached."
+          : "The document is attached.",
+        artifactText: updated
+          ? "Client document. Footer: new telephone number."
+          : "Client document. Footer: old telephone number.",
+      });
+    } else {
+      if (handoverDuringPaymentReply) {
+        const takeOver = handoverDuringPaymentReply;
+        handoverDuringPaymentReply = undefined;
+        await takeOver();
       }
+      content = "Please use the invoice in this chat.";
     }
-    const chat = await conversations.contextForRun(question);
-    expect(chat.messages).toContainEqual({
-      role: "system",
-      content: expect.stringContaining("Payment is pending"),
+    return Response.json({
+      id: randomUUID(),
+      choices: [{ message: { content } }],
+      usage: { prompt_tokens: 100, completion_tokens: 25 },
     });
-    expect((await f.crm.task.get(f.scope)).stageId).toBe("payment");
-    expect(await notices()).toHaveLength(0);
-    await dispatchReply(
-      question,
-      "Payment has not been confirmed.",
-      "Payment is pending",
-    );
-    await conversations.ack({ eventId: question.eventId });
-    const [invoice] = (await f.checkout()).billingModule.invoices;
-    expect(await notices()).toHaveLength(0);
-    // Keep this settlement private to the simulated worker until both dispatches finish.
-    await f.db.transaction((tx) =>
+  });
+  const { ecommerce, crm, billing } = subjects.modules;
+  await getDrizzle({})
+    .transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        await f.ecommerce.order.paymentIntent.settlePayment({
-          invoiceId: invoice.id,
-          provider: "dummy",
-          amount: invoice.amount,
-        });
-        const order = await f.ecommerce.order.findById({ id: f.orderId });
-        if (!order) {
-          throw new Error("Fixture order is missing");
-        }
-        await f.ecommerce.order.completePaymentStatus({
-          id: order.id,
-          expectedStatus: order.status,
-          expectedUpdatedAt: order.updatedAt,
-          onPaymentSucceeded: async () => {},
-        });
-        const paid = (await f.work.findByOrder(f.orderId))!.paid!;
-        const event = { orderId: f.orderId, eventId: paid.id };
-        await f.subjects.orderWork.consumePayment(event);
-        const after = await f.crm.task.get(f.scope);
-        const expectedStage = {
-          "agent-terminal": "payment",
-          "agent-followup": "followup",
-          "agent-legacy": "file-delivery",
-        }[flow];
-        const responsible =
-          flow === "agent-followup" ? f.nextAgent : f.supportAgent;
-        expect(after).toMatchObject({
-          status: "active",
-          stageId: expectedStage,
-          assigneeId: responsible,
-        });
-        const [notice] = await notices();
-        expect(notice?.metadata?.orderPayment).toMatchObject({
-          orderId: f.orderId,
-          invoiceId: invoice.id,
-          paymentIntentId: paid.paymentIntentId,
-        });
-        const [pending] = await conversations.listPendingWork({
-          taskId: f.task.id,
-        });
-        expect(pending.assigneeId).toBe(responsible);
-        const context = await conversations.contextForRun(pending);
-        expect(context.messages).toContainEqual({
-          role: "system",
-          content: expect.stringContaining("confirmed payment"),
-        });
-        await dispatchReply(
-          pending,
-          "Your original is paid. I will review it.",
-          "confirmed payment",
-          tx,
-          "reply",
-        );
-        await dispatchReply(pending, "", "confirmed payment", tx, "foreign");
-        await dispatchReply(pending, "", "confirmed payment", tx, "send");
-        await conversations.ack({ eventId: pending.eventId });
-        await f.subjects.orderWork.consumePayment(event);
-        const delivered = await messages();
-        const work = await f.work.findByOrder(f.orderId);
-        const receipts = delivered.filter(
-          (message) => message?.workReplyKey === `order-receipt:${paid.id}`,
-        );
-        expect(receipts).toHaveLength(1);
-        expect(receipts[0]?.metadata?.customerWorkAttachments).toEqual([
-          expect.objectContaining({
-            id: work!.receiptFileId,
-            name: `receipt-${f.orderId}.png`,
-            mimeType: "image/png",
-          }),
-        ]);
-        expect(await notices()).toHaveLength(1);
-        expect(
-          await conversations.listPendingWork({ taskId: f.task.id }),
-        ).toHaveLength(0);
-        expect((await f.crm.task.get(f.scope)).revision).toBe(after.revision);
-      }),
-    );
-  },
-);
-
-it("freezes the accepted file for payment, survives an interrupted worker, and protects GET and HEAD", async () => {
-  const f = await fixture("individual-service", 1, "direct");
-  await expect(f.checkout()).rejects.toThrow(/payment stage/i);
-  const publish = (version: number) =>
-    f.work.publishResult({
-      ...f.scope,
-      orderId: f.orderId,
-      customerId: f.buyer.id,
-      actorId: f.manager.id,
-      currencyId: f.currency.id,
-      price: "25",
-      operationKey: randomUUID(),
-      original: {
-        name: `cover-${version}.png`,
-        mimeType: "image/png",
-        bytes: Buffer.from(`original ${version}`),
-      },
-      preview: {
-        name: `preview-${version}.jpg`,
-        mimeType: "image/jpeg",
-        bytes: Buffer.from(`preview ${version}`),
-      },
-    });
-  const second = await publish(2);
-  const first = await publish(1);
-  expect(first.id).not.toBe(second.id);
-  const storeFile = (
-    actor: string,
-    fileId: string,
-    storeId = f.scope.storeId,
-  ) =>
-    `${orderWorkPath(actor, f.orderId)}/artifacts/${fileId}?storeId=${storeId}`;
-  for (const [file, body] of [
-    [first, "preview 1"],
-    [second, "preview 2"],
-  ] as const) {
-    const response = await request(
-      storeFile(f.manager.id, file.previewFileId),
-      { headers: f.manager.headers },
-    );
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe(body);
-  }
-  expect(
-    (
-      await request(storeFile(f.manager.id, first.originalFileId), {
-        headers: f.manager.headers,
-      })
-    ).status,
-  ).toBe(404);
-  expect(
-    (
-      await request(storeFile(f.stranger.id, first.previewFileId), {
-        headers: f.stranger.headers,
-      })
-    ).ok,
-  ).toBe(false);
-  expect(
-    (
-      await request(
-        storeFile(f.manager.id, first.previewFileId, randomUUID()),
-        { headers: f.manager.headers },
-      )
-    ).ok,
-  ).toBe(false);
-  expect((await f.accept(first.id)).status).toBe(200);
-  const acceptedTask = await f.crm.task.get(f.scope);
-  expect(acceptedTask.stageId).toBe("payment");
-  for (const method of ["GET", "HEAD"]) {
-    const original = await request(
-      `${f.route}/artifacts/${first.originalFileId}`,
-      { method, headers: f.buyer.headers },
-    );
-    expect(original.ok).toBe(false);
-  }
-  await expect(
-    f.subjects.orderWork.consumePayment({
-      orderId: f.orderId,
-      eventId: randomUUID(),
-    }),
-  ).rejects.toThrow(/payment event does not exist/i);
-  const [invoice] = (await f.checkout()).billingModule.invoices;
-  expect(invoice.status).toBe("open");
-  const payment = {
-    ...f.scope,
-    orderId: f.orderId,
-    customerId: f.buyer.id,
-    currencyId: f.currency.id,
-    price: "25.00000000",
-    fileId: first.id,
-  };
-  const [legacyIntent] = await f.db
-    .insert(PaymentIntent)
-    .values({
-      amount: 25,
-      status: "succeeded",
-      checkoutCurrencyId: f.currency.id,
-      checkoutMetadata: {
-        ecommerceModule: {
-          orders: [{ id: f.orderId, orderWork: payment }, { id: randomUUID() }],
-        },
-      },
-    })
-    .returning();
-  const legacyInvoice = await f.billing.invoice.create({
-    data: { amount: 25, status: "paid", provider: "dummy" },
-  });
-  await f.billing.paymentIntentsToInvoices.create({
-    data: { paymentIntentId: legacyIntent.id, invoiceId: legacyInvoice.id },
-  });
-  await f.ecommerce.order.ordersToBillingModulePaymentIntents.create({
-    data: { orderId: f.orderId, billingModulePaymentIntentId: legacyIntent.id },
-  });
-  expect((await f.check()).status).toBe(409);
-  expect((await f.work.findByOrder(f.orderId))?.paid).toBeNull();
-  expect((await f.accept(second.id)).status).toBe(409);
-  // Run the fallback consumer before the API observer can see the paid event.
-  await f.db.transaction((database) =>
-    withConsistencyDatabase(database, async () => {
-      await f.ecommerce.order.paymentIntent.settlePayment({
-        invoiceId: invoice.id,
-        provider: "dummy",
-        amount: invoice.amount,
-      });
-      const order = await f.ecommerce.order.findById({ id: f.orderId });
-      if (!order) {
-        throw new Error("Fixture order missing");
-      }
-      await f.ecommerce.order.completePaymentStatus({
-        id: order.id,
-        expectedStatus: order.status,
-        expectedUpdatedAt: order.updatedAt,
-        onPaymentSucceeded: async () => {},
-      });
-      const before = await f.work.findByOrder(f.orderId);
-      expect(before?.paid).toMatchObject({
-        fileId: first.id,
-        invoiceId: invoice.id,
-      });
-      expect(before?.deliveredAt).toBeNull();
-      await expect(
-        f.subjects.ecommerceCatalog.mutate(
-          {
-            entity: "products",
-            method: "DELETE",
-            data: {},
-            id: f.product.id,
-            subjectId: f.manager.id,
+        jest
+          .spyOn(subjects.customerWork, "wakePendingWork")
+          .mockImplementation(() => {});
+        const owner = await subjects.create({ data: {} });
+        const buyer = await subjects.create({ data: {} });
+        const stranger = await subjects.create({ data: {} });
+        const store = await ecommerce.store.create({ data: {} });
+        await subjects.module.subjectsToEcommerceModuleStores.create({
+          data: {
+            subjectId: owner.id,
+            ecommerceModuleStoreId: store.id,
+            variant: "owner",
           },
-          () => f.ecommerce.product.delete({ id: f.product.id }),
-        ),
-      ).rejects.toThrow("archived");
-      await f.subjects.ecommerceCatalog.mutate(
-        {
-          entity: "stores-to-products",
-          method: "PATCH",
-          data: { variant: "hidden" },
-          id: f.offer.id,
-          subjectId: f.manager.id,
-        },
-        () =>
-          f.ecommerce.storesToProducts.update({
-            id: f.offer.id,
-            data: { variant: "hidden" },
-          }),
-      );
-      const channel = f.subjects.modules.broadcast.channel;
-      const eventChannel = await channel.findOrCreate({
-        data: { slug: "order-work-payments", title: "Order work payments" },
-      });
-      const key = `order-work-payment:${before!.paid!.id}`;
-      await f.work.publishPaymentEvents(eventChannel.entity.id);
-      const [interrupted] = await channel.queue.reserve({
-        channelId: eventChannel.entity.id,
-        concurrency: 30,
-        leaseSeconds: 60,
-        schedule: {
-          keys: [key],
-          select: (states) =>
-            states.map((state) => ({ key, previous: state.receipt })),
-        },
-      });
-      expect(interrupted).toBeDefined();
-      cleanup.push(() =>
-        f.db
-          .delete(BroadcastMessage)
-          .where(eq(BroadcastMessage.id, interrupted.id)),
-      );
-      expect(await channel.queue.start(interrupted)).toBe(true);
-      await createWorker(createAppAssembly()).consumePayments();
-      expect((await f.work.findByOrder(f.orderId))?.deliveredAt).toBeNull();
-
-      // Expire the stopped worker's lease without waiting for wall clock time.
-      await database
-        .update(BroadcastDelivery)
-        .set({ leaseUntil: new Date(0) })
-        .where(
-          and(
-            eq(BroadcastDelivery.channelId, interrupted.channelId),
-            eq(BroadcastDelivery.deliveryKey, key),
-            eq(BroadcastDelivery.receipt, interrupted.receipt),
-          ),
+        });
+        const { usd, open, storeWallet } = await workAccounts(
+          subjects,
+          store.id,
+          owner.id,
         );
-      await createWorker(createAppAssembly()).consumePayments();
-      const [recovered] = await channel.queue.states(eventChannel.entity.id, [
-        key,
-      ]);
-      expect(recovered.finishedAt).toBeInstanceOf(Date);
-      expect(recovered.receipt).not.toBe(interrupted.receipt);
-      expect(await channel.queue.acknowledge(interrupted)).toBe(false);
-      await createWorker(createAppAssembly()).consumePayments();
-    }),
-  );
-  const view = await f.getWork();
-  const finished = await f.crm.task.get(f.scope);
-  expect(finished).toMatchObject({
-    stageId: "file-delivery",
-    status: "active",
-    revision: acceptedTask.revision + 1,
-  });
-  const confirmed = (await f.work.findByOrder(f.orderId))!.paid!;
-  await f.subjects.orderWork.consumePayment({
-    orderId: f.orderId,
-    eventId: confirmed.id,
-  });
-  expect((await f.crm.task.get(f.scope)).revision).toBe(finished.revision);
-  expect(view).toMatchObject({
-    paidFileId: first.id,
-    result: null,
-    state: "paid",
-  });
-  expect(view.receipt).toBeTruthy();
-  for (const artifact of [view.receipt!]) {
-    const read = await request(artifact.path, { headers: f.buyer.headers });
-    expect(read.status).toBe(200);
-    expect(read.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(
-      (
-        await request(artifact.path, {
-          method: "HEAD",
-          headers: f.buyer.headers,
-        })
-      ).status,
-    ).toBe(200);
-    for (const method of ["GET", "HEAD"]) {
-      expect((await request(artifact.path, { method })).ok).toBe(false);
-      expect(
-        (await request(artifact.path, { method, headers: f.stranger.headers }))
-          .ok,
-      ).toBe(false);
-      const strangerPath = artifact.path.replace(f.buyer.id, f.stranger.id);
-      expect(
-        (await request(strangerPath, { method, headers: f.stranger.headers }))
-          .ok,
-      ).toBe(false);
-      expect(
-        (
-          await request(`/api/file-storage/files/${artifact.id}/content`, {
-            method,
-            headers: operator(),
-          })
-        ).ok,
-      ).toBe(false);
-      const granted = await request(
-        protectedFileContentPath(f.buyer.id, artifact.id),
-        {
-          method,
-          headers: f.buyer.headers,
-        },
-      );
-      expect(granted.ok).toBe(true);
-      expect(granted.headers.get("cache-control")).toContain("no-store");
-      const denied = await request(
-        protectedFileContentPath(f.stranger.id, artifact.id),
-        {
-          method,
-          headers: f.stranger.headers,
-        },
-      );
-      expect(denied.ok).toBe(false);
-      expect((await request(`/public/${artifact.id}`, { method })).ok).toBe(
-        false,
-      );
-    }
-  }
-  for (const file of [first, second]) {
-    for (const method of ["GET", "HEAD"]) {
-      const options = { method, headers: f.buyer.headers };
-      expect(
-        (await request(f.route + "/artifacts/" + file.originalFileId, options))
-          .ok,
-      ).toBe(false);
-      expect(
-        (
-          await request(
-            protectedFileContentPath(f.buyer.id, file.originalFileId),
-            options,
-          )
-        ).ok,
-      ).toBe(false);
-    }
-  }
-});
+        await billing.walletsToCurrencies.applyDelta(storeWallet, usd.id, "10");
+        const employee = await subjects.crmWorkspace.execute(owner.id, {
+          kind: "create-employee",
+          employee: {
+            storeId: store.id,
+            name: "File editor",
+            operationKey: randomUUID(),
+          },
+        });
+        if (employee.kind !== "create-employee")
+          throw new Error("Expected an assigned employee");
+        const assigneeId = employee.data.id;
+        await connectAgentProvider(
+          subjects,
+          owner.id,
+          store.id,
+          assigneeId,
+          credential,
+        );
+        await open(assigneeId);
+        const { offer, product } = await subjects.ecommerceCatalog.createOffer({
+          subjectId: owner.id,
+          data: {
+            storeId: store.id,
+            product: {
+              title: { en: "Document" },
+              kind: "service",
+              formula: "unit_price * quantity",
+            },
+            settings: { standalone: true, workPaymentMode: "fixed-result" },
+            prices: [{ currencyId: usd.id, amount: "3" }],
+          },
+        });
+        const funnel = await ecommerce.storesToCrmModuleFunnels.save({
+          storeId: store.id,
+          name: "Document",
+          kind: "individual-service",
+          definition: {
+            initialStageId: "draft",
+            stages: [
+              {
+                id: "draft",
+                name: "Draft",
+                instruction: "Prepare a draft and wait for payment.",
+                output: "pdf",
+                invoiceAfterResult: true,
+                defaultAssigneeSubjectId: assigneeId,
+                actions: [],
+              },
+              {
+                id: "edit",
+                name: "Edit",
+                output: "pdf",
+                instruction: "Apply the buyer's corrections.",
+                evidenceInstruction: "The buyer approves the document.",
+                defaultAssigneeSubjectId: assigneeId,
+                actions: [],
+              },
+            ],
+          },
+        });
+        await ecommerce.storesToProductsToCrmModuleFunnels.assign({
+          storeId: store.id,
+          productId: product.id,
+          funnelId: funnel.id,
+        });
+        const discussion = await subjects.customerWork.execute(buyer.id, {
+          operation: "add",
+          storeId: store.id,
+          productId: product.id,
+          offerId: offer.id,
+          operationKey: randomUUID(),
+          selection: { billingModuleCurrencyId: usd.id },
+        });
+        const orderId = discussion.orderId!;
+        const scope = { storeId: store.id, taskId: discussion.taskId };
+        const social = subjects.modules.social;
+        const [profile] =
+          await subjects.module.subjectsToSocialModuleProfiles.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "subjectId", method: "eq", value: buyer.id },
+                  { column: "variant", method: "eq", value: "default" },
+                ],
+              },
+            },
+          });
+        const messages = new Hono();
+        messages.post(
+          "/subjects/:id/profiles/:socialModuleProfileId/chats/:socialModuleChatId/threads/:socialModuleThreadId/messages",
+          (c, next) => new SocialMessageHandler(subjects).execute(c, next),
+        );
+        const post = async (description: string) => {
+          const body = new FormData();
+          body.set(
+            "data",
+            JSON.stringify({ description, sourceSystemId: randomUUID() }),
+          );
+          const response = await messages.request(
+            `/subjects/${buyer.id}/profiles/${profile.socialModuleProfileId}/chats/${discussion.chatId}/threads/${discussion.threadId}/messages`,
+            { method: "POST", body },
+          );
+          if (!response.ok) throw new Error(await response.text());
+          const {
+            data: { id },
+          } = (await response.json()) as { data: { id: string } };
+          const request = await subjects.customerWork.pendingForMessage({
+            threadId: discussion.threadId,
+            messageId: id,
+          });
+          if (!request)
+            throw new Error("The buyer message did not queue an Execution");
+          const result = await worker.dispatch(request);
+          expect(result.state).toBe("delivered");
+          return id;
+        };
+        const nextRun = async () => {
+          const [request] = await subjects.customerWork.listPendingWork({
+            taskId: scope.taskId,
+          });
+          if (!request) throw new Error("The order has no pending Execution");
+          const result = await worker.dispatch(request);
+          expect(result.state).toBe("delivered");
+          return { request, result };
+        };
+        const fileMessage = async (fileId: string) => {
+          const placements = await social.threadsToMessages.find(
+            by("threadId", discussion.threadId),
+          );
+          const entries = await social.message.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "id",
+                    method: "inArray",
+                    value: placements.map((p) => p.messageId),
+                  },
+                ],
+              },
+            },
+          });
+          return entries.filter(
+            (m) => m.metadata?.orderResultFileId === fileId,
+          );
+        };
+        const read = (actor: string, id: string, method: "GET" | "HEAD") => {
+          const app = new Hono<{ Variables: { signedInSubjectId: string } }>();
+          const handler = new Artifact(subjects.orderWork);
+          app.on(["GET", "HEAD"], "/:orderId/artifacts/:artifactId", (c) => {
+            c.set("signedInSubjectId", actor);
+            return handler.execute(c);
+          });
+          return app.request("/" + orderId + "/artifacts/" + id, { method });
+        };
+        const work = ecommerce.order.work;
+        const { request: opening, result: opened } = await nextRun();
+        const order = await work.findByOrder(orderId);
+        const draft = order!.files[0];
+        expect(draft).toBeDefined();
+        expect(await fileMessage(draft.previewFileId)).toHaveLength(1);
+        expect(await worker.dispatch(opening)).toEqual(opened);
+        await post(claim);
+        expect(
+          decisions.some(
+            (c) =>
+              c.includes(claim) &&
+              c.includes("verified by the order service is unpaid"),
+          ),
+        ).toBe(true);
+        expect((await crm.task.get(scope)).stageId).toBe("draft");
+        expect((await work.findByOrder(orderId))?.paid).toBeFalsy();
+        const invoiceId = order!.resultInvoice!.id;
+        const privateFiles = subjects.modules.fileStorage.file.privateContent;
+        const fileIds = [draft.originalFileId, draft.previewFileId];
+        try {
+          const preview = await read(buyer.id, draft.previewFileId, "GET");
+          expect(preview.status).toBe(200);
+          expect((await preview.arrayBuffer()).byteLength).toBeGreaterThan(0);
+          for (const method of ["GET", "HEAD"] as const) {
+            expect(
+              (await read(buyer.id, draft.originalFileId, method)).ok,
+            ).toBe(false);
+            expect(
+              (await read(stranger.id, draft.previewFileId, method)).ok,
+            ).toBe(false);
+          }
+          expect(
+            await work.requestFixedResultPayment({
+              ...scope,
+              orderId,
+              customerId: buyer.id,
+              fileId: draft.id,
+            }),
+          ).toBe(invoiceId);
+          const lines = await ecommerce.ordersToProducts.find(
+            by("orderId", orderId),
+          );
+          const issued = (await work.invoiceCheckout({
+            orderId,
+            customerId: buyer.id,
+            lines,
+          }))!;
+          const [intent] = await tx
+            .insert(PaymentIntent)
+            .values({ amount: 3 })
+            .returning();
+          const billingPayment = ecommerce.order.paymentIntent;
+          await billingPayment.prepareCheckoutDispatch({
+            id: intent.id,
+            provider: "dummy",
+            currencyId: usd.id,
+            metadata: {
+              issuedInvoiceId: invoiceId,
+              ecommerceModule: {
+                orders: [{ id: orderId, orderWork: issued.checkout }],
+              },
+            },
+          });
+          const prepared = (await billingPayment.findById({ id: intent.id }))!;
+          const invoice = await billingPayment.dummy({
+            entity: prepared,
+            action: "create",
+          });
+          expect(invoice.id).toBe(invoiceId);
+          await ecommerce.order.ordersToBillingModulePaymentIntents.create({
+            data: { orderId, billingModulePaymentIntentId: intent.id },
+          });
+          const payment = (await work.confirmPayment(orderId))!;
+          const event = { orderId, eventId: payment.id };
+          const paid = await subjects.orderWork.consumePayment(event);
+          expect(paid.result?.id).toBe(draft.originalFileId);
+          if (paid.receipt) fileIds.push(paid.receipt.id);
+          expect(
+            (await subjects.orderWork.consumePayment(event)).receipt?.id,
+          ).toBe(paid.receipt?.id);
+          const delivered = await subjects.modules.social.message.find(
+            by("workReplyKey", `order-result:${draft.originalFileId}`),
+          );
+          expect(delivered).toHaveLength(1);
+          expect(delivered[0].metadata?.orderResultFileId).toBe(
+            draft.originalFileId,
+          );
+          const placements =
+            await subjects.modules.social.threadsToMessages.find(
+              by("messageId", delivered[0].id),
+            );
+          expect(placements.map((link) => link.threadId)).toEqual([
+            discussion.threadId,
+          ]);
+          for (const method of ["GET", "HEAD"] as const) {
+            expect(
+              (await read(buyer.id, draft.originalFileId, method)).status,
+            ).toBe(200);
+            expect(
+              (await read(stranger.id, draft.originalFileId, method)).ok,
+            ).toBe(false);
+          }
+          const assign = async (target: string) =>
+            subjects.crmWorkspace.execute(owner.id, {
+              kind: "assign",
+              assignment: {
+                ...scope,
+                expectedRevision: (await crm.task.get(scope)).revision,
+                assigneeId: target,
+                operationKey: randomUUID(),
+              },
+            });
+          const [noticeWork] = await subjects.customerWork.listPendingWork({
+            taskId: scope.taskId,
+          });
+          expect(
+            await crm.tasksToStages.findById({ id: noticeWork.eventId }),
+          ).toMatchObject({
+            kind: "customer-work-resumed",
+            actorKind: "system",
+            detail: {
+              evidence: { kind: "external-event", referenceId: payment.id },
+            },
+          });
+          handoverDuringPaymentReply = async () => {
+            await assign(owner.id);
+          };
+          const noticeReply = await worker.dispatch(noticeWork);
+          expect(noticeReply.state).toBe("delivered");
+          expect(
+            (
+              await worker.messageLinks.find(by("executionId", noticeReply.id))
+            ).filter((row) => row.variant === "output"),
+          ).toHaveLength(1);
+          expect(await crm.task.get(scope)).toMatchObject({
+            stageId: "draft",
+            assigneeId: owner.id,
+          });
+          const calls = jest.mocked(fetch).mock.calls.length;
+          expect(await worker.dispatch(noticeWork)).toEqual(noticeReply);
+          await subjects.orderWork.consumePayment(event);
+          await assign(assigneeId);
+          expect(
+            await subjects.customerWork.listPendingWork({
+              taskId: scope.taskId,
+            }),
+          ).toEqual([]);
+          expect(jest.mocked(fetch).mock.calls).toHaveLength(calls);
+          await post("Please continue after my confirmed payment.");
+          const processed = new Set<string>();
+          while ((await crm.task.get(scope)).stageId !== "edit") {
+            const pending = await subjects.customerWork.listPendingWork({
+              taskId: scope.taskId,
+            });
+            const request = pending.find(
+              (item) => !processed.has(item.eventId),
+            );
+            if (!request)
+              throw new Error("Payment did not queue the editing stage");
+            processed.add(request.eventId);
+            const result = await worker.dispatch(request);
+            expect(result.state).toBe("delivered");
+          }
+          expect(await crm.task.get(scope)).toMatchObject({ stageId: "edit" });
+          expect(
+            decisions.some((c) =>
+              c.includes("verified by the order service is paid"),
+            ),
+          ).toBe(true);
+          const correctionId = await post(correction);
+          expect((await crm.task.get(scope)).stageId).toBe("edit");
+          expect((await crm.task.get(scope)).status).not.toBe("closed");
+          const edited = await work.findByOrder(orderId);
+          const updated = edited!.files.at(-1)!;
+          expect(updated.originalFileId).not.toBe(draft.originalFileId);
+          expect(await fileMessage(updated.originalFileId)).toHaveLength(1);
+          const current = Buffer.from(
+            await (
+              await read(buyer.id, updated.originalFileId, "GET")
+            ).arrayBuffer(),
+          );
+          const first = Buffer.from(
+            await (
+              await read(buyer.id, draft.originalFileId, "GET")
+            ).arrayBuffer(),
+          );
+          expect(current.toString("ascii", 0, 4)).toBe("%PDF");
+          expect(current).not.toEqual(first);
+          const approvalId = await post(approval);
+          const timeline = await social.threadsToMessages.find(
+            by("threadId", discussion.threadId),
+          );
+          const correctionPlacement = timeline.find(
+            (link) => link.messageId === correctionId,
+          )!;
+          const approvalPlacement = timeline.find(
+            (link) => link.messageId === approvalId,
+          )!;
+          expect(correctionPlacement.createdAt).toEqual(
+            approvalPlacement.createdAt,
+          );
+          const through = async (placementId: string) =>
+            (
+              await social.threadsToMessages.recentThrough(
+                discussion.threadId,
+                placementId,
+                100,
+              )
+            ).map((link) => link.messageId);
+          const correctedMessage = (
+            await fileMessage(updated.originalFileId)
+          )[0].id;
+          expect(await through(correctionPlacement.id)).toContain(correctionId);
+          expect(await through(correctionPlacement.id)).not.toContain(
+            correctedMessage,
+          );
+          expect(await through(approvalPlacement.id)).toEqual(
+            expect.arrayContaining([
+              correctionId,
+              correctedMessage,
+              approvalId,
+            ]),
+          );
+          expect(decisions.some((c) => c.includes(approval))).toBe(true);
+          expect((await crm.task.get(scope)).status).toBe("closed");
+          const final = await work.findByOrder(orderId);
+          expect(final?.resultInvoice?.id).toBe(invoiceId);
+          expect(final?.paid?.id).toBe(payment.id);
+        } finally {
+          const recorded = await work.findByOrder(orderId);
+          for (const file of recorded?.files ?? [])
+            fileIds.push(file.originalFileId, file.previewFileId);
+          for (const id of new Set(fileIds)) await privateFiles.delete({ id });
+        }
+        throw rollback;
+      }),
+    )
+    .catch((error) => {
+      if (error !== rollback) throw error;
+    });
+}, 300_000);
 
 it("records the physical status in order and CRM and deduplicates handing it over", async () => {
-  const f = await fixture("physical-order");
+  const f = await physicalFixture();
   expect(await f.crm.tasksToStages.stageStates(f.task.id)).toMatchObject({
     initial: "current",
-    payment: "pending",
     delivery: "pending",
   });
   const [invoice] = (await f.checkout()).billingModule.invoices;
   expect((await f.webhook(invoice.id)).status).toBe(200);
   expect((await f.check()).ok).toBe(true);
-  await createWorker(createAppAssembly()).consumePayments();
+  const paid = await f.work.confirmPayment(f.orderId);
+  if (!paid) throw new Error("Missing physical order payment");
+  await f.subjects.orderWork.consumePayment({
+    orderId: f.orderId,
+    eventId: paid.id,
+  });
   expect(await f.crm.tasksToStages.stageStates(f.task.id)).toMatchObject({
     initial: "completed",
-    payment: "pending",
     delivery: "current",
   });
   const managerRoute = orderWorkPath(f.manager.id, f.orderId) + "/fulfillment";
@@ -1794,7 +1017,7 @@ it("records the physical status in order and CRM and deduplicates handing it ove
 it("withdraws an existing public receipt and publishes the verified copy only for its buyer", async () => {
   const { mkdir, mkdtemp, readFile, rm, unlink, writeFile } =
     await import("node:fs/promises");
-  const f = await fixture("physical-order");
+  const f = await physicalFixture();
   const order = await f.ecommerce.order.create({
     data: { type: "history", status: "paid" },
   });
@@ -1833,7 +1056,7 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
       size: bytes.length,
     },
   });
-  const relation = await f.ecommerce.ordersToFileStorageModuleFiles.create({
+  await f.ecommerce.ordersToFileStorageModuleFiles.create({
     data: {
       orderId: order.id,
       fileStorageModuleFileId: source.id,
@@ -1841,13 +1064,11 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
     },
   });
   cleanup.push(async () => {
-    const saved = await f.ecommerce.ordersToFileStorageModuleFiles.findById({
-      id: relation.id,
-    });
+    const copy = await file.privateContent.findByLegacyOrigin(source.id);
     await f.ecommerce.order.delete({ id: order.id });
     await f.db.delete(PublicFile).where(eq(PublicFile.id, source.id));
-    if (saved?.privateReceiptFileId) {
-      await file.privateContent.delete({ id: saved.privateReceiptFileId });
+    if (copy) {
+      await file.privateContent.delete({ id: copy.id });
     }
     await unlink(pathname).catch(() => undefined);
   });
@@ -1875,9 +1096,6 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
   const dump = file.repository.configuration.repository.dump;
   const seedDirectory = dump.directory;
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sps-order-dump-"));
-  file.configureCommerceReceiptGuard((files) =>
-    f.work.protectedReceiptFileIds(files),
-  );
   try {
     dump.directory = temporaryDirectory;
     const result = await file.dump();

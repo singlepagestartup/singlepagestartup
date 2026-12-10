@@ -1,0 +1,15 @@
+{
+  "id": "8623fce7-50b7-432b-9335-12ebca73c52a",
+  "createdAt": "2026-12-02T18:54:46.121Z",
+  "updatedAt": "2026-12-02T18:54:46.121Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "polite-peach-wildcat-516"
+}

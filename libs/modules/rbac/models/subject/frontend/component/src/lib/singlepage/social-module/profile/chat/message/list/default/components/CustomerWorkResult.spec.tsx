@@ -17,10 +17,10 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 
-const older = { id: "preview", legacyMessageId: "old-result" };
-const newer = { id: "new" };
+const older = { id: "preview", preview: { id: "preview", path: "/preview" } };
+const newer = { id: "new", preview: { id: "new", path: "/new" } };
 
-it("opens the original from the accepted file's message only after delivery", () => {
+it("keeps the draft in its message and only renders the original in its own message after delivery", () => {
   const client = new QueryClient();
   const loadArtifact = jest.fn();
   const row = (delivered: boolean, fileId = "preview") => (
@@ -35,8 +35,6 @@ it("opens the original from the accepted file's message only after delivery", ()
             storeId: "store",
             taskId: "task",
             state: delivered ? "delivered" : "paid",
-            paidFileId: "preview",
-            acceptedFileId: "preview",
             deliveryStatus: delivered ? "available" : "pending",
             receipt: null,
             trackingNumber: null,
@@ -49,6 +47,14 @@ it("opens the original from the accepted file's message only after delivery", ()
                 preview: { id: "preview", path: "/preview" },
                 previewMimeType: "image/jpeg",
                 name: "preview.jpg",
+                ...(delivered && {
+                  original: {
+                    id: "original",
+                    path: "/original",
+                    name: "cover.png",
+                    mimeType: "image/png",
+                  },
+                }),
               },
             ],
             result: {
@@ -70,6 +76,10 @@ it("opens the original from the accepted file's message only after delivery", ()
     screen.queryByRole("button", { name: "Preview cover.png" }),
   ).toBeNull();
   rerender(row(true));
+  expect(
+    screen.getByRole("button", { name: "Preview preview.jpg" }),
+  ).toBeTruthy();
+  rerender(row(true, "original"));
   expect(
     screen.getByRole("button", { name: "Preview cover.png" }),
   ).toBeTruthy();
@@ -101,7 +111,7 @@ it("does not expose a result or controls for an unknown attachment", () => {
   expect(container.firstChild).toBeNull();
 });
 
-it("shows the private preview from a legacy chat message without a version selector", async () => {
+it("loads the exact private preview linked to an earlier chat message", async () => {
   const queryClient = new QueryClient();
   const loadArtifact = jest.fn().mockResolvedValue(
     new Blob([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], {
@@ -136,8 +146,6 @@ it("shows the private preview from a legacy chat message without a version selec
               taskId: "task",
               storeId: "store",
               state: "delivered",
-              acceptedFileId: newer.id,
-              paidFileId: newer.id,
               files: [
                 {
                   ...older,
@@ -155,7 +163,7 @@ it("shows the private preview from a legacy chat message without a version selec
               trackingNumber: null,
             },
           }}
-          fileId={older.legacyMessageId}
+          fileId={older.id}
           language="en"
         />
       </QueryClientProvider>,

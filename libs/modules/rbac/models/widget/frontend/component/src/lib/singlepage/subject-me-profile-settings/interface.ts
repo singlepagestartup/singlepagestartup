@@ -6,9 +6,7 @@ import {
 import type { IModel } from "@sps/rbac/models/widget/sdk/model";
 
 export const variant = "subject-me-profile-settings" as const;
-export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
-}
+export interface IComponentProps extends IParent<IModel, typeof variant> {}
 export interface IComponentPropsExtended
   extends IParentExtended<IModel, typeof variant, IComponentProps> {}
 

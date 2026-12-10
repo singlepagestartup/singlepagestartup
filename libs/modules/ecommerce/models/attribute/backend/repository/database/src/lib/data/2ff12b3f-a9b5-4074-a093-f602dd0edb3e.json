@@ -1,0 +1,15 @@
+{
+  "id": "2ff12b3f-a9b5-4074-a093-f602dd0edb3e",
+  "createdAt": "2026-12-08T13:32:03.137Z",
+  "updatedAt": "2026-12-08T13:32:03.137Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "blind-harlequin-xerinae-1316"
+}

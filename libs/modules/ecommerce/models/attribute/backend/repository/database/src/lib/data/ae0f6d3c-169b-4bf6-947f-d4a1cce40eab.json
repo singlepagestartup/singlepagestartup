@@ -1,0 +1,17 @@
+{
+  "id": "ae0f6d3c-169b-4bf6-947f-d4a1cce40eab",
+  "createdAt": "2026-12-08T13:40:50.728Z",
+  "updatedAt": "2026-12-08T13:40:50.728Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "typical-amethyst-roadrunner-8383"
+}

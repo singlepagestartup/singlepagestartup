@@ -1,0 +1,19 @@
+{
+  "id": "8fe54a42-62c9-417e-b4e0-e0245ae576ca",
+  "createdAt": "2026-11-17T15:00:18.881Z",
+  "updatedAt": "2026-11-17T15:00:18.881Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "configurationKey": "demo-pickup",
+  "settings": {
+    "standalone": false,
+    "receiptMethod": "pickup",
+    "pickupPointIds": [
+      "Мастерская — демонстрационный пункт выдачи"
+    ]
+  },
+  "sku": "c860010f-2c80-4e59-bed7-02d587e52c7c",
+  "storeId": "9e3da856-7533-45db-ba31-985a5ca34616",
+  "productId": "1827ddd4-b342-4172-be7b-f0d8183fd5af"
+}

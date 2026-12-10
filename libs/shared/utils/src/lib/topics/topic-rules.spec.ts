@@ -78,6 +78,21 @@ describe("resolveTopicsForPath — rules vs canonical", () => {
 });
 
 describe("defaultCompiledTopicRules — framework action endpoints", () => {
+  it("maps provider identity relation deletion to association readers", () => {
+    const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
+    const path = "/api/rbac/subjects-to-identities/admin-records";
+    const readTopics = resolveTopicsForPath(path, defaultCompiledTopicRules);
+    const deletedTopics = resolveTopicsForPath(
+      `${path}/${id}`,
+      defaultCompiledTopicRules,
+    );
+    expect(deletedTopics).toEqual([
+      "rbac.subjects-to-identities",
+      `rbac.subjects-to-identities.${id}`,
+    ]);
+    expect(deletedTopics).toEqual(expect.arrayContaining(readTopics));
+  });
+
   it("maps generic credential changes onto the Identity collection and detail readers", () => {
     const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
     const mutation = resolveTopicsForPath(

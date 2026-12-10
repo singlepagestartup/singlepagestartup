@@ -303,6 +303,30 @@ beforeEach(() => {
   mockUpdateRelation.mockResolvedValue(detail());
 });
 
+it("assigns the service funnel to the whole product in this store", () => {
+  const data = detail();
+  data.product.kind = "service";
+  data.workflow = {
+    funnelId: null,
+    options: [{ id: "funnel-a", slug: "work", title: "Design service" }],
+  };
+  mockRead.mockReturnValue({ data });
+  render(editor);
+  fireEvent.change(screen.getByRole("combobox", { name: /Service funnel/ }), {
+    target: { value: "funnel-a" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(mockUpdate).toHaveBeenCalledWith(
+    {
+      id: "seller",
+      storeId: "store",
+      productId: "product",
+      data: { workflow: { funnelId: "funnel-a", expectedFunnelId: null } },
+    },
+    expect.anything(),
+  );
+});
+
 it("labels offers with their saved prices and only saves the selected offer's draft", () => {
   const data = detail();
   data.offers = [
@@ -409,6 +433,32 @@ it("labels offers with their saved prices and only saves the selected offer's dr
     "125",
   );
   expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it("selects the open offer by default and keeps a closed offer selected after an explicit choice", () => {
+  const data = detail();
+  const activeOffer = data.offers[0];
+  data.offers = [
+    { ...activeOffer, id: "closed-offer", closedForNewOrders: true },
+    activeOffer,
+  ];
+  mockRead.mockReturnValue({ data });
+  const { rerender } = render(editor);
+
+  const select = screen.getByRole("combobox", { name: "Offer" });
+  expect(select).toHaveValue(activeOffer.id);
+  expect(
+    within(select).getByRole("option", {
+      name: "No price set · Closed to new orders",
+    }),
+  ).toBeInTheDocument();
+
+  fireEvent.change(select, { target: { value: "closed-offer" } });
+  mockRead.mockReturnValue({
+    data: { ...data, offers: [...data.offers].reverse() },
+  });
+  rerender(cloneElement(editor));
+  expect(select).toHaveValue("closed-offer");
 });
 
 it("preserves translation drafts across tabs and sends only the edited locales and fields", () => {
@@ -1153,7 +1203,7 @@ it("retains only unsaved photos after an interrupted multiple upload", async () 
 it("opens one formula editor from the offer and saves the formula for that store's product", async () => {
   const data = detail();
   data.offers[0].billingMode = "formula";
-  const expression = "provider_usd * topup_tokens / topup_usd * 2";
+  const expression = "provider_usd * 2";
   data.offers[0].priceFormula = { expression, editable: true };
   mockRead.mockReturnValue({ data });
   mockCatalog.mockReturnValue({
@@ -1180,8 +1230,9 @@ it("opens one formula editor from the offer and saves the formula for that store
   const help = screen.getByRole("button", { name: "Параметры формулы" });
   fireEvent.click(help);
   expect(screen.getByText("180%")).toBeVisible();
+  expect(screen.getByText("Наценка магазина")).toBeVisible();
   fireEvent.click(help);
-  const updated = "provider_usd * topup_tokens / topup_usd * 3";
+  const updated = "provider_usd * (1 + work_markup_percent / 100)";
   fireEvent.change(field, { target: { value: updated } });
   chooseTab("Карточка и цены");
   chooseTab("Тариф");
@@ -1279,7 +1330,7 @@ it("keeps the draft and blocks a save when a background read changes its startin
   expect(mockUpdateRelation).not.toHaveBeenCalled();
 });
 
-it("sets an ordinary service to payment after acceptance and preserves its other settings", async () => {
+it("saves a fixed result price for the selected service without a reserve", async () => {
   const service = detail();
   service.product.kind = "service";
   mockRead.mockReturnValue({ data: service });
@@ -1293,40 +1344,33 @@ it("sets an ordinary service to payment after acceptance and preserves its other
     data: {
       offers: [offer],
       ownedProductIds: ["product"],
-      currencies: [{ id: "wallet", slug: "token", title: "Token" }],
-      attributes: [
-        {
-          owner: { type: "offer", id: offer.id },
-          id: "price",
-          key: "price",
-          type: "price",
-          field: "number",
-          currencyId: "wallet",
-          number: "0.00",
-        },
-      ],
+      currencies: [{ id: "rub", slug: "rub", title: "Rubles" }],
+      attributes: [],
     },
     refetch: jest.fn(),
   });
   render(editor);
   chooseTab("Pricing formula");
   fireEvent.change(screen.getByLabelText("When the customer pays"), {
-    target: { value: "after-acceptance" },
+    target: { value: "fixed-result" },
+  });
+  fireEvent.change(screen.getByLabelText("Price currency"), {
+    target: { value: "rub" },
+  });
+  fireEvent.change(screen.getByLabelText("Fixed result price"), {
+    target: { value: "120.50" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save payment terms" }));
   await waitFor(() =>
-    expect(mockChangeOffer).toHaveBeenCalledWith({
+    expect(mockUpdateRelation).toHaveBeenCalledWith({
       id: "seller",
+      storeId: "store",
+      productId: "product",
       data: {
-        entity: "stores-to-products",
-        method: "PATCH",
-        recordId: offer.id,
-        data: {
-          settings: {
-            receiptMethod: "electronic",
-            requiresResultAcceptance: true,
-            standalone: true,
-          },
+        offer: {
+          id: offer.id,
+          workPayment: { expectedMode: null, mode: "fixed-result" },
+          newPrices: [{ currencyId: "rub", amount: "120.50" }],
         },
       },
     }),

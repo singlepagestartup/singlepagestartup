@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full flex flex-col", props.className)}
     >
       <EcommerceModuleWidget
+        language={props.language}
         variant="find"
         isServer={props.isServer}
         apiProps={{

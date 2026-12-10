@@ -31,12 +31,15 @@ const outputSchema = z
 function createService(method: "emailAndPassowrd" | "changePassword") {
   return {
     [method]: jest.fn().mockResolvedValue(identity),
-    repository: { configuration: { repository: { outputSchema } } },
+    repository: {
+      configuration: { repository: { outputSchema, sensitive: true } },
+    },
   } as any;
 }
 
 function createContext(props?: { privileged?: boolean }) {
   return {
+    header: jest.fn(),
     req: {
       parseBody: jest
         .fn()
@@ -100,9 +103,9 @@ describe("Given: an identity handler that builds its own response", () => {
    * BDD Scenario
    * Given: the framework reads these routes back over loopback with the operator key.
    * When: the request is marked privileged.
-   * Then: the full row is returned, so authentication keeps working.
+   * Then: only public Identity fields are returned.
    */
-  it("When: the caller is privileged Then: returns the full row", async () => {
+  it("When: the caller is privileged Then: omits credential fields", async () => {
     const c = createContext({ privileged: true });
     const handler = new EmailAndPasswordHandler(
       createService("emailAndPassowrd"),
@@ -111,6 +114,10 @@ describe("Given: an identity handler that builds its own response", () => {
     await handler.execute(c, jest.fn());
 
     const [payload] = c.json.mock.calls[0];
-    expect(payload.data).toEqual(identity);
+    expect(payload.data).toEqual({
+      id: identity.id,
+      email: identity.email,
+      provider: identity.provider,
+    });
   });
 });

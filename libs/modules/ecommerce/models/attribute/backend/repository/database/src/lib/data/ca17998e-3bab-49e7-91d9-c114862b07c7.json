@@ -1,0 +1,15 @@
+{
+  "id": "ca17998e-3bab-49e7-91d9-c114862b07c7",
+  "createdAt": "2026-12-08T14:50:29.292Z",
+  "updatedAt": "2026-12-08T14:50:29.292Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "thin-lavender-eagle-7531"
+}

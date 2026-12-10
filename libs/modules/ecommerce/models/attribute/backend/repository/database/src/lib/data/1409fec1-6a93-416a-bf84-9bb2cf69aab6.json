@@ -1,0 +1,17 @@
+{
+  "id": "1409fec1-6a93-416a-bf84-9bb2cf69aab6",
+  "createdAt": "2026-12-02T18:54:51.336Z",
+  "updatedAt": "2026-12-02T18:54:51.336Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "relative-emerald-tapir-3046"
+}

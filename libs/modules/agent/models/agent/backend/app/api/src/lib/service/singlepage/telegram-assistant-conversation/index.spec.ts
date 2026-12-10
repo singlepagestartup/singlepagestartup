@@ -509,7 +509,7 @@ describe("TelegramAssistantConversation", () => {
   it("When: MCP is toggled Then: the supported identifier changes without dropping legacy values", async () => {
     const harness = createHarness();
     mockRbacApi.socialModuleProfileFindByIdChatFindByIdProfileFind.mockResolvedValue(
-      [{ ...profile, allowedMcpServerIds: ["retired-server"] }],
+      [{ ...profile, allowedMcpServerIds: ["retired-server", "exa"] }],
     );
     await harness.conversation.enter(context, harness.transport);
     await harness.conversation.handleCallback(
@@ -517,18 +517,40 @@ describe("TelegramAssistantConversation", () => {
       callback(harness.transport, "MCP"),
       harness.transport,
     );
+    const toggle = callback(harness.transport, "SinglePageStartup");
+    expect(() => callback(harness.transport, "Exa")).toThrow();
+    const actionId = "selected-toggle";
+    harness.transport.update.mockRejectedValue(
+      new Error("Display unavailable"),
+    );
+    harness.transport.create.mockRejectedValue(
+      new Error("Display unavailable"),
+    );
+    await expect(
+      harness.conversation.handleCallback(
+        context,
+        toggle,
+        harness.transport,
+        actionId,
+      ),
+    ).rejects.toThrow("Display unavailable");
+    harness.transport.update.mockResolvedValue({ id: "presentation-1" });
     await harness.conversation.handleCallback(
       context,
-      callback(harness.transport, "SinglePageStartup"),
+      toggle,
       harness.transport,
+      actionId,
     );
+    expect(
+      mockRbacApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate,
+    ).toHaveBeenCalledTimes(1);
 
     expect(
       mockRbacApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate,
     ).toHaveBeenCalledWith(
       expect.objectContaining({
         data: {
-          allowedMcpServerIds: ["retired-server", "singlepagestartup"],
+          allowedMcpServerIds: ["retired-server", "exa", "singlepagestartup"],
         },
       }),
     );

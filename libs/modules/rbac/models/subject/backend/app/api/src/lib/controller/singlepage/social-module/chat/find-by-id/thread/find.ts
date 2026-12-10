@@ -40,6 +40,10 @@ export class Handler {
       });
 
       const parsedQuery = c.get("parsedQuery");
+      const profileId = c.req.query("profileId");
+      if (profileId !== undefined && !z.uuid().safeParse(profileId).success) {
+        throw new Error("Validation error. Invalid reader profile ID");
+      }
       const threadId = c.req.query("threadId");
       const variant = c.req.query("variant");
       if (threadId !== undefined && !z.uuid().safeParse(threadId).success) {
@@ -155,6 +159,7 @@ export class Handler {
           id,
           socialModuleChatId,
           threads,
+          profileId,
         );
       });
       return c.json({ data });

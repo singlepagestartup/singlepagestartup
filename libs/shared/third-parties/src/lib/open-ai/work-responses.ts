@@ -16,7 +16,7 @@ export const workResponseState = z.object({
 });
 export type TWorkResponseState = z.infer<typeof workResponseState>;
 
-/** Encrypted reasoning stays in the paid work attempt for stateless continuation. */
+/** Encrypted reasoning stays in the paid execution for stateless continuation. */
 export function workResponsesInput(
   request: IWorkRequest,
   format?: IOpenRouterResponseFormat,

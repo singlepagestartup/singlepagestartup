@@ -1,0 +1,15 @@
+{
+  "id": "b2a2d200-653c-48b7-8ca1-670780c7e24d",
+  "createdAt": "2026-12-03T23:16:24.202Z",
+  "updatedAt": "2026-12-03T23:16:24.202Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "sunny-violet-porpoise-5792"
+}

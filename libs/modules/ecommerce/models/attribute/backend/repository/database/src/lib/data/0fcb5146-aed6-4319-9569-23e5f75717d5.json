@@ -1,0 +1,17 @@
+{
+  "id": "0fcb5146-aed6-4319-9569-23e5f75717d5",
+  "createdAt": "2026-12-08T13:33:57.468Z",
+  "updatedAt": "2026-12-08T13:33:57.468Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "blank-ivory-dragonfly-1484"
+}

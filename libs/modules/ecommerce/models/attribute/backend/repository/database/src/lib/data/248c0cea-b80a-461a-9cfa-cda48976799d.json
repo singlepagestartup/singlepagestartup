@@ -1,0 +1,15 @@
+{
+  "id": "248c0cea-b80a-461a-9cfa-cda48976799d",
+  "createdAt": "2026-12-08T13:40:50.728Z",
+  "updatedAt": "2026-12-08T13:40:50.728Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "cognitive-red-bug-5982"
+}

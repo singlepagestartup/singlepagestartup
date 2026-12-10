@@ -82,12 +82,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.sourcesToChunks
           ? props.sourcesToChunks({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.sourcesToFileStorageModuleFiles
           ? props.sourcesToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

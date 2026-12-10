@@ -1,18 +1,22 @@
 import { ProtectedFile } from "./protected-file";
 
 function fixture(owner: boolean) {
-  const ownedBy = jest.fn().mockResolvedValue(owner);
+  const ownership = jest
+    .fn()
+    .mockResolvedValue(owner ? [{ id: "owner-link" }] : []);
   const findById = jest.fn().mockResolvedValue({ id: "file", name: "proof" });
   const permission = jest.fn().mockResolvedValue([{ id: "permission" }]);
   const roles = jest.fn().mockResolvedValue([{ roleId: "member" }]);
   const links = jest.fn().mockResolvedValue([{ roleId: "reader" }]);
   const service = new ProtectedFile({
     modules: {
-      fileStorage: { file: { privateContent: { ownedBy, findById } } },
+      fileStorage: { file: { privateContent: { findById } } },
     },
     module: {
+      subjectsToFileStorageModuleFiles: { find: ownership },
       role: {
         module: {
+          subjectsToFileStorageModuleFiles: { find: ownership },
           permission: { find: permission },
           rolesToPermissions: { find: links },
         },
@@ -20,7 +24,7 @@ function fixture(owner: boolean) {
       subjectsToRoles: { find: roles },
     },
   } as unknown as ConstructorParameters<typeof ProtectedFile>[0]);
-  return { service, findById, ownedBy, permission, roles };
+  return { service, findById, ownership, permission, roles };
 }
 
 it("reads the owner's file after checking its identity", async () => {
@@ -28,8 +32,36 @@ it("reads the owner's file after checking its identity", async () => {
   await expect(
     f.service.content("owner", "file", "GET"),
   ).resolves.toMatchObject({ id: "file" });
-  expect(f.ownedBy).toHaveBeenCalledWith("file", "owner");
+  expect(f.ownership).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [
+          { column: "subjectId", method: "eq", value: "owner" },
+          { column: "fileStorageModuleFileId", method: "eq", value: "file" },
+          { column: "variant", method: "eq", value: "owner" },
+        ],
+      },
+      limit: 1,
+    },
+  });
   expect(f.permission).not.toHaveBeenCalled();
+});
+
+it("does not read bytes for a bystander with no matching grant", async () => {
+  const f = fixture(false);
+  f.permission.mockResolvedValue([]);
+  await expect(f.service.content("bystander", "file", "GET")).rejects.toThrow(
+    "Not Found",
+  );
+  expect(f.findById).not.toHaveBeenCalled();
+});
+
+it("does not serve public files through the protected reader", async () => {
+  const f = fixture(true);
+  f.findById.mockResolvedValue(null);
+  await expect(
+    f.service.content("owner", "public-file", "GET"),
+  ).rejects.toThrow("Not Found");
 });
 
 it.each(["admin", "agent"])(

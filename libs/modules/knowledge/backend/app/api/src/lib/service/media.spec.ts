@@ -1,4 +1,5 @@
 import { Service as MediaService } from "./media";
+import { ProviderRejected } from "@sps/shared-third-parties";
 import { access } from "node:fs/promises";
 import { fileTypeFromBuffer } from "file-type";
 jest.mock("file-type", () => ({
@@ -32,6 +33,43 @@ it("preserves ordinary UTF-8 text without a visual analysis request", async () =
     service.analyze({ file: "/notes.txt" } as any, "Context"),
   ).resolves.toBe("Original project notes");
   expect(generate).not.toHaveBeenCalled();
+});
+
+it("keeps an upstream error body private and stops before fetch if the pinned credential was revoked", async () => {
+  const key = "synthetic-agent-secret";
+  const network = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(
+      Response.json(
+        { error: { message: "Authorization: Bearer " + key } },
+        { status: 401 },
+      ),
+    );
+  let revoked = false;
+  const service = new MediaService({
+    resolveModel: async () => ({
+      provider: "openai",
+      model: "gpt-4.1-mini",
+      sendRequest: async (start) => {
+        if (revoked) {
+          throw new ProviderRejected("Pinned credential unavailable");
+        }
+        return start(key);
+      },
+    }),
+  });
+  try {
+    await expect(service.synthesize("Fixture", "")).rejects.toThrow(
+      /^OpenAI could not analyze the Knowledge material\.$/,
+    );
+    revoked = true;
+    await expect(service.synthesize("Fixture", "")).rejects.toThrow(
+      /^Conflict error\. The agent provider credential changed/,
+    );
+    expect(network).toHaveBeenCalledTimes(1);
+  } finally {
+    network.mockRestore();
+  }
 });
 
 it("uses the same direct OpenAI key for material synthesis and timestamped audio", async () => {

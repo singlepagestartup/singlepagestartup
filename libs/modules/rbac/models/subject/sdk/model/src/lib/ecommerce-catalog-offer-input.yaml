@@ -108,13 +108,12 @@ properties:
     default: {}
     type: object
     properties:
-      requiresResultAcceptance:
-        type: boolean
-        description: Charge for a commissioned service after the customer accepts a result version.
-      initialGrant:
-        type: boolean
-      initialGrantLegacyHistory:
-        type: boolean
+      workPaymentMode:
+        type: string
+        enum: [metered, fixed-result]
+      walletDeposit:
+        const: true
+        description: Operator-configured external payment into a bank wallet.
       standalone:
         type: boolean
       requiredDelivery:

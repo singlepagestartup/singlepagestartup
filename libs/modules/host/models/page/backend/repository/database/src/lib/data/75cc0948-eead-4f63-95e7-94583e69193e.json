@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Attribute keys — SinglePageStartup",
+        "ru": "Ключи атрибутов — SinglePageStartup"
+      }
+    },
+    "seoDisplay": {
+      "twitterTitle": {
+        "en": "Attribute keys — SinglePageStartup",
+        "ru": "Ключи атрибутов — SinglePageStartup"
+      },
+      "opengraphTitle": {
+        "en": "Attribute keys — SinglePageStartup",
+        "ru": "Ключи атрибутов — SinglePageStartup"
+      },
+      "opengraphLocale": {
+        "en": "en_US",
+        "ru": "ru_RU"
+      }
+    }
+  },
+  "id": "75cc0948-eead-4f63-95e7-94583e69193e",
+  "title": "Attribute keys",
+  "url": "/ecommerce/stores/[ecommerce.stores.slug]/products/attribute-keys",
+  "slug": "store-product-attribute-keys",
+  "description": "Description",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Attribute keys"
+}

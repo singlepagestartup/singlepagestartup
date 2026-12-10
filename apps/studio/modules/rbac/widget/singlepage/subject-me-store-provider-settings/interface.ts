@@ -14,26 +14,12 @@ export interface IConnection {
   provider: Provider;
   label: string;
   externalAccount: string;
+  subjectId: string;
   version: number;
   state: "active" | "revoked" | "denied";
 }
 
-export interface IAssignment {
-  provider: Provider;
-  subjectId: string;
-  connectionId: string;
-  model: string;
-}
-
-export interface ICredentialValues {
-  provider: Provider;
-  connectionId?: string;
-  label: string;
-  externalAccount: string;
-  secret: string;
-}
-
-export interface IProviderAttempt {
+export interface IProviderExecution {
   id: string;
   provider: Provider;
   subjectName: string;
@@ -70,13 +56,9 @@ export interface IComponentProps {
   assistant: { name: string; wallet: number };
   subjects: IProviderSubject[];
   connections: IConnection[];
-  assignment: IAssignment;
   budget: IWorkBudget;
-  attempts: IProviderAttempt[];
+  executions: IProviderExecution[];
   feedback?: string;
-  onAssign: (assignment: IAssignment) => void;
-  onSaveCredential: (values: ICredentialValues) => void;
-  onRevoke: (id: string) => void;
   onSaveLimit: (limit: number) => void;
   onReserve: () => void;
   onReconcile: (id: string) => void;

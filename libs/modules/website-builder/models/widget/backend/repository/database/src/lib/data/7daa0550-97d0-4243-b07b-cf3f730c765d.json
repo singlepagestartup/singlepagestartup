@@ -1,0 +1,16 @@
+{
+  "title": {
+    "en": "Order",
+    "ru": "Заказ"
+  },
+  "subtitle": {},
+  "description": {},
+  "anchor": null,
+  "className": null,
+  "id": "7daa0550-97d0-4243-b07b-cf3f730c765d",
+  "createdAt": "2026-12-01T21:09:46.946Z",
+  "updatedAt": "2026-12-01T21:09:46.946Z",
+  "variant": "content-ecommerce-default",
+  "adminTitle": "Profile | Order",
+  "slug": "customer-order"
+}

@@ -1,10 +1,11 @@
-import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
+import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IFunnelDefinition } from "@sps/crm/models/funnel/sdk/model";
 import { ProductAgent } from "./product-agent";
 import type { Service as Subject } from "../../index";
 
 const task = {
   id: "task",
+  stageId: "stage-0",
   storeId: "store",
   productId: "product",
   offerId: "offer",
@@ -38,66 +39,37 @@ const definition: IFunnelDefinition = {
   ),
 };
 
-it("uses the subject assigned to the product within the task store", async () => {
+const funnel = { kind: "individual-service" as const, definition };
+
+it("requires the explicitly selected employee on the current stage", async () => {
   const { agent, find, list } = fixture();
-  find.mockResolvedValue([{ subjectId: other.id }]);
-  list.mockResolvedValue([other]);
-  await expect(agent.resolve(task, definition)).resolves.toEqual(other);
-  expect(find).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          {
-            column: "ecommerceModuleProductId",
-            method: "eq",
-            value: "product",
-          },
-          { column: "variant", method: "eq", value: "store-expert" },
-        ],
-      },
-    },
-  });
-  expect(list).toHaveBeenCalledWith("store", ["other"]);
-});
-
-it("finds the product through an offer and checks store ownership", async () => {
-  const { agent, findOffer, find, list } = fixture();
-  findOffer.mockResolvedValueOnce({
-    storeId: "another-store",
-    productId: "product",
-  });
-  const offerTask = { ...task, productId: null };
-  await expect(agent.resolve(offerTask, definition)).resolves.toBeUndefined();
-  expect(find).not.toHaveBeenCalled();
-  findOffer.mockResolvedValue({ storeId: "store", productId: "product" });
-  find.mockResolvedValue([{ subjectId: alice.id }]);
+  const assignedTask = { ...task, assignedAgentId: alice.id };
   list.mockResolvedValue([alice]);
-  await expect(agent.resolve(offerTask, definition)).resolves.toEqual(alice);
-});
-
-it("uses the sole employee on active stages for a product without an assigned subject", async () => {
-  const { agent, list } = fixture();
-  list.mockResolvedValue([alice]);
-  await expect(agent.resolve(task, definition)).resolves.toEqual(alice);
+  await expect(agent.resolve(assignedTask, funnel)).resolves.toEqual(alice);
   expect(list).toHaveBeenCalledWith("store", ["alice"]);
-});
-
-it("keeps an ambiguous or ineligible explicit assignment available to the manager", async () => {
-  const { agent, find, list } = fixture();
-  find.mockResolvedValue([{ subjectId: alice.id }, { subjectId: other.id }]);
-  list.mockResolvedValueOnce([alice, other]).mockResolvedValueOnce([]);
-  await expect(agent.resolve(task, definition)).resolves.toBeUndefined();
-  await expect(agent.resolve(task, definition)).resolves.toBeUndefined();
-});
-
-it("cannot choose between two active stage employees without a product expert", async () => {
-  const { agent, list } = fixture();
-  list.mockResolvedValue([alice, other]);
   await expect(
-    agent.resolve(task, {
-      ...definition,
-      stages: definition.stages.map((stage) => ({ ...stage, archived: false })),
+    agent.resolve({ ...assignedTask, stageId: "missing" }, funnel),
+  ).rejects.toThrow("Select an employee");
+  list.mockResolvedValue([]);
+  await expect(agent.resolve(assignedTask, funnel)).rejects.toThrow(
+    "unavailable in this store",
+  );
+  expect(find).not.toHaveBeenCalled();
+});
+
+it("rejects two configured employees before opening work for an order", async () => {
+  const { agent, list } = fixture();
+  list.mockResolvedValueOnce([alice]).mockResolvedValueOnce([other]);
+  const stages = [
+    definition.stages[0],
+    { ...definition.stages[1], defaultAssigneeSubjectId: other.id },
+  ];
+  const orderTask = { ...task, orderId: "order" };
+  await expect(
+    agent.resolve(orderTask, {
+      ...funnel,
+      definition: { ...definition, stages },
     }),
-  ).resolves.toBeUndefined();
-  expect(list).toHaveBeenCalledWith("store", ["alice", "other"]);
+  ).rejects.toThrow("Select an employee");
+  expect(list).not.toHaveBeenCalled();
 });

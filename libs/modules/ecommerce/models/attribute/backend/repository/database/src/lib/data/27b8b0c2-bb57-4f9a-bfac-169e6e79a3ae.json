@@ -3,6 +3,7 @@
   "createdAt": "2026-11-26T14:03:05.685Z",
   "updatedAt": "2026-11-26T14:03:05.685Z",
   "variant": "default",
+  "bankPrice": null,
   "number": null,
   "boolean": null,
   "date": null,

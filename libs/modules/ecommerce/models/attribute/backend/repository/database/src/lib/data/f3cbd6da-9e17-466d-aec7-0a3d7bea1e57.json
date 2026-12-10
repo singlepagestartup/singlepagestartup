@@ -1,0 +1,15 @@
+{
+  "id": "f3cbd6da-9e17-466d-aec7-0a3d7bea1e57",
+  "createdAt": "2026-12-03T23:16:31.677Z",
+  "updatedAt": "2026-12-03T23:16:31.677Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "unconscious-rose-platypus-8517"
+}

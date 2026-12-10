@@ -1,0 +1,17 @@
+{
+  "id": "f20b731f-eeba-4553-90b2-516dab7666bb",
+  "createdAt": "2026-12-08T13:24:01.809Z",
+  "updatedAt": "2026-12-08T13:24:01.809Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "improved-amethyst-minnow-7360"
+}

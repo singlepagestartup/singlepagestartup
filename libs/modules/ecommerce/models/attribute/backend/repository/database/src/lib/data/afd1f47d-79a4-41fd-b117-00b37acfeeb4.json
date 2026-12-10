@@ -1,0 +1,15 @@
+{
+  "id": "afd1f47d-79a4-41fd-b117-00b37acfeeb4",
+  "createdAt": "2026-12-08T13:26:13.648Z",
+  "updatedAt": "2026-12-08T13:26:13.648Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "exclusive-teal-halibut-5183"
+}

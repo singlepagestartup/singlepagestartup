@@ -1,0 +1,15 @@
+{
+  "id": "c15db9e4-1b31-4bbd-a594-2667c32ce286",
+  "createdAt": "2026-12-08T14:17:25.027Z",
+  "updatedAt": "2026-12-08T14:17:25.027Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "agricultural-tomato-butterfly-4403"
+}

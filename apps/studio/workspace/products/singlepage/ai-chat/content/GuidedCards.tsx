@@ -71,12 +71,12 @@ const stages = [
     question:
       "Кто получает какую ценность, как предложение поставляется и поддерживается?",
     answer:
-      "Владельцы ранних проектов получают описания и продолжение в чате. У каждого продукта свои Продукт, Операции и экономика, Продажи, Продвижение, Аналитика и исследования. Выручка токенов и расходы сервиса относятся к AI Chat.",
+      "Владельцы ранних проектов получают описания и продолжение в чате. У каждого продукта свои Продукт, Операции и экономика, Продажи, Продвижение, Аналитика и исследования. Выручка от услуг и расходы сервиса относятся к AI Chat.",
     found: [
       "Пользователь, покупатель и принимающий решение сначала могут быть одним человеком.",
       "AI Chat и Code Framework — отдельные связанные продукты.",
-      "One internal token costs 0.13 roubles. Top-ups are 100, 300, 500, 1,000 or 3,000 roubles, with no package discount.",
-      "Purchased tokens do not expire; cash refunds for top-ups are decided case by case. Failed or cancelled AI requests restore all token deductions and have a net charge of zero; the service bears any provider expense. Customer demand remains unverified.",
+      "A confirmed card payment credits RUB. Buyers exchange RUB for USD at the bank before ordering agent work.",
+      "The agent service earns its markup on measured provider cost in USD. The bank collects its published exchange fee. Customer demand remains unverified.",
     ],
     result:
       "Отдельные тексты продукта: паспорт, операции и экономика, продажи, продвижение, аналитика и исследования",

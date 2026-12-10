@@ -66,7 +66,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     };
   }
 
-  async retailProducts(storeId: string, productId?: string) {
+  async retailProducts(storeId: string, productId?: string, offerId?: string) {
     const offers = await this.module.storesToProducts.find({
       params: {
         filters: {
@@ -118,6 +118,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         offers: offersByProduct.get(id) ?? [],
         product,
         storeId,
+        offerId,
       });
       return offer ? [{ product, offer }] : [];
     });

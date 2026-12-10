@@ -1,0 +1,15 @@
+{
+  "id": "e29ae6cd-c0e0-4470-83eb-125ef2f718d7",
+  "createdAt": "2026-12-02T18:54:56.622Z",
+  "updatedAt": "2026-12-02T18:54:56.622Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "variable-magenta-blackbird-2217"
+}

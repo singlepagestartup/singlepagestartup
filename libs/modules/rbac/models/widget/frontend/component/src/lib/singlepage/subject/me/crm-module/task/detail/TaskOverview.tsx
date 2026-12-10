@@ -1,4 +1,3 @@
-import { stageWorkFunding } from "@sps/crm/models/funnel/sdk/model";
 import {
   OPEN_AI_STAGE_TEXT_DEFAULT,
   OPEN_AI_WORK_MODELS,
@@ -233,12 +232,7 @@ export function TaskOverview({
     (entry) => entry.id === task.stageId,
   );
   let modelId = stage?.provider?.modelId;
-  if (
-    !modelId &&
-    stage &&
-    task.assigneeKind === "ai" &&
-    stageWorkFunding(detail.funnel.definition, stage)?.payer === "store-owner"
-  ) {
+  if (!modelId && stage && task.assigneeKind === "ai") {
     modelId =
       stage.output === "image"
         ? OPEN_AI_WORK_MODELS.image[0]

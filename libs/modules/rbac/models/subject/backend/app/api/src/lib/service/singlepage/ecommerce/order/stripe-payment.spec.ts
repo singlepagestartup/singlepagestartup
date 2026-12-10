@@ -168,6 +168,20 @@ function fixture(throughOrder = true) {
     status: "paid",
     amount_due: 10000,
     amount_paid: 10000,
+    payment_intent: {
+      id: "pi_cycle",
+      status: "succeeded",
+      currency: "usd",
+      amount_received: 10000,
+      latest_charge: {
+        id: "ch_cycle",
+        amount_captured: 10000,
+        status: "succeeded",
+        currency: "usd",
+        payment_intent: "pi_cycle",
+        balance_transaction: "txn_cycle",
+      },
+    },
     lines: {
       data: [
         {
@@ -290,7 +304,13 @@ it("preserves a settled legacy cycle replay through standalone Billing and witho
   expect(f.invoiceService.create).not.toHaveBeenCalled();
   expect(f.invoiceService.update).not.toHaveBeenCalled();
   expect(f.relationService.create).not.toHaveBeenCalled();
-  expect(f.settle).not.toHaveBeenCalled();
+  expect(f.settle).toHaveBeenCalledWith(
+    expect.objectContaining({
+      paymentIntentId: "root",
+      invoiceId: "initial",
+      confirmation: expect.objectContaining({ paymentId: "pi_cycle" }),
+    }),
+  );
 });
 
 it("cannot append another initial provider invoice to a settled intent through standalone Billing", async () => {
@@ -454,7 +474,13 @@ it("preserves already-paid legacy renewal history without allocating another per
     }),
   );
   expect(f.invoiceService.update).not.toHaveBeenCalled();
-  expect(f.settle).not.toHaveBeenCalled();
+  expect(f.settle).toHaveBeenCalledWith(
+    expect.objectContaining({
+      paymentIntentId: "root",
+      invoiceId: "initial",
+      confirmation: expect.objectContaining({ paymentId: "pi_cycle" }),
+    }),
+  );
   expect(f.links).toEqual([
     { paymentIntentId: "root", invoiceId: "initial" },
     { paymentIntentId: "next", invoiceId: "prepared" },
@@ -477,7 +503,13 @@ it("reconciles authoritative legacy provider coverage even when its local invoic
     }),
   );
   expect(f.invoiceService.update).not.toHaveBeenCalled();
-  expect(f.settle).not.toHaveBeenCalled();
+  expect(f.settle).toHaveBeenCalledWith(
+    expect.objectContaining({
+      paymentIntentId: "root",
+      invoiceId: "initial",
+      confirmation: expect.objectContaining({ paymentId: "pi_cycle" }),
+    }),
+  );
 });
 
 it("recovers a lost renewal notification while checking the prepared local invoice", async () => {

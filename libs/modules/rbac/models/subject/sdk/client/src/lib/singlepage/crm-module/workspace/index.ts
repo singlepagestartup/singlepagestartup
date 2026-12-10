@@ -51,8 +51,8 @@ const topics = [
   "crm.stages",
   "crm.funnels-to-stages",
   "crm.funnels-to-tasks",
-  "crm.tasks-to-ecommerce-module-stores-to-products",
-  "crm.tasks-to-ecommerce-module-orders",
+  "ecommerce.stores-to-products-to-crm-module-tasks",
+  "ecommerce.orders-to-crm-module-tasks",
   "rbac.subjects-to-crm-module-tasks",
   "rbac.subjects-to-ecommerce-module-products",
   "social.chats-to-crm-module-tasks",
@@ -62,6 +62,10 @@ const topics = [
   "social.profiles",
   "social.profiles-to-skills",
   "billing.transactions",
+  "rbac.subjects-to-billing-module-transactions",
+  "rbac.executions-to-billing-module-transactions",
+  "rbac.executions-to-crm-module-tasks-to-stages",
+  "billing.transactions-to-transactions",
 ];
 
 function workspaceRoute(id: string) {
@@ -94,7 +98,7 @@ function useWorkspaceQuery<R extends TReader>(
     defaultTopics.push("rbac.roles", "rbac.subjects-to-roles");
   }
   if (operation === "funnels") {
-    defaultTopics.push("crm.funnels-to-ecommerce-module-stores-to-products");
+    defaultTopics.push("ecommerce.stores-to-products-to-crm-module-funnels");
   }
   if (operation === "overview") {
     defaultTopics.push("ecommerce.stores-to-orders");
@@ -229,6 +233,8 @@ function useCommand(id: string) {
       if (
         result.kind === "create-employee" ||
         result.kind === "open-employee-chat" ||
+        result.kind === "assign" ||
+        result.kind === "transition" ||
         result.kind === "join-task-chat" ||
         result.kind === "start-work" ||
         result.kind === "open-order-work"
@@ -310,8 +316,6 @@ export const crmWorkspace = {
       { id, params: { storeId: storeId ?? "", ...(view && { view }) } },
       Boolean(storeId),
     ),
-  useFunnelProducts: (props: TProps<"funnelProducts">) =>
-    useWorkspaceQuery("funnelProducts", props, Boolean(props.params.storeId)),
   useOverview: (props: TProps<"overview">) =>
     useWorkspaceQuery("overview", props, Boolean(props.params.storeId)),
   useCustomers: (props: TProps<"customers">) =>

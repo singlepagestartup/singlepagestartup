@@ -4,14 +4,16 @@ import { Component as ParentComponent } from "@sps/host/models/layout/frontend/c
 import { Component as LayoutsToWidgets } from "@sps/host/relations/layouts-to-widgets/frontend/component";
 import { Component as PagesToLayouts } from "@sps/host/relations/pages-to-layouts/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -22,6 +24,7 @@ export function Component() {
 
               return (
                 <LayoutsToWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -47,6 +50,7 @@ export function Component() {
 
               return (
                 <PagesToLayouts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

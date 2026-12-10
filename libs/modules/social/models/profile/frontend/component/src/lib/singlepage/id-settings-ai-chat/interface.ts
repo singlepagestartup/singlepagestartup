@@ -8,7 +8,6 @@ import type { IModel } from "@sps/social/models/profile/sdk/model";
 import type { ReactNode } from "react";
 export const variant = "id-settings-ai-chat" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   pending?: boolean;
   dialogDescription?: string;
   mode?: "personal" | "agent";

@@ -2,6 +2,7 @@
 
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Button, Form } from "@sps/shared-ui-shadcn";
+import { FormRelations } from "./relations";
 import { Save } from "lucide-react";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 
@@ -16,9 +17,27 @@ function formatLabel(value?: string) {
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>>,
 ) {
-  const title = props.id
-    ? `Update ${formatLabel(props.name)}`
-    : `Create ${formatLabel(props.name)}`;
+  const title =
+    props.title ??
+    (props.id
+      ? `Update ${formatLabel(props.name)}`
+      : `Create ${formatLabel(props.name)}`);
+
+  const body =
+    props.id && props.module && props.name ? (
+      <FormRelations
+        module={props.module}
+        name={props.name}
+        id={props.id}
+        language={props.language}
+        sections={props.relationSections}
+        standaloneSections={props.standaloneRelationSections}
+      >
+        {props.children}
+      </FormRelations>
+    ) : (
+      props.children
+    );
 
   return (
     <div
@@ -49,9 +68,7 @@ export function Component<M extends { id: string }, V>(
       {props.form ? (
         <Form {...props.form}>
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-1 overflow-y-auto px-6 py-6">
-              {props.children ?? null}
-            </div>
+            <div className="flex-1 overflow-y-auto px-6 py-6">{body}</div>
 
             <footer className="flex items-center justify-end gap-3 border-t border-border bg-white p-6">
               <Button
@@ -82,9 +99,7 @@ export function Component<M extends { id: string }, V>(
           </div>
         </Form>
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          {props.children ?? null}
-        </div>
+        <div className="flex-1 overflow-y-auto px-6 py-6">{body}</div>
       )}
     </div>
   );

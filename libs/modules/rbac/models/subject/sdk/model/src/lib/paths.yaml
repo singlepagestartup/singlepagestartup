@@ -341,35 +341,6 @@ paths:
               schema:
                 type: object
 
-  /rbac/subjects/{id}/telegram/checkout-free-subscription:
-    post:
-      tags:
-        - "rbac-subject"
-      summary: Telegram free subscription checkout
-      description: Checkout free subscription product for telegram subject if available
-      parameters:
-        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                data:
-                  type: string
-                  description: JSON string
-                  example: '{"chatId":"1"}'
-              required:
-                - data
-      responses:
-        "200":
-          description: Checkout result
-          content:
-            application/json:
-              schema:
-                type: object
-
   /rbac/subjects/{id}/identities:
     get:
       tags:
@@ -1684,6 +1655,46 @@ paths:
               schema:
                 $ref: "../../../../../../../../../libs/modules/social/models/thread/sdk/model/src/lib/social-thread.yaml"
 
+  /rbac/subjects/{id}/social-module/profiles/{socialModuleProfileId}/chats/{socialModuleChatId}/threads/{socialModuleThreadId}/presence:
+    get:
+      tags:
+        - "rbac-subject"
+      summary: Read participant presence in a thread
+      description: Returns website availability for human profiles visible to the requesting member.
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+        - name: socialModuleProfileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: socialModuleChatId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: socialModuleThreadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Current availability by profile ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties:
+                      type: boolean
+
   /rbac/subjects/{id}/social-module/profiles/{socialModuleProfileId}/chats/{socialModuleChatId}/threads/{socialModuleThreadId}/typing:
     post:
       tags:
@@ -1739,8 +1750,8 @@ paths:
     post:
       tags:
         - "rbac-subject"
-      summary: Mark thread messages read
-      description: Advance the acting Subject's read position through the supplied message
+      summary: Mark one thread message as read
+      description: Record a read receipt for the acting Profile and the specified message.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - name: socialModuleChatId
@@ -1764,7 +1775,7 @@ paths:
               properties:
                 data:
                   type: string
-                  description: JSON object containing messageId
+                  description: JSON object containing messageId and profileId. Clients may omit profileId when the Subject owns exactly one participating Profile.
               required:
                 - data
       responses:
@@ -2402,7 +2413,7 @@ paths:
                           attributes,
                           attribute-keys,
                           stores-to-products,
-                          offers-to-offers,
+                          stores-to-products-to-stores-to-products,
                           stores-to-attributes,
                           products-to-attributes,
                           stores-to-products-to-attributes,
@@ -2547,38 +2558,56 @@ paths:
             application/json:
               schema:
                 $ref: "../../../../../../../../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/billing-payment-intent.yaml"
-  /rbac/subjects/{id}/stores/{storeId}/provider-connections:
+  /rbac/subjects/{id}/provider-connections:
     parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: storeId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
+      - { name: id, in: path, required: true, description: Authenticated administrator, schema: { type: string, format: uuid } }
     get:
       tags: [rbac-subject]
-      summary: Read a store owner's connections, assistants and wallet receipts
+      summary: Read the selected agent's provider key status
+      security: [{ bearerAuth: [] }]
       parameters:
-        - {
-            name: before,
-            in: query,
-            required: false,
-            schema: { type: string, format: uuid },
-            description: Return receipts older than the last ID on the previous page,
-          }
+        - { name: subjectId, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: Private owner-scoped metadata and charges }
-        "403": { description: Store ownership required }
+        "200": { description: Connection metadata and model rates for this agent. An empty connections array means the agent has no key. }
+        "403": { description: Administrator access required }
     post:
       tags: [rbac-subject]
-      summary: Configure a provider connection or resolve an unknown external charge
-      description: The authenticated store owner supplies the command in data. New credentials are write-only.
+      summary: Set, replace or revoke the selected agent's provider key
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  $ref: "provider-key-command.yaml"
+      responses:
+        "200": { description: ID of the affected connection }
+        "403": { description: Administrator access required }
+        "409": { description: Active key already exists or its version changed }
+  /rbac/subjects/{id}/stores/{storeId}/provider-connections:
+    parameters:
+      - { name: id, in: path, required: true, description: Authenticated store owner, schema: { type: string, format: uuid } }
+      - { name: storeId, in: path, required: true, description: Store used to check employee membership and owner permission, schema: { type: string, format: uuid } }
+    get:
+      tags: [rbac-subject]
+      summary: Read employee connection metadata or store wallet receipts
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: [associations] }, description: Return only connection metadata }
+        - { name: subjectId, in: query, schema: { type: string, format: uuid }, description: Select one employee with view=associations }
+        - { name: before, in: query, schema: { type: string, format: uuid }, description: Last receipt ID on the previous page }
+      responses:
+        "200": { description: Authorized connection metadata or wallet history }
+        "403": { description: Store owner permission and employee membership required }
+    post:
+      tags: [rbac-subject]
+      summary: Manage an employee key or settle a recorded charge
+      description: Include the storeId from the path in each command. For connect, rotate and revoke, subjectId identifies the agent whose key changes.
+      security: [{ bearerAuth: [] }]
       requestBody:
         required: true
         content:
@@ -2589,27 +2618,36 @@ paths:
               properties:
                 data:
                   type: object
-                  required: [operation, storeId]
+                  required: [storeId]
                   properties:
-                    operation:
-                      {
-                        type: string,
-                        enum:
-                          [
-                            connect,
-                            rotate,
-                            revoke,
-                            assign,
-                            assign-default,
-                            fund,
-                            reconcile,
-                          ],
-                      }
                     storeId: { type: string, format: uuid }
-                    secret: { type: string, writeOnly: true }
+                  oneOf:
+                    - $ref: "provider-key-command.yaml"
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, connectionId, executionId, currencyId, taskId, operationKey, amount]
+                      properties:
+                        operation: { type: string, enum: [fund] }
+                        storeId: { type: string, format: uuid }
+                        connectionId: { type: string, format: uuid }
+                        executionId: { type: string, format: uuid }
+                        currencyId: { type: string, format: uuid }
+                        taskId: { type: string, format: uuid }
+                        operationKey: { type: string }
+                        amount: { type: string }
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, connectionId, executionId]
+                      properties:
+                        operation: { type: string, enum: [reconcile] }
+                        storeId: { type: string, format: uuid }
+                        connectionId: { type: string, format: uuid }
+                        executionId: { type: string, format: uuid }
+                        resolution: { type: object }
       responses:
         "200": { description: ID of the affected record }
-        "409": { description: Stale version or incompatible financial state }
+        "403": { description: Store owner permission and employee membership required }
+        "409": { description: Stale key version, active key already exists or incompatible financial state }
   /rbac/subjects/{id}/stores/{storeId}/customer-work:
     parameters:
       - {
@@ -2749,7 +2787,7 @@ paths:
           name: view,
           in: query,
           schema: { type: string, enum: [editor, products] },
-          description: The editor view loads participants and currencies. The products view searches eligible products in this store.,
+          description: The editor view loads participants. The products view searches eligible products in this store.,
         }
       - {
           name: search,
@@ -3580,29 +3618,49 @@ paths:
 
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
-      - {
-          name: id,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
-      - {
-          name: fileId,
-          in: path,
-          required: true,
-          schema: { type: string, format: uuid },
-        }
+      - name: id
+        in: path
+        required: true
+        description: Signed-in Subject ID.
+        schema: { type: string, format: uuid }
+      - name: fileId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
     get:
       tags: [rbac-subject]
-      summary: Download a protected file owned by or granted to this subject
+      operationId: downloadProtectedFile
+      summary: Download a protected file
+      description: Sign in as the owner or a Subject with a role granting GET on this exact path.
+      security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: File bytes with private no-store caching }
-        "401": { description: Sign in as the subject in the URL }
-        "404": { description: File unavailable to this subject }
+        "200":
+          description: Private download. The API returns the stored MIME type.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { description: Sign in as the Subject in the URL. }
+        "404": { description: File unavailable to this Subject. }
+        "422": { description: The file ID is invalid. }
     head:
       tags: [rbac-subject]
-      summary: Read headers for a protected file owned by or granted to this subject
+      operationId: getProtectedFileHeaders
+      summary: Read protected file headers
+      description: Sign in as the owner or a Subject with a role granting HEAD on this exact path.
+      security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: Content type and byte length }
-        "401": { description: Sign in as the subject in the URL }
-        "404": { description: File unavailable to this subject }
+        "200":
+          description: File headers.
+          headers:
+            Content-Type:
+              schema: { type: string }
+            Content-Length:
+              schema: { type: integer }
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+        "401": { description: Sign in as the Subject in the URL. }
+        "404": { description: File unavailable to this Subject. }
+        "422": { description: The file ID is invalid. }

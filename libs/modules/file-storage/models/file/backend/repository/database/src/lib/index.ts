@@ -5,18 +5,17 @@ import { z } from "zod";
 
 export const insertSchema = createInsertSchema(Table, {
   file: z.custom<File>((v) => v instanceof File).or(z.string()),
-}).omit({ privateDigest: true, legacyOriginId: true, privateOwnerId: true });
+}).omit({ privateDigest: true, legacyOriginId: true });
 export const selectSchema = createSelectSchema(Table).omit({
   privateDigest: true,
   legacyOriginId: true,
-  privateOwnerId: true,
 });
 export type ISelectSchema = Omit<
   typeof Table.$inferSelect,
-  "privateDigest" | "legacyOriginId" | "privateOwnerId"
+  "privateDigest" | "legacyOriginId"
 >;
 export type IInsertSchema = Omit<
   typeof Table.$inferInsert,
-  "privateDigest" | "legacyOriginId" | "privateOwnerId"
+  "privateDigest" | "legacyOriginId"
 >;
 export const dataDirectory = `${__dirname}/data`;

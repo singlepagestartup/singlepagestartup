@@ -6,9 +6,7 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export const variant = "content-hero" as const;
 export interface IComponentProps
-  extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
-}
+  extends IParentComponentProps<IModel, typeof variant> {}
 export interface IComponentPropsExtended
   extends IParentComponentPropsExtended<
     IModel,

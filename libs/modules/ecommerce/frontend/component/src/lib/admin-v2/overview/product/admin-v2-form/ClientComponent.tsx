@@ -21,6 +21,7 @@ import { Component as Order } from "../../order";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -31,6 +32,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProductsToAttributes
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Product"
@@ -42,6 +44,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -55,6 +58,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Attribute
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.attributeId } as any}
@@ -84,6 +88,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -95,6 +100,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -108,6 +114,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -137,6 +144,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProductsToFileStorageModuleFiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Product"
@@ -148,6 +156,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -161,6 +170,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.fileStorageModuleFileId } as any}
@@ -190,6 +200,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProductsToWebsiteBuilderModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Product"
@@ -201,6 +212,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -214,6 +226,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <WebsiteBuilderWidget
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.websiteBuilderModuleWidgetId } as any}
@@ -243,6 +256,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <CategoriesToProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Category"
@@ -254,6 +268,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Category
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.categoryId } as any}
@@ -267,6 +282,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -296,6 +312,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <StoresToProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Store"
@@ -307,6 +324,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Store
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.storeId } as any}
@@ -320,6 +338,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -349,6 +368,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <OrdersToProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Order"
@@ -360,6 +380,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Order
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.orderId } as any}
@@ -373,6 +394,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}

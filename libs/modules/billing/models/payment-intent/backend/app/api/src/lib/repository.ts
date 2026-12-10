@@ -6,11 +6,36 @@ import {
   withConsistencyDatabase,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import { asc, inArray } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async walletAmount(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
+    const [row] = await this.db
+      .select({ amount: sql<string>`${Table.amount}::text` })
+      .from(Table)
+      .where(eq(Table.id, id));
+    return row?.amount;
+  }
+
+  async insertWalletPayment(props: { amount: string; currencyId: string }) {
+    const [intent] = await this.db
+      .insert(Table)
+      .values({
+        amount: sql`${props.amount}::numeric`,
+        type: "one_off",
+        status: "requires_confirmation",
+        checkoutProvider: "wallet",
+        checkoutCurrencyId: props.currencyId,
+      })
+      .returning();
+    return intent;
+  }
+
   withPaymentIntentLock<T>(
     id: string,
     operation: () => Promise<T>,

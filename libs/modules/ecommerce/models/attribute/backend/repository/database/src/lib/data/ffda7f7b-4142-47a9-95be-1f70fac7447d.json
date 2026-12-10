@@ -1,0 +1,17 @@
+{
+  "id": "ffda7f7b-4142-47a9-95be-1f70fac7447d",
+  "createdAt": "2026-12-08T14:52:59.827Z",
+  "updatedAt": "2026-12-08T14:52:59.827Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "double-apricot-horse-8891"
+}

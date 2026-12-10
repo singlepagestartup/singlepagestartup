@@ -1,9 +1,9 @@
+import { workAccounts } from "../../test-utils/work-accounts";
+import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/model";
 import { checkChatCover } from "./chat-cover";
 import { checkTaskChatScope } from "./task-chat-scope";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { Table as TaskEvent } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import { readFile } from "node:fs/promises";
 import {
   createAppAssembly,
@@ -22,7 +22,7 @@ import {
   RequestCustomerWorkChat,
   RequestSubjectIdOwner,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { createService as createWorker } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { Handler as SocialActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Handler as SocialMessageCreate } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as AddMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/profile/create";
@@ -37,11 +37,14 @@ it("transfers an eligible task between a manager and an agent without losing con
       withConsistencyDatabase(tx, async () => {
         const subject = createService(createAppAssembly());
         const { billing, crm, ecommerce, social } = subject.modules;
+        social.message.configureDelivery({
+          created: (messageId) => subject.messageDelivery.publish(messageId),
+          linked: (messageId) => subject.messageDelivery.linked(messageId),
+        });
         const owner = await subject.create({ data: {} });
         const buyer = await subject.create({ data: {} });
         const outsider = await subject.create({ data: {} });
         const otherManager = await subject.create({ data: {} });
-        const agent = await subject.create({ data: { variant: "agent" } });
         const ownerProfile = await social.profile.create({
           data: { title: { ru: "Менеджер магазина" } },
         });
@@ -57,16 +60,24 @@ it("transfers an eligible task between a manager and an agent without losing con
             variant: "owner",
           },
         });
-        await subject.module.subjectsToEcommerceModuleStores.create({
-          data: {
-            subjectId: agent.id,
-            ecommerceModuleStoreId: storeId,
-            variant: "crm-agent",
+        const employee = await subject.crmWorkspace.execute(owner.id, {
+          kind: "create-employee",
+          employee: {
+            storeId,
+            name: "Консультант",
+            operationKey: randomUUID(),
           },
         });
-        const currency = await billing.currency.create({
-          data: { slug: "crm-test-credit", title: "Test credit", symbol: "TC" },
-        });
+        if (employee.kind !== "create-employee")
+          throw new Error("Missing consultation employee");
+        const agent = employee.data;
+        const {
+          open: openAccount,
+          usd,
+          storeWallet,
+        } = await workAccounts(subject, storeId, owner.id);
+        await openAccount(agent.id);
+        await billing.walletsToCurrencies.applyDelta(storeWallet, usd.id, "10");
         await subject.module.subjectsToEcommerceModuleStores.create({
           data: {
             subjectId: otherManager.id,
@@ -74,19 +85,52 @@ it("transfers an eligible task between a manager and an agent without losing con
             variant: "crm-manager",
           },
         });
-        const funnel = await crm.funnel.save({
+        const product = await ecommerce.product.create({
+          data: {
+            adminTitle: "Consultation",
+            kind: "service",
+            type: "one_off",
+          },
+        });
+        await subject.module.subjectsToEcommerceModuleProducts.create({
+          data: {
+            subjectId: owner.id,
+            ecommerceModuleProductId: product.id,
+            variant: "owner",
+          },
+        });
+        await subject.module.subjectsToEcommerceModuleProducts.create({
+          data: {
+            subjectId: agent.id,
+            ecommerceModuleProductId: product.id,
+            variant: "store-expert",
+          },
+        });
+        const offer = await ecommerce.storesToProducts.create({
+          data: {
+            storeId,
+            productId: product.id,
+            sku: randomUUID(),
+            settings: { standalone: true },
+          },
+        });
+        await subject.ecommerceCatalog.setAttribute({
+          subjectId: owner.id,
+          data: {
+            owner: { type: "store", id: store.id },
+            key: "work_request_reserve_usd",
+            field: "number",
+            number: "1",
+          },
+        });
+        const funnel = await ecommerce.storesToCrmModuleFunnels.save({
           storeId,
           operationKey: randomUUID(),
           kind: "consultation",
           name: "CRM handoff",
+
           definition: {
             initialStageId: "answer",
-            workFunding: {
-              payer: "store-owner",
-              currencyId: currency.id,
-              maxTaskAmount: "20",
-              maxRunAmount: "2",
-            },
             stages: [
               {
                 id: "answer",
@@ -101,6 +145,8 @@ it("transfers an eligible task between a manager and an agent without losing con
           const task = await crm.task.open({
             storeId,
             funnelId: funnel.id,
+            offerId: offer.id,
+            productId: product.id,
             customerId,
             actorId: customerId,
             operationKey: legacy ? `store-test:${randomUUID()}` : randomUUID(),
@@ -278,10 +324,13 @@ it("transfers an eligible task between a manager and an agent without losing con
           ],
         });
         assert.ok(upload);
-        const eventForUpload = (
-          await crm.tasksToStages.forMessages(undefined, [upload.id])
-        )[0];
-        assert.equal(eventForUpload.pending, false);
+        assert.equal(
+          await subject.customerWork.pendingForMessage({
+            messageId: upload.id,
+            threadId: scope.threadId,
+          }),
+          null,
+        );
         const threadMessages = () =>
           social.threadsToMessages.find({
             params: {
@@ -313,6 +362,10 @@ it("transfers an eligible task between a manager and an agent without losing con
         };
         await subject.crmWorkspace.execute(owner.id, giveToAgent);
         await subject.crmWorkspace.execute(owner.id, giveToAgent);
+        assert.deepEqual(
+          await subject.customerWork.workFunding(await crm.task.get(scope)),
+          { payer: "store-owner", currencyId: usd.id, reserveUsd: "1" },
+        );
         const work = await subject.customerWork.listPendingWork({
           taskId: scope.taskId,
         });
@@ -325,8 +378,16 @@ it("transfers an eligible task between a manager and an agent without losing con
               messageId === upload.id && name === "buyer-font.ttf",
           ),
         );
-        assert.equal(context.messages.at(-1)?.role, "user");
-        assert.match(context.messages.at(-1)?.content ?? "", /buyer-font\.ttf/);
+        assert.ok(
+          context.messages.some(
+            ({ role, content }) =>
+              role === "user" && /buyer-font\.ttf/.test(content),
+          ),
+        );
+        assert.match(
+          context.messages.at(-1)?.content ?? "",
+          /follow the current stage/i,
+        );
         assert.deepEqual(
           new Set((await threadMessages()).map(({ messageId }) => messageId)),
           new Set(beforeReturn.map(({ messageId }) => messageId)),
@@ -350,13 +411,11 @@ it("transfers an eligible task between a manager and an agent without losing con
         await assert.rejects(
           subject.customerWork.deliverReply({
             ...work[0],
-            attemptId: randomUUID(),
             text: "Obsolete assignment",
           }),
         );
         const agentReply = {
           ...latestWork[0],
-          attemptId: randomUUID(),
           text: "Font received.",
         };
         const firstReply = await subject.customerWork.deliverReply(agentReply);
@@ -364,13 +423,24 @@ it("transfers an eligible task between a manager and an agent without losing con
           await subject.customerWork.deliverReply(agentReply),
           firstReply,
         );
+        const checkHandback = async (taskId = scope.taskId) => {
+          const reviews = await subject.customerWork.listPendingWork({
+            taskId,
+          });
+          assert.equal(reviews.length, 1);
+          assert.equal(reviews[0].assigneeId, agent.id);
+          assert.equal(reviews[0].messageId, undefined);
+          const handback = await crm.tasksToStages.findById({
+            id: reviews[0].eventId,
+          });
+          assert.equal(handback?.kind, "customer-work-resumed");
+          assert.equal(handback?.detail.messageId, undefined);
+          await subject.customerWork.ack(reviews[0]);
+        };
         await subject.customerWork.ack(latestWork[0]);
         await assign(scope, owner.id);
         await assign(scope, agent.id);
-        assert.deepEqual(
-          await subject.customerWork.listPendingWork({ taskId: scope.taskId }),
-          [],
-        );
+        await checkHandback();
         await assign(scope, owner.id);
         await subject.customerWork.execute(buyer.id, {
           ...scope,
@@ -383,10 +453,7 @@ it("transfers an eligible task between a manager and an agent without losing con
           text: "Yes, thank you.",
         });
         await assign(scope, agent.id);
-        assert.deepEqual(
-          await subject.customerWork.listPendingWork({ taskId: scope.taskId }),
-          [],
-        );
+        await checkHandback();
 
         const thread = await social.thread.create({
           data: { title: "Доставка", variant: "custom" },
@@ -651,7 +718,6 @@ it("transfers an eligible task between a manager and an agent without losing con
           });
           const answer = await subject.customerWork.deliverReply({
             ...staffWork,
-            attemptId: randomUUID(),
             text: "Ответ на вопрос менеджера.",
           });
           const discussion = await subject.crmWorkspace.thread(owner.id, {
@@ -696,7 +762,6 @@ it("transfers an eligible task between a manager and an agent without losing con
         await assert.rejects(
           subject.customerWork.deliverReply({
             ...interruptedWork,
-            attemptId: randomUUID(),
             text: "Запоздалый ответ",
           }),
         );
@@ -722,6 +787,7 @@ it("transfers an eligible task between a manager and an agent without losing con
           await subject.customerWork.listPendingWork({ taskId: scope.taskId }),
         ).toEqual([]);
         await assign(scope, agent.id);
+        await checkHandback();
         const buyerManager =
           await subject.module.subjectsToEcommerceModuleStores.create({
             data: {
@@ -748,6 +814,10 @@ it("transfers an eligible task between a manager and an agent without losing con
           role: "user",
           content: "Сообщение менеджера в чате задачи",
         });
+        await subject.customerWork.deliverReply({
+          ...buyerWork,
+          text: "The store has received your update.",
+        });
         await subject.customerWork.ack(buyerWork);
         const buyerReply = await subject.customerWork.messageFromThread({
           customerId: buyer.id,
@@ -765,6 +835,7 @@ it("transfers an eligible task between a manager and an agent without losing con
             threadId: thread.id,
           }));
         assert.ok(pendingReply);
+        await subject.customerWork.prepareReply(pendingReply);
         const buyerToken = await signJwt(
           { subjectId: buyer.id, type: "access", lifetimeInSeconds: 600 },
           RBAC_JWT_SECRET!,
@@ -803,7 +874,6 @@ it("transfers an eligible task between a manager and an agent without losing con
         );
         const response = await subject.customerWork.deliverReply({
           ...pendingReply,
-          attemptId: randomUUID(),
           text: "Delivery on Monday.",
         });
         const placement = await social.threadsToMessages.find({
@@ -842,20 +912,22 @@ it("transfers an eligible task between a manager and an agent without losing con
           sourceSystemId: randomUUID(),
         });
         assert.ok(unanswered);
-        const [waiting] = await replyActions(thread.id, unanswered.id);
-        expect(waiting.payload.status).toBe("running");
         const queued = await subject.customerWork.pendingForMessage({
           messageId: unanswered.id,
           threadId: thread.id,
         });
         assert.ok(queued);
+        await subject.customerWork.prepareReply(queued);
+        const [waiting] = await replyActions(thread.id, unanswered.id);
+        expect(waiting.payload.status).toBe("running");
+
         for (let attempt = 0; attempt < 4; attempt++) {
-          // A fresh worker each time, with the real persistent queue and no provider call.
+          // Redeliver the published message to a fresh execution service.
           const worker = createWorker(createAppAssembly());
           const generate = jest
             .spyOn(worker, "dispatch")
             .mockRejectedValue(new Error("Temporary preparation failure"));
-          await worker.drain(1, scope.taskId);
+          await worker.dispatchAssignedMessage(queued);
           expect(generate).toHaveBeenCalledTimes(1);
           if (attempt < 3) {
             expect(
@@ -866,16 +938,35 @@ it("transfers an eligible task between a manager and an agent without losing con
             expect(
               (await replyActions(thread.id, unanswered.id))[0],
             ).toMatchObject({ id: waiting.id, payload: { status: "running" } });
-            // Advance only this fixture's retry deadline inside the rollback transaction.
-            await tx
-              .update(TaskEvent)
-              .set({ queuedAt: new Date(0) })
-              .where(eq(TaskEvent.id, queued.eventId));
+            assert.equal(
+              await subject.customerWork.preparationFailures(queued.eventId),
+              attempt + 1,
+            );
           }
         }
-        expect(await replyActions(thread.id, unanswered.id)).toMatchObject([
-          { id: waiting.id, payload: { status: "failed" } },
-        ]);
+        expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
+        const failureNotice = await social.message.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "workReplyKey",
+                  method: "eq",
+                  value: customerWorkReplyFailureNoticeKey(queued.eventId),
+                },
+              ],
+            },
+          },
+        });
+        expect(failureNotice).toHaveLength(1);
+        expect(failureNotice[0].metadata).toMatchObject({
+          customerWorkReplyFailure: "prepare",
+        });
+        expect(
+          (
+            await subject.crmWorkspace.thread(owner.id, discussion)
+          ).messages.map(({ id }) => id),
+        ).toContain(failureNotice[0].id);
         expect(await replyActions(scope.threadId, unanswered.id)).toEqual([]);
         expect(
           await subject.customerWork.listPendingWork({ taskId: scope.taskId }),
@@ -885,24 +976,29 @@ it("transfers an eligible task between a manager and an agent without losing con
           sourceSystemId: randomUUID(),
         });
         assert.ok(resent);
-        const [newAction] = await replyActions(thread.id, resent.id);
-        expect(newAction.id).not.toBe(waiting.id);
-        expect(newAction.payload.status).toBe("running");
         const pendingResend = await subject.customerWork.pendingForMessage({
           messageId: resent.id,
           threadId: thread.id,
         });
         assert.ok(pendingResend);
+        await subject.customerWork.prepareReply(pendingResend);
+        const [newAction] = await replyActions(thread.id, resent.id);
+        expect(newAction.id).not.toBe(waiting.id);
+        expect(newAction.payload.status).toBe("running");
+
         await subject.customerWork.deliverReply({
           ...pendingResend,
-          attemptId: randomUUID(),
           text: "Delivery confirmed.",
         });
         await subject.customerWork.ack(pendingResend);
         expect(await replyActions(thread.id, resent.id)).toEqual([]);
-        expect(await replyActions(thread.id, unanswered.id)).toMatchObject([
-          { id: waiting.id, payload: { status: "failed" } },
-        ]);
+        expect(await replyActions(thread.id, unanswered.id)).toEqual([]);
+        const messages = (
+          await subject.crmWorkspace.thread(owner.id, discussion)
+        ).messages;
+        expect(
+          messages.filter(({ id }) => id === failureNotice[0].id),
+        ).toHaveLength(1);
         const legacy = await open(owner.id, "Legacy shared account", true);
         assert.equal(
           (await settings.presentation(owner.id, legacy.chatId)).canManageChat,
@@ -937,6 +1033,7 @@ it("transfers an eligible task between a manager and an agent without losing con
           "operator",
         );
         await assign(legacy, agent.id);
+        await checkHandback(legacy.taskId);
         assert.deepEqual(
           await subject.customerWork.listPendingWork({ taskId: legacy.taskId }),
           [],
@@ -963,6 +1060,8 @@ it("transfers an eligible task between a manager and an agent without losing con
         await checkTaskChatScope(subject, {
           storeId,
           funnelId: funnel.id,
+          offerId: offer.id,
+          productId: product.id,
           ownerId: owner.id,
           ownerProfileId: ownerProfile.id,
           buyerId: buyer.id,

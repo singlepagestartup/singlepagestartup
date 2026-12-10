@@ -1,0 +1,15 @@
+{
+  "id": "d4d829a2-bd59-4b8a-b188-8870fde7f724",
+  "createdAt": "2026-12-08T14:46:28.609Z",
+  "updatedAt": "2026-12-08T14:46:28.609Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "delicious-green-mackerel-9245"
+}

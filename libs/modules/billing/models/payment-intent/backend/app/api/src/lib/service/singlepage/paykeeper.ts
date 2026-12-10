@@ -1,5 +1,9 @@
 import { z } from "zod";
 import "reflect-metadata";
+import {
+  ProviderCheckoutRejected,
+  type ProviderCheckout,
+} from "./provider-checkout";
 import { injectable, unmanaged } from "inversify";
 import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";
 import {
@@ -12,8 +16,6 @@ import {
   PAYKEEPER_SUCCESS_URL,
   PAYKEEPER_FAIL_URL,
 } from "@sps/shared-utils";
-import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import {
   verifyPaykeeperWebhook,
@@ -220,6 +222,7 @@ export type IServiceProceedProps =
     };
 
 interface IConstructorProps {
+  checkout: Pick<ProviderCheckout, "run">;
   invoice: Pick<InvoiceService, "findById">;
   paymentIntentsToInvoices: Pick<PaymentIntentsToInvoicesService, "find">;
   settle: (props: ISettlementProps) => Promise<void>;
@@ -227,7 +230,7 @@ interface IConstructorProps {
 
 @injectable()
 export class Service {
-  constructor(@unmanaged() private readonly dependencies?: IConstructorProps) {}
+  constructor(@unmanaged() private readonly dependencies: IConstructorProps) {}
 
   protected async authHeaders() {
     if (!PAYKEEPER_API_LOGIN) {
@@ -327,6 +330,52 @@ export class Service {
     }
   }
 
+  private async paidInvoiceForOrder(
+    orderId: string,
+    paymentId: string,
+    since: Date | string,
+  ) {
+    const start = new Date(since);
+    start.setUTCDate(start.getUTCDate() - 1);
+    const end = new Date();
+    end.setUTCDate(end.getUTCDate() + 1);
+    const params = new URLSearchParams({
+      query: orderId,
+      start_date: start.toISOString().slice(0, 10),
+      end_date: end.toISOString().slice(0, 10),
+    });
+    const response = await fetch(
+      `${PAYKEEPER_BASE_URL}/info/invoice/search/?${params}`,
+      { headers: await this.authHeaders() },
+    );
+    if (!response.ok)
+      throw new Error("Internal error. PayKeeper invoice lookup failed");
+    const rows = z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          orderid: z.string(),
+          paymentid: z.coerce.string().nullable(),
+          status: z.string(),
+        }),
+      )
+      .parse(await response.json());
+    const matches = rows.filter(
+      (row) =>
+        row.orderid === orderId &&
+        row.paymentid === paymentId &&
+        row.status === "paid",
+    );
+    if (matches.length !== 1)
+      throw new Error(
+        "Conflict error. PayKeeper has no unique confirmed invoice for this attempt",
+      );
+    const invoice = await this.getInvoiceData(matches[0].id);
+    if (String(invoice.id) !== matches[0].id)
+      throw new Error("Conflict error. PayKeeper invoice ID changed");
+    return invoice;
+  }
+
   async proceed(props: IServiceProceedProps) {
     if (!RBAC_SECRET_KEY) {
       throw new Error("Configuration error. RBAC secret key not found");
@@ -355,21 +404,6 @@ export class Service {
         throw new Error(
           "Validation error. PayKeeper supports RUB payments only",
         );
-      let invoice = await invoiceApi.create({
-        data: {
-          amount: props.entity.amount,
-          status: "open",
-          successUrl: PAYKEEPER_SUCCESS_URL || NEXT_PUBLIC_HOST_SERVICE_URL,
-          cancelUrl: PAYKEEPER_FAIL_URL || NEXT_PUBLIC_HOST_SERVICE_URL,
-          provider: "paykeeper",
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
       const paymentData: Omit<IPayKeeperPaymentData, "token"> = {
         pay_amount: providerMinorUnits(props.entity.amount) / 100,
         client_email: props.email,
@@ -386,102 +420,75 @@ export class Service {
         },
       };
 
-      try {
-        const securityToken = await this.getSecurityToken();
+      const securityToken = await this.getSecurityToken();
+      return this.dependencies.checkout.run(
+        props.entity,
+        {
+          amount: props.entity.amount,
+          status: "open",
+          successUrl: PAYKEEPER_SUCCESS_URL || NEXT_PUBLIC_HOST_SERVICE_URL,
+          cancelUrl: PAYKEEPER_FAIL_URL || NEXT_PUBLIC_HOST_SERVICE_URL,
+          provider: "paykeeper",
+        },
+        async (invoice) => {
+          const formData = new URLSearchParams();
 
-        const formData = new URLSearchParams();
-
-        Object.entries(paymentData).forEach(([key, value]) => {
-          if (value !== undefined && value !== null) {
-            if (key === "service_name" && typeof value === "object") {
-              formData.append(key, JSON.stringify(value));
-            } else {
-              formData.append(key, String(value));
+          Object.entries(paymentData).forEach(([key, value]) => {
+            if (value !== undefined && value !== null) {
+              if (key === "service_name" && typeof value === "object") {
+                formData.append(key, JSON.stringify(value));
+              } else {
+                formData.append(key, String(value));
+              }
             }
+          });
+
+          formData.append("token", securityToken);
+
+          const response = await fetch(
+            `${PAYKEEPER_BASE_URL}/change/invoice/preview/`,
+            {
+              method: "POST",
+              headers: await this.authHeaders(),
+              body: formData,
+            },
+          );
+
+          const paykeeperResponse: IPayKeeperPaymentResponse = z
+            .object({
+              invoice_id: z.string().optional(),
+              invoice_url: z.httpUrl().optional(),
+              result: z.string().optional(),
+              msg: z.string().optional(),
+            })
+            .parse(await response.json());
+
+          if (
+            response.status < 500 &&
+            paykeeperResponse.result === "fail" &&
+            !paykeeperResponse.invoice_id
+          ) {
+            const errorMessage = paykeeperResponse.msg || "Unknown error";
+            throw new ProviderCheckoutRejected(
+              `Internal error. PayKeeper invoice creation failed: ${errorMessage}`,
+            );
           }
-        });
 
-        formData.append("token", securityToken);
-
-        const response = await fetch(
-          `${PAYKEEPER_BASE_URL}/change/invoice/preview/`,
-          {
-            method: "POST",
-            headers: await this.authHeaders(),
-            body: formData,
-          },
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            `Internal error. PayKeeper API error: ${response.status} ${response.statusText}`,
-          );
-        }
-
-        const paykeeperResponse: IPayKeeperPaymentResponse = z
-          .object({
-            invoice_id: z.string().optional(),
-            invoice_url: z.httpUrl().optional(),
-            result: z.string().optional(),
-            msg: z.string().optional(),
-          })
-          .parse(await response.json());
-
-        if (paykeeperResponse.result === "fail") {
-          const errorMessage = paykeeperResponse.msg || "Unknown error";
-          throw new Error(
-            `Internal error. PayKeeper invoice creation failed: ${errorMessage}`,
-          );
-        }
-
-        if (!paykeeperResponse.invoice_id || !paykeeperResponse.invoice_url) {
-          throw new Error(
-            "Internal error. PayKeeper invoice creation failed: missing required fields",
-          );
-        }
-
-        const paykeeperInvoiceId = paykeeperResponse.invoice_id;
-
-        if (!paykeeperInvoiceId) {
-          throw new Error(
-            "Internal error. PayKeeper invoice creation failed: missing required fields",
-          );
-        }
-
-        invoice = await invoiceApi.update({
-          id: invoice.id,
-          data: {
-            ...invoice,
-            providerId: paykeeperInvoiceId,
+          if (
+            !response.ok ||
+            !paykeeperResponse.invoice_id ||
+            !paykeeperResponse.invoice_url
+          ) {
+            throw new Error(
+              "Internal error. PayKeeper did not confirm invoice creation",
+            );
+          }
+          return {
+            providerId: paykeeperResponse.invoice_id,
             paymentUrl: paykeeperResponse.invoice_url,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-        if (!invoice) {
-          throw new Error("Not Found error. Invoice not found");
-        }
-
-        await paymentIntentsToInvoicesApi.create({
-          data: {
-            paymentIntentId: props.entity.id,
-            invoiceId: invoice.id,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-        return invoice;
-      } catch (error) {
-        throw error;
-      }
+          };
+        },
+      );
     } else {
       const event = verifyPaykeeperWebhook({
         data: props.data,
@@ -515,15 +522,22 @@ export class Service {
       const invoice = await this.dependencies.invoice.findById({
         id: links[0].invoiceId,
       });
-      if (!invoice || invoice.provider !== "paykeeper" || !invoice.providerId)
+      if (!invoice || invoice.provider !== "paykeeper")
         throw new Error(
           "Validation error. PayKeeper invoice not found or has another provider",
         );
-      const providerInvoice = await this.getInvoiceData(invoice.providerId);
+      const providerInvoice = invoice.providerId
+        ? await this.getInvoiceData(invoice.providerId)
+        : await this.paidInvoiceForOrder(
+            event.orderid,
+            event.id,
+            invoice.createdAt,
+          );
       await this.dependencies.settle({
         event,
         invoiceId: invoice.id,
-        providerId: invoice.providerId,
+        providerId: invoice.providerId ?? String(providerInvoice.id),
+        ...(!invoice.providerId && { recoverProviderId: true as const }),
         providerInvoice,
       });
       return { ok: true, acknowledgment: event.acknowledgment };

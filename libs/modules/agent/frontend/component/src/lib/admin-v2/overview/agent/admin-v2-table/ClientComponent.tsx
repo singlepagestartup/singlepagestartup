@@ -17,11 +17,13 @@ export function Component(props: IComponentProps) {
       <h1 className="text-3xl font-bold tracking-tight capitalize">Agent</h1>
 
       <ParentComponent
+        language={props.language}
         isServer={false}
         variant="admin-v2-table"
         adminForm={(adminProps) => {
           return (
             <AdminForm
+              language={props.language}
               isServer={false}
               data={adminProps.data}
               variant="admin-v2-form"

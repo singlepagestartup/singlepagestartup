@@ -21,7 +21,6 @@ import {
   storefrontOrderButtonsMetadataKey,
   storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model";
-import { orderFileReviewInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import userEvent from "@testing-library/user-event";
 import {
   mockChatComponentState,
@@ -49,11 +48,92 @@ import {
 } from "./test-utils";
 
 jest.mock(
-  "../../../../../../ecommerce-module/order/create-default/customer-work/ResultReview",
+  "../../../../../../ecommerce-module/order/create-default/customer-work/OrderResult",
   () => ({
-    ResultReview: () => <p>Review order files</p>,
+    OrderResult: () => <p>Review order files</p>,
   }),
 );
+
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/navigation"),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+describe("Product attached to a question", () => {
+  const product = {
+    storeId: "5fc83aa0-85fb-4053-a46a-4166855a3e6e",
+    productId: "12b9ae07-2294-480e-991b-a57f3d9db4b1",
+    offerId: "12f506a0-362c-451b-a5c3-51f96617d496",
+    title: { en: "Coffee" },
+    configurationKey: "500 g",
+  };
+  const entryId = "card-entry";
+  // The "Ask a question" link may already be open when the app is updated.
+  const key = "sps:question-product:subject-1:chat-1:thread-1:card-entry";
+  beforeEach(() => {
+    resetChatComponentMocks();
+    sessionStorage.setItem(key, JSON.stringify(product));
+    window.history.replaceState(null, "", "/?question=" + entryId);
+  });
+  afterEach(() => {
+    sessionStorage.removeItem(key);
+    window.history.replaceState(null, "", "/");
+  });
+  it("sends the reference with the question and keeps the accepted label on the message", async () => {
+    renderComponent("customer-work", {
+      socialModuleMessagesAndActionsQuery: [
+        {
+          type: "message",
+          data: {
+            id: "sent",
+            variant: "customer-work",
+            description: "Earlier question",
+            metadata: {
+              attachedProduct: {
+                ...product,
+                slug: "coffee",
+                sku: "COF-500",
+                kind: "physical",
+                type: "one_off",
+                title: { en: "Original coffee" },
+                order: true,
+              },
+            },
+          },
+        },
+      ],
+    });
+    expect(await screen.findByText("Coffee · 500 g")).toBeTruthy();
+    expect(screen.getByText("Original coffee · 500 g")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "When is it available?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(mockMessageCreateMutate).toHaveBeenCalled());
+    const [request, callbacks] = mockMessageCreateMutate.mock.calls[0];
+    const { title, configurationKey, ...reference } = product;
+    expect(request.data.metadata.attachedProduct).toEqual(reference);
+    act(() => callbacks.onSuccess({ id: "saved" }));
+    expect(screen.queryByRole("button", { name: "Remove product" })).toBeNull();
+    expect(screen.queryByText("Coffee · 500 g")).toBeNull();
+    expect(screen.getByText("Original coffee · 500 g")).toBeTruthy();
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+  it("scopes the draft to this thread and entry and lets the buyer remove it", async () => {
+    const view = renderComponent("customer-work");
+    const remove = await screen.findByRole("button", {
+      name: "Remove product",
+    });
+    view.rerenderThread({ id: "another-thread", metadata: {} });
+    expect(screen.queryByRole("button", { name: "Remove product" })).toBeNull();
+    view.rerenderThread({ id: "thread-1", metadata: {} });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove product" }),
+    );
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(remove.isConnected).toBe(false);
+  });
+});
 
 const aiOpponentProfile = {
   id: "assistant-profile-1",
@@ -90,7 +170,7 @@ describe("Service recommendations in Social chat", () => {
       id: messageId,
       variant: "customer-work",
       description: "Two services could help.",
-      workReplyKey: "attempt:aa0edae4-698e-4282-b582-ce9dce1ccb58",
+      workReplyKey: "execution:aa0edae4-698e-4282-b582-ce9dce1ccb58",
       metadata: { [storefrontOrderButtonsMetadataKey]: true },
       interaction: {
         inline_keyboard: [
@@ -114,6 +194,28 @@ describe("Service recommendations in Social chat", () => {
   beforeEach(() => {
     resetChatComponentMocks();
     mockChangeAgentServices.mockReset();
+  });
+
+  it("shows the original button label and actor after the history is reloaded", () => {
+    renderComponent("customer-work", {
+      socialModuleMessagesAndActionsQuery: [
+        {
+          type: "action",
+          data: {
+            id: "selection",
+            variant: "chat-button",
+            payload: {
+              label: "Order a brief",
+              input: { value: "private choice" },
+            },
+            actorProfiles: [{ id: "buyer", title: { en: "Ada" } }],
+          },
+        },
+      ],
+    });
+    expect(screen.getByText(/Ada · Selected · Order a brief/)).toBeTruthy();
+    expect(screen.queryByText(/private choice/)).toBeNull();
+    expect(mockChangeAgentServices).not.toHaveBeenCalled();
   });
 
   it("renders full-width order buttons and opens the returned conversation after one click", async () => {
@@ -180,6 +282,16 @@ describe("Service recommendations in Social chat", () => {
       mockChangeAgentServices.mock.calls[0],
     );
   });
+
+  it.each([true, false])(
+    "shows the staff composer according to the active chat assignment (%s)",
+    (canSendServiceChat) => {
+      renderComponent("customer-work", { staffView: true, canSendServiceChat });
+      expect(Boolean(screen.queryByRole("textbox", { name: "Message" }))).toBe(
+        canSendServiceChat,
+      );
+    },
+  );
 
   it("hides customer order buttons in the staff view", () => {
     renderComponent("customer-work", {
@@ -370,7 +482,7 @@ describe("Social thread context", () => {
   beforeEach(() => resetChatComponentMocks());
 
   const rateMessageId = "9d2123d3-f25a-4aad-9073-52471d9aab84";
-  const meteredOrder = {
+  const fundedWork = {
     chatId: "chat-1",
     threadId: "thread-1",
     storeId: "store-1",
@@ -379,15 +491,13 @@ describe("Social thread context", () => {
     status: "active",
     assignment: "assistant",
     customerPays: true,
-    canApproveRate: true,
-    ratePromptMessageId: rateMessageId,
     price: { key: "a".repeat(64) },
     workflow: { title: "Business brief", stageTitle: "Intake" },
   };
 
   function rateMessage({
     id = rateMessageId,
-    priceKey = meteredOrder.price.key,
+    priceKey = fundedWork.price.key,
     description = "Перед началом работы подтвердите тариф.",
     label = "Подтвердить тариф",
     callback = customerWorkRateCallback(id),
@@ -399,14 +509,10 @@ describe("Social thread context", () => {
         variant: "customer-work",
         createdAt: new Date(),
         description,
-        workReplyKey: customerWorkRatePromptKey(
-          meteredOrder.taskId,
-          1,
-          priceKey,
-        ),
+        workReplyKey: customerWorkRatePromptKey(fundedWork.taskId, 1, priceKey),
         metadata: {
           customerWorkRatePrompt: {
-            taskId: meteredOrder.taskId,
+            taskId: fundedWork.taskId,
             priceKey,
             maximum: "15",
           },
@@ -419,7 +525,7 @@ describe("Social thread context", () => {
   }
 
   it("keeps an empty order conversation empty until the agent sends a message", () => {
-    mockCustomerWork.mockReturnValue({ data: meteredOrder });
+    mockCustomerWork.mockReturnValue({ data: fundedWork });
     renderComponent("customer-work", { language: "ru" });
     expect(screen.getByText("Сообщений пока нет")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Начало работы" })).toBeNull();
@@ -429,79 +535,9 @@ describe("Social thread context", () => {
     expect(mockChangeCustomerWork).not.toHaveBeenCalled();
   });
 
-  it("approves the exact saved message from its inline keyboard", async () => {
-    mockCustomerWork.mockReturnValue({ data: meteredOrder });
-    const thread = renderComponent("customer-work", {
-      language: "ru",
-      socialModuleMessagesAndActionsQuery: [
-        rateMessage({
-          id: "a4ef79ed-f2f7-4db1-87ec-beeb4512d642",
-          priceKey: "b".repeat(64),
-          description: "Предыдущий тариф.",
-        }),
-        rateMessage(),
-        rateMessage({
-          id: "3e19abaf-5e6a-4613-aed9-1090559ebaec",
-          description: "Старое подтверждение по той же ставке.",
-        }),
-        rateMessage({
-          id: "63475bf5-4339-43ad-a5ef-fc7c209f4ef7",
-          description: "Сообщение с неверной кнопкой.",
-          callback: customerWorkRateCallback(rateMessageId),
-        }),
-      ],
-    });
-    const timeline = within(screen.getByRole("log", { name: "Сообщения" }));
-    const message = timeline
-      .getByText("Перед началом работы подтвердите тариф.")
-      .closest("article");
-    expect(message).toBeTruthy();
-    expect(
-      screen.getAllByRole("button", { name: "Подтвердить тариф" }),
-    ).toHaveLength(1);
-    const button = within(message!).getByRole("button", {
-      name: "Подтвердить тариф",
-    });
-    expect(button.getAttribute("type")).toBe("button");
-    expect(Array.from(button.classList)).toEqual(
-      expect.arrayContaining(["w-full", "text-sm", "py-2", "px-4"]),
-    );
-    expect(button.closest("form")).toBeNull();
-    expect(timeline.getByText("Предыдущий тариф.")).toBeTruthy();
-    expect(mockChangeCustomerWork).not.toHaveBeenCalled();
-
-    fireEvent.click(button);
-    await waitFor(() => {
-      expect(mockChangeCustomerWork).toHaveBeenCalledWith({
-        id: "subject-1",
-        data: {
-          operation: "approve-budget",
-          storeId: meteredOrder.storeId,
-          taskId: meteredOrder.taskId,
-          messageId: rateMessageId,
-          priceKey: meteredOrder.price.key,
-          maximum: "15",
-          operationKey: expect.any(String),
-        },
-      });
-      expect(button.hasAttribute("disabled")).toBe(true);
-    });
-
+  it("keeps issued metered orders text-first even in threads with an old rate prompt", async () => {
     mockCustomerWork.mockReturnValue({
-      data: { ...meteredOrder, rateApproved: true },
-    });
-    thread.rerenderThread({ id: meteredOrder.threadId });
-    expect(
-      screen.getByText("Перед началом работы подтвердите тариф."),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Подтвердить тариф" }),
-    ).toBeNull();
-  });
-
-  it("prevents visitors without spending permission from approving a saved rate", () => {
-    mockCustomerWork.mockReturnValue({
-      data: { ...meteredOrder, canApproveRate: false },
+      data: { ...fundedWork, meteredOrder: true },
     });
     renderComponent("customer-work", {
       socialModuleMessagesAndActionsQuery: [
@@ -509,45 +545,79 @@ describe("Social thread context", () => {
           description: "Approve the rate before work starts.",
           label: "Approve rate",
         }),
+        {
+          type: "message",
+          data: {
+            id: "agent-message",
+            variant: "customer-work",
+            description: "Tell me about your business.",
+          },
+        },
+        {
+          type: "message",
+          data: {
+            id: "wallet-message",
+            variant: "customer-work",
+            description:
+              "Work is paused until you add funds to your USD wallet.",
+          },
+        },
       ],
     });
+
+    const timeline = within(screen.getByRole("log", { name: "Messages" }));
+    expect(timeline.getByText("Tell me about your business.")).toBeTruthy();
     expect(
-      screen.getByText("Approve the rate before work starts."),
+      timeline.getByText(
+        "Work is paused until you add funds to your USD wallet.",
+      ),
     ).toBeTruthy();
-    const button = screen.getByRole("button", { name: "Approve rate" });
-    expect(button.hasAttribute("disabled")).toBe(true);
-    fireEvent.click(button);
+    expect(
+      timeline.queryByText("Approve the rate before work starts."),
+    ).toBeNull();
+    expect(timeline.queryByRole("button", { name: "Approve rate" })).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "We build furniture." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(mockMessageCreateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ description: "We build furniture." }),
+        }),
+        expect.anything(),
+      ),
+    );
     expect(mockChangeCustomerWork).not.toHaveBeenCalled();
   });
 
-  it("uses the saved button label and retries a failed approval with the same operation key", async () => {
-    mockCustomerWork.mockReturnValue({ data: meteredOrder });
-    mockChangeCustomerWork.mockRejectedValueOnce(new Error("Request failed"));
+  it("renders the budget prompt as text and sends assent as a message", async () => {
+    const prompt = "Reply in chat with I approve the rate to continue.";
+    mockCustomerWork.mockReturnValue({ data: fundedWork });
     renderComponent("customer-work", {
-      language: "ru",
       socialModuleMessagesAndActionsQuery: [
-        rateMessage({ label: "Принять тариф" }),
+        rateMessage({ description: prompt, label: "Approve rate" }),
       ],
     });
-    const button = screen.getByRole("button", { name: "Принять тариф" });
-    fireEvent.click(button);
-    fireEvent.click(button);
 
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Не удалось подтвердить тариф.",
-    );
-    expect(mockChangeCustomerWork).toHaveBeenCalledTimes(1);
-    expect(button.hasAttribute("disabled")).toBe(false);
+    const timeline = within(screen.getByRole("log", { name: "Messages" }));
+    expect(timeline.getByText(prompt)).toBeTruthy();
+    expect(timeline.queryByRole("button", { name: "Approve rate" })).toBeNull();
 
-    fireEvent.click(button);
-    await waitFor(() => {
-      expect(button.hasAttribute("disabled")).toBe(true);
-      expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "I approve the rate" },
     });
-    expect(mockChangeCustomerWork).toHaveBeenCalledTimes(2);
-    expect(mockChangeCustomerWork.mock.calls[1]).toEqual(
-      mockChangeCustomerWork.mock.calls[0],
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(mockMessageCreateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ description: "I approve the rate" }),
+        }),
+        expect.anything(),
+      ),
     );
+    expect(mockChangeCustomerWork).not.toHaveBeenCalled();
   });
 
   it("renders the persisted payment confirmation and the customer reply as chat messages", async () => {
@@ -906,51 +976,6 @@ describe("Social thread context", () => {
     expect(screen.queryByRole("heading", { name: "Private notes" })).toBeNull();
   });
 
-  it("places the review controls only in the newest agent prompt for the preview", () => {
-    const scope = { storeId: "store-1", taskId: "task-1", orderId: "order-1" };
-    const fileId = "1afa2a3e-d105-4a98-a51d-8a4b2d458c26";
-    mockCustomerWork.mockReturnValue({
-      data: {
-        ...scope,
-        chatId: "chat-1",
-        threadId: "thread-1",
-        status: "active",
-        assignment: "assistant",
-        workflow: { title: "Cover", stageTitle: "Review", orderStep: "review" },
-      },
-    });
-    mockOrderWorkRead.mockReturnValue({
-      data: { ...scope, state: "awaiting-result", files: [{ id: fileId }] },
-    });
-    renderComponent("customer-work", {
-      socialModuleMessagesAndActionsQuery: [
-        "First request",
-        "Please review again",
-      ].map((description, index) => ({
-        type: "message",
-        data: {
-          id: String(index),
-          description,
-          variant: "customer-work",
-          workReplyKey: "reply-" + index,
-          createdAt: new Date(1000 + index),
-          metadata: { orderResultFileId: fileId },
-          interaction: orderFileReviewInteraction(fileId, false),
-        },
-      })),
-    });
-    const controls = screen.getByText("Review order files");
-    expect(
-      screen
-        .getByText("Please review again")
-        .closest("article")
-        ?.contains(controls),
-    ).toBe(true);
-    expect(
-      screen.getByText("First request").closest("article")?.contains(controls),
-    ).toBe(false);
-  });
-
   it("opens the full brief draft from the review message", async () => {
     const scope = { storeId: "store-1", taskId: "task-1", orderId: "order-1" };
     const fileId = "1afa2a3e-d105-4a98-a51d-8a4b2d458c26";
@@ -961,7 +986,7 @@ describe("Social thread context", () => {
         chatId: "chat-1",
         threadId: "thread-1",
         status: "active",
-        workflow: { title: "Brief", stageTitle: "Review", orderStep: "review" },
+        workflow: { title: "Brief", stageTitle: "Review" },
       },
     });
     mockOrderWorkRead.mockReturnValue({
@@ -969,7 +994,13 @@ describe("Social thread context", () => {
         ...scope,
         state: "awaiting-result",
         files: [
-          { id: fileId, includedInWork: true, previewMimeType: "text/plain" },
+          {
+            id: fileId,
+            name: "Brief draft v1.txt",
+            includedInWork: true,
+            preview: { id: fileId, path: "/artifact" },
+            previewMimeType: "text/plain",
+          },
         ],
       },
     });
@@ -984,10 +1015,9 @@ describe("Social thread context", () => {
             id: "draft-1",
             description: "Read the brief draft.",
             variant: "customer-work",
-            workReplyKey: "attempt:draft-1",
+            workReplyKey: "execution:draft-1",
             createdAt: new Date(),
             metadata: { orderResultFileId: fileId },
-            interaction: orderFileReviewInteraction(fileId, false),
           },
         },
       ],
@@ -1067,7 +1097,7 @@ describe("Social thread context", () => {
         storeId: "store-1",
         taskId: "task-1",
         state: "awaiting-result",
-        files: [{ id: "file-1", legacyMessageId: "version-1" }],
+        files: [{ id: "file-1", preview: { id: "file-1", path: "/artifact" } }],
       },
     });
     renderComponent("default", {
@@ -1079,7 +1109,7 @@ describe("Social thread context", () => {
             id: "message-1",
             variant: "customer-work",
             description: "Order is ready",
-            metadata: { customerWorkResultVersionId: "version-1" },
+            metadata: { orderResultFileId: "file-1" },
             createdAt: new Date("2026-01-01T10:00:00.000Z"),
           },
         },

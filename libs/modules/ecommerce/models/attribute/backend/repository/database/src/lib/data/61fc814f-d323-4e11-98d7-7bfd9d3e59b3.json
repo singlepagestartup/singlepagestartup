@@ -3,10 +3,12 @@
   "createdAt": "2025-01-24T23:52:03.739Z",
   "updatedAt": "2025-11-15T09:32:28.635Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "990",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {
     "en": ""
   },

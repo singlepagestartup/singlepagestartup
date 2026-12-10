@@ -3,10 +3,12 @@
   "createdAt": "2025-12-21T10:54:18.437Z",
   "updatedAt": "2026-03-05T10:19:26.849Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "1",
   "boolean": false,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "Pro Subscription | 1 Telegram Star",
   "slug": "compact-amethyst-ermine"

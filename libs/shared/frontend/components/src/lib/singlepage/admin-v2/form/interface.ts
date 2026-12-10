@@ -1,5 +1,6 @@
 import { ISpsComponentBase } from "@sps/ui-adapter";
 import { IFindByIdProps } from "@sps/shared-frontend-api";
+import type { IRelationSection } from "./relations";
 import { ReactNode } from "react";
 import { UseFormReturn } from "react-hook-form";
 
@@ -50,6 +51,8 @@ type IComponentBaseProps<
   className?: string;
   /** Explicit entity id for title/meta rendering. */
   id?: string;
+  /** Heading for a record viewer or specialized editor. */
+  title?: string;
   /** Module name for data attributes. */
   module?: string;
   /** Model or relation name for title/meta rendering. */
@@ -64,6 +67,8 @@ type IComponentBaseProps<
   panelDepth?: number;
   /** Optional top-level marker for nested panel stacks. */
   isTop?: boolean;
+  standaloneRelationSections?: readonly IRelationSection[];
+  relationSections?: readonly IRelationSection[];
   /** Form body content (fields, relation sections, etc.). */
   children?: ReactNode;
 };

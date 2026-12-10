@@ -96,10 +96,23 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
   (container, assembly) => {
     const modules = assembly.getOrCreate(createModules);
     const module = assembly.getOrCreate(createModule);
+    modules.ecommerce.order.configureStatusDelivery((order, previousStatus) =>
+      container
+        .get<Service>(DI.IService)
+        .orderWork.postStatusChange(order, previousStatus),
+    );
+    modules.ecommerce.order.configurePaymentDelivery((event) =>
+      container.get<Service>(DI.IService).orderWork.consumePayment(event),
+    );
     modules.ecommerce.attribute.configureHttpUpdateGuard((props, update) =>
       container
         .get<Service>(DI.IService)
         .ecommerceCatalog.guardHttpAttributeUpdate(props, update),
+    );
+    modules.crm.task.configureServiceManager((actorId, task) =>
+      container
+        .get<Service>(DI.IService)
+        .crmWorkspace.serviceChatManager(actorId, task),
     );
     modules.crm.task.configureOrderCompletion(async (task) => {
       await container
@@ -107,9 +120,8 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
           SubjectDI.IEcommerceOrderProceedService,
         )
         .completeDeliveredTask(task);
-      await container
-        .get<Service>(DI.IService)
-        .customerWork.orderSupport.ensure(task);
+      const subject = container.get<Service>(DI.IService);
+      await subject.customerWork.orderSupport.ensure(task);
     });
     container
       .bind<EcommerceCatalog>(SubjectDI.IEcommerceCatalogService)
@@ -118,11 +130,11 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
         return new EcommerceCatalog({
           repository: get<Repository>(DI.IRepository),
           entities: {
-            get "orders-to-products"() {
-              return ecommerce.ordersToProducts;
+            get "orders-to-products-to-stores-to-products"() {
+              return ecommerce.ordersToProductsToStoresToProducts;
             },
-            get "orders-to-billing-module-payment-intents"() {
-              return ecommerce.order.ordersToBillingModulePaymentIntents;
+            get "orders-to-billing-module-payment-intents-to-stores-to-products"() {
+              return ecommerce.ordersToBillingModulePaymentIntentsToStoresToProducts;
             },
             get "subjects-to-ecommerce-module-orders"() {
               return module.subjectsToEcommerceModuleOrders;
@@ -145,8 +157,8 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
             get "stores-to-products"() {
               return ecommerce.storesToProducts;
             },
-            get "offers-to-offers"() {
-              return ecommerce.offersToOffers;
+            get "stores-to-products-to-stores-to-products"() {
+              return ecommerce.storesToProductsToStoresToProducts;
             },
             get "stores-to-attributes"() {
               return ecommerce.storesToAttributes;
@@ -194,7 +206,7 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
             );
           },
           validateWorkTariff: (offerId, expression) =>
-            ecommerce.storesToProducts.workTokenTariff(offerId, expression),
+            ecommerce.storesToProducts.workTariff(offerId, expression),
           get stock() {
             return ecommerce.order.ordersToBillingModulePaymentIntents;
           },

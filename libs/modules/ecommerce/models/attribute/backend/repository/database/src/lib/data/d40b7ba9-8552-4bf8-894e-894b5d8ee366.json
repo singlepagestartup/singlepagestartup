@@ -1,0 +1,15 @@
+{
+  "id": "d40b7ba9-8552-4bf8-894e-894b5d8ee366",
+  "createdAt": "2026-12-08T14:53:05.418Z",
+  "updatedAt": "2026-12-08T14:53:05.418Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "eldest-olive-vole-6936"
+}

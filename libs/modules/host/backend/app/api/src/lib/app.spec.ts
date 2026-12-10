@@ -1,5 +1,7 @@
+import { Hono } from "hono";
 import {
   createAppAssembly,
+  mountApiModules,
   type IExceptionFilter,
 } from "@sps/shared-backend-api";
 import {
@@ -64,6 +66,53 @@ it("resolves Page masks before HTTP startup with the assembly's route sources", 
       data: { routeParams: { "project.custom-content.slug": "example" } },
     });
     expect(describeRoutes).toHaveBeenCalledTimes(1);
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("derives each Host's Page sources from the modules mounted on its HTTP app", async () => {
+  const tenantAssembly = createAppAssembly();
+  const catalogAssembly = createAppAssembly();
+  const filter: IExceptionFilter = {
+    catch: async (error, context) =>
+      context.json({ message: error.message }, 500),
+  };
+  const tenantHost = new App(filter, tenantAssembly);
+  const catalogHost = new App(filter, catalogAssembly);
+  await Promise.all([tenantHost.init(), catalogHost.init()]);
+
+  const tenantApi = new Hono();
+  const catalogApi = new Hono();
+  const content = new Hono();
+  content.get("/items", (c) => c.json({ data: [{ id: "tenant-item" }] }));
+  mountApiModules(tenantApi, {
+    host: tenantHost,
+    tenant: {
+      hono: content,
+      describeRoutes: () => [
+        {
+          route: "/items",
+          resource: { table: "custom.items", columns: ["id"], references: [] },
+        },
+      ],
+    },
+  });
+  mountApiModules(catalogApi, { host: catalogHost });
+
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) =>
+      tenantApi.request(new URL(String(input)).pathname),
+    );
+  try {
+    await expect(
+      createPage(tenantAssembly).routing.find("tenant.items"),
+    ).resolves.toEqual([{ id: "tenant-item" }]);
+    await expect(
+      createPage(catalogAssembly).routing.find("tenant.items"),
+    ).rejects.toThrow("Unknown route source");
+    expect((await catalogApi.request("/api/tenant/items")).status).toBe(404);
   } finally {
     fetch.mockRestore();
   }

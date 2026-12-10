@@ -409,6 +409,76 @@ describe("subscription invalidation timing", () => {
     unsubscribe();
   });
 
+  it("refreshes matching topics and untagged queries for a root resource batch", async () => {
+    const client = makeClient();
+    const route = "/api/rbac/subjects/buyer/billing-module/accounts";
+    const history = [route, "operation=history"];
+    const overview = [route, undefined];
+    const legacy = [route, "legacy"];
+    await seedTopicQuery(client, history, ["billing.transactions"]);
+    await seedTopicQuery(client, overview, ["billing.wallets"]);
+    await seedTopicQuery(client, legacy, []);
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    const unsubscribe = subscription(route, client);
+    try {
+      emit(
+        makeRevalidationState({
+          payload: "/api",
+          topics: ["billing.wallets"],
+          createdAt: new Date(Date.now() + 1).toISOString(),
+        }),
+      );
+      await jest.advanceTimersByTimeAsync(JITTER_MAX_MS);
+      expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual(
+        expect.arrayContaining([overview, legacy]),
+      );
+      expect(invalidate).toHaveBeenCalledTimes(2);
+      invalidate.mockClear();
+      emit(
+        makeRevalidationState({
+          payload: "/api",
+          topics: ["notification.messages"],
+          createdAt: new Date(Date.now() + 1).toISOString(),
+        }),
+      );
+      await jest.advanceTimersByTimeAsync(JITTER_MAX_MS);
+      expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual(
+        [legacy],
+      );
+    } finally {
+      unsubscribe();
+      client.clear();
+    }
+  });
+
+  it("refreshes both sender tabs and the reader from an anonymous collection frame without their chat paths", async () => {
+    const frame = {
+      payload: "/api",
+      topics: ["social.messages"],
+    };
+    // Each browser tab has its own store, subscription registry and QueryClient.
+    for (const [index, subject] of ["sender", "sender", "reader"].entries()) {
+      const client = makeClient();
+      const route = `/api/rbac/subjects/${subject}/social-module/profiles/p-${subject}/chats/test-chat/threads/test-thread/messages`;
+      const key = [route];
+      await seedTopicQuery(client, key, index === 1 ? [] : ["social.messages"]);
+      const dispose = subscription(route, client);
+      try {
+        emit(
+          makeRevalidationState({
+            ...frame,
+            createdAt: new Date(Date.now() + 1).toISOString(),
+          }),
+        );
+        await jest.advanceTimersByTimeAsync(JITTER_MAX_MS);
+        expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      } finally {
+        dispose();
+        client.clear();
+      }
+    }
+  });
+
   it("waits for a chat response body and refreshes once for a burst of topic and route events", async () => {
     const client = makeClient();
     const route = "/api/rbac/subjects/buyer/customer-work/threads/thread";

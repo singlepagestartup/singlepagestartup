@@ -10,6 +10,7 @@ import {
   readStorefrontOrderButtons,
   readStorefrontOrderCallback,
   type IStorefrontConversation,
+  type IAttachedProductReference,
   type TStorefrontDialogTurn,
 } from "@sps/rbac/models/subject/sdk/model";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
@@ -31,6 +32,7 @@ export interface IStorefrontDialogContext {
   senderAccessToken?: string;
   afterCommit: (work: () => Promise<void>) => void;
   quietReopen?: boolean;
+  telegram?: boolean;
   onReply?: (
     conversation: IStorefrontConversation,
     message: Message,
@@ -54,6 +56,7 @@ interface IDialogButton {
 }
 
 interface IDialogReply {
+  productCardReference?: IAttachedProductReference;
   text: string;
   buttons: IDialogButton[][];
 }
@@ -161,10 +164,13 @@ function orderTitle(
   return `${label}${conversation.orderId?.slice(0, 8)} · ${conversation.title}`;
 }
 
-function digest(turn: TStorefrontDialogTurn) {
+function digest(turn: TStorefrontDialogTurn, replyToMessageId?: string) {
   let values: unknown[] = [turn.kind, turn.language];
   if (turn.kind === "text") {
     values = [...values, turn.threadId, turn.text.trim()];
+    if (replyToMessageId) {
+      values.push(replyToMessageId);
+    }
   } else if (turn.kind === "button") {
     values = [...values, turn.threadId, turn.messageId, turn.value];
   }
@@ -184,7 +190,7 @@ export class Service {
     ctx: IStorefrontDialogContext,
   ) {
     const key = `storefront-dialog:${customerId}:${ctx.storeId}:${turn.operationKey}`;
-    const turnDigest = digest(turn);
+    const turnDigest = digest(turn, ctx.replyToMessageId);
     const [[saved], [savedInput]] = await Promise.all([
       this.social.message.find(criteria({ workReplyKey: key })),
       turn.kind === "text"
@@ -308,6 +314,9 @@ export class Service {
           turnDigest,
           text: reply.text,
           interaction: { inline_keyboard: reply.buttons },
+          ...(reply.productCardReference && {
+            productCardReference: reply.productCardReference,
+          }),
         });
       await ctx.onReply?.(conversation, message);
       return { conversation };
@@ -397,7 +406,12 @@ export class Service {
         return publish(current, reply);
       }
       if (action === "product" || action === "service") {
-        const reply = await this.productReply(ctx.storeId, value, language);
+        const reply = await this.productReply(
+          ctx.storeId,
+          value,
+          language,
+          Boolean(ctx.telegram && !current.orderId),
+        );
         return publish(current, reply);
       }
       if (action === "status" || action === "resume") {
@@ -436,9 +450,25 @@ export class Service {
       await ctx.verifyThread?.(current);
     }
     const text = turn.text.trim();
-    const navigation = ctx.files.length
-      ? undefined
-      : storefrontDialogIntent(text);
+    const quotedProduct =
+      current && ctx.replyToMessageId && !current.orderId
+        ? await this.subject.customerWork.productFromCard(
+            current.threadId,
+            ctx.replyToMessageId,
+          )
+        : undefined;
+    if (
+      quotedProduct &&
+      (!text || ctx.files.length || current?.status === "closed")
+    ) {
+      throw new Error(
+        "Validation error. Reply to the product with a text question in an open consultation",
+      );
+    }
+    const navigation =
+      ctx.files.length || quotedProduct
+        ? undefined
+        : storefrontDialogIntent(text);
     if (navigation) {
       const conversation =
         replyTarget ?? (await this.consultation(ctx, current));
@@ -648,6 +678,7 @@ export class Service {
     storeId: string,
     productId: string,
     language: TDialogLanguage,
+    telegram: boolean,
   ): Promise<IDialogReply> {
     const copy = labels[language];
     const { products } = await this.subject.storefront.catalogForStore(storeId);
@@ -666,11 +697,19 @@ export class Service {
       description,
       price ? `${copy.price}: ${price}` : copy.noPrice,
       !product.order && copy.noOrder,
+      telegram &&
+        product.consultation &&
+        (language === "ru"
+          ? "Чтобы задать вопрос об этом товаре, ответьте на это сообщение."
+          : "Reply to this message to ask about this product."),
     ]
       .filter(Boolean)
       .join("\n\n");
     return {
       text,
+      ...(product.consultation && {
+        productCardReference: { storeId, productId, offerId: product.offerId },
+      }),
       buttons: [
         ...(product.order
           ? [[button(`${copy.order} · ${title}`, `sf:order:${productId}`)]]

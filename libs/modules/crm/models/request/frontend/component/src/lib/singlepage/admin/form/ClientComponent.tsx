@@ -71,6 +71,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.formsToRequests
           ? props.formsToRequests({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

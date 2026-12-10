@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className="w-full min-w-0"
     >
       <PresentationLink
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

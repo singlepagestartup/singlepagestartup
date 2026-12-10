@@ -118,7 +118,7 @@ import { Component as Admin } from "./ClientComponent";
 import { Component as AdminV2 } from "../admin-v2/ClientComponent";
 
 describe.each([
-  ["Admin", () => <Admin />],
+  ["Admin", () => <Admin language="en" />],
   ["AdminV2", () => <AdminV2 url="/admin/host" language="ru" />],
 ] as const)("%s role checks", (_, view) => {
   beforeEach(() => {

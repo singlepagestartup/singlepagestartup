@@ -1,0 +1,17 @@
+{
+  "id": "5afd4c8c-c5de-4e6e-809c-1c4121d37891",
+  "createdAt": "2026-12-02T22:06:00.694Z",
+  "updatedAt": "2026-12-02T22:06:00.694Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "extra-olive-sole-298"
+}

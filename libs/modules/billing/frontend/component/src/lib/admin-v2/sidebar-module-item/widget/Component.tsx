@@ -1,14 +1,18 @@
 import { Component as Widget } from "@sps/billing/models/widget/frontend/component";
-import { isAdminRoute } from "@sps/shared-frontend-client-utils";
 
-export function Component(props: { url: string; isServer: boolean }) {
-  const isActive = isAdminRoute(props.url, "billing", "widget");
-
+export function Component(props: {
+  href: string;
+  isActive: boolean;
+  language: string;
+  isServer: boolean;
+}) {
   return (
     <Widget
+      language={props.language}
       isServer={props.isServer}
       variant="admin-v2-sidebar-item"
-      isActive={isActive}
+      isActive={props.isActive}
+      href={props.href}
     />
   );
 }

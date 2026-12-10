@@ -1,4 +1,4 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IModel as IEcommerceModuleOrder,
   IPurchaseDetails,
@@ -33,7 +33,15 @@ export class Service {
       subjectId,
       orders.map((order) => order.id),
     );
-    const closedOfferOrders = await this.ordersWithClosedOffers(retryableIds);
+    const renewableOrderIds = orders
+      .filter(
+        (order) =>
+          order.subscriptionPeriodInvoiceId && !order.subscriptionRevokedAt,
+      )
+      .map(({ id }) => id);
+    const closedOfferOrders = await this.ordersWithClosedOffers(
+      new Set([...retryableIds, ...renewableOrderIds]),
+    );
     const productIdByOrder = new Map<string, string>();
     for (const [orderId, payment] of saved) {
       const product = payment.charges?.find(
@@ -162,7 +170,7 @@ export class Service {
           ? { taskId: work.taskId, storeId: work.storeId }
           : undefined;
       const productId = productIdByOrder.get(order.id);
-      const totals = isTokenPaymentMode(work?.paymentMode)
+      const totals = isMeteredPaymentMode(work?.paymentMode)
         ? { totals: [], unpriced: [] }
         : payment
           ? { totals: payment.totals, unpriced: [] }
@@ -181,7 +189,7 @@ export class Service {
             ? slugByProduct.get(productId)
             : undefined,
           canRepeatPayment:
-            !isTokenPaymentMode(work?.paymentMode) &&
+            !isMeteredPaymentMode(work?.paymentMode) &&
             retryableIds.has(order.id) &&
             !closedOfferOrders.has(order.id),
           ...(nextBySource.has(order.id)
@@ -189,6 +197,7 @@ export class Service {
             : {}),
           ...(payment?.canPayNextPeriod &&
           !nextBySource.has(order.id) &&
+          !closedOfferOrders.has(order.id) &&
           order.subscriptionPeriodInvoiceId &&
           order.subscriptionPeriodEndsAt &&
           new Date(order.subscriptionPeriodEndsAt).getTime() <=
@@ -429,10 +438,13 @@ export class Service {
     );
     for (const orderId of orderIds) {
       const orderLinks = links.filter((link) => link.orderId === orderId);
-      const candidates = intents.filter((intent) =>
-        orderLinks.some(
-          (link) => link.billingModulePaymentIntentId === intent.id,
-        ),
+      const candidates = intents.filter(
+        (intent) =>
+          (intent.checkoutProvider !== "wallet" ||
+            intent.status === "succeeded") &&
+          orderLinks.some(
+            (link) => link.billingModulePaymentIntentId === intent.id,
+          ),
       );
       candidates.sort((left, right) => {
         const paid =

@@ -59,6 +59,8 @@ function setup() {
   ]);
   const services = Array.from({ length: 6 }, (_, index) => ({
     productId: randomUUID(),
+    offerId: randomUUID(),
+    consultation: true,
     slug: `service-${index}`,
     title: { en: `Service ${index + 1}`, ru: `Услуга ${index + 1}` },
     description: { en: "A working brief.", ru: "Рабочий бриф." },
@@ -97,6 +99,7 @@ function setup() {
       description: text,
       metadata: {
         storefrontDialog: true,
+        productCardReference: input.productCardReference,
         storefrontDialogThreadId: conversation.threadId,
         storefrontDialogTurn: { taskId: conversation.taskId, turnDigest },
       },
@@ -120,6 +123,9 @@ function setup() {
       catalogForStore: jest.fn().mockResolvedValue({ products: services }),
     },
     customerWork: {
+      productFromCard: jest.fn(
+        async (_, id) => findMessage(id)?.metadata.productCardReference,
+      ),
       publishStorefrontDialogReply: publish,
       postStorefrontDialogInput: post,
       recentStorefrontOrderMessages: jest
@@ -351,7 +357,7 @@ it("validates and opens a persisted consultant recommendation", async () => {
     variant: "customer-work",
     description: "Это подходящая услуга.",
     metadata: { [storefrontOrderButtonsMetadataKey]: true },
-    workReplyKey: `attempt:${randomUUID()}`,
+    workReplyKey: `execution:${randomUUID()}`,
     interaction: {
       inline_keyboard: [
         [{ text: "Заказать · Услуга 1", callback_data: value }],
@@ -461,6 +467,40 @@ it("rejects replies in the wrong conversation before storing the message", async
   await expect(f.say("Вот файл.")).rejects.toThrow("different conversation");
   expect(f.ctx.openConsultation).not.toHaveBeenCalled();
   expect(f.post).not.toHaveBeenCalled();
+});
+
+it("binds a Telegram reply to the quoted product card even after another card was opened", async () => {
+  const f = setup();
+  f.ctx.telegram = true;
+  await f.say("/catalog");
+  const list = f.navigation();
+  await f.click(list, "sf:product:" + f.services[0].productId);
+  const a = f.navigation();
+  await f.click(list, "sf:product:" + f.services[1].productId);
+  const b = f.navigation();
+  expect(a.metadata.productCardReference).toEqual({
+    storeId: f.ctx.storeId,
+    productId: f.services[0].productId,
+    offerId: f.services[0].offerId,
+  });
+  expect(b.metadata.productCardReference).toEqual({
+    storeId: f.ctx.storeId,
+    productId: f.services[1].productId,
+    offerId: f.services[1].offerId,
+  });
+  const key = randomUUID();
+  f.ctx.replyToMessageId = a.id;
+  await f.say("Какие услуги есть?", key);
+  expect(f.post).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      replyToMessageId: a.id,
+      text: "Какие услуги есть?",
+    }),
+  );
+  f.ctx.replyToMessageId = b.id;
+  await expect(f.say("Какие услуги есть?", key)).rejects.toThrow(
+    "Conflict error",
+  );
 });
 
 it("recovers a missing navigation reply without duplicating the buyer request", async () => {

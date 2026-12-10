@@ -1,3 +1,8 @@
+jest.mock("@sps/shared-backend-api", () => ({
+  ...jest.requireActual("@sps/shared-backend-api"),
+  withConsistencyTransaction: (_db: unknown, run: () => Promise<unknown>) =>
+    run(),
+}));
 import { Handler } from "./mark-read";
 
 function request(messageId: string) {
@@ -17,28 +22,31 @@ function request(messageId: string) {
 }
 
 it("rejects malformed markers before querying the database", async () => {
-  const advanceSocialThreadReadCursor = jest.fn();
+  const readableMessageProfile = jest.fn();
   const handler = new Handler({
-    repository: { advanceSocialThreadReadCursor },
+    repository: { readableMessageProfile },
   } as never);
   await expect(handler.execute(request("invalid"))).rejects.toThrow(
     "valid message ID",
   );
-  expect(advanceSocialThreadReadCursor).not.toHaveBeenCalled();
+  expect(readableMessageProfile).not.toHaveBeenCalled();
 });
 
 it("marks the requested thread for the owner resolved by the route", async () => {
   const marker = "d90885ce-d1c3-4049-9130-ce93b1a88797";
   const repository = {
-    advanceSocialThreadReadCursor: jest.fn().mockResolvedValue(undefined),
+    readableMessageProfile: jest.fn().mockResolvedValue(undefined),
     socialThreadActivity: jest.fn().mockResolvedValue([]),
   };
-  const handler = new Handler({ repository } as never);
+  const handler = new Handler({
+    repository,
+    modules: { social: { profilesToMessages: { markRead: jest.fn() } } },
+  } as never);
 
   await expect(handler.execute(request(marker))).resolves.toEqual({
     data: { threadId: "thread", unreadCount: 0, chatUnreadCount: 0 },
   });
-  expect(repository.advanceSocialThreadReadCursor).toHaveBeenCalledWith({
+  expect(repository.readableMessageProfile).toHaveBeenCalledWith({
     subjectId: "reader",
     chatId: "chat",
     threadId: "thread",

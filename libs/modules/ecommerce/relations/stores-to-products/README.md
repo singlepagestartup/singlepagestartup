@@ -17,23 +17,18 @@ Each record is a seller’s offer for one Product. The generated `sku` identifie
 
 ## Price, delivery and inventory
 
-For a commissioned service, the seller can choose **After accepting the result** in the offer editor and configure an individual-service CRM funnel for that offer. The offer stores this choice in `settings.requiresResultAcceptance`. The cart opens the order discussion while the work is in progress. Once the buyer accepts a version, checkout uses its agreed price and currency. Other offers keep their usual checkout terms.
+To price a one-time service, select its SKU in **Products → Edit → Details and prices → Store offer**. Open **Pricing formula** and select **Per action** or **Fixed price for the result**. The offer saves the mode in `settings.workPaymentMode`. Select the service funnel on the store product. The selection applies to its open SKUs in that store.
+
+For **Fixed price for the result**, choose the currency and enter one positive result price. The price and its currency come from the SKU's existing price attribute. If the SKU has several prices, use **Details and prices** to retain the one for the result. The invoice stage sends the customer a protected draft and opens checkout at the current SKU price. Subsequent catalog edits leave the issued invoice amount intact. The store pays for revisions after settlement.
 
 ### Usage pricing for an agent service
 
-1. In the seller workspace select **Products → Edit → Details and prices → Store offer**. Choose the SKU and save a checkout price of `0` in the wallet currency. The offer owns this numeric price through `stores-to-products-to-attributes`.
-2. Select the offer and open **Pricing formula**. Enter the expression once. The offer owns the formula through `stores-to-products-to-attributes`. Include `provider_usd` to charge for measured work. For example, `provider_usd * topup_tokens / topup_usd * 2` charges twice the provider cost in wallet currency.
-3. Assign the same wallet currency to the funded CRM stages, choose the order formula and publish. The zero checkout price identifies the wallet currency for this offer. Each metered offer has one such price. A separate offer for the same product can have its own fixed price.
+1. Select **Per action**. The editor saves a checkout price of zero in USD.
+2. Enter the reserve per request in USD. The value comes from the Store attribute `work_request_reserve_usd`. The framework brief reserves 2 USD.
+3. Set the offer formula and any Store coefficients it uses. The markup comes from the Store attribute `work_markup_percent`. With `provider_usd * (1 + work_markup_percent / 100)` and a 20% markup, the customer pays $1.20 for $1.00 of work.
+4. Each new Execution reads the current formula and Store coefficients, including on an open order. A formula such as `provider_usd * 1.5` sets a rate specific to that SKU. The store pays the executor in USD. The final price can exceed the reserve.
 
-RBAC Subject captures the formula and its store coefficients for the order. The per-token rates shown before ordering and the charge for a run use the same evaluator. The Agent records provider usage and its cost in USD. The reference wallet top-up supplies the Token/USD exchange rate. Input, output and supported cache operations have separate rates.
-
-Use a decimal point in numeric literals. In a usage formula,
-`provider_usd * topup_tokens / topup_usd` gives the provider cost in Tokens.
-Appending `* 2` charges twice that amount, `* 0.2` charges 20% of it, and
-`* 1.2` adds 20%. The work charge must be proportional to `provider_usd` and
-equal zero when the provider cost is zero.
-
-Orders that already use a published approval or postpayment workflow keep their recorded terms. An offer marked `settings.closedForNewOrders` remains accessible through its existing orders. The optional `settings.fullTextDraftPreview` flag lets those buyers read a generated text draft while the original follows the order’s settlement terms.
+The storefront and chat show USD per million model tokens for input, output and supported cache operations. The buyer’s USD wallet funds measured usage. Numeric literals use a decimal point. A metered tariff must be proportional to provider cost and equal zero when that cost is zero.
 
 The relation service assembles quote and address-suggestion data through injected CRUD readers. The reservation service supplies held quantities. Catalog traversal, attribute grouping and quote rules belong to services; the repository provides ordinary persistence. The bootstrap composes these services without initializing their REST apps.
 
@@ -41,16 +36,16 @@ The offer owns its currency prices through `stores-to-products-to-attributes`. U
 
 ### Formula parameters
 
-| Parameters                                                                                                   | Source and units                                                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unit_price`, `quantity`                                                                                     | Offer price per unit in the selected currency and the main product quantity from the cart. Metered work uses `0` and `1`.                                               |
-| `serviced_qty`, `serviced_subtotal`                                                                          | Number of main-product units covered by the selected service and their share of the main product charge in the selected currency.                                       |
-| `distance_km`                                                                                                | Road distance from the configured shipping origin to the buyer’s address, in kilometres.                                                                                |
-| `length_cm`, `width_cm`, `height_cm`, `weight_kg`                                                            | Outside dimensions and gross weight from the main offer when it has one package type.                                                                                   |
-| `package_1_length_cm`, `package_1_width_cm`, `package_1_height_cm`, `package_1_weight_kg`, `package_1_count` | Values for a specific package type in the main offer. Number package types from 1. The count is per unit of the main product.                                           |
-| `total_weight_kg`, `total_volume_cm3`                                                                        | Gross weight and total outside volume for all packages across the ordered quantity.                                                                                     |
-| `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                                                         |
-| `topup_tokens`, `topup_usd`                                                                                  | Token amount and USD price from the reference wallet top-up. The `wallet-topup-rate` Product → Attribute relation selects the reference credit for the wallet currency. |
+| Parameters                                                                                                   | Source and units                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `unit_price`, `quantity`                                                                                     | Offer price per unit in the selected currency and the main product quantity from the cart. Metered work uses `0` and `1`.         |
+| `serviced_qty`, `serviced_subtotal`                                                                          | Number of main-product units covered by the selected service and their share of the main product charge in the selected currency. |
+| `distance_km`                                                                                                | Road distance from the configured shipping origin to the buyer’s address, in kilometres.                                          |
+| `length_cm`, `width_cm`, `height_cm`, `weight_kg`                                                            | Outside dimensions and gross weight from the main offer when it has one package type.                                             |
+| `package_1_length_cm`, `package_1_width_cm`, `package_1_height_cm`, `package_1_weight_kg`, `package_1_count` | Values for a specific package type in the main offer. Number package types from 1. The count is per unit of the main product.     |
+| `total_weight_kg`, `total_volume_cm3`                                                                        | Gross weight and total outside volume for all packages across the ordered quantity.                                               |
+| `provider_usd`                                                                                               | Measured provider cost in USD for an agent run.                                                                                   |
+| `work_markup_percent`                                                                                        | Numeric store attribute. Zero passes through the provider cost. A value of 20 adds 20% and 100 doubles the customer price.        |
 
 Formulas can also reference a numeric attribute of the store. Use a key
 that starts with a lowercase letter and contains only lowercase letters, digits
@@ -102,36 +97,7 @@ For a later subscription period, the owning Order verifies the paid source invoi
 
 The primary charge includes `unitAmount`, calculated by the server from the product formula for one unit in the selected currency. Quantity-dependent package inputs are recalculated for one unit. A formula that cannot price one unit returns `null`. Older stored quotes may omit this field. Clients show an older charge's amount as a unit price only when its quantity is one. Receipts use each charge's `amount` and the quote total. Display-only `unitAmount` is excluded from the quote version.
 
-The framework seed includes seller prices for five token packages and the Pro subscription. The historical `website` product’s 510 and 590 amounts lack currency links. Assign a currency-specific price to its offer before selling it.
-
-Each token package and Pro also offers two demo services from Single Page Shop. Accelerated electronic account credit costs 20 RUB or 0.25 USD. AI chat setup costs 50 RUB or 0.60 USD per selected unit. Accelerated credit is the configured fulfillment choice and its charge is included in the complete selection; AI chat setup is optional. These demo services do not perform external fulfillment. Their service Products use one-time billing, their offer links charge only the first subscription cycle, and neither needs a postal address. Both services accept either currency when the main offer supports it.
-
-The demo services use the existing store, currency and attribute-key seeds. Their snapshots contain no Subject ownership records or local account references. Store owners can manage their offers through the catalogue; shared Product metadata remains subject to the Product ownership rules.
-
-## Registration grants
-
-An administrator can set `settings.initialGrant: true` on a Store–Product
-association. During authentication the Subject creates one registration Order
-per marked Store and Product. If two Stores issue the same Product, the buyer
-receives two Orders, each with its own PaymentIntent and Invoice. Multiple
-marked SKUs for the same Product in one Store count as one grant.
-
-Registration uses the Product's zero-price attributes and their Billing
-currencies. Subscriptions require a supported interval. Product top-up
-attributes and role links determine the issued credits and access. Physical
-Products need fulfillment and use the ordinary purchase flow. The registration
-operation creates no stock reservation or shipping request.
-
-Only an administrator or operator may enable or change this setting, edit a
-configured Product's attributes or change its associations. Hidden offers do not
-issue new grants. A saved registration Order records which Store issued the
-Product. Re-enabling a grant at that Store preserves the original Order.
-`initialGrantLegacyHistory: true` opts an internal Product into recognition of
-its earlier private, zero-price bootstrap orders. Both flags require an
-administrator. The standard Free association includes this migration setting;
-leave it unset when ordinary purchases of a Product must remain separate from
-registration grants. Recognition checks the single Product, Store, Currency and
-zero settlement graph and preserves its saved IDs.
+The public `wallet-rub-deposit` offer uses one kopeck per unit. The customer enters an amount in rubles and kopecks and chooses a wallet serviced by the bank. The external payment confirmation credits that wallet. Exchange into USD is a separate bank operation. The customer reviews the published rate, fees and amounts before confirming it.
 
 Export these associations with the normal dump and load them with the normal
 seed; the relation's seed configuration remaps both endpoint IDs.
@@ -145,3 +111,17 @@ seed; the relation's seed configuration remaps both endpoint IDs.
 - `admin-select-input`: admin select input for choosing a relation.
 - `admin-table`: admin table listing relations.
 - `admin-table-row`: admin row showing relation fields.
+
+## Bank offers
+
+The bank publishes terms for its service SKU in the Store offer editor or through the Subject SDK. For a transfer it selects one currency. For an exchange it selects a base currency and a quote currency. Each bid or ask gives the price of one unit of the base currency in the quote currency. Omitting a side closes it to new quotes.
+
+Each publication creates an Ecommerce Attribute with the publication time in `datetime` and the rates, fees, quote lifetime and optional expiry in `bankPrice`. The quote’s `versionId` identifies this Attribute. The existing offer-to-attribute relation links it to the SKU. A published SKU stays with its issuing Store and service. The attribute-to-currency relation identifies the base and quote currencies. For a transfer the single currency link identifies both sides. Publishing a new price appends an attribute. The next publication time marks the end of the preceding price. To correct a published rate, publish a replacement on the same offer. Issued quotes keep the version used to price them. PostgreSQL prevents a parent delete from cascading through a published price’s offer and currency links. Unused currencies and ordinary catalog links keep their usual deletion behavior.
+
+The bank saves an issued quote on an Ecommerce Order. Confirmation reads that quote, checks its deadline and wallet assignments, posts the wallet movements, and records the receipt in one transaction. A later publication affects new quotes. Confirming a previously accepted quote with the same operation key returns its receipt. A confirmed exchange also appears in order history.
+
+Each tariff specifies fixed or percentage charges, their payer, currency side and refund policy. A percentage uses the principal quantity on the tariff's chosen side. Entering an exact debit fixes the total taken from the source wallet. Entering an exact credit fixes the recipient's net amount. The quote returns the principal, charges, debit and credit as exact decimal strings. The bank delivers whole target minor units covered by the published price. At an ask of 91 RUB per USD, receiving exactly 10 USD costs 910 RUB before fees. Each percentage fee is rounded separately to the nearest minor unit, with halves rounded up. The server rejects an exact result that the currency increments cannot represent.
+
+A banking SKU uses the published price throughout its history. Retail quotation returns `bank_quote_required` for this SKU and directs the caller to bank quotation.
+
+[Store wallet assignments](../stores-to-billing-module-wallets/README.md) · [Order transaction allocations](../orders-to-billing-module-transactions/README.md)

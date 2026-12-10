@@ -1,0 +1,17 @@
+{
+  "id": "02717704-bb74-4779-bad8-b1b66e3558b7",
+  "createdAt": "2026-12-08T13:31:28.624Z",
+  "updatedAt": "2026-12-08T13:31:28.624Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "educational-gold-crow-4854"
+}

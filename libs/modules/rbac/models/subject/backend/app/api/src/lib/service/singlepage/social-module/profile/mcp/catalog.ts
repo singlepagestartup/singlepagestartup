@@ -10,6 +10,7 @@ import {
   type INormalizedMcpToolResult,
   type ISinglePageStartupMcpSession,
 } from "./singlepagestartup-client";
+import { EXA_MCP_SERVER_ID, ExaMcpSession } from "./exa-client";
 
 interface IServerDescriptor extends Omit<IMcpServerDescriptor, "id"> {
   id: string;
@@ -46,7 +47,7 @@ export interface IProfileMcpCatalogSession {
 export interface IProfileMcpCatalogOpenProps {
   configuredServerIds: readonly string[];
   subjectId?: string;
-  rbacSubjectAuthenticationJwt: string;
+  rbacSubjectAuthenticationJwt?: string;
 }
 
 export class McpCatalogUnavailable extends Error {
@@ -75,9 +76,11 @@ export class Service {
         SINGLEPAGESTARTUP_MCP_SERVER_ID,
         () =>
           this.singlePageStartupMcpClient.openSession({
-            rbacSubjectAuthenticationJwt: props.rbacSubjectAuthenticationJwt,
+            rbacSubjectAuthenticationJwt:
+              props.rbacSubjectAuthenticationJwt ?? "",
           }),
       ],
+      [EXA_MCP_SERVER_ID, async () => new ExaMcpSession()],
     ]);
     for (const connector of this.additionalConnectors) {
       if (connectors.has(connector.descriptor.id)) {

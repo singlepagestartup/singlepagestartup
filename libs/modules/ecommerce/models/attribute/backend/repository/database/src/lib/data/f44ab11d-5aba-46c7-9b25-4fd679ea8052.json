@@ -1,0 +1,17 @@
+{
+  "id": "f44ab11d-5aba-46c7-9b25-4fd679ea8052",
+  "createdAt": "2026-11-20T00:02:45.155Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "impossible-jade-lizard-1626"
+}

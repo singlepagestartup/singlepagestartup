@@ -11,6 +11,7 @@ import { Component as Widget } from "../../widget";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <LogotypesToFileStorageModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Logotype"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Logotype
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.logotypeId } as any}
@@ -45,6 +48,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.fileStorageModuleFileId } as any}
@@ -74,6 +78,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToLogotypes
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -85,6 +90,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -98,6 +104,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Logotype
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.logotypeId } as any}

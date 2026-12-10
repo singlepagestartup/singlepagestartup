@@ -4,6 +4,11 @@ import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
 export const controllerGuardedRoutes: IRouteRule[] = [
   {
     regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/chats\/[0-9a-f-]+\/threads\/[0-9a-f-]+\/presence\/?$/i,
+    methods: ["GET"],
+  },
+  {
+    regexPath:
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/file-storage-module\/files\/[0-9a-f-]+\/content\/?$/i,
     methods: ["GET", "HEAD"],
   },
@@ -23,7 +28,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
     methods: ["GET", "PATCH"],
   },
   {
-    regexPath: /^\/api\/agent\/work-attempts\/[^/]+\/knowledge-index\/?$/,
+    regexPath: /^\/api\/rbac\/executions\/[^/]+\/knowledge-index\/?$/,
     methods: ["POST"],
   },
   {
@@ -73,7 +78,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[^/]+\/stores\/[^/]+\/provider-connections\/?$/,
+      /^\/api\/rbac\/subjects\/[^/]+(?:\/stores\/[^/]+)?\/provider-connections\/?$/,
     methods: ["GET", "POST"],
   },
   {
@@ -126,6 +131,14 @@ export const controllerGuardedRoutes: IRouteRule[] = [
 export const privateCommerceRoutes: IRouteRule[] = [
   {
     regexPath:
+      /^\/api\/(?:billing\/(?:wallets|transactions|transactions-to-transactions|transactions-to-wallets)|ecommerce\/(?:stores-to-billing-module-wallets|orders-to-billing-module-payment-intents-to-billing-module-wallets))(?:\/.*)?$/i,
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/(?:subjects-to-executions|executions(?:-to-(?:billing-module-transactions|crm-module-tasks-to-stages))?)(?:\/.*)?$/i,
+  },
+  {
+    regexPath:
       /^\/api\/billing\/(?:invoices|payment-intents-to-(?:invoices|currencies))(?:\/.*)?$/i,
   },
   { regexPath: /^\/api\/billing\/payment-intents(?:\/.*)?$/i },
@@ -135,7 +148,7 @@ export const privateCommerceRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects-to-(?:ecommerce-module-orders|billing-module-payment-intents)(?:\/.*)?$/i,
+      /^\/api\/rbac\/subjects-to-(?:ecommerce-module-orders|billing-module-(?:payment-intents|transactions|wallets))(?:\/.*)?$/i,
   },
 ];
 
@@ -143,7 +156,7 @@ export const privateCommerceRoutes: IRouteRule[] = [
 const catalogueWriteRoutes: IRouteRule[] = [
   {
     regexPath:
-      /^\/api\/ecommerce\/(stores|products|attributes|attribute-keys|stores-to-products|stores-to-attributes|products-to-attributes|stores-to-products-to-attributes|attribute-keys-to-attributes|attributes-to-billing-module-currencies|offers-to-offers)(?:\/[^/]+)?\/?$/i,
+      /^\/api\/ecommerce\/(stores|products|attributes|attribute-keys|stores-to-products|stores-to-attributes|products-to-attributes|stores-to-products-to-attributes|attribute-keys-to-attributes|attributes-to-billing-module-currencies|stores-to-products-to-stores-to-products)(?:\/[^/]+)?\/?$/i,
     methods: ["POST", "PATCH", "PUT", "DELETE"],
   },
   {
@@ -153,8 +166,20 @@ const catalogueWriteRoutes: IRouteRule[] = [
   },
 ];
 
+export const privateFileOwnershipRoute: IRouteRule = {
+  regexPath: /^\/api\/rbac\/subjects-to-file-storage-module-files(?:\/.*)?$/i,
+};
+
 /** End-user permissions cannot grant these infrastructure operations. */
 export const operatorOnlyRoutes: IRouteRule[] = [
+  {
+    regexPath: /^\/api\/agent\/agents\/cron\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    ...privateFileOwnershipRoute,
+    methods: ["POST", "PATCH", "PUT", "DELETE"],
+  },
   {
     // Chat edits from a Subject use the owner-checked Social operations.
     regexPath:
@@ -192,8 +217,27 @@ export const crmAdminListRoute: IRouteRule = {
   methods: ["GET", "HEAD"],
 };
 
+export const relationAdminListRoute: IRouteRule = {
+  regexPath: /^\/api\/[^/]+\/[^/]+-to-[^/]+\/admin-records\/?$/i,
+  methods: ["GET", "HEAD"],
+};
+
+export const providerIdentityAdminDeletePermissionPath =
+  "/api/rbac/subjects-to-identities/admin-records/[rbac.subjects-to-identities.id]";
+
+const providerIdentityAdminRecordsPath =
+  "/api/rbac/subjects-to-identities/admin-records";
+
+export const providerIdentityAdminDeleteRoute: IRouteRule = {
+  regexPath: new RegExp(`^${providerIdentityAdminRecordsPath}/[^/]+/?$`, "i"),
+  methods: ["DELETE"],
+};
+
 export const sensitiveRoutes: IRouteRule[] = [
+  privateFileOwnershipRoute,
   crmAdminListRoute,
+  relationAdminListRoute,
+  providerIdentityAdminDeleteRoute,
   ...privateCommerceRoutes,
   {
     regexPath:

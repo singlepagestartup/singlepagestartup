@@ -170,6 +170,8 @@ describe("CloudPayments invoice reconciliation", () => {
     Status: "Completed",
     Amount: 125,
     JsonData: JSON.stringify({ invoiceId: "invoice-1" }),
+    TransactionId: 18055,
+    Currency: "RUB",
     Type: 0,
     Refunded: false,
   };
@@ -196,6 +198,7 @@ describe("CloudPayments invoice reconciliation", () => {
       createdAt: date,
     };
     const invoiceRepository = {
+      walletAmount: jest.fn(async () => String(invoice.amount)),
       lockForSettlement: jest.fn(),
       updateFirstByField: jest.fn(async (_field, _id, data) =>
         Object.assign(invoice, data),
@@ -210,6 +213,7 @@ describe("CloudPayments invoice reconciliation", () => {
       }),
     };
     const repository = {
+      walletAmount: jest.fn(async () => String(intent.amount)),
       withPaymentIntentLock: jest.fn(async (_id, run) => run()),
       withPaymentIntentLocks: jest.fn(async (_ids, run) => run()),
       updateFirstByField: jest.fn(async (_field, _id, data) =>
@@ -239,6 +243,17 @@ describe("CloudPayments invoice reconciliation", () => {
             { invoiceId: invoice.id, paymentIntentId: intent.id },
           ]),
       );
+    jest
+      .spyOn(service.module.paymentIntentsToCurrencies, "find")
+      .mockResolvedValue([
+        { paymentIntentId: intent.id, currencyId: "rub" },
+      ] as any);
+    jest
+      .spyOn(service.module.currency, "findById")
+      .mockResolvedValue({ id: "rub", slug: "rub" } as any);
+    jest
+      .spyOn(service.module.transaction, "recordProviderPayment")
+      .mockResolvedValue({ id: "local-payment" } as any);
     const settle = jest.spyOn(service, "settlePayment");
     const ctx = {
       req: { param: () => intent.id, parseBody: async () => ({ data: "{}" }) },
@@ -269,6 +284,7 @@ describe("CloudPayments invoice reconciliation", () => {
       providerId: invoice.providerId,
       provider: "cloudpayments",
       amount: 125,
+      confirmation: { paymentId: "18055", currency: "RUB" },
     });
     expect(provider).toHaveBeenCalledTimes(1);
   });

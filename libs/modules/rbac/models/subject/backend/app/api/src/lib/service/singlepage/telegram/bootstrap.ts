@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { RBAC_SECRET_KEY, TELEGRAM_SERVICE_BOT_TOKEN } from "@sps/shared-utils";
+import {
+  RBAC_JWT_SECRET,
+  RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
+  RBAC_SECRET_KEY,
+  TELEGRAM_SERVICE_BOT_TOKEN,
+} from "@sps/shared-utils";
 import { IModel as IRbacSubject } from "@sps/rbac/models/subject/sdk/model";
 import { api as rbacModuleIdentityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api } from "@sps/rbac/models/subject/sdk/server";
@@ -28,7 +33,7 @@ import { Service as SubjectsToSocialModuleProfilesService } from "@sps/rbac/rela
 import type { SubjectServiceDependencies } from "../index";
 import { Service as IdentityService } from "@sps/rbac/models/identity/backend/app/api/src/lib/service";
 import { OpenRouter } from "@sps/shared-third-parties";
-import { isUniqueConstraintError } from "@sps/backend-utils";
+import { isUniqueConstraintError, signJwt } from "@sps/backend-utils";
 
 // A lost race against a natural-key unique index is resolved by replaying
 // bootstrap: every step is find-or-create, so the retry observes the row the
@@ -61,7 +66,6 @@ export interface IResult {
   socialModuleThread: ISocialModuleThread;
   registration: boolean;
   isStartCommand: boolean;
-  shouldCheckoutFreeSubscription: boolean;
 }
 
 type IFindById = (props: { id: string }) => Promise<IRbacSubject | null>;
@@ -906,17 +910,31 @@ export class Service {
     return this.retryConflict(props, () => this.executeOnce(props));
   }
 
-  async executeCustomer(fromId: string) {
+  async executeCustomer(fromId: string, issueAccessToken: boolean) {
     const headers = this.getSdkHeaders();
     const { subject } = await this.retryConflict(fromId, () =>
       this.resolveSubject(fromId, headers, true),
     );
-    if (["agent", "hidden", "anonymous"].includes(subject.variant)) {
+    if (subject.variant !== "default") {
       throw new Error(
         "Forbidden error. Telegram customer identity is unavailable",
       );
     }
-    return subject;
+    let senderAccessToken: string | undefined;
+    if (issueAccessToken) {
+      if (!RBAC_JWT_SECRET) {
+        throw new Error("Configuration error. RBAC_JWT_SECRET is not set");
+      }
+      senderAccessToken = await signJwt(
+        {
+          subjectId: subject.id,
+          type: "access",
+          lifetimeInSeconds: RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
+        },
+        RBAC_JWT_SECRET,
+      );
+    }
+    return { id: subject.id, senderAccessToken };
   }
 
   private async retryConflict<T>(
@@ -1325,7 +1343,6 @@ export class Service {
       socialModuleThread: thread,
       registration,
       isStartCommand,
-      shouldCheckoutFreeSubscription: registration || isStartCommand,
     };
   }
 }

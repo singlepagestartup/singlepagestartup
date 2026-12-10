@@ -1,0 +1,15 @@
+{
+  "id": "e4ae7d98-50d0-4f25-9f75-be7166ebe04e",
+  "createdAt": "2026-12-08T14:46:00.406Z",
+  "updatedAt": "2026-12-08T14:46:00.406Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "unique-gold-termite-6637"
+}

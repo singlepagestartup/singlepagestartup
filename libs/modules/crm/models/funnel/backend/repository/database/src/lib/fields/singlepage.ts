@@ -15,17 +15,12 @@ export const fields = {
     .timestamp("updated_at", { precision: 3 })
     .notNull()
     .defaultNow(),
-  storeId: pgCore.uuid("store_id").notNull(),
   name: pgCore.text("name").notNull(),
-  slug: pgCore.text("slug").notNull(),
   kind: pgCore.text("kind").$type<TFunnelKind>().notNull(),
   definition: pgCore
     .jsonb("definition")
     .$type<Omit<IFunnelDefinition, "stages">>()
     .notNull(),
-  bindings: pgCore
-    .jsonb("bindings")
-    .$type<Pick<IFunnelBindings, "formIds" | "storeWide">>()
-    .notNull(),
+  bindings: pgCore.jsonb("bindings").$type<IFunnelBindings>().notNull(),
   revision: pgCore.integer("revision").notNull().default(1),
 };

@@ -1,3 +1,4 @@
+import { WalletSettlement } from "./wallet-settlement";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import { Service as FulfillmentQuoteOptionsService } from "../startup/fulfillment-quote-options";
@@ -86,6 +87,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get module() {
     return this.appAssembly.getOrCreate(createModule);
+  }
+
+  async promoteBankExchange(id: string) {
+    return this.withStatusDelivery(id, async () => {
+      await this.repository.promoteBankExchange(id);
+      return this.findById({ id });
+    });
+  }
+
+  get walletSettlement() {
+    return new WalletSettlement(this);
   }
 
   get receipts() {
@@ -330,6 +342,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         ) {
           return undefined;
         }
+        if (
+          order.status !== "paying" &&
+          (await this.repository.fulfillmentForOrder(order.id))?.state ===
+            "canceled"
+        ) {
+          return undefined;
+        }
         // The row lock gives one check ownership before project effects run.
         // Hook failure rolls back and leaves the original payment state retryable.
         await props.onPaymentSucceeded(order);
@@ -358,7 +377,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  async cancelUnfulfilledAtDeadline(id: string, taskId: string) {
+  async cancelUnfulfilledWork(id: string, taskId: string) {
     return this.repository.withLifecycleLock(id, async () => {
       const order = await this.findById({ id });
       if (
@@ -370,6 +389,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           "paid",
           "approving",
           "packaging",
+          "delivering",
           "canceling",
           "requested_cancelation",
         ].includes(order.status)
@@ -385,6 +405,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       ) {
         return;
       }
+      if (order.status === "delivering" && work?.kind !== "individual-service")
+        return;
       if (work) {
         await this.repository.patchFulfillment(id, { state: "canceled" });
       }
@@ -403,6 +425,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         order.status !== "canceled" ||
         order.paymentFailureCanceledAt ||
         new Date(order.createdAt) >= props.createdBefore
+      ) {
+        return undefined;
+      }
+      if (
+        order.type === "history" &&
+        (await this.repository.fulfillmentForOrder(order.id))?.kind ===
+          "individual-service"
       ) {
         return undefined;
       }
@@ -452,6 +481,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   private subscriptionPeriodService() {
     return new SubscriptionPeriodService({
+      paymentIntent: this.paymentIntent,
       findByIdExtended: (props) => this.findByIdExtended(props),
       findById: (props) => this.findById(props),
       writeSubscriptionPeriod: (props) =>
@@ -465,6 +495,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     props: IGetExtendedExecuteProps,
   ): Promise<IGetExtendedResult> {
     return new GetExtendedService({
+      walletPayment: (orderId) => this.walletSettlement.savedPayment(orderId),
       findById: ({ id }) => this.findById({ id }),
       findByIdCheckoutAttributes: this.findByIdCheckoutAttributesService,
       findByIdExtendedProduct: ({ id }) =>
@@ -524,7 +555,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         filters: { and: [{ column: "orderId", method: "eq", value: id }] },
       },
     });
-    if (!payments.some((payment) => payment.purchaseSnapshot)) {
+    if (
+      !payments.some((payment) => payment.purchaseSnapshot) &&
+      !(await this.walletSettlement.savedPayment(id))
+    ) {
       return;
     }
     const extended = await this.findByIdExtended({ id });

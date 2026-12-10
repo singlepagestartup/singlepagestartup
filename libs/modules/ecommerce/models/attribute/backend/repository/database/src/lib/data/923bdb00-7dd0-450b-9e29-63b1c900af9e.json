@@ -1,0 +1,15 @@
+{
+  "id": "923bdb00-7dd0-450b-9e29-63b1c900af9e",
+  "createdAt": "2026-12-03T23:32:12.453Z",
+  "updatedAt": "2026-12-03T23:32:12.453Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "unwilling-moccasin-wombat-4088"
+}

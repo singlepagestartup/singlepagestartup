@@ -7,7 +7,6 @@ export function Component(props: IComponentPropsExtended) {
       accountProfile={props.accountProfile}
       accountIdentities={props.accountIdentities}
       accountAvatar={props.accountAvatar}
-      accountBalance={props.accountBalance}
       isServer={props.isServer}
       variant={props.variant}
       data={props.data}

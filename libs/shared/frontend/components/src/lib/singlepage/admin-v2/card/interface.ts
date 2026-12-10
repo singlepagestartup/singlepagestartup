@@ -7,8 +7,10 @@ import { ICountProps } from "@sps/shared-frontend-api";
  * @template M Entity type used for optional data typing.
  * @template V Variant string type (usually `admin-v2-card`).
  */
-export interface IComponentProps<M extends { id?: string }, V>
-  extends ISpsComponentBase {
+export interface IComponentProps<
+  M extends { id?: string },
+  V,
+> extends ISpsComponentBase {
   /** Card render variant. */
   variant: V;
   /** Optional API `count` params/options for card-level counters/metrics. */
@@ -30,6 +32,8 @@ export interface IComponentProps<M extends { id?: string }, V>
   apiRoute?: string;
   /** Navigation target for "Open model". */
   href?: string;
+  /** Hide the badge when the model has no count operation. */
+  showCount?: boolean;
 }
 
 /**

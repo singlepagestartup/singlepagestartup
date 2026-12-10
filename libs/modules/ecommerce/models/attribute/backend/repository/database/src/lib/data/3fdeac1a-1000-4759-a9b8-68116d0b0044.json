@@ -1,0 +1,15 @@
+{
+  "id": "3fdeac1a-1000-4759-a9b8-68116d0b0044",
+  "createdAt": "2026-12-08T13:26:07.664Z",
+  "updatedAt": "2026-12-08T13:26:07.664Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "unlikely-plum-gamefowl-3673"
+}

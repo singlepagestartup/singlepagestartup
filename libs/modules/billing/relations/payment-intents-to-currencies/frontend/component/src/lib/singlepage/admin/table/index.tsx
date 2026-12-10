@@ -21,7 +21,13 @@ export function Component(props: IComponentProps) {
       clientApi={clientApi}
       serverApi={serverApi}
       adminForm={(props) => {
-        return <AdminForm isServer={props.isServer} variant="admin-form" />;
+        return (
+          <AdminForm
+            language={props.language}
+            isServer={props.isServer}
+            variant="admin-form"
+          />
+        );
       }}
       {...props}
     />

@@ -109,6 +109,7 @@ describe.each([
   it("prefills both parents and creates a link", async () => {
     render(
       <Form
+        language="en"
         isServer={false}
         variant={variant as any}
         defaultProfileId={profileId}
@@ -138,6 +139,7 @@ describe.each([
   it("preserves persisted endpoints over defaults and edits the link", async () => {
     render(
       <Form
+        language="en"
         isServer={false}
         variant={variant as any}
         defaultProfileId={articleId}
@@ -180,6 +182,7 @@ describe.each([
   it("rejects submission without both endpoints", async () => {
     render(
       <Form
+        language="en"
         isServer={false}
         variant={variant as any}
         defaultProfileId={profileId}
@@ -196,6 +199,7 @@ describe.each([
   it("deletes a persisted relation without mutating its endpoints", () => {
     render(
       <Form
+        language="en"
         isServer={false}
         variant={variant as any}
         data={

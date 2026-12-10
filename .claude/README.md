@@ -622,8 +622,7 @@ When you run `/ralph_plan`, for example, the command spawns several of these in 
 /debug                  → investigate logs, DB state, and git history without editing files
 /create_handoff         → write a handoff document for the next session
 /resume_handoff [file]  → resume work from a handoff document
-/create_worktree        → create an isolated git worktree for implementation
-/local_review           → set up a worktree to review a colleague's branch
+/local_review           → review a branch in the current project directory
 /setup_github_project   → one-time: create the GitHub Project with statuses and labels
 /linear                 → linear ticket/project utilities
 /founder_mode           → post-hoc workflow for experimental features

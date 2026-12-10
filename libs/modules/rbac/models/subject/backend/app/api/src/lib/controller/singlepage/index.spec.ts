@@ -44,7 +44,7 @@ jest.mock("@sps/social/models/profile/sdk/server", () => ({
 }));
 
 import { signJwt } from "@sps/backend-utils";
-import { DefaultApp } from "@sps/shared-backend-api";
+import { DefaultApp, recipientSockets } from "@sps/shared-backend-api";
 import { Controller } from ".";
 import { Handler as ModelFavorites } from "./social-module/profile/find-by-id/chat/find-by-id/openrouter/model-favorites";
 
@@ -99,6 +99,61 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       { id: "subject-owner-profile", subjectId: "subject-owner" },
     ]);
     mockSocialModuleProfileFindById.mockResolvedValue({ id: "profile-owned" });
+  });
+
+  it("returns thread presence to the signed-in member using only profile identifiers", async () => {
+    const threadPresenceMembers = jest
+      .fn()
+      .mockResolvedValue([
+        { subjectId: "member", profileId: "member-profile" },
+      ]);
+    const assertChatAccess = jest.fn();
+    const online = jest
+      .spyOn(recipientSockets, "online")
+      .mockResolvedValue(new Set(["member"]));
+    try {
+      const app = createApp({
+        repository: { threadPresenceMembers },
+        customerWork: { assertChatAccess },
+        isAuthorizedService: { getSubjectId: async () => "subject-owner" },
+      });
+      const path = catalogPath.replace(
+        "/openrouter/models",
+        "/threads/thread-1/presence",
+      );
+      expect(
+        (
+          await app.request(path, {
+            headers: await createHeaders("other-subject"),
+          })
+        ).status,
+      ).toBe(401);
+      expect(online).not.toHaveBeenCalled();
+      const res = await app.request(path, {
+        headers: await createHeaders("subject-owner"),
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toContain("no-store");
+      expect(await res.json()).toEqual({ data: { "member-profile": true } });
+      expect(assertChatAccess).toHaveBeenCalledWith({
+        subjectId: "subject-owner",
+        chatId: "chat-1",
+        threadId: "thread-1",
+        edit: false,
+      });
+      expect(threadPresenceMembers).toHaveBeenCalledWith(
+        {
+          subjectId: "subject-owner",
+          profileId: "profile-owned",
+          chatId: "chat-1",
+          threadId: "thread-1",
+          sharedTaskId: undefined,
+        },
+        undefined,
+      );
+    } finally {
+      online.mockRestore();
+    }
   });
 
   it("publishes typing only for the signed-in profile in an accessible thread", async () => {

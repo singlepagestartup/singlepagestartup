@@ -1,0 +1,15 @@
+{
+  "id": "83e12fe8-e7b1-4a2c-a422-f7d0c8eb0921",
+  "createdAt": "2026-12-08T14:17:22.653Z",
+  "updatedAt": "2026-12-08T14:17:22.653Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "running-lime-rhinoceros-3393"
+}

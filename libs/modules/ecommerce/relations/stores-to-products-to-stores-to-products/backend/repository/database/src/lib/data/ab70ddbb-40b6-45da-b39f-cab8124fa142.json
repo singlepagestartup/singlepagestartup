@@ -1,0 +1,11 @@
+{
+  "id": "ab70ddbb-40b6-45da-b39f-cab8124fa142",
+  "createdAt": "2026-11-17T15:00:19.127Z",
+  "updatedAt": "2026-11-17T15:00:19.127Z",
+  "variant": "delivery",
+  "orderIndex": 1,
+  "className": null,
+  "sourceStoresToProductsId": "219b6466-2913-41d5-bdca-7831de89ce76",
+  "targetStoresToProductsId": "8fe54a42-62c9-417e-b4e0-e0245ae576ca",
+  "recurrence": "first"
+}

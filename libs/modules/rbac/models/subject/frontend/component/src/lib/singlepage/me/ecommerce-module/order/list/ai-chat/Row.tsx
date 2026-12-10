@@ -4,7 +4,7 @@ import { memo, useCallback } from "react";
 import { Component as EcommerceModuleOrder } from "@sps/ecommerce/models/order/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { ReceiptDownload } from "../../ReceiptDownload";
-import { ResultReview } from "../../../../../ecommerce-module/order/create-default/customer-work/ResultReview";
+import { OrderResult } from "../../../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 import type { IOrderRowProps } from "./interface";
 
 export const Component = memo(function Component(props: IOrderRowProps) {
@@ -165,11 +165,7 @@ function StoreWorkDetails({
     );
   }
   return result.data ? (
-    <ResultReview
-      subjectId={subjectId}
-      work={result.data}
-      language={language}
-    />
+    <OrderResult subjectId={subjectId} work={result.data} language={language} />
   ) : (
     <p role="status" className="text-sm text-muted-foreground">
       {language === "ru"

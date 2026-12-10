@@ -27,6 +27,7 @@ export function Component(props: IComponentPropsExtended) {
         <TipTap value={props.data?.description[props.language] || ""} />
       ) : null}
       <FeaturesToFileStorageModuleFiles
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

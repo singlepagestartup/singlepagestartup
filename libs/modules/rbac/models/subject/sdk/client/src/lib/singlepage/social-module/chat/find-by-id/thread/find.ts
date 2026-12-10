@@ -34,6 +34,7 @@ export function action(props: IProps) {
     `social.chats.${props.socialModuleChatId}.messages`,
     `rbac.subjects.${props.id}.social-read`,
     "social.messages",
+    "social.profiles-to-messages",
     "social.chats-to-messages",
     "social.threads-to-messages",
     "social.threads",

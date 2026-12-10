@@ -15,7 +15,7 @@ import {
 import {
   insertSchema as offerLinkInsertSchema,
   type IModel as IOfferLink,
-} from "@sps/ecommerce/relations/offers-to-offers/sdk/model";
+} from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/model";
 import { insertSchema as storeAttributeInsertSchema } from "@sps/ecommerce/relations/stores-to-attributes/sdk/model";
 import { insertSchema as productAttributeInsertSchema } from "@sps/ecommerce/relations/products-to-attributes/sdk/model";
 import { insertSchema as offerAttributeInsertSchema } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
@@ -147,6 +147,10 @@ const translationsSchema = z
 
 export const storeProductUpdateSchema = z
   .object({
+    workflow: z
+      .object({ funnelId: z.uuid(), expectedFunnelId: z.uuid().nullable() })
+      .strict()
+      .optional(),
     language: storeProductLocaleSchema.optional(),
     product: z
       .object({
@@ -180,14 +184,24 @@ export const storeProductUpdateSchema = z
           })
           .strict()
           .optional(),
+        workPayment: z
+          .object({
+            mode: z.enum(["checkout", "metered", "fixed-result"]),
+            expectedMode: z.enum(["metered", "fixed-result"]).nullable(),
+            reserveUsd: money.optional(),
+            markupPercent: money.optional(),
+          })
+          .strict()
+          .optional(),
         prices: priceUpdates,
         newPrices,
         removedPrices,
       })
       .strict()
       .refine(
-        ({ sku, prices, newPrices, removedPrices }) =>
+        ({ sku, workPayment, prices, newPrices, removedPrices }) =>
           Boolean(sku) ||
+          Boolean(workPayment) ||
           prices.length > 0 ||
           newPrices.length > 0 ||
           removedPrices.length > 0,
@@ -200,6 +214,7 @@ export const storeProductUpdateSchema = z
     ({
       product,
       translations,
+      workflow,
       offer,
       priceFormula,
       productPrices,
@@ -209,6 +224,7 @@ export const storeProductUpdateSchema = z
       Boolean(
         product ||
         translations ||
+        workflow ||
         offer ||
         priceFormula ||
         productPrices.length ||
@@ -233,6 +249,7 @@ export interface IStoreProductOffer {
   sku: string;
   variant: IOffer["variant"];
   configurationKey: string;
+  closedForNewOrders?: boolean;
   billingMode?: "fixed" | "formula";
   priceFormula?: { expression: string | null; editable: boolean };
   workCurrencyId?: string;
@@ -277,6 +294,7 @@ export interface IStoreProductDetail extends IStoreProduct {
   priceFormula?: { expression: string | null; editable: boolean };
   orders?: { items: IStoreProductOrder[]; nextOffset?: number };
   funnels?: IStoreProductFunnel[];
+  workflow?: { funnelId: string | null; options: IStoreProductFunnel[] };
   relations?: IStoreProductRelations;
 }
 
@@ -455,7 +473,7 @@ export const catalogEntitySchemas = {
     createdAt: true,
     updatedAt: true,
   }),
-  "offers-to-offers": offerLinkInsertSchema.omit({
+  "stores-to-products-to-stores-to-products": offerLinkInsertSchema.omit({
     id: true,
     createdAt: true,
     updatedAt: true,

@@ -9,7 +9,6 @@ export const variant = "ecommerce-module-order-list-total-default" as const;
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   data: IModel;
-  language: string;
   apiProps?: {
     params?: IProps["IEcommerceModuleOrderTotalProps"];
     options?: Partial<NextRequestOptions>;

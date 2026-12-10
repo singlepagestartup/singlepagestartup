@@ -134,10 +134,10 @@ export class ImportBackendAppApiAsPropertyCasedAppName extends RegexCreator {
     const place = "export const app";
     const placeRegex = /export const app\b/;
 
-    const content = `import { moduleBootstrap as ${props.asPropertyCasedAppName}App } from "${props.importPath}/src/lib/bootstrap";\n\n`;
+    const content = `import { app as ${props.asPropertyCasedAppName}App } from "${props.importPath}";\n\n`;
 
     const contentRegex = new RegExp(
-      `import { moduleBootstrap as ${props.asPropertyCasedAppName}App } from "${props.importPath}/src/lib/bootstrap";`,
+      `import { app as ${props.asPropertyCasedAppName}App } from "${props.importPath}";`,
     );
 
     super({

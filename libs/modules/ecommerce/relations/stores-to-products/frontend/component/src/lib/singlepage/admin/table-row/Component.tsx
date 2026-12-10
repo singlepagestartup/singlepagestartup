@@ -18,6 +18,7 @@ export function Component(props: IComponentPropsExtended) {
       adminForm={() => {
         return (
           <AdminForm
+            language={props.language}
             isServer={false}
             variant="admin-form"
             data={props.data}
@@ -28,6 +29,7 @@ export function Component(props: IComponentPropsExtended) {
 
               return (
                 <StoresToProductsToAttributes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

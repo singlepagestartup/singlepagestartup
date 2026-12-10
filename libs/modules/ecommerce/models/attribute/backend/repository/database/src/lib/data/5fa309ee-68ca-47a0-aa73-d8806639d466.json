@@ -1,0 +1,17 @@
+{
+  "id": "5fa309ee-68ca-47a0-aa73-d8806639d466",
+  "createdAt": "2026-12-08T13:23:57.194Z",
+  "updatedAt": "2026-12-08T13:23:57.194Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "independent-chocolate-skunk-2207"
+}

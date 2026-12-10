@@ -1,0 +1,17 @@
+{
+  "id": "b88a4241-dfbe-4090-b5fd-5242a46466ec",
+  "createdAt": "2026-11-20T00:02:46.690Z",
+  "updatedAt": "2026-11-20T00:02:46.690Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "weak-tan-bobcat-7190"
+}

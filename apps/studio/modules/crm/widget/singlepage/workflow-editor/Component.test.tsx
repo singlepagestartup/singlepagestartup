@@ -34,9 +34,6 @@ test("keeps the selected material operations when a saved draft is reopened", as
         ...newStage("reply"),
         title: "Ответить",
         assignee: "agent",
-        payer: "shop",
-        maxStageAmount: "100",
-        maxRunAmount: "20",
         materials: ["vision"],
       },
     ],
@@ -44,7 +41,6 @@ test("keeps the selected material operations when a saved draft is reopened", as
   const people = [
     { id: "agent", name: "Редактор", initials: "Р", kind: "agent" as const },
   ];
-  const payers = [{ id: "shop", title: "Владелец" }];
   const save = mock((_draft: Workflow) => {});
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
@@ -55,7 +51,6 @@ test("keeps the selected material operations when a saved draft is reopened", as
           key={key}
           initialWorkflow={data}
           people={people}
-          payers={payers}
           language={language}
           onSave={save}
         />,
@@ -101,7 +96,7 @@ test("keeps the selected material operations when a saved draft is reopened", as
     expect(checkbox("Analyze an image").checked).toBe(false);
     expect(checkbox("Transcribe audio").checked).toBe(true);
     expect(host.textContent).toContain(
-      "Charges are based on actual model usage",
+      "Choose how AI processes materials before replying.",
     );
     await act(async () => label("Transcribe audio").click());
     const cleared = await submit();

@@ -8,6 +8,7 @@ export function Component(
 ) {
   return (
     <EcommerceModuleWidget
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{

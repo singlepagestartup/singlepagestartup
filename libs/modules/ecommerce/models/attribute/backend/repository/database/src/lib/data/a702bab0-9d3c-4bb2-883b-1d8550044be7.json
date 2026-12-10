@@ -1,0 +1,17 @@
+{
+  "id": "a702bab0-9d3c-4bb2-883b-1d8550044be7",
+  "createdAt": "2026-12-02T22:05:13.388Z",
+  "updatedAt": "2026-12-02T22:05:13.388Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "solid-purple-sheep-5039"
+}

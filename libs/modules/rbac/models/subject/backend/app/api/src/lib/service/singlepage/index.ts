@@ -1,3 +1,8 @@
+import { createService as createExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
+import { createService as createExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
+import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
+import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
+import { WorkPayment } from "./billing/work-payment";
 import { ProtectedFile } from "./protected-file";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
@@ -62,9 +67,6 @@ import type {
 } from "./social-module/profile/ai/context";
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
-import { Service as InitialGrantProducts } from "./billing/initial-grant-products";
-import { Service as FreeSubscription } from "../startup/billing/free-subscription";
-import type { IConstructorProps as IFreeSubscriptionDependencies } from "./billing/free-subscription";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
 import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
@@ -128,8 +130,6 @@ import type {
   IExecuteProps as ITelegramSyncMembershipExecuteProps,
   IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
-import { Service as TelegramCheckoutFreeSubscription } from "../startup/telegram/checkout-free-subscription";
-import type { IExecuteProps as ITelegramCheckoutFreeSubscriptionExecuteProps } from "./telegram/checkout-free-subscription";
 import { Service as ChatSettings } from "../startup/social-module/chat/settings";
 import { Service as ChatOwnership } from "../startup/social-module/chat/ownership";
 import { Service as ChatLifecycleService } from "../startup/social-module/chat/lifecycle";
@@ -157,10 +157,18 @@ import type { IEnsureSocialProfileKnowledgeAccessProps } from "./social-module/p
 import { Service as SocialModuleProfileAvatarUpdate } from "../startup/social-module/profile/avatar";
 import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./social-module/profile/avatar";
 
-import { ProviderConnections } from "./provider-connections";
+import {
+  ProviderConnections,
+  type IProviderConnectionOperations,
+} from "./provider-connections";
+import { WalletAccounts } from "./billing/accounts";
 import { Service as CustomerWork } from "./ecommerce/customer-work";
 import { Service as Storefront } from "./ecommerce/customer-work/storefront";
-import { WorkLedger } from "@sps/billing/models/transaction/backend/app/api/src/lib/service/singlepage/work-ledger";
+import { WorkLedger } from "./billing/work-ledger";
+import { TelegramButtons } from "./telegram/buttons";
+import { ChatInput } from "./social-module/chat/input";
+import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
+import { MessageDelivery } from "./social-module/chat/message-delivery";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
 
 export type SubjectServiceDependencies<Keys extends keyof Service = never> =
@@ -168,6 +176,8 @@ export type SubjectServiceDependencies<Keys extends keyof Service = never> =
 
 @injectable()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  private nativeButtons?: TelegramButtons;
+  private socialMessageDelivery?: MessageDelivery;
   private customerWorkWakeup?: (taskId: string) => void;
 
   get modules() {
@@ -202,8 +212,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new StoreProducts(this);
   }
 
+  providerConnectionOperations?: IProviderConnectionOperations;
+
+  configureProviderConnections(operations: IProviderConnectionOperations) {
+    this.providerConnectionOperations = operations;
+  }
+
   get providerConnections() {
     return new ProviderConnections(this);
+  }
+
+  get walletAccounts() {
+    return new WalletAccounts(this, this.ecommerceOrderProceedService);
   }
 
   get storefront() {
@@ -218,13 +238,109 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.customerWorkWakeup = wake;
   }
 
+  private async workExecutions() {
+    const { createService } =
+      await import("@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap");
+    return createService(this.appAssembly);
+  }
+
+  get messageDelivery() {
+    return (this.socialMessageDelivery ??= new MessageDelivery(this));
+  }
+
+  wakeMessage(messageId: string) {
+    this.messageDelivery.wake(messageId);
+  }
+
+  get telegramButtons() {
+    return (this.nativeButtons ??= new TelegramButtons(this));
+  }
+
+  get chatInput() {
+    return new ChatInput(this);
+  }
+
+  handleChatInput(
+    subjectId: string,
+    input: { kind: "message"; id: string },
+  ): ReturnType<MessageDelivery["handle"]>;
+  handleChatInput(
+    subjectId: string,
+    input: { kind: "action"; id: string },
+  ): Promise<IStorefrontResult>;
+  handleChatInput(
+    subjectId: string,
+    input: { kind: "message" | "action"; id: string },
+  ) {
+    return input.kind === "message"
+      ? this.messageDelivery.handle(subjectId, input.id)
+      : this.chatInput.handleAction(subjectId, input.id);
+  }
+
+  handleMessage(subjectId: string, messageId: string) {
+    return this.handleChatInput(subjectId, { kind: "message", id: messageId });
+  }
+
+  async executeAssignedMessage(
+    subjectId: string,
+    messageId: string,
+    threadId: string,
+  ) {
+    const work = await this.customerWork.pendingForMessage({
+      messageId,
+      threadId,
+      subjectId,
+    });
+    if (!work) return;
+    return (await this.workExecutions()).dispatchAssignedMessage(work);
+  }
+
+  // Compatibility for internal callers that have only the Social pointer.
+  async processCustomerMessage(messageId: string, expectedThreadId?: string) {
+    const work = await this.customerWork.pendingForMessage({
+      messageId,
+      threadId: expectedThreadId,
+    });
+    if (work) return this.handleMessage(work.assigneeId, messageId);
+    return undefined;
+  }
+
+  async findWorkExecution(id: string) {
+    const executions = await this.workExecutions();
+    return executions.findExecution(id);
+  }
+
+  get executionMessages() {
+    return createExecutionMessages(this.appAssembly);
+  }
+
+  get executionStages() {
+    return createExecutionStages(this.appAssembly);
+  }
+
+  get workParticipants() {
+    return createWorkParticipants(this.appAssembly);
+  }
+
+  get workPayment() {
+    return new WorkPayment(this);
+  }
+
   get workLedger() {
     return new WorkLedger(
       this.modules.billing.transaction,
+      this.module.subjectsToBillingModuleTransactions,
+      createExecutionTransactions(this.appAssembly),
+      () => this.workExecutions(),
       this.modules.billing.walletsToCurrencies,
       this.modules.billing.transactionsToWallets,
+      this.modules.billing.transactionsToTransactions,
+      this.modules.ecommerce.ordersToBillingModuleTransactions,
+      this.modules.ecommerce
+        .storesToBillingModuleWalletsToBillingModuleTransactions,
       this.module.subjectsToBillingModuleWallets,
-      (keys, run) => this.repository.withWalletLocks(keys, run),
+      (keys, run) => this.repository.withWalletLocks(keys, run, true),
+      (receipt, orderId) => this.workPayment.allocate(receipt, orderId),
     );
   }
 
@@ -632,7 +748,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "Authentication error. No Subject in authenticated session",
       );
     await this.socialModuleProfileOwnershipEnsure({ subjectId });
-    await this.freeSubscriptionEnsure({ subjectId });
     if (guestToken) {
       await new MergeGuestCart(this, this.customerWork).execute({
         subjectId,
@@ -640,32 +755,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
     }
     return result;
-  }
-
-  async ecommerceModuleProductInitialGrantIncludes(props: {
-    productId: string;
-  }) {
-    return new InitialGrantProducts(
-      this.modules.ecommerce.storesToProducts,
-    ).includes(props.productId);
-  }
-
-  async freeSubscriptionEnsure(props: { subjectId: string }) {
-    await new FreeSubscription(this.getFreeSubscriptionDependencies()).execute({
-      id: props.subjectId,
-    });
-  }
-
-  protected getFreeSubscriptionDependencies(): IFreeSubscriptionDependencies {
-    return {
-      repository: this.repository,
-      module: this.module,
-      modules: this.modules,
-      fulfillPaidOrderInTransaction: (scope) =>
-        this.ecommerceOrderProceedService.fulfillPaidOrderInTransaction(scope),
-      dispatchPaidEffects: (effect) =>
-        this.ecommerceOrderProceedService.dispatchPaidEffects(effect),
-    };
   }
 
   async deleteAnonymousSubjects(props?: IDeleteAnonymousSubjectsExecuteProps) {
@@ -702,9 +791,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         find: (findProps) => this.module.subjectsToRoles.find(findProps),
       },
       {
-        reason: "billing-module-currency",
+        reason: "billing-module-wallet",
         find: (findProps) =>
-          this.module.subjectsToBillingModuleCurrencies.find(findProps),
+          this.module.subjectsToBillingModuleWallets.find(findProps),
       },
     ];
   }
@@ -763,7 +852,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       providerContractPaymentIntentId?: string;
     },
   ) {
-    return new EcommerceOrderCheckout({
+    const result = await new EcommerceOrderCheckout({
       repository: this.repository,
       assertPaymentStage: (subjectId, orderId) =>
         this.orderWork.assertPaymentStage(subjectId, orderId),
@@ -772,6 +861,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       module: this.module,
       modules: this.modules,
     }).execute(props, internal);
+    if (
+      result.billingModule.invoices.some((invoice) => invoice.status === "paid")
+    ) {
+      await this.ecommerceOrderProceedService.fulfillConfirmedCheckout(
+        props.id,
+        props.ecommerceModule.orders.map((order) => order.id),
+        result.billingModule.invoices,
+      );
+    }
+    return result;
   }
 
   async crmModuleFormRequestCreate(props: ICrmFormRequestCreateProps) {
@@ -858,8 +957,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return result;
   }
 
-  async telegramStorefrontCustomer(fromId: string) {
-    return this.telegramBootstrapService().executeCustomer(fromId);
+  async telegramStorefrontCustomer(fromId: string, issueAccessToken: boolean) {
+    return this.telegramBootstrapService().executeCustomer(
+      fromId,
+      issueAccessToken,
+    );
   }
 
   private telegramBootstrapService() {
@@ -918,14 +1020,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       rolesToEcommerceModuleProducts:
         this.module.role.module.rolesToEcommerceModuleProducts,
     }).execute(props);
-  }
-
-  async telegramCheckoutFreeSubscription(
-    props: ITelegramCheckoutFreeSubscriptionExecuteProps,
-  ) {
-    return new TelegramCheckoutFreeSubscription(
-      this.getFreeSubscriptionDependencies(),
-    ).execute(props);
   }
 
   protected getChatLifecycleService() {

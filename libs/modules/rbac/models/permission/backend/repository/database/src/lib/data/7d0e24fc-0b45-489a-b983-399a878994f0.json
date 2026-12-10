@@ -1,0 +1,9 @@
+{
+  "id": "7d0e24fc-0b45-489a-b983-399a878994f0",
+  "createdAt": "2026-12-01T20:40:25.850Z",
+  "updatedAt": "2026-12-01T20:40:25.850Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/billing-module/accounts"
+}

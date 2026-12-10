@@ -2,19 +2,15 @@ import {
   route,
   serverHost,
   customerWorkAttachmentPath,
-  customerWorkTelegramRatePath,
   type ICustomerWorkScope,
   type ICustomerWorkView,
   type TCustomerWorkCommand,
   type ICustomerWorkOfferScope,
   type ICustomerWorkOfferAvailability,
-  type ICustomerWorkTelegramRateRequest,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   customerWorkTelegramCheckoutPath,
-  customerWorkTelegramFileReviewPath,
   type ICustomerWorkTelegramCheckoutRequest,
-  type ICustomerWorkTelegramFileReviewRequest,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import {
   readChatAttachmentBlob,
@@ -44,10 +40,6 @@ export interface IAttachmentProps extends IThreadProps {
 }
 export interface ICommandProps extends IRequest {
   data: TCustomerWorkCommand;
-}
-
-export interface ITelegramRateProps extends Omit<IRequest, "id"> {
-  data: ICustomerWorkTelegramRateRequest;
 }
 
 function endpoint(host: string, id: string, storeId: string) {
@@ -162,55 +154,26 @@ export async function changeCustomerWork({
   return json.data;
 }
 
-async function submitTelegramCustomerWorkCallback({
+export async function customerWorkTelegramCheckout({
   data,
   host = serverHost,
   options,
-  path,
 }: Omit<IRequest, "id"> & {
-  data:
-    | ICustomerWorkTelegramRateRequest
-    | ICustomerWorkTelegramFileReviewRequest
-    | ICustomerWorkTelegramCheckoutRequest;
-  path: string;
+  data: ICustomerWorkTelegramCheckoutRequest;
 }): Promise<void> {
   const headers = new Headers(options?.headers);
   headers.set("content-type", "application/json");
-  const res = await fetch(`${host}${route}${path}`, {
-    ...options,
-    headers,
-    cache: "no-store",
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  const res = await fetch(
+    `${host}${route}${customerWorkTelegramCheckoutPath}`,
+    {
+      ...options,
+      headers,
+      cache: "no-store",
+      method: "POST",
+      body: JSON.stringify(data),
+    },
+  );
   if (!res.ok) {
     await responsePipe({ res });
   }
-}
-
-export function approveCustomerWorkTelegramRate(props: ITelegramRateProps) {
-  return submitTelegramCustomerWorkCallback({
-    ...props,
-    path: customerWorkTelegramRatePath,
-  });
-}
-
-export function customerWorkTelegramFileReview(
-  props: Omit<IRequest, "id"> & {
-    data: ICustomerWorkTelegramFileReviewRequest;
-  },
-) {
-  return submitTelegramCustomerWorkCallback({
-    ...props,
-    path: customerWorkTelegramFileReviewPath,
-  });
-}
-
-export function customerWorkTelegramCheckout(
-  props: Omit<IRequest, "id"> & { data: ICustomerWorkTelegramCheckoutRequest },
-) {
-  return submitTelegramCustomerWorkCallback({
-    ...props,
-    path: customerWorkTelegramCheckoutPath,
-  });
 }

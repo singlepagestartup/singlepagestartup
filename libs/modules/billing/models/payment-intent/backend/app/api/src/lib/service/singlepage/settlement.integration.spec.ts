@@ -5,7 +5,16 @@
  * Then: one settlement commits, mismatches write nothing and failure is retryable without partial payment state.
  */
 import { randomUUID } from "node:crypto";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { and, eq, inArray } from "drizzle-orm";
+import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import { Table as Balance } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
+import { createServices } from "@sps/billing/backend/app/api/src/lib/services";
+import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as InvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/repository/database";
+import {
+  getDrizzle,
+  getPostgresClient,
+} from "@sps/shared-backend-database-config";
 import { Repository as IntentRepository } from "../../repository";
 import { Configuration as IntentConfiguration } from "../../configuration";
 import { Service as IntentService } from "./index";
@@ -16,7 +25,6 @@ import {
   Service as Settlement,
   type IExecuteProps,
 } from "./paykeeper-settlement";
-import { paymentProviderPrecision } from "@sps/billing/models/payment-intent/sdk/model";
 import { providerMinorUnits } from "@sps/backend-utils";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -45,13 +53,45 @@ afterAll(async () => {
   await getPostgresClient().end();
 });
 
+async function removeInvoice(
+  invoices: IntentService["module"]["invoice"],
+  invoiceId: string,
+) {
+  const db = getDrizzle({});
+  const links = await db
+    .select()
+    .from(InvoiceTransactions)
+    .where(eq(InvoiceTransactions.invoiceId, invoiceId));
+  await db.delete(Transaction).where(
+    inArray(
+      Transaction.id,
+      links.map((row) => row.transactionId),
+    ),
+  );
+  await invoices.delete({ id: invoiceId });
+}
+
 async function fixture(provider = "paykeeper", amount = 100) {
   const assembly = createAppAssembly();
   const service = createService(assembly);
   const { invoice: invoices, paymentIntentsToInvoices: relations } =
     service.module;
+  const slug =
+    provider === "paykeeper"
+      ? "rub"
+      : provider === "telegram-star"
+        ? "telegram-star"
+        : "usd";
+  const [currency] = await service.module.currency.find({
+    params: {
+      filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+    },
+  });
   const intent = await service.create({ data: { amount } as any });
   removals.push(() => service.delete({ id: intent.id }));
+  await service.module.paymentIntentsToCurrencies.create({
+    data: { paymentIntentId: intent.id, currencyId: currency.id },
+  });
   const invoice = await invoices.create({
     data: {
       amount,
@@ -60,7 +100,7 @@ async function fixture(provider = "paykeeper", amount = 100) {
       providerId: "456",
     } as any,
   });
-  removals.push(() => invoices.delete({ id: invoice.id }));
+  removals.push(() => removeInvoice(invoices, invoice.id));
   const link = await relations.create({
     data: { paymentIntentId: intent.id, invoiceId: invoice.id } as any,
   });
@@ -91,6 +131,7 @@ async function fixture(provider = "paykeeper", amount = 100) {
   const second = new Settlement(otherIntent);
   return {
     service,
+    currencyId: currency.id,
     otherIntent,
     invoices,
     settlement,
@@ -190,16 +231,19 @@ it("does not revive a canceled Payment Intent", async () => {
 
 it("settles an exact three-place amount through dummy when PayKeeper cannot represent it", async () => {
   const currency = { slug: "bhd", minorUnitDigits: 3 };
+  const f = await fixture("dummy", 1.005);
   expect(() =>
     providerMinorUnits(
       "1.005",
-      paymentProviderPrecision("paykeeper", currency),
+      f.service.paymentProviderPrecision("paykeeper", currency),
     ),
   ).toThrow();
   expect(
-    providerMinorUnits("1.005", paymentProviderPrecision("dummy", currency)),
+    providerMinorUnits(
+      "1.005",
+      f.service.paymentProviderPrecision("dummy", currency),
+    ),
   ).toBe(1005);
-  const f = await fixture("dummy", 1.005);
   await f.service.settlePayment({
     invoiceId: f.invoice.id,
     provider: "dummy",
@@ -342,7 +386,7 @@ it("keeps the intent payable until its last open invoice expires", async () => {
   const second = await f.invoices.create({
     data: { provider: "dummy", amount: 100, status: "open" },
   });
-  removals.push(() => f.invoices.delete({ id: second.id }));
+  removals.push(() => removeInvoice(f.invoices, second.id));
   const relations = f.service.module.paymentIntentsToInvoices;
   const link = await relations.create({
     data: { paymentIntentId: f.intent.id, invoiceId: second.id },
@@ -435,7 +479,7 @@ it("creates one paid invoice when a free checkout is submitted twice", async () 
     for (const link of relations) {
       if (link.invoiceId !== f.invoice.id) {
         await links.delete({ id: link.id });
-        await f.invoices.delete({ id: link.invoiceId });
+        await removeInvoice(f.invoices, link.invoiceId);
       }
     }
   }
@@ -446,7 +490,7 @@ it("handles overlapping invoices without deadlocks and updates a shared intent o
   const secondInvoice = await f.invoices.create({
     data: { amount: 100, provider: "dummy", status: "open" } as any,
   });
-  removals.push(() => f.invoices.delete({ id: secondInvoice.id }));
+  removals.push(() => removeInvoice(f.invoices, secondInvoice.id));
   const relation = createInvoiceLinks(createAppAssembly());
   const link = await relation.create({
     data: { paymentIntentId: f.intent.id, invoiceId: secondInvoice.id } as any,
@@ -514,6 +558,9 @@ it("settles one invoice covering multiple intents in a stable lock order", async
     data: { ...f.intent, amount: 40 },
   });
   const other = await f.service.create({ data: { amount: 60 } as any });
+  await f.service.module.paymentIntentsToCurrencies.create({
+    data: { paymentIntentId: other.id, currencyId: f.currencyId },
+  });
   removals.push(() => f.service.delete({ id: other.id }));
   const relations = createInvoiceLinks(createAppAssembly());
   const link = await relations.create({
@@ -533,6 +580,23 @@ it("settles one invoice covering multiple intents in a stable lock order", async
   );
 });
 
+function stripePayment(id: string) {
+  return {
+    id: "pi_" + id,
+    currency: "usd",
+    status: "succeeded",
+    amount_received: 10000,
+    latest_charge: {
+      id: "ch_" + id,
+      amount_captured: 10000,
+      payment_intent: "pi_" + id,
+      status: "succeeded",
+      currency: "usd",
+      balance_transaction: "txn_" + id,
+    },
+  };
+}
+
 it("closes a completed Stripe checkout page while the asynchronous payment can still settle", async () => {
   const f = await fixture("stripe");
   const providerId = "cs_test_" + randomUUID();
@@ -551,6 +615,8 @@ it("closes a completed Stripe checkout page while the asynchronous payment can s
     status: "complete",
     payment_status: "unpaid",
     amount_total: 10000,
+    currency: "usd",
+    payment_intent: stripePayment(providerId),
   };
   await f.service.stripe({
     action: "webhook",
@@ -577,6 +643,90 @@ it("closes a completed Stripe checkout page while the asynchronous payment can s
   );
 });
 
+it.each(["split", "credit", "out-of-band"])(
+  "records a fully paid %s Stripe invoice without inventing a singular charge",
+  async (method) => {
+    const f = await fixture("stripe");
+    const remoteId = "in_" + randomUUID();
+    await f.invoices.update({
+      id: f.invoice.id,
+      data: { providerId: remoteId },
+    });
+    const remote = {
+      id: remoteId,
+      object: "invoice",
+      status: "paid",
+      currency: "usd",
+      total: 10000,
+      amount_due: 10000,
+      amount_paid: 10000,
+      amount_remaining: 0,
+      ...(method === "credit" && {
+        amount_due: 0,
+        amount_paid: 0,
+        starting_balance: -15000,
+        ending_balance: -5000,
+      }),
+      payments: {
+        has_more: false,
+        data:
+          method === "split"
+            ? [4000, 6000].map((amount, index) => ({
+                id: "inpay_" + remoteId + index,
+                invoice: remoteId,
+                status: "paid",
+                currency: "usd",
+                amount_paid: amount,
+                payment: {
+                  type: "charge",
+                  charge: {
+                    id: "ch_" + remoteId + index,
+                    status: "succeeded",
+                    currency: "usd",
+                    amount_captured: index === 0 ? 12000 : amount,
+                    payment_intent: "pi_" + remoteId + index,
+                    balance_transaction: "txn_" + remoteId + index,
+                  },
+                },
+              }))
+            : [],
+      },
+    };
+    for (let replay = 0; replay < 2; replay++)
+      await f.service.settleStripeSubscriptionInvoice(
+        remote as any,
+        f.intent.id,
+        false,
+      );
+    const links = await f.service.module.invoicesToTransactions.find({
+      params: {
+        filters: {
+          and: [{ column: "invoiceId", method: "eq", value: f.invoice.id }],
+        },
+      },
+    });
+    expect(links.filter((link) => link.variant === "payment")).toHaveLength(1);
+    const amounts: number[] = [];
+    for (const link of links) {
+      const record = await f.service.module.transaction.findById({
+        id: link.transactionId,
+      });
+      if (link.variant === "payment") {
+        expect(record?.providerConfirmation).toBeFalsy();
+        expect(Number(record?.amount)).toBe(100);
+      } else {
+        expect(record?.providerInvoicePaymentId).toMatch(/^inpay_/);
+        expect(record?.providerChargeId).toMatch(/^ch_/);
+        amounts.push(Number(record?.amount));
+      }
+    }
+    expect(amounts.sort()).toEqual(method === "split" ? [40, 60] : []);
+    expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
+      "succeeded",
+    );
+  },
+);
+
 it("creates and settles the initial Stripe subscription invoice once across concurrent webhook deliveries", async () => {
   const f = await fixture("stripe");
   mockSubscriptionIntentId = f.intent.id;
@@ -593,6 +743,7 @@ it("creates and settles the initial Stripe subscription invoice once across conc
         status: "paid",
         amount_due: 10000,
         amount_paid: 10000,
+        payment_intent: stripePayment(providerId),
       },
     },
   };
@@ -646,7 +797,7 @@ it("creates and settles the initial Stripe subscription invoice once across conc
         },
       });
       for (const link of links) await relation.delete({ id: link.id });
-      await f.invoices.delete({ id: row.id });
+      await removeInvoice(f.invoices, row.id);
     }
   }
 });
@@ -657,11 +808,14 @@ it("adopts a prepared renewal invoice atomically and serializes duplicate provid
   const next = await f.service.create({
     data: { amount: 100, type: "subscription" } as any,
   });
+  await f.service.module.paymentIntentsToCurrencies.create({
+    data: { paymentIntentId: next.id, currencyId: f.currencyId },
+  });
   removals.push(() => f.service.delete({ id: next.id }));
   const draft = await f.invoices.create({
     data: { amount: 100, status: "draft", provider: "stripe" } as any,
   });
-  removals.push(() => f.invoices.delete({ id: draft.id }));
+  removals.push(() => removeInvoice(f.invoices, draft.id));
   const relation = createInvoiceLinks(createAppAssembly());
   const link = await relation.create({
     data: { paymentIntentId: next.id, invoiceId: draft.id } as any,
@@ -681,6 +835,7 @@ it("adopts a prepared renewal invoice atomically and serializes duplicate provid
           currency: "usd",
           amount_due: 10000,
           amount_paid: 10000,
+          payment_intent: stripePayment(providerId),
           lines: {
             data: [
               {
@@ -772,4 +927,279 @@ it("does not expire an orphan that acquired a relation before the lock was taken
   expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
     "succeeded",
   );
+});
+
+it("keeps one provider payment across redelivery, adds late IDs and rejects conflicting evidence", async () => {
+  const f = await fixture("stripe");
+  const second = await fixture("stripe");
+  const other = createService(createAppAssembly());
+  const paymentId = "pi_" + randomUUID();
+  const input = {
+    invoiceId: f.invoice.id,
+    provider: "stripe",
+    amount: 100,
+    confirmation: { paymentId, currency: "USD" },
+  };
+  await Promise.all([
+    f.service.settlePayment(input),
+    other.settlePayment(input),
+  ]);
+  const confirmation = {
+    ...input.confirmation,
+    chargeId: "ch_" + randomUUID(),
+    balanceTransactionId: "txn_" + randomUUID(),
+  };
+  await f.service.settlePayment({ ...input, confirmation });
+  const db = getDrizzle({});
+  const links = await db
+    .select()
+    .from(InvoiceTransactions)
+    .where(eq(InvoiceTransactions.invoiceId, f.invoice.id));
+  expect(links).toHaveLength(1);
+  expect(
+    await f.service.module.transaction.findById({ id: links[0].transactionId }),
+  ).toMatchObject({
+    kind: "payment",
+    state: "posted",
+    provider: "stripe",
+    providerConfirmation: paymentId,
+    providerChargeId: confirmation.chargeId,
+    providerBalanceTransactionId: confirmation.balanceTransactionId,
+    currencyId: f.currencyId,
+    walletPosting: null,
+  });
+  await expect(
+    other.settlePayment({
+      ...input,
+      confirmation: { ...confirmation, chargeId: "different" },
+    }),
+  ).rejects.toThrow("identity changed");
+  await expect(
+    other.settlePayment({
+      ...input,
+      confirmation: { ...confirmation, currency: "RUB" },
+    }),
+  ).rejects.toThrow("currency");
+  await expect(
+    other.settlePayment({ ...input, invoiceId: second.invoice.id }),
+  ).rejects.toThrow("another invoice");
+  expect((await f.invoices.findById({ id: second.invoice.id }))?.status).toBe(
+    "open",
+  );
+});
+
+it("accepts a provider payment for only one of two invoices racing for the same provider ID", async () => {
+  const fixtures = await Promise.all([fixture("stripe"), fixture("stripe")]);
+  const confirmation = { paymentId: "pi_" + randomUUID(), currency: "USD" };
+  const submit = (f: (typeof fixtures)[number]) =>
+    f.service.settlePayment({
+      invoiceId: f.invoice.id,
+      provider: "stripe",
+      amount: 100,
+      confirmation,
+    });
+  const result = await Promise.allSettled(fixtures.map(submit));
+  expect(result.filter((row) => row.status === "fulfilled")).toHaveLength(1);
+  const statuses = await Promise.all(
+    fixtures.map((f) => f.invoices.findById({ id: f.invoice.id })),
+  );
+  expect(statuses.map((row) => row?.status).sort()).toEqual(["open", "paid"]);
+  const db = getDrizzle({});
+  expect(
+    await db
+      .select()
+      .from(InvoiceTransactions)
+      .where(
+        inArray(
+          InvoiceTransactions.invoiceId,
+          fixtures.map((f) => f.invoice.id),
+        ),
+      ),
+  ).toHaveLength(1);
+});
+
+it("credits a confirmed invoice once and rolls back a competing credit with a different key", async () => {
+  const f = await fixture("dummy");
+  const billing = createServices(createAppAssembly());
+  const db = getDrizzle({});
+  const wallets = await db.insert(Wallet).values([{}, {}]).returning();
+  const walletIds = wallets.map((wallet) => wallet.id);
+  try {
+    for (const id of walletIds) {
+      await billing.wallet.updateCurrencyPolicy(id, "single", [f.currencyId]);
+    }
+    const jobs = walletIds.map((walletId) => ({
+      walletId,
+      currencyId: f.currencyId,
+      operationKey: randomUUID(),
+      purpose: "test-deposit",
+      amount: "100",
+    }));
+    const submit = (job: (typeof jobs)[number]) =>
+      billing.transaction.creditExternal(job, { invoiceId: f.invoice.id });
+    await expect(submit(jobs[0])).rejects.toThrow("confirmed invoice");
+    await f.service.settlePayment({
+      invoiceId: f.invoice.id,
+      provider: "dummy",
+      amount: 100,
+    });
+    const results = await Promise.allSettled(jobs.map(submit));
+    const winner = results.findIndex((row) => row.status === "fulfilled");
+    expect(results.filter((row) => row.status === "fulfilled")).toHaveLength(1);
+    const replay = await submit(jobs[winner]);
+    expect(replay.walletPosting?.amount).toBe("100");
+    expect(
+      await billing.walletsToCurrencies.total(walletIds[winner], f.currencyId),
+    ).toBe("100");
+    expect(
+      await billing.walletsToCurrencies.total(
+        walletIds[1 - winner],
+        f.currencyId,
+      ),
+    ).toBe("0");
+    const links = await db
+      .select()
+      .from(InvoiceTransactions)
+      .where(eq(InvoiceTransactions.invoiceId, f.invoice.id));
+    expect(links.map((link) => link.variant).sort()).toEqual([
+      "payment",
+      "wallet-deposit",
+    ]);
+  } finally {
+    const credits = db
+      .select({ id: InvoiceTransactions.transactionId })
+      .from(InvoiceTransactions)
+      .where(
+        and(
+          eq(InvoiceTransactions.invoiceId, f.invoice.id),
+          eq(InvoiceTransactions.variant, "wallet-deposit"),
+        ),
+      );
+    await db.delete(Transaction).where(inArray(Transaction.id, credits));
+    await db.delete(Balance).where(inArray(Balance.walletId, walletIds));
+    await db.delete(Wallet).where(inArray(Wallet.id, walletIds));
+  }
+});
+
+it("records invoice allocations separately and enriches a payment shared by two invoices", async () => {
+  const fixtures = await Promise.all([fixture("stripe"), fixture("stripe")]);
+  const paymentId = "pi_" + randomUUID();
+  const inputs = fixtures.map((f) => ({
+    invoiceId: f.invoice.id,
+    provider: "stripe",
+    amount: 100,
+    confirmedCurrency: "USD",
+    providerPayments: [
+      {
+        invoicePaymentId: "inpay_" + randomUUID(),
+        paymentId,
+        amount: "70",
+        currency: "USD",
+      },
+    ],
+  }));
+  // The balance of each invoice is covered by customer credit.
+  await Promise.all(fixtures.map((f, i) => f.service.settlePayment(inputs[i])));
+  const charge = {
+    provider: "stripe",
+    currency: "USD",
+    amount: "140",
+    paymentId,
+    chargeId: "ch_" + randomUUID(),
+    balanceTransactionId: "txn_" + randomUUID(),
+  };
+  await expect(
+    fixtures[0].service.module.transaction.enrichProviderPayment({
+      ...charge,
+      amount: "139.99",
+    }),
+  ).rejects.toThrow("Captured amount differs");
+  await fixtures[0].service.module.transaction.enrichProviderPayment(charge);
+  const db = getDrizzle({});
+  for (const [i, f] of fixtures.entries()) {
+    const rows = await db
+      .select({
+        variant: InvoiceTransactions.variant,
+        transaction: Transaction,
+      })
+      .from(InvoiceTransactions)
+      .innerJoin(
+        Transaction,
+        eq(Transaction.id, InvoiceTransactions.transactionId),
+      )
+      .where(eq(InvoiceTransactions.invoiceId, f.invoice.id));
+    expect(rows).toHaveLength(2);
+    expect(
+      rows.find((r) => r.variant === "payment")?.transaction,
+    ).toMatchObject({
+      kind: "payment",
+      amount: "100.000000000000000000",
+      providerConfirmation: null,
+    });
+    expect(
+      rows.find((r) => r.variant === "provider-payment")?.transaction,
+    ).toMatchObject({
+      kind: "payment-application",
+      amount: "70.000000000000000000",
+      providerInvoicePaymentId: inputs[i].providerPayments[0].invoicePaymentId,
+      providerConfirmation: paymentId,
+      providerChargeId: charge.chargeId,
+      providerBalanceTransactionId: charge.balanceTransactionId,
+    });
+    await f.service.settlePayment(inputs[i]);
+  }
+  const third = await fixture("stripe");
+  await expect(
+    third.service.settlePayment({ ...inputs[0], invoiceId: third.invoice.id }),
+  ).rejects.toThrow("application belongs to another invoice");
+  await expect(
+    third.service.settlePayment({
+      ...inputs[0],
+      invoiceId: third.invoice.id,
+      confirmedCurrency: "RUB",
+    }),
+  ).rejects.toThrow("currency");
+  await expect(
+    third.service.settlePayment({
+      ...inputs[0],
+      invoiceId: third.invoice.id,
+      providerPayments: [{ ...inputs[0].providerPayments[0], amount: "101" }],
+    }),
+  ).rejects.toThrow("differ from the invoice");
+  expect(
+    (await third.invoices.findById({ id: third.invoice.id }))?.status,
+  ).toBe("open");
+});
+
+it("rolls back documents and the provider transaction when the invoice link fails", async () => {
+  const f = await fixture("stripe");
+  const input = {
+    invoiceId: f.invoice.id,
+    provider: "stripe",
+    amount: 100,
+    confirmation: { paymentId: "pi_" + randomUUID(), currency: "USD" },
+  };
+  const broken = jest
+    .spyOn(f.service.module.invoicesToTransactions, "create")
+    .mockRejectedValueOnce(new Error("fixture invoice link failure"));
+  await expect(f.service.settlePayment(input)).rejects.toThrow(
+    "fixture invoice link failure",
+  );
+  expect((await f.invoices.findById({ id: f.invoice.id }))?.status).toBe(
+    "open",
+  );
+  expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
+    "requires_payment_method",
+  );
+  const calls = () =>
+    getDrizzle({})
+      .select()
+      .from(Transaction)
+      .where(
+        eq(Transaction.providerConfirmation, input.confirmation.paymentId),
+      );
+  expect(await calls()).toHaveLength(0);
+  broken.mockRestore();
+  await f.service.settlePayment(input);
+  expect(await calls()).toHaveLength(1);
 });

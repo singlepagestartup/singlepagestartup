@@ -35,7 +35,7 @@ it("keeps page content mounted through a background refresh and renders the new 
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <Client isServer={false} variant="find-by-url" url="/chat">
+      <Client language="en" isServer={false} variant="find-by-url" url="/chat">
         {({ data }) => (
           <section>
             <p>{data?.title}</p>

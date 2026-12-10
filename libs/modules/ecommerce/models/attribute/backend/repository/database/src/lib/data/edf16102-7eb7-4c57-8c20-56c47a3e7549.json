@@ -1,0 +1,17 @@
+{
+  "id": "edf16102-7eb7-4c57-8c20-56c47a3e7549",
+  "createdAt": "2026-12-08T13:43:29.282Z",
+  "updatedAt": "2026-12-08T13:43:29.282Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "continental-plum-cheetah-7116"
+}

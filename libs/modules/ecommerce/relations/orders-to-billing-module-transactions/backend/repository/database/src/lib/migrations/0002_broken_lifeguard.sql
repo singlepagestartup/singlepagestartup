@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ee_order_transaction" ALTER COLUMN "charge_id" SET DATA TYPE text;

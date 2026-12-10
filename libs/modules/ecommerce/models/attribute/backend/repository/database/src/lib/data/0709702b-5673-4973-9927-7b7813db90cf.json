@@ -1,0 +1,17 @@
+{
+  "id": "0709702b-5673-4973-9927-7b7813db90cf",
+  "createdAt": "2026-12-03T23:31:58.022Z",
+  "updatedAt": "2026-12-03T23:31:58.022Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "dreadful-coral-grouse-5951"
+}

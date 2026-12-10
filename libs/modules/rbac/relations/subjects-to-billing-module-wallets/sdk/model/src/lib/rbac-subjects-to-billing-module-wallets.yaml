@@ -1,0 +1,21 @@
+type: object
+required:
+  [
+    id,
+    createdAt,
+    updatedAt,
+    variant,
+    subjectId,
+    billingModuleWalletId,
+    title,
+    workPayout,
+  ]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  variant: { type: string }
+  subjectId: { type: string, format: uuid }
+  billingModuleWalletId: { type: string, format: uuid }
+  title: { type: string, nullable: true }
+  workPayout: { type: boolean }

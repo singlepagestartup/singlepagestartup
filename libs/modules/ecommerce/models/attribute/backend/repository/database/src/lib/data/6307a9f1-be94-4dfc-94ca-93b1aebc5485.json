@@ -1,0 +1,15 @@
+{
+  "id": "6307a9f1-be94-4dfc-94ca-93b1aebc5485",
+  "createdAt": "2026-11-22T18:20:17.559Z",
+  "updatedAt": "2026-11-22T18:20:17.559Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "dull-jade-falcon-5911"
+}

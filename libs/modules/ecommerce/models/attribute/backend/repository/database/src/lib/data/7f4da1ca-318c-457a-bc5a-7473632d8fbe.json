@@ -1,0 +1,17 @@
+{
+  "id": "7f4da1ca-318c-457a-bc5a-7473632d8fbe",
+  "createdAt": "2026-12-08T13:40:17.880Z",
+  "updatedAt": "2026-12-08T13:40:17.880Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "front-emerald-pigeon-7647"
+}

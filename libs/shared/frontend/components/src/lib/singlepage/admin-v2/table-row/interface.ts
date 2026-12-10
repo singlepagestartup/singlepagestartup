@@ -33,8 +33,18 @@ export interface IComponentProps<
   };
   /** Extra class names for the row wrapper. */
   className?: string;
+  /** Disable selection and edits while keeping the endpoint drawers. */
+  readOnly?: boolean;
+  /** Confirmation label for the row removal action. */
+  deleteLabel?: string;
+  /** Map a known deletion error to a message safe to display. */
+  getDeleteErrorMessage?: (error: unknown) => string | undefined;
+  /** Keep edit actions available when the row cannot be selected. */
+  selectionDisabled?: boolean;
+  preview?: (data: M) => ReactNode;
   /** Edit form callback for the current entity. */
   adminForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
+  detailsForm?: (props: ISpsComponentBase & { data?: M }) => ReactNode;
   /**
    * Legacy related form callback.
    * Kept for compatibility but not the primary wiring path.

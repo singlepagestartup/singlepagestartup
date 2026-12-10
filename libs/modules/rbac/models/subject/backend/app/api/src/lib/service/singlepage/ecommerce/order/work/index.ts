@@ -1,50 +1,34 @@
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
-import type { IModel as ITask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
-import { isOrderPaymentStage } from "@sps/crm/models/funnel/sdk/model";
-import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import {
   deliveredOrderWorkFile,
+  isReleasedOrderFile,
   orderStatusLabel,
 } from "@sps/ecommerce/models/order/sdk/model";
-import {
-  FILE_PREVIEW_TEXT_MAX_BYTES,
-  isSupportedAiChatAttachment,
-} from "@sps/shared-utils";
+import { isSupportedAiChatAttachment } from "@sps/shared-utils";
 import type {
   IModel as Order,
   IOrderWork,
   IOrderWorkArtifact,
   IOrderWorkFile,
   IOrderWorkPayment,
-  IOrderWorkSharedDocument,
-  IOrderWorkPurchaseQuote,
-  TOrderWorkPriceBasis,
   IOrderWorkScope as IInternalScope,
   IOrderPhysicalEvidence,
 } from "@sps/ecommerce/models/order/sdk/model";
 import {
   orderArtifactPath,
-  orderFileFeedbackOperationKey,
   orderResultFiles,
   type IOrderArtifact,
   type IOrderArtifactKnowledge,
   type IOrderWorkScope,
   type IOrderWorkView,
-  type TOrderWorkDecision,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as Subject } from "../../../index";
 import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
-import {
-  calculateConfirmedResultPrice,
-  imageOrderResult,
-  pdfChatDocument,
-  pdfOrderResult,
-  priceResultCharges,
-  readOrderPdfText,
-} from "./utils";
+import { imageOrderResult, pdfOrderResult } from "./utils";
 import { LegacyReceipts } from "./receipts";
 
 interface IPurchase extends IOrderWorkScope {
@@ -52,9 +36,11 @@ interface IPurchase extends IOrderWorkScope {
 }
 
 interface IProduceOrderResult extends IOrderWorkScope {
+  eventId?: string;
+  messageId?: string;
   assigneeId: string;
   assignmentRevision: number;
-  attemptId: string;
+  executionId: string;
   original: IOrderWorkArtifact;
   preview: IOrderWorkArtifact;
 }
@@ -202,62 +188,6 @@ export class Service {
     });
   }
 
-  private legacyDraftPdf(file: IOrderWorkFile) {
-    return (
-      file.operationKey?.startsWith("work-result:") &&
-      file.originalFileId !== file.previewFileId &&
-      file.previewMimeType === "application/pdf" &&
-      file.originalMimeType === "application/pdf"
-    );
-  }
-
-  private async hasLegacyFullTextDraft(work: IOrderWork) {
-    if (
-      work.paymentMode ||
-      work.kind !== "individual-service" ||
-      work.state === "canceled" ||
-      !work.files.some((file) => this.legacyDraftPdf(file))
-    ) {
-      return false;
-    }
-    const { crm, ecommerce } = this.subject.modules;
-    const task = await crm.task.findById({ id: work.taskId });
-    if (
-      !task?.productId ||
-      !task.offerId ||
-      task.orderId !== work.orderId ||
-      task.customerId !== work.customerId ||
-      task.storeId !== work.storeId
-    ) {
-      return false;
-    }
-    const [offer, lines] = await Promise.all([
-      ecommerce.storesToProducts.findById({ id: task.offerId }),
-      ecommerce.ordersToProducts.find({
-        params: {
-          limit: 2,
-          filters: {
-            and: [
-              { column: "orderId", method: "eq", value: work.orderId },
-              { column: "parentLineId", method: "isNull", value: null },
-            ],
-          },
-        },
-      }),
-    ]);
-    const [line] = lines;
-    return (
-      offer?.storeId === work.storeId &&
-      offer.productId === task.productId &&
-      offer.settings?.closedForNewOrders === true &&
-      offer.settings.fullTextDraftPreview === true &&
-      lines.length === 1 &&
-      line.orderId === work.orderId &&
-      line.productId === offer.productId &&
-      line.offerId === offer.id
-    );
-  }
-
   private async describe(
     customerId: string,
     work: IOrderWork,
@@ -270,19 +200,6 @@ export class Service {
       (work.paid && work.deliveredAt) || deliveredOrderWorkFile(work),
     );
     const result = orderResultFiles(work, descriptor);
-    const legacyBrief = await this.hasLegacyFullTextDraft(work);
-    if (legacyBrief) {
-      const draftIds = new Set(
-        work.files
-          .filter((file) => this.legacyDraftPdf(file))
-          .map((file) => file.previewFileId),
-      );
-      result.files = result.files.map((file) =>
-        draftIds.has(file.id)
-          ? { ...file, name: "draft.txt", previewMimeType: "text/plain" }
-          : file,
-      );
-    }
     return {
       orderId: work.orderId,
       taskId: work.taskId,
@@ -310,7 +227,7 @@ export class Service {
 
   async assertPaymentStage(customerId: string, orderId: string) {
     const work = await this.work.findByOrder(orderId);
-    if (isTokenPaymentMode(work?.paymentMode)) {
+    if (isMeteredPaymentMode(work?.paymentMode)) {
       throw new Error(
         "Conflict error. This order is covered by token charges for work",
       );
@@ -318,37 +235,19 @@ export class Service {
     if (!work || work.paid) {
       return;
     }
-    const tasks = this.subject.modules.crm.task;
-    const funnel = await tasks.getFunnel(work);
-    const stages = funnel.definition.stages;
     if (
-      !stages.some(
-        (stage) =>
-          !stage.archived &&
-          stage.behavior === "ecommerce-module-order-payment",
-      )
+      work.customerId !== customerId ||
+      (work.kind === "individual-service" && work.state !== "awaiting-payment")
     ) {
-      return;
-    }
-    const task = await tasks.get(work);
-    const stage = stages.find((entry) => entry.id === task.stageId);
-    if (
-      task.customerId !== customerId ||
-      task.orderId !== orderId ||
-      task.status === "closed" ||
-      !stage ||
-      !isOrderPaymentStage(stage)
-    ) {
-      throw new Error("Conflict error. The order is not at its payment stage");
+      throw new Error("Conflict error. The order is not awaiting payment");
     }
   }
 
-  preparePdfDocument = pdfChatDocument;
   preparePdfResult = pdfOrderResult;
   prepareImageResult = imageOrderResult;
 
   async publishResultFromRun(input: IProduceOrderResult) {
-    const { storeId, taskId, assigneeId, assignmentRevision, attemptId } =
+    const { storeId, taskId, assigneeId, assignmentRevision, executionId } =
       input;
     const tasks = this.subject.modules.crm.task;
     return tasks.withWork(
@@ -356,13 +255,14 @@ export class Service {
         storeId,
         taskId,
         assigneeId,
+        acceptedMessageId: input.messageId,
+        acceptedEventId: input.messageId ? undefined : input.eventId,
         expectedAssignmentRevision: assignmentRevision,
       },
       async ({ task, stage }) => {
         if (task.assigneeKind !== "ai" || !task.orderId) {
           throw new Error("Conflict error. The assigned run has no work order");
         }
-        const ecommerce = this.subject.modules.ecommerce;
         const scope = {
           storeId,
           taskId,
@@ -371,445 +271,71 @@ export class Service {
         };
         await this.owner(scope.customerId, scope.orderId);
         return this.work.withOrderLock(scope.orderId, async () => {
-          const operationKey = `work-result:${attemptId}`;
+          const operationKey = `work-result:${executionId}`;
           const existing = await this.work.read(scope);
-          const previous = existing.files.find(
-            (version) => version.operationKey === operationKey,
+          const prior = existing.files.find(
+            (file) => file.operationKey === operationKey,
           );
-          const artifact = {
+          const pricing = existing.workPricing;
+          if (!pricing) {
+            throw new Error(
+              "Conflict error. The service offer has no work price",
+            );
+          }
+          const result = await this.work.publishResult({
             ...scope,
             operationKey,
             actorId: assigneeId,
             original: input.original,
             preview: input.preview,
-          };
-          if (previous) {
-            return this.work.publishResult({
-              ...artifact,
-              price: previous.price,
-              currencyId: previous.currencyId,
-              priceBasis: previous.priceBasis,
-              purchaseQuote: previous.purchaseQuote,
-            });
-          }
-          const cart = await ecommerce.order.findByIdCartDetails({
-            id: scope.orderId,
+            price:
+              prior?.price ??
+              (pricing.mode === "fixed-result" ? pricing.price : "0"),
+            currencyId: prior?.currencyId ?? pricing.currencyId,
+            priceBasis: prior?.priceBasis ?? {
+              kind: pricing.mode,
+              stageId: stage.id,
+              publicationId: task.publicationId,
+              quotedAt: new Date().toISOString(),
+            },
           });
-          const currencyId = cart.billingModuleCurrencyId;
-          if (!currencyId) {
-            throw new Error(
-              "Conflict error. Choose a currency for this work order",
+          if (!prior) await this.ownPublishedFiles(assigneeId, result);
+          if (existing.paid || pricing.mode === "metered") {
+            await this.work.releaseOrderFile(
+              { ...scope, fileId: result.id },
+              (order, ids) => this.grantFiles(order, ids),
             );
+            return { ...result, messageFileId: result.originalFileId };
           }
-          const quotedAt = new Date().toISOString();
-          const stageBasis = {
-            publicationId: task.publicationId,
-            stageId: stage.id,
-            quotedAt,
-          };
-          let price: string;
-          let purchaseQuote: IOrderWorkPurchaseQuote | undefined;
-          let priceBasis: TOrderWorkPriceBasis = {
-            ...stageBasis,
-            kind: "cart-price",
-          };
-          const primary = cart.lines.filter((item) => !item.parentLineId);
-          if (primary.length !== 1 || primary[0].offerId !== task.offerId) {
-            throw new Error(
-              "Conflict error. Work order does not match the task's offer",
-            );
-          }
-          const [line] = primary;
-          if (line.offerId) {
-            const quote = await ecommerce.storesToProducts.quote({
-              offerId: line.offerId,
-              quantity: line.quantity,
-              currencyId,
-              lineId: line.id,
-              destination: line.destination,
-              services: cart.lines.flatMap((item) =>
-                item.parentLineId === line.id && item.offerId
-                  ? [
-                      {
-                        offerId: item.offerId,
-                        quantity: item.quantity,
-                        lineId: item.id,
-                      },
-                    ]
-                  : [],
-              ),
+          if (stage.invoiceAfterResult) {
+            await this.work.requestFixedResultPayment({
+              ...scope,
+              fileId: result.id,
             });
-            if (!quote || quote.amount === null || quote.issues.length) {
-              throw new Error(
-                "Conflict error. No current price applies to this work order",
-              );
-            }
-            price = quote.amount;
-            purchaseQuote = {
-              version: quote.version,
-              destination: quote.destination ?? line.destination,
-              charges: quote.charges,
-              lines: cart.lines.flatMap((item) =>
-                item.offerId
-                  ? [
-                      {
-                        id: item.id,
-                        offerId: item.offerId,
-                        quantity: item.quantity,
-                        parentLineId: item.parentLineId ?? null,
-                      },
-                    ]
-                  : [],
-              ),
-            };
-            if (purchaseQuote.lines.length !== cart.lines.length) {
-              throw new Error(
-                "Conflict error. Select all offers before publishing the result price",
-              );
-            }
-            priceBasis = {
-              ...stageBasis,
-              kind: "offer",
-              quoteVersion: quote.version,
-            };
-          } else {
-            const total = cart.totals.find(
-              (value) => value.billingModuleCurrency.id === currencyId,
-            );
-            if (!total || cart.unpriced?.length) {
-              throw new Error(
-                "Conflict error. No current price applies to this work order",
-              );
-            }
-            price = total.total.toFixed(8);
           }
-
-          const tariff = stage.resultPricing;
-          if (isTokenPaymentMode(existing.paymentMode)) {
-            if (!isTokenPaymentMode(tariff?.kind) || Number(price) !== 0) {
-              throw new Error(
-                "Conflict error. A token-funded result requires token-funded work and no checkout charge",
-              );
-            }
-            priceBasis = { ...stageBasis, kind: "tokens" };
-          }
-          if (tariff?.kind === "confirmed-cost") {
-            const currency =
-              await this.subject.modules.billing.currency.findById({
-                id: currencyId,
-              });
-            if (!currency) {
-              throw new Error(
-                "Not Found error. Result sale currency is unavailable",
-              );
-            }
-            const reservations =
-              await this.subject.modules.billing.transaction.find({
-                params: {
-                  filters: {
-                    and: [
-                      { column: "storeId", method: "eq", value: storeId },
-                      { column: "taskId", method: "eq", value: taskId },
-                      { column: "kind", method: "eq", value: "reserve" },
-                      { column: "state", method: "eq", value: "settled" },
-                      { column: "purpose", method: "eq", value: "agent-work" },
-                    ],
-                  },
-                  orderBy: { and: [{ column: "id", method: "asc" }] },
-                },
-              });
-            const precision = currencyPrecision(currency);
-            const result = calculateConfirmedResultPrice({
-              reservations,
-              tariff,
-              currencyId,
-              precision,
-              quotedAt,
-            });
-            price = result.price;
-            priceBasis = {
-              ...stageBasis,
-              kind: "confirmed-cost",
-              multiplier: tariff.multiplier,
-              precision,
-              rounding: "half-up",
-              costs: result.costs,
-            };
-            if (purchaseQuote) {
-              purchaseQuote = priceResultCharges(
-                purchaseQuote,
-                price,
-                task.publicationId,
-              );
-            }
-          }
-
-          return this.work.publishResult({
-            ...artifact,
-            price,
-            currencyId,
-            priceBasis,
-            purchaseQuote,
-          });
+          return { ...result, messageFileId: result.previewFileId };
         });
       },
     );
   }
 
-  async decision(
-    customerId: string,
-    orderId: string,
-    command: TOrderWorkDecision,
+  private async ownPublishedFiles(
+    assigneeId: string,
+    result: Pick<IOrderWorkFile, "originalFileId" | "previewFileId">,
   ) {
-    if (
-      !(await this.subject.authenticationMe({ subjectId: customerId }))
-        ?.authenticated
-    ) {
-      throw new Error("Authentication error. Sign in to decide on the result");
-    }
-    return this.subject.repository.withSubjectLock(
-      { subjectId: customerId },
-      async () => {
-        await this.owner(customerId, orderId);
-        const scope = this.scope(customerId, { ...command, orderId });
-        if (command.operation === "request-changes") {
-          const view = await this.subject.modules.crm.task.withTask(
-            scope,
-            async (task) => {
-              if (task.orderId !== orderId || task.customerId !== customerId) {
-                throw new Error(
-                  "Permission error. Result task does not belong to the purchase",
-                );
-              }
-              await this.subject.customerWork.promptForResultChanges(
-                task,
-                command.fileId,
-                command.messageId,
-              );
-              const work = await this.work.read(scope);
-              return this.describe(customerId, work);
-            },
-          );
-          return view;
-        }
-        const work = await this.work.read(scope);
-        const file = work.files.find(
-          (entry) => entry.previewFileId === command.fileId,
-        );
-        if (!file) {
-          throw new Error(
-            "Not Found error. The file does not belong to this order",
-          );
-        }
-
-        const replay = work.decisions.some(
-          (entry) => entry.operationKey === command.operationKey,
-        );
-        if (!replay) {
-          this.work.assertCurrentFile(work, file);
-        }
-
-        const request = {
-          ...scope,
-          fileId: file.id,
-          operationKey: command.operationKey,
-        };
-        if (command.operation === "decline") {
-          const revised = await this.subject.modules.crm.task.withTask(
-            scope,
-            async () => {
-              const decided = await this.work.decline({
-                ...request,
-                reason: command.reason,
-              });
-              if (!replay) {
-                await this.subject.customerWork.execute(customerId, {
-                  operation: "message",
-                  storeId: scope.storeId,
-                  taskId: scope.taskId,
-                  operationKey: orderFileFeedbackOperationKey(
-                    file.id,
-                    command.operationKey,
-                  ),
-                  text: command.reason,
-                });
-              }
-              return decided;
-            },
-          );
-          return this.describe(customerId, revised);
-        }
-
-        if (
-          !work.decisions.some(
-            (entry) => entry.operationKey === request.operationKey,
-          )
-        ) {
-          await this.work.assertResultQuantitySnapshot(orderId, file);
-          const crm = this.subject.modules.crm;
-          const task = await crm.task.get(scope);
-          if (
-            task.customerId !== customerId ||
-            task.orderId !== orderId ||
-            task.status === "closed"
-          ) {
-            throw new Error(
-              "Permission error. Result task does not belong to the purchase",
-            );
-          }
-          const funnel = await crm.task.getFunnel(scope);
-          const stage = funnel.definition.stages.find(
-            (entry) => entry.id === task.stageId,
-          );
-          const acceptance =
-            stage?.actions.filter(
-              (entry) =>
-                entry.actors.includes("system") &&
-                entry.evidence.includes("result-accepted"),
-            ) ?? [];
-          if (
-            acceptance.length === 0 &&
-            work.decisions.some((entry) => entry.kind === "accepted")
-          ) {
-            const revised = await this.work.accept(request);
-            return this.describe(customerId, revised);
-          }
-          if (acceptance.length !== 1) {
-            throw new Error(
-              "Conflict error. The current stage needs one result acceptance action",
-            );
-          }
-          if (
-            isTokenPaymentMode(work.paymentMode) &&
-            (!isTokenPaymentMode(stage?.resultPricing?.kind) ||
-              acceptance[0].outcome !== "completed")
-          ) {
-            throw new Error(
-              "Conflict error. Accepting a token-funded result must complete the task",
-            );
-          }
-          const moved = await crm.task.transition({
-            ...scope,
-            actorId: customerId,
-            actorKind: "system",
-            expectedRevision: task.revision,
-            operationKey: `result-accepted:${command.operationKey}`,
-            actionId: acceptance[0].id,
-            evidence: {
-              kind: "result-accepted",
-              orderId,
-              fileId: file.id,
-            },
-          });
-          const next = funnel.definition.stages.find(
-            (entry) => entry.id === moved.stageId,
-          );
-          const revised = await this.work.accept(request);
-          if (isTokenPaymentMode(revised.paymentMode)) {
-            return this.deliverIncludedResult(request, moved);
-          }
-          if (moved.status !== "closed" && next) {
-            const assigned =
-              await this.subject.customerWork.assignStageEmployee(moved, next);
-            await this.subject.customerWork.queueStageEntry(assigned);
-          }
-          return this.describe(customerId, revised);
-        }
-        const revised = await this.work.accept(request);
-        if (isTokenPaymentMode(revised.paymentMode)) {
-          const task = await this.subject.modules.crm.task.get(scope);
-          return this.deliverIncludedResult(request, task);
-        }
-        return this.describe(customerId, revised);
-      },
-    );
-  }
-
-  async declineFromChat(
-    task: ITask,
-    command: Extract<TOrderWorkDecision, { operation: "decline" }>,
-  ) {
-    if (
-      !task.orderId ||
-      task.status === "closed" ||
-      !(await this.subject.authenticationMe({ subjectId: task.customerId }))
-        ?.authenticated
-    ) {
-      throw new Error("Authentication error. Sign in to decide on the result");
-    }
-    await this.owner(task.customerId, task.orderId);
-    const scope = this.scope(task.customerId, {
-      ...command,
-      orderId: task.orderId,
-    });
-    const work = await this.work.read(scope);
-    const file = work.files.at(-1);
-    if (file?.previewFileId !== command.fileId) {
-      throw new Error("Conflict error. This file is no longer awaiting review");
-    }
-    await this.work.decline({
-      ...scope,
-      fileId: file.id,
-      operationKey: command.operationKey,
-      reason: command.reason,
-    });
-    return file.id;
-  }
-
-  private async deliverIncludedResult(
-    request: IInternalScope & { fileId: string },
-    task: ITask,
-  ) {
-    const delivered = await this.work.releaseIncludedFile(
-      request,
-      (scope, ids) => this.grantFiles(scope, ids),
-    );
-    if (delivered.resultFileId) {
-      await this.subject.customerWork.postOrderNotice(task, {
-        key: `order-result:${delivered.resultFileId}`,
-        source: "order-result",
-        text: "Результат принят. Оригинал доступен для скачивания.",
-        documentId: delivered.resultFileId,
+    const ownership = this.subject.module.subjectsToFileStorageModuleFiles;
+    for (const fileStorageModuleFileId of [
+      result.originalFileId,
+      result.previewFileId,
+    ]) {
+      await ownership.create({
+        data: {
+          subjectId: assigneeId,
+          fileStorageModuleFileId,
+          variant: "owner",
+        },
       });
     }
-    return this.describe(request.customerId, delivered);
-  }
-
-  accept(
-    customerId: string,
-    input: IPurchase & { fileId: string; operationKey: string },
-  ) {
-    const { orderId, ...command } = input;
-    return this.decision(customerId, orderId, {
-      ...command,
-      operation: "accept",
-    });
-  }
-
-  decline(
-    customerId: string,
-    input: IPurchase & {
-      fileId: string;
-      operationKey: string;
-      reason: string;
-    },
-  ) {
-    const { orderId, ...command } = input;
-    return this.decision(customerId, orderId, {
-      ...command,
-      operation: "decline",
-    });
-  }
-
-  async recordSharedMeteredDocument(
-    scope: IInternalScope,
-    document: IOrderWorkSharedDocument,
-  ) {
-    if ((await this.receiptOwner(scope.orderId)) !== scope.customerId) {
-      throw new Error("Not Found error. The order owner is unavailable");
-    }
-    await this.work.recordMeteredDocument(scope, document);
-    await this.grantFiles(scope, [document.fileId]);
   }
 
   private async grantFiles(
@@ -869,20 +395,40 @@ export class Service {
       const funnel = await tasks.getFunnel(work);
       const stages = funnel.definition.stages;
       const conversation = this.subject.customerWork;
-      const messageId = await conversation.postOrderPayment(task, payment);
-      const moved = await this.recordPayment(work, task, stages, payment);
-      const target = moved ?? (!work.receiptFileId ? task : undefined);
-      const next =
-        target && stages.find((stage) => stage.id === target.stageId);
-      if (target && target.status !== "closed" && next) {
-        queuedReply = Boolean(
-          await conversation.enterPaidOrderStage(
-            target,
-            next,
-            messageId,
-            payment,
-          ),
+      await conversation.postOrderPayment(task, payment);
+      if (
+        work.kind === "individual-service" &&
+        work.state !== "canceled" &&
+        task.outcome !== "closed-without-result"
+      ) {
+        const delivery =
+          work.files.find((entry) => entry.releasedAt) ?? work.files.at(-1);
+        if (!payment.fileId || !delivery) {
+          throw new Error("Conflict error. The paid order has no draft");
+        }
+        const file = await this.work.releaseOrderFile(
+          { ...work, fileId: delivery.id },
+          (order, ids) => this.grantFiles(order, ids),
         );
+        await this.postDeliveredFile(task, file.originalFileId);
+        const stage = stages.find((entry) => entry.id === task.stageId);
+        if (stage?.invoiceAfterResult && task.status !== "closed") {
+          queuedReply = Boolean(
+            await tasks.queueSystemReply(task, {
+              eventId: payment.id,
+            }),
+          );
+        }
+      } else if (work.kind === "physical-order") {
+        const moved = await this.recordPayment(work, task, stages, payment);
+        const target = moved ?? (!work.receiptFileId ? task : undefined);
+        const next =
+          target && stages.find((stage) => stage.id === target.stageId);
+        if (target && target.status !== "closed" && next) {
+          queuedReply = Boolean(
+            await conversation.enterPaidOrderStage(target, next, payment),
+          );
+        }
       }
       const recorded = await this.work.issueReceipt(
         { ...work, eventId: payment.id },
@@ -904,95 +450,13 @@ export class Service {
     return result;
   }
 
-  async releaseAgentFile(
-    task: ITask,
-    selection: { paymentId: string; fileId: string },
-  ) {
-    if (
-      !task.orderId ||
-      task.assigneeKind !== "ai" ||
-      !task.assigneeId ||
-      task.status !== "active"
-    ) {
-      throw new Error(
-        "Conflict error. This assignment cannot deliver an order file",
-      );
-    }
-    return this.work.releasePaidFile(
-      {
-        storeId: task.storeId,
-        taskId: task.id,
-        customerId: task.customerId,
-        orderId: task.orderId,
-        eventId: selection.paymentId,
-        fileId: selection.fileId,
-      },
-      (payment, ids) => this.grantFiles(payment, ids),
-    );
-  }
-
-  async finishAgentFileStage(
-    task: ITask,
-    stage: IFunnelStage,
-    fileId: string,
-    selection: { paymentId: string; fileId: string },
-  ) {
-    if (!task.orderId || !task.assigneeId) {
-      throw new Error("Conflict error. No assigned work order");
-    }
-    const work = await this.work.findByOrder(task.orderId);
-    if (
-      !work?.paid ||
-      work.paid.id !== selection.paymentId ||
-      !work.deliveredAt ||
-      work.resultFileId !== fileId
-    ) {
-      throw new Error("Conflict error. The order file has not been delivered");
-    }
-    const payment = work.paid;
-    const paymentAction = stage.actions.find(
-      (action) =>
-        action.outcome === "completed" &&
-        action.actors.includes("system") &&
-        action.evidence.includes("payment"),
-    );
-    if (paymentAction) {
-      return this.recordPayment(work, task, [stage], payment);
-    }
-    if (stage.behavior !== "order-file-delivery") {
-      return undefined;
-    }
-    const action = stage.actions.find(
-      (entry) =>
-        entry.actors.includes("system") &&
-        (entry.evidence.includes("delivery") ||
-          entry.evidence.includes("file-access")),
-    );
-    if (!action) {
-      return undefined;
-    }
-    const evidence = action.evidence.includes("delivery")
-      ? {
-          kind: "delivery" as const,
-          orderId: task.orderId,
-          deliveryId: fileId,
-          stage: "delivered" as const,
-        }
-      : {
-          kind: "file-access" as const,
-          orderId: task.orderId,
-          grantId: fileId,
-        };
-    return this.subject.modules.crm.task.transition({
-      storeId: task.storeId,
-      taskId: task.id,
-      expectedRevision: task.revision,
-      actorId: task.assigneeId,
-      actorKind: "system",
-      causeId: payment.id,
-      operationKey: `order-file-delivery:${payment.id}`,
-      actionId: action.id,
-      evidence,
+  private postDeliveredFile(task: ITask, fileId: string) {
+    return this.subject.customerWork.postOrderNotice(task, {
+      key: `order-result:${fileId}`,
+      source: "order-result",
+      metadata: { orderResultFileId: fileId },
+      text: "Оплата подтверждена. Оригинал доступен для скачивания.",
+      documentId: fileId,
     });
   }
 
@@ -1002,12 +466,7 @@ export class Service {
       return [];
     }
     const links = await this.receiptLinks(orderId);
-    const ids = links.flatMap((link) =>
-      link.privateReceiptFileId &&
-      (!link.legacyReceiptLocation || link.legacyReceiptRevokedAt)
-        ? [link.privateReceiptFileId]
-        : [],
-    );
+    const ids = links.map((link) => link.fileStorageModuleFileId);
     if (ids.length) {
       await this.subject.modules.ecommerce.order.repository.withLifecycleLock(
         orderId,
@@ -1053,7 +512,7 @@ export class Service {
         filters: {
           and: [
             { column: "orderId", method: "eq", value: orderId },
-            { column: "variant", method: "eq", value: "receipt-default" },
+            { column: "variant", method: "eq", value: "receipt-private" },
           ],
         },
       },
@@ -1072,7 +531,8 @@ export class Service {
     const stage = stages.find((entry) => entry.id === task.stageId);
     const action = stage?.actions.find(
       (entry) =>
-        entry.actors.includes("system") && entry.evidence.includes("payment"),
+        entry.actors.includes("system") &&
+        entry.evidence.includes("external-event"),
     );
     if (!action) {
       return;
@@ -1103,9 +563,8 @@ export class Service {
       operationKey: key,
       actionId: action.id,
       evidence: {
-        kind: "payment",
-        orderId: work.orderId,
-        paymentId: payment.paymentIntentId,
+        kind: "external-event",
+        referenceId: payment.id,
       },
     });
   }
@@ -1129,43 +588,19 @@ export class Service {
     const work = await this.work.findByOrder(orderId);
     const owned =
       work?.customerId === customerId && work.orderId === orderId ? work : null;
-    if (owned?.sharedDocument?.fileId === fileId) {
-      if (!(await this.hasSharedDocumentGrant(customerId, owned, method))) {
-        throw new Error("Not Found error. Order artifact does not exist");
-      }
-      const file = await this.readSharedDocument(owned.sharedDocument);
-      if (!file) {
-        throw new Error("Not Found error. Order artifact does not exist");
-      }
-      return file;
-    }
     const preview = owned?.files.find((file) => file.previewFileId === fileId);
-    if (
-      owned &&
-      preview &&
-      this.legacyDraftPdf(preview) &&
-      (await this.hasLegacyFullTextDraft(owned))
-    ) {
-      const draft = await this.legacyDraftText(preview);
-      return {
-        id: preview.previewFileId,
-        name: "draft.txt",
-        mimeType: "text/plain",
-        bytes: draft,
-        size: draft.length,
-      };
-    }
     if (!preview) {
       const isDelivered =
         (owned?.paid && owned.receiptFileId === fileId) ||
-        deliveredOrderWorkFile(owned)?.originalFileId === fileId;
+        owned?.files.some(
+          (file) =>
+            file.originalFileId === fileId && isReleasedOrderFile(owned, file),
+        );
       const isReceipt =
         !isDelivered &&
         (await this.receiptOwner(orderId)) === customerId &&
         (await this.receiptLinks(orderId)).some(
-          (link) =>
-            link.privateReceiptFileId === fileId &&
-            (!link.legacyReceiptLocation || link.legacyReceiptRevokedAt),
+          (link) => link.fileStorageModuleFileId === fileId,
         );
       if (
         (!isDelivered && !isReceipt) ||
@@ -1189,53 +624,6 @@ export class Service {
     return file;
   }
 
-  async readFullTextDraft(work: IOrderWork, fileId: string) {
-    const file = work.files.find(({ id }) => id === fileId);
-    if (!file || file.invalidatedByCartEdit) {
-      return undefined;
-    }
-    if (
-      isTokenPaymentMode(work.paymentMode) &&
-      file.previewMimeType === "text/plain"
-    ) {
-      const preview =
-        await this.subject.modules.fileStorage.file.privateContent.findById({
-          id: file.previewFileId,
-          mimeType: "text/plain",
-          maxBytes: FILE_PREVIEW_TEXT_MAX_BYTES,
-        });
-      if (!preview) {
-        throw new Error("Conflict error. The previous draft is unavailable");
-      }
-      return preview.bytes;
-    }
-    if (
-      this.legacyDraftPdf(file) &&
-      (await this.hasLegacyFullTextDraft(work))
-    ) {
-      return this.legacyDraftText(file);
-    }
-    return undefined;
-  }
-
-  private async legacyDraftText(file: IOrderWorkFile) {
-    const source =
-      await this.subject.modules.fileStorage.file.privateContent.findById({
-        id: file.originalFileId,
-        mimeType: "application/pdf",
-        maxBytes: FILE_PREVIEW_TEXT_MAX_BYTES,
-      });
-    if (!source) {
-      throw new Error("Not Found error. The draft is unavailable");
-    }
-    const text = await readOrderPdfText(source.bytes);
-    const bytes = Buffer.from(text);
-    if (!bytes.length || bytes.length > FILE_PREVIEW_TEXT_MAX_BYTES) {
-      throw new Error("Conflict error. The draft is unavailable");
-    }
-    return bytes;
-  }
-
   private deliveredVersion(customerId: string, work: IOrderWork | undefined) {
     if (
       work?.customerId !== customerId ||
@@ -1250,36 +638,6 @@ export class Service {
       return undefined;
     }
     return deliveredOrderWorkFile(work);
-  }
-
-  private async hasSharedDocumentGrant(
-    customerId: string,
-    work: IOrderWork,
-    method: "GET" | "HEAD",
-  ) {
-    const document = work.sharedDocument;
-    return (
-      work.kind === "individual-service" &&
-      isTokenPaymentMode(work.paymentMode) &&
-      work.state === "completed" &&
-      work.customerId === customerId &&
-      Boolean(work.workTokenTariff) &&
-      document !== undefined &&
-      (await this.receiptOwner(work.orderId)) === customerId &&
-      (await this.subject.protectedFile.hasGrant(
-        customerId,
-        orderArtifactPath(customerId, work.orderId, document.fileId),
-        method,
-      ))
-    );
-  }
-
-  private readSharedDocument(document: IOrderWorkSharedDocument) {
-    return this.subject.modules.fileStorage.file.privateContent.findById({
-      id: document.fileId,
-      digest: document.digest,
-      mimeType: document.mimeType,
-    });
   }
 
   private async knowledgeArtifact(
@@ -1310,19 +668,7 @@ export class Service {
         mimeType: version.originalMimeType,
       };
     }
-    const document = work.sharedDocument;
-    if (
-      !document ||
-      !(await this.hasSharedDocumentGrant(customerId, work, "GET"))
-    ) {
-      return;
-    }
-    return {
-      id: document.fileId,
-      versionId: document.fileId,
-      name: document.name,
-      mimeType: document.mimeType,
-    };
+    return undefined;
   }
 
   async profileKnowledgeResult(customerId: string, work: IOrderWork) {
@@ -1332,9 +678,7 @@ export class Service {
       !isSupportedAiChatAttachment({
         name: result.name,
         type: result.mimeType,
-      }) ||
-      (work.sharedDocument?.fileId === result.id &&
-        !(await this.readSharedDocument(work.sharedDocument)))
+      })
     ) {
       return;
     }

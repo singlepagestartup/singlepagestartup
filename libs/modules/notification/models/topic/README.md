@@ -9,6 +9,16 @@ message ID to queue its text, buttons and files for the verified destination.
 The first delivery runs after the message and its notification links commit.
 The pending notification worker retries interrupted deliveries.
 
+For chat participants, RBAC checks who can receive the message. An authenticated
+browser shows a notice linking to the thread. When no browser accepts the
+notice, RBAC queues an email using the `information` topic and the
+`chat-message-email` template if the participant has a login email and the
+installation has configured email delivery. The email contains only the thread
+link. When email is unavailable, the in-app notice waits for the recipient to
+connect. RBAC checks the original thread, the recipient’s current access and
+whether the message is still unread before showing it. A notice leaves the
+message unread until the participant views it.
+
 ## Fields
 
 - `id`: unique identifier (UUID).

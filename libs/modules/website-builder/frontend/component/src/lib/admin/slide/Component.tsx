@@ -5,14 +5,16 @@ import { Component as SlidersToSlides } from "@sps/website-builder/relations/sli
 import { Component as SlidesToButtonsArrays } from "@sps/website-builder/relations/slides-to-buttons-arrays/frontend/component";
 import { Component as SlidesToSpsFileStorageModuleWidgets } from "@sps/website-builder/relations/slides-to-file-storage-module-files/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -23,6 +25,7 @@ export function Component() {
 
               return (
                 <SlidersToSlides
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -48,6 +51,7 @@ export function Component() {
 
               return (
                 <SlidesToButtonsArrays
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -73,6 +77,7 @@ export function Component() {
 
               return (
                 <SlidesToSpsFileStorageModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

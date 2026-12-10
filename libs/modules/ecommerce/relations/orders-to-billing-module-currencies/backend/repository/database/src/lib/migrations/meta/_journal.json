@@ -15,6 +15,13 @@
       "when": 1768584361031,
       "tag": "0001_breezy_fantastic_four",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796338798265,
+      "tag": "0002_tired_miss_america",
+      "breakpoints": true
     }
   ]
 }

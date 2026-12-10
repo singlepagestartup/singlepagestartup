@@ -30,6 +30,7 @@ function token(exp: number) {
 function View() {
   return (
     <Client
+      language="en"
       isServer={false}
       variant="authentication-me-default"
       fallback={<span>Session unavailable</span>}

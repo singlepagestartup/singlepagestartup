@@ -1,0 +1,15 @@
+{
+  "id": "abec4e3f-d6e3-4040-849b-abf29a3b16d9",
+  "createdAt": "2026-11-20T00:25:30.412Z",
+  "updatedAt": "2026-11-20T00:25:30.412Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "whispering-teal-anteater-1708"
+}

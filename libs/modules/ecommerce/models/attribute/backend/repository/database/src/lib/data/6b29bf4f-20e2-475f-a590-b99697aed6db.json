@@ -1,0 +1,17 @@
+{
+  "id": "6b29bf4f-20e2-475f-a590-b99697aed6db",
+  "createdAt": "2026-12-08T13:43:19.964Z",
+  "updatedAt": "2026-12-08T13:43:19.964Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "relevant-emerald-eagle-3858"
+}

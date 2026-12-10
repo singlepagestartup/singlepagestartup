@@ -79,7 +79,9 @@ The Knowledge module SDK uses `sourceIds` and `reindexSource`. Source content ed
 
 PostgreSQL uses `pgvector/pgvector:pg17`. The database bootstrap creates the untrusted `vector` extension as the PostgreSQL administrator before the API role runs migrations. If migrations report `permission denied to create extension "vector"`, follow [Moving an existing installation to the application role](../../../tools/deployer/README.md#moving-an-existing-installation-to-the-application-role).
 
-Embeddings use `text-embedding-3-large` with 768 dimensions through the OpenAI API. Set `OPEN_AI_API_KEY` in the API environment. In this mode, file analysis and synthesis use GPT‑4.1 and timestamped audio transcription uses Whisper‑1 with the same key. The optional `llm` and `openrouter` embedding modes retain the OpenRouter material analysis path. The standalone Knowledge model catalog and `/knowledge/generate` operation use the `apps/llm` gateway.
+For system-managed Knowledge, embeddings use `text-embedding-3-large` with 768 dimensions through the OpenAI API. Set `OPEN_AI_API_KEY` in the API environment. In this mode, file analysis and synthesis use GPT‑4.1 and timestamped audio transcription uses Whisper‑1 with the same key. The optional `llm` and `openrouter` embedding modes retain the OpenRouter material analysis path. The standalone Knowledge model catalog and `/knowledge/generate` operation use the `apps/llm` gateway.
+
+When a manager uploads or reanalyzes files in an employee agent’s Knowledge, the API uses that agent’s active provider Identity for embeddings, visual descriptions, speech transcription and the combined summary. The connection must support the configured embedding index and the capabilities each file needs. The default OpenAI connection uses GPT‑4.1 mini for descriptions and summaries and Whisper‑1 for segment timestamps.
 
 | Variable                             | Default                                |
 | ------------------------------------ | -------------------------------------- |

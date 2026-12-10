@@ -1,0 +1,15 @@
+{
+  "id": "40ff95df-60cc-424b-9938-a6dd2ba060a2",
+  "createdAt": "2026-12-08T14:52:56.326Z",
+  "updatedAt": "2026-12-08T14:52:56.326Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "faithful-orange-hamster-687"
+}

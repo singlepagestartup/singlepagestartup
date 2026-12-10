@@ -1,8 +1,6 @@
+import { connectAgentProvider } from "../../test-utils/agent-provider";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
@@ -15,9 +13,11 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { Table as Wallet } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/repository/database";
+import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
+import { workAccounts } from "../../test-utils/work-accounts";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+import { Table as TaskStageOffer } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-tasks-to-stages/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
@@ -41,33 +41,15 @@ import {
 useFixtureEmbeddings();
 
 const rollback = new Error("Remove cart consent fixtures");
-const previousEnv = {
-  OPEN_AI_API_KEY: process.env.OPEN_AI_API_KEY,
-  SPS_PROVIDER_SECRET_DIR: process.env.SPS_PROVIDER_SECRET_DIR,
-  SPS_PROVIDER_ACTIVE_MASTER_KEY: process.env.SPS_PROVIDER_ACTIVE_MASTER_KEY,
-  SPS_PROVIDER_MASTER_KEYS: process.env.SPS_PROVIDER_MASTER_KEYS,
-};
-let vault: string;
+const previousOpenAiKey = process.env.OPEN_AI_API_KEY;
 
-beforeAll(async () => {
+beforeAll(() => {
   process.env.OPEN_AI_API_KEY = "cart-fixture-openai-key";
-  vault = await mkdtemp(join(tmpdir(), "sps-cart-consent-"));
-  process.env.SPS_PROVIDER_SECRET_DIR = vault;
-  process.env.SPS_PROVIDER_ACTIVE_MASTER_KEY = "cart-fixture";
-  process.env.SPS_PROVIDER_MASTER_KEYS = JSON.stringify({
-    "cart-fixture": randomBytes(32).toString("base64"),
-  });
 });
 
 afterAll(async () => {
-  for (const [key, value] of Object.entries(previousEnv)) {
-    if (value === undefined) {
-      delete process.env[key];
-    } else {
-      process.env[key] = value;
-    }
-  }
-  await rm(vault, { recursive: true, force: true });
+  if (previousOpenAiKey === undefined) delete process.env.OPEN_AI_API_KEY;
+  else process.env.OPEN_AI_API_KEY = previousOpenAiKey;
   await getPostgresClient().end();
   resetPostgresClient();
   const kv = new KvProvider({ type: KV_PROVIDER }).client;
@@ -105,18 +87,16 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             minorUnitDigits: 2,
           },
         });
-        const credits = await billing.currency.create({
-          data: {
-            slug: `cart-credits-${randomUUID()}`,
-            title: "Work credits",
-            symbol: "SPS",
-          },
-        });
-        await tx.insert(Wallet).values({
-          subjectId: owner.id,
-          billingModuleCurrencyId: credits.id,
-          amount: "20",
-        });
+        const {
+          usd: credits,
+          storeWallet,
+          open,
+        } = await workAccounts(subject, store.id, owner.id);
+        await billing.walletsToCurrencies.applyDelta(
+          storeWallet,
+          credits.id,
+          "20",
+        );
 
         const createOffer = (storeId: string, title: string) =>
           subject.ecommerceCatalog.createOffer({
@@ -145,6 +125,30 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         if (employee.kind !== "create-employee") {
           throw new Error("Expected a store employee");
         }
+        await connectAgentProvider(
+          subject,
+          owner.id,
+          store.id,
+          employee.data.id,
+          "offline-synthetic-key",
+          [
+            {
+              capability: "text",
+              model: "cart-fixture-model",
+              terms: {
+                maxInputTokens: 32000,
+                maxOutputTokens: 300,
+                maxCostUsd: "1",
+                inputUsdPerMillion: "2",
+                outputUsdPerMillion: "4",
+                settlementCurrency: "usd",
+                workMultiplier: "1.5",
+                version: "test-v1",
+              },
+            },
+          ],
+        );
+        await open(employee.data.id);
         await subject.module.subjectsToEcommerceModuleProducts.create({
           data: {
             subjectId: employee.data.id,
@@ -173,23 +177,25 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             },
           }),
         ).rejects.toThrow(/link the knowledge source to the profile/i);
-        await crm.funnel.save({
+        await ecommerce.storesToCrmModuleFunnels.save({
           storeId: store.id,
           name: "Top-up purchases",
           kind: "physical-order",
-          bindings: { offerIds: [topUp.offer.id] },
+
           definition: {
             initialStageId: "payment",
             stages: [
               {
                 id: "payment",
-                name: "Awaiting payment",
+                name: "Awaiting confirmation",
+                defaultAssigneeSubjectId: employee.data.id,
+                behavior: "external-event",
                 actions: [
                   {
                     id: "paid",
                     name: "Paid",
                     actors: ["system"],
-                    evidence: ["payment"],
+                    evidence: ["external-event"],
                     outcome: "completed",
                   },
                 ],
@@ -204,6 +210,15 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           offerId: unrelatedOffer.offer.id,
           billingModuleCurrencyId: rub.id,
           quantity: 2,
+        });
+        await ecommerce.storesToProducts.update({
+          id: unrelatedOffer.offer.id,
+          data: {
+            settings: {
+              ...unrelatedOffer.offer.settings,
+              closedForNewOrders: true,
+            },
+          },
         });
         const form = await crm.form.create({
           data: { title: { en: "Account top-up enquiry" } },
@@ -225,54 +240,28 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         await crm.stepsToInputs.create({
           data: { stepId: formStep.id, inputId: formField.id },
         });
-        await crm.funnel.save({
-          storeId: store.id,
-          name: "Top-up consultations",
-          kind: "consultation",
-          bindings: { offerIds: [topUp.offer.id], formIds: [form.id] },
-          definition: {
-            initialStageId: "choose",
-            workFunding: {
-              payer: "store-owner",
-              currencyId: credits.id,
-              maxTaskAmount: "20",
-              maxRunAmount: "5",
+        for (const [name, formIds] of [
+          ["Top-up consultations", []],
+          ["Top-up form consultations", [form.id]],
+        ] as const) {
+          await ecommerce.storesToCrmModuleFunnels.save({
+            storeId: store.id,
+            name,
+            kind: "consultation",
+            bindings: { formIds: [...formIds] },
+            definition: {
+              initialStageId: "choose",
+              stages: [
+                {
+                  id: "choose",
+                  name: "Choose amount",
+                  defaultAssigneeSubjectId: employee.data.id,
+                  actions: [],
+                },
+              ],
             },
-            stages: [
-              {
-                id: "choose",
-                name: "Choose amount",
-                cartOfferIds: [topUp.offer.id],
-                actions: [],
-              },
-            ],
-          },
-        });
-        const connection = await subject.providerConnections.change(owner.id, {
-          operation: "connect",
-          storeId: store.id,
-          label: "Fixture",
-          provider: "openai",
-          externalAccount: "fixture-cart-account",
-          secret: "offline-synthetic-key",
-        });
-        await subject.providerConnections.change(owner.id, {
-          operation: "assign-default",
-          storeId: store.id,
-          connectionId: connection.id,
-          capability: "text",
-          model: "cart-fixture-model",
-          terms: {
-            maxInputTokens: 32000,
-            maxOutputTokens: 300,
-            maxCostUsd: "1",
-            inputUsdPerMillion: "2",
-            outputUsdPerMillion: "4",
-            usdPerSps: "0.01",
-            workMultiplier: "1.5",
-            version: "test-v1",
-          },
-        });
+          });
+        }
         const colleague = await subject.create({ data: {} });
         await rbac.subjectsToEcommerceModuleStores.create({
           data: {
@@ -402,27 +391,30 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           text: "Запомни: " + preference,
         });
         const run = await submit(consultation.taskId, consultation.threadId);
-        const { cartOffers, messages: originalContext } =
-          await subject.customerWork.contextForRun(run);
-        expect(
-          originalContext.map(({ content }) => content).join("\n"),
-        ).toContain("Top-up conditions version A");
-        expect(
-          originalContext
-            .filter(({ role }) => role === "system")
-            .map(({ content }) => content)
-            .join("\n"),
-        ).toContain(preference);
+        const referencesFor = async (input: typeof run) => {
+          const context = await subject.customerWork.contextForRun(input);
+          const chunks = await profileSources.knowledge.searchAuthorizedSources(
+            {
+              sourceIds: context.knowledgeSourceIds ?? [],
+              personalSourceIds: context.personalKnowledgeSourceIds ?? [],
+              query: "Top-up conditions and buyer preferences",
+            },
+          );
+          return {
+            cartOffers: context.cartOffers,
+            references: chunks.map(({ text }) => text).join("\n"),
+          };
+        };
+        const { cartOffers, references } = await referencesFor(run);
+        expect(references).toContain("Top-up conditions version A");
+        expect(references).toContain(preference);
         const otherChat = await ask(stranger.id);
         const otherRun = await submit(
           otherChat.taskId,
           otherChat.threadId,
           stranger.id,
         );
-        const otherContext = await subject.customerWork.contextForRun(otherRun);
-        const otherReferences = otherContext.messages
-          .map(({ content }) => content)
-          .join("\n");
+        const { references: otherReferences } = await referencesFor(otherRun);
         expect(otherReferences).toContain("Top-up conditions version A");
         expect(otherReferences).not.toContain(preference);
         expect(cartOffers).toEqual([
@@ -443,52 +435,65 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         await expect(
           subject.customerWork.deliverReply({
             ...run,
-            attemptId: randomUUID(),
+            executionId: randomUUID(),
             text: "Other store",
             cartSelection: { ...selection, offerId: foreign.offer.id },
           }),
-        ).rejects.toThrow(/unavailable for the current stage/);
+        ).rejects.toThrow(/unavailable in this store/);
 
+        const fixtureResponse = async (
+          request: RequestInfo | URL,
+          options?: RequestInit,
+        ) => {
+          if (String(request).endsWith("/embeddings")) {
+            return embeddingResponse(request, options, {
+              secret: "offline-synthetic-key",
+              model: "text-embedding-3-large",
+            });
+          }
+          expect(String(request)).toBe(
+            "https://api.openai.com/v1/chat/completions",
+          );
+          expect(
+            new Headers(options?.headers).get("Authorization") ===
+              "Bearer offline-synthetic-key",
+          ).toBe(true);
+          expect(JSON.parse(String(options?.body))).toMatchObject({
+            model: "cart-fixture-model",
+            response_format: { type: "json_object" },
+          });
+          return Response.json({
+            id: randomUUID(),
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    reply: "Предлагаю пополнение на 300 рублей.",
+                    actionId: null,
+                    cartSelection: selection,
+                  }),
+                },
+              },
+            ],
+            usage: { prompt_tokens: 30, completion_tokens: 10 },
+          });
+        };
         const external = jest
           .spyOn(globalThis, "fetch")
-          .mockImplementation(async (request, options) => {
-            if (String(request).endsWith("/embeddings")) {
-              return embeddingResponse(request, options);
-            }
-            expect(String(request)).toBe(
-              "https://api.openai.com/v1/chat/completions",
-            );
-            expect(
-              new Headers(options?.headers).get("Authorization") ===
-                "Bearer cart-fixture-openai-key",
-            ).toBe(true);
-            expect(JSON.parse(String(options?.body))).toMatchObject({
-              model: "gpt-6.2-astra",
-              reasoning_effort: "high",
-              response_format: { type: "json_object" },
-            });
-            return Response.json({
-              id: "cart-fixture-result",
-              choices: [
-                {
-                  message: {
-                    content: JSON.stringify({
-                      reply: "Предлагаю пополнение на 300 рублей.",
-                      actionId: null,
-                      cartSelection: selection,
-                    }),
-                  },
-                },
-              ],
-              usage: { prompt_tokens: 30, completion_tokens: 10 },
-            });
-          });
+          .mockImplementation(fixtureResponse);
         try {
           const execution = await worker.dispatch(run);
+          await Promise.all(external.mock.results.map(({ value }) => value));
           expect(execution.state).toBe("delivered");
-          expect((await worker.findById({ id: execution.id }))?.payerId).toBe(
-            owner.id,
+          const reservationId = (await worker.transactionIds(execution.id)).get(
+            "reservation",
           );
+          expect(reservationId).toBeDefined();
+          expect(
+            await subject.workLedger.reservationById(store.id, reservationId!),
+          ).toMatchObject({
+            senderId: owner.id,
+          });
           expect(
             external.mock.calls.filter(([url]) =>
               String(url).endsWith("/chat/completions"),
@@ -521,6 +526,31 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
         const accepted = await subject.customerWork.execute(buyer.id, command);
         const orderId = accepted.cartProposal?.orderId;
         expect(orderId).toBeTruthy();
+        const approval = await crm.tasksToStages.byOperation(
+          consultation.taskId,
+          `cart-consent:${proposal!.id}`,
+        );
+        expect(approval?.detail).toMatchObject({
+          orderId,
+          cartSelection: {
+            ...selection,
+            proposalId: proposal!.id,
+            amount: "300.00",
+          },
+        });
+        const [savedApproval] = await tx
+          .select({ detail: TaskStage.detail })
+          .from(TaskStage)
+          .where(eq(TaskStage.id, approval!.id));
+        expect(savedApproval.detail).toHaveProperty("cartSelection", {
+          quoteVersion: approval!.detail.cartSelection!.quoteVersion,
+          amount: "300.00",
+        });
+        const savedOffers = await tx
+          .select({ id: TaskStageOffer.id })
+          .from(TaskStageOffer)
+          .where(eq(TaskStageOffer.taskToStageId, approval!.id));
+        expect(savedOffers).toHaveLength(0);
         expect(
           (
             await subject.customerWork.execute(buyer.id, {
@@ -700,22 +730,32 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           expiryConsultation.taskId,
           expiryConsultation.threadId,
         );
-        const { messages: newContext } =
-          await subject.customerWork.contextForRun(expiryRun);
-        const currentContext = newContext
-          .map(({ content }) => content)
-          .join("\n");
+        const { references: currentContext } = await referencesFor(expiryRun);
         expect(currentContext).toContain("Top-up conditions version B");
         expect(currentContext).not.toContain("Top-up conditions version A");
-        const expiryId = randomUUID();
-        const delivered = await subject.customerWork.deliverReply({
-          ...expiryRun,
-          attemptId: expiryId,
-          text: "This quote will expire",
-          cartSelection: selection,
+        const expiryMock = jest
+          .spyOn(globalThis, "fetch")
+          .mockImplementation(fixtureResponse);
+        let expiryExecution: Awaited<ReturnType<typeof worker.dispatch>>;
+        try {
+          expiryExecution = await worker.dispatch(expiryRun);
+        } finally {
+          expiryMock.mockRestore();
+        }
+        expect(expiryExecution.state).toBe("delivered");
+        const expiryId = expiryExecution.id;
+        const [delivered] = await subject.executionMessages.find({
+          params: {
+            filters: {
+              and: [
+                { column: "executionId", method: "eq", value: expiryId },
+                { column: "variant", method: "eq", value: "output" },
+              ],
+            },
+          },
         });
         const message = await social.message.findById({
-          id: delivered.messageId,
+          id: delivered.socialModuleMessageId,
         });
         const expiredProposal = {
           ...message?.metadata?.customerWorkCartProposal,
@@ -729,7 +769,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
               customerWorkCartProposal: expiredProposal,
             },
           })
-          .where(eq(SocialMessage.id, delivered.messageId));
+          .where(eq(SocialMessage.id, delivered.socialModuleMessageId));
         await expect(
           subject.customerWork.execute(buyer.id, {
             ...command,
@@ -778,9 +818,15 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           expect(formTask).toMatchObject({
             storeId: store.id,
             customerId: buyer.id,
-            offerId: topUp.offer.id,
-            productId: topUp.product.id,
+            offerId: null,
+            productId: null,
           });
+          expect(
+            await crm.task.getFunnel({
+              storeId: store.id,
+              taskId: formTask.id,
+            }),
+          ).toMatchObject({ bindings: { formIds: [form.id] } });
           expect(
             (
               await subject.customerWork.view(buyer.id, {

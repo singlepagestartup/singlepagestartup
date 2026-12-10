@@ -5,4 +5,11 @@ import { Table } from "@sps/social/relations/profiles-to-messages/backend/reposi
 
 @injectable()
 @injectFromBase()
-export class Repository extends DatabaseRepository<typeof Table> {}
+export class Repository extends DatabaseRepository<typeof Table> {
+  async markRead(input: { profileId: string; messageId: string }) {
+    await this.db
+      .insert(Table)
+      .values({ ...input, variant: "read", isRead: true })
+      .onConflictDoNothing();
+  }
+}

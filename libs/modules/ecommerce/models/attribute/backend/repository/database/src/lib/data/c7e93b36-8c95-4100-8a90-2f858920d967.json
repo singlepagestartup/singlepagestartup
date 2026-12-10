@@ -1,0 +1,17 @@
+{
+  "id": "c7e93b36-8c95-4100-8a90-2f858920d967",
+  "createdAt": "2026-11-20T00:02:47.992Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "right-gray-cardinal-3226"
+}

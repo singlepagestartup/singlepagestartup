@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full flex flex-col", props.className)}
     >
       <OrdersToProducts
+        language={props.language}
         isServer={false}
         variant="find"
         apiProps={{
@@ -36,6 +37,7 @@ export function Component(props: IComponentPropsExtended) {
           return ordersToProducts?.map((entity, index) => {
             return (
               <OrdersToProducts
+                language={props.language}
                 key={index}
                 isServer={false}
                 variant="amount"

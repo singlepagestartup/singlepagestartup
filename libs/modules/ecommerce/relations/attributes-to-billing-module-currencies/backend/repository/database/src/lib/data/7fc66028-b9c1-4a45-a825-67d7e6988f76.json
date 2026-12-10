@@ -1,0 +1,10 @@
+{
+  "id": "7fc66028-b9c1-4a45-a825-67d7e6988f76",
+  "createdAt": "2026-12-01T22:22:25.549Z",
+  "updatedAt": "2026-12-01T22:22:25.549Z",
+  "variant": "bank-base-currency",
+  "orderIndex": 0,
+  "className": null,
+  "attributeId": "0cc48e91-3e19-40fa-87db-a53aaf08d514",
+  "billingModuleCurrencyId": "1e20efba-ad34-4173-8c77-e7b282161652"
+}

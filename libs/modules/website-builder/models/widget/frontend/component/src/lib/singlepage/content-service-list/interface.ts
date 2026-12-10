@@ -8,7 +8,6 @@ import type {
 export const variant = "content-service-list" as const;
 
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
   children?: ReactNode;
 }
 

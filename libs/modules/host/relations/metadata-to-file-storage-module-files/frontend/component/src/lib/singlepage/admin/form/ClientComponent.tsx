@@ -89,6 +89,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <Metadata
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="metadataId"
@@ -96,6 +97,7 @@ export function Component(props: IComponentPropsExtended) {
         />
 
         <FileStorageModuleFile
+          language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"
           formFieldName="fileStorageModuleFileId"

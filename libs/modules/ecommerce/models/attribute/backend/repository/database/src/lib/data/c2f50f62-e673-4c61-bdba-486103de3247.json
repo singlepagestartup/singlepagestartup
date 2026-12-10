@@ -1,0 +1,15 @@
+{
+  "id": "c2f50f62-e673-4c61-bdba-486103de3247",
+  "createdAt": "2026-12-02T22:05:30.249Z",
+  "updatedAt": "2026-12-02T22:05:30.249Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "kind-black-mastodon-8545"
+}

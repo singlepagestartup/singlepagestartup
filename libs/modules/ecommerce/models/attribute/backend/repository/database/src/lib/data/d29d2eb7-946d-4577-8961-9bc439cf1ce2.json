@@ -1,0 +1,17 @@
+{
+  "id": "d29d2eb7-946d-4577-8961-9bc439cf1ce2",
+  "createdAt": "2026-12-02T18:50:28.900Z",
+  "updatedAt": "2026-12-02T18:50:28.900Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "smart-black-meadowlark-7327"
+}

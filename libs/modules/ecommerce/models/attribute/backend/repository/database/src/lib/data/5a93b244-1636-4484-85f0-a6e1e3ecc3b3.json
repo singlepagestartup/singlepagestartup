@@ -1,0 +1,17 @@
+{
+  "id": "5a93b244-1636-4484-85f0-a6e1e3ecc3b3",
+  "createdAt": "2026-12-08T14:46:05.264Z",
+  "updatedAt": "2026-12-08T14:46:05.264Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "fixed-tomato-orangutan-9456"
+}

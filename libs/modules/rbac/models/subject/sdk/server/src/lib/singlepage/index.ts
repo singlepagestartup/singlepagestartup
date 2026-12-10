@@ -1,7 +1,6 @@
+import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
-  approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
-  customerWorkTelegramFileReview,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -14,13 +13,19 @@ import {
   changeStorefrontConversation,
 } from "./ecommerce-module/storefront";
 import { socialModuleProfileChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
-import { protectedFileContent } from "./protected-file";
+import {
+  protectedFileContent,
+  protectedFileContentHeaders,
+} from "./protected-file";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
+import { walletAccounts, walletCommand } from "./wallet-accounts";
 import {
   providerConnections,
+  providerAssociationSettings,
   changeProviderConnection,
   type IProps as IProviderConnectionsProps,
+  type ISubjectProps as ISubjectProviderConnectionProps,
   type IChangeProps as IChangeProviderConnectionProps,
 } from "./provider-connections";
 import {
@@ -142,11 +147,6 @@ import {
   type IProps as ITelegramSyncMembershipProps,
   type IResult as ITelegramSyncMembershipResult,
 } from "./telegram/sync-membership";
-import {
-  action as telegramCheckoutFreeSubscription,
-  type IProps as ITelegramCheckoutFreeSubscriptionProps,
-  type IResult as ITelegramCheckoutFreeSubscriptionResult,
-} from "./telegram/checkout-free-subscription";
 
 import {
   action as ecommerceModuleProductCheckout,
@@ -501,6 +501,11 @@ import {
   type IResult as ISocialModuleChatFindByIdThreadUpdateResult,
 } from "./social-module/chat/find-by-id/thread/update";
 import {
+  action as socialModuleChatFindByIdThreadPresence,
+  type IProps as ISocialModuleChatFindByIdThreadPresenceProps,
+  type IResult as ISocialModuleChatFindByIdThreadPresenceResult,
+} from "./social-module/chat/find-by-id/thread/presence";
+import {
   action as socialModuleChatFindByIdThreadTyping,
   type IProps as ISocialModuleChatFindByIdThreadTypingProps,
   type IResult as ISocialModuleChatFindByIdThreadTypingResult,
@@ -549,6 +554,7 @@ import {
 
 export type IProps = {
   IProviderConnectionsProps: IProviderConnectionsProps;
+  ISubjectProviderConnectionProps: ISubjectProviderConnectionProps;
   IChangeProviderConnectionProps: IChangeProviderConnectionProps;
   IOrderPaymentProviderProps: IOrderPaymentProviderProps;
   IOrderPaymentCheckProps: IOrderPaymentCheckProps;
@@ -575,7 +581,6 @@ export type IProps = {
   IDeleteAnonymousProps: IDeleteAnonymousProps;
   ITelegramBootstrapProps: ITelegramBootstrapProps;
   ITelegramSyncMembershipProps: ITelegramSyncMembershipProps;
-  ITelegramCheckoutFreeSubscriptionProps: ITelegramCheckoutFreeSubscriptionProps;
 
   IEcommerceModuleProductCheckoutProps: IEcommerceModuleProductCheckoutProps;
   IEcommerceModuleOrderCreateProps: IEcommerceModuleOrderCreateProps;
@@ -653,6 +658,7 @@ export type IProps = {
   ISocialModuleChatFindByIdThreadUpdateProps: ISocialModuleChatFindByIdThreadUpdateProps;
   ISocialModuleChatFindByIdThreadDeleteProps: ISocialModuleChatFindByIdThreadDeleteProps;
   ISocialModuleChatFindByIdThreadMarkReadProps: ISocialModuleChatFindByIdThreadMarkReadProps;
+  ISocialModuleChatFindByIdThreadPresenceProps: ISocialModuleChatFindByIdThreadPresenceProps;
   ISocialModuleChatFindByIdThreadTypingProps: ISocialModuleChatFindByIdThreadTypingProps;
   ISocialModuleChatFindByIdProfileCreateProps: ISocialModuleChatFindByIdProfileCreateProps;
   ISocialModuleChatFindByIdProfileSearchProps: ISocialModuleChatFindByIdProfileSearchProps;
@@ -688,7 +694,6 @@ export type IResult = {
   IDeleteAnonymousResult: IDeleteAnonymousResult;
   ITelegramBootstrapResult: ITelegramBootstrapResult;
   ITelegramSyncMembershipResult: ITelegramSyncMembershipResult;
-  ITelegramCheckoutFreeSubscriptionResult: ITelegramCheckoutFreeSubscriptionResult;
 
   IEcommerceModuleProductCheckoutResult: IEcommerceModuleProductCheckoutResult;
   IEcommerceModuleOrderCreateResult: IEcommerceModuleOrderCreateResult;
@@ -766,6 +771,7 @@ export type IResult = {
   ISocialModuleChatFindByIdThreadUpdateResult: ISocialModuleChatFindByIdThreadUpdateResult;
   ISocialModuleChatFindByIdThreadDeleteResult: ISocialModuleChatFindByIdThreadDeleteResult;
   ISocialModuleChatFindByIdThreadMarkReadResult: ISocialModuleChatFindByIdThreadMarkReadResult;
+  ISocialModuleChatFindByIdThreadPresenceResult: ISocialModuleChatFindByIdThreadPresenceResult;
   ISocialModuleChatFindByIdThreadTypingResult: ISocialModuleChatFindByIdThreadTypingResult;
   ISocialModuleChatFindByIdProfileCreateResult: ISocialModuleChatFindByIdProfileCreateResult;
   ISocialModuleChatFindByIdProfileSearchResult: ISocialModuleChatFindByIdProfileSearchResult;
@@ -774,9 +780,7 @@ export type IResult = {
 };
 
 export const api = {
-  approveCustomerWorkTelegramRate,
   customerWorkTelegramCheckout,
-  customerWorkTelegramFileReview,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -787,10 +791,15 @@ export const api = {
   changeStorefrontConversation,
   orderWork,
   protectedFileContent,
+  protectedFileContentHeaders,
+  queueWorkKnowledgeIndex: executionApi.queueKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,
   providerConnections,
+  providerAssociationSettings,
   changeProviderConnection,
+  walletAccounts,
+  walletCommand,
   ecommerceModuleOrderPaymentProvider,
   ecommerceModuleOrderPaymentCheck,
   ecommerceModuleOrderPaymentWebhook,
@@ -819,7 +828,6 @@ export const api = {
   telegramStorefront,
   telegramBootstrap,
   telegramSyncMembership,
-  telegramCheckoutFreeSubscription,
 
   ecommerceModuleProductCheckout,
   ecommerceModuleOrderCreate,
@@ -904,6 +912,7 @@ export const api = {
   socialModuleChatFindByIdThreadUpdate,
   socialModuleChatFindByIdThreadDelete,
   socialModuleChatFindByIdThreadMarkRead,
+  socialModuleChatFindByIdThreadPresence,
   socialModuleChatFindByIdThreadTyping,
   socialModuleChatFindByIdProfileCreate,
   socialModuleChatFindByIdProfileSearch,

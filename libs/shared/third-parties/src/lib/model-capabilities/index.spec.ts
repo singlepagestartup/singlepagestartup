@@ -36,9 +36,14 @@ it("resolves documented direct OpenAI snapshots and rejects speculative IDs", as
     mandatory: true,
     supportedEfforts: ["max", "xhigh", "high", "medium", "low"],
   });
+  await expect(
+    providerModelReasoning("openai", "gpt-5.2-pro"),
+  ).resolves.toMatchObject({
+    mandatory: true,
+    supportedEfforts: ["xhigh", "high", "medium"],
+  });
   for (const modelId of [
     "gpt-5.2-2025-12-12",
-    "gpt-5.2-pro",
     "gpt-4.1-mini-2025-04-14",
     "gpt-image-2.5-flare-2026-09-08",
   ]) {

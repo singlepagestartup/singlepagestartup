@@ -1,0 +1,289 @@
+import { WalletSettlement } from "./wallet-settlement";
+import type { Service as Order } from "./index";
+
+it("matches a purchased fee to its order line and charges the buyer once", async () => {
+  const expiresAt = new Date(Date.now() + 60000).toISOString();
+  const charges = [
+    { role: "product", lineId: "goods", offerId: "goods-offer", amount: "100" },
+    {
+      role: "add-on",
+      lineId: "commission",
+      offerId: "fee-offer",
+      providerStoreId: "bank",
+      amount: "2",
+    },
+  ];
+  const bankQuote = jest.fn(async ({ quantity }: { quantity: string }) => ({
+    quantity,
+    expiresAt,
+    versionId: "version",
+    debit: String(Number(quantity) + 2),
+    credit: quantity,
+    charges: [
+      {
+        offerId: "fee-offer",
+        payer: "sender",
+        currencyId: "rub",
+        recipientStoreId: "bank",
+        amount: "2",
+      },
+    ],
+  }));
+  const order = {
+    findById: async () => ({ type: "cart", status: "new" }),
+    ordersToBillingModulePaymentIntents: {
+      find: async () => [],
+      walletCheckouts: async () => [],
+    },
+    repository: { fulfillmentForOrder: async () => undefined },
+    work: {
+      invoiceCheckout: async () => null,
+      walletCheckout: async () => null,
+    },
+    fulfillmentQuoteOptions: async () => ({}),
+    module: {
+      ordersToBillingModuleTransactions: { findAllocations: async () => [] },
+      ordersToProducts: {
+        find: async () => [],
+        offerSelection: () => ({ offerId: "goods-offer" }),
+      },
+      product: { findById: async () => ({ type: "one_off" }) },
+      storeService: async () => ({
+        findById: async () => ({ adminTitle: "Store" }),
+      }),
+      storesToProducts: {
+        findById: async () => ({ storeId: "seller" }),
+        quote: async () => ({
+          amount: "102",
+          version: "goods-version",
+          expiresAt,
+          charges,
+          issues: [],
+        }),
+        bank: { quote: bankQuote },
+      },
+      storesToBillingModuleWallets: {
+        settlement: async () => ({
+          id: "revenue",
+          walletId: "merchant-wallet",
+        }),
+        current: async () => [
+          {
+            id: "a",
+            storeId: "bank",
+            walletId: "buyer-wallet",
+          },
+          {
+            id: "b",
+            storeId: "bank",
+            walletId: "merchant-wallet",
+          },
+        ],
+      },
+    },
+    modules: {
+      billing: {
+        wallet: { findById: async () => ({ allowedCurrencyIds: ["rub"] }) },
+        currency: { findById: async () => ({ id: "rub", minorUnitDigits: 2 }) },
+      },
+    },
+  };
+  const settlement = new WalletSettlement(order as unknown as Order);
+  const input = {
+    orderId: "order",
+    customerId: "buyer",
+    payerWalletId: "buyer-wallet",
+    currencyId: "rub",
+    offerId: "bank-instrument",
+  };
+  const quote = await settlement.preview(input);
+  expect(quote).toMatchObject({
+    amount: "102",
+    debit: "102",
+    credit: "100",
+    charges: [{ amount: "2", orderLineId: "commission" }],
+  });
+  charges[1].amount = "3";
+  await expect(settlement.preview(input)).rejects.toThrow("order fee differs");
+});
+
+it("shows a seller only its bank payouts and the work receipts authorized for this order", async () => {
+  const receipts = ["own-payout", "other-payout", "expense"].map((id) => ({
+    id,
+    currencyId: "rub",
+  }));
+  const rows = receipts.map(({ id }) => ({
+    id: "allocation-" + id,
+    transactionId: id,
+    orderId: "order",
+    amount: "10",
+    variant: id === "expense" ? "work-expense" : "payout",
+    chargeId: null,
+    currencyId: "rub",
+  }));
+  const order = {
+    modules: { billing: { transaction: { find: async () => receipts } } },
+    module: {
+      storesToProducts: {
+        bank: {
+          acceptedForReceipts: async () =>
+            new Map([
+              ["own-payout", { payoutStoreId: "seller" }],
+              ["other-payout", { payoutStoreId: "other" }],
+            ]),
+        },
+      },
+      ordersToBillingModuleTransactions: {
+        findAllocations: async () => rows,
+        refundOrigins: async () => new Map(),
+      },
+    },
+    ordersToBillingModulePaymentIntents: {
+      find: async () => [],
+      walletCheckouts: async () => [],
+    },
+  };
+  const settlement = new WalletSettlement(order as unknown as Order);
+  const input = {
+    orderId: "order",
+    sellerStoreId: "seller",
+    includeExpenses: true,
+  };
+  expect(
+    (await settlement.history(input)).items.map((item) => item.transactionId),
+  ).toEqual(["own-payout"]);
+  expect(
+    (
+      await settlement.history({
+        ...input,
+        permittedWorkReceiptIds: ["expense"],
+      })
+    ).items.map((item) => item.transactionId),
+  ).toEqual(["own-payout", "expense"]);
+});
+
+it("allocates each paid product and add-on against the same receipt and keeps the separately posted fee out of the principal", () => {
+  class InspectSettlement extends WalletSettlement {
+    allocationsFor(
+      terms: Parameters<WalletSettlement["purchaseAllocations"]>[0],
+      amount: string,
+    ) {
+      return this.purchaseAllocations(terms, amount);
+    }
+  }
+  const settlement = new InspectSettlement({} as Order);
+  const lines = [
+    { role: "product", lineId: "goods", amount: "100" },
+    { role: "delivery", lineId: "delivery", amount: "5" },
+    { role: "add-on", lineId: "fee", amount: "2" },
+  ];
+  const quote = {
+    lines,
+    charges: [{ payer: "sender", orderLineId: "fee" }],
+  } as unknown as Parameters<InspectSettlement["allocationsFor"]>[0];
+  expect(settlement.allocationsFor(quote, "105")).toEqual([
+    { orderLineId: "goods", amount: "100" },
+    { orderLineId: "delivery", amount: "5" },
+  ]);
+  expect(() => settlement.allocationsFor(quote, "106")).toThrow(
+    "posted principal",
+  );
+});
+
+it("uses the invoice for the published draft and reuses its wallet attempt after the catalog price changes", async () => {
+  const request = {
+    orderId: "order",
+    customerId: "buyer",
+    payerWalletId: "wallet",
+    currencyId: "usd",
+  };
+  const checkout = {
+    ...request,
+    storeId: "shop",
+    taskId: "task",
+    fileId: "draft",
+    invoiceId: "invoice",
+    price: "200",
+  };
+  const lines = [
+    {
+      lineId: "line",
+      productId: "product",
+      offerId: "offer",
+      storeId: "shop",
+      providerStoreId: "shop",
+      role: "product" as const,
+      recurrence: "each" as const,
+      quantity: 1,
+      stockQuantity: null,
+      availableQuantity: null,
+      amount: "200",
+      formula: "unit_price * quantity",
+      formulaVersion: "v1",
+      inputs: { unit_price: "200", quantity: "1" },
+    },
+  ];
+  const terms = {
+    ...request,
+    id: "quote",
+    amount: "200",
+    storeId: "shop",
+    storeTitle: "Shop",
+    recipientWalletId: "shop-wallet",
+    assignmentId: "assignment",
+    debit: "200",
+    credit: "200",
+    charges: [],
+    offerVersion: "v1",
+    work: checkout,
+    lines,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  const prepareWalletPayment = jest.fn(async () => ({ id: "attempt" }));
+  const walletCheckouts = jest
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([
+      { terms, status: "requires_confirmation", invoiceId: "invoice" },
+    ]);
+  const order = {
+    findById: async () => ({ type: "history", status: "delivering" }),
+    ordersToBillingModulePaymentIntents: {
+      walletCheckouts,
+      find: async () => [],
+      bindWalletCheckout: async () => {},
+    },
+    repository: {
+      withLifecycleLock: (_id: string, run: () => Promise<unknown>) => run(),
+      fulfillmentForOrder: async () => ({
+        ...checkout,
+        kind: "individual-service",
+        state: "awaiting-payment",
+        files: [{ id: "draft" }],
+      }),
+    },
+    module: {
+      ordersToProducts: {
+        find: async () => [
+          { id: "line", productId: "product", offerId: "offer", quantity: 1 },
+        ],
+      },
+      ordersToBillingModuleTransactions: { findAllocations: async () => [] },
+    },
+    paymentIntent: { prepareWalletPayment },
+  };
+  const settlement = new WalletSettlement(order as unknown as Order);
+  const preview = jest.spyOn(settlement, "preview").mockResolvedValue(terms);
+  expect((await settlement.prepare(request)).id).toBe("attempt");
+  expect(prepareWalletPayment).toHaveBeenCalledWith({
+    invoiceId: "invoice",
+    currencyId: "usd",
+    amount: "200",
+  });
+  preview.mockRejectedValue(
+    new Error("New catalog terms should apply only to new invoices"),
+  );
+  expect((await settlement.prepare(request)).amount).toBe("200");
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(prepareWalletPayment).toHaveBeenCalledTimes(1);
+});

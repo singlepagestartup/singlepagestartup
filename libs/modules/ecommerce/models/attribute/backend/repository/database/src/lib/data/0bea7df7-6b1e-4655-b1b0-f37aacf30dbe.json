@@ -1,0 +1,17 @@
+{
+  "id": "0bea7df7-6b1e-4655-b1b0-f37aacf30dbe",
+  "createdAt": "2026-11-22T18:20:17.559Z",
+  "updatedAt": "2026-11-22T18:20:17.559Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "puzzled-orange-squid-1967"
+}

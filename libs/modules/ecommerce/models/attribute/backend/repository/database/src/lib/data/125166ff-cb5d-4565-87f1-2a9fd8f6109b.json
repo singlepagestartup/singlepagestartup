@@ -1,0 +1,17 @@
+{
+  "id": "125166ff-cb5d-4565-87f1-2a9fd8f6109b",
+  "createdAt": "2026-11-22T18:18:53.031Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "thundering-red-bass-9722"
+}

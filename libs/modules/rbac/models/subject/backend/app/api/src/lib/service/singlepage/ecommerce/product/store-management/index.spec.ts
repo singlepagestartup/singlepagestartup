@@ -147,6 +147,13 @@ function fixture() {
       crm: { task: { find: findTasks } },
       fileStorage: { file: { storePublicImage } },
       ecommerce: {
+        storesToCrmModuleFunnels: {
+          list: jest.fn().mockResolvedValue({ items: [] }),
+        },
+        storesToProductsToCrmModuleFunnels: {
+          forProduct: jest.fn().mockResolvedValue(null),
+          assign: jest.fn(),
+        },
         productsToFileStorageModuleFiles: {
           find: jest.fn().mockResolvedValue([]),
           create: createImageLink,
@@ -277,6 +284,39 @@ it("requires access before it reads store catalog details or order links", async
   expect(f.subject.crmWorkspace.productFunnels).not.toHaveBeenCalled();
 });
 
+it("updates the selected funnel from a one-off service product in the active store", async () => {
+  const f = fixture();
+  const modules = f.subject.modules;
+  const product = await modules.ecommerce.product.findById();
+  modules.ecommerce.product.findById.mockResolvedValue({
+    ...product,
+    kind: "service",
+    type: "one_off",
+  });
+  const id = randomUUID();
+  modules.ecommerce.storesToCrmModuleFunnels.list.mockResolvedValue({
+    items: [{ id, slug: "service", name: "Service", definition: {} }],
+  });
+  const scope = f.scope;
+  const detail = await f.service.detail(f.actorId, scope);
+  expect(detail.workflow).toEqual({
+    funnelId: null,
+    options: [{ id, slug: "service", title: "Service" }],
+  });
+  const workflow = { funnelId: id, expectedFunnelId: null };
+  await f.service.update(f.actorId, scope, { workflow });
+  expect(
+    modules.ecommerce.storesToProductsToCrmModuleFunnels.assign,
+  ).toHaveBeenCalledWith({ ...scope, ...workflow });
+  f.stores.mockResolvedValue([{ ...f.storeGrant, canManageCatalog: false }]);
+  await expect(
+    f.service.update(f.actorId, scope, { workflow }),
+  ).rejects.toThrow(/Permission/);
+  expect(
+    modules.ecommerce.storesToProductsToCrmModuleFunnels.assign,
+  ).toHaveBeenCalledTimes(1);
+});
+
 it("returns orders for the exact scoped product and keeps another store's prices out", async () => {
   const f = fixture();
   f.findOffers.mockResolvedValue([f.offer, f.otherOffer]);
@@ -299,7 +339,7 @@ it("returns orders for the exact scoped product and keeps another store's prices
   });
   expect(f.subject.crmWorkspace.productFunnels).toHaveBeenCalledWith(
     f.actorId,
-    { ...f.scope, offerIds: [f.offerId] },
+    f.scope,
   );
   expect(f.findTasks).not.toHaveBeenCalled();
 });
@@ -312,6 +352,7 @@ it("labels a read-only offer's billing mode without returning other offer settin
       ...f.offer,
       settings: {
         closedForNewOrders: true,
+        workPaymentMode: "metered",
       },
     },
   ]);
@@ -438,7 +479,7 @@ it("initializes the version before validating an unchanged legacy formula", asyn
   expect(f.patchAttribute).not.toHaveBeenCalled();
 });
 
-it("prevents formula saves for registration grants and products offered by another store", async () => {
+it("prevents formula saves for wallet deposits and products offered by another store", async () => {
   const f = fixture();
   f.productAttributes.set(f.productId, formulaRows("unit_price", "1"));
   const input = {
@@ -454,7 +495,7 @@ it("prevents formula saves for registration grants and products offered by anoth
   );
 
   f.findOffers.mockResolvedValue([
-    { ...f.offer, settings: { initialGrant: true } },
+    { ...f.offer, settings: { walletDeposit: true } },
   ]);
   await expect(f.service.update(f.actorId, f.scope, input)).rejects.toThrow(
     "price formula cannot be edited",
@@ -833,19 +874,21 @@ it("adds a new currency before unlinking the previous one in a single offer upda
   expect(f.patchAttribute).not.toHaveBeenCalled();
 });
 
-it("validates the final Token price before committing a formula offer update", async () => {
+it("validates the final USD price before committing a metered offer update", async () => {
   const f = fixture();
   f.findOffers.mockResolvedValue([
     {
       ...f.offer,
-      settings: {},
+      settings: { standalone: true, workPaymentMode: "metered" },
     },
   ]);
   f.offerAttributes
     .get(f.offerId)!
     .push(...formulaRows("provider_usd * 2", "1"));
   f.validateWorkOffer.mockRejectedValue(
-    new Error("Metered work requires a service and a zero Token offer price"),
+    new Error(
+      "Metered work requires a standalone service and exactly one zero price in USD",
+    ),
   );
   const newPrice = { currencyId: randomUUID(), amount: "5" };
   await expect(
@@ -862,7 +905,7 @@ it("validates the final Token price before committing a formula offer update", a
         ],
       },
     }),
-  ).rejects.toThrow("zero Token offer price");
+  ).rejects.toThrow("zero price in USD");
   expect(f.validateWorkOffer).toHaveBeenCalledWith(f.offerId);
   expect(f.unlinkPrice.mock.invocationCallOrder[0]).toBeLessThan(
     f.validateWorkOffer.mock.invocationCallOrder[0],
@@ -955,7 +998,7 @@ it("reads back a second offer currency and uploaded images with their persisted 
     attributeKey: { find: noRows },
     productsToWebsiteBuilderModuleWidgets: { find: noRows },
     widgetsToProducts: { find: noRows },
-    offersToOffers: { find: relatedOffers },
+    storesToProductsToStoresToProducts: { find: relatedOffers },
     widget: { find: noRows },
   });
   Object.assign(f.subject.modules, {
@@ -1039,10 +1082,7 @@ it("reads back a second offer currency and uploaded images with their persisted 
   expect(overview.funnels).toEqual([funnel]);
   expect(overview.orders?.items).toHaveLength(1);
   expect(overview.relations).toBeUndefined();
-  expect(productFunnels).toHaveBeenCalledWith(f.actorId, {
-    ...f.scope,
-    offerIds: [f.offerId],
-  });
+  expect(productFunnels).toHaveBeenCalledWith(f.actorId, f.scope);
   const [cover, side] = initial.relations!.images;
   expect(cover.src).toMatch(/\/public\/file-storage\/static\/cover\.png$/);
   expect(side.src).toMatch(/\/public\/file-storage\/static\/side\.png$/);

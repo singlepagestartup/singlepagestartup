@@ -28,6 +28,16 @@ export function collectOrderLines(
   }
   for (const [orderId, all] of byOrder) {
     const payment = payments.get(orderId);
+    for (const item of payment?.wallet?.lines ?? []) {
+      if (item.lineId && !all.has(item.lineId)) {
+        all.set(item.lineId, {
+          id: item.lineId,
+          orderId,
+          productId: item.productId,
+          quantity: item.quantity,
+        });
+      }
+    }
     for (const saved of payment?.saved?.ordersToProducts ?? []) {
       if (saved.orderId === orderId && !all.has(saved.id)) {
         all.set(saved.id, saved);

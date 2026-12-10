@@ -1,4 +1,5 @@
 "use client";
+import { getLocalizedText } from "@sps/shared-utils/localized-text";
 
 import { ChatCommandPicker } from "./ChatCommandPicker";
 import {
@@ -7,6 +8,9 @@ import {
 } from "./SelectedComposerPills";
 import {
   storefrontChatCommands,
+  attachedProductDraftKey,
+  attachedProductDraftSchema,
+  type IAttachedProductDraft,
   storefrontDialogIntent,
 } from "@sps/rbac/models/subject/sdk/model";
 import { useChatTyping } from "../hooks/use-chat-typing";
@@ -31,7 +35,8 @@ import type { ICustomerWorkView } from "@sps/rbac/models/subject/sdk/model";
 import { Form } from "@sps/shared-ui-shadcn";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { ModelPicker } from "@sps/ui-adapter";
-import { Paperclip, Send } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Package, Paperclip, Send, X } from "lucide-react";
 import { Controller, useWatch } from "react-hook-form";
 import {
   useCallback,
@@ -89,17 +94,59 @@ interface ComposerProps {
  * shell and timeline never rerender because of composer activity.
  */
 export function Composer(props: ComposerProps) {
+  const searchParams = useSearchParams();
+  const entryId = !props.dialog && searchParams?.get("question");
+  const key = attachedProductDraftKey(
+    props.subjectId,
+    props.socialModuleChatId,
+    props.socialModuleThreadId,
+    entryId || "",
+  );
+  return (
+    <ThreadComposer key={key} {...props} draftKey={entryId ? key : undefined} />
+  );
+}
+
+function ThreadComposer(props: ComposerProps & { draftKey?: string }) {
+  const { draftKey } = props;
   const typing = useChatTyping(props);
   const ru = props.language === "ru";
-  const allowAttachments =
+  const allowFileInput =
     !props.loadingMessageInput && props.messageInput?.attachments !== false;
   const keyboardHintId = useId();
   const keyboardHint = ru
     ? "Enter — отправить. Shift+Enter — новая строка."
     : "Enter to send. Shift+Enter for a new line.";
   const { modelControls } = props;
+  const [attachedProduct, setAttachedProduct] =
+    useState<IAttachedProductDraft>();
+  const [draftLoaded, setDraftLoaded] = useState(!draftKey);
+  useEffect(() => {
+    if (draftKey) {
+      try {
+        const raw = sessionStorage.getItem(draftKey);
+        const product =
+          raw && attachedProductDraftSchema.safeParse(JSON.parse(raw)).data;
+        setAttachedProduct(product || undefined);
+      } catch {
+        setAttachedProduct(undefined);
+      }
+      setDraftLoaded(true);
+    }
+  }, [draftKey]);
+  const allowAttachments = allowFileInput && !attachedProduct;
+  function clearAttachedProduct() {
+    if (draftKey) {
+      sessionStorage.removeItem(draftKey);
+      sessionStorage.removeItem(draftKey + ":send");
+      setAttachedProduct(undefined);
+    }
+  }
   const composer = useChatComposer({
     isCustomerWork: props.isCustomerWork,
+    attachedProduct,
+    clearAttachedProduct,
+    draftKey,
     isEmployeeChat: props.isEmployeeChat,
     onEmployeeMessageSaved: props.onEmployeeMessageSaved,
     subjectId: props.subjectId,
@@ -194,8 +241,14 @@ export function Composer(props: ComposerProps) {
     (Boolean(description?.trim()) || selectedFileItems.length > 0) &&
     (!modelControls?.isSelectionUnavailable ||
       (props.storefrontNavigation &&
+        !attachedProduct &&
         !selectedFileItems.length &&
         storefrontDialogIntent(description ?? ""))) &&
+    draftLoaded &&
+    !(
+      attachedProduct &&
+      (!description?.trim() || selectedFileItems.length > 0)
+    ) &&
     !isSending;
 
   const slash = getKnowledgeCommandMatch(description);
@@ -466,7 +519,40 @@ export function Composer(props: ComposerProps) {
             event.currentTarget.value = "";
           }}
         />
+        {attachedProduct && composer.createMessage.isError && (
+          <p role="alert" className="mb-2 text-sm text-destructive">
+            {ru
+              ? "Не удалось отправить вопрос с товаром. Попробуйте ещё раз или уберите товар."
+              : "Couldn't send the product question. Try again or remove the product."}
+          </p>
+        )}
         <div className="min-w-0 rounded-2xl border border-border p-3">
+          {attachedProduct && (
+            <div className="mb-2 inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-muted px-2 py-1 text-sm">
+              <Package className="size-4 shrink-0" aria-hidden="true" />
+              <span className="break-words">
+                {[
+                  getLocalizedText(
+                    attachedProduct.title,
+                    props.language,
+                    props.language === "ru" ? "Товар" : "Product",
+                  ),
+                  attachedProduct.configurationKey,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <button
+                type="button"
+                disabled={isSending}
+                onClick={clearAttachedProduct}
+                className="rounded p-1 hover:bg-background focus-visible:outline-ring"
+                aria-label={ru ? "Убрать товар" : "Remove product"}
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <SelectedComposerPills
             files={selectedFileItems}
             isKnowledgeSearchSelected={isKnowledgeSearchSelected}

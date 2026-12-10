@@ -1,0 +1,17 @@
+{
+  "id": "e75e5e72-3ede-4e06-8782-c23de6af1524",
+  "createdAt": "2026-11-19T23:57:18.073Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "filthy-sapphire-cricket-1353"
+}

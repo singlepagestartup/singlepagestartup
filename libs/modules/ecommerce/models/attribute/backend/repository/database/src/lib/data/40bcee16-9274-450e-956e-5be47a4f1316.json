@@ -1,0 +1,17 @@
+{
+  "id": "40bcee16-9274-450e-956e-5be47a4f1316",
+  "createdAt": "2026-12-08T13:40:11.992Z",
+  "updatedAt": "2026-12-08T13:40:11.992Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "severe-azure-chinchilla-3983"
+}

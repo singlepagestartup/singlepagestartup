@@ -1,0 +1,17 @@
+{
+  "id": "d86a4f5d-ba5a-407c-bd4f-8fd57f523ee1",
+  "createdAt": "2026-12-03T23:31:48.828Z",
+  "updatedAt": "2026-12-03T23:31:48.828Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "linear-orange-reindeer-9288"
+}

@@ -197,7 +197,7 @@ export const Component = memo(function Row(props: IRowProps) {
           ) : undefined)
         }
         priceLabel={
-          work?.paymentTiming === "after-acceptance" &&
+          work?.paymentTiming === "fixed-result" &&
           work.state !== "awaiting-payment"
             ? ru
               ? "Цена предложения"

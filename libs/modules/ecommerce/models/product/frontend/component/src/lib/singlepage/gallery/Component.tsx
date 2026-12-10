@@ -7,6 +7,7 @@ import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
   return (
     <ProductsToFiles
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       skeleton={<Skeleton />}
@@ -26,6 +27,7 @@ export function Component(props: IComponentPropsExtended) {
       {({ data: links }) =>
         !links?.length ? null : (
           <FileStorageModuleFile
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             skeleton={<Skeleton />}

@@ -1,0 +1,17 @@
+{
+  "id": "7b16fd69-7b0b-4c11-83ff-27b5d736d8cf",
+  "createdAt": "2026-12-08T14:53:37.672Z",
+  "updatedAt": "2026-12-08T14:53:37.672Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "noisy-amethyst-crayfish-7491"
+}

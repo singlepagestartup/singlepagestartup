@@ -46,6 +46,14 @@ export function offerVariantLabel(
   return labels[variant as keyof typeof labels] ?? variant;
 }
 
+export function storeOfferIsClosed(offer: IStoreProductOffer) {
+  return Boolean(
+    offer.variant === "hidden" ||
+    offer.closedForNewOrders ||
+    offer.settings?.closedForNewOrders,
+  );
+}
+
 export function priceIdentifier(price: IStoreProductPrice) {
   return `${price.attributeId}:${price.currencyId}`;
 }

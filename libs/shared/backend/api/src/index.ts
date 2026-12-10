@@ -27,6 +27,7 @@ export type {
   QueryBuilderProps as FiltersQueryBuilderProps,
   IFilter as IQueryBuilderFilter,
 } from "./lib/query-builder/filters";
+export { parseFilterGroups } from "./lib/query-builder/filters";
 export * from "./lib/filters";
 export * from "./lib/controllers";
 export * from "./lib/app";
@@ -42,6 +43,7 @@ export {
   resourceIdentity,
   scopeDependencyKey,
 } from "./lib/repository/database/context";
+export { recipientSockets } from "./lib/mutation-effects/recipient-sockets";
 export {
   clearHttpResponseCache,
   createConsistencyRuntime,

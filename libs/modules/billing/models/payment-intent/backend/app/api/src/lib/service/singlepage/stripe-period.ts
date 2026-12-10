@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { Service as StripeConfirmation } from "../startup/stripe-confirmation";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import type { IProviderPeriodReceipt } from "./settlement";
 
@@ -98,7 +99,9 @@ export class Service {
       providerInvoiceId: invoice.id,
       periodStart: new Date(line.period.start * 1000).toISOString(),
       periodEnd: new Date(line.period.end * 1000).toISOString(),
-      amount: invoice.amount_due / 10 ** currencyPrecision(invoice.currency),
+      amount:
+        StripeConfirmation.invoiceAmount(invoice) /
+        10 ** currencyPrecision(invoice.currency),
       currency: invoice.currency,
       initial: invoice.billing_reason === "subscription_create",
       ...(recordedPaymentIntentId ? { recordedPaymentIntentId } : {}),

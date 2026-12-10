@@ -44,9 +44,10 @@ export class Service {
     });
     if (!form) throw new Error("Not Found error. CRM Form not found");
     const normalized = await this.normalize(form, submission);
-    const intake = await this.service.modules.crm.funnel.resolveFormIntake(
-      form.id,
-    );
+    const intake =
+      await this.service.modules.ecommerce.storesToCrmModuleFunnels.resolveFormIntake(
+        form.id,
+      );
     const recipients = await this.notificationRecipients(intake?.storeId);
     const openTask = intake
       ? (requestId: string) =>

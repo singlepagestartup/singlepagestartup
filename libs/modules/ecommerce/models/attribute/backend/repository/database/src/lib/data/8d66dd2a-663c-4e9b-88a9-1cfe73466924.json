@@ -1,0 +1,17 @@
+{
+  "id": "8d66dd2a-663c-4e9b-88a9-1cfe73466924",
+  "createdAt": "2026-12-08T14:37:54.742Z",
+  "updatedAt": "2026-12-08T14:37:54.742Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "tasteless-lavender-guan-2"
+}

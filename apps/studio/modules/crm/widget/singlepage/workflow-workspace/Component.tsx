@@ -370,7 +370,6 @@ export function Component({ fixture, scenario = "default" }: IComponentProps) {
             key={editor.id}
             initialWorkflow={editor}
             people={fixture.people}
-            payers={fixture.payers}
             onSave={saveWorkflow}
           />
         ) : (

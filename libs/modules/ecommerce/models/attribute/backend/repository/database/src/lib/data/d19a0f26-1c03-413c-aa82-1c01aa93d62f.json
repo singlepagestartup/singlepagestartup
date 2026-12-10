@@ -1,0 +1,15 @@
+{
+  "id": "d19a0f26-1c03-413c-aa82-1c01aa93d62f",
+  "createdAt": "2026-12-03T23:29:20.714Z",
+  "updatedAt": "2026-12-03T23:29:20.714Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "western-aqua-quelea-2392"
+}

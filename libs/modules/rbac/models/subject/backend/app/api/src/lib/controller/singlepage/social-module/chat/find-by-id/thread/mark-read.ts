@@ -5,7 +5,12 @@ import { z } from "zod";
 import type { Service as SubjectService } from "../../../../../../service";
 import { Service as ChatActivity } from "../../../../../../service/singlepage/social-module/chat/activity";
 
-const payload = z.object({ messageId: z.string().uuid() }).strict();
+const payload = z
+  .object({
+    messageId: z.string().uuid(),
+    profileId: z.string().uuid().optional(),
+  })
+  .strict();
 
 export class Handler {
   constructor(readonly service: SubjectService) {}
@@ -37,6 +42,7 @@ export class Handler {
         chatId,
         threadId,
         messageId: marker.data.messageId,
+        profileId: marker.data.profileId,
       });
       c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
       return c.json({ data: result });

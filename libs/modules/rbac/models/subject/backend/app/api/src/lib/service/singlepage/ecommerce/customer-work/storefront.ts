@@ -1,15 +1,23 @@
 import { v5 as uuidV5 } from "uuid";
+import {
+  reservedCatalogKeySlugs,
+  sensitiveCatalogKeySlugPattern,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/store-catalog-directories";
 import { consistencyContext } from "@sps/shared-backend-api";
 import {
   canDiscussCompletedOrder,
   readStorefrontDialogButtons,
+  readStorefrontOrderCallback,
   readStorefrontOrderButtons,
+  attachedProductReferenceSchema,
   type IStorefrontCatalog,
   type IStorefrontConversation,
   type IStorefrontConversations,
   type IStorefrontResult,
   type IStorefrontProduct,
   type ICustomerWorkOfferAvailability,
+  type IAttachedProductReference,
+  type IAttachedProduct,
   type TStorefrontTitle,
   type TStorefrontDialogTurn,
   type TStorefrontCommand,
@@ -25,11 +33,16 @@ import {
   criteria,
   inIds,
   isStorefrontConsultation,
+  publicProductText,
 } from "./utils";
+
+import type { IPlacedChatButton } from "../../social-module/chat/input";
+import { telegramCustomerWorkDestination } from "./delivery";
+import { Service as TelegramStorefront } from "../../telegram/storefront";
 
 interface IChannelOptions {
   senderAccessToken?: string;
-  channel: string;
+  channel: "web" | "telegram";
   storeId?: string;
   files?: File[];
 }
@@ -40,6 +53,7 @@ interface IDialogOptions {
   quietReopen?: boolean;
   scope: string;
   sourceTaskId?: string;
+  telegramChatId?: string;
   storeId?: string;
   files?: File[];
   sourceSystemId?: string;
@@ -55,9 +69,14 @@ export class Service {
     storeId: string,
     productId?: string,
     includePricing = false,
+    offerId?: string,
   ): Promise<IStorefrontProduct[]> {
     const { ecommerce } = this.subject.modules;
-    const selections = await ecommerce.store.retailProducts(storeId, productId);
+    const selections = await ecommerce.store.retailProducts(
+      storeId,
+      productId,
+      offerId,
+    );
     if (!selections.length) return [];
     const productIds = selections.map(({ product }) => product.id);
     const [links, funnel] = await Promise.all([
@@ -84,6 +103,7 @@ export class Service {
         return {
           productId: product.id,
           offerId: offer.id,
+          configurationKey: offer.configurationKey || undefined,
           kind: product.kind,
           slug: product.slug,
           title: product.title ?? { en: product.adminTitle },
@@ -103,7 +123,7 @@ export class Service {
     work: ICustomerWorkOfferAvailability,
   ): Promise<TStorefrontTitle | undefined> {
     if (metered) {
-      return catalogUsagePriceLabel(work.workTokenTariff);
+      return catalogUsagePriceLabel(work.workTariff);
     }
     try {
       const quotes =
@@ -124,7 +144,135 @@ export class Service {
     }
   }
 
+  async retailSelection(reference: IAttachedProductReference) {
+    const { store } = this.subject.modules.ecommerce;
+    const owner = await store.findById({ id: reference.storeId });
+    if (!owner || owner.variant === "hidden") return undefined;
+    const [selected] = await store.retailProducts(
+      owner.id,
+      reference.productId,
+      reference.offerId,
+    );
+    return selected;
+  }
+
+  private async productFeatures(
+    productId: string,
+  ): Promise<IAttachedProduct["attributes"]> {
+    const { ecommerce } = this.subject.modules;
+    const rows = await ecommerce.productsToAttributes.find(
+      criteria({ productId, variant: "default" }),
+    );
+    if (!rows.length) return undefined;
+    const ids = rows.map(({ attributeId }) => attributeId);
+    const links = await ecommerce.attributeKeysToAttributes.find(
+      inIds("attributeId", ids, { variant: "default" }),
+    );
+    if (!links.length) return undefined;
+    const keys = await ecommerce.attributeKey.find(
+      inIds(
+        "id",
+        links.map(({ attributeKeyId }) => attributeKeyId),
+        { variant: "default" },
+      ),
+    );
+    const visible = new Map(
+      keys
+        .filter(
+          (key) =>
+            ["feature", "interval"].includes(key.type) &&
+            (!reservedCatalogKeySlugs.includes(key.slug) ||
+              (key.type === "interval" && key.slug === "interval")) &&
+            !sensitiveCatalogKeySlugPattern.test(key.slug) &&
+            ["string", "number", "boolean", "date", "datetime"].includes(
+              key.field,
+            ),
+        )
+        .map((key) => [key.id, key]),
+    );
+    const withheld = new Set(
+      links
+        .filter((link) => !visible.has(link.attributeKeyId))
+        .map((link) => link.attributeId),
+    );
+    const readable = links.filter((link) => !withheld.has(link.attributeId));
+    if (!readable.length) return undefined;
+    const values = await ecommerce.attribute.find(
+      inIds(
+        "id",
+        readable.map((link) => link.attributeId),
+        { variant: "default" },
+      ),
+    );
+    const byId = new Map(values.map((value) => [value.id, value]));
+    const features: NonNullable<IAttachedProduct["attributes"]> = [];
+    for (const { attributeId, attributeKeyId } of readable) {
+      const key = visible.get(attributeKeyId)!;
+      const attribute = byId.get(attributeId);
+      if (!attribute) continue;
+      const title = publicProductText(key.title);
+      if (!title) continue;
+      let value;
+      switch (key.field) {
+        case "string":
+          value = publicProductText(attribute.string);
+          break;
+        case "number":
+          value = attribute.number;
+          break;
+        case "boolean":
+          value = attribute.boolean;
+          break;
+        case "date":
+          value = attribute.date?.toISOString().slice(0, 10);
+          break;
+        case "datetime":
+          value = attribute.datetime?.toISOString();
+          break;
+      }
+      if (value != null) features.push({ title, value });
+    }
+    return features.length ? features : undefined;
+  }
+
+  async snapshotForAttachment(
+    reference: IAttachedProductReference,
+  ): Promise<IAttachedProduct | undefined> {
+    const selection = await this.retailSelection(reference);
+    if (!selection) return undefined;
+    const { product, offer } = selection;
+    const [work, attributes] = await Promise.all([
+      this.subject.customerWork.availability(reference, {
+        includeTariff: true,
+      }),
+      this.productFeatures(product.id),
+    ]);
+    const pricingLabel = await this.pricingLabel(
+      offer.id,
+      Boolean(work.workMetered),
+      work,
+    );
+    return {
+      storeId: reference.storeId,
+      productId: product.id,
+      offerId: offer.id,
+      slug: product.slug,
+      sku: offer.sku,
+      kind: product.kind,
+      type: product.type,
+      title: publicProductText(product.title) ?? { en: product.slug },
+      configurationKey: offer.configurationKey || undefined,
+      ...(attributes && { attributes }),
+      ...(product.singleUnitPerOrder && { singleUnitPerOrder: true }),
+      shortDescription: publicProductText(product.shortDescription),
+      description: publicProductText(product.description),
+      pricingLabel: publicProductText(pricingLabel),
+      order: work.order,
+    };
+  }
+
   async catalogForStore(storeId: string): Promise<IStorefrontCatalog> {
+    await this.subject.modules.ecommerce.store.storefront(storeId);
     const [products, funnel] = await Promise.all([
       this.products(storeId, undefined, true),
       this.subject.customerWork.storefrontConsultationFunnel(storeId),
@@ -204,7 +352,10 @@ export class Service {
         orderId: task.orderId,
       });
     }
-    if (canDiscussCompletedOrder(task)) {
+    if (
+      canDiscussCompletedOrder(task) &&
+      !(await this.subject.customerWork.pendingOrderCheckout(task))
+    ) {
       const threadId =
         await this.subject.customerWork.orderSupport.ensure(task);
       if (threadId) {
@@ -214,7 +365,145 @@ export class Service {
     return conversation;
   }
 
+  async validateChatButton(
+    subjectId: string,
+    input: IPlacedChatButton,
+    expectedAccount?: string,
+  ) {
+    if (!input.messageId)
+      throw new Error(
+        "Conflict error. A storefront button requires its message",
+      );
+    const message = await this.subject.modules.social.message.findById({
+      id: input.messageId,
+    });
+    const rows =
+      message &&
+      (readStorefrontOrderButtons(message) ??
+        readStorefrontDialogButtons(message));
+    const chosen = rows
+      ?.flat()
+      .find((button) => button.callback_data === input.value);
+    if (!chosen) {
+      throw new Error("Conflict error. This storefront button is unavailable");
+    }
+    if (input.channel === "telegram") {
+      const delivery =
+        await this.subject.modules.notification.notification.findById({
+          id: input.messageId,
+        });
+      const destination = await telegramCustomerWorkDestination(this.subject, {
+        ...input,
+        customerId: subjectId,
+      });
+      if (
+        !destination ||
+        delivery?.status !== "sent" ||
+        delivery.reciever !== destination.account ||
+        (expectedAccount && destination.account !== expectedAccount)
+      )
+        throw new Error("Not Found error. This Telegram button is unavailable");
+    }
+    return chosen.text;
+  }
+
+  async handleChatButton(
+    customerId: string,
+    input: IPlacedChatButton,
+  ): Promise<IStorefrontResult> {
+    if (!input.messageId)
+      throw new Error(
+        "Conflict error. A storefront button requires its message",
+      );
+    const messageId = input.messageId;
+    await this.validateChatButton(customerId, input);
+    if (input.kind === "order-recommendation") {
+      const productId = readStorefrontOrderCallback(input.value);
+      if (!productId)
+        throw new Error("Conflict error. This recommendation is unavailable");
+      return this.subject.repository.withSubjectLock(
+        { subjectId: customerId },
+        async () => {
+          const view = await this.orderRecommendation(
+            customerId,
+            input.storeId,
+            { operation: "order-recommendation", productId, messageId },
+            input.taskId,
+          );
+          await this.subject.repository.selectStorefrontConversation(
+            customerId,
+            input.storeId,
+            input.channel,
+            view.taskId,
+          );
+          return { view };
+        },
+      );
+    }
+    const turn = {
+      kind: "button" as const,
+      operationKey: input.operationKey,
+      messageId: input.messageId,
+      value: input.value,
+      language: input.language ?? "ru",
+      ...(input.fromThread && { threadId: input.threadId }),
+    };
+    let options: IDialogOptions = {
+      scope: input.channel,
+      storeId: input.storeId,
+      ...(input.fromThread && { sourceTaskId: input.taskId }),
+    };
+    if (input.channel === "telegram") {
+      const destination = await telegramCustomerWorkDestination(this.subject, {
+        ...input,
+        customerId,
+      });
+      if (!destination)
+        throw new Error(
+          "Not Found error. This Telegram conversation is unavailable",
+        );
+      options = {
+        ...options,
+        ...new TelegramStorefront(this.subject, destination.account).options(
+          customerId,
+          "button",
+        ),
+      };
+    }
+    return this.runDialog(customerId, turn, options);
+  }
+
   async dialog(
+    customerId: string,
+    turn: TStorefrontDialogTurn,
+    options: IDialogOptions,
+  ): Promise<IStorefrontResult> {
+    if (turn.kind !== "button")
+      return this.runDialog(customerId, turn, options);
+    const store = await this.subject.modules.ecommerce.store.storefront(
+      options.storeId,
+    );
+    return this.subject.chatInput.record(
+      customerId,
+      {
+        kind: "storefront-dialog",
+        messageId: turn.messageId,
+        value: turn.value,
+        operationKey: turn.operationKey,
+        channel: options.scope === "telegram" ? "telegram" : "web",
+        language: turn.language,
+        ...(options.sourceTaskId && { fromThread: true }),
+      },
+      {
+        threadId: turn.threadId,
+        storeId: store.id,
+        taskId: options.sourceTaskId,
+        telegramChatId: options.telegramChatId,
+      },
+    );
+  }
+
+  private async runDialog(
     customerId: string,
     turn: TStorefrontDialogTurn,
     options: IDialogOptions,
@@ -257,6 +546,7 @@ export class Service {
           storeId,
           files: options.files ?? [],
           quietReopen: options.quietReopen,
+          telegram: options.scope === "telegram",
           onReply: options.onReply,
           senderAccessToken: options.senderAccessToken,
           sourceSystemId: options.sourceSystemId,
@@ -393,6 +683,22 @@ export class Service {
         files: options.files,
       });
     }
+    if (command.operation === "order-recommendation") {
+      const store = await this.subject.modules.ecommerce.store.storefront(
+        options.storeId,
+      );
+      return this.subject.chatInput.record(
+        customerId,
+        {
+          kind: "order-recommendation",
+          channel: options.channel,
+          messageId: command.messageId,
+          value: `svc:order:${command.productId}`,
+          operationKey: uuidV5(command.productId, command.messageId),
+        },
+        { storeId: store.id },
+      );
+    }
     await this.assertBuyer(customerId);
     return this.subject.repository.withSubjectLock(
       { subjectId: customerId },
@@ -413,8 +719,6 @@ export class Service {
           view = await this.open(customerId, store.id, command);
         } else if (command.operation === "order-product") {
           view = await this.order(customerId, store.id, command);
-        } else if (command.operation === "order-recommendation") {
-          view = await this.orderRecommendation(customerId, store.id, command);
         } else {
           view = await this.resume(customerId, store.id, command.taskId);
         }
@@ -512,6 +816,19 @@ export class Service {
     ) {
       throw new Error("Conflict error. This consultation has ended");
     }
+    const offered =
+      message.metadata?.storefrontOrderOffer ??
+      message.metadata?.productCardReference;
+    const selection =
+      offered === undefined
+        ? undefined
+        : attachedProductReferenceSchema.parse(offered);
+    if (
+      selection &&
+      (selection.productId !== productId || selection.storeId !== storeId)
+    ) {
+      throw new Error(unavailable);
+    }
     const view = await this.order(
       customerId,
       storeId,
@@ -521,6 +838,7 @@ export class Service {
         operationKey: uuidV5(productId, messageId),
       },
       source.id,
+      selection?.offerId,
     );
     // A second click on this recommendation opens the same order.
     await social.message.updateWorkReplyActions(
@@ -544,8 +862,14 @@ export class Service {
     storeId: string,
     command: Extract<TStorefrontCommand, { operation: "order-product" }>,
     consultationTaskId?: string,
+    offerId?: string,
   ) {
-    const [product] = await this.products(storeId, command.productId);
+    const [product] = await this.products(
+      storeId,
+      command.productId,
+      false,
+      offerId,
+    );
     if (!product?.order) {
       throw new Error(
         "Not Found error. The product cannot be ordered in this store",

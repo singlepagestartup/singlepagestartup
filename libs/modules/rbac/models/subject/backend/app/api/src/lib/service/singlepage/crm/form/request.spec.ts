@@ -79,8 +79,12 @@ function fixture() {
   const deps = {
     findById: jest.fn(async () => ({ id: subjectId })),
     modules: {
+      ecommerce: {
+        storesToCrmModuleFunnels: {
+          resolveFormIntake: jest.fn().mockResolvedValue(undefined),
+        },
+      },
       crm: {
-        funnel: { resolveFormIntake: jest.fn().mockResolvedValue(undefined) },
         form: {
           findById: jest.fn(async () => form),
           submit: repository.submit,

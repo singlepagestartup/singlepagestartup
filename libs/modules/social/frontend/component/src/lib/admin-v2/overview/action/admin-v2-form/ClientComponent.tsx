@@ -11,6 +11,7 @@ import { Component as Profile } from "../../profile";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -21,6 +22,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ProfilesToActions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Profile"
@@ -32,6 +34,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Profile
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.profileId } as any}
@@ -45,6 +48,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Action
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.actionId } as any}
@@ -74,6 +78,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ChatsToActions
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Chat"
@@ -85,6 +90,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Chat
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.chatId } as any}
@@ -98,6 +104,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Action
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.actionId } as any}

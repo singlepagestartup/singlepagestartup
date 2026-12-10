@@ -4,85 +4,115 @@ import { act, render } from "@testing-library/react";
 import { useRef } from "react";
 import { useMarkThreadRead } from "./use-mark-thread-read";
 
-const mockMutate = jest.fn();
-const mockObserve = jest.fn();
-const mockDisconnect = jest.fn();
-let emitIntersection: (isVisible: boolean) => void;
-
+const mockMutateAsync = jest.fn(async () => ({}));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
-    socialModuleChatFindByIdThreadMarkRead: () => ({ mutate: mockMutate }),
+    socialModuleChatFindByIdThreadMarkRead: () => ({
+      mutateAsync: mockMutateAsync,
+    }),
   },
 }));
+const unread = new Set(["earlier", "later", "replacement"]);
 
-function Timeline({ latest }: { latest: string }) {
+function Timeline({
+  profileId,
+  row = "earlier",
+}: {
+  profileId: string;
+  row?: string;
+}) {
   const viewportRef = useRef<HTMLDivElement>(null);
   useMarkThreadRead({
     subjectId: "subject",
+    socialModuleProfileId: profileId,
     socialModuleChatId: "chat",
     socialModuleThreadId: "thread",
-    messageId: latest,
+    unreadMessageIds: unread,
     viewportRef,
   });
-
   return (
     <div ref={viewportRef}>
-      <div data-chat-message-id="earlier">Earlier</div>
-      <div data-chat-message-id={latest}>Latest</div>
+      <div data-chat-message-id={row}>{row}</div>
+      <div data-chat-message-id="later">later</div>
     </div>
   );
 }
 
-it("marks a visible latest message once and waits for the tab to become visible", () => {
-  const initialObserver = globalThis.IntersectionObserver;
+it("records only intersecting rows of the focused tab and active profile, including recycled nodes", async () => {
+  const original = globalThis.IntersectionObserver;
   let visibility: DocumentVisibilityState = "hidden";
-  const visibilitySpy = jest
+  let focused = true;
+  jest
     .spyOn(document, "visibilityState", "get")
     .mockImplementation(() => visibility);
+  jest.spyOn(document, "hasFocus").mockImplementation(() => focused);
+  const observe = jest.fn();
+  let deliver: (target: HTMLElement, height?: number) => void = () => {};
   globalThis.IntersectionObserver = jest.fn().mockImplementation((callback) => {
-    emitIntersection = (visible) =>
+    deliver = (target, height = 50) =>
       callback([
         {
-          isIntersecting: visible,
-          intersectionRect: { height: visible ? 1 : 0 },
+          target,
+          isIntersecting: height > 0,
+          intersectionRect: { height, width: 30 },
         },
       ]);
-    return { observe: mockObserve, disconnect: mockDisconnect };
+    return { observe, unobserve: jest.fn(), disconnect: jest.fn() };
   });
 
   try {
-    const view = render(<Timeline latest="last" />);
-    expect(mockObserve).toHaveBeenCalledWith(view.getByText("Latest"));
-    act(() => emitIntersection(false));
-    expect(mockMutate).not.toHaveBeenCalled();
-    act(() => emitIntersection(true));
-    expect(mockMutate).not.toHaveBeenCalled();
-
+    const view = render(<Timeline profileId="one" />);
+    expect(observe).not.toHaveBeenCalled();
     visibility = "visible";
+    focused = false;
     act(() => document.dispatchEvent(new Event("visibilitychange")));
-    act(() => emitIntersection(true));
-    expect(mockMutate).toHaveBeenCalledTimes(1);
-    expect(mockMutate).toHaveBeenCalledWith(
-      {
-        id: "subject",
-        socialModuleChatId: "chat",
-        socialModuleThreadId: "thread",
-        data: { messageId: "last" },
-      },
-      expect.any(Object),
+    expect(observe).not.toHaveBeenCalled();
+    focused = true;
+    act(() => window.dispatchEvent(new Event("focus")));
+    const earlier = view.getByText("earlier");
+    const later = view.getByText("later");
+    expect(observe).toHaveBeenCalledWith(earlier);
+    expect(observe).toHaveBeenCalledWith(later);
+    act(() => {
+      deliver(earlier, 0);
+      deliver(later);
+      deliver(later);
+    });
+    expect(mockMutateAsync.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          data: { profileId: "one", messageId: "later" },
+        }),
+      ],
+    ]);
+    const oldDelivery = deliver;
+    view.rerender(<Timeline profileId="two" />);
+    act(() => {
+      oldDelivery(earlier);
+      deliver(later);
+    });
+    expect(mockMutateAsync).toHaveBeenCalledTimes(2);
+    expect(mockMutateAsync).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: { profileId: "two", messageId: "later" },
+      }),
     );
-
-    view.rerender(<Timeline latest="newer" />);
-    expect(mockDisconnect).toHaveBeenCalledTimes(1);
-    expect(mockMutate).toHaveBeenCalledTimes(1);
-    act(() => emitIntersection(true));
-    expect(mockMutate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ data: { messageId: "newer" } }),
-      expect.any(Object),
+    await act(async () => {
+      view.rerender(<Timeline profileId="two" row="replacement" />);
+    });
+    act(() => deliver(view.getByText("replacement")));
+    expect(mockMutateAsync).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: { profileId: "two", messageId: "replacement" },
+      }),
     );
+    visibility = "hidden";
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    act(() => deliver(later));
+    expect(mockMutateAsync).toHaveBeenCalledTimes(3);
     view.unmount();
   } finally {
-    globalThis.IntersectionObserver = initialObserver;
-    visibilitySpy.mockRestore();
+    globalThis.IntersectionObserver = original;
+    jest.restoreAllMocks();
   }
 });

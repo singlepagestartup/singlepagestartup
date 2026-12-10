@@ -1,27 +1,34 @@
 import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
 /**
  * BDD Suite: visible work rates for a retail service.
- * Given: an offer, its published workflow and a reference wallet top-up pack.
+ * Given: an offer, its published workflow and a USD usage tariff.
  * When: the buyer requests availability for the selected offer.
  * Then: the response gives the wallet rates for the published model selections.
  */
 import { OPEN_AI_STAGE_TEXT_DEFAULT } from "@sps/shared-utils";
+import type { IModel as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
+import {
+  AI_EXECUTION_ACTION_VARIANT,
+  AI_EXECUTION_ACTION_VERSION,
+  parseAiExecutionActionPayload,
+  type IAiExecutionActionPayload,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/ai-execution-action";
 import { ProviderConnections } from "../../provider-connections";
-import { TokenTopupRate } from "../../billing/token-topup-rate";
+import { WorkRate } from "../../billing/work-rate";
 import { Service } from "./index";
 import { assertApprovedWorkRate } from "./utils";
 
 const scope = { productId: "product", storeId: "store", offerId: "offer" };
-const pricingFallback = { currencyId: "token", orderFormula: true };
 
 function fixture(
   formulaPricing = false,
-  currency = { slug: "token", symbol: "T" },
+  currency = { slug: "usd", symbol: "$" },
 ) {
-  const pricing = { currencyId: currency.slug };
   const settings = {
     standalone: true,
-    requiresResultAcceptance: !formulaPricing,
+    workPaymentMode: formulaPricing
+      ? ("metered" as const)
+      : ("fixed-result" as const),
   };
   const offers = [
     { id: scope.offerId, ...scope, variant: "default", settings },
@@ -30,48 +37,42 @@ function fixture(
     initialStageId: "intake",
     stages: ["intake", "prepare"].map((id) => ({
       id,
+      defaultAssigneeSubjectId: "employee",
       provider: {
         modelId: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
         reasoning: "medium",
       },
-      workFunding: {
-        payer: "customer",
-        ...pricing,
-        orderFormula: true,
-      },
       operations: ["knowledge-search"],
-      resultPricing:
-        !formulaPricing && id === "prepare"
-          ? { kind: "work-tokens" }
-          : undefined,
     })),
   };
-  const attribute = (type: string, slug: string, amount: string) => ({
-    variant: type === "topup" ? "wallet-topup-rate" : "default",
-    attributeId: type,
-    attribute: {
-      number: amount,
-      attributeKeysToAttribute: [{ attributeKey: { type } }],
-      attributesToBillingModuleCurrencies: [
-        { billingModuleCurrency: { id: slug, slug } },
-      ],
-    },
-  });
-  const topup = jest.fn().mockResolvedValue({
-    id: "reference-pack",
-    productsToAttributes: [
-      attribute("price", "usd", "2"),
-      attribute("topup", currency.slug, "1000"),
-    ],
-  });
   const catalogTariff = {
-    formula:
-      "provider_usd * topup_tokens / topup_usd * work_markup_percent / 100",
+    formula: "provider_usd * (1 + work_markup_percent / 100)",
+    settlementCurrency: "usd" as const,
     formulaVersion: "2",
+    reserveUsd: "2",
     currencyId: currency.slug,
-    inputs: { work_markup_percent: formulaPricing ? "250" : "200" },
+    inputs: { work_markup_percent: formulaPricing ? "150" : "100" },
   };
+  const credentialForDispatch = jest.fn();
   const subject = {
+    findById: jest.fn().mockResolvedValue({ variant: "agent" }),
+    module: {
+      identity: {
+        credentialForDispatch,
+        outboundProvider: async () => ({ provider: "openai" }),
+      },
+      subjectsToIdentities: {
+        providerConnection: jest.fn().mockResolvedValue({
+          id: "binding",
+          identityId: "identity",
+          subjectId: "employee",
+          active: true,
+        }),
+      },
+      subjectsToEcommerceModuleStores: {
+        find: jest.fn().mockResolvedValue([{ subjectId: "employee" }]),
+      },
+    },
     modules: {
       billing: {
         currency: {
@@ -81,49 +82,33 @@ function fixture(
         },
       },
       ecommerce: {
-        productsToAttributes: {
-          find: jest
-            .fn()
-            .mockResolvedValue([
-              { productId: "reference-pack", attributeId: "topup" },
-            ]),
-        },
-        attributesToBillingModuleCurrencies: {
-          find: jest.fn().mockResolvedValue([{ attributeId: "topup" }]),
-        },
         product: {
           findById: jest
             .fn()
             .mockResolvedValue({ id: scope.productId, kind: "service" }),
-          findByIdExtended: topup,
         },
-        storesToProducts: {
-          offersForProduct: jest.fn().mockResolvedValue(offers),
-          workTokenTariff: jest.fn().mockResolvedValue(catalogTariff),
-        },
-      },
-      crm: {
-        funnel: {
+        storesToProductsToCrmModuleFunnels: {
           resolve: jest.fn(async ({ kind }) =>
             kind === "individual-service" ? { definition } : null,
           ),
         },
+        storesToProducts: {
+          offersForProduct: jest.fn().mockResolvedValue(offers),
+          workPricing: jest
+            .fn()
+            .mockResolvedValue({ ...catalogTariff, mode: "metered" }),
+        },
       },
     },
   };
-  const vault = { read: jest.fn() };
-  const providerConnections = new ProviderConnections(
-    subject as never,
-    vault as never,
-  );
+  const providerConnections = new ProviderConnections(subject as never);
   return {
     definition,
     service: new Service({ ...subject, providerConnections } as never),
     offers,
-    topup,
-    vault,
+    credentialForDispatch,
     catalogTariff,
-    readTariff: subject.modules.ecommerce.storesToProducts.workTokenTariff,
+    readTariff: subject.modules.ecommerce.storesToProducts.workPricing,
     providerConnections,
   };
 }
@@ -132,23 +117,28 @@ it("uses the offer formula for live rates and keeps pinned settlement terms", as
   const { service, catalogTariff, providerConnections } = fixture(true);
   const first = await service.availability(scope);
   expect(first.workMetered).toBe(true);
-  expect(first.payAfterAcceptance).toBe(false);
-  expect(first.workTokenTariff?.rates[0].input).toBe("0.01");
+  expect(first.workPaymentMode).toBe("metered");
+  expect(first.workTariff?.rates[0].input).toBe("0.00002");
   const customerPricing = {
-    currencyId: "token",
-    workTokenTariff: catalogTariff,
+    currencyId: "usd",
+    workTariff: catalogTariff,
   };
   const funding =
     await providerConnections.serverWorkFundingTerms(customerPricing);
-  const terms = await providerConnections.serverWorkRate("text", funding);
-  expect(TokenTopupRate.workCharge("0.08", terms).toFixed()).toBe("100");
-  expect(TokenTopupRate.providerCost("0.08", terms).toFixed()).toBe("40");
+  const [terms] = await providerConnections.stageRates(
+    scope.storeId,
+    "employee",
+    "text",
+    funding,
+  );
+  expect(WorkRate.workCharge("0.08", terms).toFixed()).toBe("0.2");
+  expect(WorkRate.providerCost("0.08").toFixed()).toBe("0.08");
 
-  catalogTariff.inputs.work_markup_percent = "400";
-  expect(
-    (await service.availability(scope)).workTokenTariff?.rates[0].input,
-  ).toBe("0.016");
-  expect(TokenTopupRate.workCharge("0.08", terms).toFixed()).toBe("100");
+  catalogTariff.inputs.work_markup_percent = "300";
+  expect((await service.availability(scope)).workTariff?.rates[0].input).toBe(
+    "0.000032",
+  );
+  expect(WorkRate.workCharge("0.08", terms).toFixed()).toBe("0.2");
 });
 
 it.each([false, true])(
@@ -156,11 +146,14 @@ it.each([false, true])(
   async (formula) => {
     const { providerConnections, catalogTariff } = fixture(formula);
     const funding = await providerConnections.serverWorkFundingTerms(
-      formula
-        ? { currencyId: "token", workTokenTariff: catalogTariff }
-        : undefined,
+      formula ? { currencyId: "usd", workTariff: catalogTariff } : undefined,
     );
-    const rate = await providerConnections.serverWorkRate("text", funding);
+    const [rate] = await providerConnections.stageRates(
+      scope.storeId,
+      "employee",
+      "text",
+      funding,
+    );
     expect(() =>
       assertApprovedWorkRate([rate], "text", {
         model: rate.model,
@@ -188,107 +181,66 @@ it.each([false, true])(
   },
 );
 
-it("converts the configured model and retrieval rates using the actual wallet pack", async () => {
-  const { service, topup, vault } = fixture();
+it("quotes the configured text, retrieval and decision rates in USD", async () => {
+  const { service, credentialForDispatch } = fixture();
   await expect(service.availability(scope)).resolves.toEqual({
     consultation: false,
     order: true,
-    payAfterAcceptance: false,
     workMetered: true,
-    workTokenTariff: {
-      currency: { slug: "token", symbol: "T" },
+    workPaymentMode: "metered",
+    workTariff: {
+      reserveUsd: "2",
+      currency: { slug: "usd", symbol: "$" },
       rates: [
         {
           capability: "text",
           model: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
-          input: "0.008",
-          cachedInput: "0.0004",
-          cacheWrite: "0.01",
-          output: "0.04",
+          input: "0.000016",
+          cachedInput: "0.0000008",
+          cacheWrite: "0.00002",
+          output: "0.00008",
         },
         {
           capability: "embedding",
           model: "text-embedding-3-large",
-          input: "0.00013",
+          input: "0.00000026",
+        },
+        {
+          capability: "decision",
+          model: "gpt-4.1-mini",
+          input: "0.0000008",
+          cachedInput: "0.0000002",
+          output: "0.0000032",
         },
       ],
     },
   });
-  expect(topup).toHaveBeenCalledTimes(1);
-  expect(vault.read).not.toHaveBeenCalled();
+  expect(credentialForDispatch).not.toHaveBeenCalled();
 });
 
-it("uses the currency credited by the reference pack for the storefront rate", async () => {
-  const currency = { slug: "rub", symbol: "₽" };
-  const { service } = fixture(true, currency);
-  const { workTokenTariff: tariff } = await service.availability(scope);
-  expect(tariff?.currency).toEqual(currency);
-  expect(tariff?.rates[0].input).toBe("0.01");
-  expect(catalogUsagePriceLabel(tariff).ru).toContain("10 ₽");
-});
-
-it("quotes only the customer-funded model in a workflow with a store-funded stage", async () => {
+it("quotes the models available in the active stages using a single offer tariff", async () => {
   const { service, definition } = fixture(true);
-  const storeFunding = {
-    payerSubjectId: "store-owner",
-    currencyId: "token",
-    maxStageAmount: "100",
-    maxRunAmount: "10",
-  };
-  Object.assign(definition.stages[1], { workFunding: storeFunding });
-  Object.assign(definition.stages[1].provider, { modelId: "store-only-model" });
+  Object.assign(definition.stages[1], { archived: true });
+  Object.assign(definition.stages[1].provider, { modelId: "archived-model" });
   const availability = await service.availability(scope);
   expect(availability.order).toBe(true);
-  expect(availability.workTokenTariff?.rates.length).toBeGreaterThan(0);
   expect(
-    availability.workTokenTariff?.rates.map(({ model }) => model),
-  ).not.toContain("store-only-model");
-  Object.assign(definition.stages[0], { workFunding: storeFunding });
-  await expect(service.availability(scope)).resolves.toMatchObject({
-    order: false,
-  });
+    availability.workTariff?.rates.map(({ model }) => model),
+  ).not.toContain("archived-model");
+  expect(availability.workTariff?.reserveUsd).toBe("2");
 });
 
-it("withholds the rate when the offer, workflow or reference pack cannot be used", async () => {
-  const { service, definition, readTariff, topup } = fixture();
+it("withholds the rate when the offer or tariff cannot be used", async () => {
+  const { service, readTariff } = fixture();
   await expect(
     service.availability({ ...scope, storeId: "different-store" }),
   ).resolves.toEqual({
     consultation: false,
     order: false,
-    payAfterAcceptance: false,
   });
-  expect(topup).not.toHaveBeenCalled();
-
-  definition.stages[1].workFunding = {
-    ...pricingFallback,
-    payer: "customer",
-    currencyId: "other-wallet",
-  };
-  const invalidWorkflow = await service.availability(scope);
-  expect(invalidWorkflow.workTokenTariff).toBeUndefined();
-  expect(topup).not.toHaveBeenCalled();
-
-  definition.stages[1].workFunding.currencyId = "token";
-  topup.mockResolvedValue({ id: "empty-pack" });
-  const missingPrice = await service.availability(scope);
-  expect(missingPrice.workTokenTariff).toBeUndefined();
-
   readTariff.mockResolvedValue(undefined);
   await expect(service.availability(scope)).resolves.toMatchObject({
     order: false,
-    payAfterAcceptance: false,
-  });
-  for (const stage of definition.stages)
-    stage.workFunding = {
-      payer: "customer",
-      multiplier: "0",
-      currencyId: "token",
-    } as typeof stage.workFunding;
-  await expect(service.availability(scope)).resolves.toEqual({
-    consultation: false,
-    order: true,
-    payAfterAcceptance: true,
   });
 });
 
@@ -313,20 +265,20 @@ it("describes only complete quotes and actual per-token rates in the storefront"
     ]),
   ).toEqual({ ru: "≈ 20 SPS", en: "≈ 20 SPS" });
   const rate = catalogUsagePriceLabel({
-    currency: { slug: "token", symbol: "T" },
+    currency: { slug: "usd", symbol: "$" },
     rates: [
       {
         capability: "text",
         model: "configured-model",
-        input: "0.0125",
-        output: "0.0625",
+        input: "0.000008",
+        output: "0.000040",
       },
     ],
   });
-  expect(rate.ru).toContain("≈ 13 T");
-  expect(rate.en).toContain("≈ 63 T for output");
+  expect(rate.ru).toContain("8 $");
+  expect(rate.en).toContain("40 $ for output");
   const small = catalogUsagePriceLabel({
-    currency: { slug: "token", symbol: "T" },
+    currency: { slug: "usd", symbol: "$" },
     rates: [
       {
         capability: "text",
@@ -336,26 +288,26 @@ it("describes only complete quotes and actual per-token rates in the storefront"
       },
     ],
   });
-  expect(small.en).toContain("< 1 T for input and 0 T for output");
+  expect(small.en).toContain("200 $ for input and 0 $ for output");
   const fractional = {
     rates: [{ capability: "text" as const, model: "model", input: "0.00025" }],
   };
   expect(
     catalogUsagePriceLabel({ ...fractional, currency: ruble }).ru,
-  ).toContain("0,25 ₽");
+  ).toContain("250 ₽");
   expect(
     catalogUsagePriceLabel({
       ...fractional,
       currency: { slug: "rub", symbol: "" },
     }).en,
-  ).toContain("0.25 RUB for input");
+  ).toContain("250 RUB for input");
   expect(catalogUsagePriceLabel(fractional).en).toContain(
     "rates are unavailable",
   );
   expect(catalogUsagePriceLabel().en).toContain("rates are unavailable");
 });
 
-it("uses the captured offer formula after a stage-rate edit and retains prior orders without a formula", async () => {
+it("uses the current offer tariff for each execution and checks order ownership", async () => {
   const { catalogTariff } = fixture();
   const task = {
     id: "task",
@@ -367,40 +319,178 @@ it("uses the captured offer formula after a stage-rate edit and retains prior or
     taskId: task.id,
     storeId: task.storeId,
     customerId: task.customerId,
-    paymentMode: "tokens",
-    workTokenTariff: catalogTariff,
+    paymentMode: "metered",
+    workPricing: { ...catalogTariff, mode: "metered" },
   };
   const findByOrder = jest.fn().mockResolvedValue(order);
   const service = new Service({
-    modules: { ecommerce: { order: { work: { findByOrder } } } },
+    modules: {
+      ecommerce: {
+        order: {
+          work: { findByOrder },
+        },
+      },
+    },
   } as never);
-  const oldStage = {
-    payer: "customer" as const,
-    currencyId: "token",
-    multiplier: "8",
-  };
-  const effective = await service.effectiveWorkFunding(task as never, oldStage);
-  expect(effective).toMatchObject({
-    orderFormula: true,
-    workTokenTariff: catalogTariff,
+  await expect(service.workFunding(task as never)).resolves.toEqual({
+    payer: "customer",
+    currencyId: "usd",
+    reserveUsd: "2",
+    workTariff: order.workPricing,
   });
-  expect(effective?.multiplier).toBeUndefined();
-  const free = { ...oldStage, multiplier: "0" };
-  await expect(
-    service.effectiveWorkFunding(task as never, free),
-  ).resolves.toEqual(free);
-  await expect(
-    service.effectiveWorkFunding(task as never, {
-      ...oldStage,
-      currencyId: "different",
-    }),
-  ).rejects.toThrow("agreed work tariff");
   findByOrder.mockResolvedValue({
     ...order,
-    paymentMode: "work-tokens",
-    workTokenTariff: undefined,
+    workPricing: {
+      ...order.workPricing,
+      inputs: { work_markup_percent: "25" },
+    },
   });
-  await expect(
-    service.effectiveWorkFunding(task as never, oldStage),
-  ).resolves.toEqual(oldStage);
+  await expect(service.workFunding(task as never)).resolves.toMatchObject({
+    workTariff: { inputs: { work_markup_percent: "25" } },
+  });
+  findByOrder.mockResolvedValue({ ...order, customerId: "other-customer" });
+  await expect(service.workFunding(task as never)).resolves.toBeUndefined();
+  findByOrder.mockResolvedValue({ ...order, workPricing: undefined });
+  await expect(service.workFunding(task as never)).rejects.toThrow(
+    "store offer is missing its USD work tariff",
+  );
+});
+
+it("opens fixed-result orders when the store offer has accepted commercial terms", async () => {
+  const { service, readTariff } = fixture();
+  readTariff.mockResolvedValue(undefined);
+  await expect(service.availability(scope)).resolves.toMatchObject({
+    order: false,
+    workFundingRequired: true,
+  });
+  await expect(service.assertOrderFunding(scope)).rejects.toThrow(
+    "store offer work pricing",
+  );
+  readTariff.mockResolvedValue({
+    mode: "fixed-result",
+    currencyId: "rub",
+    price: "500",
+  });
+  await expect(service.availability(scope)).resolves.toEqual({
+    consultation: false,
+    order: true,
+    workPaymentMode: "fixed-result",
+  });
+  await expect(service.assertOrderFunding(scope)).resolves.toBeUndefined();
+});
+
+it("uses one persistent funding-delay message per event for fixed and metered orders", async () => {
+  const scope = {
+    storeId: "store",
+    taskId: "task",
+    eventId: "event",
+    assignmentRevision: 3,
+    assigneeId: "expert",
+  };
+  const task = {
+    id: scope.taskId,
+    storeId: scope.storeId,
+    orderId: "order",
+    stageId: "file",
+    assigneeId: scope.assigneeId,
+    assignmentRevision: 3,
+    status: "active",
+  };
+  const order = {
+    taskId: task.id,
+    storeId: task.storeId,
+    kind: "individual-service",
+    paymentMode: "fixed",
+  };
+  const event = {
+    id: scope.eventId,
+    pending: true,
+    taskId: task.id,
+    assignmentRevision: 3,
+    detail: { replyActionId: "reply-action" },
+  };
+  const initialStartedAt = "2024-01-01T00:00:00.000Z";
+  const payload: IAiExecutionActionPayload = {
+    version: AI_EXECUTION_ACTION_VERSION,
+    runId: `reply:${event.id}`,
+    phase: "reply_generation",
+    status: "running",
+    replySocialProfileId: scope.assigneeId,
+    startedAt: initialStartedAt,
+    steps: [],
+  };
+  const action = {
+    id: event.detail.replyActionId,
+    variant: AI_EXECUTION_ACTION_VARIANT,
+    payload,
+  };
+  const update = jest.fn(
+    async ({ data }: { data: { payload: IAiExecutionActionPayload } }) => {
+      action.payload = data.payload;
+    },
+  );
+  const service = new Service({
+    modules: {
+      crm: {
+        task: {
+          withTask: async (
+            _input: unknown,
+            run: (task: unknown) => Promise<unknown>,
+          ) => run(task),
+          getFunnel: async () => ({
+            definition: {
+              stages: [
+                { id: "file", name: "Подготовка результата", actions: [] },
+              ],
+            },
+          }),
+        },
+        tasksToStages: {
+          findById: async () => event,
+        },
+      },
+      social: {
+        action: { findById: async () => action, update },
+      },
+      ecommerce: {
+        order: {
+          work: {
+            findByOrder: async () => order,
+          },
+        },
+      },
+    },
+  } as never);
+  const notice = jest
+    .spyOn(service, "postOrderNotice")
+    .mockResolvedValue("notice");
+  for (let i = 0; i < 2; i++) {
+    await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(true);
+  }
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(parseAiExecutionActionPayload(action)).toMatchObject({
+    status: "awaiting-funds",
+    startedAt: initialStartedAt,
+  });
+  expect(notice.mock.calls.map(([, message]) => message.key)).toEqual([
+    "work-funding-delay:event",
+    "work-funding-delay:event",
+  ]);
+  expect(notice.mock.calls[0][1].text).toContain(
+    "магазину нужно пополнить свой счёт в USD",
+  );
+  order.paymentMode = "metered";
+  await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(true);
+  expect(notice.mock.calls[2][1].key).toBe("work-funding-delay:event");
+  expect(update).toHaveBeenCalledTimes(1);
+
+  await service.resumeReplyAfterFunding(event as CrmTaskEvent);
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(update.mock.calls[1][0]).toMatchObject({
+    id: action.id,
+    data: { payload: { status: "running" } },
+  });
+  expect(Date.parse(action.payload.startedAt)).toBeGreaterThan(
+    Date.parse(initialStartedAt),
+  );
 });

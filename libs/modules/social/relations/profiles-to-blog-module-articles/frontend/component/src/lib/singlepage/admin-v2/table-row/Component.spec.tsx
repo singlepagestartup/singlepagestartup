@@ -68,6 +68,7 @@ describe.each([
       <>
         {[first, second].map((data) => (
           <Row
+            language="en"
             key={data.id}
             isServer={false}
             variant={variant}
@@ -98,6 +99,7 @@ it("forwards both linked model editor actions through the client boundary", () =
   const right = jest.fn();
   render(
     <V2Row
+      language="en"
       isServer={false}
       variant="admin-v2-table-row"
       module="social"

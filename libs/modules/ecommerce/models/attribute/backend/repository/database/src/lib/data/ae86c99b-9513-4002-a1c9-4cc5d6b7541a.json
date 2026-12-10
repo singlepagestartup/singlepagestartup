@@ -1,0 +1,15 @@
+{
+  "id": "ae86c99b-9513-4002-a1c9-4cc5d6b7541a",
+  "createdAt": "2026-11-22T18:18:55.949Z",
+  "updatedAt": "2026-11-22T18:18:55.949Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "junior-orange-moose-4528"
+}

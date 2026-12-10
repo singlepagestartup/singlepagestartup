@@ -1,0 +1,2 @@
+ALTER TABLE "sps_bg_transaction_wallet" ADD COLUMN "provider_wallet_id" uuid;--> statement-breakpoint
+ALTER TABLE "sps_bg_transaction_wallet" ADD CONSTRAINT "sps_bg_transaction_wallet_provider_wallet_id_sps_bg_wallet_id_fk" FOREIGN KEY ("provider_wallet_id") REFERENCES "public"."sps_bg_wallet"("id") ON DELETE no action ON UPDATE no action;

@@ -24,10 +24,7 @@ import {
   isCustomerWorkRateCallback,
   type IModel as IRbacSubject,
 } from "@sps/rbac/models/subject/sdk/model";
-import {
-  isOrderCheckoutTelegramCallback,
-  isOrderFileReviewCallback,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
+import { isOrderCheckoutTelegramCallback } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { api as agentModuleAgentApi } from "@sps/agent/models/agent/sdk/server";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
@@ -558,8 +555,8 @@ export class TelegarmBot {
 
     if (props.variant === "refunded") {
       return isRussian
-        ? "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Запросите новый счёт командой /premium."
-        : "↩️ This invoice is no longer valid or was already paid. The charged Telegram Stars were refunded. Request a new invoice with /premium.";
+        ? "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Вернитесь к заказу и запросите новый счёт."
+        : "↩️ This invoice is no longer valid or was already paid. The charged Telegram Stars were refunded. Return to your order to request a new invoice.";
     }
 
     return isRussian
@@ -571,8 +568,8 @@ export class TelegarmBot {
     const isRussian = ctx.from?.language_code?.toLowerCase().startsWith("ru");
 
     return isRussian
-      ? "Счёт больше недействителен. Запросите новый счёт командой /premium."
-      : "This invoice is no longer valid. Request a new invoice with /premium.";
+      ? "Счёт больше недействителен. Вернитесь к заказу и запросите новый счёт."
+      : "This invoice is no longer valid. Return to your order to request a new invoice.";
   }
 
   async validateTelegramStarCheckout(props: {
@@ -903,13 +900,46 @@ export class TelegarmBot {
         });
         return;
       }
-      const rateCallback = isCustomerWorkRateCallback(callback.data);
-      const checkoutCallback = isOrderCheckoutTelegramCallback(callback.data);
-      if (
-        rateCallback ||
-        checkoutCallback ||
-        isOrderFileReviewCallback(callback.data)
-      ) {
+      if (isCustomerWorkRateCallback(callback.data)) {
+        const { from, message } = callback;
+        const ru = from.language_code?.startsWith("ru");
+        await ctx.answerCallbackQuery({
+          text: ru
+            ? "Эта кнопка больше недоступна. Продолжите в чате."
+            : "This button is no longer available. Continue in chat.",
+          show_alert: true,
+        });
+        const keyboard = message?.date
+          ? message.reply_markup?.inline_keyboard
+          : undefined;
+        const button = keyboard?.[0]?.[0];
+        if (
+          message?.chat.type === "private" &&
+          from.id === message.chat.id &&
+          keyboard?.length === 1 &&
+          keyboard[0]?.length === 1 &&
+          button &&
+          "callback_data" in button &&
+          button.callback_data === callback.data
+        ) {
+          try {
+            await ctx.api.editMessageReplyMarkup(
+              message.chat.id,
+              message.message_id,
+              {
+                reply_markup: { inline_keyboard: [] },
+              },
+            );
+          } catch (error) {
+            console.error(
+              "Could not remove expired Telegram work rate button",
+              getTelegramBackgroundErrorMetadata(error),
+            );
+          }
+        }
+        return;
+      }
+      if (isOrderCheckoutTelegramCallback(callback.data)) {
         const { from, message } = callback;
         const ru = from.language_code?.startsWith("ru");
         let approved = false;
@@ -921,14 +951,9 @@ export class TelegarmBot {
           from.id === message.chat.id
         ) {
           try {
-            let submit = rbacModuleSubjectApi.customerWorkTelegramFileReview;
-            if (rateCallback) {
-              submit = rbacModuleSubjectApi.approveCustomerWorkTelegramRate;
-            } else if (checkoutCallback) {
-              submit = rbacModuleSubjectApi.customerWorkTelegramCheckout;
-            }
-            await submit({
+            await rbacModuleSubjectApi.customerWorkTelegramCheckout({
               data: {
+                callbackId: callback.id,
                 callbackData: callback.data,
                 fromId: from.id,
                 chatId: message.chat.id,
@@ -945,20 +970,10 @@ export class TelegarmBot {
             );
           }
         }
-        let accepted = ru ? "Готово" : "Done";
-        let rejected = ru
-          ? "Действие недоступно. Проверьте последнее сообщение с файлом."
-          : "Action unavailable. Check the latest message with the file.";
-        if (rateCallback) {
-          accepted = ru ? "Тариф подтверждён" : "Rate approved";
-          rejected = ru
-            ? "Не удалось подтвердить тариф. Проверьте последнее сообщение с тарифом."
-            : "Could not approve the rate. Check the latest rate message.";
-        } else if (checkoutCallback) {
-          rejected = ru
-            ? "Действие недоступно. Проверьте последнее сообщение об оплате."
-            : "Action unavailable. Check the latest payment message.";
-        }
+        const accepted = ru ? "Готово" : "Done";
+        const rejected = ru
+          ? "Действие недоступно. Проверьте последнее сообщение об оплате."
+          : "Action unavailable. Check the latest payment message.";
         await ctx.answerCallbackQuery({
           text: approved ? accepted : rejected,
           show_alert: !approved,
@@ -973,99 +988,93 @@ export class TelegarmBot {
         });
         return;
       }
-      console.log(
-        "🚀 ~ TelegarmBot ~ init ~ ctx.callbackQuery:",
-        ctx.callbackQuery,
-      );
+      const message = callback.message;
+      const ru = callback.from.language_code?.startsWith("ru");
+      const unavailable = ru
+        ? "Эта кнопка недоступна."
+        : "This button is unavailable.";
+      if (
+        callback.from.is_bot ||
+        !message?.date ||
+        !["group", "supergroup"].includes(message.chat.type) ||
+        message.from?.id !== ctx.me.id ||
+        !(
+          callback.data.startsWith("as1:") ||
+          callback.data.startsWith("command_")
+        ) ||
+        !message.reply_markup?.inline_keyboard
+          .flat()
+          .some(
+            (button) =>
+              "callback_data" in button &&
+              button.callback_data === callback.data,
+          )
+      ) {
+        await ctx.answerCallbackQuery({ text: unavailable, show_alert: true });
+        return;
+      }
+      try {
+        if (!RBAC_SECRET_KEY) {
+          throw new Error("Configuration error. RBAC_SECRET_KEY is not set");
+        }
 
-      void ctx
-        .answerCallbackQuery({
-          text: `You clicked: ${ctx.callbackQuery.data}`,
-        })
-        .catch((error) => {
-          console.error(
-            "🚀 ~ TelegarmBot ~ callback_query:data ~ answer error:",
-            error?.message || error,
-          );
-        });
-
-      this.runInBackground({
-        label: "callback_query:data",
-        task: async () => {
-          if (!RBAC_SECRET_KEY) {
-            throw new Error("Configuration error. RBAC_SECRET_KEY is not set");
-          }
-
-          if (!RBAC_JWT_SECRET) {
-            throw new Error("Configuration error. RBAC_JWT_SECRET is not set");
-          }
-
-          if (!RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS) {
-            throw new Error(
-              "Configuration error. RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS is not set",
-            );
-          }
-
-          const callbackMessage = ctx.callbackQuery.message as any;
-          const callbackMessageThreadId =
-            callbackMessage?.message_thread_id !== undefined &&
-            callbackMessage?.message_thread_id !== null
-              ? String(callbackMessage.message_thread_id)
-              : undefined;
-
-          const {
-            rbacModuleSubject,
-            socialModuleProfile,
-            socialModuleChat,
-            socialModuleThread,
-          } =
-            await this.rbacModuleSubjectWithSocialModuleProfileAndChatFindOrCreate(
-              {
-                ctx,
-                telegram: callbackMessageThreadId
-                  ? {
-                      messageThreadId: callbackMessageThreadId,
-                      isTopicMessage: Boolean(
-                        callbackMessage?.is_topic_message,
-                      ),
-                    }
-                  : undefined,
-              },
-            );
-
-          console.log("🚀 ~ init ~ rbacModuleSubject:", rbacModuleSubject);
-
-          const jwtToken = await signJwt(
+        const callbackMessageThreadId =
+          message.message_thread_id !== undefined
+            ? String(message.message_thread_id)
+            : undefined;
+        const {
+          rbacModuleSubject,
+          socialModuleProfile,
+          socialModuleChat,
+          socialModuleThread,
+        } =
+          await this.rbacModuleSubjectWithSocialModuleProfileAndChatFindOrCreate(
             {
-              subjectId: rbacModuleSubject.id,
-              type: "access",
-              lifetimeInSeconds: RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
-            },
-            RBAC_JWT_SECRET,
-          );
-
-          await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdActionCreate(
-            {
-              id: rbacModuleSubject.id,
-              socialModuleChatId: socialModuleChat.id,
-              socialModuleProfileId: socialModuleProfile.id,
-              data: {
-                socialModuleThreadId: socialModuleThread.id,
-                payload: {
-                  telegram: {
-                    callback_query: ctx.callbackQuery,
-                  },
-                },
-              },
-              options: {
-                headers: {
-                  Authorization: "Bearer " + jwtToken,
-                },
-              },
+              ctx,
+              telegram: callbackMessageThreadId
+                ? {
+                    messageThreadId: callbackMessageThreadId,
+                    isTopicMessage: Boolean(message.is_topic_message),
+                  }
+                : undefined,
             },
           );
-        },
-      });
+
+        const jwtToken = await this.signSubjectJwt({ rbacModuleSubject });
+
+        await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdActionCreate(
+          {
+            id: rbacModuleSubject.id,
+            socialModuleChatId: socialModuleChat.id,
+            socialModuleProfileId: socialModuleProfile.id,
+            data: {
+              socialModuleThreadId: socialModuleThread.id,
+              nativeButton: {
+                callbackId: callback.id,
+                fromId: String(callback.from.id),
+                chatId: String(message.chat.id),
+                messageId: String(message.message_id),
+                topicId: callbackMessageThreadId,
+                value: callback.data,
+              },
+            },
+            options: {
+              headers: {
+                Authorization: "Bearer " + jwtToken,
+                "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+              },
+            },
+          },
+        );
+      } catch (error) {
+        console.error(
+          "Telegram button failed",
+          getTelegramBackgroundErrorMetadata(error),
+        );
+        await ctx.answerCallbackQuery({ text: unavailable, show_alert: true });
+        return;
+      }
+      await ctx.answerCallbackQuery();
 
       return;
     });
@@ -1414,13 +1423,6 @@ export class TelegarmBot {
       rbacModuleSubject: bootstrap.rbacModuleSubject,
     });
 
-    if (bootstrap.shouldCheckoutFreeSubscription) {
-      await this.checkoutFreeSubscriptionEcommerceModuleProducts({
-        ctx: props.ctx,
-        rbacModuleSubject: bootstrap.rbacModuleSubject,
-      });
-    }
-
     return {
       rbacModuleSubject: bootstrap.rbacModuleSubject,
       personalAiRbacModuleSubject: bootstrap.personalAiRbacModuleSubject,
@@ -1495,32 +1497,6 @@ export class TelegarmBot {
           "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
           "Cache-Control": "no-store",
         },
-      },
-    });
-  }
-
-  async checkoutFreeSubscriptionEcommerceModuleProducts(props: {
-    ctx: GrammyContext;
-    rbacModuleSubject: IRbacSubject;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. 'RBAC_SECRET_KEY' no set.");
-    }
-
-    if (!props.ctx.chatId) {
-      return;
-    }
-
-    await rbacModuleSubjectApi.telegramCheckoutFreeSubscription({
-      id: props.rbacModuleSubject.id,
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-      data: {
-        chatId: String(props.ctx.chatId),
       },
     });
   }

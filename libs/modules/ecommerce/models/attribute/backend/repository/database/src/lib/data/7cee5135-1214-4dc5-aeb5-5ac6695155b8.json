@@ -1,0 +1,17 @@
+{
+  "id": "7cee5135-1214-4dc5-aeb5-5ac6695155b8",
+  "createdAt": "2026-12-02T18:55:17.657Z",
+  "updatedAt": "2026-12-02T18:55:17.657Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "magnificent-ivory-hamster-2286"
+}

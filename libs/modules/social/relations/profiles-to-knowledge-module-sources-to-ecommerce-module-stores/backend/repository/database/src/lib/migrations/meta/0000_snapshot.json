@@ -1,0 +1,99 @@
+{
+  "id": "383183b6-0e85-4303-b04c-13503bda8217",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_sl_source_scope_store": {
+      "name": "sps_sl_source_scope_store",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'scope'"
+        },
+        "profiles_to_knowledge_module_sources_id": {
+          "name": "profiles_to_knowledge_module_sources_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ecommerce_module_store_id": {
+          "name": "ecommerce_module_store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sps_sl_source_scope_store_profiles_to_knowledge_module_sources_id_sl_ps_to_ke_me_ss_gch_id_fk": {
+          "name": "sps_sl_source_scope_store_profiles_to_knowledge_module_sources_id_sl_ps_to_ke_me_ss_gch_id_fk",
+          "tableFrom": "sps_sl_source_scope_store",
+          "tableTo": "sl_ps_to_ke_me_ss_gch",
+          "columnsFrom": [
+            "profiles_to_knowledge_module_sources_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "sps_sl_source_scope_store_ecommerce_module_store_id_sps_ee_store_id_fk": {
+          "name": "sps_sl_source_scope_store_ecommerce_module_store_id_sps_ee_store_id_fk",
+          "tableFrom": "sps_sl_source_scope_store",
+          "tableTo": "sps_ee_store",
+          "columnsFrom": [
+            "ecommerce_module_store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

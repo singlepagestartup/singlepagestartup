@@ -4,6 +4,7 @@ export type TStoreSection =
   | "orders"
   | "customers"
   | "employees"
+  | "wallets"
   | "settings"
   | "tasks"
   | "funnels";
@@ -14,6 +15,7 @@ const sectionPath: Record<TStoreSection, string> = {
   orders: "/orders",
   customers: "/customers",
   employees: "/employees",
+  wallets: "/wallets",
   settings: "/settings",
   tasks: "/crm",
   funnels: "/crm/funnels",

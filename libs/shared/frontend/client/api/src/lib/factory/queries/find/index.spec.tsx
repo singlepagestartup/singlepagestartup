@@ -50,3 +50,17 @@ it("keeps an expected 404 silent when the API returns a structured error", async
   ).rejects.toBe(missing);
   expect(toast.error).not.toHaveBeenCalled();
 });
+
+it("can suppress a permission toast when the reader handles the denial", async () => {
+  const denied = Object.assign(new Error("Permission denied"), { status: 403 });
+  jest.mocked(actions.find).mockRejectedValue(denied);
+
+  await expect(
+    query({
+      host: "http://api.test",
+      route: "/api/rbac/subjects-to-identities/admin-records",
+      silentErrorStatuses: [403],
+    })(),
+  ).rejects.toBe(denied);
+  expect(toast.error).not.toHaveBeenCalled();
+});

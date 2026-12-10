@@ -97,18 +97,21 @@ export function Component(props: IComponentPropsExtended) {
         />
         {props.optionsToFileStorageModuleFiles
           ? props.optionsToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.inputsToOptions
           ? props.inputsToOptions({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
           : null}
         {props.optionsToFileStorageModuleFiles
           ? props.optionsToFileStorageModuleFiles({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

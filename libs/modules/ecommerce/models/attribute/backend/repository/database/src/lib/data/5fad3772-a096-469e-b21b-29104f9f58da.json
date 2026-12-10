@@ -1,0 +1,17 @@
+{
+  "id": "5fad3772-a096-469e-b21b-29104f9f58da",
+  "createdAt": "2026-12-08T14:46:00.406Z",
+  "updatedAt": "2026-12-08T14:46:00.406Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "frozen-cyan-guan-672"
+}

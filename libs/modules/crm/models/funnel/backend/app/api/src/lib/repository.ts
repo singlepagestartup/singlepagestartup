@@ -8,26 +8,11 @@ import {
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import {
-  and,
-  asc,
-  count,
-  countDistinct,
-  desc,
-  eq,
-  inArray,
-  lt,
-  ne,
-  notLike,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notLike, sql } from "drizzle-orm";
 import { Table } from "@sps/crm/models/funnel/backend/repository/database";
 import { Table as Stage } from "@sps/crm/models/stage/backend/repository/database";
 import { Table as FunnelStage } from "@sps/crm/relations/funnels-to-stages/backend/repository/database";
 import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
-import { Table as FunnelOffer } from "@sps/crm/relations/funnels-to-ecommerce-module-stores-to-products/backend/repository/database";
-import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import { v5 as stageUuid } from "uuid";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
@@ -35,13 +20,11 @@ import type {
   IFunnelDefinition,
   IModel as IFunnel,
   IFunnelStage,
-  IListFunnels,
-  TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
 import {
   linearFunnelDefinition,
-  normalizeStageBehavior,
-  readPageCursor,
+  funnelDefinitionSchema,
+  stageSchema,
 } from "@sps/crm/models/funnel/sdk/model";
 
 type TFunnelRow = typeof Table.$inferSelect;
@@ -71,11 +54,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  async lock(storeId: string, id: string, mode: "share" | "update") {
+  async lock(id: string, mode: "share" | "update") {
     const [row] = await this.db
       .select({ id: Table.id })
       .from(Table)
-      .where(and(eq(Table.storeId, storeId), eq(Table.id, id)))
+      .where(eq(Table.id, id))
       .for(mode);
     return row;
   }
@@ -85,16 +68,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return [];
     }
     const ids = rows.map(({ id }) => id);
-    await Promise.all(
-      [FunnelStage, FunnelOffer].map((table) =>
-        trackRepositoryRead(table, this.db, {
-          and: [{ column: "funnelId", method: "inArray", value: ids }],
-        }),
-      ),
-    );
     await Promise.all([
+      trackRepositoryRead(FunnelStage, this.db, {
+        and: [{ column: "funnelId", method: "inArray", value: ids }],
+      }),
       trackRepositoryRead(Stage, this.db),
-      trackRepositoryRead(Offer, this.db),
     ]);
     const orderedStages = this.db
       .select({
@@ -103,18 +81,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .from(FunnelStage)
       .innerJoin(Stage, eq(Stage.id, FunnelStage.stageId))
       .where(eq(FunnelStage.funnelId, Table.id));
-    const linkedOffers = this.db
-      .select({
-        value: sql`coalesce(jsonb_agg(jsonb_build_object('offerId',${Offer.id},'productId',${Offer.productId}) order by ${Offer.id}),'[]'::jsonb)`,
-      })
-      .from(FunnelOffer)
-      .innerJoin(Offer, eq(Offer.id, FunnelOffer.offerId))
-      .where(eq(FunnelOffer.funnelId, Table.id));
     const records = await this.db
       .select({
         row: Table,
         stages: sql<IFunnelStage[]>`${orderedStages}`,
-        offers: sql<{ offerId: string; productId: string }[]>`${linkedOffers}`,
       })
       .from(Table)
       .where(inArray(Table.id, ids));
@@ -124,14 +94,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
       if (!record) {
         return [];
       }
-      const { row, stages, offers } = record;
+      const { row, stages } = record;
       const definition = {
-        ...row.definition,
-        stages: stages.map((stage) =>
-          stage.behavior
-            ? { ...stage, behavior: normalizeStageBehavior(stage.behavior) }
-            : stage,
-        ),
+        ...funnelDefinitionSchema.omit({ stages: true }).parse(row.definition),
+        stages: stages.map((stage) => stageSchema.parse(stage)),
       };
       return [
         {
@@ -139,45 +105,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
           // Linear actions and the entry point follow the current relation positions,
           // including changes made through the relation SDK outside the editor.
           definition:
-            definition.progression === "linear"
+            row.kind === "individual-service"
               ? linearFunnelDefinition(definition)
               : definition,
           bindings: {
-            ...row.bindings,
-            productIds: [
-              ...new Set(offers.map((offer) => offer.productId)),
-            ].sort(),
-            offerIds: offers.map((offer) => offer.offerId),
+            formIds: row.bindings.formIds ?? [],
           },
         },
       ];
     });
   }
 
-  private async one(storeId: string, predicate: ReturnType<typeof eq>) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: storeId }],
-    });
-    const rows = await this.db
-      .select()
-      .from(Table)
-      .where(and(eq(Table.storeId, storeId), predicate))
-      .limit(1);
-    const [funnel] = await this.configurations(rows);
-    return funnel;
-  }
-
-  scoped(storeId: string, id: string) {
-    return this.one(storeId, eq(Table.id, id));
-  }
-
-  scopedBySlug(storeId: string, slug: string) {
-    return this.one(storeId, eq(Table.slug, slug));
-  }
-
   async lockById(id: string) {
     const [row] = await this.db
-      .select({ storeId: Table.storeId })
+      .select({ id: Table.id })
       .from(Table)
       .where(eq(Table.id, id))
       .for("update");
@@ -189,59 +130,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .update(Table)
       .set({ revision: sql`${Table.revision} + 1`, updatedAt })
       .where(eq(Table.id, id));
-  }
-
-  async storeTaskCount(storeId: string) {
-    await Promise.all([
-      trackRepositoryRead(Table, this.db, {
-        and: [{ column: "storeId", method: "eq", value: storeId }],
-      }),
-      trackRepositoryRead(FunnelTask, this.db),
-      trackRepositoryRead(Task, this.db),
-    ]);
-    const [row] = await this.db
-      .select({ count: countDistinct(Task.id) })
-      .from(Table)
-      .innerJoin(FunnelTask, eq(FunnelTask.funnelId, Table.id))
-      .innerJoin(Task, eq(Task.id, FunnelTask.taskId))
-      .where(
-        and(
-          eq(Table.storeId, storeId),
-          eq(FunnelTask.variant, "primary"),
-          notLike(Task.openingKey, `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}%`),
-        ),
-      );
-    return row.count;
-  }
-
-  async taskScopes(criteria: {
-    primaryOnly?: boolean;
-    taskIds?: string[];
-    storeId?: string;
-    funnelId?: string;
-  }) {
-    await Promise.all([
-      trackRepositoryRead(FunnelTask, this.db),
-      trackRepositoryRead(Table, this.db),
-    ]);
-    return this.db
-      .select({
-        taskId: FunnelTask.taskId,
-        funnelId: Table.id,
-        storeId: Table.storeId,
-      })
-      .from(FunnelTask)
-      .innerJoin(Table, eq(Table.id, FunnelTask.funnelId))
-      .where(
-        and(
-          criteria.primaryOnly ? eq(FunnelTask.variant, "primary") : undefined,
-          criteria.taskIds
-            ? inArray(FunnelTask.taskId, criteria.taskIds)
-            : undefined,
-          criteria.storeId ? eq(Table.storeId, criteria.storeId) : undefined,
-          criteria.funnelId ? eq(Table.id, criteria.funnelId) : undefined,
-        ),
-      );
   }
 
   async rebindOpenStageStates(funnelId: string, taskId?: string) {
@@ -376,137 +264,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
   }
 
-  async replaceOfferLinks(funnelId: string, offerIds: string[]) {
-    const links = await this.db
-      .select({ id: FunnelOffer.id, offerId: FunnelOffer.offerId })
-      .from(FunnelOffer)
-      .where(eq(FunnelOffer.funnelId, funnelId));
-    const retained = new Set(offerIds);
-    const existing = new Set(links.map((link) => link.offerId));
-    const removed = links
-      .filter((link) => !retained.has(link.offerId))
-      .map((link) => link.id);
-    const added = offerIds.filter((id) => !existing.has(id));
-    if (removed.length) {
-      await this.db.delete(FunnelOffer).where(inArray(FunnelOffer.id, removed));
-    }
-    if (added.length) {
-      await this.db
-        .insert(FunnelOffer)
-        .values(added.map((offerId) => ({ funnelId, offerId })));
-    }
-  }
-
-  async list(input: IListFunnels) {
-    const limit = input.limit ?? 50;
-    const predicates = [eq(Table.storeId, input.storeId)];
-    if (input.kind) {
-      predicates.push(eq(Table.kind, input.kind));
-    }
-
-    if (input.search) {
-      predicates.push(
-        sql`(strpos(lower(${Table.name}), lower(${input.search})) > 0 or strpos(lower(${Table.slug}), lower(${input.search})) > 0)`,
-      );
-    }
-
-    const matches = and(...predicates);
-    if (input.cursor) {
-      const position = readPageCursor(input.cursor);
-      predicates.push(
-        or(
-          lt(Table.updatedAt, position.updatedAt),
-          and(
-            eq(Table.updatedAt, position.updatedAt),
-            lt(Table.id, position.id),
-          ),
-        )!,
-      );
-    }
-
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: input.storeId }],
-    });
-    const [rows, [summary]] = await Promise.all([
-      this.db
-        .select()
-        .from(Table)
-        .where(and(...predicates))
-        .orderBy(desc(Table.updatedAt), desc(Table.id))
-        .limit(limit + 1)
-        .offset(input.offset ?? 0),
-      this.db.select({ total: count() }).from(Table).where(matches),
-    ]);
-    const items = await this.configurations(rows);
-    return { items, total: summary.total };
-  }
-
-  async candidates(storeId: string, kind: TFunnelKind) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: storeId }],
-    });
-    const rows = await this.db
-      .select()
-      .from(Table)
-      .where(and(eq(Table.storeId, storeId), eq(Table.kind, kind)));
-    return this.configurations(rows);
-  }
-
-  async linkedToProduct(input: {
-    storeId: string;
-    productId: string;
-    offerIds: string[];
-  }) {
-    await Promise.all(
-      [Table, FunnelOffer, Offer].map((table) =>
-        trackRepositoryRead(table, this.db),
-      ),
-    );
-    return this.db
-      .selectDistinct({
-        id: Table.id,
-        slug: Table.slug,
-        title: Table.name,
-        updatedAt: Table.updatedAt,
-      })
-      .from(Table)
-      .innerJoin(FunnelOffer, eq(FunnelOffer.funnelId, Table.id))
-      .innerJoin(Offer, eq(FunnelOffer.offerId, Offer.id))
-      .where(
-        and(
-          eq(Table.storeId, input.storeId),
-          eq(Offer.productId, input.productId),
-        ),
-      )
-      .orderBy(desc(Table.updatedAt), desc(Table.id));
-  }
-
-  async trainingBudget(storeId: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "storeId", method: "eq", value: storeId }],
-    });
-    const rows = await this.db
-      .select()
-      .from(Table)
-      .where(eq(Table.storeId, storeId))
-      .orderBy(desc(Table.updatedAt), desc(Table.id));
-    return this.configurations(rows);
-  }
-
-  async candidatesForForm(formId: string) {
-    await trackRepositoryRead(Table, this.db);
-    const rows = await this.db
-      .select()
-      .from(Table)
-      .where(
-        and(
-          eq(Table.kind, "consultation"),
-          sql`jsonb_exists(${Table.bindings}->'formIds', ${formId})`,
-        ),
-      );
-    return this.configurations(rows);
-  }
-
   async occupiedStages(funnelId: string) {
     await trackRepositoryRead(Task, this.db);
     await trackRepositoryRead(FunnelTask, this.db, {
@@ -545,18 +302,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  async createFunnel(data: typeof Table.$inferInsert & { slug: string }) {
-    let position = 1;
-    let row: typeof Table.$inferSelect | undefined;
-    do {
-      const slug = position === 1 ? data.slug : `${data.slug}-${position}`;
-      [row] = await this.db
-        .insert(Table)
-        .values({ ...data, slug })
-        .onConflictDoNothing({ target: [Table.storeId, Table.slug] })
-        .returning();
-      position += 1;
-    } while (!row);
+  async createFunnel(data: typeof Table.$inferInsert) {
+    const [row] = await this.db.insert(Table).values(data).returning();
     return row;
   }
 

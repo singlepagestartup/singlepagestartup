@@ -22,10 +22,6 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
 jest.mock("@sps/rbac/relations/subjects-to-roles/sdk/server", () => ({
   api: { create: jest.fn(), delete: jest.fn() },
 }));
-jest.mock(
-  "@sps/rbac/relations/subjects-to-billing-module-currencies/sdk/server",
-  () => ({ api: { create: jest.fn(), update: jest.fn() } }),
-);
 jest.mock("@sps/ecommerce/models/order/sdk/server", () => ({
   api: { update: jest.fn() },
 }));
@@ -84,7 +80,14 @@ function fixture(Ctor: typeof Service) {
     comment: "",
     ordersToProducts: [],
     ordersToFileStorageModuleFiles: [
-      { fileStorageModuleFile: { id: "receipt", file: "/receipt.png" } },
+      {
+        variant: "default",
+        fileStorageModuleFile: { id: "attachment", file: "/attachment.png" },
+      },
+      {
+        variant: "receipt-private",
+        fileStorageModuleFile: { id: "receipt", file: "/receipt.png" },
+      },
     ],
   };
   return { service, order, modules };
@@ -147,7 +150,7 @@ it("allows channel selection without promoting that subject to admin", async () 
     expect.objectContaining({
       id: "channel-subject",
       data: expect.objectContaining({
-        fileStorage: { files: [{ id: "receipt", file: "/receipt.png" }] },
+        fileStorage: { files: [{ id: "attachment", file: "/attachment.png" }] },
       }),
     }),
   );

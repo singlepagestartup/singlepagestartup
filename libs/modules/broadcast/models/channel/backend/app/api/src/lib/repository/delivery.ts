@@ -35,6 +35,9 @@ export interface IEnqueueMessage {
   key: string;
   payload: string;
   announce?: boolean;
+  // For consumers comparing membership changes with the instant of publication,
+  // even when an outer transaction started before those changes.
+  stampPublication?: boolean;
   // Initial state when adopting an existing delivery protocol.
   previous?: {
     receipt: string;
@@ -46,6 +49,7 @@ export interface IEnqueueMessage {
 }
 
 const deliveryState = {
+  createdAt: ChannelMessage.createdAt,
   key: ChannelMessage.deliveryKey,
   receipt: ChannelMessage.receipt,
   claimedAt: ChannelMessage.claimedAt,
@@ -122,6 +126,10 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
             messageId: message.id,
             deliveryKey: input.key,
             feedVisible: input.announce ?? false,
+            ...(input.stampPublication && {
+              createdAt: sql`clock_timestamp()`,
+              updatedAt: sql`clock_timestamp()`,
+            }),
             ...input.previous,
           })
           .onConflictDoNothing({
@@ -179,7 +187,11 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       return [];
     }
     return this.db
-      .select({ ...deliveryState, payload: Table.payload })
+      .select({
+        ...deliveryState,
+        createdAtExact: sql<string>`${ChannelMessage.createdAt}::text`,
+        payload: Table.payload,
+      })
       .from(ChannelMessage)
       .innerJoin(Table, eq(Table.id, ChannelMessage.messageId))
       .where(
@@ -205,7 +217,37 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
     return row.count;
   }
 
-  async readyDeliveries(channelId: string, now: Date, limit: number) {
+  async nextDeliveryDelay(channelId: string, concurrency: number) {
+    // One channel only. Parked, completed and public feed rows never enter the worker.
+    const [row] = await this.db
+      .select({
+        delay: sql<number | null>`case
+        when count(*) = 0 then null
+        when count(*) filter (where ${ChannelMessage.leaseUntil} > now()) < ${concurrency}
+          and bool_or(${ChannelMessage.leaseUntil} is null or ${ChannelMessage.leaseUntil} <= now()) then 0
+        else greatest(0, ceil(extract(epoch from (min(${ChannelMessage.leaseUntil}) filter (where ${ChannelMessage.leaseUntil} > now()) - now())) * 1000))
+      end`,
+      })
+      .from(ChannelMessage)
+      .where(
+        and(
+          eq(ChannelMessage.channelId, channelId),
+          isNotNull(ChannelMessage.deliveryKey),
+          isNull(ChannelMessage.finishedAt),
+        ),
+      );
+    return row.delay == null ? undefined : Number(row.delay);
+  }
+
+  async readyDeliveries(
+    channelId: string,
+    now: Date,
+    limit: number,
+    orderByLastAttempt = false,
+  ) {
+    const order = orderByLastAttempt
+      ? sql`coalesce(${ChannelMessage.claimedAt}, ${ChannelMessage.createdAt})`
+      : ChannelMessage.createdAt;
     return this.db
       .select(deliveryState)
       .from(ChannelMessage)
@@ -220,7 +262,7 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
           ),
         ),
       )
-      .orderBy(asc(ChannelMessage.createdAt), asc(ChannelMessage.messageId))
+      .orderBy(asc(order), asc(ChannelMessage.messageId))
       .limit(limit);
   }
 
@@ -282,6 +324,37 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
       isNull(ChannelMessage.finishedAt),
       gt(ChannelMessage.leaseUntil, sql`clock_timestamp()`),
     );
+  }
+
+  async waitForUpdate(owner: IDeliveryOwner) {
+    const now = sql`clock_timestamp()`;
+    const rows = await this.db
+      .update(ChannelMessage)
+      .set({
+        startedAt: null,
+        finishedAt: now,
+        leaseUntil: null,
+        updatedAt: now,
+      })
+      .where(and(this.activeOwner(owner), isNotNull(ChannelMessage.startedAt)))
+      .returning({ id: ChannelMessage.id });
+    return rows.length > 0;
+  }
+
+  async resumeUnstarted(channelId: string, key: string) {
+    const rows = await this.db
+      .update(ChannelMessage)
+      .set({ finishedAt: null, updatedAt: sql`clock_timestamp()` })
+      .where(
+        and(
+          eq(ChannelMessage.channelId, channelId),
+          eq(ChannelMessage.deliveryKey, key),
+          isNull(ChannelMessage.startedAt),
+          isNotNull(ChannelMessage.finishedAt),
+        ),
+      )
+      .returning({ id: ChannelMessage.id });
+    return rows.length > 0;
   }
 
   async startDelivery(owner: IDeliveryOwner) {

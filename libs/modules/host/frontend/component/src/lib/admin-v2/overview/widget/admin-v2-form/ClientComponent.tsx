@@ -37,27 +37,31 @@ export function Component(props: IComponentProps) {
 
     switch (data.externalModule) {
       case "analytic":
-        return <AnalyticWidget {...commonProps} />;
+        return <AnalyticWidget language={props.language} {...commonProps} />;
       case "billing":
-        return <BillingWidget {...commonProps} />;
+        return <BillingWidget language={props.language} {...commonProps} />;
       case "blog":
-        return <BlogWidget {...commonProps} />;
+        return <BlogWidget language={props.language} {...commonProps} />;
       case "crm":
-        return <CrmWidget {...commonProps} />;
+        return <CrmWidget language={props.language} {...commonProps} />;
       case "ecommerce":
-        return <EcommerceWidget {...commonProps} />;
+        return <EcommerceWidget language={props.language} {...commonProps} />;
       case "file-storage":
-        return <FileStorageWidget {...commonProps} />;
+        return <FileStorageWidget language={props.language} {...commonProps} />;
       case "notification":
-        return <NotificationWidget {...commonProps} />;
+        return (
+          <NotificationWidget language={props.language} {...commonProps} />
+        );
       case "rbac":
-        return <RbacWidget {...commonProps} />;
+        return <RbacWidget language={props.language} {...commonProps} />;
       case "social":
-        return <SocialWidget {...commonProps} />;
+        return <SocialWidget language={props.language} {...commonProps} />;
       case "startup":
-        return <StartupWidget {...commonProps} />;
+        return <StartupWidget language={props.language} {...commonProps} />;
       case "website-builder":
-        return <WebsiteBuilderWidget {...commonProps} />;
+        return (
+          <WebsiteBuilderWidget language={props.language} {...commonProps} />
+        );
       default:
         return null;
     }
@@ -65,6 +69,7 @@ export function Component(props: IComponentProps) {
 
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -75,6 +80,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <LayoutsToWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Layout"
@@ -86,6 +92,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Layout
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.layoutId } as any}
@@ -99,6 +106,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -128,6 +136,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <PagesToWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Page"
@@ -139,6 +148,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Page
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.pageId } as any}
@@ -152,6 +162,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -181,6 +192,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToExternalWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -192,6 +204,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}

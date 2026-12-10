@@ -9,7 +9,10 @@ import {
 
 const mockRequest = jest.fn();
 
-jest.mock("@sps/shared-utils", () => ({ RBAC_SECRET_KEY: "operator-key" }));
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  RBAC_SECRET_KEY: "operator-key",
+}));
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: { telegramStorefront: (...args: unknown[]) => mockRequest(...args) },
 }));

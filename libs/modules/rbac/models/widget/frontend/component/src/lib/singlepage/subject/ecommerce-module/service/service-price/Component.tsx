@@ -8,6 +8,7 @@ export function ServicePrice({
   ecommerceModuleOffer,
   language,
   showPaymentTiming,
+  tariffInBooking,
 }: IServicePriceProps) {
   return (
     <EcommerceModuleStore
@@ -20,6 +21,7 @@ export function ServicePrice({
       workPriceSlot={
         <>
           <ServiceTokenPrice
+            tariffInBooking={tariffInBooking}
             ecommerceModuleOfferId={ecommerceModuleOffer.id}
             ecommerceModuleStoreId={ecommerceModuleOffer.storeId}
             ecommerceModuleProductId={ecommerceModuleProduct.id}
@@ -29,7 +31,7 @@ export function ServicePrice({
             <ServicePaymentTiming
               language={language}
               workMetered
-              afterAcceptance={false}
+              fixedResult={false}
             />
           )}
         </>
@@ -39,8 +41,8 @@ export function ServicePrice({
           <ServicePaymentTiming
             language={language}
             workMetered={false}
-            afterAcceptance={Boolean(
-              ecommerceModuleOffer.settings?.requiresResultAcceptance,
+            fixedResult={Boolean(
+              ecommerceModuleOffer.settings?.workPaymentMode === "fixed-result",
             )}
           />
         )

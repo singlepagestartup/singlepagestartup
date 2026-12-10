@@ -13,7 +13,7 @@ it("queues one private file per recipient and publishes the keyboard after the t
       template: { find: jest.fn().mockResolvedValue([{ id: "template" }]) },
       notificationsToTemplates: { findOrCreate: linkTemplate },
     },
-    createDelivery: jest.fn().mockResolvedValue({ id: "message" }),
+    createDelivery: jest.fn(async (input) => input),
     telegramDocument: jest
       .fn()
       .mockReturnValue({ type: "telegram-document", url: "signed" }),

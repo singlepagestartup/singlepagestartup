@@ -1,0 +1,15 @@
+{
+  "id": "45364191-9508-4bd7-b607-7ba2ab06207a",
+  "createdAt": "2026-12-08T14:47:22.659Z",
+  "updatedAt": "2026-12-08T14:47:22.659Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "ideal-red-tahr-6094"
+}

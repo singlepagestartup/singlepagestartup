@@ -1,8 +1,5 @@
 import type { IComponentProps } from "./interface";
-import { internationalization } from "@sps/shared-configuration";
-export function Skeleton({
-  language = internationalization.defaultLanguage.code,
-}: Pick<IComponentProps, "language"> = {}) {
+export function Skeleton({ language }: Pick<IComponentProps, "language">) {
   const ru = language === "ru";
   return (
     <div

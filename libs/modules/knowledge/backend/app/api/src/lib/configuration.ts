@@ -12,6 +12,11 @@ export const KNOWLEDGE_DEFAULT_CONTENT_ROOT = resolveKnowledgeContentRoot();
 export const KNOWLEDGE_LLM_EMBEDDING_MODEL = "local/default-embedding";
 export { KNOWLEDGE_OPEN_AI_EMBEDDING_MODEL };
 export const KNOWLEDGE_OPEN_AI_ANALYSIS_MODEL = "gpt-4.1";
+export const KNOWLEDGE_TIMESTAMPED_TRANSCRIPTION_MODEL = "whisper-1";
+export const KNOWLEDGE_PROVIDER_URLS = {
+  openai: "https://api.openai.com/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+};
 export const KNOWLEDGE_DEFAULT_OPEN_ROUTER_EMBEDDING_MODEL =
   "qwen/qwen3-embedding-8b";
 
@@ -126,7 +131,7 @@ function embeddingConfiguration(value?: string): IKnowledgeEmbeddingIdentity & {
     case "openai":
       return {
         provider: "openai",
-        url: "https://api.openai.com/v1",
+        url: KNOWLEDGE_PROVIDER_URLS.openai,
         model: KNOWLEDGE_OPEN_AI_EMBEDDING_MODEL,
         apiKey: process.env.OPEN_AI_API_KEY?.trim() || "",
         dimensions,
@@ -134,7 +139,7 @@ function embeddingConfiguration(value?: string): IKnowledgeEmbeddingIdentity & {
     case "openrouter":
       return {
         provider: "openrouter",
-        url: "https://openrouter.ai/api/v1",
+        url: KNOWLEDGE_PROVIDER_URLS.openrouter,
         model:
           process.env.KNOWLEDGE_OPEN_ROUTER_EMBEDDING_MODEL?.trim() ||
           KNOWLEDGE_DEFAULT_OPEN_ROUTER_EMBEDDING_MODEL,

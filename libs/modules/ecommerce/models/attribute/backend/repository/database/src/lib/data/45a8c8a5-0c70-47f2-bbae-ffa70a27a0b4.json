@@ -1,0 +1,17 @@
+{
+  "id": "45a8c8a5-0c70-47f2-bbae-ffa70a27a0b4",
+  "createdAt": "2026-12-08T13:34:20.458Z",
+  "updatedAt": "2026-12-08T13:34:20.458Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "late-chocolate-worm-6976"
+}

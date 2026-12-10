@@ -33,6 +33,7 @@ export const Component = memo<IComponentPropsExtended>(
         ) : null}
         <div className="mt-5">
           <FeaturesToButtonsArrays
+            language={props.language}
             isServer={props.isServer}
             variant="find"
             apiProps={{

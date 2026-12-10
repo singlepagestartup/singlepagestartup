@@ -121,47 +121,133 @@ it.each(["png", "pdf"])(
   60000,
 );
 
-it("renders and transcribes local MP4 tracks with the restricted FFmpeg input options", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "sps-knowledge-video-"));
-  const fixture = path.join(directory, "clip.mp4");
-  try {
-    await promisify(execFile)("ffmpeg", [
-      "-v",
-      "error",
-      "-nostdin",
-      "-f",
-      "lavfi",
-      "-i",
-      "color=size=32x24:rate=2:duration=2",
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=duration=2",
-      "-c:v",
-      "mpeg4",
-      "-c:a",
-      "aac",
-      "-shortest",
-      fixture,
-    ]);
-    const provider = {
-      generate: jest.fn(async () => ({
-        text: "Test frame",
-        finishReason: "stop",
-      })),
-      transcribeAudio: jest.fn(async () => ({
-        segments: [{ text: "Test speech", start: 0, end: 1 }],
-      })),
-    };
-    const service = new MediaService({
-      readFile: () => readFile(fixture),
-      provider: provider as any,
+it.each(["openai", "openrouter"] as const)(
+  "uses the %s agent key for each image, speech segment and summary of a local MP4",
+  async (provider) => {
+    const directory = await mkdtemp(
+      path.join(tmpdir(), "sps-knowledge-video-"),
+    );
+    const fixture = path.join(directory, "clip.mp4");
+    const key = provider + "-fixture-agent-key";
+    const environment = jest.replaceProperty(process, "env", {
+      ...process.env,
+      OPEN_AI_API_KEY: "fixture-system-key",
+      OPEN_ROUTER_API_KEY: "fixture-system-router-key",
+      OPENAI_BASE_URL: "https://other.invalid",
+      OPENAI_CUSTOM_HEADERS: "X-Installation-Key: fixture-system-key",
     });
-    const timeline = await service.analyze({ file: "/clip.mp4" } as any, "");
-    expect(timeline).toContain("Test frame");
-    expect(timeline).toContain("Test speech");
-    expect(provider.transcribeAudio).toHaveBeenCalledTimes(1);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-}, 60000);
+    const network = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url, options) => {
+        if (String(url).endsWith("/audio/transcriptions")) {
+          return Response.json({
+            text: "Test speech",
+            segments: [{ text: "Test speech", start: 0, end: 1 }],
+          });
+        }
+        const body = JSON.parse(String(options?.body));
+        const content = Array.isArray(body.messages[0].content)
+          ? "Test frame"
+          : "Test summary";
+        return Response.json({
+          choices: [{ finish_reason: "stop", message: { content } }],
+        });
+      });
+    try {
+      await promisify(execFile)("ffmpeg", [
+        "-v",
+        "error",
+        "-nostdin",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=size=32x24:rate=2:duration=2",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=duration=2",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "aac",
+        "-shortest",
+        fixture,
+      ]);
+      const prefix = provider === "openrouter" ? "openai/" : "";
+      const models = {
+        transcription: prefix + "whisper-1",
+        vision: prefix + "gpt-4.1-mini",
+        compression: prefix + "gpt-4.1",
+      };
+      const service = new MediaService({
+        readFile: () => readFile(fixture),
+        resolveModel: async (capability) => ({
+          provider,
+          model: models[capability],
+          sendRequest: (start) => start(key),
+        }),
+      });
+      const timeline = await service.analyze({ file: "/clip.mp4" } as any, "");
+      expect(timeline).toContain("Test frame");
+      expect(timeline).toContain("Test speech");
+      await expect(service.synthesize(timeline, "")).resolves.toBe(
+        "Test summary",
+      );
+      const seenModels: string[] = [];
+      for (const [url, options] of network.mock.calls) {
+        const base =
+          provider === "openrouter"
+            ? "https://openrouter.ai/api/v1"
+            : "https://api.openai.com/v1";
+        const headers = new Headers(options?.headers);
+        expect(headers.get("authorization")).toBe("Bearer " + key);
+        expect(headers.has("X-Installation-Key")).toBe(false);
+        expect(options?.redirect).toBe("error");
+        if (url === base + "/audio/transcriptions") {
+          if (provider === "openai") {
+            const form = options?.body as FormData;
+            expect(form.get("response_format")).toBe("verbose_json");
+            expect(form.get("timestamp_granularities[]")).toBe("segment");
+            seenModels.push(String(form.get("model")));
+          } else {
+            const body = JSON.parse(String(options?.body));
+            expect(body).toMatchObject({
+              input_audio: { format: "wav" },
+              timestamp_granularities: ["segment"],
+            });
+            seenModels.push(body.model);
+          }
+        } else {
+          expect(url).toBe(base + "/chat/completions");
+          seenModels.push(JSON.parse(String(options?.body)).model);
+        }
+      }
+      expect(new Set(seenModels)).toEqual(new Set(Object.values(models)));
+      network.mockClear();
+      const unavailable = new MediaService({
+        readFile: () => readFile(fixture),
+        resolveModel: async (capability) => {
+          if (capability === "transcription") {
+            throw new Error(
+              "Validation error. No agent transcription model with segment timestamps",
+            );
+          }
+          return {
+            provider,
+            model: models[capability],
+            sendRequest: (start) => start(key),
+          };
+        },
+      });
+      await expect(
+        unavailable.analyze({ file: "/clip.mp4" } as any, ""),
+      ).rejects.toThrow("No agent transcription model");
+      expect(network).not.toHaveBeenCalled();
+    } finally {
+      network.mockRestore();
+      environment.restore();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+  60000,
+);

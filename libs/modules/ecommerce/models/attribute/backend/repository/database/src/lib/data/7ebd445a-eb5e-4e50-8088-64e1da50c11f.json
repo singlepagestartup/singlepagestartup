@@ -1,0 +1,17 @@
+{
+  "id": "7ebd445a-eb5e-4e50-8088-64e1da50c11f",
+  "createdAt": "2026-12-08T13:31:36.820Z",
+  "updatedAt": "2026-12-08T13:31:36.820Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "intimate-orange-goat-8350"
+}

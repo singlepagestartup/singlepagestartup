@@ -11,6 +11,7 @@ export function Component(props: IComponentPropsExtended) {
       data-variant={props.variant}
     >
       <WidgetsToWebsiteBuilderModuleWidgets
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

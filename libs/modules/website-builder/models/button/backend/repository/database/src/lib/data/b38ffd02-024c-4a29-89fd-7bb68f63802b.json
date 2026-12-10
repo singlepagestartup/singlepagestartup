@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "AI agent services",
-    "ru": "Услуги ИИ-агентов"
+    "en": "Agent catalog",
+    "ru": "Каталог агентов"
   },
   "subtitle": {},
   "url": "/framework/services",
   "className": "",
   "id": "b38ffd02-024c-4a29-89fd-7bb68f63802b",
   "createdAt": "2026-10-26T00:11:15.762Z",
-  "updatedAt": "2026-11-26T14:24:51.699Z",
+  "updatedAt": "2026-12-01T23:21:49.470Z",
   "variant": "action",
-  "adminTitle": "AI agent services",
+  "adminTitle": "Agent catalog",
   "slug": "framework-reviewed-nav-start-0"
 }

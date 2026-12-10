@@ -1,4 +1,4 @@
-import type { SVGProps } from "react";
+import type { ForwardRefExoticComponent, RefAttributes, SVGProps } from "react";
 
 export const variant = "content-feature-find-card";
 
@@ -7,9 +7,8 @@ export type ContentFeatureFindCardProps = {
   title: string;
   description: string;
   features: {
-    icon: import("/Users/rogwild/code/singlepagestartup/sps-lite/node_modules/@types/react/index").ForwardRefExoticComponent<
-      Omit<IModuleIconProps, "ref"> &
-        import("/Users/rogwild/code/singlepagestartup/sps-lite/node_modules/@types/react/index").RefAttributes<SVGSVGElement>
+    icon: ForwardRefExoticComponent<
+      Omit<IModuleIconProps, "ref"> & RefAttributes<SVGSVGElement>
     >;
     title: string;
     description: string;

@@ -1,0 +1,15 @@
+{
+  "id": "45a35847-c916-41c0-b211-547043527714",
+  "createdAt": "2026-12-08T13:49:56.900Z",
+  "updatedAt": "2026-12-08T13:49:56.900Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "nursing-maroon-herring-4433"
+}

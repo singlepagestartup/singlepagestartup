@@ -15,6 +15,7 @@ import type { IServicePriceProps } from "./interface";
 const mockAvailability = jest.fn();
 const mockQuoteReader = jest.fn();
 let mockQuoteIsMetered = true;
+let mockAuthenticated = false;
 let mockSubject: { id: string } | undefined;
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
@@ -33,7 +34,7 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
     mockSubject
       ? props.children?.({
           data: mockSubject as never,
-          authenticated: false,
+          authenticated: mockAuthenticated,
         })
       : props.skeleton,
 }));
@@ -58,13 +59,13 @@ const offer = {
   settings: { standalone: true },
 } as IServicePriceProps["ecommerceModuleOffer"];
 const tariff = {
-  currency: { slug: "credit", symbol: "T" },
+  currency: { slug: "usd", symbol: "$" },
   rates: [
     {
       model: "custom-text-model",
       capability: "text",
-      input: "0.008",
-      output: "0.04",
+      input: "0.000016",
+      output: "0.00008",
     },
   ],
 };
@@ -72,8 +73,9 @@ const tariff = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockQuoteIsMetered = true;
+  mockAuthenticated = false;
   mockSubject = { id: "guest" };
-  mockAvailability.mockReturnValue({ data: { workTokenTariff: tariff } });
+  mockAvailability.mockReturnValue({ data: { workTariff: tariff } });
 });
 
 it("reads localized wallet rates for the exact selected offer after guest bootstrap", () => {
@@ -103,14 +105,14 @@ it("reads localized wallet rates for the exact selected offer after guest bootst
     offerId: "offer",
     productId: "product",
   });
-  expect(screen.getByText("Валюта кошелька — T")).toBeTruthy();
+  expect(screen.getByText("Валюта оплаты — USD")).toBeTruthy();
   expect(screen.getByText("custom-text-model")).toBeTruthy();
   expect(
     screen.getByText("Вход (запрос)").nextElementSibling?.textContent,
-  ).toBe("0,008");
+  ).toBe("16");
   expect(
     screen.getByText("Выход (ответ)").nextElementSibling?.textContent,
-  ).toBe("0,04");
+  ).toBe("80");
   expect(mockQuoteReader).toHaveBeenCalledWith(
     expect.objectContaining({ offerId: offer.id }),
   );
@@ -130,7 +132,7 @@ it("shows an unavailable tariff when the offer has no published rate or access i
   );
 
   mockAvailability.mockReturnValueOnce({
-    data: { workTokenTariff: tariff },
+    data: { workTariff: tariff },
     error: { status: 403 },
   });
   rerender(
@@ -143,7 +145,7 @@ it("shows an unavailable tariff when the offer has no published rate or access i
   expect(screen.getByRole("status").textContent).toBe(
     "The rate is currently unavailable.",
   );
-  expect(screen.queryByText("0.008")).toBeNull();
+  expect(screen.queryByText("0.000016")).toBeNull();
 });
 
 it("delegates fixed prices to the existing public offer quote reader", () => {
@@ -167,4 +169,27 @@ it("delegates fixed prices to the existing public offer quote reader", () => {
   );
   expect(screen.getByText("1,900 ₽")).toBeTruthy();
   expect(mockAvailability).not.toHaveBeenCalled();
+});
+
+it("shows guest rates on the detail page and keeps a signed-in buyer's rates beside the booking controls", () => {
+  const detail = (
+    <ServicePrice
+      ecommerceModuleProduct={product}
+      ecommerceModuleOffer={offer}
+      language="ru"
+      tariffInBooking
+    />
+  );
+  const { rerender } = render(detail);
+  expect(screen.getByText("Валюта оплаты — USD")).toBeTruthy();
+  mockAuthenticated = true;
+  rerender(
+    <ServicePrice
+      ecommerceModuleProduct={product}
+      ecommerceModuleOffer={offer}
+      language="ru"
+      tariffInBooking
+    />,
+  );
+  expect(screen.queryByText("Валюта оплаты — USD")).toBeNull();
 });

@@ -1,0 +1,16 @@
+{
+  "title": {
+    "en": "Accounts and currencies",
+    "ru": "Счета и валюты"
+  },
+  "subtitle": {},
+  "description": {},
+  "anchor": null,
+  "className": null,
+  "id": "a8b18333-231c-4ced-9aaf-20f52d5560dc",
+  "createdAt": "2026-12-01T20:40:25.850Z",
+  "updatedAt": "2026-12-01T20:40:25.850Z",
+  "variant": "content-wallet-accounts",
+  "adminTitle": "Wallet account overview",
+  "slug": "wallet-accounts"
+}

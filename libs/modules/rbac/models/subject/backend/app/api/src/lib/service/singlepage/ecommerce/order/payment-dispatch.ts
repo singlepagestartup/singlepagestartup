@@ -1,13 +1,7 @@
-import {
-  API_SERVICE_URL,
-  NextRequestOptions,
-  RBAC_SECRET_KEY,
-} from "@sps/shared-utils";
+import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { api } from "@sps/billing/models/payment-intent/sdk/server";
 import { logger, providerMinorUnits } from "@sps/backend-utils";
-import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
-import { paymentProviderPrecision } from "@sps/billing/models/payment-intent/sdk/model";
 import { api as paymentIntentsToCurrenciesApi } from "@sps/billing/relations/payment-intents-to-currencies/sdk/server";
 
 interface IDispatchData {
@@ -58,9 +52,23 @@ export class Service {
     if (!currency) {
       throw new Error("Not Found error. Currency not found");
     }
+    if (entity.amount > 0) {
+      const slug = currency.slug.toLowerCase();
+      if (provider === "0xprocessing" && slug !== "usd")
+        throw new Error(
+          "Validation error. 0xProcessing requires a USD checkout amount",
+        );
+      if (
+        provider === "telegram-star" &&
+        !["telegram-star", "xtr"].includes(slug)
+      )
+        throw new Error(
+          "Validation error. Telegram Stars checkout requires XTR",
+        );
+    }
     providerMinorUnits(
       entity.amount,
-      paymentProviderPrecision(provider, currency),
+      this.service.paymentProviderPrecision(provider, currency),
     );
 
     if (durableDispatch) {
@@ -98,7 +106,10 @@ export class Service {
         const invoice = invoices.find(
           (entry) =>
             entry.status === "paid" ||
-            (["open", "draft"].includes(entry.status) && entry.paymentUrl),
+            (["open", "draft"].includes(entry.status) &&
+              (entry.paymentUrl ||
+                (provider === "telegram-star" &&
+                  entity.checkoutDispatchState === "exposed"))),
         );
         if (invoice) {
           return invoice;
@@ -109,17 +120,19 @@ export class Service {
       }
     }
 
-    await paymentIntentsToCurrenciesApi.create({
-      data: {
-        paymentIntentId: entity.id,
-        currencyId: currency.id,
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+    if (!durableDispatch) {
+      await paymentIntentsToCurrenciesApi.create({
+        data: {
+          paymentIntentId: entity.id,
+          currencyId: currency.id,
         },
-      },
-    });
+        options: {
+          headers: {
+            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+          },
+        },
+      });
+    }
 
     logger.debug("currency", currency);
 
@@ -185,6 +198,7 @@ export class Service {
         : "RUB";
       result = await this.service.payselection({
         credentialsType,
+        currency: currency.slug,
         entity,
         action: "create",
         email,
@@ -210,32 +224,6 @@ export class Service {
         entity,
         action: "create",
       });
-
-      setTimeout(async () => {
-        if (!RBAC_SECRET_KEY) {
-          return;
-        }
-
-        fetch(`${API_SERVICE_URL}${orderPaymentIntentsRoute}/dummy/webhook`, {
-          credentials: "include",
-          method: "POST",
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            data: {
-              id: result.id,
-            },
-          }),
-        } as Partial<NextRequestOptions>)
-          .then(async (res) => {
-            return res.json();
-          })
-          .catch((error) => {
-            logger.error("Error:", error);
-          });
-      }, 10000);
     } else if (provider === "paykeeper") {
       result = await this.service.paykeeper({
         entity,

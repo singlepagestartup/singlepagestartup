@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
 import { Service } from "./index";
-import { Service as CrmFunnel } from "@sps/crm/models/funnel/backend/app/api/src/lib/service/singlepage";
 import type { TCrmWorkspaceCommand } from "@sps/rbac/models/subject/sdk/model";
 import { Service as AssignmentCandidates } from "./assignment-candidates";
 
@@ -31,8 +30,6 @@ function fixture() {
   };
   const get = jest.fn(async () => task);
   const originalBindings = {
-    productIds: [randomUUID()],
-    offerIds: [randomUUID()],
     formIds: [randomUUID()],
   };
   const getFunnelForEdit = jest.fn(async () => ({
@@ -44,9 +41,6 @@ function fixture() {
   const findProducts = jest.fn().mockResolvedValue([]);
   const saveFunnel = jest.fn(async (data) => data);
   const editFunnel = jest.fn();
-  const selectProducts = CrmFunnel.prototype.selectProducts.bind({
-    modules: { ecommerce: { storesToProducts: { find: findOffers } } },
-  } as unknown as CrmFunnel);
   const assign = jest.fn(async () => assigned);
   const transition = jest.fn();
   const assignStageEmployee = jest.fn();
@@ -76,18 +70,17 @@ function fixture() {
         chatsToCrmModuleTasks: { find: jest.fn().mockResolvedValue([]) },
       },
       ecommerce: {
+        storesToCrmModuleFunnels: {
+          get: getFunnelForEdit,
+          getBySlug: getFunnelBySlug,
+          save: saveFunnel,
+          edit: editFunnel,
+        },
         order: { findById: findOrder, work: { findByOrder: findOrderWork } },
         storesToProducts: { find: findOffers },
         product: { find: findProducts },
       },
       crm: {
-        funnel: {
-          get: getFunnelForEdit,
-          getBySlug: getFunnelBySlug,
-          save: saveFunnel,
-          edit: editFunnel,
-          selectProducts,
-        },
         tasksToStages: {
           stageStates,
           visitedStageIds: jest.fn().mockResolvedValue(["brief", "result"]),
@@ -130,9 +123,6 @@ function fixture() {
     canManageEmployees: true,
     participants: [{ id: assigneeId, name: "Редактор", kind: "ai" }],
     employees: [],
-    payers: [],
-    currencies: [],
-    skillsByAssignee: {},
   });
   const assignment = {
     storeId,
@@ -306,6 +296,8 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
 
 it("wakes the newly queued reply only after the assignment transaction and skips replaying an unchanged assignment", async () => {
   const f = fixture();
+  f.task.assigneeKind = "human";
+  f.task.assigneeId = f.actorId;
   const revised = { ...f.assigned, revision: 5 };
   f.resumeAssignedReply.mockImplementation(async () => {
     expect(f.inTaskTransaction()).toBe(true);
@@ -329,6 +321,8 @@ it("wakes the newly queued reply only after the assignment transaction and skips
 
 it("resumes an unanswered reply after a manual CRM transition assigns another agent", async () => {
   const f = fixture();
+  f.task.assigneeKind = "human";
+  f.task.assigneeId = f.actorId;
   const nextStage = {
     id: "next",
     defaultAssigneeSubjectId: f.assigned.assigneeId,
@@ -375,8 +369,6 @@ it("continues an opted-in cover after a manual transition with the same assignee
   const stage = {
     id: "image",
     output: "image",
-    imageBrief: "marketplace-cover",
-    imageBriefAutoGenerate: true,
   };
   const moved = {
     ...f.task,
@@ -630,7 +622,11 @@ it("finds an administrator's store by exact slug beyond the workspace list", asy
 
   const list = await service.stores(actorId);
   expect(list).toHaveLength(100);
-  expect(list[0]).toMatchObject({ productCount: 5, employeeCount: 0 });
+  expect(list[0]).toMatchObject({
+    productCount: 5,
+    employeeCount: 0,
+    canViewStoreWallets: true,
+  });
   expect(list[1]).toMatchObject({ productCount: 0, employeeCount: 0 });
   expect(list.map(({ slug }) => slug)).not.toContain(hiddenStore.slug);
   await expect(service.stores(actorId, hiddenStore.slug)).resolves.toEqual([
@@ -642,6 +638,7 @@ it("finds an administrator's store by exact slug beyond the workspace list", asy
       canManageCatalog: true,
       canManageEmployees: true,
       canManageProviderSettings: false,
+      canViewStoreWallets: true,
       canReadCosts: true,
     },
   ]);
@@ -689,10 +686,15 @@ it("checks only the caller's grants for the store matched by slug", async () => 
       canReadCosts: true,
       canManageEmployees: false,
       canManageProviderSettings: false,
+      canViewStoreWallets: false,
     },
   ]);
   await expect(service.stores(actorId, store.slug)).resolves.toMatchObject([
-    { id: store.id, canManageProviderSettings: true },
+    {
+      id: store.id,
+      canManageProviderSettings: true,
+      canViewStoreWallets: true,
+    },
   ]);
   expect(findGrants).toHaveBeenCalledWith({
     params: {
@@ -726,7 +728,7 @@ it("withholds training tasks from CRM detail and assignments", async () => {
   expect(f.assign).not.toHaveBeenCalled();
 });
 
-it("scopes every independent funnel command and returns the same linked products as the editor read", async () => {
+it("scopes every independent funnel command and returns its saved configuration", async () => {
   const f = fixture();
   const base = {
     storeId: f.task.storeId,
@@ -765,7 +767,7 @@ it("scopes every independent funnel command and returns the same linked products
   for (const command of commands) {
     await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
       kind: command.kind,
-      data: { linkedProducts: [{ id: product.id, title: "Товар" }] },
+      data: saved,
     });
   }
   expect(f.editFunnel).toHaveBeenCalledTimes(4);
@@ -813,9 +815,8 @@ it("validates the saved stage employee in the selected store", async () => {
   );
 });
 
-it("updates the live funnel and preserves form and offer bindings", async () => {
+it("updates the funnel without changing its form bindings", async () => {
   const f = fixture();
-  const productIds = [randomUUID()];
   const funnel = {
     storeId: f.task.storeId,
     funnelId: randomUUID(),
@@ -831,143 +832,17 @@ it("updates the live funnel and preserves form and offer bindings", async () => 
   await expect(
     f.service.execute(f.actorId, {
       kind: "save",
-      funnel: { ...funnel, productIds },
+      funnel,
     }),
   ).resolves.toMatchObject({ kind: "save", data: { name: funnel.name } });
 
   expect(f.getFunnelForEdit).toHaveBeenCalledWith(
     funnel.storeId,
     funnel.funnelId,
-    false,
   );
   expect(f.saveFunnel).toHaveBeenCalledWith({
     ...funnel,
-    bindings: { ...f.originalBindings, productIds },
-  });
-});
-
-it("keeps the selected historical offers scoped, and clears all bindings for a deselected product on reread", async () => {
-  const f = fixture();
-  const storeId = f.task.storeId;
-  const legacyProduct = { id: randomUUID(), title: { ru: "Скрытый товар" } };
-  const removedProduct = { id: randomUUID(), title: { ru: "Удаляемая связь" } };
-  const newProduct = { id: randomUUID(), title: { ru: "Новый товар" } };
-  const foreignProduct = { id: randomUUID(), title: { ru: "Чужой товар" } };
-  const makeOffer = (productId: string, offerStore = storeId) => ({
-    id: randomUUID(),
-    productId,
-    storeId: offerStore,
-  });
-  const legacyOffer = makeOffer(legacyProduct.id);
-  const removedOffers = [
-    makeOffer(removedProduct.id),
-    makeOffer(removedProduct.id),
-  ];
-  const foreignOffer = makeOffer(foreignProduct.id, randomUUID());
-  const offers = [
-    legacyOffer,
-    ...removedOffers,
-    makeOffer(newProduct.id),
-    foreignOffer,
-  ];
-  const products = [legacyProduct, removedProduct, newProduct, foreignProduct];
-  const formIds = [randomUUID()];
-  const name = "Consultation";
-  const definition = {
-    initialStageId: "reply",
-    stages: [{ id: "reply", name: "Reply", actions: [] }],
-  };
-  let persisted = {
-    id: randomUUID(),
-    slug: "consultation",
-    storeId,
-    name,
-    kind: "consultation" as const,
-    revision: 3,
-    definition,
-    bindings: {
-      productIds: [removedProduct.id],
-      offerIds: [
-        legacyOffer.id,
-        ...removedOffers.map(({ id }) => id),
-        foreignOffer.id,
-      ],
-      formIds,
-    },
-  };
-  const input = { storeId, funnelSlug: persisted.slug };
-  f.getFunnelBySlug.mockImplementation(async () => persisted);
-  f.getFunnelForEdit.mockImplementation(async () => persisted);
-  f.findOffers.mockImplementation(
-    async ({
-      params: {
-        filters: { and },
-      },
-    }) => {
-      type TOffer = typeof legacyOffer;
-      return offers.filter((offer) =>
-        and.every(
-          ({
-            column,
-            method,
-            value,
-          }: {
-            column: keyof TOffer;
-            method: string;
-            value: string | string[];
-          }) =>
-            method === "eq"
-              ? offer[column] === value
-              : value.includes(offer[column]),
-        ),
-      );
-    },
-  );
-  f.findProducts.mockImplementation(
-    async ({
-      params: {
-        filters: { and },
-      },
-    }) => products.filter(({ id }) => and[0].value.includes(id)),
-  );
-  f.saveFunnel.mockImplementation(async (data) => {
-    persisted = {
-      ...persisted,
-      bindings: data.bindings,
-      revision: persisted.revision + 1,
-    };
-    return persisted;
-  });
-
-  await expect(f.service.funnel(f.actorId, input)).resolves.toMatchObject({
-    linkedProducts: [
-      { id: removedProduct.id, title: removedProduct.title.ru },
-      { id: legacyProduct.id, title: legacyProduct.title.ru },
-    ],
-  });
-  expect(f.getFunnelBySlug).toHaveBeenCalledWith(input, true);
-  await f.service.execute(f.actorId, {
-    kind: "save",
-    funnel: {
-      storeId,
-      funnelId: persisted.id,
-      expectedRevision: persisted.revision,
-      name,
-      kind: persisted.kind,
-      definition,
-      linkedProductIds: [legacyProduct.id, newProduct.id],
-    },
-  });
-  expect(persisted.bindings).toEqual({
-    productIds: [newProduct.id],
-    offerIds: [legacyOffer.id],
-    formIds,
-  });
-  await expect(f.service.funnel(f.actorId, input)).resolves.toMatchObject({
-    linkedProducts: [
-      { id: newProduct.id, title: newProduct.title.ru },
-      { id: legacyProduct.id, title: legacyProduct.title.ru },
-    ],
+    bindings: f.originalBindings,
   });
 });
 
@@ -1019,6 +894,7 @@ it("resolves employee profiles only in the requested store and keeps training pe
     title: { ru: "Редактор" },
   };
   const service = new Service({
+    workPayment: { agentPayoutOptions: jest.fn().mockResolvedValue(undefined) },
     isAdmin: jest.fn().mockResolvedValue(false),
     findById: jest.fn(async ({ id }: { id: string }) => ({
       id,
@@ -1175,7 +1051,11 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
     },
     profilesToMessages: {
       find: jest.fn(async () => [
-        { messageId: message.id, profileId: "actor-profile" },
+        {
+          messageId: message.id,
+          profileId: "actor-profile",
+          variant: "default",
+        },
       ]),
     },
     profile: {
@@ -1210,6 +1090,7 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
       crm: {
         task: {
           get: jest.fn(async () => task),
+          getFunnel: jest.fn(async () => ({ kind: "consultation" })),
           withTask: jest.fn(async (_, fn) => fn(task)),
         },
       },

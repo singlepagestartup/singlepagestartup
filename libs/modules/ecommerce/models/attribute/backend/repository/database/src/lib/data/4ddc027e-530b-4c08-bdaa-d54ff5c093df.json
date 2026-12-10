@@ -1,0 +1,17 @@
+{
+  "id": "4ddc027e-530b-4c08-bdaa-d54ff5c093df",
+  "createdAt": "2026-12-08T13:29:44.803Z",
+  "updatedAt": "2026-12-08T13:29:44.803Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "bizarre-cyan-sloth-8633"
+}

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { IModel as CrmTask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { canDiscussCompletedOrder } from "@sps/rbac/models/subject/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import {
@@ -408,7 +408,7 @@ export class Service {
     await this.social.chatsToMessages.create({
       data: { chatId: input.chatId, messageId: message.id },
     });
-    await this.social.threadsToMessages.create({
+    await this.social.threadsToMessages.append({
       data: { threadId: input.threadId, messageId: message.id },
     });
     return message;

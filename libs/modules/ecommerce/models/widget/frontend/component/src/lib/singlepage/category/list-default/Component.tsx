@@ -31,9 +31,10 @@ export function Component(props: IComponentPropsExtended) {
           )}
         </header>
         <WidgetsToCategories
+          language={props.language}
           isServer={props.isServer}
           variant="find"
-          skeleton={<CollectionSkeleton />}
+          skeleton={<CollectionSkeleton language={props.language} />}
           apiProps={{
             params: {
               filters: {

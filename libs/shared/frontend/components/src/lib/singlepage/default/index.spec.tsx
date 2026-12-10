@@ -56,6 +56,7 @@ it.each([true, false])(
     const props = {
       ...bindings,
       Component: view,
+      language: "fr-CA",
       isServer,
       variant: "test",
       dataSource: "props" as const,
@@ -73,6 +74,7 @@ it.each([true, false])(
     );
     expect(screen.getByText("After parent refetch")).toBeTruthy();
     const passed = view.mock.calls.at(-1)![0];
+    expect(passed.language).toBe("fr-CA");
     for (const key of [
       "api",
       "clientApi",
@@ -124,10 +126,12 @@ it("uses the supplied Skeleton node while the client SDK query is pending", () =
     ...bindings,
     Provider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     clientApi: { findById: read },
-    Component: (props: { data: { id: string; title: string } }) => (
-      <div>{props.data.title}</div>
-    ),
+    Component: (props: {
+      data: { id: string; title: string };
+      language: string;
+    }) => <div lang={props.language}>{props.data.title}</div>,
     isServer: false,
+    language: "de",
     variant: "test",
     data: { id: "record", title: "Snapshot" },
     Skeleton: <div role="status">Record skeleton</div>,
@@ -141,7 +145,7 @@ it("uses the supplied Skeleton node while the client SDK query is pending", () =
   });
   rerender(createElement(Component as any, props));
   expect(screen.queryByRole("status")).toBeNull();
-  expect(screen.getByText("Loaded")).toBeTruthy();
+  expect(screen.getByText("Loaded").lang).toBe("de");
 });
 
 it("strips all reader bindings after the server SDK read", async () => {
@@ -153,10 +157,12 @@ it("strips all reader bindings after the server SDK read", async () => {
     Component: () => null,
     Skeleton: () => null,
     isServer: true,
+    language: "uk",
     variant: "test",
     data: { id: "record" },
   } as any);
   expect(element!.props.data).toBe(data);
+  expect(element!.props.language).toBe("uk");
   for (const key of [
     "api",
     "clientApi",
@@ -167,3 +173,19 @@ it("strips all reader bindings after the server SDK read", async () => {
   ])
     expect(element!.props).not.toHaveProperty(key);
 });
+
+it.each([undefined, { id: "article" }])(
+  "preserves the page language in legacy server admin forms (%j)",
+  async (data) => {
+    const { Component: Form } = await import("../admin/form/server");
+    const element = await Form({
+      Component: () => null,
+      api: { findById: jest.fn().mockResolvedValue(data) },
+      isServer: true,
+      language: "pt-BR",
+      variant: "admin-form",
+      data,
+    } as any);
+    expect(element.props.language).toBe("pt-BR");
+  },
+);

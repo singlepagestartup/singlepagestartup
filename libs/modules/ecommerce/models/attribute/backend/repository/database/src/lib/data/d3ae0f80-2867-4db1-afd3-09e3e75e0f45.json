@@ -1,0 +1,15 @@
+{
+  "id": "d3ae0f80-2867-4db1-afd3-09e3e75e0f45",
+  "createdAt": "2026-12-02T22:05:19.928Z",
+  "updatedAt": "2026-12-02T22:05:19.928Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "cold-plum-chipmunk-1884"
+}

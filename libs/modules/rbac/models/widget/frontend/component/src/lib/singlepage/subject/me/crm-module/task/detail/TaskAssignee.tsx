@@ -130,6 +130,7 @@ export function TaskAssignee({
         ...candidates.filter(({ id }) => id !== currentCandidate.id),
       ]
     : candidates;
+  const serviceChat = detail.funnel.kind === "individual-service";
   const selected =
     (canAssign && draft?.assignmentRevision === task.assignmentRevision
       ? candidates.find(({ id }) => id === draft.assigneeId)
@@ -262,15 +263,19 @@ export function TaskAssignee({
                   ? ru
                     ? "Назначаем…"
                     : "Assigning…"
-                  : ru
-                    ? "Назначить"
-                    : "Assign"}
+                  : serviceChat
+                    ? ru
+                      ? "Сохранить"
+                      : "Save"
+                    : ru
+                      ? "Назначить"
+                      : "Assign"}
               </Button>
             </form>
           )}
         </>
       )}
-      {canAssign && !candidates.length && (
+      {canAssign && !serviceChat && !candidates.length && (
         <p className="text-sm text-muted-foreground">
           {detail.thread
             ? ru

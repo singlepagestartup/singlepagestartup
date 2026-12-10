@@ -65,6 +65,7 @@ describe("GIVEN: profiles-to-skills admin-v2 relation table wiring", () => {
     act(() => {
       root.render(
         <Component
+          language="en"
           isServer={false}
           variant="admin-v2-table"
           data={[{ id: "relation-1" } as any]}

@@ -23,11 +23,17 @@ import { Component as ProductEdit } from "./products/edit";
 import { variant as productEditVariant } from "./products/edit/interface";
 import { Component as Employees } from "./employees";
 import { variant as employeesVariant } from "./employees/interface";
+import { Component as OrderDetail } from "./orders/detail";
+import { variant as orderDetailVariant } from "./orders/detail/interface";
 import { Component as Products } from "./products";
 import { variant as productsVariant } from "./products/interface";
 import { Component as Settings } from "./settings";
 import { variant as settingsVariant } from "./settings/interface";
 
+import { Component as StoreWallets } from "./wallets";
+import { variant as storeWalletsVariant } from "./wallets/interface";
+
+const mockWalletRead = jest.fn();
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
@@ -49,6 +55,11 @@ jest.mock("next/navigation", () => ({
   }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+jest.mock("../../crm-module/task/detail/ClientComponent", () => ({
+  TaskForStore: ({ taskId, orderId }: { taskId: string; orderId: string }) => (
+    <p>{`Чат ${taskId} · заказ ${orderId}`}</p>
+  ),
 }));
 jest.mock("@sps/rbac/models/widget/sdk/client", () => ({
   api: {},
@@ -182,6 +193,9 @@ jest.mock("@sps/ecommerce/models/product/frontend/component", () => ({
     props.children({ data: [{ id: "product-1", adminTitle: "Обложка" }] }),
 }));
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
+  SubjectProviderKey: jest.requireActual(
+    "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/identity/provider-key/SubjectProviderKey",
+  ).SubjectProviderKey,
   Component: (props: {
     variant: string;
     children: (result: object) => ReactNode;
@@ -194,23 +208,31 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
     if (props.variant === "me-ecommerce-module-product-card-default") {
       return "Каталог товара";
     }
-    return mockAuthenticated
-      ? props.children({ data: { id: "owner" }, authenticated: true })
-      : props.fallback;
+    return props.children({
+      data: { id: mockAuthenticated ? "owner" : "visitor" },
+      authenticated: mockAuthenticated,
+    });
   },
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    walletRead: (input: unknown) => mockWalletRead(input),
+    walletAccounts: () => ({ data: undefined, isPending: false }),
     crmWorkspace: {
       useStores: jest.fn(),
       useOverview: jest.fn(),
       useOptions: jest.fn(),
       useEmployees: jest.fn(),
       useEmployee: jest.fn(),
+      useOrder: jest.fn(),
       useTasks: jest.fn(),
       useCommand: jest.fn(),
     },
     providerConnections: jest.fn(),
+    useSubjectProviderConnection: jest.fn(() => ({
+      data: { connections: [] },
+    })),
+    changeProviderConnection: jest.fn(),
     ecommerceModuleOfferCreate: jest.fn(),
     ecommerceModuleCatalogMutation: jest.fn(),
     storeProducts: {
@@ -242,6 +264,7 @@ const ownerStore = {
   canManageCatalog: true,
   canManageTasks: true,
   canManageProviderSettings: true,
+  canViewStoreWallets: true,
 };
 
 const managedProduct: IStoreProduct = {
@@ -293,6 +316,7 @@ function useStoresData(store: typeof ownerStore) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockWalletRead.mockReset().mockReturnValue({ data: [], isPending: false });
   mockAuthenticated = true;
   mockStoreDescription = null;
   mockStoreUpdatedAt = undefined;
@@ -376,6 +400,7 @@ it("renders the store overview with linked totals and its own navigation", () =>
     Задачи: "/crm",
     Воронки: "/crm/funnels",
     Заказы: "/orders",
+    Кошельки: "/wallets",
     Настройки: "/settings",
   };
   for (const [name, route] of Object.entries(sections)) {
@@ -415,6 +440,129 @@ it("renders the store overview with linked totals and its own navigation", () =>
   expect(providerConnections).not.toHaveBeenCalled();
 });
 
+const assignedWallet = {
+  id: "payout-wallet",
+  title: "Расчёты",
+  bank: { id: "bank", title: "Банк" },
+  balances: [
+    {
+      currencyId: "usd-id",
+      code: "USD",
+      acceptsTransfers: true,
+      available: "0.01705561",
+      total: "2.01705561",
+      held: "2",
+      roles: ["revenue", "work-funding"],
+    },
+  ],
+};
+
+it("shows the assigned wallet once and opens a transfer to its exact currency and store", () => {
+  useStoresData({ ...ownerStore, canManageProviderSettings: false });
+  mockWalletRead.mockReturnValue({ data: [assignedWallet] });
+  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(mockWalletRead).toHaveBeenCalledWith({
+    id: "owner",
+    data: { operation: "storeWallets", storeId: "store-1" },
+  });
+  expect(screen.getByRole("link", { name: "Кошельки" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(screen.getAllByRole("heading", { name: "Расчёты" })).toHaveLength(1);
+  expect(screen.getByText("0,01705561 USD")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Пополнить в USD" })).toHaveAttribute(
+    "href",
+    "/ru/rbac/subjects/wallets?storeId=store-1&recipientWalletId=payout-wallet&currencyId=usd-id",
+  );
+});
+
+it("keeps the balance visible when the wallet no longer accepts its assigned currency", () => {
+  mockWalletRead.mockReturnValue({
+    data: [
+      {
+        ...assignedWallet,
+        balances: assignedWallet.balances.map((balance) => ({
+          ...balance,
+          acceptsTransfers: false,
+        })),
+      },
+    ],
+  });
+  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(screen.getByText("0,01705561 USD")).toBeVisible();
+  expect(
+    screen.getByText("Кошелёк не принимает переводы в USD."),
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
+});
+
+it("keeps cached balances during a transient read failure and clears them after access is revoked", () => {
+  mockWalletRead.mockReturnValue({
+    data: [assignedWallet],
+    isError: true,
+    error: { status: 503 },
+  });
+  const page = <StoreWallets variant={storeWalletsVariant} {...props} />;
+  const { rerender } = render(page);
+  expect(screen.getByRole("button", { name: "Повторить" })).toBeVisible();
+  expect(screen.getByText("0,01705561 USD")).toBeVisible();
+  mockWalletRead.mockReturnValue({
+    data: [assignedWallet],
+    isError: true,
+    error: { status: 403 },
+  });
+  rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(screen.queryByText("0,01705561 USD")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
+  expect(mockReplace).toHaveBeenCalledWith(path + "/products");
+});
+
+it.each([true, false])(
+  "opens products for a visitor without wallet access (authenticated=%s)",
+  (authenticated) => {
+    mockAuthenticated = authenticated;
+    useStoresData({ ...ownerStore, canViewStoreWallets: false });
+    render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+    expect(screen.queryByRole("link", { name: "Кошельки" })).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "Кошельки магазина" }),
+    ).toBeNull();
+    expect(mockReplace).toHaveBeenCalledWith(path + "/products");
+    expect(mockWalletRead).not.toHaveBeenCalled();
+  },
+);
+
+it("waits for store access and offers a retry on a network failure", () => {
+  workspace.useStores.mockReturnValue({ isPending: true } as ReturnType<
+    typeof workspace.useStores
+  >);
+  const { rerender } = render(
+    <StoreWallets variant={storeWalletsVariant} {...props} />,
+  );
+  expect(screen.getByRole("status")).toBeVisible();
+  const refetch = jest.fn();
+  workspace.useStores.mockReturnValue({
+    isError: true,
+    error: new Error("offline"),
+    refetch,
+  } as unknown as ReturnType<typeof workspace.useStores>);
+  rerender(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(refetch).toHaveBeenCalled();
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(mockWalletRead).not.toHaveBeenCalled();
+});
+
+it("offers the owner account settings when no settlement wallets are assigned", () => {
+  render(<StoreWallets variant={storeWalletsVariant} {...props} />);
+  expect(screen.getByRole("link", { name: "Настроить счета" })).toHaveAttribute(
+    "href",
+    path + "/settings",
+  );
+  expect(screen.queryByRole("link", { name: /Пополнить/ })).toBeNull();
+});
+
 it("shows overview totals to a store manager without catalog editing rights", () => {
   useStoresData({ ...ownerStore, canManageCatalog: false });
   render(<Overview variant={overviewVariant} {...props} language="en" />);
@@ -429,6 +577,7 @@ it("keeps store totals private for a visitor", () => {
   mockAuthenticated = false;
   render(<Overview variant={overviewVariant} {...props} />);
   expect(workspace.useOverview).not.toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith(path + "/products");
   expect(
     screen.queryByRole("region", { name: "Показатели магазина" }),
   ).toBeNull();
@@ -902,6 +1051,131 @@ it("navigates to the employee profile after creation", async () => {
   });
 });
 
+it("shows the key for the selected AI employee only to its authorized operator", () => {
+  workspace.useEmployee.mockReturnValue({
+    data: { id: "agent-2", kind: "ai", name: "Иван" },
+  } as ReturnType<typeof workspace.useEmployee>);
+  workspace.useTasks.mockReturnValue({
+    data: { items: [] },
+  } as unknown as ReturnType<typeof workspace.useTasks>);
+  const page = (
+    <EmployeeDetail
+      variant={employeeDetailVariant}
+      {...props}
+      rbacSubjectId="agent-2"
+    />
+  );
+  const { rerender } = render(page);
+  expect(screen.getByText("Ключ не задан.")).toBeVisible();
+  expect(api.useSubjectProviderConnection).toHaveBeenLastCalledWith({
+    id: "owner",
+    storeId: "store-1",
+    subjectId: "agent-2",
+  });
+  useStoresData({ ...ownerStore, canManageProviderSettings: false });
+  rerender(
+    <EmployeeDetail
+      variant={employeeDetailVariant}
+      {...props}
+      rbacSubjectId="agent-2"
+    />,
+  );
+  expect(screen.queryByLabelText("Новый API-ключ")).toBeNull();
+});
+
+it("creates an agent USD account, selects from multiple accounts and saves the sole eligible account", async () => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+  const mutateAsync = jest.fn().mockResolvedValue({
+    kind: "set-employee-work-wallet",
+    data: { walletId: "agent-usd" },
+  });
+  workspace.useCommand.mockReturnValue({ mutateAsync } as unknown as ReturnType<
+    typeof workspace.useCommand
+  >);
+  workspace.useTasks.mockReturnValue({
+    data: { items: [] },
+  } as unknown as ReturnType<typeof workspace.useTasks>);
+  const employee = {
+    id: "employee-1",
+    name: "Анна",
+    kind: "ai",
+    canTrain: false,
+  };
+  const show = (
+    wallets: { id: string; title: string }[],
+    selectedWalletId?: string,
+  ) => {
+    workspace.useEmployee.mockReturnValue({
+      data: {
+        ...employee,
+        workPayout: { bankStoreId: "bank", wallets, selectedWalletId },
+      },
+    } as ReturnType<typeof workspace.useEmployee>);
+    return (
+      <EmployeeDetail
+        variant={employeeDetailVariant}
+        {...props}
+        rbacSubjectId={employee.id}
+      />
+    );
+  };
+  const { rerender } = render(show([]));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Создать USD-счёт исполнителя" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: { storeId: "store-1", subjectId: employee.id },
+    }),
+  );
+  const wallets = [{ id: "agent-usd", title: "Анна USD" }];
+  rerender(show([...wallets, { id: "second-usd", title: "Резервный USD" }]));
+  expect(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  ).toBeDisabled();
+  fireEvent.keyDown(
+    screen.getByRole("combobox", { name: "Счёт исполнителя в USD" }),
+    { key: "Enter" },
+  );
+  fireEvent.keyDown(
+    await screen.findByRole("option", { name: "Резервный USD" }),
+    { key: "Enter" },
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "second-usd",
+      },
+    }),
+  );
+  rerender(show(wallets));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  );
+  await waitFor(() =>
+    expect(mutateAsync).toHaveBeenCalledWith({
+      kind: "set-employee-work-wallet",
+      employee: {
+        storeId: "store-1",
+        subjectId: employee.id,
+        walletId: "agent-usd",
+      },
+    }),
+  );
+  rerender(show(wallets, "agent-usd"));
+  expect(screen.getByText("Счёт для выплат — Анна USD")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Сохранить счёт для выплат" }),
+  ).toBeDisabled();
+});
+
 it("keeps current tasks and shows the private chat only when the operator can train the employee", async () => {
   const mutateAsync = jest.fn().mockResolvedValue({
     kind: "open-employee-chat",
@@ -1033,7 +1307,10 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       socialModuleThreadId: "covers",
     }),
   );
-  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  const chat = screen
+    .getByRole("heading", { name: "Служебный чат" })
+    .closest("section")!;
+  expect(within(chat).queryByRole("combobox")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Новая тема" }),
   ).not.toBeInTheDocument();
@@ -1106,6 +1383,66 @@ it("opens the management product, its editor, linked funnel and its order", () =
     `${path}/crm/funnels/covers`,
   );
   expect(screen.queryByText("Каталог товара")).toBeNull();
+});
+
+it("opens all order files from the first row and keeps each task's chat without a duplicate task link", () => {
+  const createdAt = "2026-11-21T12:00:00.000Z";
+  workspace.useOrder.mockReturnValue({
+    data: {
+      id: "order-1",
+      createdAt,
+      status: "paid",
+      customers: [],
+      lines: [],
+      comment: null,
+      trackingNumber: null,
+      resultFiles: Array.from({ length: 6 }, (_, index) => ({
+        id: `file-${index}`,
+        name: `файл-${index}.pdf`,
+        mime: "application/pdf",
+        createdAt,
+      })),
+      tasks: [
+        { id: "creative-task", label: "Рекламный креатив" },
+        { id: "review-task", label: "Проверка креатива" },
+      ],
+    },
+  } as unknown as ReturnType<typeof workspace.useOrder>);
+  const orderPage = () => (
+    <OrderDetail
+      variant={orderDetailVariant}
+      {...props}
+      ecommerceModuleOrderId="order-1"
+    />
+  );
+  const { rerender } = render(orderPage());
+
+  const files = within(screen.getByRole("region", { name: "Файлы заказа" }));
+  expect(files.getByRole("list")).toHaveClass("grid-cols-2", "lg:grid-cols-3");
+  expect(files.getAllByRole("listitem")).toHaveLength(3);
+  expect(files.getByText("файл-2.pdf").closest("li")).toHaveClass(
+    "hidden",
+    "lg:block",
+  );
+  expect(files.queryByText("файл-3.pdf")).toBeNull();
+  fireEvent.click(files.getByRole("button", { name: "Показать ещё" }));
+  expect(files.getAllByRole("listitem")).toHaveLength(6);
+  expect(files.getByText("файл-2.pdf").closest("li")).not.toHaveClass("hidden");
+  expect(files.getByText("файл-5.pdf")).toBeInTheDocument();
+  fireEvent.click(files.getByRole("button", { name: "Свернуть" }));
+  expect(files.getAllByRole("listitem")).toHaveLength(3);
+
+  const tasks = within(screen.getByRole("region", { name: "Задачи заказа" }));
+  expect(tasks.getByRole("combobox", { name: "Выбрать задачу" })).toBeVisible();
+  expect(tasks.queryByRole("link", { name: "Рекламный креатив" })).toBeNull();
+  expect(tasks.getByText("Чат creative-task · заказ order-1")).toBeVisible();
+  window.history.replaceState(
+    {},
+    "",
+    `${path}/orders/order-1?task=review-task`,
+  );
+  rerender(orderPage());
+  expect(tasks.getByText("Чат review-task · заказ order-1")).toBeVisible();
 });
 
 it("saves a localized edit against the product and store from the route", () => {

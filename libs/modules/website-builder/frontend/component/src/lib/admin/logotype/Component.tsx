@@ -4,14 +4,16 @@ import { Component as ParentComponent } from "@sps/website-builder/models/logoty
 import { Component as LogotypesToFileStorageModuleWidgets } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/frontend/component";
 import { Component as WidgetsToLogotypes } from "@sps/website-builder/relations/widgets-to-logotypes/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -22,6 +24,7 @@ export function Component() {
 
               return (
                 <LogotypesToFileStorageModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -47,6 +50,7 @@ export function Component() {
 
               return (
                 <WidgetsToLogotypes
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

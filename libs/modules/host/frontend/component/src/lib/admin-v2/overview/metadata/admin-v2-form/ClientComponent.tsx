@@ -12,11 +12,13 @@ import { Component as Page } from "../../page";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
       preview={({ control, metadataId }) => (
         <PageSeoPreview
+          language={props.language}
           isServer={false}
           variant="seo-preview"
           control={control}
@@ -26,11 +28,13 @@ export function Component(props: IComponentProps) {
       metadataToFileStorageModuleFiles={({ data }) =>
         data ? (
           <MetadataToFiles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             rightModelAdminFormLabel="File"
             rightModelAdminForm={({ data }) => (
               <File
+                language={props.language}
                 isServer={false}
                 variant="admin-v2-form"
                 data={
@@ -57,6 +61,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <PagesToMetadata
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Page"
@@ -68,6 +73,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Page
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.pageId } as any}
@@ -81,6 +87,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Metadata
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.metadataId } as any}

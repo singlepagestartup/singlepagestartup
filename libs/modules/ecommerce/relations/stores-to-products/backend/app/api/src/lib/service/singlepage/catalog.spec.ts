@@ -69,7 +69,11 @@ it("checks an incoming delivery link only when receipt method is unset", async (
     params: {
       filters: {
         and: [
-          { column: "targetOfferId", method: "eq", value: "shipping" },
+          {
+            column: "targetStoresToProductsId",
+            method: "eq",
+            value: "shipping",
+          },
           { column: "variant", method: "eq", value: "delivery" },
         ],
       },
@@ -109,14 +113,14 @@ it("loads product-wide links from archived siblings and deduplicates provider ev
   const provider = { ...option, id: "provider", variant: "provider" };
   const delivery = {
     id: "delivery-link",
-    sourceOfferId: archived.id,
-    targetOfferId: option.id,
+    sourceStoresToProductsId: archived.id,
+    targetStoresToProductsId: option.id,
     variant: "delivery",
   };
   const delegated = {
     id: "provider-link",
-    sourceOfferId: option.id,
-    targetOfferId: provider.id,
+    sourceStoresToProductsId: option.id,
+    targetStoresToProductsId: provider.id,
     variant: "fulfilled-by",
   };
   readers.offers.find
@@ -145,7 +149,7 @@ it("loads product-wide links from archived siblings and deduplicates provider ev
       filters: {
         and: [
           {
-            column: "sourceOfferId",
+            column: "sourceStoresToProductsId",
             method: "inArray",
             value: ["main", "archived", "service", "provider"],
           },

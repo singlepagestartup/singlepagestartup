@@ -1,0 +1,2 @@
+ALTER TABLE "sps_ee_payment_deposit_wallet" DROP CONSTRAINT "sps_ee_payment_deposit_wallet_order_payment_allocation_id_unique";--> statement-breakpoint
+ALTER TABLE "sps_ee_payment_deposit_wallet" ADD COLUMN "variant" text DEFAULT 'deposit' NOT NULL;

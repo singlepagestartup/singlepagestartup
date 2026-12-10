@@ -67,6 +67,48 @@ paths:
                   data:
                     type: integer
 
+  /rbac/subjects-to-identities/admin-records/{id}:
+    delete:
+      tags:
+        - "rbac-subjects-to-identities"
+      summary: Delete a provider identity relation
+      description: Requires a specific DELETE grant or administrator access. Deletes a current provider connection without execution or transaction references.
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200":
+          description: The deleted relation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, variant, subjectId, identityId]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      variant:
+                        type: string
+                        enum: [provider-connection]
+                      subjectId:
+                        type: string
+                        format: uuid
+                      identityId:
+                        type: string
+                        format: uuid
+        "400":
+          description: Invalid relation ID
+        "403":
+          description: The caller lacks the deletion grant
+        "404":
+          description: Provider identity relation not found
+        "409":
+          description: The connection belongs to history or an execution or transaction references it.
+
   /rbac/subjects-to-identities/{id}:
     get:
       tags:

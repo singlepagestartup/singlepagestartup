@@ -1,0 +1,17 @@
+{
+  "id": "9dc1f821-e051-42e1-94f6-a91468763e27",
+  "createdAt": "2026-12-08T14:16:57.672Z",
+  "updatedAt": "2026-12-08T14:16:57.672Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "gorgeous-moccasin-tiger-7312"
+}

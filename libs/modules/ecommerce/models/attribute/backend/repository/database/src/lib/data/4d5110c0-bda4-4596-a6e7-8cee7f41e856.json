@@ -1,0 +1,17 @@
+{
+  "id": "4d5110c0-bda4-4596-a6e7-8cee7f41e856",
+  "createdAt": "2026-12-02T18:49:13.703Z",
+  "updatedAt": "2026-12-02T18:49:13.703Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "parallel-ivory-blackbird-2399"
+}

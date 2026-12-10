@@ -6,7 +6,6 @@ import type {
 
 export const variant = "author-overview-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language: string;
   profileId?: string;
 }
 export interface IComponentPropsExtended

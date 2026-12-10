@@ -1,0 +1,17 @@
+{
+  "id": "c21d2c3b-44dd-43cb-bca4-cc3adcb29cc4",
+  "createdAt": "2026-12-08T14:53:29.336Z",
+  "updatedAt": "2026-12-08T14:53:29.336Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "colonial-amethyst-swan-7589"
+}

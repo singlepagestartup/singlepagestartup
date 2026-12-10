@@ -1,0 +1,17 @@
+{
+  "id": "ae489fec-9c9f-483a-ab3a-c924c08da585",
+  "createdAt": "2026-11-22T18:20:15.340Z",
+  "updatedAt": "2026-11-22T18:20:15.340Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "afraid-coffee-snipe-9352"
+}

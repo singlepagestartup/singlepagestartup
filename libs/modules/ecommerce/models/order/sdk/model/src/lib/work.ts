@@ -1,6 +1,6 @@
 import type {
   IOfferQuote,
-  IOfferWorkTokenTariff,
+  IOfferWorkPricing,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 
 export type TWorkKind = "individual-service" | "physical-order";
@@ -10,7 +10,6 @@ export type TWorkFulfillmentState =
   | "completed"
   | "awaiting-result"
   | "awaiting-payment"
-  | "accepted"
   | "paid"
   | "preparing"
   | "in-transit"
@@ -25,8 +24,7 @@ export interface IOrderWorkScope {
 
 export interface IRegisterOrderWork extends IOrderWorkScope {
   kind: TWorkKind;
-  paymentMode?: "tokens" | "work-tokens";
-  workTokenTariff?: IOfferWorkTokenTariff;
+  offerId?: string;
 }
 
 export interface IOrderWorkArtifact {
@@ -75,7 +73,8 @@ export type TOrderWorkPriceBasis = {
 } & (
   | { kind: "offer"; quoteVersion: string }
   | { kind: "cart-price" }
-  | { kind: "tokens" | "work-tokens" }
+  | { kind: "fixed-result" }
+  | { kind: "metered" }
   | {
       kind: "confirmed-cost";
       multiplier: string;
@@ -92,12 +91,12 @@ export type TOrderWorkPriceBasis = {
 
 export interface IOrderWorkFile {
   id: string;
-  legacyMessageId?: string;
   actorId: string;
   operationKey: string;
   operationDigest: string;
   createdAt: string;
   originalFileId: string;
+  releasedAt?: string;
   previewFileId: string;
   previewMimeType?: string;
   previewName?: string;
@@ -110,45 +109,29 @@ export interface IOrderWorkFile {
   invalidatedByCartEdit?: true;
 }
 
-export interface IDecideOrderWorkResult extends IOrderWorkScope {
-  fileId: string;
-  operationKey: string;
-}
-
-export interface IDeclineOrderWorkResult extends IDecideOrderWorkResult {
-  reason: string;
-}
-
-export interface IOrderWorkDecision {
-  fileId: string;
-  operationKey: string;
-  receivedAt: string;
-  kind: "accepted" | "declined";
-  reason?: string;
-}
-
 export interface IOrderWorkCheckout {
   orderId: string;
   customerId: string;
   taskId: string;
   storeId: string;
+  invoiceId?: string;
   fileId: string | null;
   currencyId: string;
   price: string;
 }
 
-export interface IAcceptedOrderWorkCheckout {
+export interface IOrderWorkInvoiceCheckout {
   checkout: IOrderWorkCheckout;
   purchaseQuote?: IOrderWorkPurchaseQuote;
 }
 
 export interface IOrderWorkPayment extends IOrderWorkCheckout {
   id: string;
-  paymentIntentId: string;
-  invoiceId: string;
+  transactionId?: string;
+  paymentIntentId?: string;
+  invoiceId?: string;
   paidAt: string;
 }
-
 interface IOrderWorkExpertSourceSnapshot {
   sourceId: string;
   versionDigest: string;
@@ -178,6 +161,11 @@ export interface IOrderPhysicalEvent {
 
 export interface IOrderPaymentConversation {
   fileId: string | null;
+  pendingButtonPayment?: {
+    operationKey: string;
+    attemptId: string;
+    expiresAt: number;
+  };
   step: "method" | "email" | "comment" | "ready" | "link" | "confirming";
   promptId: string;
   provider?: string;
@@ -185,34 +173,26 @@ export interface IOrderPaymentConversation {
   commentMessageId?: string;
 }
 
-export interface IOrderWorkSharedDocument {
-  fileId: string;
-  digest: string;
-  name: string;
-  mimeType: string;
-  chatId: string;
-  threadId: string;
-  messageId: string;
-  replyKey: string;
-  profileId: string;
-  eventId: string;
-  eventRevision: number;
-  stageId: string;
-  assignmentRevision: number;
-  publicationId: string;
-}
-
-export interface IOrderWork extends IRegisterOrderWork {
+export interface IOrderWork extends Omit<IRegisterOrderWork, "offerId"> {
+  paymentMode?: "metered";
+  workPricing?: IOfferWorkPricing;
+  workFundingWallets?: {
+    assignmentId: string;
+    walletId: string;
+    currencyId: string;
+  }[];
   id: string;
   createdAt: string;
   updatedAt: string;
   state: TWorkFulfillmentState;
   files: IOrderWorkFile[];
-  decisions: IOrderWorkDecision[];
-  acceptedFileId: string | null;
   paid: IOrderWorkPayment | null;
+  resultInvoice?: {
+    id: string;
+    currencyId: string;
+    purchaseQuote: IOrderWorkPurchaseQuote;
+  };
   paymentConversation?: IOrderPaymentConversation;
-  sharedDocument?: IOrderWorkSharedDocument;
   expertArchive: IOrderWorkExpertArchive | null;
   deliveredAt: string | null;
   receiptFileId: string | null;
@@ -221,23 +201,23 @@ export interface IOrderWork extends IRegisterOrderWork {
   fulfillment: IOrderPhysicalEvent[];
 }
 
-export function isTokenPaymentMode(
-  mode: unknown,
-): mode is "tokens" | "work-tokens" {
-  return mode === "tokens" || mode === "work-tokens";
+export function isMeteredPaymentMode(mode: unknown): mode is "metered" {
+  return mode === "metered";
+}
+
+export function isReleasedOrderFile(work: IOrderWork, file: IOrderWorkFile) {
+  return Boolean(
+    (work.paid || isMeteredPaymentMode(work.paymentMode)) &&
+    !file.invalidatedByCartEdit &&
+    (file.releasedAt ||
+      (work.deliveredAt && work.resultFileId === file.originalFileId)),
+  );
 }
 
 export function deliveredOrderWorkFile(work: IOrderWork | null | undefined) {
-  if (!work?.deliveredAt || !work.resultFileId) {
-    return undefined;
-  }
-  const fileId = isTokenPaymentMode(work.paymentMode)
-    ? work.acceptedFileId
-    : work.paid?.fileId;
-  return work.files.find(
+  return work?.files.find(
     (file) =>
-      file.id === fileId &&
       file.originalFileId === work.resultFileId &&
-      !file.invalidatedByCartEdit,
+      isReleasedOrderFile(work, file),
   );
 }

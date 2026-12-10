@@ -1,0 +1,17 @@
+{
+  "id": "fc74d460-7f05-4d8d-a8d9-4fcf38107842",
+  "createdAt": "2026-11-19T23:58:31.980Z",
+  "updatedAt": "2026-11-19T23:58:31.980Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "legal-blush-rooster-6935"
+}

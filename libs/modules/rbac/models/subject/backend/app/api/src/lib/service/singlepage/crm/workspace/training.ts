@@ -6,7 +6,7 @@ import {
   isStoreEmployeeTraining,
   STORE_EMPLOYEE_TRAINING_KEY_PREFIX,
   type IModel as ITask,
-} from "@sps/crm/models/task/sdk/model";
+} from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as IChat } from "@sps/social/models/chat/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import {
@@ -24,7 +24,7 @@ import {
   storeCustomerWorkAttachments,
 } from "../../ecommerce/customer-work/media";
 import { criteria } from "../../ecommerce/customer-work/utils";
-import { ServerWorkCredentialUnavailable } from "../../provider-connections";
+import { AgentCredentialUnavailable } from "../../provider-connections";
 import type { IStoreEmployeeTrainingScope } from "./employees";
 import type { ICustomerWorkSourceVersion } from "@sps/rbac/models/subject/sdk/model";
 
@@ -105,17 +105,16 @@ export function employeeTrainingThreadId(
   return undefined;
 }
 
-export class EmployeeTrainingBudgetUnavailable extends Error {
+export class EmployeeTrainingUnavailable extends Error {
   constructor() {
-    super("Payment required. The employee training budget changed");
+    super(
+      "Permission error. Employee training is unavailable for this configuration",
+    );
   }
 }
 
 export class Service {
-  constructor(
-    private readonly subject: Subject,
-    private readonly wake?: (taskId: string) => void,
-  ) {}
+  constructor(private readonly subject: Subject) {}
 
   async send(input: ITrainingMessage) {
     const text = typeof input.text === "string" ? input.text.trim() : "";
@@ -172,6 +171,7 @@ export class Service {
           const [[author], [placement]] = await Promise.all([
             social.profilesToMessages.find(
               criteria({
+                variant: "default",
                 messageId: previous.id,
                 profileId: scope.actorProfileId,
               }),
@@ -205,6 +205,14 @@ export class Service {
           }
         }
 
+        const taskId =
+          !previous && text && note === undefined
+            ? await this.prepareTrainingTask(
+                scope,
+                input.actorId,
+                input.selection,
+              )
+            : undefined;
         let message = previous;
         if (!message) {
           const stored = await storeCustomerWorkAttachments(
@@ -301,7 +309,7 @@ export class Service {
               }
             }
           }
-          await sources.index(sourceId);
+          await sources.index(sourceId, await sources.knowledgeFor(scope));
           const activeScope =
             await this.subject.crmWorkspace.employees.scopeForChat(
               input.actorId,
@@ -330,24 +338,15 @@ export class Service {
             input.senderAccessToken,
           );
         }
-        const taskId = await this.enqueue(
-          scope,
-          input.actorId,
-          message.id,
-          input.selection,
-        );
         if (!taskId) {
           const reply = this.isRussian(text)
-            ? "Для диалога с ИИ нужен текстовый провайдер и настроенный в магазине бюджет с оплатой владельцем."
-            : "AI replies require a text provider and a configured store-owner budget.";
+            ? "Для диалога с ИИ настройте текстового провайдера и воронку магазина."
+            : "Set up a text provider and a store funnel to chat with the AI employee.";
           await this.reply(scope, message.id, reply);
         }
         return { message, taskId };
       },
     );
-    if (saved.taskId) {
-      this.wake?.(saved.taskId);
-    }
     return saved.message;
   }
 
@@ -414,7 +413,7 @@ export class Service {
     await social.chatsToMessages.create({
       data: { messageId: message.id, chatId: scope.chatId },
     });
-    await social.threadsToMessages.create({
+    await social.threadsToMessages.append({
       // A PostgreSQL transaction can span several messages. Record their actual placement times.
       data: {
         messageId: message.id,
@@ -442,15 +441,16 @@ export class Service {
     });
   }
 
-  private async enqueue(
+  private async prepareTrainingTask(
     scope: IStoreEmployeeTrainingScope,
     actorId: string,
-    messageId: string,
     selection?: IProviderModelSelection,
   ) {
     const { crm, social } = this.subject.modules;
-    const [budget, grants] = await Promise.all([
-      crm.funnel.trainingBudget(scope.storeId, actorId),
+    const [funnel, grants] = await Promise.all([
+      this.subject.modules.ecommerce.storesToCrmModuleFunnels.trainingFunnel(
+        scope.storeId,
+      ),
       this.subject.module.subjectsToEcommerceModuleStores.find(
         criteria({
           subjectId: actorId,
@@ -459,7 +459,7 @@ export class Service {
         }),
       ),
     ]);
-    if (!budget || !grants.length) {
+    if (!funnel || !grants.length) {
       return;
     }
     try {
@@ -471,7 +471,7 @@ export class Service {
         selection,
       );
     } catch (error) {
-      if (error instanceof ServerWorkCredentialUnavailable) {
+      if (error instanceof AgentCredentialUnavailable) {
         throw error;
       }
       if ([403, 404].includes(getHttpErrorType(error).status)) {
@@ -500,14 +500,14 @@ export class Service {
         "Conflict error. This thread belongs to another conversation",
       );
     }
-    if (!task || task.funnelId !== budget.id) {
+    if (!task || task.funnelId !== funnel.id) {
       task = await crm.task.openEmployeeTraining({
         storeId: scope.storeId,
-        funnelId: budget.id,
-        expectedFunnelRevision: budget.revision,
+        funnelId: funnel.id,
+        expectedFunnelRevision: funnel.revision,
         customerId: actorId,
         actorId,
-        operationKey: openingKey(scope.threadId, budget.id),
+        operationKey: openingKey(scope.threadId, funnel.id),
       });
       if (link) {
         await social.chatsToCrmModuleTasks.update({
@@ -524,17 +524,7 @@ export class Service {
     return crm.task.withTask(
       { storeId: scope.storeId, taskId },
       async (locked) => {
-        const assigned = await this.assign(locked, scope.subjectId, actorId);
-        const recorded = await crm.task.activity({
-          storeId: scope.storeId,
-          taskId: assigned.id,
-          actorId,
-          expectedRevision: assigned.revision,
-          operationKey: `employee-training-message:${messageId}`,
-          kind: "customer-message",
-          messageId,
-        });
-        await crm.tasksToStages.setPending(recorded.event.id, true);
+        await this.assign(locked, scope.subjectId, actorId);
         return taskId;
       },
     );
@@ -612,6 +602,8 @@ export class Service {
         (variant === "customer-memory" && personalIds.has(id)),
     );
     return {
+      storeId: scope.storeId,
+      subjectId: scope.subjectId,
       knowledgeSourceIds: candidates.map(({ id }) => id),
       knowledgeCandidateVersions: candidates.map(({ id, contentHash }) => ({
         id,
@@ -630,7 +622,9 @@ export class Service {
     if (!scope.knowledgeSourceIds.length) {
       return [];
     }
-    const { knowledge } = new ProfileSources(this.subject);
+    const knowledge = await new ProfileSources(this.subject).knowledgeFor(
+      scope,
+    );
     const excerpts = await knowledge.searchAuthorizedSources({
       sourceIds: scope.knowledgeSourceIds,
       personalSourceIds: scope.personalKnowledgeSourceIds,

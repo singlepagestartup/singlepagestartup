@@ -85,6 +85,7 @@ describe("GIVEN: admin-v2 select-input client component", () => {
     renderInHarness(
       harness,
       <Component<TAttributeOption, "admin-v2-select-input">
+        language="en"
         isServer={false}
         variant="admin-v2-select-input"
         module="ecommerce"
@@ -112,6 +113,7 @@ describe("GIVEN: admin-v2 select-input client component", () => {
     renderInHarness(
       harness,
       <Component<TAttributeOption, "admin-v2-select-input">
+        language="en"
         isServer={false}
         variant="admin-v2-select-input"
         module="ecommerce"
@@ -168,6 +170,7 @@ describe("GIVEN: admin-v2 select-input client component", () => {
     renderInHarness(
       harness,
       <Component<TAttributeOption, "admin-v2-select-input">
+        language="en"
         isServer={false}
         variant="admin-v2-select-input"
         module="ecommerce"
@@ -214,6 +217,7 @@ describe("GIVEN: admin-v2 select-input client component", () => {
     renderInHarness(
       harness,
       <Component<TAttributeOption, "admin-v2-select-input">
+        language="en"
         isServer={false}
         variant="admin-v2-select-input"
         module="ecommerce"
@@ -286,6 +290,7 @@ describe("GIVEN: admin-v2 select-input client component", () => {
     renderInHarness(
       harness,
       <Component<TAttributeOption, "admin-v2-select-input">
+        language="en"
         isServer={false}
         variant="admin-v2-select-input"
         module="ecommerce"

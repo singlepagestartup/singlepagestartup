@@ -1,0 +1,15 @@
+{
+  "id": "b899f1d8-f10f-4a50-9fcc-d16d5768405d",
+  "createdAt": "2026-11-22T18:21:17.976Z",
+  "updatedAt": "2026-11-22T18:21:17.976Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "excessive-moccasin-bovid-4104"
+}

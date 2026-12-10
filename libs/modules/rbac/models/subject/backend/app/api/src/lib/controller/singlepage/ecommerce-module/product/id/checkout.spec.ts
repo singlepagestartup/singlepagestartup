@@ -1,3 +1,4 @@
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 /** Buy now uses the same exact-offer cart operation as Add to cart. */
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -36,7 +37,6 @@ function fixture() {
             .mockResolvedValue({ id: "product", slug: "course" }),
         },
         storesToProducts: {
-          find: jest.fn().mockResolvedValue([]),
           offersForProduct: jest.fn().mockResolvedValue([offer]),
           quote: jest.fn(async (input: any) => ({
             ...input,
@@ -47,7 +47,15 @@ function fixture() {
           })),
         },
         order: {
-          paymentIntent: { isProviderAllowed: jest.fn().mockReturnValue(true) },
+          paymentIntent: {
+            paymentProviderPrecision:
+              PaymentIntent.prototype.paymentProviderPrecision,
+            isWalletDepositPaymentProvider:
+              PaymentIntent.prototype.isWalletDepositPaymentProvider,
+            isCardPaymentProvider:
+              PaymentIntent.prototype.isCardPaymentProvider,
+            isProviderAllowed: jest.fn().mockReturnValue(true),
+          },
         },
       },
       billing: {
@@ -93,16 +101,25 @@ it("resolves one eligible Product-only offer and delegates an atomic graph with 
     }),
   );
 });
-it("rejects a configured registration grant before one-step checkout creates an order", async () => {
+it("checks out the open offer when the product also has a retired offer", async () => {
   const f = fixture();
-  f.service.modules.ecommerce.storesToProducts.find.mockResolvedValue([
-    { ...f.offer, settings: { initialGrant: true } },
-  ]);
+  f.service.modules.ecommerce.storesToProducts.offersForProduct.mockResolvedValue(
+    [
+      { ...f.offer, id: "retired", settings: { closedForNewOrders: true } },
+      f.offer,
+    ],
+  );
   await expect(
-    new Handler(f.service).execute(f.context(), undefined),
-  ).rejects.toThrow("authentication bootstrap");
+    new Handler(f.service).execute(
+      f.context({ offerId: "retired" }),
+      undefined,
+    ),
+  ).rejects.toThrow("Choose one available store offer");
   expect(f.service.ecommerceModuleOrderCreate).not.toHaveBeenCalled();
-  expect(f.service.ecommerceOrderCheckout).not.toHaveBeenCalled();
+  await new Handler(f.service).execute(f.context(), undefined);
+  expect(f.service.ecommerceModuleOrderCreate).toHaveBeenCalledWith(
+    expect.objectContaining({ offerId: f.offer.id }),
+  );
 });
 it("rejects ambiguous Product-only checkout before creating an Order", async () => {
   const f = fixture();

@@ -1,8 +1,14 @@
 import Decimal from "decimal.js";
+import {
+  OPEN_AI_STAGE_DECISION_MODEL,
+  OPEN_AI_WORK_MODELS,
+} from "@sps/shared-utils";
 import { z } from "zod";
 import {
   ProviderOutcomeUnknown,
   ProviderRejected,
+  startWorkRequest,
+  type TWorkRequestAuthorization,
   type ICompletedWork,
 } from "./work-request";
 
@@ -83,6 +89,9 @@ export function supportsNestedWork(
   model: string,
   capability: "decision" | "compression" | TNestedWorkRequest["capability"],
 ) {
+  if (provider === "openai" && model === OPEN_AI_STAGE_DECISION_MODEL) {
+    return capability === "decision";
+  }
   if (capability === "transcription") {
     return provider === "openai" && model === "gpt-transcribe";
   }
@@ -91,6 +100,12 @@ export function supportsNestedWork(
   }
   const nativeModel =
     provider === "openrouter" ? model.slice("openai/".length) : model;
+  if (
+    capability === "decision" &&
+    OPEN_AI_WORK_MODELS.text.some((id) => id === nativeModel)
+  ) {
+    return true;
+  }
   return capability === "embedding"
     ? embeddingModels.has(nativeModel)
     : textModels.has(nativeModel);
@@ -170,7 +185,7 @@ export function estimateNestedWork(request: TNestedWorkRequest) {
 
 export async function sendNestedWork(
   request: TNestedWorkRequest,
-  secret: string,
+  authorization: TWorkRequestAuthorization,
   network: typeof fetch = fetch,
 ): Promise<INestedWorkResult> {
   estimateNestedWork(request);
@@ -186,7 +201,7 @@ export async function sendNestedWork(
       completion: Number(request.outputUsdPerMillion),
     },
   };
-  const headers = new Headers({ Authorization: `Bearer ${secret}` });
+  const headers = new Headers();
   let body: string | FormData;
   let route: string;
   switch (request.capability) {
@@ -242,12 +257,15 @@ export async function sendNestedWork(
   if (typeof body === "string") {
     headers.set("Content-Type", "application/json");
   }
-  const response = await network(base + route, {
-    method: "POST",
-    headers,
-    body,
-    redirect: "error",
-    signal: AbortSignal.timeout(90_000),
+  const response = await startWorkRequest(authorization, (secret) => {
+    headers.set("Authorization", `Bearer ${secret}`);
+    return network(base + route, {
+      method: "POST",
+      headers,
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(90_000),
+    });
   });
   if ([400, 401, 402, 403, 404, 413, 422, 429].includes(response.status)) {
     throw new ProviderRejected("Provider declined the operation");

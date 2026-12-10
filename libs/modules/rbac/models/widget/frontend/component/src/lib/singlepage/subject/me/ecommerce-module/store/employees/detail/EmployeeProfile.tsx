@@ -3,8 +3,11 @@
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
+  ICrmWorkspaceEmployeeProfile,
   IModel as ISubject,
 } from "@sps/rbac/models/subject/sdk/model";
+import { Select } from "@sps/ui-adapter";
+import { Button } from "@sps/shared-ui-shadcn";
 import { Bot, ChevronRight, MessageSquare, UserRound } from "lucide-react";
 import Link from "next/link";
 import { memo, useRef, useState } from "react";
@@ -19,11 +22,15 @@ import {
   taskHref,
 } from "../../../../../../subject-me-crm-module-store-workspace/view-model";
 import { StoreSectionStatus } from "../../StoreSectionStatus";
-import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import {
+  Component as Subject,
+  SubjectProviderKey,
+} from "@sps/rbac/models/subject/frontend/component";
 import { useSearchParams } from "next/navigation";
 
 interface IEmployeeProfileProps {
   actor: ISubject;
+  canManageProviderKey: boolean;
   subjectId: string;
   storeId: string;
   storeSlug: string;
@@ -178,6 +185,110 @@ function EmployeeTasks({
   );
 }
 
+interface IEmployeePayoutProps extends Pick<
+  IEmployeeProfileProps,
+  "actor" | "subjectId" | "storeId" | "language"
+> {
+  payout: NonNullable<ICrmWorkspaceEmployeeProfile["workPayout"]>;
+}
+
+function EmployeePayout({
+  actor,
+  subjectId,
+  storeId,
+  language,
+  payout,
+}: IEmployeePayoutProps) {
+  const ru = language === "ru";
+  const { wallets, selectedWalletId } = payout;
+  const [choice, setChoice] = useState("");
+  const [error, setError] = useState(false);
+  const command = api.crmWorkspace.useCommand(actor.id);
+  const current = wallets.find(({ id }) => id === selectedWalletId);
+  const walletId =
+    wallets.find(({ id }) => id === choice)?.id ??
+    current?.id ??
+    (wallets.length === 1 ? wallets[0].id : undefined);
+
+  async function save() {
+    setError(false);
+    try {
+      await command.mutateAsync({
+        kind: "set-employee-work-wallet",
+        employee: { storeId, subjectId, ...(walletId && { walletId }) },
+      });
+      setChoice("");
+    } catch {
+      setError(true);
+    }
+  }
+
+  return (
+    <section
+      className={storeList.panel}
+      aria-labelledby="employee-payout-title"
+    >
+      <h2 id="employee-payout-title" className="text-xl font-semibold">
+        {ru ? "Выплаты исполнителю" : "Employee payouts"}
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        {ru
+          ? "Магазин переводит стоимость выполненной работы на USD-счёт этого исполнителя."
+          : "The store pays this employee’s USD account for completed work."}
+      </p>
+      {wallets.length > 0 && (
+        <label className="grid max-w-md gap-1 text-sm">
+          {ru ? "Счёт исполнителя в USD" : "Employee USD account"}
+          <Select
+            ui="shadcn"
+            aria-label={ru ? "Счёт исполнителя в USD" : "Employee USD account"}
+            value={walletId ?? ""}
+            disabled={command.isPending}
+            options={wallets.map(({ id, title }) => ({
+              value: id,
+              label: title,
+            }))}
+            placeholder={ru ? "Выберите счёт" : "Select an account"}
+            onValueChange={(value) => {
+              setChoice(value);
+              setError(false);
+            }}
+          />
+        </label>
+      )}
+      {current && (
+        <p className="text-sm" role="status">
+          {ru ? "Счёт для выплат" : "Payout account"} — {current.title}
+        </p>
+      )}
+      <Button
+        type="button"
+        className="w-fit"
+        disabled={
+          command.isPending ||
+          Boolean(wallets.length && (!walletId || walletId === current?.id))
+        }
+        onClick={() => void save()}
+      >
+        {!wallets.length
+          ? ru
+            ? "Создать USD-счёт исполнителя"
+            : "Create employee USD account"
+          : ru
+            ? "Сохранить счёт для выплат"
+            : "Save payout account"}
+      </Button>
+      {error && (
+        <p className="text-sm text-destructive" role="alert">
+          {ru
+            ? "Не удалось сохранить счёт. Повторите попытку."
+            : "Could not save the payout account. Try again."}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function EmployeeProfile(props: IEmployeeProfileProps) {
   const { actor, subjectId, storeId, language } = props;
   const ru = language === "ru";
@@ -280,6 +391,18 @@ export function EmployeeProfile(props: IEmployeeProfileProps) {
           </h1>
         </div>
       </header>
+      {employee.kind === "ai" && props.canManageProviderKey && (
+        <SubjectProviderKey
+          key={actor.id + ":" + storeId + ":" + subjectId}
+          actorId={actor.id}
+          subjectId={subjectId}
+          storeId={storeId}
+          language={language}
+        />
+      )}
+      {employee.workPayout && (
+        <EmployeePayout {...props} payout={employee.workPayout} />
+      )}
       {employee.canTrain && (
         <section
           className={storeList.panel}

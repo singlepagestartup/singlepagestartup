@@ -1,0 +1,17 @@
+{
+  "id": "6d9ad512-0a34-4824-8509-cfc7c2a2e87e",
+  "createdAt": "2026-12-08T14:46:39.247Z",
+  "updatedAt": "2026-12-08T14:46:39.247Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "sensible-amber-wolf-5462"
+}

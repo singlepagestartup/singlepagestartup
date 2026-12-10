@@ -9,8 +9,11 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
 import { ProviderConnections } from ".";
-import type { ProviderSecretStore } from "./secret-store";
+import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
+import { eq, isNull } from "drizzle-orm";
 
 it("keeps outbound provider assignments out of sign-in and scopes resolution to the assigned store and assistant", async () => {
   const db = getDrizzle({});
@@ -39,30 +42,83 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
             ecommerceModuleStoreId: store.id,
           },
         });
-        const vault = { put: jest.fn(), read: jest.fn() };
-        const providers = new ProviderConnections(
-          subject,
-          vault as unknown as ProviderSecretStore,
-        );
+        const providers = new ProviderConnections(subject);
         const connect = {
           operation: "connect",
           storeId: store.id,
+          subjectId: assistant.id,
           provider: "openai",
-          label: "Store account",
+          label: "Employee account",
           externalAccount: "synthetic",
           secret: "synthetic-secret",
         } as const;
         await expect(providers.change(assistant.id, connect)).rejects.toThrow(
           "ownership",
         );
-        const created = await providers.change(owner.id, connect);
-        const links = subject.module.subjectsToIdentities;
-        const [connection] = await links.providerConnections(store.id, {
-          id: created.id,
+        await expect(
+          providers.change(owner.id, { ...connect, storeId: undefined }),
+        ).rejects.toThrow("Administrator");
+        const admin = await subject.create({ data: {} });
+        const [adminRole] = await subject.module.role.find({
+          params: {
+            filters: {
+              and: [{ column: "slug", method: "eq", value: "admin" }],
+            },
+            limit: 1,
+          },
+        });
+        if (!adminRole) throw new Error("The admin role is required");
+        await subject.module.subjectsToRoles.create({
+          data: { subjectId: admin.id, roleId: adminRole.id },
+        });
+        const standalone = await subject.create({ data: { variant: "agent" } });
+        const standaloneKey = await providers.change(admin.id, {
+          ...connect,
+          storeId: undefined,
+          subjectId: standalone.id,
+        });
+        const standaloneSettings = await providers.associations(
+          admin.id,
+          undefined,
+          standalone.id,
+        );
+        expect(standaloneSettings.connections[0]).toMatchObject({
+          id: standaloneKey.id,
+          subjectId: standalone.id,
         });
         expect(
-          (await subject.findById({ id: connection.subjectId }))?.variant,
-        ).toBe("provider-agent");
+          JSON.stringify(standaloneSettings).includes(connect.secret),
+        ).toBe(false);
+        await expect(
+          providers.change(admin.id, {
+            ...connect,
+            storeId: undefined,
+            subjectId: owner.id,
+          }),
+        ).rejects.toThrow("Select an agent Subject");
+        const created = await providers.change(owner.id, connect);
+        const links = subject.module.subjectsToIdentities;
+        const connection = await links.providerConnection(assistant.id);
+        if (!connection) throw new Error("Missing Subject connection");
+        expect(connection.id).toBe(created.id);
+        expect(connection.subjectId).toBe(assistant.id);
+        await expect(providers.change(owner.id, connect)).rejects.toThrow(
+          "already has",
+        );
+        const colleague = await subject.create({ data: { variant: "agent" } });
+        await storeLinks.create({
+          data: {
+            variant: "crm-agent",
+            subjectId: colleague.id,
+            ecommerceModuleStoreId: store.id,
+          },
+        });
+        await providers.change(owner.id, {
+          ...connect,
+          subjectId: colleague.id,
+        });
+        const colleagueIdentity = await links.providerConnection(colleague.id);
+        expect(colleagueIdentity?.identityId).not.toBe(connection.identityId);
         const identities = subject.module.identity;
         await expect(
           identities.findById({ id: connection.identityId }),
@@ -86,31 +142,16 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
             >[0]["data"],
           }),
         ).resolves.toBeNull();
+        await expect(
+          identities.update({
+            id: connection.identityId,
+            data: {
+              usage: "inbound",
+              provider: "email_and_password",
+            } as Parameters<typeof identities.update>[0]["data"],
+          }),
+        ).resolves.toBeNull();
         await identities.delete({ id: connection.identityId });
-        const assignment = {
-          operation: "assign-default",
-          storeId: store.id,
-          connectionId: created.id,
-          capability: "text",
-          model: "example-model",
-          terms: {
-            maxInputTokens: 128,
-            maxOutputTokens: 64,
-            maxCostUsd: "1",
-            inputUsdPerMillion: "1",
-            outputUsdPerMillion: "1",
-            usdPerSps: "1",
-            workMultiplier: "1",
-            version: "test",
-          },
-        } as const;
-        await providers.change(owner.id, assignment);
-        await providers.change(owner.id, {
-          ...assignment,
-          operation: "assign",
-          assistantId: assistant.id,
-          model: "assistant-model",
-        });
         await expect(
           links.find({
             params: {
@@ -137,31 +178,221 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
             },
           }),
         ).rejects.toThrow("inbound");
+        const resolve = (subjectId: string, storeId = store.id) =>
+          providers.resolveWork(storeId, subjectId, "text", {
+            payer: "store-owner",
+          });
+        await expect(resolve(assistant.id, randomUUID())).rejects.toThrow(
+          "does not belong",
+        );
+        const pinned = await resolve(assistant.id);
+        const dispatch = (binding: typeof pinned) =>
+          providers.credential(store.id, assistant.id, binding);
+        await expect(dispatch(pinned)).resolves.toBe(connect.secret);
         await expect(
-          providers.resolve(store.id, assistant.id, "text"),
-        ).resolves.toMatchObject({
-          identityId: connection.identityId,
-          model: "assistant-model",
-        });
+          providers.credential(store.id, colleague.id, pinned),
+        ).rejects.toThrow("credential changed");
         await expect(
-          providers.resolve(randomUUID(), assistant.id, "text"),
-        ).rejects.toThrow("does not belong");
-        await providers.change(owner.id, {
-          operation: "revoke",
+          providers.change(owner.id, {
+            operation: "revoke",
+            subjectId: colleague.id,
+            storeId: store.id,
+            connectionId: connection.id,
+            expectedVersion: pinned.version,
+          }),
+        ).rejects.toThrow("connection changed");
+        const replacement = await providers.change(owner.id, {
+          operation: "rotate",
+          subjectId: assistant.id,
           storeId: store.id,
           connectionId: connection.id,
-          expectedVersion: connection.version,
+          expectedVersion: pinned.version,
+          secret: "synthetic-replacement",
         });
+        expect(JSON.stringify(replacement)).not.toContain(
+          "synthetic-replacement",
+        );
+        const rotated = await resolve(assistant.id);
+        expect(rotated.version).not.toBe(pinned.version);
+        await expect(dispatch(pinned)).rejects.toThrow("credential changed");
+        await expect(dispatch(rotated)).resolves.toBe("synthetic-replacement");
         await expect(
-          providers.resolve(store.id, assistant.id, "text"),
-        ).rejects.toThrow("inactive");
+          providers.change(owner.id, {
+            operation: "rotate",
+            subjectId: assistant.id,
+            storeId: store.id,
+            connectionId: connection.id,
+            expectedVersion: pinned.version,
+            secret: "stale-rotation",
+          }),
+        ).rejects.toThrow("connection changed");
+        await expect(dispatch(rotated)).resolves.toBe("synthetic-replacement");
+        await providers.change(owner.id, {
+          operation: "revoke",
+          subjectId: assistant.id,
+          storeId: store.id,
+          connectionId: connection.id,
+          expectedVersion: rotated.version,
+        });
+        await expect(dispatch(rotated)).rejects.toThrow("credential changed");
+        await expect(resolve(assistant.id)).rejects.toThrow("this agent");
+        const other = await resolve(colleague.id);
+        await expect(
+          providers.credential(store.id, colleague.id, other),
+        ).resolves.toBe(connect.secret);
+        const reissued = await providers.change(owner.id, connect);
+        expect(reissued.id).not.toBe(created.id);
+        await expect(dispatch(rotated)).rejects.toThrow("credential changed");
+        await expect(
+          links.historicalProviderConnection(created.id),
+        ).resolves.toMatchObject({
+          subjectId: assistant.id,
+          identityId: connection.identityId,
+        });
+        const [revoked] = await tx
+          .select({ cleared: isNull(Identity.password) })
+          .from(Identity)
+          .where(eq(Identity.id, connection.identityId));
+        expect(revoked.cleared).toBe(true);
         throw rollback;
       }),
     ),
   ).rejects.toBe(rollback);
 });
 
+it("creates employees without a key and uses their manually assigned Identity for both funding paths and all capabilities", async () => {
+  const secret = "employee-test-" + randomUUID();
+  const previous = process.env.OPEN_AI_API_KEY;
+  process.env.OPEN_AI_API_KEY = secret;
+  const rollback = new Error("rollback employee Identity fixtures");
+  try {
+    await expect(
+      getDrizzle({}).transaction(async (tx) =>
+        withConsistencyDatabase(tx, async () => {
+          const subject = createService(createAppAssembly());
+          const owner = await subject.create({ data: {} });
+          const store = await subject.modules.ecommerce.store.create({
+            data: {},
+          });
+          await subject.module.subjectsToEcommerceModuleStores.create({
+            data: {
+              variant: "owner",
+              subjectId: owner.id,
+              ecommerceModuleStoreId: store.id,
+            },
+          });
+          const command = {
+            kind: "create-employee",
+            employee: {
+              storeId: store.id,
+              name: "Service employee",
+              operationKey: randomUUID(),
+            },
+          } as const;
+          const created = await subject.crmWorkspace.execute(owner.id, command);
+          if (created.kind !== "create-employee")
+            throw new Error("Expected an employee");
+          const employeeId = created.data.id;
+
+          await expect(
+            subject.crmWorkspace.execute(owner.id, command),
+          ).resolves.toMatchObject({ data: { id: employeeId } });
+          const links = subject.module.subjectsToIdentities;
+          const providers = subject.providerConnections;
+          expect(await links.providerConnection(employeeId)).toBeUndefined();
+          await expect(
+            providers.resolveWork(store.id, employeeId, "text", {
+              payer: "store-owner",
+            }),
+          ).rejects.toThrow("this agent");
+          expect(await links.providerConnection(employeeId)).toBeUndefined();
+          await providers.change(owner.id, {
+            operation: "connect",
+            storeId: store.id,
+            subjectId: employeeId,
+            provider: "openai",
+            secret: "synthetic-manually-assigned",
+            externalAccount: "fixture",
+            label: "Employee key",
+          });
+          const identity = await links.providerConnection(employeeId);
+          if (!identity)
+            throw new Error("Expected the manually linked Identity");
+          const [existingUsd] = await subject.modules.billing.currency.find({
+            params: {
+              filters: {
+                and: [{ column: "slug", method: "eq", value: "usd" }],
+              },
+              limit: 1,
+            },
+          });
+          const usd =
+            existingUsd ??
+            (await subject.modules.billing.currency.create({
+              data: { slug: "usd" },
+            }));
+          const tariff = {
+            currencyId: usd.id,
+            settlementCurrency: "usd" as const,
+            formula: "provider_usd * 2",
+            inputs: {},
+            formulaVersion: "1",
+          };
+          const task = { customerId: randomUUID(), orderId: randomUUID() };
+          for (const funding of [
+            { payer: "customer", currencyId: usd.id, workTariff: tariff },
+            { payer: "store-owner", currencyId: usd.id },
+          ] as const) {
+            const scope = providers.workScope(
+              task,
+              { output: "chat" },
+              funding,
+            );
+            for (const capability of [
+              "text",
+              "decision",
+              "embedding",
+              "compression",
+              "vision",
+              "image",
+              "transcription",
+            ] as const) {
+              const binding = await providers.resolveWork(
+                store.id,
+                employeeId,
+                capability,
+                scope,
+              );
+              expect(binding).toMatchObject({
+                mode: "identity",
+                identityId: identity.identityId,
+                version: identity.version,
+                ownerId: owner.id,
+                terms: {
+                  settlementPolicy: "actual-usd",
+                  ...(funding.payer === "customer" && {
+                    workTariff: JSON.stringify(tariff),
+                  }),
+                },
+              });
+              await expect(
+                providers.credential(store.id, employeeId, binding),
+              ).resolves.toBe("synthetic-manually-assigned");
+            }
+          }
+          throw rollback;
+        }),
+      ),
+    ).rejects.toBe(rollback);
+  } finally {
+    if (previous === undefined) delete process.env.OPEN_AI_API_KEY;
+    else process.env.OPEN_AI_API_KEY = previous;
+  }
+});
+
 afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });

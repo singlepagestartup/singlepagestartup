@@ -306,3 +306,18 @@ it("keeps the provider contract active when preparation fails transiently", asyn
     f.service.modules.ecommerce.order.stopSubscriptionRenewal,
   ).toHaveBeenCalledTimes(1);
 });
+
+it("stops the provider schedule when the original offer closes", async () => {
+  const f = fixture();
+  f.service.ecommerceModuleOrderRepeat.mockRejectedValueOnce(
+    new Error("Conflict error. The original offer is closed to new orders"),
+  );
+  await expect(
+    f.operation.execute({ subjectId: "buyer", orderId: "source" }),
+  ).rejects.toThrow("original offer is closed to new orders");
+  expect(
+    f.service.modules.ecommerce.order.stopSubscriptionRenewal,
+  ).toHaveBeenCalledWith({
+    id: "source",
+  });
+});

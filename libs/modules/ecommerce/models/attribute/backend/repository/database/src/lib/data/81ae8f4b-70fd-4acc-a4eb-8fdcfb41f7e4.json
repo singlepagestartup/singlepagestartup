@@ -1,0 +1,17 @@
+{
+  "id": "81ae8f4b-70fd-4acc-a4eb-8fdcfb41f7e4",
+  "createdAt": "2026-11-19T23:58:34.397Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "annoyed-lime-hamster-4804"
+}

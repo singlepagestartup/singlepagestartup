@@ -12,10 +12,12 @@ export const Table = pg.pgTable(
     createdAt: pg.timestamp("created_at").defaultNow().notNull(),
     updatedAt: pg.timestamp("updated_at").defaultNow().notNull(),
     variant: pg.text("variant").default("default").notNull(),
+    title: pg.text("title"),
+    workPayout: pg.boolean("work_payout").default(false).notNull(),
     subjectId: pg
       .uuid("subject_id")
       .notNull()
-      .references(() => Subject.id, { onDelete: "cascade" }),
+      .references(() => Subject.id, { onDelete: "restrict" }),
     billingModuleWalletId: pg
       .uuid("wallet_id")
       .notNull()

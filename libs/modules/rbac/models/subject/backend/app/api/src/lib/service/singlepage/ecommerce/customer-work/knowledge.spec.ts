@@ -1,12 +1,13 @@
-import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
+import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { storefrontConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
+import { Service as StartupSkillSelection } from "../../../startup/ecommerce/customer-work/skill-selection";
 import {
   customerWorkInputText,
   isMemoryOnlyMessage,
   isPersonalMemoryCommand,
   Service,
-  StageSkillsUnavailable,
 } from "./knowledge";
+import { SkillSelectionUnavailable } from "./skill-selection";
 
 const mockSearch = jest.fn();
 const mockIndex = jest.fn();
@@ -155,9 +156,10 @@ function fixture() {
       description: "Use a ceramic texture.",
     },
   ];
-  const linkedSkills = jest.fn(async (profileId: string, ids: string[]) =>
+  const linkedSkills = jest.fn(async (profileId: string, ids?: string[]) =>
     skills.filter(
-      (skill) => skill.profileId === profileId && ids.includes(skill.id),
+      (skill) =>
+        skill.profileId === profileId && (!ids || ids.includes(skill.id)),
     ),
   );
   const skillSources: { skillId: string; knowledgeModuleSourceId: string }[] =
@@ -175,10 +177,8 @@ function fixture() {
   const trainingOrigins = jest.fn();
   const expertDescription =
     "Offer-specific guidance. ".repeat(600) + "END OF EXPERT ROLE";
-  const decidePersonalMemory = jest.fn();
   const subject = {
     authenticationMe: authenticate,
-    providerConnections: { decidePersonalMemory },
     modules: {
       social: {
         profilesToEcommerceModuleProducts: { resolveStoreExpert },
@@ -244,7 +244,6 @@ function fixture() {
     expertDescription,
     trainingOrigins,
     authenticate,
-    decidePersonalMemory,
     linkSource,
   };
 }
@@ -273,8 +272,8 @@ it("reads employee training knowledge for its store and reflects edits or deleti
   const scope = { agentProfileId: "employee-profile" };
   const question = "How long does delivery take?";
   const initial = await service.context(task, scope, question);
-  expect(initial.content).toContain("Delivery takes three days.");
-  expect(initial.sourceVersions).toContainEqual({
+  expect(initial.content).not.toContain("Delivery takes three days.");
+  expect(initial.knowledgeCandidateVersions).toContainEqual({
     id: taught.id,
     version: "first-version",
   });
@@ -287,8 +286,8 @@ it("reads employee training knowledge for its store and reflects edits or deleti
   taught.content = "Delivery takes four days.";
   taught.contentHash = "second-version";
   const edited = await service.context(task, scope, question);
-  expect(edited.content).toContain("Delivery takes four days.");
-  expect(edited.sourceVersions).toContainEqual({
+  expect(edited.content).not.toContain("Delivery takes four days.");
+  expect(edited.knowledgeCandidateVersions).toContainEqual({
     id: taught.id,
     version: "second-version",
   });
@@ -298,18 +297,20 @@ it("reads employee training knowledge for its store and reflects edits or deleti
 });
 
 it("uses only the skills selected for the current assignment and keeps attached source text out of image guidance", async () => {
+  const selectedSkill = jest.spyOn(StartupSkillSelection.prototype, "selected");
   const { service, task, sourceLinks, docs, linkedSkills, skillSources } =
     fixture();
   const assignment = {
     ...task,
     assigneeKind: "ai" as const,
     assigneeId: "assigned-agent",
+    stageId: "cover",
   };
   const profile = { agentProfileId: "assigned-profile" };
   const stage = {
+    id: assignment.stageId,
     name: "Cover",
-    defaultAssigneeSubjectId: assignment.assigneeId,
-    skillIds: ["selected"],
+    skillIds: ["unused"],
   };
   for (const [id, skillId, profileId] of [
     ["selected-source", "selected", "assigned-profile"],
@@ -336,9 +337,16 @@ it("uses only the skills selected for the current assignment and keeps attached 
     skillSources.push({ skillId, knowledgeModuleSourceId: id });
   }
   const profiles = { ...profile, senderProfileId: "sender-profile" };
-  const scoped = await service.context(
+  const selection = {
+    ...profiles,
+    assigneeId: assignment.assigneeId,
+    stage,
+    selectedSkillIds: ["selected"],
+  };
+  const scoped = await service.context(assignment, selection, "cover styling");
+  expect(selectedSkill).toHaveBeenCalledWith(
     assignment,
-    { ...profiles, stage },
+    expect.objectContaining(selection),
     "cover styling",
   );
   expect(linkedSkills).toHaveBeenCalledWith("assigned-profile", ["selected"]);
@@ -348,7 +356,7 @@ it("uses only the skills selected for the current assignment and keeps attached 
   for (const prefix of ["@", "/"]) {
     const requested = await service.context(
       assignment,
-      { ...profiles, stage },
+      selection,
       `${prefix}studio-styling ${prefix}other-styling please`,
     );
     expect(requested.skillGuidance).toContain(
@@ -356,46 +364,52 @@ it("uses only the skills selected for the current assignment and keeps attached 
     );
     expect(requested.skillGuidance).not.toContain("Other styling");
   }
-  expect(scoped.skillTitles).toEqual(["Studio styling"]);
-  expect(scoped.content).toContain("selected-source");
-  expect(scoped.content).toContain("sender-document");
-  expect(scoped.content).not.toMatch(/unused-source|foreign-source/);
+  expect(scoped.knowledgeSourceIds).toContain("selected-source");
+  expect(scoped.knowledgeSourceIds).toContain("sender-document");
+  expect(scoped.knowledgeSourceIds).not.toContain("unused-source");
+  expect(scoped.knowledgeSourceIds).not.toContain("foreign-source");
 
   const image = await service.context(
     assignment,
-    { ...profiles, stage: { ...stage, output: "image" } },
+    { ...selection, stage: { ...stage, output: "image" } },
     "cover styling",
   );
   expect(image.skillGuidance).toBe(scoped.skillGuidance);
-  expect(image.content).not.toContain("selected-source");
+  expect(image.knowledgeSourceIds).toContain("selected-source");
 
   linkedSkills.mockClear();
   const unconfigured = await service.context(
     assignment,
-    profiles,
+    { ...profiles, stage },
     "cover styling",
   );
   expect(unconfigured.skillGuidance).toBeUndefined();
-  expect(unconfigured.content).toContain("sender-document");
-  expect(unconfigured.content).not.toMatch(
-    /selected-source|unused-source|foreign-source/,
-  );
+  expect(unconfigured.knowledgeSourceIds).toContain("sender-document");
+  expect(unconfigured.knowledgeSourceIds).not.toContain("selected-source");
+  expect(unconfigured.knowledgeSourceIds).not.toContain("unused-source");
+  expect(unconfigured.knowledgeSourceIds).not.toContain("foreign-source");
   expect(linkedSkills).not.toHaveBeenCalled();
 
-  await expect(
-    service.context(
-      assignment,
-      { ...profiles, stage: { ...stage, skillIds: ["selected", "foreign"] } },
-      "cover styling",
-    ),
-  ).rejects.toBeInstanceOf(StageSkillsUnavailable);
+  const skillSelectionScope = {
+    stageId: stage.id,
+    publicationId: "publication",
+    assigneeId: assignment.assigneeId,
+    assignmentRevision: 1,
+  };
+  const forbidden = service.context(
+    assignment,
+    { ...selection, selectedSkillIds: ["foreign"], skillSelectionScope },
+    "cover styling",
+  );
+  await expect(forbidden).rejects.toBeInstanceOf(SkillSelectionUnavailable);
+  await expect(forbidden).rejects.toMatchObject({ scope: skillSelectionScope });
   await expect(
     service.context(
       { ...assignment, assigneeId: "replacement-agent" },
-      { ...profiles, agentProfileId: "replacement-profile", stage },
+      selection,
       "cover styling",
     ),
-  ).rejects.toBeInstanceOf(StageSkillsUnavailable);
+  ).rejects.toBeInstanceOf(SkillSelectionUnavailable);
 });
 
 it("uses the actual assignee’s authorized source and the buyer’s selected store and brand memory", async () => {
@@ -406,9 +420,6 @@ it("uses the actual assignee’s authorized source and the buyer’s selected st
     { agentProfileId: "assigned-profile", memory: scope },
     "How large is the battery?",
   );
-  expect(original.content).toContain("4,000 mAh");
-  expect(original.content).toContain("Use formal address for North");
-  expect(original.content).not.toMatch(/South|Another shop|Another buyer/);
   expect(source.findSourcesByIds).toHaveBeenCalledWith([
     "specification",
     "same-brand",
@@ -416,9 +427,7 @@ it("uses the actual assignee’s authorized source and the buyer’s selected st
   expect(resolveStoreExpert).not.toHaveBeenCalled();
   expect(original.knowledgeSourceIds).toEqual(["specification", "same-brand"]);
   expect(original.personalKnowledgeSourceIds).toEqual(["same-brand"]);
-  expect(original.content).toContain("Interlocutor preference");
-  expect(original.content).toContain("Store reference");
-  expect(original.sourceVersions).toEqual([
+  expect(original.knowledgeCandidateVersions).toEqual([
     { id: "specification", version: "version-a" },
     { id: "same-brand", version: "same-brand" },
   ]);
@@ -430,9 +439,7 @@ it("uses the actual assignee’s authorized source and the buyer’s selected st
     { agentProfileId: "assigned-profile", memory: scope },
     "How large is the battery?",
   );
-  expect(updated.content).toContain("4,500 mAh");
-  expect(updated.content).not.toContain("4,000 mAh");
-  expect(updated.sourceVersions).toContainEqual({
+  expect(updated.knowledgeCandidateVersions).toContainEqual({
     id: "specification",
     version: "version-b",
   });
@@ -483,20 +490,20 @@ it("limits storefront search to the assigned employee's store knowledge and sele
     openingKey: storefrontConsultationPrefix + task.customerId,
     assigneeKind: "ai" as const,
     assigneeId: "consultant",
+    stageId: "consultation",
   };
   const referenceScope = {
     agentProfileId: "assigned-profile",
-    senderProfileId: "manager-profile",
-    memory: scope,
+    assigneeId: assignment.assigneeId,
+    selectedSkillIds: ["selected"],
     stage: {
+      id: assignment.stageId,
       name: "Store consultation",
-      defaultAssigneeSubjectId: "consultant",
-      skillIds: ["selected"],
     },
   };
   const candidates = await service.context(
     assignment,
-    { ...referenceScope, knowledgeScopeOnly: true },
+    referenceScope,
     "Which articles cover this topic?",
   );
   expect(linkedSkills).toHaveBeenCalledWith("assigned-profile", ["selected"]);
@@ -509,17 +516,17 @@ it("limits storefront search to the assigned employee's store knowledge and sele
     { id: "blog", version: "current" },
   ]);
   expect(candidates.personalKnowledgeSourceIds).toEqual([]);
-  expect(mockSearch).not.toHaveBeenCalled();
-  const result = await service.context(
+  const own = await service.context(
     assignment,
-    referenceScope,
-    "Which articles cover this topic?",
+    { ...referenceScope, senderProfileId: scope.profileId, memory: scope },
+    "Which articles could help me?",
   );
-  expect(mockSearch).toHaveBeenCalledWith(
-    expect.objectContaining({ sourceIds: ["blog"], personalSourceIds: [] }),
-  );
-  expect(result.content).toContain("Reference text for blog");
-  expect(result.sourceVersions).toEqual(candidates.knowledgeCandidateVersions);
+  expect(own.personalKnowledgeSourceIds).toEqual([
+    "buyer-private",
+    "same-brand",
+  ]);
+  expect(own.knowledgeSourceIds).not.toContain("manager-private");
+  expect(mockSearch).not.toHaveBeenCalled();
 });
 
 it("retrieves profile-wide private notes only for the authenticated sending profile", async () => {
@@ -546,9 +553,10 @@ it("retrieves profile-wide private notes only for the authenticated sending prof
   );
   expect(result.personalKnowledgeSourceIds).toEqual([
     "same-brand",
+    "note-buyer-profile",
     "note-telegram-profile",
   ]);
-  expect(result.content).toContain("note-telegram-profile");
+  expect(result.personalKnowledgeSourceIds).toContain("note-telegram-profile");
   expect(result.content).not.toMatch(/note-buyer-profile|note-other-profile/);
   const anonymous = await service.context(task, {}, "My usual style");
   expect(anonymous.personalKnowledgeSourceIds).toEqual([]);
@@ -633,9 +641,7 @@ it("uses the sending and assigned profiles' current sources in the authorized ta
       "same-brand",
     ]),
   );
-  expect(mockSearch).toHaveBeenCalledWith(
-    expect.objectContaining({ sourceIds: result.knowledgeSourceIds }),
-  );
+  expect(mockSearch).not.toHaveBeenCalled();
 });
 
 it("leaves reference context empty when neither participant has available sources", async () => {
@@ -655,62 +661,6 @@ it("leaves reference context empty when neither participant has available source
   });
   expect(source.findSourcesByIds).not.toHaveBeenCalled();
   expect(mockSearch).not.toHaveBeenCalled();
-});
-
-it("gathers eligible versions without reading knowledge and receipts only matching retrieved excerpts", async () => {
-  const { service, task, scope } = fixture();
-  const candidates = await service.context(
-    task,
-    {
-      agentProfileId: "assigned-profile",
-      memory: scope,
-      knowledgeScopeOnly: true,
-    },
-    "Please continue",
-  );
-  expect(mockSearch).not.toHaveBeenCalled();
-  expect(candidates.sourceVersions).toEqual([]);
-  expect(candidates.knowledgeCandidateVersions).toEqual([
-    { id: "specification", version: "version-a" },
-    { id: "same-brand", version: "same-brand" },
-  ]);
-  expect(candidates.content).not.toMatch(/mAh|formal address/);
-
-  mockSearch.mockResolvedValueOnce([
-    {
-      sourceId: "specification",
-      sourceVersion: "newer",
-      text: "Different content",
-    },
-    {
-      sourceId: "same-brand",
-      sourceVersion: "same-brand",
-      text: "Use formal address",
-    },
-    {
-      sourceId: "other-customer",
-      sourceVersion: "other-customer",
-      text: "A different buyer's note",
-    },
-  ]);
-  const retrieved = await service.context(
-    task,
-    { agentProfileId: "assigned-profile", memory: scope },
-    "Please continue",
-    ["What greeting do I prefer for North?"],
-  );
-  expect(mockSearch).toHaveBeenCalledWith({
-    sourceIds: ["specification", "same-brand"],
-    personalSourceIds: ["same-brand"],
-    query: expect.stringContaining("What greeting do I prefer for North?"),
-    topK: 6,
-    finalTopK: 4,
-  });
-  expect(retrieved.content).toContain("Use formal address");
-  expect(retrieved.content).not.toMatch(/Different content|different buyer/);
-  expect(retrieved.sourceVersions).toEqual([
-    { id: "same-brand", version: "same-brand" },
-  ]);
 });
 
 it("learns a natural remember command only in the customer's scoped personal profile", async () => {
@@ -799,96 +749,6 @@ it("rejects changes to legacy project notes and another customer's notes", async
   expect(source.updateSource).not.toHaveBeenCalled();
 });
 
-it("gives the painter only the current buyer’s scoped notes and proven training for the assigned employee", async () => {
-  const { service, task, scope, docs, sourceLinks, trainingOrigins } =
-    fixture();
-  const note =
-    "В моих карточках мебели терракотовая надпись должна оставаться целиком на свободном молочном поле под товаром.";
-  docs.find(({ id }) => id === "same-brand")!.content = note;
-  const messageId = "dffa6ed5-8170-4b85-8c8a-faa696f81221";
-  const unverifiedId = "e2d87c39-dc96-47e1-8bf8-916dfac4efc2";
-  const otherEmployeeId = "839f1233-a389-4b1d-a86d-371103e3712d";
-  for (const [id, profileId, slug, content] of [
-    [
-      "trained",
-      "assigned-profile",
-      `store-employee-training-${messageId}`,
-      "Цвет надписи: #BC6148",
-    ],
-    ["ordinary", "assigned-profile", "ordinary", "Цвет надписи: #99CCDD"],
-    [
-      "without-origin",
-      "assigned-profile",
-      `store-employee-training-${unverifiedId}`,
-      "Цвет надписи: #000000",
-    ],
-    [
-      "other-agent",
-      "sender-profile",
-      `store-employee-training-${otherEmployeeId}`,
-      "Цвет надписи: #DD6633",
-    ],
-  ]) {
-    docs.push({
-      id,
-      slug,
-      title: id,
-      variant: "default",
-      content,
-      contentHash: id,
-      updatedAt: new Date(),
-    });
-    sourceLinks.push({
-      variant: "default",
-      profileId,
-      knowledgeModuleSourceId: id,
-      storeId: task.storeId,
-      projectId: null,
-    });
-  }
-  trainingOrigins.mockResolvedValue([
-    { knowledgeModuleSourceId: "trained", messageId },
-    { knowledgeModuleSourceId: "other-agent", messageId: otherEmployeeId },
-  ]);
-  const result = await service.context(
-    { ...task, assigneeKind: "ai", assigneeId: "assigned-agent" },
-    {
-      agentProfileId: "assigned-profile",
-      senderProfileId: "sender-profile",
-      memory: scope,
-      stage: {
-        name: "Обложка",
-        output: "image",
-        defaultAssigneeSubjectId: "assigned-agent",
-        skillIds: ["selected"],
-      },
-    },
-    "Цвет надписи",
-  );
-  expect(result.captionDefaults).toEqual({
-    customer: [note],
-    agent: ["Use an embossed linen texture.", "Цвет надписи: #BC6148"],
-  });
-  expect(result.content).toContain("#99CCDD");
-  expect(result.content).toContain("#000000");
-  expect(trainingOrigins).toHaveBeenCalledWith(
-    expect.objectContaining({
-      params: {
-        filters: {
-          and: [
-            { column: "kind", method: "eq", value: "origin" },
-            {
-              column: "knowledgeModuleSourceId",
-              method: "inArray",
-              value: ["trained", "without-origin"],
-            },
-          ],
-        },
-      },
-    }),
-  );
-});
-
 it("does not load an additional product expert's role or sources for another assignee", async () => {
   const { service, task, resolveStoreExpert, expertDescription } = fixture();
   const result = await service.context(
@@ -902,17 +762,15 @@ it("does not load an additional product expert's role or sources for another ass
 });
 
 it("uses the buyer's language for memory intent and keeps the remaining question in work history", async () => {
-  const { service, scope, authenticate, decidePersonalMemory } = fixture();
+  const { service, scope, authenticate } = fixture();
   authenticate.mockResolvedValue({ authenticated: true });
   const message =
     "Recuerda que mi tienda está en Madrid. ¿Qué servicios ofrecen?";
   const memory = {
-    note: "mi tienda está en Madrid",
+    note: "mi tienda está en Madrid.",
     question: "¿Qué servicios ofrecen?",
   };
-  decidePersonalMemory.mockResolvedValue(memory);
   expect(await service.memoryIntent(scope.customerId, message)).toEqual(memory);
-  expect(decidePersonalMemory).toHaveBeenCalledWith(message);
   expect(
     customerWorkInputText(message, {
       customerWorkMemoryQuestion: memory.question,
@@ -921,11 +779,10 @@ it("uses the buyer's language for memory intent and keeps the remaining question
   expect(isMemoryOnlyMessage(message, { customerWorkMemoryQuestion: "" })).toBe(
     true,
   );
-  decidePersonalMemory.mockResolvedValue(undefined);
   expect(
     await service.memoryIntent(scope.customerId, "Meine Firma ist in Berlin"),
   ).toBeUndefined();
   authenticate.mockResolvedValue({ authenticated: false });
   expect(await service.memoryIntent(scope.customerId, message)).toBeUndefined();
-  expect(decidePersonalMemory).toHaveBeenCalledTimes(2);
+  expect(authenticate).toHaveBeenCalledTimes(2);
 });

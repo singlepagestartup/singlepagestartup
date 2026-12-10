@@ -30,6 +30,9 @@ const knowledgeTextFileExtensions = new Set([
   "yaml",
   "yml",
 ]);
+const personalAssistantMcpServers = supportedMcpServerDescriptors.filter(
+  (descriptor) => !descriptor.assignedWorkOnly,
+);
 
 export interface ITelegramAssistantMessageData {
   description: string;
@@ -143,7 +146,13 @@ export class Service {
     context: ITelegramAssistantConversationContext,
     callbackData: string,
     transport: ITelegramAssistantConversationTransport,
+    actionId?: string,
   ) {
+    if (actionId) {
+      const state = await this.runtime.get(context.key);
+      if (state?.appliedButtonActionId === actionId)
+        return this.render(context, state, transport);
+    }
     let notice: TNotice | undefined;
     let shouldClose = false;
     let textFile: TTransitionOutcome["textFile"];
@@ -161,6 +170,7 @@ export class Service {
           shouldClose = Boolean(outcome.close);
           textFile = outcome.textFile;
         },
+        actionId,
       );
 
       if (result.status !== "ok") {
@@ -976,7 +986,7 @@ export class Service {
 
     if (state.page === "mcp") {
       const enabled = new Set(profile.allowedMcpServerIds || []);
-      supportedMcpServerDescriptors.forEach((descriptor) => {
+      personalAssistantMcpServers.forEach((descriptor) => {
         rows.push([
           button(
             `${enabled.has(descriptor.id) ? "✅" : "⬜️"} ${descriptor.title}`,
@@ -1303,7 +1313,7 @@ export class Service {
     state: ITelegramConversationState,
     identifier?: string,
   ) {
-    const descriptor = supportedMcpServerDescriptors.find(
+    const descriptor = personalAssistantMcpServers.find(
       (item) => item.id === identifier,
     );
     if (!descriptor) throw new Error("Этот MCP-сервер не поддерживается.");

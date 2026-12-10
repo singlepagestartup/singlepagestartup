@@ -10,6 +10,7 @@ export interface IExecuteProps {
   event: IVerifiedPaykeeperWebhook;
   invoiceId: string;
   providerId: string;
+  recoverProviderId?: true;
   providerInvoice: IPayKeeperInvoiceData;
 }
 
@@ -23,9 +24,12 @@ export class Service {
     await this.payments.settlePayment({
       invoiceId: props.invoiceId,
       provider: "paykeeper",
-      providerId: props.providerId,
+      ...(props.recoverProviderId
+        ? { settledProviderId: props.providerId }
+        : { providerId: props.providerId }),
       paymentIntentId: event.orderid,
       amount: event.amountInMinorUnits / 100,
+      confirmation: { paymentId: event.id, currency: "RUB" },
       validate: ({ invoice, paymentIntents }) => {
         const intent = paymentIntents[0];
         if (providerInvoice.status !== "paid") {

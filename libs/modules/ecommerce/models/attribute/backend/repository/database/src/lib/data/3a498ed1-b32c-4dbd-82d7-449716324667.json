@@ -1,0 +1,17 @@
+{
+  "id": "3a498ed1-b32c-4dbd-82d7-449716324667",
+  "createdAt": "2026-12-08T14:17:29.700Z",
+  "updatedAt": "2026-12-08T14:17:29.700Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "fond-brown-pelican-427"
+}

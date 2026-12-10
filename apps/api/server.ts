@@ -1,7 +1,7 @@
 import "./env";
 import { serve, type ServerWebSocket } from "bun";
 import { createBunWebSocket } from "hono/bun";
-import { app, startConsistency } from "./app";
+import { app, consistencyMiddleware } from "./app";
 import { assertApplicationDatabaseRole } from "@sps/shared-backend-database-config";
 import {
   API_MAX_REQUEST_BODY_BYTES,
@@ -40,7 +40,7 @@ if (fatalSecretFindings.length > 0) {
 }
 
 await assertApplicationDatabaseRole();
-await startConsistency();
+await consistencyMiddleware.start();
 const { websocket } = createBunWebSocket<ServerWebSocket>();
 
 serve({

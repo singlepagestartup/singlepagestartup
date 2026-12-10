@@ -1,0 +1,9 @@
+{
+  "id": "42abecf3-5453-43bb-9a15-27a97c28dfdc",
+  "createdAt": "2026-12-03T15:10:38.499Z",
+  "updatedAt": "2026-12-03T15:10:38.499Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects-to-identities/admin-records/[rbac.subjects-to-identities.id]"
+}

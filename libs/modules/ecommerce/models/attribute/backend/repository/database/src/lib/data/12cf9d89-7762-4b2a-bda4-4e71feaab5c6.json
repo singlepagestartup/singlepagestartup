@@ -1,0 +1,17 @@
+{
+  "id": "12cf9d89-7762-4b2a-bda4-4e71feaab5c6",
+  "createdAt": "2026-12-03T23:14:42.403Z",
+  "updatedAt": "2026-12-03T23:14:42.403Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "condemned-azure-swordtail-3068"
+}

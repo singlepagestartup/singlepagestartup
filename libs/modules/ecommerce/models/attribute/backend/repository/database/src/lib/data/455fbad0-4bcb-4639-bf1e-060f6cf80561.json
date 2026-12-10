@@ -1,0 +1,17 @@
+{
+  "id": "455fbad0-4bcb-4639-bf1e-060f6cf80561",
+  "createdAt": "2026-12-08T14:16:45.533Z",
+  "updatedAt": "2026-12-08T14:16:45.533Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "unsightly-coral-scorpion-771"
+}

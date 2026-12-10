@@ -17,8 +17,8 @@
     "ru": "Иерархия сообщений, голос бренда и примеры"
   },
   "description": {
-    "en": "Communications strategist. Inputs: Strategy and substantiated customer promises. Request changes to the preview before accepting and paying.",
-    "ru": "Стратег по коммуникации. Для работы: Стратегия и подтверждённые обещания покупателям. После просмотра результата можно запросить правки. Оплата после приёмки."
+    "en": "Communications strategist. Inputs: Strategy and substantiated customer promises. Review the draft in the order chat. After payment, you can request changes there.",
+    "ru": "Стратег по коммуникации. Для работы: Стратегия и подтверждённые обещания покупателям. Черновик придёт в чат заказа. После оплаты там же можно запросить правки."
   },
   "adminTitle": "used sapphire dolphin"
 }

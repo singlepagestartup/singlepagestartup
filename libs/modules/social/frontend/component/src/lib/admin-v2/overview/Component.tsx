@@ -26,59 +26,104 @@ export function Component(props: IComponentProps) {
       <div className="mx-auto max-w-7xl space-y-4">
         {isOverviewRoute ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Action variant="admin-v2-card" isServer={props.isServer} />
-            <Attribute variant="admin-v2-card" isServer={props.isServer} />
-            <AttributeKey variant="admin-v2-card" isServer={props.isServer} />
-            <Chat variant="admin-v2-card" isServer={props.isServer} />
-            <Message variant="admin-v2-card" isServer={props.isServer} />
-            <Profile variant="admin-v2-card" isServer={props.isServer} />
-            <Skill variant="admin-v2-card" isServer={props.isServer} />
-            <Thread variant="admin-v2-card" isServer={props.isServer} />
-            <Widget variant="admin-v2-card" isServer={props.isServer} />
+            <Action
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Attribute
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <AttributeKey
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Chat
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Message
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Profile
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Skill
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Thread
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
+            <Widget
+              language={props.language}
+              variant="admin-v2-card"
+              isServer={props.isServer}
+            />
           </div>
         ) : null}
 
         <Action
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Attribute
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <AttributeKey
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Chat
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Message
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Profile
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Skill
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Thread
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
         />
         <Widget
+          language={props.language}
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}

@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_execution" ADD COLUMN "decision_input" jsonb;

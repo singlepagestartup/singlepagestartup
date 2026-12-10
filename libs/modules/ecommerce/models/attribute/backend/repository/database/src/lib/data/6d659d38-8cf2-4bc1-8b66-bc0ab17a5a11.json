@@ -1,0 +1,15 @@
+{
+  "id": "6d659d38-8cf2-4bc1-8b66-bc0ab17a5a11",
+  "createdAt": "2026-12-02T22:05:50.826Z",
+  "updatedAt": "2026-12-02T22:05:50.826Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "satisfied-blush-duck-6899"
+}

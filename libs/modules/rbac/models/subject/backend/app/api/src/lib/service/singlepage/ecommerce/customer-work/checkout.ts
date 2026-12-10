@@ -1,10 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { z } from "zod";
 import { formatWalletTokens } from "@sps/shared-utils";
-import type { IModel as Task } from "@sps/crm/models/task/sdk/model";
-import {
-  isOrderPaymentStage,
-  type IFunnelStage,
-} from "@sps/crm/models/funnel/sdk/model";
+import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import { type IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type {
   IOrderWork,
   IOrderPaymentConversation,
@@ -25,7 +24,7 @@ type Command = Extract<TCustomerWorkCommand, { operation: "chat-checkout" }>;
 type State = IOrderPaymentConversation;
 type Button =
   { text: string; callback_data: string } | { text: string; url: string };
-interface IContext {
+export interface IOrderChatCheckoutContext {
   task: Task;
   work: IOrderWork;
   ru: boolean;
@@ -51,16 +50,8 @@ export class OrderChatCheckout {
   async context(
     task: Task,
     stage?: IFunnelStage,
-  ): Promise<IContext | undefined> {
-    if (
-      !stage ||
-      !isOrderPaymentStage(stage) ||
-      !task.orderId ||
-      task.assigneeKind !== "ai" ||
-      !task.assigneeId ||
-      task.status === "closed" ||
-      isStoreTest(task.openingKey)
-    ) {
+  ): Promise<IOrderChatCheckoutContext | undefined> {
+    if (!stage || !task.orderId || isStoreTest(task.openingKey)) {
       return;
     }
     const work = await this.subject.modules.ecommerce.order.work.findByOrder(
@@ -72,11 +63,16 @@ export class OrderChatCheckout {
       work.customerId !== task.customerId ||
       work.storeId !== task.storeId ||
       work.state !== "awaiting-payment" ||
+      isMeteredPaymentMode(work.paymentMode) ||
+      (work.kind === "physical-order" && stage.behavior !== "external-event") ||
       work.paid ||
       (work.kind === "individual-service" &&
-        !work.files.some(
-          (f) => f.id === work.acceptedFileId && !f.invalidatedByCartEdit,
-        ))
+        (task.status === "closed" ||
+          !stage.invoiceAfterResult ||
+          !work.resultInvoice ||
+          work.workPricing?.mode !== "fixed-result" ||
+          !work.files.at(-1) ||
+          work.files.at(-1)?.invalidatedByCartEdit))
     ) {
       return;
     }
@@ -85,7 +81,9 @@ export class OrderChatCheckout {
 
   current(work: IOrderWork) {
     const state = work.paymentConversation;
-    return state && state.fileId === work.acceptedFileId ? state : undefined;
+    return state && state.fileId === (work.files.at(-1)?.id ?? null)
+      ? state
+      : undefined;
   }
 
   decisionButtons(state: State, message: Message, allowPay: boolean) {
@@ -123,7 +121,7 @@ export class OrderChatCheckout {
   }
 
   private async prompt(
-    ctx: IContext,
+    ctx: IOrderChatCheckoutContext,
     state: Omit<State, "promptId" | "fileId">,
     text: string,
     buttons: Button[],
@@ -138,14 +136,14 @@ export class OrderChatCheckout {
       {
         paymentConversation: {
           ...state,
-          fileId: ctx.work.acceptedFileId,
+          fileId: ctx.work.files.at(-1)?.id ?? null,
           promptId: message.id,
         },
       },
     );
   }
 
-  private methods(ctx: IContext) {
+  private methods(ctx: IOrderChatCheckoutContext, invoiceLabel?: string) {
     const buttons = this.providers().map((provider) => ({
       text: orderPaymentProviderLabel(provider, ctx.ru ? "ru" : "en"),
       callback_data: "method:" + provider,
@@ -160,10 +158,15 @@ export class OrderChatCheckout {
         callback_data: "back",
       });
     }
-    return this.prompt(ctx, { step: "method" }, text, buttons);
+    return this.prompt(
+      ctx,
+      { step: "method" },
+      [invoiceLabel, text].filter(Boolean).join("\n"),
+      buttons,
+    );
   }
 
-  async begin(ctx: IContext) {
+  async begin(ctx: IOrderChatCheckoutContext, repeat = false) {
     const orders = this.subject.modules.ecommerce.order.work;
     await orders.withOrderLock(ctx.work.orderId, async () => {
       const work = await orders.findByOrder(ctx.work.orderId);
@@ -171,39 +174,51 @@ export class OrderChatCheckout {
         !work ||
         work.state !== "awaiting-payment" ||
         work.paid ||
-        work.acceptedFileId !== ctx.work.acceptedFileId ||
-        this.current(work)
+        work.files.at(-1)?.id !== ctx.work.files.at(-1)?.id
       ) {
+        return;
+      }
+      const current = this.current(work);
+      if (current) {
+        if (repeat && current.step !== "confirming") {
+          const message = await this.subject.modules.social.message.findById({
+            id: current.promptId,
+          });
+          if (message?.description) {
+            const buttons = readOrderCheckoutButtons(message)?.flat() ?? [];
+            await this.prompt(ctx, current, message.description, buttons);
+          }
+        }
         return;
       }
       await this.open({ ...ctx, work });
     });
   }
 
-  private async open(ctx: IContext) {
-    const file = ctx.work.files.find((f) => f.id === ctx.work.acceptedFileId);
-    if (file) {
+  private async open(ctx: IOrderChatCheckoutContext) {
+    const pricing = ctx.work.workPricing;
+    const agreed = pricing?.mode === "fixed-result" ? pricing : undefined;
+    if (agreed) {
       const currency = await this.subject.modules.billing.currency.findById({
-        id: file.currencyId,
+        id: agreed.currencyId,
       });
       if (!currency) {
-        throw new Error(
-          "Conflict error. The accepted file currency is unavailable",
-        );
+        throw new Error("Conflict error. The invoice currency is unavailable");
       }
       const language = ctx.ru ? "ru" : "en";
       const amount =
         currency.slug === "token"
-          ? formatWalletTokens(file.price, language, { approximate: true })
+          ? formatWalletTokens(agreed.price, language, { approximate: true })
           : new Intl.NumberFormat(language, {
               maximumFractionDigits: 12,
-            }).format(file.price as `${number}`);
+            }).format(agreed.price as `${number}`);
       const price = `${amount} ${currency.symbol}`;
-      await this.post(
-        ctx.task,
+      const id = ctx.work.resultInvoice!.id;
+      return this.methods(
+        ctx,
         ctx.ru
-          ? `Файл принят. К оплате ${price}.`
-          : `File accepted. Amount due: ${price}.`,
+          ? `Счёт № ${id} на сумму ${price}.`
+          : `Invoice ${id}. Amount due: ${price}.`,
       );
     }
     await this.methods(ctx);
@@ -216,7 +231,11 @@ export class OrderChatCheckout {
     };
   }
 
-  private ready(ctx: IContext, state: State, commentMessageId?: string) {
+  private ready(
+    ctx: IOrderChatCheckoutContext,
+    state: State,
+    commentMessageId?: string,
+  ) {
     return this.prompt(
       ctx,
       {
@@ -237,7 +256,7 @@ export class OrderChatCheckout {
     );
   }
 
-  async answer(ctx: IContext, state: State, message: Message) {
+  async answer(ctx: IOrderChatCheckoutContext, state: State, message: Message) {
     if (state.step === "email") {
       const email = z.email().safeParse(message.description?.trim());
       if (!email.success) {
@@ -258,9 +277,13 @@ export class OrderChatCheckout {
           provider: state.provider,
           emailMessageId: message.id,
         },
-        ctx.ru
-          ? "Добавьте комментарий к заказу или выберите «Без комментария»."
-          : "Send an order comment or choose “No comment”.",
+        ctx.work.kind === "individual-service"
+          ? ctx.ru
+            ? "Начните комментарий к оплате со слова «Комментарий», например «Комментарий: нужен бумажный чек». Или выберите «Без комментария»."
+            : "Start your payment note with “Comment”, for example “Comment: Please include a paper receipt”. Or choose “No comment”."
+          : ctx.ru
+            ? "Добавьте комментарий к заказу или выберите «Без комментария»."
+            : "Send an order comment or choose “No comment”.",
         [
           {
             text: ctx.ru ? "Без комментария" : "No comment",
@@ -275,7 +298,7 @@ export class OrderChatCheckout {
   }
 
   private async click(
-    ctx: IContext,
+    ctx: IOrderChatCheckoutContext,
     input: Extract<Command["input"], { kind: "button" }>,
   ): Promise<IPaymentRequest | undefined> {
     const state = this.current(ctx.work);
@@ -333,7 +356,10 @@ export class OrderChatCheckout {
         id: ctx.task.customerId,
         provider: state.provider,
         email: z.email().parse(email?.description?.trim()),
-        comment: comment?.description ?? undefined,
+        comment:
+          typeof comment?.metadata?.customerWorkCheckoutComment === "string"
+            ? comment.metadata.customerWorkCheckoutComment
+            : (comment?.description ?? undefined),
         ecommerceModule: { orders: [{ id: ctx.work.orderId }] },
       };
     }
@@ -343,11 +369,13 @@ export class OrderChatCheckout {
   async execute(
     customerId: string,
     command: Command,
-    verifyButton?: (context: IContext) => Promise<void>,
+    button?: { verify(task: Task): Promise<void>; telegramActionId?: string },
   ) {
+    const actionId = button?.telegramActionId;
+    const actions = this.subject.modules.social.action;
     const locked = <T>(
-      operation: (ctx: IContext) => Promise<T>,
-      requireContext = false,
+      operation: (ctx: IOrderChatCheckoutContext | undefined) => Promise<T>,
+      verify = false,
     ) =>
       this.subject.repository.withSubjectLock({ subjectId: customerId }, () =>
         this.subject.modules.crm.task.withTask(command, async (task) => {
@@ -358,6 +386,15 @@ export class OrderChatCheckout {
             subjectId: customerId,
             orderId: task.orderId,
           });
+          if (verify && button) {
+            await button.verify(task);
+            if (
+              actionId &&
+              (await actions.findById({ id: actionId }))?.payload
+                ?.acknowledged === true
+            )
+              return;
+          }
           const funnel = await this.subject.modules.crm.task.getFunnel(command);
           const ctx = await this.context(
             task,
@@ -365,68 +402,122 @@ export class OrderChatCheckout {
               (s) => s.id === task.stageId && !s.archived,
             ),
           );
-          if (ctx) {
-            return operation(ctx);
-          }
-          if (requireContext) {
-            throw new Error(
-              "Conflict error. The checkout step is no longer current",
-            );
-          }
-          return undefined;
+          return operation(ctx);
         }),
       );
     const input = command.input;
-    const request = await locked(
-      async (ctx) => {
-        if (input.kind === "button") {
-          await verifyButton?.(ctx);
-          return this.click(ctx, input);
-        }
-        await this.begin(ctx);
-        return undefined;
-      },
-      input.kind === "button" && Boolean(verifyButton),
-    );
-    if (!request || input.kind !== "button") {
-      return;
-    }
-
-    // Provider dispatch may call back into the API. Release the conversation locks first.
-    await this.subject.deanonymize({ id: customerId, email: request.email });
-    const result = await this.subject.ecommerceOrderCheckout(request);
-    const invoice = result.billingModule.invoices[0];
-    if (invoice?.status === "paid" || invoice?.provider === "dummy") {
+    if (input.kind !== "button") {
       await locked(async (ctx) => {
-        if (this.current(ctx.work)?.promptId === input.messageId) {
-          await this.prompt(
-            ctx,
-            { step: "confirming" },
-            ctx.ru ? "Проверяем оплату заказа." : "Checking your payment.",
-            [],
-          );
-        }
+        if (ctx) await this.begin(ctx);
       });
       return;
     }
-    const url = z.httpUrl().safeParse(invoice?.paymentUrl).data;
-    if (!url) {
-      throw new Error(
-        "Платёжная система не вернула ссылку. Попробуйте ещё раз.",
-      );
+    const attemptId = actionId ? randomUUID() : undefined;
+    const acknowledge = async () => {
+      if (actionId) await actions.acknowledgeChatButton(actionId);
+    };
+    const prepare = () =>
+      locked(async (ctx) => {
+        if (!ctx) {
+          if (button)
+            throw new Error(
+              "Conflict error. The checkout step is no longer current",
+            );
+          return;
+        }
+        const state = this.current(ctx.work);
+        if (actionId && state?.promptId !== input.messageId)
+          throw new Error(
+            "Not Found error. This Telegram button is unavailable",
+          );
+        const pending = state?.pendingButtonPayment;
+        if (pending && pending.expiresAt > Date.now()) {
+          if (pending.operationKey === actionId) return "pending" as const;
+          throw new Error("Conflict error. Payment is already in progress");
+        }
+        const request = await this.click(ctx, input);
+        if (request && actionId && attemptId && state) {
+          await this.subject.modules.ecommerce.order.repository.patchFulfillment(
+            ctx.work.orderId,
+            {
+              paymentConversation: {
+                ...state,
+                pendingButtonPayment: {
+                  operationKey: actionId,
+                  attemptId,
+                  expiresAt: Date.now() + 120_000,
+                },
+              },
+            },
+          );
+        } else if (!request) await acknowledge();
+        return request;
+      }, true);
+    let request = await prepare();
+    const waitUntil = Date.now() + 5_000;
+    while (request === "pending" && Date.now() < waitUntil) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      request = await prepare();
     }
-    await locked(async (ctx) => {
-      const state = this.current(ctx.work);
-      if (state?.promptId !== input.messageId) {
-        return;
-      }
-      await this.prompt(
-        ctx,
-        { step: "link", provider: state.provider },
-        ctx.ru ? "Платёжная ссылка готова." : "Your payment link is ready.",
-        [{ text: ctx.ru ? "Оплатить заказ" : "Pay for order", url }],
-      );
-    });
-    return url;
+    if (request === "pending")
+      throw new Error("Unavailable error. Payment is still in progress");
+    if (!request) return;
+
+    // Provider dispatch may call back into the API. Release the conversation locks first.
+    try {
+      await this.subject.deanonymize({ id: customerId, email: request.email });
+      const result = await this.subject.ecommerceOrderCheckout(request);
+      const invoice = result.billingModule.invoices[0];
+      const paid = invoice?.status === "paid" || invoice?.provider === "dummy";
+      const url = paid
+        ? undefined
+        : z.httpUrl().safeParse(invoice?.paymentUrl).data;
+      if (!paid && !url)
+        throw new Error(
+          "Платёжная система не вернула ссылку. Попробуйте ещё раз.",
+        );
+      await locked(async (ctx) => {
+        const state = ctx && this.current(ctx.work);
+        if (ctx && state?.promptId === input.messageId) {
+          if (attemptId && state.pendingButtonPayment?.attemptId !== attemptId)
+            throw new Error("Conflict error. Payment attempt was superseded");
+          if (url)
+            await this.prompt(
+              ctx,
+              { step: "link", provider: state.provider },
+              ctx.ru
+                ? "Платёжная ссылка готова."
+                : "Your payment link is ready.",
+              [{ text: ctx.ru ? "Оплатить заказ" : "Pay for order", url }],
+            );
+          else
+            await this.prompt(
+              ctx,
+              { step: "confirming" },
+              ctx.ru ? "Проверяем оплату заказа." : "Checking your payment.",
+              [],
+            );
+        }
+        await acknowledge();
+      });
+      return url;
+    } catch (error) {
+      if (attemptId)
+        await locked(async (ctx) => {
+          const state = ctx && this.current(ctx.work);
+          if (
+            !ctx ||
+            !state ||
+            state.pendingButtonPayment?.attemptId !== attemptId
+          )
+            return;
+          const { pendingButtonPayment, ...available } = state;
+          await this.subject.modules.ecommerce.order.repository.patchFulfillment(
+            ctx.work.orderId,
+            { paymentConversation: available },
+          );
+        });
+      throw error;
+    }
   }
 }

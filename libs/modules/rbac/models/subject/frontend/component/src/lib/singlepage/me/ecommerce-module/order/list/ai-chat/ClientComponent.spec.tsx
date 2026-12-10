@@ -214,15 +214,13 @@ it("scopes pending to the repeated row and discards a late completion after swit
 
 it("keeps a clear backend refusal next to the confirmation and permits retry", async () => {
   mockRepeat.mockRejectedValueOnce(
-    new Error(
-      "Permission error. Initial Free is available only through authentication bootstrap",
-    ),
+    new Error("The order no longer has purchasable items."),
   );
   render(<Component {...props} />);
   selectOrder();
   fireEvent.click(screen.getByRole("button", { name: "Replace cart" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
-    "The initial free subscription cannot be ordered again.",
+    "The order no longer has purchasable items.",
   );
   expect(screen.queryByRole("button", { name: "Open cart" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Replace cart" }));

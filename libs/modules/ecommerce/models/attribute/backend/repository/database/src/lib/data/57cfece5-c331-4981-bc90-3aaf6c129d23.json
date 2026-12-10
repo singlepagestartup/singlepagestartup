@@ -1,0 +1,17 @@
+{
+  "id": "57cfece5-c331-4981-bc90-3aaf6c129d23",
+  "createdAt": "2026-12-08T14:42:10.577Z",
+  "updatedAt": "2026-12-08T14:42:10.577Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "formal-amethyst-centipede-6033"
+}

@@ -12,7 +12,6 @@ export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
 > {
-  language?: string;
   children?: import("react").ReactNode;
   slots?: IPresentationSlots;
 }

@@ -33,6 +33,46 @@ export class LegacyReceipts {
     if (!file) {
       throw new Error("Not Found error. Legacy receipt metadata is missing");
     }
+    const purchase = await this.purchaseForFile(
+      fileId,
+      isLegacyOrderReceipt(file),
+    );
+
+    if (!file.mimeType || !file.size) {
+      throw new Error(
+        "Conflict error. Legacy receipt metadata requires manual reconciliation",
+      );
+    }
+    const location = file.file;
+    const copy =
+      await this.files.file.privateContent.findByLegacyOrigin(fileId);
+    const bytes =
+      copy?.bytes ??
+      (await this.files.file.readBytes(
+        { file: location },
+        { maxBytes: FILE_STORAGE_MAX_UPLOAD_BYTES },
+      ));
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    if (
+      bytes.length !== file.size ||
+      (copy && (copy.digest !== digest || copy.size !== bytes.length))
+    ) {
+      throw new Error(
+        "Conflict error. Legacy receipt bytes differ from the verified size or checksum",
+      );
+    }
+    return {
+      file,
+      purchase,
+      copy,
+      location,
+      bytes,
+      digest,
+      mimeType: file.mimeType,
+    };
+  }
+
+  private async purchaseForFile(fileId: string, generatedReceipt: boolean) {
     const relations = await this.links.find({
       params: {
         filters: {
@@ -43,11 +83,9 @@ export class LegacyReceipts {
       },
     });
     const receipts = relations.filter(
-      (relation) =>
-        relation.variant === "receipt-default" &&
-        (!relation.privateReceiptFileId || relation.legacyReceiptLocation),
+      (relation) => relation.variant === "receipt-default",
     );
-    if (!receipts.length && !isLegacyOrderReceipt(file)) {
+    if (!receipts.length && !generatedReceipt) {
       throw new Error(
         "Validation error. The file is not a legacy order receipt",
       );
@@ -84,58 +122,7 @@ export class LegacyReceipts {
       }
     }
 
-    const oldLocations = new Set(
-      receipts.flatMap((receipt) =>
-        receipt.legacyReceiptLocation ? [receipt.legacyReceiptLocation] : [],
-      ),
-    );
-    const privateIds = [
-      ...new Set(
-        receipts.flatMap((receipt) =>
-          receipt.privateReceiptFileId ? [receipt.privateReceiptFileId] : [],
-        ),
-      ),
-    ];
-    if (
-      oldLocations.size > 1 ||
-      privateIds.length > 1 ||
-      !file.mimeType ||
-      !file.size
-    ) {
-      throw new Error(
-        "Conflict error. Legacy receipt metadata requires manual reconciliation",
-      );
-    }
-    const location = oldLocations.values().next().value ?? file.file;
-    const [privateFileId] = privateIds;
-    const copy = privateFileId
-      ? await this.files.file.privateContent.findById({ id: privateFileId })
-      : await this.files.file.privateContent.findByLegacyOrigin(fileId);
-    const bytes =
-      copy?.bytes ??
-      (await this.files.file.readBytes(
-        { file: location },
-        { maxBytes: FILE_STORAGE_MAX_UPLOAD_BYTES },
-      ));
-    const digest = createHash("sha256").update(bytes).digest("hex");
-    if (
-      bytes.length !== file.size ||
-      (copy && (copy.digest !== digest || copy.size !== bytes.length))
-    ) {
-      throw new Error(
-        "Conflict error. Legacy receipt bytes differ from the verified size or checksum",
-      );
-    }
-    return {
-      file,
-      receipts,
-      purchase,
-      copy,
-      location,
-      bytes,
-      digest,
-      mimeType: file.mimeType,
-    };
+    return purchase;
   }
 
   async migrate(fileId: string, apply: boolean) {
@@ -156,21 +143,6 @@ export class LegacyReceipts {
         throw new Error(
           "Conflict error. The protected receipt copy failed verification",
         );
-      }
-      for (const receipt of state.receipts) {
-        if (
-          receipt.privateReceiptFileId === copy.id &&
-          receipt.legacyReceiptLocation === state.location
-        ) {
-          continue;
-        }
-        await this.links.update({
-          id: receipt.id,
-          data: {
-            privateReceiptFileId: copy.id,
-            legacyReceiptLocation: state.location,
-          },
-        });
       }
       return { ...state, copy };
     });
@@ -195,27 +167,58 @@ export class LegacyReceipts {
     const copyId = state.copy.id;
     const purchase = state.purchase;
     if (purchase) {
-      await this.dependencies.subject.modules.ecommerce.order.repository.withLifecycleLock(
-        purchase.orderId,
-        async () => {
-          if (
-            (await this.dependencies.owner(purchase.orderId)) !==
-            purchase.customerId
-          ) {
-            throw new Error(
-              "Conflict error. The receipt owner changed during migration",
+      await this.files.file.withFileLock(fileId, () =>
+        this.dependencies.subject.modules.ecommerce.order.repository.withLifecycleLock(
+          purchase.orderId,
+          async () => {
+            const current = await this.purchaseForFile(
+              fileId,
+              isLegacyOrderReceipt(state.file),
             );
-          }
-          await this.dependencies.grant(purchase, [copyId]);
-          for (const receipt of state.receipts) {
-            if (!receipt.legacyReceiptRevokedAt) {
-              await this.links.update({
-                id: receipt.id,
-                data: { legacyReceiptRevokedAt: new Date() },
+            if (
+              current?.orderId !== purchase.orderId ||
+              current.customerId !== purchase.customerId
+            ) {
+              throw new Error(
+                "Conflict error. The receipt owner changed during migration",
+              );
+            }
+            const [linked] = await this.links.find({
+              params: {
+                filters: {
+                  and: [
+                    {
+                      column: "orderId",
+                      method: "eq",
+                      value: purchase.orderId,
+                    },
+                    {
+                      column: "fileStorageModuleFileId",
+                      method: "eq",
+                      value: copyId,
+                    },
+                    {
+                      column: "variant",
+                      method: "eq",
+                      value: "receipt-private",
+                    },
+                  ],
+                },
+                limit: 1,
+              },
+            });
+            if (!linked) {
+              await this.links.create({
+                data: {
+                  orderId: purchase.orderId,
+                  fileStorageModuleFileId: copyId,
+                  variant: "receipt-private",
+                },
               });
             }
-          }
-        },
+            await this.dependencies.grant(purchase, [copyId]);
+          },
+        ),
       );
     }
     return {
@@ -254,12 +257,7 @@ export class LegacyReceipts {
     ]);
     return [
       ...new Set([
-        ...linked
-          .filter(
-            (relation) =>
-              !relation.privateReceiptFileId || relation.legacyReceiptLocation,
-          )
-          .map((relation) => relation.fileStorageModuleFileId),
+        ...linked.map((relation) => relation.fileStorageModuleFileId),
         ...generated.filter(isLegacyOrderReceipt).map((file) => file.id),
       ]),
     ];

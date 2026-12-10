@@ -98,6 +98,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.rolesToPermissions
           ? props.rolesToPermissions({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -106,6 +107,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.permissionsToBillingModuleCurrencies
           ? props.permissionsToBillingModuleCurrencies({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

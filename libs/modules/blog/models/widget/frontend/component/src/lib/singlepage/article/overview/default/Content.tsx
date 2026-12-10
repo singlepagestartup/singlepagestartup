@@ -15,6 +15,7 @@ function Neighbor(props: INeighborProps) {
   const previous = props.direction === "previous";
   return (
     <Article
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -108,6 +109,7 @@ export function Component(props: IContentProps) {
   if (!props.articleSlug) return null;
   return (
     <Article
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{

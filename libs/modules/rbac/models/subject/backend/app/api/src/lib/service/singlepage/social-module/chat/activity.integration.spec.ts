@@ -1,3 +1,7 @@
+import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
+import { Repository as ProfileMessageRepository } from "@sps/social/relations/profiles-to-messages/backend/app/api/src/lib/repository";
+import { Configuration as ProfileMessageConfiguration } from "@sps/social/relations/profiles-to-messages/backend/app/api/src/lib/configuration";
+import { eq, and } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
@@ -10,7 +14,7 @@ import { DATABASE_OPTIONS } from "@sps/shared-utils";
 import { Table as Funnel } from "@sps/crm/models/funnel/backend/repository/database";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
-import { Table as TaskOrder } from "@sps/crm/relations/tasks-to-ecommerce-module-orders/backend/repository/database";
+import { Table as TaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
@@ -33,6 +37,14 @@ import { Handler as MarkReadHandler } from "../../../../controller/singlepage/so
 import { Repository } from "../../../../repository";
 import { Service } from "./activity";
 
+function activitySubject() {
+  const repository = new Repository(new Configuration());
+  const profilesToMessages = new ProfileMessageRepository(
+    new ProfileMessageConfiguration(),
+  );
+  return { repository, modules: { social: { profilesToMessages } } };
+}
+
 let postgres: ReturnType<typeof getPostgresClient> | undefined;
 
 afterAll(async () => {
@@ -42,15 +54,16 @@ afterAll(async () => {
   }
 });
 
-it("excludes private order support from employee unread counts and cursor updates", async () => {
+it("excludes private order support from employee unread counts and read receipts", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   postgres = getPostgresClient();
   const db = getDrizzle({});
-  const repository = new Repository(new Configuration());
-  const activity = new Service({ repository });
-  const handler = new MarkReadHandler({ repository } as ConstructorParameters<
-    typeof MarkReadHandler
-  >[0]);
+  const subject = activitySubject();
+  const { repository } = subject;
+  const activity = new Service(subject);
+  const handler = new MarkReadHandler(
+    subject as ConstructorParameters<typeof MarkReadHandler>[0],
+  );
   const route = new Hono().post(
     "/subjects/:id/chats/:socialModuleChatId/threads/:socialModuleThreadId/read",
     (context) => handler.execute(context),
@@ -130,15 +143,17 @@ it("excludes private order support from employee unread counts and cursor update
           .insert(Funnel)
           .values(
             [store, relatedStore].map(({ id }) => ({
-              storeId: id,
               name: prefix,
-              slug: prefix,
               kind: "individual-service" as const,
               definition: { initialStageId: "final" },
               bindings: { formIds: [] },
             })),
           )
           .returning();
+        await tx.insert(StoreFunnel).values([
+          { storeId: store.id, funnelId: primary.id, slug: prefix },
+          { storeId: relatedStore.id, funnelId: related.id, slug: prefix },
+        ]);
         const [task] = await tx
           .insert(Task)
           .values({
@@ -220,6 +235,66 @@ it("excludes private order support from employee unread counts and cursor update
             threadIds: [support.id],
           }),
         ).resolves.toEqual([]);
+        const receiptScope = {
+          subjectId: owner.id,
+          profileId: ownerProfile.id,
+          chatId: chat.id,
+          threadId: support.id,
+          messageIds: [supportMessage.id, workMessage.id],
+        };
+        expect(await repository.authoredThreadMessages(receiptScope)).toEqual(
+          new Set([supportMessage.id]),
+        );
+        expect(
+          await repository.authoredThreadMessages({
+            ...receiptScope,
+            subjectId: employee.id,
+            profileId: employeeProfile.id,
+          }),
+        ).toEqual(new Set());
+        expect(
+          await repository.authoredThreadMessages({
+            ...receiptScope,
+            subjectId: buyer.id,
+          }),
+        ).toEqual(new Set());
+        expect(
+          await repository.authoredThreadMessages({
+            ...receiptScope,
+            threadId: discussion.id,
+          }),
+        ).toEqual(new Set());
+
+        const presenceScope = {
+          subjectId: owner.id,
+          profileId: ownerProfile.id,
+          chatId: chat.id,
+          threadId: support.id,
+        };
+        const members = await repository.threadPresenceMembers(presenceScope);
+        expect(new Set(members.map((member) => member.profileId))).toEqual(
+          new Set([buyerProfile.id, ownerProfile.id]),
+        );
+        await expect(
+          repository.threadPresenceMembers({
+            ...presenceScope,
+            subjectId: employee.id,
+            profileId: employeeProfile.id,
+          }),
+        ).rejects.toThrow("unavailable");
+        await expect(
+          repository.threadPresenceMembers({
+            ...presenceScope,
+            profileId: buyerProfile.id,
+          }),
+        ).rejects.toThrow("unavailable");
+        await expect(
+          repository.threadPresenceMembers({
+            ...presenceScope,
+            threadId: randomUUID(),
+          }),
+        ).rejects.toThrow("unavailable");
+
         const supportMarker = {
           chatId: chat.id,
           threadId: support.id,
@@ -293,13 +368,11 @@ it("excludes private order support from employee unread counts and cursor update
   ).rejects.toBe(rollback);
 });
 
-it("counts incoming messages using independent monotonic read cursors", async () => {
+it("counts exact unread messages independently for each profile", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   postgres = getPostgresClient();
   const db = getDrizzle({});
-  const activity = new Service({
-    repository: new Repository(new Configuration()),
-  });
+  const activity = new Service(activitySubject());
   const rollback = new Error("Rollback Social unread fixtures");
   const prefix = `unread-${randomUUID()}`;
   const start = new Date("2026-01-01T12:00:00.000Z");
@@ -451,6 +524,89 @@ it("counts incoming messages using independent monotonic read cursors", async ()
         ).resolves.toEqual([
           expect.objectContaining({ id: unrelated.id, unreadCount: 1 }),
         ]);
+
+        const [secondProfile] = await tx
+          .insert(Profile)
+          .values({ slug: prefix + "-second-profile" })
+          .returning();
+        await tx.insert(SubjectProfile).values({
+          subjectId: reader.id,
+          socialModuleProfileId: secondProfile.id,
+        });
+        await tx
+          .insert(ProfileChat)
+          .values({ chatId: chat.id, profileId: secondProfile.id });
+        const [agentProfile] = await tx
+          .insert(Profile)
+          .values({
+            slug: prefix + "-ai-presence",
+            variant: "artificial-intelligence",
+          })
+          .returning();
+        await tx.insert(SubjectProfile).values({
+          subjectId: other.id,
+          socialModuleProfileId: agentProfile.id,
+        });
+        await tx
+          .insert(ProfileChat)
+          .values({ chatId: chat.id, profileId: agentProfile.id });
+        const members = await activity.subject.repository.threadPresenceMembers(
+          {
+            subjectId: reader.id,
+            profileId: secondProfile.id,
+            chatId: chat.id,
+            threadId: thread.id,
+          },
+        );
+        expect(
+          members.filter((member) => member.subjectId === reader.id),
+        ).toHaveLength(2);
+        expect(
+          members.some((member) => member.profileId === agentProfile.id),
+        ).toBe(false);
+        const readAs = (profileId: string, messageId: string) =>
+          activity.markRead({
+            subjectId: reader.id,
+            chatId: chat.id,
+            threadId: thread.id,
+            profileId,
+            messageId,
+          });
+        await expect(markRead(newest.id)).rejects.toThrow(
+          "Select a reader profile",
+        );
+        await expect(readAs(otherProfile.id, newest.id)).rejects.toThrow(
+          "unavailable",
+        );
+        await expect(
+          readAs(secondProfile.id, newest.id),
+        ).resolves.toMatchObject({ unreadCount: 3 });
+        await expect(
+          readAs(secondProfile.id, newest.id),
+        ).resolves.toMatchObject({ unreadCount: 3 });
+        await expect(
+          activity.forThreads(reader.id, chat.id, [thread], readerProfile.id),
+        ).resolves.toMatchObject([
+          { unreadCount: 1, lastMessageAuthorId: otherProfile.id },
+        ]);
+        await expect(
+          tx
+            .select({ profileId: ProfileMessage.profileId })
+            .from(ProfileMessage)
+            .where(
+              and(
+                eq(ProfileMessage.variant, "read"),
+                eq(ProfileMessage.messageId, newest.id),
+              ),
+            ),
+        ).resolves.toEqual([{ profileId: secondProfile.id }]);
+        await tx
+          .update(Message)
+          .set({ variant: "hidden" })
+          .where(eq(Message.id, newest.id));
+        await expect(readAs(readerProfile.id, newest.id)).rejects.toThrow(
+          "unavailable",
+        );
 
         throw rollback;
       }),

@@ -26,6 +26,7 @@ export function StorefrontProducts({
         {ru ? "Товары магазина" : "Store products"}
       </h1>
       <EcommerceModuleStoresToProducts
+        language={language}
         isServer={false}
         variant="find"
         apiProps={{
@@ -58,6 +59,7 @@ export function StorefrontProducts({
               <div className="grid gap-4 lg:grid-cols-2">
                 {ids.map((productId) => (
                   <EcommerceModuleProduct
+                    language={language}
                     key={productId}
                     isServer={false}
                     variant="find"

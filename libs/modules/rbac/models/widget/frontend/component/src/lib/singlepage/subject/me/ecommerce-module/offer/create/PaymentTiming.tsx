@@ -4,21 +4,22 @@ import { Select } from "@sps/ui-adapter";
 import { useId } from "react";
 
 type OfferSettings = ICatalogContext["offers"][number]["settings"];
-export type TPaymentTiming = "in-cart" | "after-acceptance";
+export type TPaymentTiming = "in-cart" | "fixed-result" | "metered";
 
 export function offerPaymentTiming(settings: OfferSettings): TPaymentTiming {
-  return settings.requiresResultAcceptance ? "after-acceptance" : "in-cart";
+  return settings.workPaymentMode ?? "in-cart";
 }
 
 export function offerPaymentSettings(
   timing: string,
   previous: OfferSettings = {},
 ): OfferSettings {
-  return {
-    ...previous,
-    requiresResultAcceptance: timing === "after-acceptance",
-    ...(timing === "after-acceptance" && { standalone: true }),
-  };
+  if (timing === "in-cart") {
+    const { workPaymentMode, ...settings } = previous;
+    return settings;
+  }
+  if (timing === "metered") return previous;
+  return { ...previous, standalone: true, workPaymentMode: "fixed-result" };
 }
 
 interface IPaymentTimingProps {
@@ -48,15 +49,16 @@ export function PaymentTiming({
         defaultValue={timing}
         onValueChange={(value) => onChange?.(value as TPaymentTiming)}
         options={[
+          ...(timing === "metered"
+            ? [{ value: "metered", label: ru ? "По расходу" : "Usage-based" }]
+            : []),
           {
             value: "in-cart",
             label: ru ? "При оформлении заказа" : "At checkout",
           },
           {
-            value: "after-acceptance",
-            label: ru
-              ? "После приёмки результата"
-              : "After accepting the result",
+            value: "fixed-result",
+            label: ru ? "По счёту за результат" : "Result invoice",
           },
         ]}
       />

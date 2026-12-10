@@ -1,3 +1,4 @@
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import type { Service as SubjectService } from "../../index";
 
 export interface IChatActivity {
@@ -7,12 +8,29 @@ export interface IChatActivity {
 
 const emptyActivity: IChatActivity = { lastMessageAt: null, unreadCount: 0 };
 
-export class Service {
-  constructor(readonly subject: Pick<SubjectService, "repository">) {}
+interface ISubject {
+  repository: SubjectService["repository"];
+  modules: {
+    social: {
+      profilesToMessages: Pick<
+        SubjectService["modules"]["social"]["profilesToMessages"],
+        "markRead"
+      >;
+    };
+  };
+}
 
-  async forChats<T extends { id: string }>(subjectId: string, chats: T[]) {
+export class Service {
+  constructor(readonly subject: ISubject) {}
+
+  async forChats<T extends { id: string }>(
+    subjectId: string,
+    chats: T[],
+    profileId?: string,
+  ) {
     const activity = await this.subject.repository.socialThreadActivity({
       subjectId,
+      profileId,
       chatIds: chats.map(({ id }) => id),
     });
     const activityByChat = new Map<string, IChatActivity>();
@@ -36,9 +54,11 @@ export class Service {
     subjectId: string,
     chatId: string,
     threads: T[],
+    profileId?: string,
   ) {
     const activity = await this.subject.repository.socialThreadActivity({
       subjectId,
+      profileId,
       chatIds: [chatId],
       threadIds: threads.map(({ id }) => id),
     });
@@ -65,12 +85,25 @@ export class Service {
   async markRead(input: {
     subjectId: string;
     chatId: string;
+    profileId?: string;
     threadId: string;
     messageId: string;
   }) {
-    await this.subject.repository.advanceSocialThreadReadCursor(input);
+    const profileId = await withConsistencyTransaction(
+      this.subject.repository.db,
+      async () => {
+        const reader =
+          await this.subject.repository.readableMessageProfile(input);
+        await this.subject.modules.social.profilesToMessages.markRead({
+          profileId: reader,
+          messageId: input.messageId,
+        });
+        return reader;
+      },
+    );
     const activity = await this.subject.repository.socialThreadActivity({
       subjectId: input.subjectId,
+      profileId,
       chatIds: [input.chatId],
     });
     return {

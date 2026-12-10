@@ -113,8 +113,14 @@ pull_image_once() {
   local response_file="$2"
   local curl_status=0
   local pull_errors
+  local digest
 
   : > "$response_file"
+  if [[ "$IMAGE_TAG" == *@* ]]; then
+    digest="${IMAGE_TAG##*@}"
+  else
+    digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image_repository:$IMAGE_TAG") || return 1
+  fi
   curl \
     --fail-with-body \
     --silent \
@@ -123,8 +129,7 @@ pull_image_once() {
     --get \
     --header "Authorization: Bearer $portainer_jwt" \
     --header "X-Registry-Auth: $registry_auth" \
-    --data-urlencode "fromImage=$image_repository" \
-    --data-urlencode "tag=$IMAGE_TAG" \
+    --data-urlencode "fromImage=$image_repository@$digest" \
     "$portainer_url/api/endpoints/$portainer_endpoint_id/docker/images/create" \
     > "$response_file" || curl_status=$?
 

@@ -43,8 +43,12 @@ export default async function RootLayout({
         className={`${fonts.defaultFont.variable} ${fonts.primaryFont.variable}`}
       >
         <CookiesProvider>
-          <RbacSubject isServer={false} variant="authentication-init-default" />
-          <Revalidation isServer={true} />
+          <RbacSubject
+            language={language}
+            isServer={false}
+            variant="authentication-init-default"
+          />
+          <Revalidation language={language} isServer={true} />
           <div className="relative">
             {children}
             <Toaster />

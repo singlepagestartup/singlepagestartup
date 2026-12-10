@@ -1,0 +1,15 @@
+{
+  "id": "f6b6d294-270e-4a59-859a-33251331ab8f",
+  "createdAt": "2026-12-02T00:13:46.290Z",
+  "updatedAt": "2026-12-02T00:46:42.689Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "configurationKey": "",
+  "settings": {
+    "closedForNewOrders": true
+  },
+  "sku": "wallet-million-tokens",
+  "storeId": "92aefa1f-247b-49a9-b1b9-c8029cc840dc",
+  "productId": "ef14fd8c-98ad-4fd6-b148-d9a0fc2dc70d"
+}

@@ -17,8 +17,8 @@
     "ru": "Сравнение предложений с источниками и выводами"
   },
   "description": {
-    "en": "Market researcher. Inputs: Audience, region and links to comparable offers. Request changes to the preview before accepting and paying.",
-    "ru": "Исследователь рынка. Для работы: Аудитория, регион и ссылки на сопоставимые предложения. После просмотра результата можно запросить правки. Оплата после приёмки."
+    "en": "Market researcher. Inputs: Audience, region and links to comparable offers. Review the draft in the order chat. After payment, you can request changes there.",
+    "ru": "Исследователь рынка. Для работы: Аудитория, регион и ссылки на сопоставимые предложения. Черновик придёт в чат заказа. После оплаты там же можно запросить правки."
   },
   "adminTitle": "xenogeneic red whitefish"
 }

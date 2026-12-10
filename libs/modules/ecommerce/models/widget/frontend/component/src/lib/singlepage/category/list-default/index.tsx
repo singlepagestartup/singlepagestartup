@@ -11,7 +11,7 @@ import { Component as Skeleton } from "./Skeleton";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
-      Skeleton={<Skeleton />}
+      Skeleton={<Skeleton language={props.language} />}
       Component={ChildComponent as any}
       Provider={Provider}
       clientApi={clientApi}

@@ -1,6 +1,10 @@
+import { getKnowledgeConfiguration } from "@sps/knowledge/backend/app/api/src/lib/configuration";
+import { createKnowledgeEmbeddingClient } from "@sps/knowledge/backend/app/api/src/lib/embedding";
+import type { IStoreEmployeeTrainingScope } from "../../../crm/workspace/employees";
 import { readKnowledgeUserContext } from "@sps/shared-utils";
 import { createHash, randomUUID } from "node:crypto";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
+import { MediaService } from "@sps/knowledge/backend/app/api/src/lib/service/media";
 import type { Service as Subject } from "../../../index";
 import { criteria } from "../../../ecommerce/customer-work/utils";
 
@@ -24,7 +28,63 @@ export class Service {
     });
   }
 
-  async create(actorId: string, input: ISaveSource) {
+  async knowledgeFor(
+    employee?: Pick<IStoreEmployeeTrainingScope, "storeId" | "subjectId">,
+  ) {
+    if (!employee) return this.knowledge;
+    const { storeId, subjectId } = employee;
+    const config = getKnowledgeConfiguration().embedding;
+    if (config.provider === "llm") {
+      throw new Error(
+        "Configuration error. Employee knowledge requires an OpenAI or OpenRouter embedding index",
+      );
+    }
+    const providers = this.subject.providerConnections;
+    const binding = await providers.resolve(storeId, subjectId, "embedding", {
+      provider: config.provider,
+      modelId: config.model,
+    });
+    const embeddingClient = createKnowledgeEmbeddingClient(config, (start) =>
+      providers.sendRequest(storeId, subjectId, binding, start),
+    );
+    const source = this.subject.modules.knowledge.source;
+    const media = new MediaService({
+      readFile: (file) => source.readFileBytes(file),
+      resolveModel: async (capability) => {
+        const selected = await providers.resolve(
+          storeId,
+          subjectId,
+          capability,
+          { provider: binding.provider },
+          "knowledge-material",
+        );
+        if (
+          selected.provider !== binding.provider ||
+          selected.connectionId !== binding.connectionId ||
+          selected.identityId !== binding.identityId ||
+          selected.version !== binding.version
+        ) {
+          throw new Error(
+            "Conflict error. Agent provider credential changed during Knowledge file analysis",
+          );
+        }
+        return {
+          provider: selected.provider,
+          model: selected.model,
+          maxOutputTokens: selected.terms.maxOutputTokens,
+          sendRequest: (start) =>
+            providers.sendRequest(storeId, subjectId, binding, start),
+        };
+      },
+    });
+    return new KnowledgeService({ source, embeddingClient, media });
+  }
+
+  async create(
+    actorId: string,
+    input: ISaveSource,
+    knowledge = this.knowledge,
+  ) {
     return this.subject.repository.withSubjectLock(
       { subjectId: actorId, savepoint: true },
       async () => {
@@ -58,28 +118,33 @@ export class Service {
             }
             return { source };
           }
-          return this.edit({
-            sourceId: source.id,
-            title: input.title,
-            content: input.content,
-            files: input.files,
-          });
+          return this.edit(
+            {
+              sourceId: source.id,
+              title: input.title,
+              content: input.content,
+              files: input.files,
+            },
+            knowledge,
+          );
         }
-        return this.index(source.id);
+        return this.index(source.id, knowledge);
       },
     );
   }
 
-  async edit(input: {
-    sourceId: string;
-    title: string;
-    content: string;
-    expectedContentHash?: string;
-    expectedTitle?: string;
-    files?: File[];
-    removeFileIds?: string[];
-  }) {
-    const knowledge = this.knowledge;
+  async edit(
+    input: {
+      sourceId: string;
+      title: string;
+      content: string;
+      expectedContentHash?: string;
+      expectedTitle?: string;
+      files?: File[];
+      removeFileIds?: string[];
+    },
+    knowledge = this.knowledge,
+  ) {
     return knowledge.source.withTransaction(async (scope) => {
       const [current] = await scope.lock([input.sourceId]);
       if (!current) {
@@ -193,9 +258,9 @@ export class Service {
     return source;
   }
 
-  async index(sourceId: string) {
+  async index(sourceId: string, knowledge = this.knowledge) {
     const sources = this.subject.modules.knowledge.source;
-    await this.knowledge.indexAuthorizedSource({ sourceId });
+    await knowledge.indexAuthorizedSource({ sourceId });
     const source = await sources.findById({
       id: sourceId,
     });

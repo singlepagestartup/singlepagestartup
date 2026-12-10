@@ -102,7 +102,7 @@ const sections = [
       ],
       [
         "Деньги и поставка",
-        "AI Chat owns its token revenue and service costs. Development and support time is split equally with Code Framework; other owner work is allocated 80% to AI Chat and 20% to Code Framework. One token costs 0.13 roubles; top-ups are 100, 300, 500, 1,000 or 3,000 roubles without a package discount. Purchased tokens do not expire; cash refunds for purchases are decided case by case. Failed or cancelled AI requests restore all token deductions and have a net charge of zero; the service bears any provider expense.",
+        "AI Chat earns the markup on agent work billed in USD. The bank quotes RUB to USD exchange and collects its published fee. Development and support time is split equally with Code Framework. Other owner work is allocated 80% to AI Chat and 20% to Code Framework.",
       ],
       [
         "Продвижение",
@@ -490,10 +490,7 @@ export default function WorkspaceMap({
                 Ошибочные и отменённые запросы
               </p>
               <p className="mt-1 text-sm leading-5 text-[var(--workspace-brand-muted)]">
-                All deductions are restored, including the initial token and any
-                settlement charge. The net charge is zero; the service pays any
-                provider cost. Cash refunds for top-up purchases remain
-                case-by-case decisions.
+                После расчёта заказа неиспользованный резерв в USD снова доступен на счёте.
               </p>
             </div>
           </aside>

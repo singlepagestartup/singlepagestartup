@@ -1,0 +1,15 @@
+{
+  "id": "b18ccc07-e40d-4fde-ae51-c11d7be71b6c",
+  "createdAt": "2026-12-08T14:44:26.520Z",
+  "updatedAt": "2026-12-08T14:44:26.520Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "reliable-turquoise-eel-9147"
+}

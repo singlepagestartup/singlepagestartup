@@ -149,6 +149,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.attributeKeysToAttributes
           ? props.attributeKeysToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -157,6 +158,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.profilesToAttributes
           ? props.profilesToAttributes({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

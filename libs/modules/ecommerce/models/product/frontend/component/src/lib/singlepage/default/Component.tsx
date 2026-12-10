@@ -3,10 +3,9 @@ import type { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as Gallery } from "../gallery";
 import { Component as Attributes } from "./Attributes";
-import { TipTap } from "@sps/shared-ui-shadcn";
 import Link from "next/link";
 import { internationalization } from "@sps/shared-configuration";
-import { saveLanguageContext } from "@sps/shared-utils";
+import { richTextToPlainText, saveLanguageContext } from "@sps/shared-utils";
 export const Component = memo(function ProductCard(
   props: IComponentPropsExtended,
 ) {
@@ -14,6 +13,9 @@ export const Component = memo(function ProductCard(
     `/ecommerce/products/${props.data.slug}`,
     props.language,
     internationalization.languages,
+  );
+  const shortDescription = richTextToPlainText(
+    props.data.shortDescription?.[props.language],
   );
   return (
     <article
@@ -47,11 +49,10 @@ export const Component = memo(function ProductCard(
               {props.data.title?.[props.language] || props.data.slug}
             </Link>
           </h3>
-          {props.data.shortDescription?.[props.language] && (
-            <TipTap
-              value={props.data.shortDescription[props.language] || ""}
-              className="text-sm leading-6 text-muted-foreground [&_p]:m-0"
-            />
+          {shortDescription && (
+            <p className="whitespace-pre-line text-sm leading-6 text-muted-foreground">
+              {shortDescription}
+            </p>
           )}
         </div>
         {props.priceSlot}

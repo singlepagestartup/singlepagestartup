@@ -1,0 +1,17 @@
+{
+  "id": "a9722e01-10ea-4776-a22c-18092e916023",
+  "createdAt": "2026-12-08T14:45:14.790Z",
+  "updatedAt": "2026-12-08T14:45:14.790Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "fatal-rose-mink-5845"
+}

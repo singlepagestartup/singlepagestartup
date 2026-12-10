@@ -1,0 +1,15 @@
+{
+  "id": "e90d5bd1-cbf4-44c2-830b-c0ab946aeb85",
+  "createdAt": "2026-11-20T00:00:33.893Z",
+  "updatedAt": "2026-11-20T00:00:33.893Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "melodic-apricot-squid-3460"
+}

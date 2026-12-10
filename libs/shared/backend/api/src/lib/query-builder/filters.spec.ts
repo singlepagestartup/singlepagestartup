@@ -6,7 +6,7 @@
  * Then: every request-supplied segment is allow-listed or bound as a parameter.
  */
 
-import { SQL, getOperators } from "drizzle-orm";
+import { SQL, and, eq, getOperators } from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import {
   ALLOWED_FILTER_METHODS,
@@ -18,12 +18,16 @@ import {
 
 const Table = pgCore.pgTable("sl_profile", {
   id: pgCore.uuid("id").primaryKey().defaultRandom(),
+  ownerId: pgCore.uuid("owner_id"),
   slug: pgCore.text("slug"),
   orderIndex: pgCore.integer("order_index"),
   title: pgCore.jsonb("title"),
+  currencyIds: pgCore.uuid("currency_ids").array(),
+  tags: pgCore.text("tags").array(),
 });
 
 const dialect = new pgCore.PgDialect();
+const currencyId = "00000000-0000-4000-8000-000000000448";
 
 function compile(filters: any) {
   return queryBuilder({
@@ -45,7 +49,8 @@ function compileOne(filter: any) {
  * `not` is the one operator drizzle exposes with a single argument, so the
  * filter value never reaches the statement and the parameter list stays empty.
  */
-const plainColumnCases: {
+const columnCases: {
+  column?: string;
   method: IAllowedFilterMethod;
   value?: any;
   sql: string;
@@ -105,6 +110,13 @@ const plainColumnCases: {
     params: ["a", "b"],
   },
   {
+    column: "currencyIds",
+    method: "arrayContains",
+    value: [currencyId],
+    sql: '"sl_profile"."currency_ids" @> $1',
+    params: ['{"' + currencyId + '"}'],
+  },
+  {
     method: "isNull",
     sql: '"sl_profile"."slug" is null',
     params: [],
@@ -117,6 +129,64 @@ const plainColumnCases: {
 ];
 
 describe("Query Builder | Filters", () => {
+  it("applies a single OR group inside the authorization and search conditions", () => {
+    const predicates = compile({
+      and: [{ column: "slug", method: "ilike", value: "draft" }],
+      or: [
+        { column: "id", method: "eq", value: currencyId },
+        { column: "ownerId", method: "eq", value: currencyId },
+      ],
+    });
+    const scope = eq(Table.slug, "default");
+    const query = dialect.sqlToQuery(and(scope, ...(predicates ?? [])) as SQL);
+
+    expect(query.sql).toBe(
+      '("sl_profile"."slug" = $1 and CAST("sl_profile"."slug" AS TEXT) ilike $2 and ("sl_profile"."id" = $3 or "sl_profile"."owner_id" = $4))',
+    );
+    expect(query.params).toEqual([
+      "default",
+      "%draft%",
+      currencyId,
+      currencyId,
+    ]);
+  });
+
+  it("honors the supplied list of projected OR columns", () => {
+    expect(() =>
+      queryBuilder({
+        table: Table,
+        queryFunctions: getOperators(),
+        orColumns: { id: Table.id },
+        filters: {
+          or: [{ column: "ownerId", method: "eq", value: currencyId }],
+        },
+      }),
+    ).toThrow("Validation error. Unknown column 'ownerId'");
+  });
+
+  it.each(
+    [
+      [],
+      {},
+      null,
+      [{ column: "id", method: "ilike", value: currencyId }],
+      [{ column: "id", method: "eq", value: [currencyId] }],
+      [{ column: "id", method: "eq", value: "invalid" }],
+      [{ column: "title->>en", method: "eq", value: currencyId }],
+      [{ column: "currencyIds", method: "eq", value: currencyId }],
+      [
+        { column: "id", method: "eq", value: currencyId },
+        {
+          column: "ownerId",
+          method: "eq",
+          value: "00000000-0000-4000-8000-000000000449",
+        },
+      ],
+    ].map((or) => ({ or })),
+  )("rejects malformed or unsupported OR input $or", ({ or }) => {
+    expect(() => compile({ and: [], or })).toThrow("Validation error.");
+  });
+
   /**
    * BDD Scenario: allow-listed comparison methods.
    *
@@ -124,10 +194,10 @@ describe("Query Builder | Filters", () => {
    * When: the builder compiles the filter.
    * Then: it renders the expected statement and carries the value as a parameter.
    */
-  it.each(plainColumnCases)(
+  it.each(columnCases)(
     "compiles the $method method and binds its value",
-    ({ method, value, sql, params }) => {
-      const query = compileOne({ column: "slug", method, value });
+    ({ column = "slug", method, value, sql, params }) => {
+      const query = compileOne({ column, method, value });
 
       expect(query.sql).toBe(sql);
       expect(query.params).toEqual(params);
@@ -142,9 +212,9 @@ describe("Query Builder | Filters", () => {
    * Then: every allowed method has a compiled case, so none is left untested.
    */
   it("covers every allow-listed method with a compiled case", () => {
-    expect(
-      plainColumnCases.map((filterCase) => filterCase.method).sort(),
-    ).toEqual([...ALLOWED_FILTER_METHODS].sort());
+    expect(columnCases.map((filterCase) => filterCase.method).sort()).toEqual(
+      [...ALLOWED_FILTER_METHODS].sort(),
+    );
   });
 
   /**
@@ -174,6 +244,47 @@ describe("Query Builder | Filters", () => {
     expect(ilike.params).toEqual(["%secret%"]);
     expect(inArray.params).toEqual(["secret"]);
   });
+
+  it("binds a text array as one parameter with its original values", () => {
+    const query = compileOne({
+      column: "tags",
+      method: "arrayContains",
+      value: ["name, another name", 'quoted "name"'],
+    });
+
+    expect(query.sql).toBe('"sl_profile"."tags" @> $1');
+    expect(query.params).toEqual([
+      String.raw`{"name, another name","quoted \"name\""}`,
+    ]);
+  });
+
+  it.each(["slug", "title", "currencyIds->>value"])(
+    "rejects arrayContains on %s instead of dropping the predicate",
+    (column) => {
+      expect(() => {
+        compile({
+          and: [{ column, method: "arrayContains", value: [currencyId] }],
+        });
+      }).toThrow(/^Validation error\./);
+    },
+  );
+
+  it.each([
+    { value: null },
+    { value: [] },
+    { value: currencyId },
+    { value: [null] },
+    { value: ["invalid UUID"] },
+  ])(
+    "rejects an invalid arrayContains filter for a UUID array ($value)",
+    ({ value }) => {
+      expect(() => {
+        compile({
+          and: [{ column: "currencyIds", method: "arrayContains", value }],
+        });
+      }).toThrow(/^Validation error\./);
+    },
+  );
 
   /**
    * BDD Scenario: json key binding.

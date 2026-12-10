@@ -1,0 +1,17 @@
+{
+  "id": "012fa1f0-ce48-4635-af8b-022556e05223",
+  "createdAt": "2026-11-22T18:20:19.216Z",
+  "updatedAt": "2026-11-22T18:20:19.216Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "resonant-aquamarine-dragonfly-5268"
+}

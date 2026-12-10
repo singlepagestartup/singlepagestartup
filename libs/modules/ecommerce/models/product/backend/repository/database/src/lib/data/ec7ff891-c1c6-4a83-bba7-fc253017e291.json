@@ -13,8 +13,8 @@
     "ru": "Настройка AI-чата (демо)"
   },
   "shortDescription": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Optional one-time AI chat setup for trying the cart. This demo tariff does not start an external service.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Необязательная разовая настройка AI-чата для проверки корзины. Демотариф не запускает внешнюю услугу.\"}]}]}"
+    "en": "Optional one-time AI chat setup for trying the cart. This demo tariff does not start an external service.",
+    "ru": "Необязательная разовая настройка AI-чата для проверки корзины. Демотариф не запускает внешнюю услугу."
   },
   "description": {
     "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Optional one-time AI chat setup for trying the cart. This demo tariff does not start an external service.\"}]}]}",

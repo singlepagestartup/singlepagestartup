@@ -1,0 +1,15 @@
+{
+  "id": "4419b313-3824-4ea5-8355-9afe10b98637",
+  "createdAt": "2026-12-08T14:38:28.284Z",
+  "updatedAt": "2026-12-08T14:38:28.284Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "strange-fuchsia-wren-1423"
+}

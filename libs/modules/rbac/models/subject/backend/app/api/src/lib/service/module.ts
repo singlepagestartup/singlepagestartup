@@ -1,3 +1,4 @@
+import { createService as createSubjectsToBillingModuleTransactionsService } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToCrmModuleTasksService } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToSocialModuleChatsService } from "@sps/rbac/relations/subjects-to-social-module-chats/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBillingModuleWalletsService } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
@@ -7,12 +8,12 @@ import { createService as createActionService } from "@sps/rbac/models/action/ba
 import { createService as createIdentityService } from "@sps/rbac/models/identity/backend/app/api/src/lib/bootstrap";
 import { createService as createRoleService } from "@sps/rbac/models/role/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToActionsService } from "@sps/rbac/relations/subjects-to-actions/backend/app/api/src/lib/bootstrap";
-import { createService as createSubjectsToBillingModuleCurrenciesService } from "@sps/rbac/relations/subjects-to-billing-module-currencies/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBillingModulePaymentIntentsService } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToBlogModuleArticlesService } from "@sps/rbac/relations/subjects-to-blog-module-articles/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleOrdersService } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleProductsService } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToEcommerceModuleStoresService } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
+import { createService as createSubjectsToFileStorageModuleFilesService } from "@sps/rbac/relations/subjects-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToIdentitiesService } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToNotificationModuleTopicsService } from "@sps/rbac/relations/subjects-to-notification-module-topics/backend/app/api/src/lib/bootstrap";
 import { createService as createSubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap";
@@ -20,6 +21,9 @@ import { createService as createSubjectsToSocialModuleProfilesService } from "@s
 
 export function createModule(assembly: IAppAssembly) {
   return {
+    get subjectsToBillingModuleTransactions() {
+      return createSubjectsToBillingModuleTransactionsService(assembly);
+    },
     get subjectsToBillingModuleWallets() {
       return createSubjectsToBillingModuleWalletsService(assembly);
     },
@@ -34,9 +38,6 @@ export function createModule(assembly: IAppAssembly) {
     },
     get subjectsToActions() {
       return createSubjectsToActionsService(assembly);
-    },
-    get subjectsToBillingModuleCurrencies() {
-      return createSubjectsToBillingModuleCurrenciesService(assembly);
     },
     get subjectsToBillingModulePaymentIntents() {
       return createSubjectsToBillingModulePaymentIntentsService(assembly);
@@ -59,6 +60,9 @@ export function createModule(assembly: IAppAssembly) {
     },
     get subjectsToEcommerceModuleStores() {
       return createSubjectsToEcommerceModuleStoresService(assembly);
+    },
+    get subjectsToFileStorageModuleFiles() {
+      return createSubjectsToFileStorageModuleFilesService(assembly);
     },
     get subjectsToIdentities() {
       return createSubjectsToIdentitiesService(assembly);

@@ -1,0 +1,17 @@
+{
+  "id": "45cb447a-19d1-4845-8602-6bf5269ec0e0",
+  "createdAt": "2026-12-08T14:53:02.363Z",
+  "updatedAt": "2026-12-08T14:53:02.363Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "flexible-plum-marmoset-92"
+}

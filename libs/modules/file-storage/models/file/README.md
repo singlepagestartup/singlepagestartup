@@ -258,16 +258,12 @@ certificate before sending HTTP data.
 Protected uploads have a File ID and checksum in PostgreSQL. Their bytes live in
 `FILE_STORAGE_PRIVATE_DIRECTORY`, an absolute directory outside public storage.
 The default is `~/.local/share/singlepagestartup/private-files`. Mount the same
-persistent directory on the API, workers and migration process, and back it up
+persistent directory on the API and workers, and back it up
 alongside PostgreSQL. The File service verifies size and SHA-256 on reads.
 
+[RBAC records upload ownership](../../../rbac/relations/subjects-to-file-storage-module-files/README.md).
 The authenticated Subject can download its own upload with
 `GET /api/rbac/subjects/{subjectId}/file-storage-module/files/{fileId}/content`.
 Other Subjects, including staff and agents, need a role with a permission for
 that exact path and HTTP method. Configure `HEAD` separately. Order and thread
 artifact routes continue to check access to the purchase or message.
-
-Stop old writers before running `api:db:migrate` during the upgrade. The
-migration copies historical bytes to the private directory, verifies each
-checksum, preserves File IDs and switches the receipt foreign key. The previous
-table stays in PostgreSQL as `archived_sps_fs_private_file` for recovery.

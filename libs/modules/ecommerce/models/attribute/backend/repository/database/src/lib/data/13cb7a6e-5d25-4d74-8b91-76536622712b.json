@@ -1,0 +1,17 @@
+{
+  "id": "13cb7a6e-5d25-4d74-8b91-76536622712b",
+  "createdAt": "2026-11-22T18:21:17.093Z",
+  "updatedAt": "2026-11-22T18:21:17.093Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "rational-amber-jaguar-5640"
+}

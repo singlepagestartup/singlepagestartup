@@ -1,0 +1,17 @@
+{
+  "id": "265b92af-f03d-4d70-92e7-f9067dd12390",
+  "createdAt": "2026-12-08T14:46:07.753Z",
+  "updatedAt": "2026-12-08T14:46:07.753Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "recent-fuchsia-mule-4498"
+}

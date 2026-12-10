@@ -1,0 +1,15 @@
+{
+  "id": "68fddf5c-3482-4038-a7af-46de71d17f41",
+  "createdAt": "2026-12-02T18:55:00.373Z",
+  "updatedAt": "2026-12-02T18:55:00.373Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "hilarious-coffee-narwhal-4195"
+}

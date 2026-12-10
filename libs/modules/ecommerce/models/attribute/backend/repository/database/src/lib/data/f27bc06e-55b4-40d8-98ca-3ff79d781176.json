@@ -1,0 +1,17 @@
+{
+  "id": "f27bc06e-55b4-40d8-98ca-3ff79d781176",
+  "createdAt": "2026-12-08T14:43:14.843Z",
+  "updatedAt": "2026-12-08T14:43:14.843Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "fragile-silver-porcupine-9703"
+}

@@ -4,6 +4,8 @@ import { Hono } from "hono";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { route } from "@sps/rbac/models/subject/sdk/model";
 import { Handler } from "./storefront";
+import { Handler as CustomerWork } from "../ecommerce-module/customer-work";
+import { Service as Storefront } from "../../../service/singlepage/ecommerce/customer-work/storefront";
 
 const operationKey = "9f5bd751-6022-4595-9a9c-17c176a6bdbe";
 const messageId = "ca0617ff-b241-4203-b786-e84d6f378bd8";
@@ -12,14 +14,16 @@ const host = "http://api.test";
 function fixture() {
   const telegramStorefrontCustomer = jest
     .fn()
-    .mockResolvedValue({ id: "buyer" });
+    .mockResolvedValue({ id: "buyer", senderAccessToken: "buyer-access" });
   const dialog = jest.fn().mockResolvedValue({
     conversation: { taskId: "task" },
   });
   const app = new Hono();
-  const handler = new Handler({
+  const storefront = new Storefront({} as never);
+  jest.spyOn(storefront, "dialog").mockImplementation(dialog);
+  const subject = {
     telegramStorefrontCustomer,
-    storefront: { dialog },
+    storefront,
     modules: {
       notification: {
         notification: {
@@ -32,15 +36,85 @@ function fixture() {
         },
       },
     },
-  } as never);
+  };
+  const handler = new Handler(subject as never);
+  const web = new CustomerWork(subject as never);
   app.post(route + "/telegram/storefront", (ctx) => handler.execute(ctx));
+  app.post("/:id/storefront/:store", (ctx) => web.storefront(ctx));
   return { telegramStorefrontCustomer, dialog, app };
 }
+
+it("passes each channel's customer JWT to the same consultation dialog", async () => {
+  const { app, dialog } = fixture();
+  const turn = {
+    kind: "text",
+    operationKey,
+    language: "en",
+    text: "Which orders are mine?",
+  };
+  const web = await app.request("/buyer/storefront/primary", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer web-buyer-access",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ operation: "dialog", turn }),
+  });
+  expect(web.status).toBe(200);
+  const body = new FormData();
+  body.set(
+    "data",
+    JSON.stringify({
+      ...turn,
+      fromId: "9",
+      chatId: "9",
+      telegramMessageId: "2",
+    }),
+  );
+  const telegram = await app.request(route + "/telegram/storefront", {
+    method: "POST",
+    body,
+  });
+  expect(telegram.status).toBe(200);
+  expect(dialog).toHaveBeenNthCalledWith(
+    1,
+    "buyer",
+    turn,
+    expect.objectContaining({
+      scope: "web",
+      senderAccessToken: "web-buyer-access",
+    }),
+  );
+  expect(dialog).toHaveBeenNthCalledWith(
+    2,
+    "buyer",
+    turn,
+    expect.objectContaining({
+      scope: "telegram",
+      senderAccessToken: "buyer-access",
+    }),
+  );
+  body.set(
+    "data",
+    JSON.stringify({
+      ...turn,
+      fromId: "9",
+      chatId: "10",
+      telegramMessageId: "2",
+    }),
+  );
+  const wrongChat = await app.request(route + "/telegram/storefront", {
+    method: "POST",
+    body,
+  });
+  expect(wrongChat.status).toBe(403);
+  expect(dialog).toHaveBeenCalledTimes(2);
+});
 
 it.each([1, 2])(
   "forwards %i SDK-encoded attachments to a shared chat turn",
   async (count) => {
-    const { app, dialog } = fixture();
+    const { app, dialog, telegramStorefrontCustomer } = fixture();
     const fetch = jest
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) =>
@@ -66,6 +140,8 @@ it.each([1, 2])(
         },
       });
       expect(result.conversation?.taskId).toBe("task");
+      expect(telegramStorefrontCustomer).toHaveBeenCalledWith("9", true);
+      expect(JSON.stringify(result)).not.toContain("buyer-access");
       const [buyer, turn, options] = dialog.mock.calls[0];
       expect(buyer).toBe("buyer");
       expect(turn).toEqual({
@@ -76,6 +152,7 @@ it.each([1, 2])(
       });
       expect(options).toMatchObject({
         scope: "telegram",
+        senderAccessToken: "buyer-access",
         sourceSystemId: "telegram-storefront:9:5",
       });
       const received = options.files as File[];
@@ -132,6 +209,7 @@ it("resolves a Telegram callback and refuses a client-supplied Social message ID
         telegramMessageId: "91",
       },
     });
+    expect(telegramStorefrontCustomer).toHaveBeenCalledWith("9", false);
     expect(dialog).toHaveBeenCalledWith(
       "buyer",
       {

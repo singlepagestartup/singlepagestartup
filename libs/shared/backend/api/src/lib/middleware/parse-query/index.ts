@@ -46,22 +46,23 @@ export class Middleware {
         parsedQuery.offset = offset;
         parsedQuery.limit = limit;
 
-        // Parse JSON strings in filters
-        if (filters) {
-          const filtersObj = filters as { and?: string | unknown[] };
-          if (typeof filtersObj.and === "string") {
+        parsedQuery.filters = filters;
+        if (filters && typeof filters === "object" && !Array.isArray(filters)) {
+          for (const group of ["and", "or"] as const) {
+            const value = filters[group];
+            if (typeof value !== "string") {
+              continue;
+            }
             try {
+              const decoded = JSON.parse(value);
               parsedQuery.filters = {
-                and: JSON.parse(filtersObj.and),
+                ...parsedQuery.filters,
+                [group]: decoded,
               };
             } catch {
-              parsedQuery.filters = filters;
+              // Preserve invalid values for the filter builder to reject.
             }
-          } else {
-            parsedQuery.filters = filters;
           }
-        } else {
-          parsedQuery.filters = filters;
         }
 
         // Parse JSON strings in orderBy

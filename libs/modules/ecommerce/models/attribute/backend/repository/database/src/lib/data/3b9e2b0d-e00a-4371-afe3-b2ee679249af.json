@@ -1,0 +1,17 @@
+{
+  "id": "3b9e2b0d-e00a-4371-afe3-b2ee679249af",
+  "createdAt": "2026-11-20T00:25:30.412Z",
+  "updatedAt": "2026-11-20T00:25:30.412Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "prime-coffee-octopus-3822"
+}

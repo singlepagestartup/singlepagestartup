@@ -1,0 +1,15 @@
+{
+  "id": "e8c63f73-80bd-46e7-a541-e3920b08ae06",
+  "createdAt": "2026-12-08T13:26:14.169Z",
+  "updatedAt": "2026-12-08T13:26:14.169Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "secondary-blush-blackbird-9969"
+}

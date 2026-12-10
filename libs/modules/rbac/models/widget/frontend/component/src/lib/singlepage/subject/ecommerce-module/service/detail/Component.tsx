@@ -18,6 +18,7 @@ export function Component({
   }
   return (
     <ServiceOffers
+      language={language}
       isServer={isServer}
       ecommerceModuleProductSlug={ecommerceModuleProductSlug}
     >
@@ -60,6 +61,7 @@ export function Component({
                   ecommerceModuleOffer={offer}
                   language={language}
                   showPaymentTiming
+                  tariffInBooking
                 />
               ),
             }}

@@ -9,6 +9,7 @@ export function Component(props: IContentProps) {
   }
   return (
     <RbacModuleSubject
+      language={props.language}
       isServer={props.isServer}
       variant="find"
       apiProps={{
@@ -29,6 +30,7 @@ export function Component(props: IContentProps) {
         return data?.map((subject, index) => {
           return (
             <RbacModuleSubjectsToEcommerceModuleProducts
+              language={props.language}
               key={subject.id}
               isServer={props.isServer}
               variant="find"
@@ -53,6 +55,7 @@ export function Component(props: IContentProps) {
                       (subjectToEcommerceModuleProduct, index) => {
                         return (
                           <EcommerceModuleProduct
+                            language={props.language}
                             key={subjectToEcommerceModuleProduct.id}
                             isServer={props.isServer}
                             variant="find"

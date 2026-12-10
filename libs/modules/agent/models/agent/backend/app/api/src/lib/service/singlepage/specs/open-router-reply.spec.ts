@@ -1,9 +1,7 @@
 /**
- * BDD Suite: agent OpenRouter reply fallback and prompt gating.
+ * BDD Suite: Telegram system replies and subscription notices.
  *
- * Given: OpenRouter replies can fail downstream or receive empty incoming prompts.
- * When: the agent service handles those reply paths.
- * Then: it skips non-actionable prompts and preserves user-facing fallback replies.
+ * Telegram commands, editor input and subscription notices use the attached message and its thread.
  */
 
 jest.mock("@sps/shared-utils", () => {
@@ -48,27 +46,11 @@ import * as jwt from "hono/jwt";
 
 const mockedSign = jwt.sign as jest.Mock;
 const mockDispatch = jest.fn();
-const assignedWork = {
-  storeId: "store",
-  taskId: "task",
-  eventId: "message",
-  assigneeId: "assistant",
-  assignmentRevision: 1,
-  capability: "text",
-};
 const mockedThreadMessageCreate =
   rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate as jest.Mock;
 const mockedMessageCreate =
   rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdMessageCreate as jest.Mock;
 const mockedSocialMessageUpdate = socialModuleMessageApi.update as jest.Mock;
-const openRouterStatusMetadata = {
-  systemMessage: {
-    version: 1,
-    source: "agent.openrouter.status",
-    excludeFromOpenRouter: true,
-  },
-};
-
 function createService() {
   const service = Object.create(Service.prototype) as Service;
   Object.defineProperty(service, "modules", { value: {} });
@@ -81,49 +63,16 @@ function createService() {
     .mockResolvedValue({
       id: "subject-openrouter",
     });
-  (service as any).telegramBotPremiumMessageWithKeyboardCreate = jest
-    .fn()
-    .mockResolvedValue(undefined);
-  Object.defineProperty(service, "workAttempt", {
-    value: { dispatch: mockDispatch },
-  });
   (service as any).modules.rbac = {
     subject: {
-      customerWork: {
-        pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
-        ack: jest.fn(),
-      },
+      wakeMessage: mockDispatch,
     },
-    rolesToEcommerceModuleProducts: {
-      find: jest.fn().mockResolvedValue([
-        {
-          roleId: "premium-role",
-        },
-      ]),
-    },
-    role: {
-      find: jest.fn().mockResolvedValue([
-        {
-          id: "premium-role",
-          slug: "premium",
-        },
-      ]),
-    },
-    subjectsToRoles: {
-      find: jest.fn().mockResolvedValue([
-        {
-          subjectId: "subject-openrouter",
-          roleId: "premium-role",
-        },
-      ]),
-    },
+    role: { find: jest.fn().mockResolvedValue([]) },
+    subjectsToRoles: { find: jest.fn().mockResolvedValue([]) },
   };
   (service as any).statusMessages = {
-    openRouterNotFoundSubscription: {
-      ru: "Нет активной подписки",
-    },
-    openRouterNotEnoughTokens: {
-      ru: "Недостаточно токенов",
+    workPaymentRequired: {
+      ru: "Проверьте оплату в USD",
     },
     openRouterError: {
       ru: "Ошибка OpenRouter",
@@ -133,9 +82,9 @@ function createService() {
   return service;
 }
 
-describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
+describe("Given: Telegram system replies and subscription notices", () => {
   beforeEach(() => {
-    mockDispatch.mockResolvedValue({ id: "attempt", state: "delivered" });
+    mockDispatch.mockReturnValue(undefined);
     jest.clearAllMocks();
     mockedSign.mockResolvedValue("signed-jwt");
   });
@@ -216,10 +165,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         find: jest.fn().mockResolvedValue([{ subjectId: "bot-subject" }]),
       },
       subject: {
-        customerWork: {
-          pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
-          ack: jest.fn(),
-        },
+        wakeMessage: mockDispatch,
         findById: jest.fn().mockResolvedValue({ id: "bot-subject" }),
       },
     };
@@ -293,10 +239,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         find: jest.fn().mockResolvedValue([{ subjectId: "bot-subject" }]),
       },
       subject: {
-        customerWork: {
-          pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
-          ack: jest.fn(),
-        },
+        wakeMessage: mockDispatch,
         findById: jest.fn().mockResolvedValue({ id: "bot-subject" }),
       },
     };
@@ -393,23 +336,20 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
    * BDD Scenario
    * Given: /assistant remains open on a read-only menu page in a Telegram topic.
    * When: the sender writes an ordinary natural-language prompt.
-   * Then: Agent neither marks it as management traffic nor blocks the AI reply.
+   * Then: Agent leaves the input outside the editor and checks the subscription policy.
    */
-  it("lets ordinary prompts reach AI while the assistant menu is idle", async () => {
+  it("checks the subscription policy for ordinary text while the assistant menu is idle", async () => {
     const service = Object.create(Service.prototype) as Service;
     Object.defineProperty(service, "modules", { value: {} });
     const handleMessage = jest.fn();
-    const openRouterReplyMessageCreate = jest.fn().mockResolvedValue(undefined);
+    const telegramSubscriptionNotice = jest.fn().mockResolvedValue(undefined);
 
     (service as any).modules.rbac = {
       subjectsToSocialModuleProfiles: {
         find: jest.fn().mockResolvedValue([{ subjectId: "reply-subject" }]),
       },
       subject: {
-        customerWork: {
-          pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
-          ack: jest.fn(),
-        },
+        wakeMessage: mockDispatch,
         findById: jest.fn().mockResolvedValue({ id: "reply-subject" }),
       },
     };
@@ -430,8 +370,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
     (service as any).getTelegramAssistantConversation = jest.fn(() => ({
       handleMessage,
     }));
-    (service as any).openRouterReplyMessageCreate =
-      openRouterReplyMessageCreate;
+    (service as any).telegramSubscriptionNotice = telegramSubscriptionNotice;
 
     const commonProps = {
       socialModuleChat: {
@@ -468,7 +407,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
       },
     });
 
-    expect(openRouterReplyMessageCreate).toHaveBeenCalledWith(
+    expect(telegramSubscriptionNotice).toHaveBeenCalledWith(
       expect.objectContaining({
         shouldReplySocialModuleProfile: expect.objectContaining({
           id: "assistant-profile",
@@ -487,11 +426,11 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
    * When: reply generation is considered.
    * Then: Agent stops before resolving a thread or calling the RBAC route.
    */
-  it("skips system-marked prompts before OpenRouter generation", async () => {
+  it("skips system-marked prompts before checking the subscription", async () => {
     const service = createService();
 
     await expect(
-      service.openRouterReplyMessageCreate({
+      service.telegramSubscriptionNotice({
         jwtToken: "caller-jwt",
         rbacModuleSubject: {
           id: "caller-subject",
@@ -527,226 +466,15 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
 
   /**
    * BDD Scenario
-   * Given: the OpenRouter billing layer rejects a follow-up request because the subject is already negative.
-   * When: the agent service catches that route error while replying in-thread.
-   * Then: it posts the not-enough-tokens message and preserves Telegram's premium keyboard.
-   */
-  it("preserves the threaded not-enough-tokens reply and premium upsell flow", async () => {
-    const service = createService();
-    mockedThreadMessageCreate.mockResolvedValue({ id: "insufficient-tokens" });
-
-    mockDispatch.mockRejectedValue(
-      new Error("Payment required. Insufficient available balance"),
-    );
-
-    await expect(
-      service.openRouterReplyMessageCreate({
-        jwtToken: "caller-jwt",
-        rbacModuleSubject: {
-          id: "caller-subject",
-        } as any,
-        shouldReplySocialModuleProfile: {
-          id: "assistant-profile",
-        } as any,
-        socialModuleChat: {
-          id: "chat-1",
-          variant: "telegram",
-        } as any,
-        socialModuleMessage: {
-          id: "message-1",
-          description: "Hello",
-        } as any,
-        messageFromSocialModuleProfile: {
-          id: "sender-profile",
-        } as any,
-      }),
-    ).resolves.toEqual({ id: "insufficient-tokens" });
-
-    expect(mockedThreadMessageCreate).toHaveBeenCalledWith({
-      id: "caller-subject",
-      socialModuleProfileId: "assistant-profile",
-      socialModuleChatId: "chat-1",
-      socialModuleThreadId: "thread-1",
-      data: {
-        description: "Недостаточно токенов",
-        metadata: openRouterStatusMetadata,
-      },
-      options: {
-        headers: {
-          Authorization: "Bearer caller-jwt",
-        },
-      },
-    });
-    expect(
-      (service as any).telegramBotPremiumMessageWithKeyboardCreate,
-    ).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jwtToken: "caller-jwt",
-        socialModuleChat: expect.objectContaining({
-          id: "chat-1",
-        }),
-      }),
-    );
-  });
-
-  it("answers a depleted web chat without a Telegram upsell or a generic error", async () => {
-    const threadId = "thread-1";
-    const service = createService();
-    (service as any).resolveThreadIdForMessageInChat.mockResolvedValue(
-      threadId,
-    );
-    mockDispatch.mockRejectedValue(
-      new Error("Payment required. Insufficient available balance"),
-    );
-    mockedThreadMessageCreate.mockResolvedValue({
-      id: "insufficient-tokens",
-    });
-    mockedMessageCreate.mockResolvedValue({ id: "insufficient-tokens" });
-    await expect(
-      service.openRouterReplyMessageCreate({
-        jwtToken: "caller-jwt",
-        rbacModuleSubject: { id: "caller-subject" } as any,
-        shouldReplySocialModuleProfile: { id: "assistant-profile" } as any,
-        socialModuleChat: { id: "chat-1", variant: "ai-chat" } as any,
-        socialModuleMessage: { id: "message-1", description: "Hello" } as any,
-        messageFromSocialModuleProfile: { id: "sender-profile" } as any,
-      }),
-    ).resolves.toEqual({ id: "insufficient-tokens" });
-    const writer = threadId ? mockedThreadMessageCreate : mockedMessageCreate;
-    expect(writer).toHaveBeenCalledTimes(1);
-    expect(writer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: {
-          description: "Недостаточно токенов",
-          metadata: openRouterStatusMetadata,
-        },
-      }),
-    );
-    expect(
-      (service as any).telegramBotPremiumMessageWithKeyboardCreate,
-    ).not.toHaveBeenCalled();
-  });
-
-  /**
-   * BDD Scenario
-   * Given: the downstream OpenRouter route fails because the runtime cannot verify an upstream certificate.
-   * When: the agent service handles that recoverable OpenRouter failure.
-   * Then: it posts the error into the current thread and does not fail the Telegram webhook.
-   */
-  it("posts recoverable OpenRouter certificate errors without rethrowing", async () => {
-    const service = createService();
-
-    mockDispatch.mockRejectedValue(
-      new Error(
-        "Internal server error: unknown certificate verification error",
-      ),
-    );
-
-    await expect(
-      service.openRouterReplyMessageCreate({
-        jwtToken: "caller-jwt",
-        rbacModuleSubject: {
-          id: "caller-subject",
-        } as any,
-        shouldReplySocialModuleProfile: {
-          id: "assistant-profile",
-        } as any,
-        socialModuleChat: {
-          id: "chat-1",
-        } as any,
-        socialModuleMessage: {
-          id: "message-1",
-          description: "Hello",
-        } as any,
-        messageFromSocialModuleProfile: {
-          id: "sender-profile",
-        } as any,
-      }),
-    ).resolves.toBeUndefined();
-
-    expect(mockedThreadMessageCreate).toHaveBeenCalledWith({
-      id: "caller-subject",
-      socialModuleProfileId: "assistant-profile",
-      socialModuleChatId: "chat-1",
-      socialModuleThreadId: "thread-1",
-      data: {
-        description: "Ошибка OpenRouter",
-        metadata: openRouterStatusMetadata,
-      },
-      options: {
-        headers: {
-          Authorization: "Bearer caller-jwt",
-        },
-      },
-    });
-  });
-
-  /**
-   * BDD Scenario
-   * Given: the downstream OpenRouter route throws the terminal no-valid-response error.
-   * When: the agent service handles that recoverable OpenRouter failure.
-   * Then: it posts one user-facing error message into the current thread and resolves.
-   */
-  it("posts recoverable no-valid-model-response errors without rethrowing", async () => {
-    const service = createService();
-
-    mockDispatch.mockRejectedValue(
-      new Error(
-        "No valid model response received. model=openai/gpt-5.2: generation error",
-      ),
-    );
-
-    await expect(
-      service.openRouterReplyMessageCreate({
-        jwtToken: "caller-jwt",
-        rbacModuleSubject: {
-          id: "caller-subject",
-        } as any,
-        shouldReplySocialModuleProfile: {
-          id: "assistant-profile",
-        } as any,
-        socialModuleChat: {
-          id: "chat-1",
-        } as any,
-        socialModuleMessage: {
-          id: "message-1",
-          description: "Hello",
-        } as any,
-        messageFromSocialModuleProfile: {
-          id: "sender-profile",
-        } as any,
-      }),
-    ).resolves.toBeUndefined();
-
-    expect(mockedThreadMessageCreate).toHaveBeenCalledTimes(1);
-    expect(mockedThreadMessageCreate).toHaveBeenCalledWith({
-      id: "caller-subject",
-      socialModuleProfileId: "assistant-profile",
-      socialModuleChatId: "chat-1",
-      socialModuleThreadId: "thread-1",
-      data: {
-        description: "Ошибка OpenRouter",
-        metadata: openRouterStatusMetadata,
-      },
-      options: {
-        headers: {
-          Authorization: "Bearer caller-jwt",
-        },
-      },
-    });
-  });
-
-  /**
-   * BDD Scenario
    * Given: a Telegram-origin social message has no text description because the user only sent an attachment.
    * When: the agent service considers that message for an OpenRouter reply.
    * Then: it skips generation without calling OpenRouter or writing an error message.
    */
-  it("skips empty incoming prompts before OpenRouter generation", async () => {
+  it("skips empty incoming prompts before checking the subscription", async () => {
     const service = createService();
 
     await expect(
-      service.openRouterReplyMessageCreate({
+      service.telegramSubscriptionNotice({
         jwtToken: "caller-jwt",
         rbacModuleSubject: {
           id: "caller-subject",
@@ -779,22 +507,19 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
    * BDD Scenario
    * Given: an automatic AI profile is selected in either a normal or Knowledge chat.
    * When: the agent dispatches the new message.
-   * Then: both variants use the single OpenRouter reaction flow.
+   * Then: the adapter only considers a Telegram subscription notice.
    */
   it.each([
     ["default", "social-profile"],
     ["knowledge", "chat-gpt-knowledge-profile"],
   ])(
-    "routes %s chat AI profiles through OpenRouter only",
+    "only checks the Telegram notice for the %s chat AI profile",
     async (chatVariant, profileSlug) => {
       const service = Object.create(Service.prototype) as Service;
       Object.defineProperty(service, "modules", { value: {} });
-      const openRouterReplyMessageCreate = jest
-        .fn()
-        .mockResolvedValue(undefined);
+      const telegramSubscriptionNotice = jest.fn().mockResolvedValue(undefined);
 
-      (service as any).openRouterReplyMessageCreate =
-        openRouterReplyMessageCreate;
+      (service as any).telegramSubscriptionNotice = telegramSubscriptionNotice;
 
       (service as any).modules.rbac = {
         subjectsToSocialModuleProfiles: {
@@ -805,10 +530,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
           ]),
         },
         subject: {
-          customerWork: {
-            pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
-            ack: jest.fn(),
-          },
+          wakeMessage: mockDispatch,
           findById: jest.fn().mockResolvedValue({
             id: "rbac-subject",
           }),
@@ -834,7 +556,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         } as any,
       });
 
-      expect(openRouterReplyMessageCreate).toHaveBeenCalledWith(
+      expect(telegramSubscriptionNotice).toHaveBeenCalledWith(
         expect.objectContaining({
           jwtToken: "signed-jwt",
           rbacModuleSubject: expect.objectContaining({
@@ -852,12 +574,12 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
    * BDD Scenario
    * Given: one Telegram sender has an active assistant editor while another sender does not.
    * When: the Agent dispatches ordinary messages from both senders to an AI profile.
-   * Then: the active editor input suppresses OpenRouter and the unrelated message keeps the normal AI flow.
+   * Then: only the other sender reaches the subscription policy.
    */
-  it("suppresses OpenRouter only for the active Telegram editor key", async () => {
+  it("skips the subscription notice only for the active Telegram editor key", async () => {
     const service = Object.create(Service.prototype) as Service;
     Object.defineProperty(service, "modules", { value: {} });
-    const openRouterReplyMessageCreate = jest.fn().mockResolvedValue(undefined);
+    const telegramSubscriptionNotice = jest.fn().mockResolvedValue(undefined);
     const getConversation = jest
       .fn()
       .mockImplementation(async (key: { senderProfileId: string }) =>
@@ -872,8 +594,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
           : undefined,
       );
 
-    (service as any).openRouterReplyMessageCreate =
-      openRouterReplyMessageCreate;
+    (service as any).telegramSubscriptionNotice = telegramSubscriptionNotice;
     (service as any).telegramConversationRuntime = {
       get: getConversation,
     };
@@ -894,10 +615,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         ]),
       },
       subject: {
-        customerWork: {
-          pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
-          ack: jest.fn(),
-        },
+        wakeMessage: mockDispatch,
         findById: jest.fn().mockResolvedValue({
           id: "rbac-subject",
         }),
@@ -938,8 +656,8 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
     });
 
     expect(getConversation).toHaveBeenCalledTimes(2);
-    expect(openRouterReplyMessageCreate).toHaveBeenCalledTimes(1);
-    expect(openRouterReplyMessageCreate).toHaveBeenCalledWith(
+    expect(telegramSubscriptionNotice).toHaveBeenCalledTimes(1);
+    expect(telegramSubscriptionNotice).toHaveBeenCalledWith(
       expect.objectContaining({
         socialModuleMessage: expect.objectContaining({
           id: "message-2",
@@ -960,13 +678,12 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
   it("routes direct /learn only to an artificial-intelligence profile", async () => {
     const service = Object.create(Service.prototype) as Service;
     Object.defineProperty(service, "modules", { value: {} });
-    const openRouterReplyMessageCreate = jest.fn().mockResolvedValue(undefined);
+    const telegramSubscriptionNotice = jest.fn().mockResolvedValue(undefined);
     const telegramBotCommandReplyMessageCreate = jest
       .fn()
       .mockResolvedValue(undefined);
 
-    (service as any).openRouterReplyMessageCreate =
-      openRouterReplyMessageCreate;
+    (service as any).telegramSubscriptionNotice = telegramSubscriptionNotice;
     (service as any).telegramBotCommandReplyMessageCreate =
       telegramBotCommandReplyMessageCreate;
 
@@ -979,10 +696,7 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
         ]),
       },
       subject: {
-        customerWork: {
-          pendingForMessage: jest.fn().mockResolvedValue(assignedWork),
-          ack: jest.fn(),
-        },
+        wakeMessage: mockDispatch,
         findById: jest.fn().mockResolvedValue({
           id: "rbac-subject",
         }),
@@ -1019,12 +733,12 @@ describe("Given: agent OpenRouter reply fallback and prompt gating", () => {
       } as any,
     });
 
-    expect(openRouterReplyMessageCreate).toHaveBeenCalledTimes(1);
+    expect(telegramSubscriptionNotice).toHaveBeenCalledTimes(1);
     expect(telegramBotCommandReplyMessageCreate).not.toHaveBeenCalled();
   });
 });
 
-describe("Given web AI Chat uses token billing and Telegram uses subscription gates", () => {
+describe("Given web AI Chat uses wallet billing and Telegram checks channel membership", () => {
   const props = (variant: string) =>
     ({
       jwtToken: "caller-jwt",
@@ -1058,15 +772,15 @@ describe("Given web AI Chat uses token billing and Telegram uses subscription ga
   beforeEach(() => {
     jest.clearAllMocks();
     mockedSign.mockResolvedValue("signed-jwt");
-    mockDispatch.mockResolvedValue({ id: "attempt", state: "delivered" });
+    mockDispatch.mockReturnValue(undefined);
   });
-  it("dispatches the assigned work from a web chat without a tariff membership", async () => {
-    await withoutSubscription().openRouterReplyMessageCreate(props("ai-chat"));
-    expect(mockDispatch).toHaveBeenCalledWith(assignedWork);
+  it("leaves ordinary web messages to Subject delivery", async () => {
+    await withoutSubscription().telegramSubscriptionNotice(props("ai-chat"));
+    expect(mockDispatch).not.toHaveBeenCalled();
     expect(mockedThreadMessageCreate).not.toHaveBeenCalled();
   });
   it("When a Telegram member lacks required channel membership Then its channel gate still applies", async () => {
-    await withoutSubscription().openRouterReplyMessageCreate(props("telegram"));
+    await withoutSubscription().telegramSubscriptionNotice(props("telegram"));
     expect(mockDispatch).not.toHaveBeenCalled();
     expect(mockedThreadMessageCreate).toHaveBeenCalledWith(
       expect.objectContaining({

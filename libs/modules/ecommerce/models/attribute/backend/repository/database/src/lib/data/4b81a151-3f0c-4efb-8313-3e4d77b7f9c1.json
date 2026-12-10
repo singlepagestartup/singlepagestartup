@@ -1,0 +1,17 @@
+{
+  "id": "4b81a151-3f0c-4efb-8313-3e4d77b7f9c1",
+  "createdAt": "2026-11-19T23:57:27.868Z",
+  "updatedAt": "2026-11-19T23:57:27.868Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "steady-indigo-heron-1866"
+}

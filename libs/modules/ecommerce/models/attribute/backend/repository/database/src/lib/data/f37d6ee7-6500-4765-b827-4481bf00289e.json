@@ -1,0 +1,17 @@
+{
+  "id": "f37d6ee7-6500-4765-b827-4481bf00289e",
+  "createdAt": "2026-12-08T14:38:26.022Z",
+  "updatedAt": "2026-12-08T14:38:26.022Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "intact-ivory-goat-6795"
+}

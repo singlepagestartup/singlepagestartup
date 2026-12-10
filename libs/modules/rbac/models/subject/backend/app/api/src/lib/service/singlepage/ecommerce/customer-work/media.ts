@@ -90,8 +90,17 @@ export async function storeCustomerWorkAttachment(
   const typed =
     isCustomerWorkImage(attachment) || attachment.mimeType === "audio/wav";
   const record = typed
-    ? await storage.write({ ...attachment, ownerId })
-    : await storage.writeOpaque({ ...attachment, ownerId });
+    ? await storage.write(attachment)
+    : await storage.writeOpaque(attachment);
+  if (ownerId) {
+    await subject.module.subjectsToFileStorageModuleFiles.create({
+      data: {
+        subjectId: ownerId,
+        fileStorageModuleFileId: record.id,
+        variant: "owner",
+      },
+    });
+  }
   return {
     id: record.id,
     name: record.name,

@@ -1,0 +1,15 @@
+{
+  "id": "c5528ddd-0ebc-4b38-805f-a00e4fc44643",
+  "createdAt": "2026-12-08T14:50:22.632Z",
+  "updatedAt": "2026-12-08T14:50:22.632Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "sorry-lavender-possum-1852"
+}

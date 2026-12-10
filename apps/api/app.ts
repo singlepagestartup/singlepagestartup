@@ -1,8 +1,7 @@
 import { Hono, type Env } from "hono";
 import { cors } from "hono/cors";
-import { join, normalize } from "node:path";
 import {
-  defaultAppAssembly,
+  mountApiModules,
   ExceptionFilter,
   ParseQueryMiddleware,
   RequestBodyFitsLimitMiddleware,
@@ -20,32 +19,25 @@ import {
   ApiRateLimitMiddleware,
 } from "@sps/middlewares";
 import { MIDDLEWARE_HTTP_CACHE } from "@sps/shared-utils";
-import { getFileContentHeaders, resolveCorsOrigin } from "@sps/backend-utils";
-import { moduleBootstrap as agentApp } from "@sps/agent/backend/app/api/src/lib/bootstrap";
-import { createService as createWorkAttemptService } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as analyticApp } from "@sps/analytic/backend/app/api/src/lib/bootstrap";
+import { resolveCorsOrigin } from "@sps/backend-utils";
+import { app as agentApp } from "@sps/agent/backend/app/api";
+import { app as analyticApp } from "@sps/analytic/backend/app/api";
+import { app as hostApp } from "@sps/host/backend/app/api";
 import {
-  configureHostRouting,
-  moduleBootstrap as hostApp,
-} from "@sps/host/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as rbacApp } from "@sps/rbac/backend/app/api/src/lib/bootstrap";
-import { createService as createCrmTaskService } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
-import { createService as createTaskParticipants } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
-import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { rbacHttpCacheExcludeRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/http-cache-exclude-routes";
-import { moduleBootstrap as startupApp } from "@sps/startup/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as crmApp } from "@sps/crm/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as ecommerceApp } from "@sps/ecommerce/backend/app/api/src/lib/bootstrap";
-import { createServices as createEcommerceServices } from "@sps/ecommerce/backend/app/api/src/lib/services";
-import { moduleBootstrap as billingApp } from "@sps/billing/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as notificationApp } from "@sps/notification/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as blogApp } from "@sps/blog/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as websiteBuilderApp } from "@sps/website-builder/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as broadcastApp } from "@sps/broadcast/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as fileStorageApp } from "@sps/file-storage/backend/app/api/src/lib/bootstrap";
-import { createServices as createFileStorageServices } from "@sps/file-storage/backend/app/api/src/lib/services";
-import { moduleBootstrap as socialApp } from "@sps/social/backend/app/api/src/lib/bootstrap";
-import { moduleBootstrap as knowledgeApp } from "@sps/knowledge/backend/app/api/src/lib/bootstrap";
+  app as rbacApp,
+  rbacHttpCacheExcludeRoutes,
+} from "@sps/rbac/backend/app/api";
+import { app as startupApp } from "@sps/startup/backend/app/api";
+import { app as crmApp } from "@sps/crm/backend/app/api";
+import { app as ecommerceApp } from "@sps/ecommerce/backend/app/api";
+import { app as billingApp } from "@sps/billing/backend/app/api";
+import { app as notificationApp } from "@sps/notification/backend/app/api";
+import { app as blogApp } from "@sps/blog/backend/app/api";
+import { app as websiteBuilderApp } from "@sps/website-builder/backend/app/api";
+import { app as broadcastApp } from "@sps/broadcast/backend/app/api";
+import { app as fileStorageApp } from "@sps/file-storage/backend/app/api";
+import { app as socialApp } from "@sps/social/backend/app/api";
+import { app as knowledgeApp } from "@sps/knowledge/backend/app/api";
 
 export const app = new Hono<Env>().basePath("/");
 const apiModules = {
@@ -65,38 +57,10 @@ const apiModules = {
   agent: agentApp,
   broadcast: broadcastApp,
 };
-configureHostRouting(defaultAppAssembly, apiModules);
-const mountedModules = await Promise.all(
-  Object.entries(apiModules).map(async ([name, owner]) => {
-    const { app } = await owner.bootstrap(defaultAppAssembly);
-    return { name, app };
-  }),
-);
-const { app: rbac } = await rbacApp.bootstrap(defaultAppAssembly);
-createCrmTaskService(defaultAppAssembly).configureParticipants(
-  createTaskParticipants(defaultAppAssembly),
-);
-const subjectService = createSubjectService(defaultAppAssembly);
-const workAttempts = createWorkAttemptService(defaultAppAssembly);
-subjectService.configureCustomerWorkWakeup((taskId) =>
-  workAttempts.wakeCustomerWork(taskId),
-);
-const ecommerce = defaultAppAssembly.getOrCreate(createEcommerceServices);
-ecommerce.order.configureStatusDelivery((order, previousStatus) =>
-  subjectService.orderWork.postStatusChange(order, previousStatus),
-);
-ecommerce.order.configurePaymentDelivery((event) =>
-  subjectService.orderWork.consumePayment(event),
-);
-defaultAppAssembly
-  .getOrCreate(createFileStorageServices)
-  .file.configureCommerceReceiptGuard((files) =>
-    ecommerce.order.work.protectedReceiptFileIds(files),
-  );
-
 const revalidationMiddleware = new RevalidationMiddleware();
-const consistencyMiddleware = new ConsistencyMiddleware({
+export const consistencyMiddleware = new ConsistencyMiddleware({
   revalidation: revalidationMiddleware,
+  resolveSubjectId: (token) => rbacApp.resolveSubjectId(token),
 });
 const httpCacheMiddleware = new HTTPCacheMiddleware({
   runtime: consistencyMiddleware.runtime,
@@ -128,7 +92,7 @@ app.use(
 app.use(new RequestIdMiddleware().init());
 app.use(
   new ApiRateLimitMiddleware({
-    resolveSubjectId: (token) => rbac.resolveSubjectId(token),
+    resolveSubjectId: (token) => rbacApp.resolveSubjectId(token),
   }).init(),
 );
 
@@ -146,59 +110,7 @@ app.use("/api/*", new SearchIndexingMiddleware().init());
 const exceptionFilter = new ExceptionFilter();
 app.onError((error, c) => exceptionFilter.catch(error, c));
 
-app.on(["GET", "HEAD"], "/public/*", async (c) => {
-  const relativePath = normalize(
-    decodeURIComponent(c.req.path.replace(/^\/public\/?/, "")),
-  );
-
-  if (!relativePath || relativePath.startsWith("..")) {
-    return c.notFound();
-  }
-
-  const publicRoots = [
-    join(process.cwd(), "public"),
-    join(process.cwd(), "apps/api/public"),
-  ];
-
-  for (const publicRoot of publicRoots) {
-    const filePath = join(publicRoot, relativePath);
-
-    if (!filePath.startsWith(publicRoot)) {
-      continue;
-    }
-
-    const file = Bun.file(filePath);
-
-    if (!(await file.exists())) {
-      continue;
-    }
-
-    if (await ecommerce.order.work.isProtectedLegacyReceipt({ relativePath })) {
-      c.header("Cache-Control", "private, no-store");
-      return c.notFound();
-    }
-
-    const headers = getFileContentHeaders(relativePath, file.type);
-    if (file.type) {
-      headers.set("Content-Type", file.type);
-    }
-    headers.set("Content-Length", String(file.size));
-
-    if (c.req.method === "HEAD") {
-      return new Response(null, {
-        headers,
-      });
-    }
-
-    const buffer = await file.arrayBuffer();
-
-    return new Response(buffer, {
-      headers,
-    });
-  }
-
-  return c.notFound();
-});
+app.route("/public", fileStorageApp.publicFiles);
 
 app.use(consistencyMiddleware.init());
 consistencyMiddleware.registerRoutes(app);
@@ -215,10 +127,4 @@ if (MIDDLEWARE_HTTP_CACHE === "true") {
   app.use(httpCacheMiddleware.init());
 }
 
-for (const { name, app: module } of mountedModules) {
-  app.route("/api/" + name, module.hono);
-}
-
-export function startConsistency() {
-  return consistencyMiddleware.start();
-}
+mountApiModules(app, apiModules);

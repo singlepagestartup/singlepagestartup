@@ -1,4 +1,4 @@
-import { Service as InitialGrantProducts } from "../../billing/initial-grant-products";
+import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
@@ -81,7 +81,11 @@ export class Service {
               },
             },
           );
-        if (paymentLinks.length) {
+        if (
+          paymentLinks.some(
+            (payment) => payment.variant !== walletCheckoutVariant,
+          )
+        ) {
           throw new Error(
             "Conflict error. Cart has a payment attempt and cannot be changed",
           );
@@ -102,12 +106,7 @@ export class Service {
           const product = await service.modules.ecommerce.product.findById({
             id: line.productId,
           });
-          if (
-            !product ||
-            (await new InitialGrantProducts(
-              service.modules.ecommerce.storesToProducts,
-            ).includes(product.id))
-          ) {
+          if (!product) {
             throw new Error(
               "Permission error. This product cannot be changed through a cart",
             );

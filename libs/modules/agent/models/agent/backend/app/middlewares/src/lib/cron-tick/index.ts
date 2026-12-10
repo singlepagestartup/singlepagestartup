@@ -1,5 +1,7 @@
 import { MUTATION_SKIPPED_CONTEXT_KEY } from "@sps/shared-utils";
 import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
+import { rbacSecretMatches, readRbacSecret } from "@sps/backend-utils";
 
 export class Middleware {
   private lastMinute = -1;
@@ -9,6 +11,12 @@ export class Middleware {
       // Model route middleware is mounted by path for every HTTP method.
       if (c.req.method !== "POST") {
         return next();
+      }
+
+      if (!rbacSecretMatches(readRbacSecret(c))) {
+        throw new HTTPException(403, {
+          message: "Permission error. Operator credentials required",
+        });
       }
 
       const minute = Math.floor(Date.now() / 60_000);

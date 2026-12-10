@@ -51,6 +51,7 @@ function Line({
           Quantity: {line.quantity}
         </p>
         <Product
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -93,6 +94,7 @@ export function Component(props: IComponentPropsExtended) {
   } else {
     lines = (
       <OrdersToProducts
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{

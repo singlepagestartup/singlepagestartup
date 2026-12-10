@@ -40,15 +40,15 @@ const pageContent = {
       links: [],
     },
     purchases: {
-      title: "Токены и покупки",
+      title: "Счета и покупки",
       paragraphs: [
-        "Посмотрите баланс токенов, историю покупок и чеки. [Купите токены](/ai-chat/rbac/subjects/tokens), чтобы продолжить сохранённую задачу, когда баланс ограничивает новые платные AI-запросы.",
+        "Посмотрите остатки по валютам и историю покупок. Для оплаты работы агента [обменяйте рубли на доллары](/rbac/subjects/wallets).",
       ],
       items: [],
       links: [
         {
-          text: "Купите токены",
-          href: "/ai-chat/rbac/subjects/tokens",
+          text: "Пополнить счёт",
+          href: "/ecommerce",
         },
       ],
     },
@@ -136,11 +136,11 @@ const pageContent = {
         },
         {
           title: "buy-tokens",
-          text: "Купить токены",
+          text: "Пополнить счёт",
         },
         {
           title: "tokens-href",
-          text: "/ai-chat/rbac/subjects/tokens",
+          text: "/ecommerce",
         },
         {
           title: "delete-label",
@@ -209,8 +209,8 @@ const pageContent = {
     "purchases-empty": "Покупок пока нет.",
     "account-summary-label": "Аккаунт",
     "project-summary-label": "Проекты",
-    "buy-tokens": "Купить токены",
-    "tokens-href": "/ai-chat/rbac/subjects/tokens",
+    "buy-tokens": "Пополнить счёт",
+    "tokens-href": "/ecommerce",
     "delete-label": "Удалить аккаунт и данные проектов",
     "deletion-title": "Удалить этот аккаунт и данные его проектов?",
     "deletion-description":

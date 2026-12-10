@@ -1,0 +1,15 @@
+{
+  "id": "fb278719-e4c2-49ed-94b3-ddbd66f4feb8",
+  "createdAt": "2026-12-08T14:37:54.742Z",
+  "updatedAt": "2026-12-08T14:37:54.742Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "regional-olive-perch-1986"
+}

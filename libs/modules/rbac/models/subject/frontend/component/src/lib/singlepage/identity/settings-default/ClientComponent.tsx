@@ -9,6 +9,7 @@ import { Badge, Button } from "@sps/shared-ui-shadcn";
 export function Component(props: IComponentPropsExtended) {
   return (
     <SubjectsToIdentities
+      language={props.language}
       isServer={false}
       variant="find"
       apiProps={{
@@ -33,6 +34,7 @@ export function Component(props: IComponentPropsExtended) {
         return data.map((subjectToIdentity, index) => {
           return (
             <Identity
+              language={props.language}
               key={index}
               isServer={false}
               variant="find"
@@ -71,12 +73,14 @@ export function Component(props: IComponentPropsExtended) {
                       </div>
                       <div className="col-span-2 flex items-center justify-end gap-3">
                         <ChangeEmailCompmponent
+                          language={props.language}
                           isServer={props.isServer}
                           data={props.data}
                           identity={identity}
                           variant={props.variant}
                         />
                         <ChangePasswordCompmponent
+                          language={props.language}
                           isServer={props.isServer}
                           data={props.data}
                           identity={identity}

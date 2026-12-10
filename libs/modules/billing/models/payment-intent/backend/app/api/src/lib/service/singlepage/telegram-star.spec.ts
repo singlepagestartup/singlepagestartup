@@ -41,6 +41,7 @@ jest.mock(
 );
 
 jest.mock("grammy", () => ({
+  GrammyError: class extends Error {},
   Bot: jest.fn().mockImplementation(() => ({
     api: {
       sendInvoice: (...args: unknown[]) => mockSendInvoice(...args),
@@ -49,6 +50,7 @@ jest.mock("grammy", () => ({
 }));
 
 import { Service } from "./telegram-star";
+import { ProviderCheckout } from "./provider-checkout";
 import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 
@@ -57,6 +59,27 @@ const mockedInvoiceFind = invoiceApi.find as jest.Mock;
 const mockedInvoiceUpdate = invoiceApi.update as jest.Mock;
 const mockedPaymentIntentToInvoiceCreate =
   paymentIntentsToInvoicesApi.create as jest.Mock;
+
+const checkout = new ProviderCheckout({
+  repository: {
+    withPaymentIntentLock: (_id: string, run: () => Promise<unknown>) => run(),
+  },
+  findById: async () => ({
+    id: "payment-intent-1",
+    status: "requires_payment_method",
+  }),
+  module: {
+    invoice: {
+      create: mockedInvoiceCreate,
+      findById: () => mockedInvoiceCreate.mock.results.at(-1)?.value,
+      lockForSettlement: jest.fn(),
+    },
+    paymentIntentsToInvoices: {
+      find: async () => [],
+      create: mockedPaymentIntentToInvoiceCreate,
+    },
+  },
+} as never);
 
 describe("Telegram Star invoice creation", () => {
   beforeEach(() => {
@@ -82,7 +105,7 @@ describe("Telegram Star invoice creation", () => {
     mockedPaymentIntentToInvoiceCreate.mockResolvedValue({});
 
     await expect(
-      new Service({ settle: mockSettle }).proceed({
+      new Service({ checkout, settle: mockSettle }).proceed({
         action: "create",
         account: "telegram-account-1",
         currency: "telegram-star",
@@ -102,11 +125,6 @@ describe("Telegram Star invoice creation", () => {
         status: "open",
         provider: "telegram-star",
       },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
     });
     expect(mockSendInvoice).toHaveBeenCalledWith(
       "telegram-account-1",
@@ -120,11 +138,6 @@ describe("Telegram Star invoice creation", () => {
       data: {
         paymentIntentId: "payment-intent-1",
         invoiceId: "invoice-1",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
       },
     });
     expect(
@@ -151,7 +164,7 @@ describe("Telegram Star invoice creation", () => {
     mockSendInvoice.mockRejectedValue(new Error("telegram-unavailable"));
 
     await expect(
-      new Service({ settle: mockSettle }).proceed({
+      new Service({ checkout, settle: mockSettle }).proceed({
         action: "create",
         account: "telegram-account-1",
         currency: "telegram-star",
@@ -184,7 +197,7 @@ describe("Telegram Star payment webhook", () => {
    * Then: settlement is delegated to the atomic billing service.
    */
   it("marks the invoice paid from successful_payment data", async () => {
-    const service = new Service({ settle: mockSettle });
+    const service = new Service({ checkout, settle: mockSettle });
     const invoice = {
       id: "invoice-1",
       amount: 25,
@@ -223,6 +236,11 @@ describe("Telegram Star payment webhook", () => {
       invoiceId: "invoice-1",
       provider: "telegram-star",
       amount: 25,
+      confirmation: {
+        currency: "XTR",
+        paymentId: "telegram-charge-1",
+        chargeId: "provider-charge-1",
+      },
       settledProviderId: "telegram-charge-1",
     });
     expect(mockedInvoiceUpdate).not.toHaveBeenCalled();
@@ -237,7 +255,7 @@ describe("Telegram Star payment webhook", () => {
    * Then: the service refuses to mark the invoice paid.
    */
   it("rejects mismatched Telegram Star amounts", async () => {
-    const service = new Service({ settle: mockSettle });
+    const service = new Service({ checkout, settle: mockSettle });
 
     mockedInvoiceFind.mockResolvedValue([
       {

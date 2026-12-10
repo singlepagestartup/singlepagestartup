@@ -2,6 +2,14 @@
 
 Workflow commands must resolve the target repository and artifact namespace from the current workspace or explicit configuration, not from GitHub CLI defaults.
 
+## Connected development database
+
+Use the database configured for the API in the current project directory for implementation, migrations, data cleanup, database-backed checks and the server used for manual verification. Check the effective host, port and database name before making changes. Keep credentials and full connection strings out of logs and reports.
+
+Keep the configured `DATABASE_NAME` throughout the task. Use another database only when the user requests it. A recovery backup can protect the configured database before a migration or cleanup.
+
+Roll back test fixtures in the same transaction when the code under test shares that transaction. For tests that write through HTTP or across connections, track the records the test creates, clean them up even after failure and verify their removal.
+
 ## Canonical Repository Context
 
 Use `.claude/helpers/load_config.sh` or the dedicated helpers:

@@ -105,19 +105,12 @@ export function ChatResultFile({
   fileId,
   language,
 }: Pick<IProps, "fileId" | "language"> & { source: IChatResultSource }) {
-  const fileIndex =
-    source.work?.files?.findIndex(
-      (entry) => entry.id === fileId || entry.legacyMessageId === fileId,
-    ) ?? -1;
-  const file = source.work?.files?.[fileIndex];
+  const file = source.work?.files.find(
+    (entry) => entry.preview.id === fileId || entry.original?.id === fileId,
+  );
+  const original = file?.original?.id === fileId ? file.original : undefined;
   const draft = file?.previewMimeType === "text/plain";
-  const original =
-    source.work?.deliveryStatus === "available" &&
-    (source.work.result?.id === fileId ||
-      (file && !draft && source.work.paidFileId === file.id))
-      ? source.work.result
-      : null;
-  const artifactId = original?.id ?? file?.id;
+  const artifactId = original?.id ?? file?.preview.id;
   const download = useCallback(
     (signal?: AbortSignal, maxBytes?: number) =>
       source.loadArtifact(artifactId!, signal, maxBytes),

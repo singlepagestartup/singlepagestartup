@@ -1,0 +1,15 @@
+{
+  "id": "021d378c-2970-4e5d-b820-63045a40b8a2",
+  "createdAt": "2026-12-08T14:50:35.473Z",
+  "updatedAt": "2026-12-08T14:50:35.473Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "chubby-bronze-stoat-8033"
+}

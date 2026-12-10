@@ -1,0 +1,15 @@
+{
+  "id": "b7cf5465-2534-429e-a1fc-654caf3b32cf",
+  "createdAt": "2026-12-08T14:53:15.240Z",
+  "updatedAt": "2026-12-08T14:53:15.240Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "zygotic-salmon-marsupial-1379"
+}

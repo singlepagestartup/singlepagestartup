@@ -1,0 +1,17 @@
+{
+  "id": "9a406f48-b6ef-40fe-9514-bc7d27e47b03",
+  "createdAt": "2026-11-20T00:25:30.412Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "accurate-tomato-sheep-7683"
+}

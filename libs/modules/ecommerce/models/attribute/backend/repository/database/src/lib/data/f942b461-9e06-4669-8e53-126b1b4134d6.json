@@ -1,0 +1,17 @@
+{
+  "id": "f942b461-9e06-4669-8e53-126b1b4134d6",
+  "createdAt": "2026-11-22T18:20:13.135Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "top-blue-tyrannosaurus-8887"
+}

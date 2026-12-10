@@ -142,6 +142,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.buttonsArraysToButtons
           ? props.buttonsArraysToButtons({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })
@@ -149,6 +150,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.buttonsSpsFileStorageModuleWidgets
           ? props.buttonsSpsFileStorageModuleWidgets({
+              language: props.language,
               data: props.data,
               isServer: props.isServer,
             })

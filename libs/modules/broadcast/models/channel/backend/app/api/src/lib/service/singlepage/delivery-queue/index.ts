@@ -17,6 +17,8 @@ interface IReserve {
   channelId: string;
   concurrency: number;
   leaseSeconds: number;
+  // Interleave expired attempts with previously unclaimed messages.
+  orderByLastAttempt?: boolean;
   // A recurring consumer may explicitly select a completed message for another run.
   schedule?: {
     keys: string[];
@@ -36,6 +38,11 @@ export class Service {
 
   states(channelId: string, keys: string[]) {
     return this.repository.deliveryStates(channelId, keys);
+  }
+
+  nextDeliveryDelay(channelId: string, concurrency: number) {
+    this.positiveInteger(concurrency);
+    return this.repository.nextDeliveryDelay(channelId, concurrency);
   }
 
   async reserve(props: IReserve) {
@@ -65,6 +72,7 @@ export class Service {
             props.channelId,
             now,
             slots,
+            props.orderByLastAttempt,
           );
           candidates = ready.flatMap((row) =>
             row.key ? [{ key: row.key, previous: row.receipt }] : [],
@@ -98,6 +106,17 @@ export class Service {
       },
     );
     return reserved ?? [];
+  }
+
+  // Suspend until an explicit update to this message resumes the same signal.
+  waitForUpdate(owner: IDeliveryOwner) {
+    return this.repository.waitForUpdate(owner);
+  }
+
+  // A prerequisite that arrived after a pending-only acknowledgement can wake the
+  // original delivery. A job that ran to completion keeps its receipt.
+  resumeUnstarted(channelId: string, key: string) {
+    return this.repository.resumeUnstarted(channelId, key);
   }
 
   start(owner: IDeliveryOwner) {

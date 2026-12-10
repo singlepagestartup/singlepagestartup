@@ -1,0 +1,2 @@
+DROP INDEX "sps_bg_wallet_invoice_receipt";--> statement-breakpoint
+CREATE INDEX "sps_bg_wallet_invoice_receipt" ON "sps_bg_invoice" USING btree ("provider_id") WHERE "sps_bg_invoice"."provider" = 'wallet';

@@ -1,5 +1,5 @@
 "use client";
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
@@ -10,7 +10,7 @@ import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as CartRow } from "../../../../ecommerce-module/order/list/checkout-default/Row";
 import { hasInvalidSingleUnitQuantity } from "../../../../ecommerce-module/order/list/checkout-default/utils";
 import { DiscussionAction } from "../../../../ecommerce-module/order/list/checkout-default/DiscussionAction";
-import { ResultReview } from "../../../../ecommerce-module/order/create-default/customer-work/ResultReview";
+import { OrderResult } from "../../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 import type { IComponentPropsExtended, ISavedOrderProps } from "./interface";
 
 const SavedOrder = memo(function SavedOrder(props: ISavedOrderProps) {
@@ -25,7 +25,7 @@ const SavedOrder = memo(function SavedOrder(props: ISavedOrderProps) {
   });
   const awaitingResult =
     details?.work &&
-    (isTokenPaymentMode(details.work.paymentTiming) ||
+    (isMeteredPaymentMode(details.work.paymentTiming) ||
       details.work.state !== "awaiting-payment");
   const [blockedLines, setBlockedLines] = useState<Set<string>>(new Set());
   const onSelectionStateChange = useCallback(
@@ -95,7 +95,7 @@ const SavedOrder = memo(function SavedOrder(props: ISavedOrderProps) {
         />
       )}
       {result.data && (
-        <ResultReview
+        <OrderResult
           subjectId={subject.id}
           work={result.data}
           language={language}

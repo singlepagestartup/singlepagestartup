@@ -1,0 +1,17 @@
+{
+  "id": "3968788b-db20-429b-a420-e9bfb89445a8",
+  "createdAt": "2026-11-22T18:18:59.041Z",
+  "updatedAt": "2026-12-01T21:18:27.052Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {
+    "en": "unit_price * quantity"
+  },
+  "adminTitle": "price_formula",
+  "slug": "general-jade-llama-453"
+}

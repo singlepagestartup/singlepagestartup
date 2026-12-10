@@ -3,10 +3,12 @@
   "createdAt": "2026-11-26T14:02:51.737Z",
   "updatedAt": "2026-11-26T14:02:51.737Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "3900",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "price",
   "slug": "vivid-moccasin-antelope-6340"

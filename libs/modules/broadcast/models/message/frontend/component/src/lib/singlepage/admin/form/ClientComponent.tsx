@@ -74,6 +74,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.channelsToMessages
           ? props.channelsToMessages({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

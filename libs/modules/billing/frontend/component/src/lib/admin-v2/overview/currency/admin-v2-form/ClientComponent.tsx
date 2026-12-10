@@ -12,6 +12,7 @@ export function Component(props: IComponentProps) {
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
+      language={props.language}
       paymentIntentsToCurrencies={({ data }) => {
         if (!data) {
           return;
@@ -19,6 +20,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <PaymentIntentsToCurrencies
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Payment intent"
@@ -30,6 +32,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <PaymentIntent
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.paymentIntentId } as any}
@@ -43,6 +46,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Currency
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.currencyId } as any}

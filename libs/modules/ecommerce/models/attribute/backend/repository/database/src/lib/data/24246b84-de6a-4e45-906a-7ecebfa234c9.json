@@ -1,0 +1,17 @@
+{
+  "id": "24246b84-de6a-4e45-906a-7ecebfa234c9",
+  "createdAt": "2026-12-08T13:35:20.043Z",
+  "updatedAt": "2026-12-08T13:35:20.043Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "tense-silver-impala-9433"
+}

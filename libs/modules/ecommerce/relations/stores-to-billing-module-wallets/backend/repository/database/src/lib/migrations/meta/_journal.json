@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796081434547,
+      "tag": "0000_flaky_warhawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796162760864,
+      "tag": "0001_gray_corsair",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796335646893,
+      "tag": "0002_spooky_ultimates",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796338204414,
+      "tag": "0003_magical_tomorrow_man",
+      "breakpoints": true
+    }
+  ]
+}

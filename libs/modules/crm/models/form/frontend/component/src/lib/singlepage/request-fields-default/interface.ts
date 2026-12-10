@@ -9,7 +9,6 @@ export const variant = "request-fields-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   /** Controlled react-hook-form instances stay inside the client subtree. */
   isServer: false;
-  language: string;
   form: UseFormReturn<IRequestFields>;
   submitted?: boolean;
   pending?: boolean;

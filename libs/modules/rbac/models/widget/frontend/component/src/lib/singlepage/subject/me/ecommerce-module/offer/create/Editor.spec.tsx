@@ -171,7 +171,7 @@ function chooseOption(field: string, option: string) {
 }
 
 test.each([
-  [false, "After accepting the result", "after-acceptance", true],
+  [false, "Result invoice", "fixed-result", true],
   [true, "At checkout", "in-cart", false],
 ] as const)(
   "updates a service offer's payment timing (initial acceptance setting %s)",
@@ -179,7 +179,9 @@ test.each([
     const offer = {
       ...context.offers[0],
       productId: "delivery-product",
-      settings: { requiresResultAcceptance: initial },
+      settings: {
+        ...(initial && { workPaymentMode: "fixed-result" as const }),
+      },
     };
     openEditor({ ...context, offers: [offer] });
     const trigger = screen.getByRole("combobox", {
@@ -187,7 +189,7 @@ test.each([
     });
     const form = trigger.closest("form")!;
     expect(new FormData(form).get("paymentTiming")).toBe(
-      initial ? "after-acceptance" : "in-cart",
+      initial ? "fixed-result" : "in-cart",
     );
     chooseOption("When the customer pays", option);
     expect(new FormData(form).get("paymentTiming")).toBe(timing);
@@ -199,7 +201,7 @@ test.each([
             recordId: offer.id,
             data: expect.objectContaining({
               settings: expect.objectContaining({
-                requiresResultAcceptance: expected,
+                ...(expected && { workPaymentMode: "fixed-result" }),
               }),
             }),
           }),
@@ -412,11 +414,11 @@ test("the product owner can link a contractor's offer to the product", async () 
     expect(createLink).toHaveBeenCalledWith({
       id: "owner",
       data: {
-        entity: "offers-to-offers",
+        entity: "stores-to-products-to-stores-to-products",
         method: "POST",
         data: {
-          sourceOfferId: "offer",
-          targetOfferId: "delivery",
+          sourceStoresToProductsId: "offer",
+          targetStoresToProductsId: "delivery",
           variant: "delivery",
           recurrence: "first",
         },

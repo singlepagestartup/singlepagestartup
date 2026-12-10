@@ -1,0 +1,27 @@
+{
+  "id": "rbac.widget.subject-me-wallet-accounts",
+  "title": "Каталог услуг",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Bank account overview and wallet operations.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "widget",
+    "variant": "subject-me-wallet-accounts"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.widget",
+    "pageName": "rbac",
+    "variantName": "subject-me-wallet-accounts",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

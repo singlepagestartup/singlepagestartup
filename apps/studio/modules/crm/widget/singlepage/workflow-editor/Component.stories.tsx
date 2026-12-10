@@ -14,7 +14,6 @@ const meta = {
     variant: "workflow-editor",
     initialWorkflow: workflow,
     people: demoWorkflows.people,
-    payers: demoWorkflows.payers,
   },
 } satisfies Meta<
   Extract<React.ComponentProps<typeof Widget>, { variant: "workflow-editor" }>

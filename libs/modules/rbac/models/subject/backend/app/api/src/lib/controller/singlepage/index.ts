@@ -20,11 +20,7 @@ import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
-import { customerWorkTelegramRatePath } from "@sps/rbac/models/subject/sdk/model";
-import {
-  customerWorkTelegramCheckoutPath,
-  customerWorkTelegramFileReviewPath,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
+import { customerWorkTelegramCheckoutPath } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { Service } from "../../service";
 import { Context } from "hono";
 import {
@@ -117,6 +113,7 @@ import { Handler as SocialModuleProfileFindByIdChatFindByIdActionCreate } from "
 import { Handler as SocialModuleProfileFindByIdChatFindByIdActionFind } from "./social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Handler as SocialModuleChatCreate } from "./social-module/chat/create";
 import { Handler as SocialModuleChatFindByIdUpdate } from "./social-module/chat/find-by-id/update";
+import { Handler as ChatPresence } from "./social-module/chat/find-by-id/thread/presence";
 import { Handler as SocialModuleChatFindByIdThreadFind } from "./social-module/chat/find-by-id/thread/find";
 import { Handler as SocialModuleChatFindByIdThreadCreate } from "./social-module/chat/find-by-id/thread/create";
 import { Handler as SocialModuleChatFindByIdThreadUpdate } from "./social-module/chat/find-by-id/thread/update";
@@ -142,9 +139,9 @@ import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowle
 import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdReindex } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/reindex";
 import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/delete";
 import { Handler as TelegramStorefront } from "./telegram/storefront";
+import { Handler as WalletAccounts } from "./billing-module/accounts";
 import { Handler as TelegramBootstrap } from "./telegram/bootstrap";
 import { Handler as TelegramSyncMembership } from "./telegram/sync-membership";
-import { Handler as TelegramCheckoutFreeSubscription } from "./telegram/checkout-free-subscription";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -283,10 +280,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:id/ecommerce-module/orders/:orderId/work",
       },
       {
-        method: "POST" as const,
-        path: "/:id/ecommerce-module/orders/:orderId/work",
-      },
-      {
         method: "GET" as const,
         path: "/:id/ecommerce-module/orders/:orderId/work/artifacts/:artifactId",
       },
@@ -392,6 +385,12 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
       })),
       crmStores,
+      ...(["GET", "POST"] as const).map((method) => ({
+        method,
+        path: "/:id/billing-module/accounts",
+        middlewares: [],
+        handler: (c: Context) => new WalletAccounts(this.service).execute(c),
+      })),
       crmOptions,
       crmOverview,
       ...customerRoutes,
@@ -410,6 +409,13 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: (c: Context) =>
           new CrmWorkspace(this.service.crmWorkspace, operation).execute(c),
         middlewares: [crmSignedInSubject],
+      })),
+      ...(["GET", "POST"] as const).map((method) => ({
+        method,
+        path: "/:id/provider-connections",
+        handler: (c: Context) =>
+          new ProviderConnections(this.service).execute(c),
+        middlewares: [authenticatedAdmin],
       })),
       ...(["GET", "POST"] as const).map((method) => ({
         method,
@@ -734,20 +740,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
-        path: customerWorkTelegramRatePath,
-        handler: (c: Context) =>
-          new CustomerWork(this.service).approveTelegramRate(c),
-        middlewares: [new RequestOperatorSecret().init()],
-      },
-      {
-        method: "POST",
-        path: customerWorkTelegramFileReviewPath,
-        handler: (c: Context) =>
-          new CustomerWork(this.service).telegramFileReview(c),
-        middlewares: [new RequestOperatorSecret().init()],
-      },
-      {
-        method: "POST",
         path: customerWorkTelegramCheckoutPath,
         handler: (c: Context) =>
           new CustomerWork(this.service).telegramCheckout(c),
@@ -757,11 +749,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/:id/telegram/sync-membership",
         handler: this.telegramSyncMembership,
-      },
-      {
-        method: "POST",
-        path: "/:id/telegram/checkout-free-subscription",
-        handler: this.telegramCheckoutFreeSubscription,
       },
       {
         method: "POST",
@@ -1032,6 +1019,12 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         ],
       },
       {
+        method: "GET",
+        path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/threads/:socialModuleThreadId/presence",
+        handler: (c: Context) => new ChatPresence(this.service).execute(c),
+        middlewares: [authenticatedProfileOwner],
+      },
+      {
         method: "POST",
         path: typingPath,
         handler: (c: Context) => new ChatTyping(this.service).execute(c),
@@ -1286,7 +1279,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "GET",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/profiles/:targetSocialModuleProfileId/knowledge/sources/:knowledgeModuleSourceId/files",
-        handler: (c) => new KnowledgeSourceFiles().execute(c),
+        handler: (c) => new KnowledgeSourceFiles(this.service).execute(c),
         middlewares: [
           new RequestSubjectIdOwner().init(),
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
@@ -1295,7 +1288,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/:id/social-module/profiles/:socialModuleProfileId/chats/:socialModuleChatId/profiles/:targetSocialModuleProfileId/knowledge/sources/:knowledgeModuleSourceId/files",
-        handler: (c) => new KnowledgeSourceFiles().execute(c),
+        handler: (c) => new KnowledgeSourceFiles(this.service).execute(c),
         middlewares: [
           new RequestSubjectIdOwner().init(),
           new RequestSubjectCanManageChatAgentProfile(this.service).init(),
@@ -1536,10 +1529,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
   async telegramSyncMembership(c: Context): Promise<Response> {
     return new TelegramSyncMembership(this.service).execute(c);
-  }
-
-  async telegramCheckoutFreeSubscription(c: Context): Promise<Response> {
-    return new TelegramCheckoutFreeSubscription(this.service).execute(c);
   }
 
   async identitiesUpdate(c: Context, next: any): Promise<Response> {

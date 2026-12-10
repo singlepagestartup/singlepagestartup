@@ -30,6 +30,7 @@ export interface IProps {
 export type IResult = ISocialModuleChat & {
   coverFileId?: string | null;
   taskChatStaff?: boolean;
+  canSendServiceChat?: boolean;
   canManageChat?: boolean;
   protectedProfileIds?: string[];
   mainThreadId?: string;

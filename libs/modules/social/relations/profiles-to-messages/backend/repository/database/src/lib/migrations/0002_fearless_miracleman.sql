@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "sl_profile_message_read_unique" ON "sl_ps_to_ms_b03" USING btree ("pe_id","me_id") WHERE "sl_ps_to_ms_b03"."variant" = 'read';--> statement-breakpoint
+ALTER TABLE "sl_ps_to_ms_b03" ADD CONSTRAINT "sl_profile_message_read_variant" CHECK ("sl_ps_to_ms_b03"."is_read" = ("sl_ps_to_ms_b03"."variant" = 'read'));

@@ -1,0 +1,17 @@
+{
+  "id": "7ccd7949-a4ff-4d37-bd92-9a382b1b18a6",
+  "createdAt": "2026-12-08T13:38:23.834Z",
+  "updatedAt": "2026-12-08T13:38:23.834Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "driving-peach-scallop-7788"
+}

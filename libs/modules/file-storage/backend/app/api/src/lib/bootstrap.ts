@@ -5,18 +5,17 @@ import {
   createModuleBootstrap,
   DI,
   ExceptionFilter,
-  IModuleApp,
   IExceptionFilter,
 } from "@sps/shared-backend-api";
 import { ContainerModule } from "inversify";
 
 const bindings = new ContainerModule(({ bind }) => {
   bind<IExceptionFilter>(DI.IExceptionFilter).to(ExceptionFilter);
-  bind<IModuleApp<Apps>>(DI.IApp).to(App);
+  bind<App>(DI.IApp).to(App);
 });
 
 export const moduleBootstrap = createModuleBootstrap(
-  createAppBootstrap<IModuleApp<Apps>>(bindings),
+  createAppBootstrap<App>(bindings),
   (assembly) => new Apps(assembly),
 );
 export const { bootstrap } = moduleBootstrap;

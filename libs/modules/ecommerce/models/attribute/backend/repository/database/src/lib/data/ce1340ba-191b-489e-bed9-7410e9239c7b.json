@@ -1,0 +1,17 @@
+{
+  "id": "ce1340ba-191b-489e-bed9-7410e9239c7b",
+  "createdAt": "2026-12-08T14:50:41.420Z",
+  "updatedAt": "2026-12-08T14:50:41.420Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "impressed-coral-rattlesnake-8698"
+}

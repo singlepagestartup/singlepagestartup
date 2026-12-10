@@ -13,6 +13,7 @@ export function Component(props: IComponentPropsExtended) {
     >
       <<%= right_model_name_pascal_cased %>
         variant="find"
+        language={props.language}
         isServer={props.isServer}
         apiProps={{
           params: {

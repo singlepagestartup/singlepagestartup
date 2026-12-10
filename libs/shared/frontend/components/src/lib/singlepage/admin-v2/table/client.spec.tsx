@@ -79,6 +79,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -132,7 +133,11 @@ describe("GIVEN: admin-v2 table client integration", () => {
       harness.container.querySelector('[data-testid="rows"]')?.textContent,
     ).toBe("1");
     expect(setState).toHaveBeenCalled();
-    expect(setState.mock.calls[0][0]({ total: 0 })).toEqual({ total: 9 });
+    const state = setState.mock.calls.reduce(
+      (state, [update]) => update(state),
+      { total: 0, selectedRowIds: [], visibleRowIds: [] },
+    );
+    expect(state.total).toBe(9);
   });
 
   it("WHEN searching by title field THEN request uses ilike with localized JSON payload", () => {
@@ -157,6 +162,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -242,6 +248,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -302,7 +309,11 @@ describe("GIVEN: admin-v2 table client integration", () => {
 
     expect(harness.container.querySelector("[data-testid=ok]")).toBeTruthy();
     expect(setState).toHaveBeenCalled();
-    expect(setState.mock.calls[0][0]({ total: 0 })).toEqual({ total: 3 });
+    const state = setState.mock.calls.reduce(
+      (state, [update]) => update(state),
+      { total: 0, selectedRowIds: [], visibleRowIds: [] },
+    );
+    expect(state.total).toBe(3);
   });
 
   /**
@@ -339,6 +350,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find }) as any}
@@ -402,6 +414,7 @@ describe("GIVEN: admin-v2 table client integration", () => {
     renderInHarness(
       harness,
       <Component
+        language="en"
         variant="admin-v2-table"
         isServer={false}
         api={createApi({ count, find, mutateAsync }) as any}

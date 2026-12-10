@@ -1,0 +1,15 @@
+{
+  "id": "ae95aefe-b9d0-4ee5-9afa-734370731035",
+  "createdAt": "2026-12-08T14:46:03.273Z",
+  "updatedAt": "2026-12-08T14:46:03.273Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "parliamentary-aqua-lizard-6035"
+}

@@ -1,0 +1,171 @@
+paths:
+  /billing/wallets/admin-records:
+    get:
+      operationId: billingGetWalletsAdminRecords
+      tags: [billing-wallet]
+      summary: List wallets
+      description: Access requires a role with permission to read this route or the operator key.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/offset.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/limit.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/order-by.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/filters.yaml"
+      responses:
+        "200":
+          description: Matching wallets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "billing-wallet.yaml"
+        "403":
+          description: The caller has no permission to read wallets.
+  /billing/wallets/admin-records/{id}:
+    get:
+      operationId: billingGetWalletAdminRecord
+      tags: [billing-wallet]
+      summary: Read wallet balances and movements
+      description: Access requires a role with permission to read this route or the operator key.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: before
+          in: query
+          description: Transaction ID returned as nextCursor on the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Wallet, currency balances and up to 50 recent operations on that wallet.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required:
+                      [wallet, balances, currencies, operations, nextCursor]
+                    properties:
+                      wallet:
+                        $ref: "billing-wallet.yaml"
+                      balances:
+                        type: array
+                        items:
+                          type: object
+                          required: [currencyId, total, held, available]
+                          properties:
+                            currencyId:
+                              type: string
+                              format: uuid
+                            total:
+                              type: string
+                            held:
+                              type: string
+                            available:
+                              type: string
+                      currencies:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, slug, title, symbol]
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                            slug:
+                              type: string
+                            title:
+                              type: string
+                            symbol:
+                              type: string
+                      operations:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            [
+                              id,
+                              createdAt,
+                              currencyId,
+                              kind,
+                              state,
+                              purpose,
+                              amount,
+                              operationType,
+                              movements,
+                            ]
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                            createdAt:
+                              type: string
+                              format: date-time
+                            currencyId:
+                              type: string
+                              format: uuid
+                            kind:
+                              type: string
+                              enum: [reserve, transfer]
+                            state:
+                              type: string
+                              enum: [held, released, settled, posted]
+                            purpose:
+                              type: string
+                            amount:
+                              type: string
+                            operationType:
+                              type: string
+                              nullable: true
+                            movements:
+                              type: array
+                              items:
+                                type: object
+                                required:
+                                  [
+                                    currencyId,
+                                    amount,
+                                    direction,
+                                    counterpartyWalletId,
+                                  ]
+                                properties:
+                                  currencyId:
+                                    type: string
+                                    format: uuid
+                                  amount:
+                                    type: string
+                                  direction:
+                                    type: string
+                                    enum: [debit, credit]
+                                  counterpartyWalletId:
+                                    type: string
+                                    format: uuid
+                                    nullable: true
+                      nextCursor:
+                        type: string
+                        format: uuid
+                        nullable: true
+        "403":
+          description: The caller has no permission to read wallets.
+        "404":
+          description: No wallet exists for this ID.
+        "422":
+          description: The wallet ID or movement cursor is invalid.

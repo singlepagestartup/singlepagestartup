@@ -7,8 +7,10 @@ import { IFindProps } from "@sps/shared-frontend-api";
  * @template M Entity type used for optional data typing.
  * @template V Variant string type (usually `admin-v2-sidebar-item`).
  */
-export interface IComponentProps<M extends { id?: string }, V>
-  extends ISpsComponentBase {
+export interface IComponentProps<
+  M extends { id?: string },
+  V,
+> extends ISpsComponentBase {
   /** Sidebar-item render variant. */
   variant: V;
   /** Optional API `find` params/options for item-level counters/metrics. */
@@ -28,6 +30,7 @@ export interface IComponentProps<M extends { id?: string }, V>
   name?: string;
   /** Whether the item is currently active. */
   isActive?: boolean;
+  href?: string;
 }
 
 /**

@@ -1,0 +1,10 @@
+{
+  "id": "ba0b5bee-f21d-4521-a741-24bc653f75f0",
+  "createdAt": "2026-12-09T14:12:59.336Z",
+  "updatedAt": "2026-12-09T14:12:59.336Z",
+  "variant": "content-email",
+  "title": "Новое сообщение в чате",
+  "content": "Вам написали в чате. Открыть переписку можно по ссылке.\n\n{{url}}",
+  "adminTitle": "Email о новом сообщении в чате",
+  "slug": "chat-message-email"
+}

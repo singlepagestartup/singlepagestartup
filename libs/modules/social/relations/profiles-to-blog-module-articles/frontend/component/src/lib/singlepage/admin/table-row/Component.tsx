@@ -4,6 +4,7 @@ import { Component as ClientComponent } from "./ClientComponent";
 export function Component(props: IComponentPropsExtended) {
   return (
     <ClientComponent
+      language={props.language}
       isServer={false}
       skeleton={props.skeleton}
       variant={props.variant}

@@ -1,4 +1,5 @@
 "use client";
+import { getLocalizedText } from "@sps/shared-utils/localized-text";
 
 import { TypingIndicator } from "./TypingIndicator";
 
@@ -23,14 +24,12 @@ import type { IModel as ISocialModuleProfile } from "@sps/social/models/profile/
 import {
   AI_EXECUTION_ACTION_VARIANT,
   readCustomerWorkRatePrompt,
+  attachedProductSchema,
   readStorefrontDialogButtons,
   readStorefrontOrderButtons,
 } from "@sps/rbac/models/subject/sdk/model";
-import {
-  readOrderFileReview,
-  readOrderCheckoutButtons,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
-import { MessageSquare } from "lucide-react";
+import { readOrderCheckoutButtons } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
+import { MessageSquare, Package } from "lucide-react";
 import { memo, type ReactNode, type RefObject } from "react";
 
 type TimelineItem = ISocialModuleMessagesAndActionsQuery[number];
@@ -81,6 +80,10 @@ interface MessageRowProps {
 const MemoizedMessageRow = memo(function MemoizedMessageRow(
   props: MessageRowProps,
 ) {
+  const attachedProduct =
+    props.message.variant === "customer-work" &&
+    attachedProductSchema.safeParse(props.message.metadata?.attachedProduct)
+      .data;
   const privateAttachments = props.message.privateAttachments;
   const serviceOrderButtons = readStorefrontOrderButtons(props.message);
   const dialogButtons =
@@ -108,8 +111,7 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
     ));
   const resultFileId =
     props.message.variant === "customer-work"
-      ? (props.message.metadata?.orderResultFileId ??
-        props.message.metadata?.customerWorkResultVersionId)
+      ? props.message.metadata?.orderResultFileId
       : undefined;
   return (
     <MessageProfileLoader
@@ -128,7 +130,21 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
             message={props.message}
             isOwnMessage={props.isOwnMessage}
             attachmentsSlot={
-              privateAttachments?.length ? (
+              attachedProduct ? (
+                <span className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-muted px-2 py-1 text-sm">
+                  <Package className="size-4 shrink-0" aria-hidden="true" />
+                  {[
+                    getLocalizedText(
+                      attachedProduct.title,
+                      props.language,
+                      props.language === "ru" ? "Товар" : "Product",
+                    ),
+                    attachedProduct.configurationKey,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : privateAttachments?.length ? (
                 <PrivateMessageAttachments
                   subjectId={props.subjectId}
                   threadId={props.threadId}
@@ -155,7 +171,6 @@ const MemoizedMessageRow = memo(function MemoizedMessageRow(
               dialogSlot ??
               serviceOrderSlot ??
               (dialogButtons ||
-              readOrderFileReview(props.message) ||
               readOrderCheckoutButtons(props.message) ||
               readCustomerWorkRatePrompt(props.message)
                 ? false

@@ -17,6 +17,7 @@ export function Component(props: IComponentPropsExtended) {
             {props.data.title?.[props.language] || "Support request"}
           </legend>
           <FormsToSteps
+            language={props.language}
             isServer={false}
             variant="find"
             apiProps={{

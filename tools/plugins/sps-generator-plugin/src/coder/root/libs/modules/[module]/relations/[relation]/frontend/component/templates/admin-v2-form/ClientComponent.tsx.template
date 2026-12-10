@@ -85,12 +85,14 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
         <<%= left_model_name_pascal_cased %>
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="<%= left_model_id_field_name %>"
           form={form}
         />
         <<%= right_model_name_pascal_cased %>
+          language={props.language}
           isServer={props.isServer}
           variant="admin-v2-select-input"
           formFieldName="<%= right_model_id_field_name %>"

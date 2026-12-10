@@ -23,6 +23,7 @@ export function Component(props: IComponentProps) {
       adminForm={(adminFormProps) => {
         return (
           <AdminForm
+            language={props.language}
             isServer={adminFormProps.isServer}
             variant="admin-v2-form"
             apiProps={props.apiProps}

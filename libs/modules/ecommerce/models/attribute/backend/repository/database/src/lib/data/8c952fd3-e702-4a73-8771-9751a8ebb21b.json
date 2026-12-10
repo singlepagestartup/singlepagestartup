@@ -1,0 +1,17 @@
+{
+  "id": "8c952fd3-e702-4a73-8771-9751a8ebb21b",
+  "createdAt": "2026-12-08T14:48:04.372Z",
+  "updatedAt": "2026-12-08T14:48:04.372Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "high-gray-guan-9379"
+}

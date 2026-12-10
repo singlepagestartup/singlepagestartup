@@ -17,7 +17,6 @@ import {
   StoreSection,
   type IStoreSectionContentProps,
 } from "../subject/me/ecommerce-module/store/StoreSection";
-import { StoreSectionStatus } from "../subject/me/ecommerce-module/store/StoreSectionStatus";
 import { storeSectionHref } from "../subject/me/ecommerce-module/store/paths";
 
 const metrics = [
@@ -177,27 +176,18 @@ export function StoreManagement({
       ecommerceModuleStore={ecommerceModuleStore}
       language={language}
       section="overview"
+      canOpen={(store) =>
+        store.canManageCatalog || store.canManageTasks !== false
+      }
     >
-      {(session) =>
-        session.access ? (
+      {({ access }) =>
+        access && (
           <StoreCounts
-            subjectId={session.access.subjectId}
+            subjectId={access.subjectId}
             storeId={ecommerceModuleStore.id}
             storeSlug={storeSlug}
             language={language}
           />
-        ) : (
-          <div className={storeList.panel}>
-            <StoreSectionStatus
-              language={language}
-              session={session}
-              deniedMessage={
-                language === "ru"
-                  ? "У вас нет доступа к обзору магазина."
-                  : "You do not have access to this store overview."
-              }
-            />
-          </div>
         )
       }
     </StoreSection>

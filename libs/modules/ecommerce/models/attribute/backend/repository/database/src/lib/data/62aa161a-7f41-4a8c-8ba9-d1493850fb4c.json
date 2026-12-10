@@ -1,0 +1,17 @@
+{
+  "id": "62aa161a-7f41-4a8c-8ba9-d1493850fb4c",
+  "createdAt": "2026-11-19T23:57:18.073Z",
+  "updatedAt": "2026-11-19T23:57:18.073Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "disabled-blush-lamprey-7235"
+}

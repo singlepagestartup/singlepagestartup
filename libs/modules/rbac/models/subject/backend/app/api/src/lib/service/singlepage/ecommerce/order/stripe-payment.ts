@@ -90,7 +90,11 @@ export class Service {
       );
     }
     if (recorded) {
-      return recorded;
+      return this.payments.reconcileRecordedStripeInvoice(
+        recorded,
+        remote,
+        result.paymentIntentId,
+      );
     }
     return this.payments.settleStripeSubscriptionInvoice(
       remote,

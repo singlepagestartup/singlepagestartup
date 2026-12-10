@@ -1,0 +1,15 @@
+{
+  "id": "b0dd4b8a-5a9d-40bd-b0b9-79882dfb0ca8",
+  "createdAt": "2026-11-22T18:18:55.203Z",
+  "updatedAt": "2026-11-22T18:18:55.203Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": "25",
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {},
+  "adminTitle": "price",
+  "slug": "spotless-peach-blackbird-7149"
+}

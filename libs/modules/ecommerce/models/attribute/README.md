@@ -16,6 +16,7 @@ Attributes store translated descriptions, typed values, and pricing formulas for
 - `datetime` represents an instant. The admin form displays the date and time in the user’s local time zone.
 - `string`: localized string value.
 - `formula` holds a language-independent pricing expression such as `unit_price * quantity`. The `price_formula` key selects this field. Use `null` when the attribute has no expression.
+- A bank price attribute uses `datetime` for its publication time and `bankPrice` for the bid, ask and service terms. Its offer and currency links identify the SKU and price units. Publishing another price preserves the previous attribute.
 - `adminTitle`: title used in admin UI.
 - `slug`: URL-friendly unique identifier.
 

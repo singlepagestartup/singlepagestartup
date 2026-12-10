@@ -26,7 +26,6 @@ export interface IComponentProps extends IParent<IModel, typeof variant> {
   apiProps?: IParent<IModel, typeof variant>["apiProps"] & {
     reactQueryOptions?: Partial<UseQueryOptions<IModel | undefined>>;
   };
-  language?: string;
   documents: IDocumentLinkProps[];
 }
 

@@ -17,7 +17,11 @@ Links subjects to sign-in identities and to credentials used for outbound provid
 
 Each authentication identity resolves to at most one subject. A subject can own identities for several providers.
 
-For outbound credentials, `provider-connection` records the technical subject, identity, store, owner and credential version. A `provider-assignment` grants a capability and rate card to a store assistant. A `provider-default` supplies the store fallback. Ordinary identity reads and mutations exclude all three variants. Store owners use the provider settings to manage them.
+An agent Subject has one current `provider-connection` to an outbound Identity. The row records its credential version, active status, display label, provider account and optional model rates. Provider calls resolve the connection by the executing Subject. The Store owner or an RBAC administrator manages each employee’s connection. An RBAC administrator can also manage a standalone agent’s connection.
+
+Revocation disables the current connection. If the agent later connects another Identity, the earlier link becomes `provider-connection-history`. Executions and billing transactions continue to reference the original relation ID. The database enforces one Subject per Identity and one current provider connection per Subject.
+
+Sign-in routes read and write inbound relations. Admin V2 lists the relation ID, variant and both endpoints for sign-in and outbound associations. Historical provider links and links referenced by executions or transactions are retained. The Subject provider settings handle credential changes.
 
 ## Variants
 

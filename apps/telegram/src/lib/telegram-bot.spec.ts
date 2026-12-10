@@ -16,9 +16,6 @@ const mockTelegramMessageCreate = jest.fn();
 const mockTelegramThreadCreate = jest.fn();
 const mockTelegramBootstrap = jest.fn();
 const mockTelegramSyncMembership = jest.fn();
-const mockTelegramCheckoutFreeSubscription = jest.fn();
-const mockTelegramRateApproval = jest.fn();
-const mockTelegramFileReview = jest.fn();
 const mockTelegramOrderCheckout = jest.fn();
 const mockTelegramSocialAction = jest.fn();
 const mockBillingInvoiceFindById = jest.fn();
@@ -75,12 +72,6 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => {
       telegramBootstrap: (...args: unknown[]) => mockTelegramBootstrap(...args),
       telegramSyncMembership: (...args: unknown[]) =>
         mockTelegramSyncMembership(...args),
-      telegramCheckoutFreeSubscription: (...args: unknown[]) =>
-        mockTelegramCheckoutFreeSubscription(...args),
-      approveCustomerWorkTelegramRate: (...args: unknown[]) =>
-        mockTelegramRateApproval(...args),
-      customerWorkTelegramFileReview: (...args: unknown[]) =>
-        mockTelegramFileReview(...args),
       customerWorkTelegramCheckout: (...args: unknown[]) =>
         mockTelegramOrderCheckout(...args),
       socialModuleProfileFindByIdChatFindByIdActionCreate: (
@@ -139,20 +130,16 @@ jest.mock("@sps/ecommerce/models/order/sdk/server", () => ({
 
 import { Hono } from "hono";
 import { telegramStorefrontCommands } from "./telegram-storefront";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Middleware as IsAuthorizedMiddleware } from "../../../../libs/middlewares/src/lib/is-authorized";
 import {
   customerWorkRateCallback,
-  customerWorkRatePromptKey,
-  customerWorkTelegramRatePath,
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
-import {
-  approveCustomerWorkTelegramRate,
-  customerWorkTelegramCheckout,
-  customerWorkTelegramFileReview,
-} from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/customer-work";
+import { customerWorkTelegramCheckout } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/customer-work";
 import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage";
 import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
+import { ChatInput } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/input";
 import { OrderChatCheckout } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/checkout";
 import { orderCheckoutTelegramInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { IOrderPaymentConversation } from "@sps/ecommerce/models/order/sdk/model";
@@ -199,7 +186,7 @@ function mockPayableTelegramStarCheckout() {
   ]);
 }
 
-function createBootstrapResult(shouldCheckoutFreeSubscription: boolean) {
+function createBootstrapResult() {
   return {
     rbacModuleSubject: { id: "subject-1" },
     personalAiRbacModuleSubject: { id: "personal-ai-subject-1" },
@@ -207,7 +194,6 @@ function createBootstrapResult(shouldCheckoutFreeSubscription: boolean) {
     personalAiSocialModuleProfile: { id: "personal-ai-profile-1" },
     socialModuleChat: { id: "chat-1" },
     socialModuleThread: { id: "thread-1" },
-    shouldCheckoutFreeSubscription,
   };
 }
 
@@ -271,7 +257,7 @@ describe("Given: Telegram Stars checkout and payment updates", () => {
 
     expect(answerPreCheckoutQuery).toHaveBeenCalledWith(false, {
       error_message:
-        "Счёт больше недействителен. Запросите новый счёт командой /premium.",
+        "Счёт больше недействителен. Вернитесь к заказу и запросите новый счёт.",
     });
   });
 
@@ -355,7 +341,7 @@ describe("Given: Telegram Stars checkout and payment updates", () => {
     expect(refundStarPayment).toHaveBeenCalledWith(101, "telegram-charge-2");
     expect(mockBillingProviderWebhook).not.toHaveBeenCalled();
     expect(reply).toHaveBeenCalledWith(
-      "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Запросите новый счёт командой /premium.",
+      "↩️ Этот счёт уже недействителен или был оплачен ранее. Списанные Telegram Stars возвращены. Вернитесь к заказу и запросите новый счёт.",
     );
   });
 
@@ -417,25 +403,22 @@ describe("Given: Telegram Stars checkout and payment updates", () => {
   });
 });
 
-describe("Given: Telegram bootstrap returns a checkout decision", () => {
+describe("Given: Telegram resolves the subject and conversation", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   /**
-   * BDD Scenario: ordinary messages stay independent from billing.
+   * BDD Scenario: ordinary messages resolve the conversation.
    *
-   * Given: bootstrap says the existing subject does not need free checkout.
+   * Given: an existing subject sends a message.
    * When: the transport resolves its subject, profile, chat, and thread.
-   * Then: membership is synchronized but checkout is not requested.
+   * Then: membership is synchronized.
    */
-  it("When: checkout is not requested Then: skips the billing endpoint", async () => {
-    mockTelegramBootstrap.mockResolvedValue(createBootstrapResult(false));
+  it("When: an existing subject sends a message Then: resolves the conversation and synchronizes membership", async () => {
+    mockTelegramBootstrap.mockResolvedValue(createBootstrapResult());
     const bot = Object.create(TelegarmBot.prototype) as any;
     bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
     const ctx = {
       from: { id: 101 },
       chat: { id: 202 },
@@ -452,9 +435,6 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
     );
 
     expect(bot.synchronizeRbacModuleRole).toHaveBeenCalledTimes(1);
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).not.toHaveBeenCalled();
   });
 
   /**
@@ -469,13 +449,10 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
       .mockRejectedValueOnce(
         new Error("Unable to connect. Is the computer able to access the url?"),
       )
-      .mockResolvedValueOnce(createBootstrapResult(false));
+      .mockResolvedValueOnce(createBootstrapResult());
     const bot = Object.create(TelegarmBot.prototype) as any;
     bot.getTelegramBootstrapRetryDelays = jest.fn(() => [0]);
     bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     const ctx = {
       from: { id: 101 },
@@ -523,56 +500,18 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
   });
 
   /**
-   * BDD Scenario: registration and start retain provisioning.
-   *
-   * Given: bootstrap says this registration or /start needs checkout.
-   * When: the transport completes bootstrap.
-   * Then: it requests free checkout exactly once for that update.
-   */
-  it("When: checkout is requested Then: calls the billing endpoint once", async () => {
-    mockTelegramBootstrap.mockResolvedValue(createBootstrapResult(true));
-    const bot = Object.create(TelegarmBot.prototype) as any;
-    bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
-    const ctx = {
-      from: { id: 101 },
-      chat: { id: 202 },
-      message: { text: "/start" },
-    } as any;
-
-    await bot.rbacModuleSubjectWithSocialModuleProfileAndChatFindOrCreate({
-      ctx,
-    });
-
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).toHaveBeenCalledTimes(1);
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).toHaveBeenCalledWith({
-      ctx,
-      rbacModuleSubject: { id: "subject-1" },
-    });
-  });
-
-  /**
    * BDD Scenario: adjacent topic and start updates settle independently.
    *
-   * Given: a topic-service bootstrap needs no checkout while an adjacent /start does.
+   * Given: a topic-service update arrives alongside a /start message.
    * When: both background tasks run concurrently.
-   * Then: neither emits a fallback and only the eligible update reaches checkout.
+   * Then: both updates synchronize membership without emitting a fallback.
    */
   it("When: topic creation and start overlap Then: both settle without fallback", async () => {
     mockTelegramBootstrap
-      .mockResolvedValueOnce(createBootstrapResult(false))
-      .mockResolvedValueOnce(createBootstrapResult(true));
+      .mockResolvedValueOnce(createBootstrapResult())
+      .mockResolvedValueOnce(createBootstrapResult());
     const bot = Object.create(TelegarmBot.prototype) as any;
     bot.synchronizeRbacModuleRole = jest.fn().mockResolvedValue(undefined);
-    bot.checkoutFreeSubscriptionEcommerceModuleProducts = jest
-      .fn()
-      .mockResolvedValue(undefined);
     const reply = jest.fn().mockResolvedValue(undefined);
     const topicCtx = {
       from: { id: 101, language_code: "ru" },
@@ -617,9 +556,7 @@ describe("Given: Telegram bootstrap returns a checkout decision", () => {
     ]);
 
     expect(reply).not.toHaveBeenCalled();
-    expect(
-      bot.checkoutFreeSubscriptionEcommerceModuleProducts,
-    ).toHaveBeenCalledTimes(1);
+    expect(bot.synchronizeRbacModuleRole).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -779,9 +716,7 @@ describe("Given: the Telegram webhook secret", () => {
     mockWebhookSecret = TELEGRAM_WEBHOOK_SECRET;
   });
 
-  function createWebhookRoute() {
-    const telegramBot = new TelegarmBot();
-
+  function createWebhookRoute(telegramBot = new TelegarmBot()) {
     // Bot information is pre-set so grammY's lazy initialization does not call
     // the Telegram API; the secret comparison runs immediately after it.
     (telegramBot.instance as any).botInfo = {
@@ -870,18 +805,98 @@ describe("Given: the Telegram webhook secret", () => {
 
     expect(response.status).toBe(200);
   });
+
+  it("submits a signed group button as the human who clicked in the bot's topic", async () => {
+    const bot = new TelegarmBot();
+    const route = createWebhookRoute(bot);
+    mockTelegramSocialAction.mockReset();
+    mockTelegramBootstrap.mockResolvedValue(createBootstrapResult());
+    const sent = jest.fn();
+    bot.instance.api.config.use(async (_next, method, payload) => {
+      sent(method, payload);
+      return { ok: true, result: true } as never;
+    });
+    bot.init();
+    const deliver = (
+      data: string,
+      button: string,
+      authorId = 1,
+      botClick = false,
+    ) =>
+      route.request("/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": TELEGRAM_WEBHOOK_SECRET,
+        },
+        body: JSON.stringify({
+          update_id: 17,
+          callback_query: {
+            id: "cb-1",
+            from: { id: 101, is_bot: botClick, first_name: "Viewer" },
+            chat_instance: "fixture",
+            data,
+            message: {
+              date: 1,
+              from: { id: authorId, is_bot: true, first_name: "Bot" },
+              message_id: 31,
+              message_thread_id: 71,
+              is_topic_message: true,
+              chat: { id: -200, type: "supergroup", title: "Test group" },
+              reply_markup: {
+                inline_keyboard: [[{ text: "Help", callback_data: button }]],
+              },
+            },
+          },
+        }),
+      });
+    for (const response of [
+      await deliver("command_help", "command_help", 10),
+      await deliver("command_help", "command_referral"),
+      await deliver("command_help", "command_help", 1, true),
+      await deliver("checkout_ec_me_pt_old", "checkout_ec_me_pt_old"),
+    ])
+      expect(response.status).toBe(200);
+    expect(mockTelegramSocialAction).not.toHaveBeenCalled();
+    expect((await deliver("command_help", "command_help")).status).toBe(200);
+    expect(mockTelegramSocialAction).toHaveBeenCalledTimes(1);
+    expect(mockTelegramSocialAction).toHaveBeenCalledWith({
+      id: "subject-1",
+      socialModuleChatId: "chat-1",
+      socialModuleProfileId: "profile-1",
+      data: {
+        socialModuleThreadId: "thread-1",
+        nativeButton: {
+          callbackId: "cb-1",
+          fromId: "101",
+          chatId: "-200",
+          topicId: "71",
+          messageId: "31",
+          value: "command_help",
+        },
+      },
+      options: {
+        headers: {
+          Authorization: expect.stringMatching(/^Bearer /),
+          "X-RBAC-SECRET-KEY": "rbac-secret",
+        },
+      },
+    });
+    expect(sent).toHaveBeenCalledWith("answerCallbackQuery", {
+      callback_query_id: "cb-1",
+    });
+    mockTelegramSocialAction.mockClear();
+  });
 });
 
 describe("Private Telegram customer work callbacks", () => {
   const rateId = "198eb432-0ab7-4579-a50c-861bdac4e854";
   const taskId = "3deecf14-bfc4-4459-b478-d52cd0a3bac8";
   const buyerId = "6fc1b594-3fd8-4663-93fa-52451da1df43";
-  const priceKey = "a".repeat(64);
   const checkoutId = "92b7dc52-5a29-4dd0-9976-e0d83640e6c1";
 
   afterEach(() => {
     jest.restoreAllMocks();
-    mockTelegramRateApproval.mockReset();
     mockTelegramOrderCheckout.mockReset();
   });
 
@@ -904,7 +919,6 @@ describe("Private Telegram customer work callbacks", () => {
       storeId: "store",
       state: "awaiting-payment",
       kind: "physical-order",
-      acceptedFileId: null,
       files: [],
       paymentConversation: {
         promptId: checkoutId,
@@ -939,14 +953,27 @@ describe("Private Telegram customer work callbacks", () => {
         ],
       },
     });
+    const lockOwner = new AsyncLocalStorage<boolean>();
+    let tail = Promise.resolve();
     const subject = {
+      findById: async () => ({ variant: "default" }),
       authenticationMe,
       ecommerceModuleOrderAssertAccess: jest.fn(),
       deanonymize: jest.fn(),
       ecommerceOrderCheckout: providerCheckout,
       repository: {
-        withSubjectLock: async (_scope: unknown, run: () => Promise<unknown>) =>
-          run(),
+        withSubjectLock: async (
+          _scope: unknown,
+          run: () => Promise<unknown>,
+        ) => {
+          if (lockOwner.getStore()) return run();
+          const result = tail.then(() => lockOwner.run(true, run));
+          tail = result.then(
+            () => undefined,
+            () => undefined,
+          );
+          return result;
+        },
       },
       module: {
         identity: { find: async () => [{ id: "identity" }] },
@@ -961,13 +988,14 @@ describe("Private Telegram customer work callbacks", () => {
         crm: {
           task: {
             findById: async () => task,
+            get: async () => task,
             getFunnel: async () => ({
               definition: {
                 stages: [
                   {
                     id: task.stageId,
                     name: "Pay",
-                    behavior: "ecommerce-module-order-payment",
+                    behavior: "external-event",
                     actions: [],
                   },
                 ],
@@ -999,11 +1027,7 @@ describe("Private Telegram customer work callbacks", () => {
         notification: {
           notification: {
             find: async () => [delivery],
-            findById: async () => ({
-              status: "sent",
-              reciever: "1834",
-              sourceSystemId: "23",
-            }),
+            findById: async () => delivery,
           },
         },
         social: {
@@ -1013,23 +1037,7 @@ describe("Private Telegram customer work callbacks", () => {
                 ? checkoutMessage
                 : id === "email"
                   ? { description: "buyer@example.org" }
-                  : {
-                      id: rateId,
-                      variant: "customer-work",
-                      workReplyKey: customerWorkRatePromptKey(
-                        taskId,
-                        1,
-                        priceKey,
-                      ),
-                      metadata: {
-                        customerWorkRatePrompt: { taskId, priceKey },
-                      },
-                      interaction: {
-                        inline_keyboard: [
-                          [{ text: "Approve", callback_data: callbackData }],
-                        ],
-                      },
-                    },
+                  : undefined,
           },
           chat: {
             findById: async () => ({
@@ -1045,12 +1053,77 @@ describe("Private Telegram customer work callbacks", () => {
           chatsToMessages: { find: async () => [{ chatId: "chat" }] },
           threadsToMessages: { find: async () => [{ threadId: "thread" }] },
           profilesToChats: {
-            find: async () => [{ profileId: "buyer-profile" }],
+            find: async () => [
+              { profileId: "buyer-profile", variant: "default" },
+            ],
           },
         },
       },
     } as unknown as ConstructorParameters<typeof CustomerWork>[0];
+    const actions = new Map<
+      string,
+      { id: string; variant: string; payload: Record<string, unknown> }
+    >();
+    const links = () => {
+      const rows: Record<string, string>[] = [];
+      return {
+        create: async ({ data }: { data: Record<string, string> }) => {
+          rows.push({ ...data, variant: "default" });
+        },
+        find: async ({
+          params,
+        }: {
+          params: { filters: { and: { column: string; value: string }[] } };
+        }) =>
+          rows.filter((row) =>
+            params.filters.and.every(
+              (filter) => row[filter.column] === filter.value,
+            ),
+          ),
+      };
+    };
+    Object.assign(subject.modules.social, {
+      action: {
+        recordChatButton: async (
+          id: string,
+          payload: Record<string, unknown>,
+        ) => {
+          const action = { id, variant: "chat-button", payload };
+          actions.set(id, action);
+          return action;
+        },
+        findById: async ({ id }: { id: string }) => actions.get(id),
+        acknowledgeChatButton: async (id: string) => {
+          const action = actions.get(id);
+          if (!action) throw new Error("Missing action");
+          action.payload.acknowledged = true;
+        },
+      },
+      profilesToActions: links(),
+      threadsToActions: links(),
+      chatsToActions: links(),
+      thread: { findById: async () => ({ variant: "default" }) },
+      chatsToThreads: {
+        find: async () => [
+          { chatId: "chat", threadId: "thread", variant: "default" },
+        ],
+      },
+      profile: {
+        find: async () => [{ id: "buyer-profile", variant: "telegram" }],
+      },
+    });
     const service = new CustomerWork(subject);
+    jest.spyOn(service, "assertChatAccess").mockResolvedValue(undefined);
+    const chatInput = new ChatInput(subject);
+    const handleChatInput = jest.fn(
+      (id: string, input: { kind: string; id: string }) =>
+        chatInput.handleAction(id, input.id),
+    );
+    Object.assign(subject, {
+      customerWork: service,
+      chatInput,
+      handleChatInput,
+    });
     const post = jest.fn().mockResolvedValue({ id: "next-prompt" });
     jest
       .spyOn(
@@ -1059,13 +1132,6 @@ describe("Private Telegram customer work callbacks", () => {
         "get",
       )
       .mockReturnValue(new OrderChatCheckout(subject, post));
-    const approve = jest
-      .spyOn(service, "execute")
-      .mockResolvedValue({} as never);
-    const assertChatAccess = jest.spyOn(service, "assertChatAccess");
-    const review = jest
-      .spyOn(service, "reviewFileFromTelegram")
-      .mockResolvedValue(undefined);
     const subjectController = new SubjectController({
       customerWork: service,
     } as never);
@@ -1091,12 +1157,6 @@ describe("Private Telegram customer work callbacks", () => {
       statuses.push(response.status);
       return response;
     });
-    mockTelegramRateApproval.mockImplementation((props) =>
-      approveCustomerWorkTelegramRate({ ...props, host: "http://api.test" }),
-    );
-    mockTelegramFileReview.mockImplementation((props) =>
-      customerWorkTelegramFileReview({ ...props, host: "http://api.test" }),
-    );
     mockTelegramOrderCheckout.mockImplementation((props) =>
       customerWorkTelegramCheckout({ ...props, host: "http://api.test" }),
     );
@@ -1119,6 +1179,7 @@ describe("Private Telegram customer work callbacks", () => {
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     function update(
       options: {
+        callbackId?: string;
         chatType?: string;
         fromId?: number;
         messageId?: number;
@@ -1136,7 +1197,7 @@ describe("Private Telegram customer work callbacks", () => {
         body: JSON.stringify({
           update_id: 10,
           callback_query: {
-            id: "work-rate-callback",
+            id: options.callbackId ?? "work-rate-callback",
             from: {
               id: options.fromId ?? 1834,
               is_bot: false,
@@ -1148,60 +1209,46 @@ describe("Private Telegram customer work callbacks", () => {
               message_id: options.messageId ?? 23,
               date: 1,
               chat: { id: 1834, type: options.chatType ?? "private" },
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: "Approve rate", callback_data: callbackData }],
+                ],
+              },
             },
           },
         }),
       });
     }
     return {
-      subjects,
-      approve,
-      review,
       work,
       checkoutMessage,
       delivery,
+      actions,
+      handleChatInput,
       authenticationMe,
       providerCheckout,
       post,
-      assertChatAccess,
       statuses,
       acknowledge,
       update,
-      callbackData,
     };
   }
 
-  it("approves the delivered rate through the bot, server SDK, and protected RBAC route", async () => {
+  it("retires delivered rate buttons without contacting the API", async () => {
     const f = fixture();
     expect((await f.update()).status).toBe(200);
-    expect(f.statuses).toEqual([204]);
-    expect(f.approve).toHaveBeenCalledWith(buyerId, {
-      operation: "approve-budget",
-      operationKey: rateId,
-      messageId: rateId,
-      storeId: "store",
-      taskId,
-      priceKey,
-    });
+    expect(f.statuses).toEqual([]);
     expect(f.acknowledge).toHaveBeenCalledWith(
       "answerCallbackQuery",
-      expect.objectContaining({ text: "Rate approved" }),
+      expect.objectContaining({
+        text: "This button is no longer available. Continue in chat.",
+        show_alert: true,
+      }),
     );
-    expect(f.assertChatAccess).not.toHaveBeenCalled();
-    expect(mockTelegramSocialAction).not.toHaveBeenCalled();
-  });
-
-  it("routes the saved review button to a request for revision details", async () => {
-    const f = fixture();
-    expect((await f.update({ data: `order:decline:${rateId}` })).status).toBe(
-      200,
-    );
-    expect(f.statuses).toEqual([204]);
-    expect(f.review).toHaveBeenCalledWith({
-      operation: "request-changes",
-      fileId: rateId,
-      telegramChatId: "1834",
-      telegramMessageId: "23",
+    expect(f.acknowledge).toHaveBeenCalledWith("editMessageReplyMarkup", {
+      chat_id: 1834,
+      message_id: 23,
+      reply_markup: { inline_keyboard: [] },
     });
     expect(mockTelegramSocialAction).not.toHaveBeenCalled();
   });
@@ -1234,6 +1281,13 @@ describe("Private Telegram customer work callbacks", () => {
       expect((await f.update({ data, messageId: 42 })).status).toBe(200);
       expect(f.statuses).toEqual([204]);
       expect(f.work.paymentConversation.step).toBe(next);
+      await f.update({ data, messageId: 42 });
+      await f.update({
+        data,
+        messageId: 42,
+        callbackId: "new-click-on-old-keyboard",
+      });
+      expect(f.statuses).toEqual([204, 204, 404]);
       if (button === "pay") {
         expect(f.providerCheckout).toHaveBeenCalledWith({
           id: buyerId,
@@ -1241,12 +1295,15 @@ describe("Private Telegram customer work callbacks", () => {
           email: "buyer@example.org",
           ecommerceModule: { orders: [{ id: "order" }] },
         });
-        await f.update({ data, messageId: 42 });
-        expect(f.statuses).toEqual([204, 404]);
         expect(f.providerCheckout).toHaveBeenCalledTimes(1);
       } else {
         expect(f.providerCheckout).not.toHaveBeenCalled();
       }
+      expect(f.actions.size).toBe(1);
+      expect(f.handleChatInput).toHaveBeenCalledWith(buyerId, {
+        kind: "action",
+        id: [...f.actions.keys()][0],
+      });
       expect(f.post).toHaveBeenCalledTimes(1);
     },
   );
@@ -1286,6 +1343,84 @@ describe("Private Telegram customer work callbacks", () => {
     expect(f.providerCheckout).not.toHaveBeenCalled();
   });
 
+  it("rechecks the original receipt, actor and choice before acknowledging a completed action", async () => {
+    const f = fixture();
+    f.work.paymentConversation = {
+      step: "method",
+      promptId: checkoutId,
+      fileId: null,
+    };
+    const input = { data: "order-checkout:method:paykeeper", messageId: 42 };
+    await f.update(input);
+    await f.update({ ...input, data: "order-checkout:back" });
+    f.delivery.sourceSystemId = "44";
+    await f.update({ ...input, messageId: 44 });
+    f.delivery.sourceSystemId = "42";
+    f.authenticationMe.mockResolvedValueOnce({ authenticated: false });
+    await f.update(input);
+    await f.update(input);
+    expect(f.statuses).toEqual([204, 409, 409, 404, 204]);
+    expect(f.actions.size).toBe(1);
+    expect(f.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a failed payment only while its original keyboard is current", async () => {
+    const f = fixture();
+    f.work.paymentConversation = {
+      step: "ready",
+      promptId: checkoutId,
+      fileId: null,
+      provider: "paykeeper",
+      emailMessageId: "email",
+    };
+    const input = { data: "order-checkout:pay", messageId: 42 };
+    f.providerCheckout.mockRejectedValueOnce(
+      new Error("Fixture payment unavailable"),
+    );
+    await f.update(input);
+    expect(f.statuses[0]).toBeGreaterThanOrEqual(400);
+    expect([...f.actions.values()][0].payload.acknowledged).not.toBe(true);
+    expect(f.work.paymentConversation.pendingButtonPayment).toBeUndefined();
+    f.work.paymentConversation.promptId = rateId;
+    await f.update(input);
+    expect(f.statuses[1]).toBe(404);
+    expect(f.providerCheckout).toHaveBeenCalledTimes(1);
+    f.work.paymentConversation.promptId = checkoutId;
+    await f.update(input);
+    await f.update(input);
+    expect(f.statuses.slice(2)).toEqual([204, 204]);
+    expect(f.providerCheckout).toHaveBeenCalledTimes(2);
+    expect(f.post).toHaveBeenCalledTimes(1);
+    expect(f.actions.size).toBe(1);
+  });
+
+  it("acknowledges concurrent redeliveries of one callback after a single payment", async () => {
+    const f = fixture();
+    f.work.paymentConversation = {
+      step: "ready",
+      promptId: checkoutId,
+      fileId: null,
+      provider: "paykeeper",
+      emailMessageId: "email",
+    };
+    f.providerCheckout.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return {
+        billingModule: {
+          invoices: [
+            { status: "pending", paymentUrl: "https://payments.test/invoice" },
+          ],
+        },
+      };
+    });
+    const input = { data: "order-checkout:pay", messageId: 42 };
+    await Promise.all([f.update(input), f.update(input)]);
+    expect(f.statuses).toEqual([204, 204]);
+    expect(f.providerCheckout).toHaveBeenCalledTimes(1);
+    expect(f.post).toHaveBeenCalledTimes(1);
+    expect(f.actions.size).toBe(1);
+  });
+
   it("acknowledges payment that completes before the follow-up check", async () => {
     const f = fixture();
     f.work.paymentConversation = {
@@ -1300,72 +1435,25 @@ describe("Private Telegram customer work callbacks", () => {
       return { billingModule: { invoices: [{ status: "paid" }] } };
     });
     await f.update({ data: "order-checkout:pay", messageId: 42 });
-    expect(f.statuses).toEqual([204]);
+    await f.update({ data: "order-checkout:pay", messageId: 42 });
+    expect(f.statuses).toEqual([204, 204]);
     expect(f.providerCheckout).toHaveBeenCalledTimes(1);
     expect(f.post).not.toHaveBeenCalled();
   });
 
-  it("rejects the same button when it is used on a different Telegram message", async () => {
-    const f = fixture();
-    expect((await f.update({ messageId: 24 })).status).toBe(200);
-    expect(f.statuses).toEqual([404]);
-    expect(f.approve).not.toHaveBeenCalled();
-    expect(f.acknowledge).toHaveBeenCalledWith(
-      "answerCallbackQuery",
-      expect.objectContaining({ show_alert: true }),
-    );
-  });
-
-  it("rejects an unsigned webhook, mismatched sender, group chat and non-UUID callback", async () => {
+  it("leaves other Telegram messages alone when old rate callback data does not match", async () => {
     const f = fixture();
     expect((await f.update({ webhookSecret: "wrong" })).status).toBe(401);
     expect((await f.update({ fromId: 2222 })).status).toBe(200);
     expect((await f.update({ chatType: "group" })).status).toBe(200);
-    expect(f.statuses).toEqual([]);
     expect((await f.update({ data: "work-rate:not-a-uuid" })).status).toBe(200);
-    expect(f.statuses).toEqual([400]);
-    expect(f.approve).not.toHaveBeenCalled();
+    expect(f.statuses).toEqual([]);
+    expect(f.acknowledge.mock.calls.map(([method]) => method)).toEqual([
+      "answerCallbackQuery",
+      "answerCallbackQuery",
+      "answerCallbackQuery",
+    ]);
     expect(mockTelegramSocialAction).not.toHaveBeenCalled();
-  });
-
-  it("requires an operator header at the RBAC route", async () => {
-    const f = fixture();
-    const response = await f.subjects.request(customerWorkTelegramRatePath, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        cookie: "X-RBAC-SECRET-KEY=rbac-secret",
-      },
-      body: JSON.stringify({
-        callbackData: f.callbackData,
-        fromId: 1834,
-        chatId: 1834,
-        chatType: "private",
-        telegramMessageId: 23,
-      }),
-    });
-    expect(response.status).toBe(403);
-    expect(f.approve).not.toHaveBeenCalled();
-  });
-
-  it("validates the Telegram sender at the RBAC route independently of the bot", async () => {
-    const f = fixture();
-    const response = await f.subjects.request(customerWorkTelegramRatePath, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "X-RBAC-SECRET-KEY": "rbac-secret",
-      },
-      body: JSON.stringify({
-        callbackData: f.callbackData,
-        fromId: 2222,
-        chatId: 1834,
-        chatType: "private",
-        telegramMessageId: 23,
-      }),
-    });
-    expect(response.status).toBe(400);
-    expect(f.approve).not.toHaveBeenCalled();
   });
 });
 

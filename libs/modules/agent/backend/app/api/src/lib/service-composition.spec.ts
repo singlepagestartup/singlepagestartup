@@ -40,7 +40,7 @@ const {
 const { createService: createProduct, serviceBootstrap: productBootstrap } =
   await import("@sps/ecommerce/models/product/backend/app/api/src/lib/bootstrap");
 const { serviceBootstrap: offerLinksOwner, createOfferLinksBootstrap } =
-  await import("@sps/ecommerce/relations/offers-to-offers/backend/app/api/src/lib/bootstrap");
+  await import("@sps/ecommerce/relations/stores-to-products-to-stores-to-products/backend/app/api/src/lib/bootstrap");
 const { createService: createRolesLink } =
   await import("@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/bootstrap");
 const { serviceBootstrap: fileWidgetBootstrap } =
@@ -81,6 +81,27 @@ assert.ok(order instanceof Order);
 assertAgentOrder(agent, createOrder());
 assertSubjectOrder(createSubject(), order);
 assert.equal(initAttempts.length, 0, "Direct service access started HTTP");
+
+const workerAssembly = createAppAssembly();
+const workerOrder = createOrder(workerAssembly);
+const workerSubject = createSubject(workerAssembly);
+const delivered = [];
+Object.defineProperty(workerSubject, "orderWork", {
+  value: {
+    postStatusChange: async (updated, previous) => delivered.push([updated.status, previous]),
+    consumePayment: async (event) => delivered.push(event),
+  },
+});
+workerOrder.repository.withLifecycleLock = (_id, write) => write();
+workerOrder.findById = async () => ({ id: "order", status: "new" });
+workerOrder.repository.updateFirstByField = async () => ({ id: "order", status: "delivering" });
+Object.defineProperty(workerOrder, "work", {
+  value: { findByOrder: async () => ({ paid: { id: "paid-event" } }) },
+});
+await workerOrder.update({ id: "order", data: { status: "delivering" } });
+await workerOrder.deliverConfirmedWork("order");
+assert.deepEqual(delivered, [["delivering", "new"], { orderId: "order", eventId: "paid-event" }]);
+assert.equal(initAttempts.length, 0, "Order updates must work before HTTP startup");
 
 const [first, second] = await Promise.all([startOrder(), startOrder()]);
 assert.equal(second.app, first.app);
@@ -176,11 +197,11 @@ assertSubjectOrder(leftSubject.service, leftOrder, leftAssembly);
 assertSubjectOrder(createSubject(rightAssembly), rightOrder, rightAssembly);
 assert.equal(leftHttp.app.controller.service, leftOrder);
 assert.equal(rightHttp.app.controller.service, rightOrder);
-const links = rightAgent.service.modules.ecommerce.offersToOffers;
+const links = rightAgent.service.modules.ecommerce.storesToProductsToStoresToProducts;
 assert.equal(links, (await offerLinksOwner.bootstrap(rightAssembly)).app.controller.service);
 assert.equal(links.offers, offerReader);
 assert.deepEqual(await links.offers.find(), [{ id: "visible-offer" }]);
-assert.notEqual(leftAgent.service.modules.ecommerce.offersToOffers.offers, offerReader);
+assert.notEqual(leftAgent.service.modules.ecommerce.storesToProductsToStoresToProducts.offers, offerReader);
 assert.equal(createOrder(), order);
 assertAgentOrder(createAgent(), order);
 

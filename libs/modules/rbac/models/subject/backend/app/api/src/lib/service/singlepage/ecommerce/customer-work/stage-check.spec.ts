@@ -1,379 +1,903 @@
+/**
+ * BDD Suite: paid stage decisions for service orders.
+ * Given: a published funnel, an assigned employee and evidence from the order and conversation.
+ * When: the employee checks a customer's input against the current stage.
+ * Then: the provider sees the permitted work and transitions, and CRM applies verified decisions.
+ */
 import { randomUUID } from "node:crypto";
+import { jsPDF } from "jspdf";
 import {
-  funnelDefinitionSchema,
-  linearFunnelDefinition,
-} from "@sps/crm/models/funnel/sdk/model";
+  customerWorkReplyFailureNoticeKey,
+  executionReplyKeys,
+} from "@sps/rbac/models/subject/sdk/model";
+import { sendWork } from "@sps/shared-third-parties";
+import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import { Service } from ".";
+import { stageDecisionRequestDigest } from "./utils";
 
-it("checks the actual order, message and paid file before reporting original delivery and progressing a converted stage", async () => {
+it("requires a verified payment from the same order before the assigned agent advances", async () => {
   const task = {
     id: randomUUID(),
-    storeId: randomUUID(),
-    customerId: randomUUID(),
     orderId: randomUUID(),
+    customerId: randomUUID(),
+    storeId: randomUUID(),
     assigneeId: randomUUID(),
+    stageId: "draft",
     revision: 8,
+    assigneeKind: "ai",
+    assignmentRevision: 1,
+    publicationId: null,
   };
-  const original = randomUUID();
-  const preview = randomUUID();
-  const file = randomUUID();
-  const funding = {
-    payer: "customer" as const,
-    currencyId: randomUUID(),
-    multiplier: "0",
-    maxTaskAmount: "0",
-    maxRunAmount: "0",
-  };
-  const definition = linearFunnelDefinition(
-    funnelDefinitionSchema.parse({
-      progression: "linear",
-      initialStageId: "send",
-      stages: [
-        { id: "send", name: "Файл", behavior: "order-file-delivery" },
-        { id: "next", name: "Отзыв" },
-      ],
-    }),
-  );
-  const [stage, next] = definition.stages;
+  const payment = { id: randomUUID() };
+  const stage = { id: "draft", name: "Draft", invoiceAfterResult: true };
+  const next = { id: "review", name: "Review" };
   const event = {
     id: randomUUID(),
+    kind: "customer-work-resumed",
+    actorKind: "system",
     pending: true,
-    kind: "stage-check",
-    detail: { messageId: "sent" },
-  };
-  const input: Parameters<Service["stageCheckContext"]>[0] = {
-    taskId: task.id,
-    storeId: task.storeId,
-    assigneeId: task.assigneeId,
-    assignmentRevision: 3,
-    eventId: event.id,
-    purpose: "stage-check",
+    detail: {
+      messageId: "payment-notice",
+      evidence: { kind: "external-event", referenceId: payment.id },
+    },
   };
   const order = {
     kind: "individual-service",
     orderId: task.orderId,
-    storeId: task.storeId,
     taskId: task.id,
     customerId: task.customerId,
-    resultFileId: original,
-    deliveredAt: "2026-11-25T12:00:00Z",
-    acceptedFileId: file,
-    paid: { fileId: file },
-    files: [{ id: file, originalFileId: original }],
+    storeId: task.storeId,
+    files: [],
+    paid: payment,
   };
   const findByOrder = jest.fn().mockResolvedValue(order);
-  const transition = jest
-    .fn()
-    .mockResolvedValue({ ...task, stageId: next.id, status: "active" });
+  const transition = jest.fn().mockResolvedValue({
+    applied: true,
+    task: { ...task, stageId: next.id, status: "active" },
+  });
+  const queueEntry = jest.fn();
+  const linkQueuedEntry = jest.fn();
   const service = new Service({
+    ecommerceModuleOrderAssertAccess: jest.fn(),
+    executionStages: { link: jest.fn(), create: linkQueuedEntry },
     modules: {
       crm: {
         task: {
-          getWork: jest
-            .fn()
-            .mockResolvedValue({ task, stage, funding, progression: "linear" }),
-          withTask: (_: unknown, run: () => Promise<void>) => run(),
-          transition,
-          getFunnel: jest.fn().mockResolvedValue({ definition }),
-        },
-        tasksToStages: {
-          byOperation: jest.fn().mockResolvedValue(null),
-          find: jest.fn().mockResolvedValue([]),
-        },
-      },
-      social: {
-        threadsToMessages: {
-          find: jest.fn().mockResolvedValue([{ createdAt: new Date() }]),
-        },
-      },
-      ecommerce: { order: { work: { findByOrder } } },
-    },
-  } as unknown as ConstructorParameters<typeof Service>[0]);
-  const history = [
-    {
-      profileId: "buyer",
-      message: {
-        id: "claim",
-        description: "Я уже получил оригинал.",
-        workReplyKey: "unverified",
-        metadata: { orderResultFileId: original },
-      },
-    },
-    {
-      profileId: "worker",
-      message: {
-        id: "proof",
-        description: "Предпросмотр",
-        workReplyKey: "attempt-1",
-        metadata: { orderResultFileId: preview },
-      },
-    },
-    {
-      profileId: "worker",
-      message: {
-        id: "sent",
-        description: "Ваш файл готов.",
-        workReplyKey: "attempt-2",
-        metadata: { orderResultFileId: original },
-      },
-    },
-  ];
-  const internals = service as unknown as {
-    requireInputEvent: () => Promise<typeof event>;
-    storeWorker: () => Promise<boolean>;
-    customerProfiles: () => Promise<Set<string>>;
-    replyChannel: () => Promise<{ threadId: string }>;
-    messages: () => Promise<typeof history>;
-  };
-  jest.spyOn(internals, "requireInputEvent").mockResolvedValue(event);
-  jest.spyOn(internals, "storeWorker").mockResolvedValue(true);
-  jest
-    .spyOn(internals, "replyChannel")
-    .mockResolvedValue({ threadId: "thread" });
-  jest
-    .spyOn(internals, "customerProfiles")
-    .mockResolvedValue(new Set(["buyer"]));
-  jest.spyOn(internals, "messages").mockResolvedValue(history);
-  const assign = jest
-    .spyOn(service, "assignStageEmployee")
-    .mockImplementation(async (task) => task);
-  async function observations() {
-    const { messages } = await service.stageCheckContext(input);
-    return JSON.parse(messages[1].content) as {
-      speaker: string;
-      paidOriginalAttached: boolean;
-      resultPreview: boolean;
-    }[];
-  }
-
-  findByOrder.mockResolvedValue({ ...order, paid: null });
-  expect((await observations()).some((turn) => turn.paidOriginalAttached)).toBe(
-    false,
-  );
-  findByOrder.mockResolvedValue({ ...order, taskId: randomUUID() });
-  expect((await observations()).some((turn) => turn.paidOriginalAttached)).toBe(
-    false,
-  );
-  findByOrder.mockResolvedValue({ ...order, deliveredAt: null });
-  expect((await observations()).some((turn) => turn.paidOriginalAttached)).toBe(
-    false,
-  );
-  findByOrder.mockResolvedValue(order);
-  expect(await observations()).toMatchObject([
-    { speaker: "customer", paidOriginalAttached: false, resultPreview: false },
-    { speaker: "employee", paidOriginalAttached: false, resultPreview: true },
-    { speaker: "employee", paidOriginalAttached: true, resultPreview: false },
-  ]);
-  for (const unrelated of [
-    { ...order, kind: "physical-order" },
-    { ...order, storeId: randomUUID() },
-  ]) {
-    findByOrder.mockResolvedValue(unrelated);
-    const { messages } = await service.stageCheckContext(input);
-    expect(messages[0].content).not.toContain("paidOriginalAttached");
-    expect(messages[1].content).not.toContain("paidOriginalAttached");
-  }
-  findByOrder.mockResolvedValue(order);
-  const verdictId = randomUUID();
-  await service.completeStageCheck(input, verdictId);
-  expect(transition).toHaveBeenCalledWith(
-    expect.objectContaining({
-      taskId: task.id,
-      actionId: "advance",
-      actorKind: "ai",
-      expectedRevision: 8,
-      evidence: { kind: "model-result", resultId: verdictId },
-    }),
-  );
-  expect(assign).toHaveBeenCalledWith(
-    expect.objectContaining({ stageId: "next" }),
-    next,
-  );
-});
-
-it("uses only the file shared by the assigned agent in the current formula stage", async () => {
-  const task = {
-    id: randomUUID(),
-    storeId: randomUUID(),
-    customerId: randomUUID(),
-    orderId: randomUUID(),
-    assigneeId: randomUUID(),
-    assignmentRevision: 3,
-    stageId: "prepare",
-    publicationId: randomUUID(),
-    revision: 10,
-  };
-  const channel = { chatId: randomUUID(), threadId: randomUUID() };
-  const source = {
-    id: randomUUID(),
-    taskId: task.id,
-    assignmentRevision: 3,
-    stageId: task.stageId,
-    revision: 8,
-    kind: "customer-message",
-    detail: { assigneeId: task.assigneeId, stageId: task.stageId },
-  };
-  const stage = {
-    id: task.stageId,
-    output: "pdf",
-    evidenceInstruction: "The agent shared the PDF in chat.",
-    workFunding: { orderFormula: true },
-    actions: [{ actors: ["ai"], evidence: ["model-result"] }],
-  };
-  const messageId = randomUUID();
-  const attachment = {
-    id: randomUUID(),
-    name: "brief.pdf",
-    mimeType: "application/pdf",
-    digest: "a".repeat(64),
-  };
-  const metadata = {
-    customerWorkSharedDocument: true,
-    customerWorkReplyEvent: {
-      id: source.id,
-      revision: source.revision,
-      taskId: task.id,
-    },
-    customerWorkAttachments: [attachment],
-  };
-  const replyKey = `attempt:${randomUUID()}`;
-  const entry = {
-    profileId: "assigned-agent",
-    message: {
-      id: messageId,
-      variant: "customer-work",
-      description: "Your brief.",
-      workReplyKey: replyKey,
-      metadata,
-    },
-  };
-  const event = {
-    id: randomUUID(),
-    assignmentRevision: 3,
-    revision: 9,
-    pending: true,
-    kind: "stage-check",
-    detail: { messageId },
-  };
-  const order = {
-    kind: "individual-service",
-    paymentMode: "work-tokens",
-    workTokenTariff: { currencyId: "wallet" },
-    orderId: task.orderId,
-    storeId: task.storeId,
-    customerId: task.customerId,
-    taskId: task.id,
-    files: [],
-    sharedDocument: {
-      ...channel,
-      stageId: stage.id,
-      publicationId: task.publicationId,
-      assignmentRevision: task.assignmentRevision,
-      fileId: attachment.id,
-      mimeType: attachment.mimeType,
-      digest: attachment.digest,
-      messageId,
-      profileId: entry.profileId,
-      replyKey,
-      eventId: source.id,
-      eventRevision: source.revision,
-    },
-  };
-  const readFile = jest.fn().mockResolvedValue(attachment);
-  const transition = jest.fn().mockResolvedValue({ status: "closed" });
-  const service = new Service({
-    authenticationMe: async () => ({ authenticated: true }),
-    modules: {
-      crm: {
-        task: {
+          assignmentForWork: async (current: object) => current,
           getWork: async () => ({
             task,
             stage,
-            progression: "linear",
-            funding: {
-              payer: "customer",
-              currencyId: "wallet",
-              orderFormula: true,
+            isServiceOrder: true,
+            stageStates: {
+              insertedBefore: "pending",
+              archived: "pending",
+              review: "pending",
             },
           }),
-          withTask: (_: unknown, run: () => Promise<void>) => run(),
-          transition,
+          getFunnel: async () => ({
+            definition: {
+              stages: [
+                { id: "insertedBefore" },
+                stage,
+                { id: "archived", archived: true },
+                next,
+              ],
+            },
+          }),
+          withTask: (_: unknown, run: (current: object) => Promise<unknown>) =>
+            run(task),
+          applyStageDecision: transition,
         },
         tasksToStages: {
-          byOperation: async () => null,
+          findById: async () => event,
           find: async () => [],
-          findById: async () => source,
+          stateForTask: async () => ({
+            id: "entered",
+            variant: "current",
+            revision: 9,
+          }),
         },
       },
-      ecommerce: { order: { work: { findByOrder: async () => order } } },
-      social: {
-        threadsToMessages: { find: async () => [{ createdAt: new Date() }] },
-        chatsToMessages: { find: async () => [{}] },
+      ecommerce: {
+        storesToOrders: { find: async () => [{ storeId: task.storeId }] },
+        order: {
+          work: { findByOrder },
+          findById: async () => ({ status: "new" }),
+        },
+        ordersToProducts: {
+          find: async () => [
+            {
+              orderId: task.orderId,
+              productId: "lamp",
+              offerId: "bronze",
+              quantity: 2,
+            },
+          ],
+        },
+        product: {
+          find: async () => [{ id: "lamp", title: { en: "Desk lamp" } }],
+        },
+        storesToProducts: {
+          find: async () => [
+            {
+              id: "bronze",
+              productId: "lamp",
+              storeId: task.storeId,
+              configurationKey: "Bronze",
+            },
+          ],
+        },
       },
-      fileStorage: { file: { privateContent: { findById: readFile } } },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
-  const internals = service as unknown as {
-    price: () => Promise<{ key: string; rates: unknown[] }>;
-    spendingApproval: () => Promise<{ approvedMaximum: string }>;
+  const privateService = service as unknown as {
     requireInputEvent: () => Promise<typeof event>;
+    acceptsWorkInput: () => Promise<boolean>;
     storeWorker: () => Promise<boolean>;
+    replyChannel: () => Promise<{ threadId: string }>;
     customerProfiles: () => Promise<Set<string>>;
-    replyChannel: () => Promise<typeof channel>;
-    messages: () => Promise<(typeof entry)[]>;
+    threadHistoryThroughMessage: () => Promise<unknown[]>;
+    queueStageEntry: typeof queueEntry;
   };
+  jest.spyOn(privateService, "requireInputEvent").mockResolvedValue(event);
+  jest.spyOn(privateService, "acceptsWorkInput").mockResolvedValue(true);
+  jest.spyOn(privateService, "storeWorker").mockResolvedValue(true);
   jest
-    .spyOn(internals, "price")
-    .mockResolvedValue({ key: "agreed", rates: [] });
+    .spyOn(privateService, "replyChannel")
+    .mockResolvedValue({ threadId: "thread" });
+  jest.spyOn(privateService, "customerProfiles").mockResolvedValue(new Set());
   jest
-    .spyOn(internals, "spendingApproval")
-    .mockResolvedValue({ approvedMaximum: "10" });
-  jest.spyOn(internals, "requireInputEvent").mockResolvedValue(event);
-  jest.spyOn(internals, "storeWorker").mockResolvedValue(true);
-  jest.spyOn(internals, "replyChannel").mockResolvedValue(channel);
+    .spyOn(privateService, "threadHistoryThroughMessage")
+    .mockResolvedValue([]);
+  jest.spyOn(privateService, "queueStageEntry").mockResolvedValue(undefined);
   jest
-    .spyOn(internals, "customerProfiles")
-    .mockResolvedValue(new Set(["buyer"]));
-  const messages = jest.spyOn(internals, "messages").mockResolvedValue([entry]);
+    .spyOn(service, "assignStageEmployee")
+    .mockImplementation(async (task) => task);
+  jest
+    .spyOn(service, "workFunding")
+    .mockResolvedValue({ payer: "store-owner", currencyId: randomUUID() });
+  const input = {
+    taskId: task.id,
+    storeId: task.storeId,
+    assigneeId: task.assigneeId,
+    assignmentRevision: 1,
+    eventId: event.id,
+  };
+  const decision = {
+    stageId: stage.id,
+    publicationId: null,
+    outcome: "advance_reply" as const,
+  };
+  expect(await service.shouldCheckMessageStage(input)).toBe("check-only");
+  for (const unverified of [
+    { ...order, paid: null },
+    { ...order, customerId: randomUUID() },
+  ]) {
+    findByOrder.mockResolvedValue(unverified);
+    const unpaidDecision = await service.stageCheckContext(input);
+    expect(JSON.parse(unpaidDecision.messages[0].content)).toMatchObject({
+      verifiedState: { paid: false },
+    });
+    await expect(
+      service.completeStageCheck(input, randomUUID(), decision),
+    ).resolves.toBe(false);
+  }
+  expect(transition).not.toHaveBeenCalled();
+  findByOrder.mockResolvedValue(order);
+  const paidDecision = await service.stageCheckContext(input);
+  expect(JSON.parse(paidDecision.messages[0].content)).toMatchObject({
+    verifiedState: { paid: true },
+    catalog: expect.stringContaining(
+      '"product":"Desk lamp","variant":"Bronze","quantity":2',
+    ),
+  });
+  expect(paidDecision.decision.choices.map(({ value }) => value)).toEqual([
+    "stay",
+    "advance_reply",
+  ]);
+  await expect(
+    service.completeStageCheck(input, randomUUID(), {
+      ...decision,
+      outcome: "cancel",
+    }),
+  ).resolves.toBe(false);
+  expect(transition).not.toHaveBeenCalled();
+  const decisionId = randomUUID();
+  await expect(
+    service.completeStageCheck(input, decisionId, decision),
+  ).resolves.toBe(true);
+  expect(transition).toHaveBeenCalledWith(
+    expect.objectContaining({
+      decision: "advance",
+      stageId: stage.id,
+      destinationStageId: next.id,
+    }),
+    event.id,
+    undefined,
+  );
+  expect(linkQueuedEntry).toHaveBeenCalledWith({
+    data: {
+      executionId: decisionId,
+      crmModuleTaskStageId: "entered",
+      appliedRevision: 9,
+      variant: "queued-stage-entry",
+    },
+  });
+});
+
+it("discards a production decision if the next stage changed during the call", async () => {
+  const stage = { id: "concept", output: "chat" };
+  const first = { id: "first", name: "Production", output: "image" };
+  const second = { ...first, id: "second" };
+  const task = {
+    id: randomUUID(),
+    customerId: randomUUID(),
+    storeId: randomUUID(),
+    assigneeId: randomUUID(),
+    assigneeKind: "ai",
+    assignmentRevision: 1,
+    stageId: stage.id,
+    publicationId: randomUUID(),
+    revision: 1,
+  };
+  const messageId = randomUUID();
   const input = {
     taskId: task.id,
     storeId: task.storeId,
     assigneeId: task.assigneeId,
     assignmentRevision: task.assignmentRevision,
-    eventId: event.id,
-    purpose: "stage-check" as const,
+    messageId,
+    eventId: messageId,
   };
-  const evidence = async () =>
-    (await service.stageCheckContext(input)).messages[1].content;
-  expect(await evidence()).toContain('"sharedDocumentAttached":true');
-  messages.mockResolvedValue([{ ...entry, profileId: "buyer" }]);
-  expect(await evidence()).toContain('"sharedDocumentAttached":false');
-  await service.completeStageCheck(input, randomUUID());
-  messages.mockResolvedValue([entry]);
-  readFile.mockResolvedValueOnce(null);
-  await service.completeStageCheck(input, randomUUID());
-  expect(transition).not.toHaveBeenCalled();
-  const resultId = randomUUID();
-  await service.completeStageCheck(input, resultId);
-  expect(transition).toHaveBeenCalledWith(
-    expect.objectContaining({
-      evidence: { kind: "model-result", resultId },
-    }),
-  );
-  const followup = {
-    profileId: "buyer",
-    message: { ...entry.message, id: randomUUID(), workReplyKey: "none" },
+  const getFunnel = jest.fn();
+  const applyStageDecision = jest.fn().mockResolvedValue({ applied: false });
+  const service = new Service({
+    modules: {
+      crm: {
+        task: {
+          withTask: (_input: unknown, run: (current: object) => unknown) =>
+            run(task),
+          assignmentForWork: async () => task,
+          getFunnel,
+          getWork: async () => ({
+            task,
+            stage,
+            isServiceOrder: true,
+            stageStates: { first: "pending", second: "pending" },
+          }),
+          applyStageDecision,
+        },
+      },
+    },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  jest.spyOn(service, "requireInputEvent").mockResolvedValue({
+    id: messageId,
+    kind: "customer-message",
+    pending: true,
+    detail: { messageId },
+  } as never);
+  const initialRevision = 5;
+  const selected = {
+    stageId: stage.id,
+    publicationId: task.publicationId,
+    outcome: "advance_result" as const,
+    configurationDigest: stageDecisionRequestDigest(
+      initialRevision,
+      stage.id,
+      first.id,
+    ),
   };
-  messages.mockResolvedValue([entry, followup]);
-  jest.spyOn(internals, "requireInputEvent").mockResolvedValue({
-    ...event,
-    detail: { messageId: followup.message.id },
+
+  getFunnel.mockResolvedValue({
+    revision: initialRevision,
+    definition: { stages: [stage, first, second] },
   });
-  const followupVerdict = randomUUID();
-  await service.completeStageCheck(input, followupVerdict);
-  expect(transition).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      evidence: { kind: "model-result", resultId: followupVerdict },
-    }),
+  await service.completeStageCheck(input, randomUUID(), selected);
+  expect(applyStageDecision).toHaveBeenCalledWith(
+    expect.objectContaining({ destinationStageId: first.id }),
+    undefined,
+    messageId,
   );
+  applyStageDecision.mockClear();
+
+  for (const changedFunnel of [
+    { revision: initialRevision, stages: [stage, second, first] },
+    { revision: initialRevision + 1, stages: [stage, first, second] },
+  ]) {
+    getFunnel.mockResolvedValue({
+      revision: changedFunnel.revision,
+      definition: { stages: changedFunnel.stages },
+    });
+    await expect(
+      service.completeStageCheck(input, randomUUID(), selected),
+    ).resolves.toBe("configuration-changed");
+  }
+  expect(applyStageDecision).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    output: "image",
+    entered: true,
+    requestText: "давай первый вариант",
+    choice: "advance_result",
+  },
+  {
+    output: "image",
+    entered: false,
+    requestText: "а какой максимальны размер можно сделать?",
+    choice: "stay_reply",
+    failure: "size",
+  },
+  {
+    output: "image",
+    entered: false,
+    requestText: "Делай 2048×2048.",
+    choice: "stay_result",
+    failure: "size",
+  },
+  {
+    output: "image",
+    entered: false,
+    requestText: "Какие размеры поддерживает модель?",
+    choice: "stay_reply",
+    failure: "size",
+    laterReply: "Я могу уточнить форматы, которые поддерживает модель.",
+  },
+  {
+    output: "pdf",
+    entered: false,
+    requestText: "Сколько страниц будет в каталоге?",
+    choice: "stay_reply",
+  },
+  {
+    output: "pdf",
+    entered: false,
+    requestText: "Содержание согласовано. Собери каталог в PDF и пришли.",
+    choice: "stay_result",
+  },
+])(
+  "offers the $choice route for $output work through native Decisions ($requestText)",
+  async ({ output, entered, requestText, choice, failure, laterReply }) => {
+    const selection = {
+      id: "selection",
+      name: "Выбор концепции",
+      output: "chat",
+      instruction: "Предложи варианты и получи выбор заказчика.",
+      evidenceInstruction: "Заказчик выбрал один из вариантов.",
+      missingDataInstruction: "Уточни, какой вариант подходит.",
+    };
+    const production = {
+      id: "production",
+      name: "Изготовление результата",
+      output,
+      instruction: "Изготовь и отправь согласованный результат.",
+      evidenceInstruction: "Результат отправлен и согласован.",
+    };
+    const stage = entered ? selection : production;
+    const funnelRevision = 12;
+    const task = {
+      id: randomUUID(),
+      customerId: randomUUID(),
+      storeId: randomUUID(),
+      assigneeId: randomUUID(),
+      stageId: stage.id,
+      assignmentRevision: 1,
+    };
+    const profileId = randomUUID();
+    const messageId = randomUUID();
+    const event = {
+      id: randomUUID(),
+      kind: "customer-message",
+      pending: true,
+      detail: { messageId },
+    };
+    const failedEventId = randomUUID();
+    const failureMessageId = randomUUID();
+    const history = [
+      {
+        message: {
+          id: randomUUID(),
+          description: "Могу выполнить первый вариант.",
+        },
+        profileId: randomUUID(),
+      },
+      ...(failure
+        ? [
+            {
+              message: {
+                id: failureMessageId,
+                description: "Модель отклонила запрошенный размер.",
+                variant: "customer-work",
+                workReplyKey: customerWorkReplyFailureNoticeKey(failedEventId),
+                metadata: withSocialMessageSystemMetadata({
+                  source: "rbac.work-reply-failure",
+                  metadata: { customerWorkReplyFailure: failure },
+                }),
+              },
+              profileId: randomUUID(),
+            },
+          ]
+        : []),
+      ...(laterReply
+        ? [
+            {
+              message: { id: randomUUID(), description: laterReply },
+              profileId: randomUUID(),
+            },
+          ]
+        : []),
+      { message: { id: messageId, description: requestText }, profileId },
+    ];
+    const service = new Service({
+      modules: {
+        crm: {
+          task: {
+            getFunnel: async () => ({
+              revision: funnelRevision,
+              definition: { stages: [selection, production] },
+            }),
+            getWork: async () => ({
+              task,
+              stage,
+              isServiceOrder: true,
+              stageStates: { production: entered ? "pending" : "current" },
+            }),
+          },
+        },
+      },
+    } as unknown as ConstructorParameters<typeof Service>[0]);
+    const work = service as unknown as {
+      requireInputEvent: () => Promise<typeof event>;
+      storeWorker: () => Promise<boolean>;
+      replyChannel: () => Promise<{ threadId: string }>;
+      customerProfiles: () => Promise<Set<string>>;
+      threadHistoryThroughMessage: () => Promise<typeof history>;
+    };
+    jest.spyOn(work, "requireInputEvent").mockResolvedValue(event);
+    jest.spyOn(work, "storeWorker").mockResolvedValue(true);
+    jest
+      .spyOn(work, "replyChannel")
+      .mockResolvedValue({ threadId: randomUUID() });
+    jest
+      .spyOn(work, "customerProfiles")
+      .mockResolvedValue(new Set([profileId]));
+    jest.spyOn(work, "threadHistoryThroughMessage").mockResolvedValue(history);
+    jest.spyOn(service, "requesterId").mockResolvedValue(task.customerId);
+    jest
+      .spyOn(service, "workFunding")
+      .mockResolvedValue({ payer: "store-owner", currencyId: randomUUID() });
+
+    const context = await service.stageCheckContext({
+      taskId: task.id,
+      storeId: task.storeId,
+      assigneeId: task.assigneeId,
+      eventId: event.id,
+      assignmentRevision: task.assignmentRevision,
+    });
+    expect(context.stageDecisionRequestDigest).toBe(
+      stageDecisionRequestDigest(
+        funnelRevision,
+        stage.id,
+        entered ? production.id : undefined,
+      ),
+    );
+    const fetchDecision = jest.fn(async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const systemContext = JSON.parse(body.input[0].content);
+      expect(systemContext).toMatchObject({
+        currentStage: {
+          output: stage.output,
+          onEntryOrWork: stage.instruction,
+          exitCondition: stage.evidenceInstruction,
+        },
+        nextStage: entered
+          ? {
+              output,
+              onEntryOrWork: production.instruction,
+              exitCondition: production.evidenceInstruction,
+            }
+          : null,
+        verifiedState: {
+          fileExists: false,
+          paid: false,
+          recentReplyFailure: failure
+            ? { reason: failure, sourceId: failedEventId }
+            : null,
+        },
+      });
+      const transcript = body.input
+        .slice(1)
+        .map(({ content }: { content: string }) => JSON.parse(content));
+      expect(
+        transcript.map(({ messageId }: { messageId: string }) => messageId),
+      ).not.toContain(failureMessageId);
+      if (laterReply) {
+        expect(systemContext.verifiedState).not.toHaveProperty("lastAttempt");
+        expect(body.questions[0].instructions).toMatch(
+          /failure notice.*historical context/s,
+        );
+        expect(transcript.at(-2)).toMatchObject({
+          speaker: "employee",
+          text: laterReply,
+        });
+      }
+      expect(JSON.parse(body.input.at(-1).content)).toMatchObject({
+        speaker: "customer",
+        text: requestText,
+      });
+      expect(body.questions[0].choices).toContainEqual({
+        value: choice,
+        description: expect.any(String),
+      });
+      return Response.json(
+        {
+          model: body.model,
+          answers: [
+            {
+              type: "choice",
+              name: body.questions[0].name,
+              choice,
+              probabilities: [{ value: choice, probability: 1 }],
+              confidence: 1,
+            },
+          ],
+          usage: {
+            input_tokens: 100,
+            input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+            output_tokens: 0,
+          },
+        },
+        { headers: { "x-request-id": "stage-decision-fixture" } },
+      );
+    });
+    const response = await sendWork(
+      {
+        provider: "openai",
+        model: "gpt-6-luna",
+        capability: "decision",
+        messages: context.messages,
+        decision: context.decision,
+        maxOutputTokens: 100,
+        inputUsdPerMillion: "0.10",
+        outputUsdPerMillion: "0",
+      },
+      "fixture-key",
+      fetchDecision,
+    );
+    expect(response).toMatchObject({
+      text: JSON.stringify({ route: choice }),
+      usage: { usd: "0.00001" },
+    });
+    expect(fetchDecision).toHaveBeenCalledTimes(1);
+    expect(fetchDecision).toHaveBeenCalledWith(
+      "https://api.openai.com/v1/decisions",
+      expect.anything(),
+    );
+  },
+);
+
+it.each([
+  {
+    outcome: "advance_entry",
+    next: { id: "await-payment", behavior: "external-event" },
+  },
+  { outcome: "advance_result", next: { id: "draw", output: "image" } },
+] as const)(
+  "records $outcome and keeps a same-message result pending until delivery",
+  async ({ outcome, next }) => {
+    const stage = { id: "brief", output: "chat" };
+    const task = {
+      id: randomUUID(),
+      storeId: randomUUID(),
+      stageId: stage.id,
+      revision: 3,
+      assigneeId: randomUUID(),
+      assigneeKind: "ai",
+      assignmentRevision: 1,
+      publicationId: null,
+      status: "active",
+    };
+    const event = {
+      id: randomUUID(),
+      taskId: task.id,
+      kind: "customer-message",
+      pending: true,
+      assignmentRevision: 1,
+      detail: { messageId: randomUUID() },
+    };
+    const transitioned = { ...task, stageId: next.id };
+    const apply = jest
+      .fn()
+      .mockResolvedValue({ task: transitioned, applied: true });
+    const profile = { id: randomUUID() };
+    const markRead = jest.fn();
+    const link = jest.fn();
+    const service = new Service({
+      executionStages: { link },
+      modules: {
+        social: { profilesToMessages: { markRead } },
+        crm: {
+          task: {
+            withTask: (
+              _scope: unknown,
+              run: (value: typeof task) => Promise<unknown>,
+            ) => run(task),
+            assignmentForWork: async () => task,
+            getWork: async () => ({
+              task,
+              stage,
+              isServiceOrder: true,
+              stageStates: { [next.id]: "pending" },
+            }),
+            getFunnel: async () => ({ definition: { stages: [stage, next] } }),
+            applyStageDecision: apply,
+          },
+          tasksToStages: {
+            findById: async () => event,
+            stateForTask: async () => ({ id: "next-stage-state", revision: 4 }),
+          },
+        },
+      },
+    } as unknown as ConstructorParameters<typeof Service>[0]);
+    const internals = service as unknown as {
+      requireInputEvent: () => Promise<typeof event>;
+      replyChannel: () => Promise<{ chatId: string }>;
+      assignedAgentProfile: () => Promise<typeof profile>;
+      readyStageEntry: () => Promise<{ chatId: string }>;
+    };
+    jest.spyOn(internals, "requireInputEvent").mockResolvedValue(event);
+    jest
+      .spyOn(internals, "replyChannel")
+      .mockResolvedValue({ chatId: "original-chat" });
+    jest.spyOn(internals, "assignedAgentProfile").mockResolvedValue(profile);
+    jest
+      .spyOn(internals, "readyStageEntry")
+      .mockResolvedValue({ chatId: "original-chat" });
+    jest
+      .spyOn(service, "assignStageEmployee")
+      .mockImplementation(async (task) => task);
+    const queueEntry = jest
+      .spyOn(service, "queueStageEntry")
+      .mockResolvedValue(undefined);
+    const input = {
+      taskId: task.id,
+      storeId: task.storeId,
+      assigneeId: task.assigneeId,
+      eventId: event.id,
+      assignmentRevision: 1,
+    };
+    const resultId = randomUUID();
+    await expect(
+      service.completeStageCheck(input, resultId, {
+        stageId: stage.id,
+        publicationId: null,
+        outcome,
+      }),
+    ).resolves.toBe(true);
+    expect(apply).toHaveBeenCalledWith(
+      expect.objectContaining({ destinationStageId: next.id }),
+      event.id,
+      undefined,
+    );
+    expect(link).toHaveBeenCalledWith({
+      executionId: resultId,
+      crmModuleTaskStageId: "next-stage-state",
+      ...(outcome === "advance_result" && { appliedRevision: 4 }),
+    });
+    if (outcome === "advance_result") {
+      expect(queueEntry).not.toHaveBeenCalled();
+      expect(markRead).not.toHaveBeenCalled();
+    } else {
+      expect(queueEntry).toHaveBeenCalledWith(transitioned, event.id);
+      expect(markRead.mock.calls).toEqual([
+        [{ profileId: profile.id, messageId: event.detail.messageId }],
+      ]);
+    }
+  },
+);
+
+it.each(["metered", "fixed-result"])(
+  "checks the exact order file attached by the current stage executor for %s",
+  async (paymentMode) => {
+    const task = {
+      id: randomUUID(),
+      orderId: randomUUID(),
+      storeId: randomUUID(),
+      customerId: randomUUID(),
+      assigneeId: randomUUID(),
+    };
+    const stage = { id: "draft", output: "pdf" };
+    const file = {
+      id: randomUUID(),
+      previewFileId: randomUUID(),
+      originalFileId: randomUUID(),
+    };
+    const order = {
+      ...task,
+      taskId: task.id,
+      kind: "individual-service",
+      paymentMode,
+      paid: null,
+      files: [file],
+    };
+    const message = (id: string) => ({
+      message: {
+        id,
+        variant: "customer-work",
+        workReplyKey: "attempt:" + randomUUID(),
+        metadata: {
+          orderResultFileId: id,
+          customerWorkAttachments: [
+            {
+              id,
+              name: "report.pdf",
+              mimeType: "application/pdf",
+              digest: "a".repeat(64),
+            },
+          ],
+        },
+      },
+    });
+    const service = new Service({
+      modules: {
+        crm: {
+          tasksToStages: {
+            stateForTask: async () => ({ id: "state", variant: "current" }),
+          },
+        },
+      },
+    } as unknown as ConstructorParameters<typeof Service>[0]);
+    const proof = service as unknown as {
+      stageResultFiles: (...args: unknown[]) => Promise<Map<string, string>>;
+      isExecutionOutput: () => Promise<boolean>;
+    };
+    const output = jest
+      .spyOn(proof, "isExecutionOutput")
+      .mockResolvedValue(true);
+    const history = [
+      message(file.previewFileId),
+      message(file.originalFileId),
+      message(randomUUID()),
+    ];
+    const files = (orderState: unknown) =>
+      proof.stageResultFiles(task, stage, orderState, history);
+    expect(await files(order)).toEqual(
+      new Map([
+        [file.previewFileId, "preview"],
+        ...(paymentMode === "metered"
+          ? [[file.originalFileId, "original"] as [string, string]]
+          : []),
+      ]),
+    );
+    expect(
+      (await files({ ...order, paid: { id: randomUUID() } })).get(
+        file.originalFileId,
+      ),
+    ).toBe("original");
+    expect(await files({ ...order, storeId: randomUUID() })).toEqual(new Map());
+    output.mockResolvedValue(false);
+    expect(await files(order)).toEqual(new Map());
+  },
+);
+
+it("reads the previous published PDF only when the execution and message prove the file", async () => {
+  const task = {
+    id: randomUUID(),
+    storeId: randomUUID(),
+    publicationId: randomUUID(),
+  };
+  const eventId = randomUUID();
+  const decisionExecutionId = randomUUID();
+  const executionId = randomUUID();
+  const messageId = randomUUID();
+  const previousMessageId = randomUUID();
+  const fileId = randomUUID();
+  const digest = "d".repeat(64);
+  const channel = { chatId: randomUUID(), threadId: randomUUID() };
+  const previousText = "The selected audience is independent bookshops.";
+  const pdf = new jsPDF();
+  pdf.text(previousText, 10, 10);
+  const openFile = jest.fn().mockResolvedValue({
+    bytes: new Uint8Array(pdf.output("arraybuffer")),
+  });
+  const executed = {
+    taskId: task.id,
+    storeId: task.storeId,
+    publicationId: task.publicationId,
+    stageId: "outline",
+    eventId,
+    state: "delivered",
+    executorId: randomUUID(),
+  };
+  const findWorkExecution = jest.fn(async ({ id }: { id: string }) =>
+    id === decisionExecutionId
+      ? executed
+      : {
+          ...executed,
+          result: {
+            artifact: {
+              originalFileId: fileId,
+              publicationId: task.publicationId,
+            },
+          },
+        },
+  );
+  const inChat = jest.fn().mockResolvedValue([{}]);
+  const service = new Service({
+    findWorkExecution: (id: string) => findWorkExecution({ id }),
+    executionMessages: {
+      find: jest
+        .fn()
+        .mockResolvedValue([{ socialModuleMessageId: previousMessageId }]),
+    },
+    modules: {
+      crm: {
+        tasksToStages: {
+          stateForTask: async () => ({
+            id: randomUUID(),
+            variant: "completed",
+          }),
+        },
+      },
+      social: { chatsToMessages: { find: inChat } },
+      fileStorage: { file: { privateContent: { findById: openFile } } },
+    },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+  const work = service as unknown as {
+    messages: (threadId: string, ids: string[]) => Promise<object[]>;
+    isExecutionOutput: () => Promise<boolean>;
+    previousStageContext: (input: {
+      task: typeof task;
+      channel: typeof channel;
+      eventId: string;
+      messageId: string;
+      decisionExecutionId: string;
+      orderMatches: boolean;
+    }) => Promise<{ role: string; content: string } | undefined>;
+  };
+  const attachment = {
+    id: fileId,
+    digest,
+    mimeType: "application/pdf",
+    name: "brief.pdf",
+  };
+  const previous = {
+    message: {
+      id: previousMessageId,
+      variant: "customer-work",
+      workReplyKey: executionReplyKeys(executionId)[0],
+      description: "The brief is attached.",
+      metadata: { customerWorkAttachments: [attachment] },
+    },
+  };
+  jest.spyOn(work, "messages").mockResolvedValue([previous]);
+  jest.spyOn(work, "isExecutionOutput").mockResolvedValue(true);
+  const input = {
+    task,
+    channel,
+    eventId,
+    messageId,
+    decisionExecutionId,
+    orderMatches: true,
+  };
+  await expect(work.previousStageContext(input)).resolves.toEqual({
+    role: "assistant",
+    content: `Previous stage result:\nThe brief is attached.\n\nPDF shared by the previous stage:\n${previousText}`,
+  });
+  expect(openFile).toHaveBeenCalledWith({
+    id: fileId,
+    digest,
+    mimeType: "application/pdf",
+  });
+
+  openFile.mockClear();
+  attachment.id = randomUUID();
+  await expect(work.previousStageContext(input)).resolves.toEqual({
+    role: "assistant",
+    content: "Previous stage result:\nThe brief is attached.",
+  });
+  inChat.mockResolvedValue([]);
+  await expect(work.previousStageContext(input)).resolves.toBeUndefined();
+  expect(openFile).not.toHaveBeenCalled();
 });

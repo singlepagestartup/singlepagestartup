@@ -1,5 +1,6 @@
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
 import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
+import { readCustomerWorkRatePrompt } from "@sps/rbac/models/subject/sdk/model";
 import { orderCheckoutTelegramInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as SubjectService } from "../../index";
 import { criteria, inIds } from "./utils";
@@ -29,7 +30,7 @@ async function taskForDelivery(
   return undefined;
 }
 
-async function ownsTelegramAccount(
+export async function ownsTelegramAccount(
   subject: SubjectService,
   customerId: string,
   account: string,
@@ -44,10 +45,15 @@ async function ownsTelegramAccount(
   if (identities.length !== 1 || identity.usage === "outbound_api") {
     return false;
   }
-  const [owner] = await subject.module.subjectsToIdentities.find(
-    criteria({ subjectId: customerId, identityId: identity.id }),
+  const owners = await subject.module.subjectsToIdentities.find(
+    criteria({ identityId: identity.id }),
   );
-  return Boolean(owner);
+  const subjects = new Set(
+    owners
+      .filter((row) => row.variant !== "hidden")
+      .map((row) => row.subjectId),
+  );
+  return subjects.size === 1 && subjects.has(customerId);
 }
 
 export async function bindTelegramCustomerWorkThread(
@@ -191,9 +197,10 @@ export class Service {
       destination: { provider: "telegram", account: destination.account },
       label: destination.nativeTopic ? undefined : destination.label,
       description: input.message.description,
-      interaction:
-        orderCheckoutTelegramInteraction(input.message) ??
-        input.message.interaction,
+      interaction: readCustomerWorkRatePrompt(input.message)
+        ? undefined
+        : (orderCheckoutTelegramInteraction(input.message) ??
+          input.message.interaction),
       thread: thread ?? undefined,
       fileIds,
     });

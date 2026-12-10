@@ -1,0 +1,17 @@
+{
+  "id": "28e1e99c-e5b9-4658-87c8-3a3fe6ba6d8c",
+  "createdAt": "2026-12-08T14:47:32.988Z",
+  "updatedAt": "2026-12-08T14:47:32.988Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "linguistic-brown-spoonbill-6844"
+}

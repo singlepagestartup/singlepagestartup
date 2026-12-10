@@ -1,13 +1,16 @@
-import { randomUUID, createHash } from "node:crypto";
-import { PrivateDirectory } from "@sps/providers-file-storage";
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { createAppAssembly } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  createAppAssembly,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import {
   getDrizzle,
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService as createOrder } from "@sps/ecommerce/models/order/backend/app/api/src/lib/bootstrap";
+import { createServices as createCommerce } from "@sps/ecommerce/backend/app/api/src/lib/services";
 import { Table as OrderPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";
@@ -15,513 +18,464 @@ import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as InvoiceLink } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
 
-const cleanup: (() => Promise<unknown>)[] = [];
-
-afterEach(async () => {
-  for (const remove of cleanup.splice(0).reverse()) {
-    await remove();
-  }
-});
 afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
 });
 
-it("returns only fulfillment states for the requested customer's history orders", async () => {
-  const order = createOrder(createAppAssembly());
-  const db = getDrizzle({});
-  const customerId = randomUUID();
-  const create = async (owner: string, type: string) => {
-    const entity = await order.create({ data: {} });
-    cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
-    const scope = {
-      orderId: entity.id,
-      customerId: owner,
-      storeId: randomUUID(),
-      taskId: randomUUID(),
-    };
-    await order.work.register({ ...scope, kind: "individual-service" });
-    if (type === "history") {
-      await order.work.startServiceDiscussion(scope);
-    }
-    return entity.id;
-  };
-  const own = await create(customerId, "history");
-  const foreign = await create(randomUUID(), "history");
-  const cart = await create(customerId, "cart");
-  const outside = await create(customerId, "history");
-  const states = await order.work.statesForCustomer(customerId, [
-    own,
-    foreign,
-    cart,
-  ]);
-  expect(states).toEqual([{ orderId: own, state: "awaiting-result" }]);
-  expect(await order.work.statesForCustomer(customerId, [])).toEqual([]);
-  expect(await order.work.statesForCustomer(customerId, [outside])).toEqual([
-    { orderId: outside, state: "awaiting-result" },
-  ]);
-});
-
-it.each([
-  ["report.pdf", "application/pdf"],
-  ["audio.mp3", "audio/mpeg"],
-  ["source.zip", "application/zip"],
-])(
-  "releases the token-funded %s once on acceptance without opening checkout",
-  async (name, mimeType) => {
-    const order = createOrder(createAppAssembly());
-    const db = getDrizzle({});
-    const entity = await order.create({ data: {} });
-    cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
-    const [currency] = await db
-      .insert(Currency)
-      .values({ slug: `work-${randomUUID()}`, symbol: "T", title: "Token" })
-      .returning();
-    cleanup.push(() => db.delete(Currency).where(eq(Currency.id, currency.id)));
-    const scope = {
-      orderId: entity.id,
-      taskId: randomUUID(),
-      storeId: randomUUID(),
-      customerId: randomUUID(),
-    };
-    const registered = await order.work.register({
-      ...scope,
-      kind: "individual-service",
-      paymentMode: name === "source.zip" ? "work-tokens" : "tokens",
-      workTokenTariff: {
-        currencyId: currency.id,
-        formula: "provider_usd * topup_tokens / topup_usd",
-        formulaVersion: "1",
-        inputs: {},
-      },
-    });
-    expect(registered.paymentMode).toBe("tokens");
-    expect(registered.state).toBe("in-progress");
-    await order.work.startServiceDiscussion(scope);
-    const input = {
-      ...scope,
-      actorId: scope.customerId,
-      operationKey: randomUUID(),
-      currencyId: currency.id,
-      price: "0",
-      priceBasis: {
-        kind: "tokens" as const,
-        publicationId: randomUUID(),
-        stageId: "prepare",
-        quotedAt: new Date().toISOString(),
-      },
-      original: {
-        name,
-        mimeType,
-        bytes: Buffer.from("original"),
-      },
-      preview: {
-        name: "draft.txt",
-        mimeType: "text/plain",
-        bytes: Buffer.from("draft"),
-      },
-    };
-    const result = await order.work.publishResult(input);
-    // The completed CRM transition runs before the buyer's acceptance is persisted.
-    await order.work.completeMeteredDiscussion(scope, async () => true);
-    expect((await order.work.read(scope)).state).toBe("awaiting-result");
-    expect((await order.findById({ id: scope.orderId }))?.status).toBe(
-      "delivering",
-    );
-    for (const fileId of [result.originalFileId, result.previewFileId]) {
-      cleanup.push(() =>
-        order.modules.fileStorage.file.privateContent.delete({ id: fileId }),
-      );
-    }
+it.each(["paid", "late-payment", "abandoned"])(
+  "keeps the fixed-price order and its payment history for %s work",
+  async (scenario) => {
+    const lost = scenario === "late-payment";
+    const commerce = createCommerce(createAppAssembly());
+    const rollback = new Error("Roll back the completed test fixture");
     await expect(
-      order.work.publishResult({ ...input, operationKey: randomUUID() }),
-    ).rejects.toThrow("current draft is still awaiting a decision");
-    const selection = {
-      ...scope,
-      fileId: result.id,
-      operationKey: randomUUID(),
-    };
-    const grant = jest.fn(async () => {});
-    await expect(
-      order.work.releaseIncludedFile(selection, grant),
-    ).rejects.toThrow("no accepted token-funded file");
-    await order.work.accept(selection);
-    await expect(
-      order.work.acceptedCheckout({ ...scope, lines: [] }),
-    ).rejects.toThrow("covered by token charges");
-    const released = await order.work.releaseIncludedFile(selection, grant);
-    expect(released).toMatchObject({
-      paid: null,
-      receiptFileId: null,
-      resultFileId: result.originalFileId,
-      state: "delivered",
-    });
-    expect(await order.work.releaseIncludedFile(selection, grant)).toEqual(
-      released,
-    );
-    expect(grant).toHaveBeenCalledTimes(1);
-    expect((await order.findById({ id: scope.orderId }))?.status).toBe(
-      "delivered",
-    );
+      withConsistencyTransaction(getDrizzle({}), async () => {
+        const db = consistencyContext.getStore()!.database!;
+        await db.execute(sql`set local lock_timeout = '10s'`);
+        const store = await commerce.store.create({
+          data: { slug: randomUUID() },
+        });
+        const product = await commerce.product.create({
+          data: { slug: randomUUID(), kind: "service", type: "one_off" },
+        });
+        const offer = await commerce.storesToProducts.create({
+          data: {
+            storeId: store.id,
+            productId: product.id,
+            sku: randomUUID(),
+            settings: { standalone: true, workPaymentMode: "fixed-result" },
+          },
+        });
+        const [currency] = await db
+          .insert(Currency)
+          .values({
+            slug: randomUUID(),
+            symbol: "R",
+            title: "Test denomination",
+            minorUnitDigits: 2,
+          })
+          .returning();
+        const price = await commerce.attribute.create({
+          data: { number: "120", slug: randomUUID() },
+        });
+        const key = await commerce.attributeKey.create({
+          data: { slug: randomUUID(), field: "number", type: "price" },
+        });
+        await commerce.attributeKeysToAttributes.create({
+          data: { attributeId: price.id, attributeKeyId: key.id },
+        });
+        await commerce.attributesToBillingModuleCurrencies.create({
+          data: { attributeId: price.id, billingModuleCurrencyId: currency.id },
+        });
+        await commerce.storesToProductsToAttributes.create({
+          data: { storesToProductsId: offer.id, attributeId: price.id },
+        });
+        const { order } = commerce;
+        const entity = await order.create({ data: {} });
+        const line = await commerce.ordersToProducts.create({
+          data: {
+            orderId: entity.id,
+            productId: product.id,
+            offerId: offer.id,
+          },
+        });
+        const scope = {
+          orderId: entity.id,
+          taskId: randomUUID(),
+          customerId: randomUUID(),
+          storeId: store.id,
+        };
+        const input = {
+          ...scope,
+          offerId: offer.id,
+          kind: "individual-service" as const,
+        };
+        await expect(order.work.register(input)).resolves.toMatchObject({
+          workPricing: { mode: "fixed-result", price: "120" },
+        });
+        expect(
+          await order.repository.fulfillmentForOrder(entity.id),
+        ).not.toHaveProperty("workPricing");
+        const [raw] = await db
+          .select({ work: Order.fulfillmentWork })
+          .from(Order)
+          .where(eq(Order.id, entity.id));
+        for (const key of [
+          "paymentMode",
+          "workPricing",
+          "workTariff",
+          "workPurchaseQuote",
+        ]) {
+          expect(raw.work).not.toHaveProperty(key);
+        }
+        await commerce.attribute.update({
+          id: price.id,
+          data: { number: "200" },
+        });
+        await expect(order.work.register(input)).resolves.toMatchObject({
+          workPricing: { price: "200" },
+        });
+        await order.work.startServiceDiscussion(scope);
+        if (scenario === "abandoned") {
+          await order.cancelUnfulfilledWork(entity.id, scope.taskId);
+          await expect(
+            order.deleteCanceledWithoutPayment({
+              id: entity.id,
+              createdBefore: new Date(Date.now() + 60_000),
+            }),
+          ).resolves.toBeUndefined();
+          await expect(
+            order.findById({ id: entity.id }),
+          ).resolves.toMatchObject({
+            status: "canceled",
+          });
+          throw rollback;
+        }
+        const request = { ...scope, lines: [line] };
+        await expect(order.work.invoiceCheckout(request)).rejects.toThrow(
+          /draft/i,
+        );
+        const publish = (name: string) =>
+          order.work.publishResult({
+            ...scope,
+            actorId: scope.customerId,
+            operationKey: name,
+            currencyId: currency.id,
+            price: "200",
+            original: {
+              name,
+              mimeType: "text/plain",
+              bytes: Buffer.from(name + " original"),
+            },
+            preview: {
+              name: "preview.txt",
+              mimeType: "text/plain",
+              bytes: Buffer.from(name + " protected draft"),
+            },
+          });
+        const draft = await publish("design.txt");
+        expect((await publish("design.txt")).id).toBe(draft.id);
+        const grant = jest.fn(async () => {});
+        const reference = { ...scope, fileId: draft.id };
+        await expect(
+          order.work.releaseOrderFile(reference, grant),
+        ).rejects.toThrow(/paid/);
+        expect(grant).not.toHaveBeenCalled();
+        const invoiceId = await order.work.requestFixedResultPayment(reference);
+        expect(await order.work.requestFixedResultPayment(reference)).toBe(
+          invoiceId,
+        );
+        const issued = (await order.work.invoiceCheckout(request))!;
+        expect(issued.checkout).toMatchObject({
+          fileId: draft.id,
+          price: "200",
+        });
+        expect(issued.purchaseQuote?.charges).toMatchObject([
+          { offerId: offer.id, amount: "200.00" },
+        ]);
+        await commerce.attribute.update({
+          id: price.id,
+          data: { number: "300" },
+        });
+        const [draftInvoice] = await db
+          .select()
+          .from(Invoice)
+          .where(eq(Invoice.id, invoiceId));
+        expect(draftInvoice).toMatchObject({
+          status: "draft",
+          provider: null,
+          amount: 200,
+        });
+        const walletAttempt = await order.paymentIntent.prepareWalletPayment({
+          amount: "200",
+          currencyId: currency.id,
+          invoiceId,
+        });
+        const [walletLink] = await db
+          .select()
+          .from(InvoiceLink)
+          .where(eq(InvoiceLink.paymentIntentId, walletAttempt.id));
+        expect(walletLink.invoiceId).toBe(invoiceId);
+        await order.paymentIntent.finishWalletPayment({
+          paymentIntentId: walletAttempt.id,
+          invoiceId,
+          amount: "200",
+          receiptId: null,
+        });
+        const [reopened] = await db
+          .select()
+          .from(Invoice)
+          .where(eq(Invoice.id, invoiceId));
+        expect(reopened).toMatchObject({
+          status: "draft",
+          provider: null,
+          amount: 200,
+        });
+        const [intent] = await db
+          .insert(PaymentIntent)
+          .values({ amount: 200 })
+          .returning();
+        const billing = order.paymentIntent;
+        await billing.prepareCheckoutDispatch({
+          id: intent.id,
+          provider: "dummy",
+          currencyId: currency.id,
+          metadata: {
+            issuedInvoiceId: invoiceId,
+            ecommerceModule: {
+              orders: [{ id: entity.id, orderWork: issued.checkout }],
+            },
+          },
+        });
+        const prepared = (await billing.findById({ id: intent.id }))!;
+        if (lost) {
+          await order.cancelUnfulfilledWork(entity.id, scope.taskId);
+          const [closed] = await db
+            .update(Order)
+            .set({ paymentFailureCanceledAt: new Date() })
+            .where(eq(Order.id, entity.id))
+            .returning();
+          const onPaymentSucceeded = jest.fn(async () => {});
+          await expect(
+            order.completePaymentStatus({
+              id: closed.id,
+              expectedStatus: closed.status,
+              expectedUpdatedAt: closed.updatedAt,
+              onPaymentSucceeded,
+            }),
+          ).resolves.toBeUndefined();
+          expect(onPaymentSucceeded).not.toHaveBeenCalled();
+          await expect(order.work.invoiceCheckout(request)).rejects.toThrow();
+          expect(
+            await order.repository.missingPayments(1000),
+          ).not.toContainEqual({
+            orderId: entity.id,
+          });
+        }
+        const wrongAmount = { ...prepared, amount: 201 };
+        await expect(
+          billing.dummy({ entity: wrongAmount, action: "create" }),
+        ).rejects.toThrow();
+        const invoice = await billing.dummy({
+          entity: prepared,
+          action: "create",
+        });
+        expect(invoice.id).toBe(invoiceId);
+        expect(issued.checkout.invoiceId).toBe(invoice.id);
+        expect(invoice.status).toBe("paid");
+        const links = await db
+          .select()
+          .from(InvoiceLink)
+          .where(eq(InvoiceLink.paymentIntentId, intent.id));
+        expect(links.map((link) => link.invoiceId)).toEqual([invoiceId]);
+        await db.insert(OrderPaymentLink).values({
+          orderId: entity.id,
+          billingModulePaymentIntentId: intent.id,
+        });
+        if (lost) {
+          expect(await order.repository.missingPayments(1000)).toContainEqual({
+            orderId: entity.id,
+          });
+        }
+        const paid = await order.work.confirmPayment(entity.id);
+        expect(paid).toMatchObject({
+          invoiceId: invoice.id,
+          price: "200",
+          fileId: draft.id,
+        });
+        expect(await order.work.confirmPayment(entity.id)).toEqual(paid);
+        const files = [draft];
+        if (lost) {
+          await expect(
+            order.work.releaseOrderFile(reference, grant),
+          ).rejects.toThrow(/unavailable/);
+          expect(grant).not.toHaveBeenCalled();
+          await expect(order.work.read(scope)).resolves.toMatchObject({
+            state: "canceled",
+            paid: { id: paid!.id },
+            resultFileId: null,
+          });
+          expect(
+            await order.repository.missingPayments(1000),
+          ).not.toContainEqual({
+            orderId: entity.id,
+          });
+        } else {
+          await order.work.releaseOrderFile(reference, grant);
+          const revision = await publish("revision.txt");
+          files.push(revision);
+          const revised = { ...scope, fileId: revision.id };
+          await order.work.releaseOrderFile(revised, grant);
+          expect(grant).toHaveBeenLastCalledWith(
+            expect.objectContaining(scope),
+            [revision.originalFileId],
+          );
+          await expect(
+            order.work.requestFixedResultPayment(revised),
+          ).rejects.toThrow(/cannot request payment/);
+          await order.work.completeService(scope);
+          await expect(order.work.read(scope)).resolves.toMatchObject({
+            state: "completed",
+            paid: { id: paid!.id, price: "200" },
+            resultFileId: revision.originalFileId,
+          });
+        }
+        for (const file of files) {
+          for (const id of [file.previewFileId, file.originalFileId]) {
+            await order.modules.fileStorage.file.privateContent.delete({ id });
+          }
+        }
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
   },
 );
 
-it("keeps a completed conversation closed when a new file arrives", async () => {
-  const order = createOrder(createAppAssembly());
-  const db = getDrizzle({});
-  const entity = await order.create({ data: {} });
-  cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
-  const currencyId = randomUUID();
-  const scope = {
-    orderId: entity.id,
-    storeId: randomUUID(),
-    taskId: randomUUID(),
-    customerId: randomUUID(),
-  };
-  await order.work.register({
-    ...scope,
-    kind: "individual-service",
-    paymentMode: "work-tokens",
-    workTokenTariff: {
-      currencyId,
-      formula: "provider_usd * topup_tokens / topup_usd",
-      formulaVersion: "1",
-      inputs: {},
-    },
-  });
-  await order.work.startServiceDiscussion(scope);
-  await order.work.completeMeteredDiscussion(scope, async () => true);
-  await expect(order.work.read(scope)).resolves.toMatchObject({
-    state: "completed",
-    files: [],
-  });
+it("reads the current offer formula and Store reserve for an open metered order", async () => {
+  const commerce = createCommerce(createAppAssembly());
+  const rollback = new Error("Discard metered service fixtures");
   await expect(
-    order.work.publishResult({
-      ...scope,
-      operationKey: randomUUID(),
-      actorId: randomUUID(),
-      currencyId,
-      price: "0",
-      original: {
-        name: "source.zip",
-        mimeType: "application/zip",
-        bytes: Buffer.from("source"),
-      },
-      preview: {
-        name: "preview.txt",
-        mimeType: "text/plain",
-        bytes: Buffer.from("preview"),
-      },
-    }),
-  ).rejects.toThrow("cannot accept another result");
-});
-
-async function verifySettlement(hasLegacyArchive: boolean) {
-  const order = createOrder(createAppAssembly());
-  const db = getDrizzle({});
-  const entity = await order.create({ data: {} });
-  cleanup.push(() => db.delete(Order).where(eq(Order.id, entity.id)));
-
-  const [currency] = await db
-    .insert(Currency)
-    .values({
-      slug: `order-work-${randomUUID()}`,
-      symbol: "$",
-      title: "Fixture currency",
-    })
-    .returning();
-  cleanup.push(() => db.delete(Currency).where(eq(Currency.id, currency.id)));
-  const scope = {
-    orderId: entity.id,
-    taskId: randomUUID(),
-    storeId: randomUUID(),
-    customerId: randomUUID(),
-  };
-  await order.work.register({ ...scope, kind: "individual-service" });
-  const checkout = {
-    orderId: entity.id,
-    customerId: scope.customerId,
-    lines: [],
-  };
-  await expect(order.work.acceptedCheckout(checkout)).rejects.toThrow(
-    "Accept a result",
-  );
-  const createResult = async (number: number) => {
-    const result = await order.work.publishResult({
-      ...scope,
-      actorId: scope.customerId,
-      operationKey: randomUUID(),
-      currencyId: currency.id,
-      price: number === 1 ? "25.00" : "31.27",
-      original: {
-        name: `cover-${number}.png`,
-        mimeType: "image/png",
-        bytes: Buffer.from(`original ${number}`),
-      },
-      preview: {
-        name: `cover-preview-${number}.png`,
-        mimeType: "image/png",
-        bytes: Buffer.from(`preview ${number}`),
-      },
-    });
-    for (const fileId of [result.originalFileId, result.previewFileId]) {
-      cleanup.push(() =>
-        order.modules.fileStorage.file.privateContent.delete({ id: fileId }),
-      );
-    }
-    return result;
-  };
-  const second = await createResult(2);
-  const first = await createResult(1);
-  expect(first.id).toBe(first.previewFileId);
-  const attachments = await order.module.ordersToFileStorageModuleFiles.find({
-    params: {
-      filters: { and: [{ column: "orderId", method: "eq", value: entity.id }] },
-    },
-  });
-  expect(attachments.map((link) => link.fileStorageModuleFileId)).toEqual(
-    expect.arrayContaining([
-      first.previewFileId,
-      first.originalFileId,
-      second.previewFileId,
-      second.originalFileId,
-    ]),
-  );
-  const [persisted] = await db
-    .select({ payload: Order.fulfillmentWork })
-    .from(Order)
-    .where(eq(Order.id, entity.id));
-  expect(persisted.payload).not.toHaveProperty("versions");
-  await expect(
-    order.work.accept({
-      ...scope,
-      fileId: second.id,
-      operationKey: randomUUID(),
-    }),
-  ).rejects.toThrow("no longer awaiting review");
-  await order.work.accept({
-    ...scope,
-    fileId: first.id,
-    operationKey: randomUUID(),
-  });
-  const selected = (await order.work.acceptedCheckout(checkout))?.checkout;
-  expect(selected).toMatchObject({
-    fileId: first.id,
-    price: "25.00000000",
-  });
-  expect((await order.work.resultPriceForOrder(entity.id))?.price).toBe(
-    "25.00000000",
-  );
-
-  let snapshot: object | undefined = selected;
-  if (hasLegacyArchive && selected) {
-    const legacyId = randomUUID();
-    const work = (await order.work.findByOrder(entity.id))!;
-    const { files, acceptedFileId, ...rest } = work;
-    const legacy = {
-      ...rest,
-      acceptedVersionId: legacyId,
-      versions: files.map((file, index) => ({
-        ...file,
-        id: file.id === first.id ? legacyId : file.id,
-        number: index + 1,
-      })),
-      decisions: work.decisions.map(({ fileId, ...decision }) => ({
-        ...decision,
-        resultVersionId: legacyId,
-      })),
-    };
-    await db
-      .update(Order)
-      .set({ fulfillmentWork: sql`${JSON.stringify(legacy)}::jsonb` })
-      .where(eq(Order.id, entity.id));
-    const { fileId, ...fields } = selected;
-    snapshot = { ...fields, resultVersionId: legacyId };
-    expect((await order.work.acceptedCheckout(checkout))?.checkout.fileId).toBe(
-      first.previewFileId,
-    );
-  }
-
-  const [intent] = await db
-    .insert(PaymentIntent)
-    .values({
-      amount: 24,
-      status: "succeeded",
-      checkoutCurrencyId: currency.id,
-      checkoutMetadata: {
-        ecommerceModule: { orders: [{ id: entity.id, orderWork: snapshot }] },
-      },
-    })
-    .returning();
-  cleanup.push(() =>
-    db.delete(PaymentIntent).where(eq(PaymentIntent.id, intent.id)),
-  );
-  const [invoice] = await db
-    .insert(Invoice)
-    .values({ amount: 24, status: "paid", provider: "dummy" })
-    .returning();
-  cleanup.push(() => db.delete(Invoice).where(eq(Invoice.id, invoice.id)));
-  await db
-    .insert(InvoiceLink)
-    .values({ paymentIntentId: intent.id, invoiceId: invoice.id });
-  cleanup.push(() =>
-    db.delete(InvoiceLink).where(eq(InvoiceLink.paymentIntentId, intent.id)),
-  );
-  await db
-    .insert(OrderPaymentLink)
-    .values({ orderId: entity.id, billingModulePaymentIntentId: intent.id });
-  cleanup.push(() =>
-    db.delete(OrderPaymentLink).where(eq(OrderPaymentLink.orderId, entity.id)),
-  );
-
-  const paying = await order.update({
-    id: entity.id,
-    data: { status: "paying", type: "history" },
-  });
-  await expect(
-    order.work.accept({
-      ...scope,
-      fileId: second.id,
-      operationKey: randomUUID(),
-    }),
-  ).rejects.toThrow("no longer awaiting review");
-  const finalize = {
-    id: entity.id,
-    expectedStatus: "paying",
-    expectedUpdatedAt: paying!.updatedAt,
-    onPaymentSucceeded: async () => {},
-  };
-  await expect(order.completePaymentStatus(finalize)).rejects.toThrow(
-    "does not match an authorized order attempt",
-  );
-  await db
-    .update(PaymentIntent)
-    .set({ amount: 25 })
-    .where(eq(PaymentIntent.id, intent.id));
-  await db
-    .update(Invoice)
-    .set({ amount: 25 })
-    .where(eq(Invoice.id, invoice.id));
-  const confirmations = await Promise.all([
-    order.completePaymentStatus(finalize),
-    order.completePaymentStatus(finalize),
-  ]);
-  expect(confirmations.filter(Boolean)).toHaveLength(1);
-  const paid = await order.work.findByOrder(entity.id);
-  expect(paid?.paid).toMatchObject({
-    fileId: first.id,
-    invoiceId: invoice.id,
-    paymentIntentId: intent.id,
-    customerId: scope.customerId,
-  });
-  expect(paid?.paid).not.toHaveProperty("expertArchive");
-  expect(paid?.expertArchive).toBeNull();
-  expect(paid?.acceptedFileId).toBe(first.id);
-  expect((await order.work.resultPriceForOrder(entity.id))?.price).toBe(
-    "25.00000000",
-  );
-
-  const historicalArchive = hasLegacyArchive
-    ? [
-        {
-          sourceId: randomUUID(),
-          versionDigest: "old-digest",
-          title: "Purchased specification",
-          content: "Specification saved at purchase.",
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const db = consistencyContext.getStore()!.database!;
+      const [existing] = await db
+        .select()
+        .from(Currency)
+        .where(eq(Currency.slug, "usd"));
+      const usd =
+        existing ??
+        (
+          await db
+            .insert(Currency)
+            .values({
+              slug: "usd",
+              symbol: "$",
+              title: "US dollar",
+              minorUnitDigits: 8,
+            })
+            .returning()
+        )[0];
+      const store = await commerce.store.create({
+        data: { slug: randomUUID() },
+      });
+      const product = await commerce.product.create({
+        data: { kind: "service", type: "one_off", slug: randomUUID() },
+      });
+      const offer = await commerce.storesToProducts.create({
+        data: {
+          storeId: store.id,
+          productId: product.id,
+          sku: randomUUID(),
+          settings: { standalone: true, workPaymentMode: "metered" },
         },
-      ]
-    : null;
-  if (historicalArchive) {
-    await order.repository.patchFulfillment(entity.id, {
-      expertArchive: historicalArchive,
-    });
-  }
-
-  const eventId = paid!.paid!.id;
-  const saved = { ...scope, eventId };
-  const receipt = async () => ({
-    name: "receipt.pdf",
-    mimeType: "application/pdf",
-    bytes: Buffer.from("%PDF-1.4\npaid receipt"),
-  });
-  let rolledBackFile = "";
-  await expect(
-    order.work.issueReceipt(
-      saved,
-      async (_payment, ids) => {
-        [rolledBackFile] = ids;
-        throw new Error("fixture grant failure");
-      },
-      receipt,
-    ),
-  ).rejects.toThrow("fixture grant failure");
-  expect((await order.work.findByOrder(entity.id))?.deliveredAt).toBeNull();
-  expect(
-    await order.modules.fileStorage.file.privateContent.findById({
-      id: rolledBackFile,
+      });
+      const numberAttribute = async (
+        slug: string,
+        value: string,
+        field: "number" | "formula",
+        type: "price" | "feature",
+        owner: "store" | "offer",
+      ) => {
+        const [savedKey] = await commerce.attributeKey.find({
+          params: {
+            filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+          },
+        });
+        const key =
+          savedKey ??
+          (await commerce.attributeKey.create({ data: { slug, field, type } }));
+        const attribute = await commerce.attribute.create({
+          data: { [field]: value, slug: randomUUID() },
+        });
+        await commerce.attributeKeysToAttributes.create({
+          data: { attributeId: attribute.id, attributeKeyId: key.id },
+        });
+        if (type === "price")
+          await commerce.attributesToBillingModuleCurrencies.create({
+            data: {
+              attributeId: attribute.id,
+              billingModuleCurrencyId: usd.id,
+            },
+          });
+        if (owner === "store") {
+          await commerce.storesToAttributes.create({
+            data: { storeId: store.id, attributeId: attribute.id },
+          });
+        } else {
+          await commerce.storesToProductsToAttributes.create({
+            data: { storesToProductsId: offer.id, attributeId: attribute.id },
+          });
+        }
+        return attribute;
+      };
+      await numberAttribute(randomUUID(), "0", "number", "price", "offer");
+      const formula = await numberAttribute(
+        "price_formula",
+        "provider_usd * (1 + work_markup_percent / 100)",
+        "formula",
+        "feature",
+        "offer",
+      );
+      const markup = await numberAttribute(
+        "work_markup_percent",
+        "20",
+        "number",
+        "feature",
+        "store",
+      );
+      const reserve = await numberAttribute(
+        "work_request_reserve_usd",
+        "2",
+        "number",
+        "feature",
+        "store",
+      );
+      const order = await commerce.order.create({ data: {} });
+      await commerce.ordersToProducts.create({
+        data: { orderId: order.id, offerId: offer.id, productId: product.id },
+      });
+      const scope = {
+        orderId: order.id,
+        storeId: store.id,
+        customerId: randomUUID(),
+        taskId: randomUUID(),
+        kind: "individual-service" as const,
+      };
+      const work = commerce.order.work;
+      const first = await work.register(scope);
+      expect(work.tariff(first)).toMatchObject({
+        reserveUsd: "2",
+        inputs: { work_markup_percent: "20" },
+      });
+      await commerce.attribute.update({
+        id: markup.id,
+        data: { number: "40" },
+      });
+      expect(work.tariff(await work.read(scope))).toMatchObject({
+        inputs: { work_markup_percent: "40" },
+      });
+      await commerce.attribute.update({
+        id: formula.id,
+        data: { formula: "provider_usd * 3" },
+      });
+      await commerce.attribute.update({
+        id: reserve.id,
+        data: { number: "5" },
+      });
+      expect(work.tariff(await work.findByOrder(order.id))).toMatchObject({
+        formula: "provider_usd * 3",
+        reserveUsd: "5",
+        inputs: {},
+      });
+      await work.startServiceDiscussion(scope);
+      await work.completeService(scope);
+      await expect(
+        work.statesForCustomer(scope.customerId, [order.id]),
+      ).resolves.toEqual([{ orderId: order.id, state: "completed" }]);
+      await expect(
+        work.statesForCustomer(randomUUID(), [order.id]),
+      ).resolves.toEqual([]);
+      throw rollback;
     }),
-  ).toBeNull();
-  const { bytes } = await receipt();
-  await expect(
-    new PrivateDirectory().read(
-      rolledBackFile,
-      createHash("sha256").update(bytes).digest("hex"),
-      bytes.length,
-    ),
-  ).rejects.toMatchObject({ code: "ENOENT" });
-
-  const grant = jest.fn(async () => {});
-  const recorded = await order.work.issueReceipt(saved, grant, receipt);
-  cleanup.push(() =>
-    order.modules.fileStorage.file.privateContent.delete({
-      id: recorded.receiptFileId!,
-    }),
-  );
-  await order.work.issueReceipt(saved, grant, receipt);
-  expect(grant).toHaveBeenCalledTimes(1);
-  expect(grant).toHaveBeenCalledWith(
-    expect.objectContaining({ fileId: first.id }),
-    [recorded.receiptFileId],
-  );
-  expect(recorded.resultFileId).toBeNull();
-  expect(recorded.deliveredAt).toBeNull();
-  grant.mockClear();
-  const selection = { ...saved, fileId: first.id };
-  await expect(
-    order.work.releasePaidFile({ ...selection, fileId: second.id }, grant),
-  ).rejects.toThrow(/accepted and paid/i);
-  await expect(
-    order.work.releasePaidFile({ ...selection, storeId: randomUUID() }, grant),
-  ).rejects.toThrow();
-  await db
-    .update(Invoice)
-    .set({ amount: 26 })
-    .where(eq(Invoice.id, invoice.id));
-  await expect(order.work.releasePaidFile(selection, grant)).rejects.toThrow(
-    /no longer matches/,
-  );
-  expect(grant).not.toHaveBeenCalled();
-  await db
-    .update(Invoice)
-    .set({ amount: 25 })
-    .where(eq(Invoice.id, invoice.id));
-  await order.work.releasePaidFile(selection, grant);
-  await order.work.releasePaidFile(selection, grant);
-  const delivered = (await order.work.findByOrder(entity.id))!;
-  expect(delivered.expertArchive).toEqual(historicalArchive);
-  expect(grant).toHaveBeenCalledTimes(1);
-  expect(grant).toHaveBeenCalledWith(
-    expect.objectContaining({ fileId: first.id }),
-    [first.originalFileId],
-  );
-  expect(delivered.resultFileId).toBe(first.originalFileId);
-  const file = await order.modules.fileStorage.file.privateContent.findById({
-    id: delivered.resultFileId!,
-  });
-  expect(file?.bytes.toString()).toBe("original 1");
-}
-
-it("delivers the accepted order file without publishing the employee’s knowledge", () =>
-  verifySettlement(false));
-it("preserves the archived specification on a previously paid order through delivery and retry", () =>
-  verifySettlement(true));
+  ).rejects.toBe(rollback);
+});

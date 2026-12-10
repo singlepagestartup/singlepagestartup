@@ -1,7 +1,124 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service } from "./index";
 import type { Service as Subject } from "../../../index";
-import { pdfOrderResult } from "./utils";
 import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
+
+it("links both order result files to the assignee within the order transaction", async () => {
+  const task = {
+    orderId: "order",
+    customerId: "buyer",
+    assigneeKind: "ai",
+    offerId: "offer",
+    publicationId: "publication",
+  };
+  const input = {
+    storeId: "store",
+    taskId: "task",
+    assigneeId: "assignee",
+    assignmentRevision: 1,
+    executionId: "attempt",
+    original: {
+      name: "original.txt",
+      mimeType: "text/plain",
+      bytes: Buffer.from("original"),
+    },
+    preview: {
+      name: "preview.txt",
+      mimeType: "text/plain",
+      bytes: Buffer.from("preview"),
+    },
+  };
+  const result = {
+    id: "file",
+    operationKey: "work-result:attempt",
+    originalFileId: "original",
+    previewFileId: "preview",
+    price: "0",
+    currencyId: "currency",
+  };
+  const pricing = { mode: "fixed-result", price: "25", currencyId: "currency" };
+  const requestFixedResultPayment = jest.fn().mockResolvedValue("invoice");
+  let locked = false;
+  const read = jest
+    .fn()
+    .mockResolvedValueOnce({ files: [], workPricing: pricing })
+    .mockResolvedValue({ files: [result], workPricing: pricing });
+  const publishResult = jest.fn().mockResolvedValue(result);
+  const createOwner = jest.fn(async (_input: unknown) => {
+    expect(locked).toBe(true);
+  });
+  const service = new Service({
+    ecommerceModuleOrderAssertAccess: jest.fn(),
+    module: {
+      subjectsToFileStorageModuleFiles: { create: createOwner },
+    },
+    modules: {
+      crm: {
+        task: {
+          withWork: async (
+            _: unknown,
+            run: (input: {
+              task: typeof task;
+              stage: { id: string; invoiceAfterResult: boolean };
+            }) => unknown,
+          ) => run({ task, stage: { id: "stage", invoiceAfterResult: true } }),
+        },
+      },
+      ecommerce: {
+        order: {
+          findByIdCartDetails: async () => ({
+            billingModuleCurrencyId: "currency",
+            lines: [{ id: "line", offerId: "offer", quantity: "1" }],
+          }),
+          work: {
+            read,
+            publishResult,
+            requestFixedResultPayment,
+            withOrderLock: async (_: string, run: () => Promise<unknown>) => {
+              locked = true;
+              try {
+                return await run();
+              } finally {
+                locked = false;
+              }
+            },
+          },
+        },
+        storesToProducts: {
+          quote: async () => ({
+            amount: "0",
+            issues: [],
+            charges: [],
+            version: "quote-version",
+          }),
+        },
+      },
+    },
+  } as unknown as Subject);
+
+  await expect(service.publishResultFromRun(input)).resolves.toMatchObject({
+    ...result,
+    messageFileId: "preview",
+  });
+  await expect(service.publishResultFromRun(input)).resolves.toMatchObject({
+    ...result,
+    messageFileId: "preview",
+  });
+  expect(requestFixedResultPayment).toHaveBeenCalledWith(
+    expect.objectContaining({ fileId: result.id, orderId: task.orderId }),
+  );
+  expect(createOwner.mock.calls).toEqual(
+    ["original", "preview"].map((fileStorageModuleFileId) => [
+      {
+        data: {
+          subjectId: input.assigneeId,
+          fileStorageModuleFileId,
+          variant: "owner",
+        },
+      },
+    ]),
+  );
+});
 
 it("routes an open renewal invoice to its buyer's existing order chat", async () => {
   const parent = { id: "first" };
@@ -83,208 +200,6 @@ it("routes an open renewal invoice to its buyer's existing order chat", async ()
   expect(postOrderNotice).toHaveBeenCalledTimes(2);
 });
 
-it("renders legacy business brief text under the preview ID while keeping the original and other services private", async () => {
-  const text =
-    "Исходные факты о работе.\n".repeat(35) + "Полное уточнение в конце брифа.";
-  const { original, preview } = await pdfOrderResult("legacy", text);
-  const file = {
-    operationKey: "work-result:legacy",
-    id: "preview",
-    previewName: preview.name,
-    previewFileId: "preview",
-    previewMimeType: "application/pdf",
-    originalFileId: "original",
-    originalMimeType: "application/pdf",
-  };
-  const work = {
-    kind: "individual-service",
-    state: "awaiting-result",
-    orderId: "order",
-    customerId: "buyer",
-    taskId: "task",
-    storeId: "store",
-    files: [file],
-    decisions: [],
-    fulfillment: [],
-  };
-  const offer = {
-    id: "offer",
-    storeId: "store",
-    productId: "product",
-    settings: { closedForNewOrders: true, fullTextDraftPreview: true },
-  };
-  const line = { orderId: "order", offerId: "offer", productId: "product" };
-  const findOffer = jest.fn().mockResolvedValue(offer);
-  const findLines = jest.fn().mockResolvedValue([line]);
-  const readPrivate = jest.fn(async ({ id }) =>
-    id === "original" ? original : preview,
-  );
-  const subject = {
-    ecommerceModuleOrderAssertAccess: jest.fn(),
-    module: {
-      subjectsToEcommerceModuleOrders: {
-        find: jest.fn().mockResolvedValue([]),
-      },
-    },
-    modules: {
-      crm: {
-        task: {
-          findById: jest.fn().mockResolvedValue({
-            ...work,
-            productId: "product",
-            offerId: "offer",
-          }),
-        },
-      },
-      ecommerce: {
-        order: {
-          work: {
-            findByOrder: jest.fn().mockResolvedValue(work),
-            read: jest.fn().mockResolvedValue(work),
-          },
-        },
-        storesToProducts: { findById: findOffer },
-        ordersToProducts: { find: findLines },
-      },
-      fileStorage: { file: { privateContent: { findById: readPrivate } } },
-    },
-  };
-  const service = new Service(subject as unknown as Subject);
-  const view = await service.read("buyer", work);
-  expect(view.files[0]).toMatchObject({
-    id: file.previewFileId,
-    previewMimeType: "text/plain",
-  });
-  const draft = await service.artifact("buyer", "order", "preview", "GET");
-  expect(draft).toMatchObject({ id: "preview", mimeType: "text/plain" });
-  expect(Buffer.from(draft.bytes).toString()).toContain(
-    "Полное уточнение в конце брифа.",
-  );
-  expect(Buffer.from(draft.bytes).toString()).not.toContain("ПРЕДПРОСМОТР");
-
-  readPrivate.mockClear();
-  await expect(
-    service.artifact("buyer", "order", "original", "GET"),
-  ).rejects.toThrow("Order artifact does not exist");
-  expect(readPrivate).not.toHaveBeenCalled();
-  findOffer.mockResolvedValueOnce({
-    ...offer,
-    settings: { closedForNewOrders: true },
-  });
-  await expect(
-    service.artifact("buyer", "order", "preview", "GET"),
-  ).resolves.toBe(preview);
-  expect(readPrivate).toHaveBeenCalledWith({ id: "preview" });
-  readPrivate.mockClear();
-  findLines.mockResolvedValueOnce([{ ...line, offerId: "another-offer" }]);
-  await expect(
-    service.artifact("buyer", "order", "preview", "GET"),
-  ).resolves.toBe(preview);
-  expect(readPrivate.mock.calls).toEqual([[{ id: "preview" }]]);
-});
-
-it("opens a completed metered document and saves only that granted file to the buyer's knowledge", async () => {
-  const document = {
-    fileId: "pdf-file",
-    name: "brief.pdf",
-    mimeType: "application/pdf",
-    digest: "a".repeat(64),
-  };
-  const work = {
-    kind: "individual-service",
-    orderId: "order",
-    taskId: "task",
-    customerId: "buyer",
-    storeId: "store",
-    paymentMode: "work-tokens",
-    workTokenTariff: {},
-    state: "completed",
-    files: [],
-    sharedDocument: document,
-  };
-  const file = { ...document, id: document.fileId, bytes: Buffer.from("PDF") };
-  const hasGrant = jest.fn().mockResolvedValue(true);
-  const read = jest.fn().mockResolvedValue(file);
-  const service = new Service({
-    ecommerceModuleOrderAssertAccess: async () => undefined,
-    protectedFile: { hasGrant },
-    repository: { withSubjectLock: (_: unknown, run: () => unknown) => run() },
-    module: {
-      subjectsToEcommerceModuleOrders: {
-        find: async () => [{ subjectId: "buyer" }],
-      },
-    },
-    modules: {
-      fileStorage: { file: { privateContent: { findById: read } } },
-      ecommerce: { order: { work: { findByOrder: async () => work } } },
-    },
-  } as unknown as Subject);
-  const profile = jest
-    .spyOn(PersonalSources.prototype, "profileForOwner")
-    .mockResolvedValue("profile");
-  const source = jest
-    .spyOn(PersonalSources.prototype, "orderArtifact")
-    .mockResolvedValue(undefined);
-  const save = jest
-    .spyOn(PersonalSources.prototype, "saveOrderArtifact")
-    .mockResolvedValue("knowledge-source");
-  try {
-    await expect(
-      service.profileKnowledgeResult("buyer", work as never),
-    ).resolves.toEqual({
-      id: document.fileId,
-      versionId: document.fileId,
-      name: document.name,
-      mimeType: document.mimeType,
-      savedToKnowledge: false,
-    });
-    await expect(
-      service.artifact("buyer", "order", document.fileId, "GET"),
-    ).resolves.toBe(file);
-    await expect(
-      service.setArtifactKnowledge("buyer", "order", document.fileId, "POST"),
-    ).resolves.toEqual({
-      profileId: "profile",
-      sourceId: "knowledge-source",
-    });
-    expect(save).toHaveBeenCalledWith(
-      "buyer",
-      "profile",
-      { orderId: "order", versionId: document.fileId },
-      expect.any(File),
-    );
-    expect(read).toHaveBeenCalledWith({
-      id: document.fileId,
-      digest: document.digest,
-      mimeType: document.mimeType,
-    });
-    await expect(
-      service.setArtifactKnowledge(
-        "stranger",
-        "order",
-        document.fileId,
-        "POST",
-      ),
-    ).rejects.toThrow("Delivered order result is unavailable");
-    await expect(
-      service.setArtifactKnowledge("buyer", "order", "other-file", "POST"),
-    ).rejects.toThrow("Delivered order result is unavailable");
-    hasGrant.mockResolvedValueOnce(false);
-    await expect(
-      service.artifact("buyer", "order", document.fileId, "GET"),
-    ).rejects.toThrow("Order artifact does not exist");
-    read.mockResolvedValueOnce(null);
-    await expect(
-      service.artifact("buyer", "order", document.fileId, "GET"),
-    ).rejects.toThrow("Order artifact does not exist");
-    expect(save).toHaveBeenCalledTimes(1);
-  } finally {
-    profile.mockRestore();
-    source.mockRestore();
-    save.mockRestore();
-  }
-});
-
 it.each([
   ["source.zip", "application/octet-stream", false],
   ["report.pdf", "application/pdf", true],
@@ -316,8 +231,8 @@ it.each([
       taskId: "task",
       customerId: "buyer",
       storeId: "store",
-      paymentMode: "work-tokens",
-      workTokenTariff: {},
+      paymentMode: "metered",
+      workTariff: {},
       state: "awaiting-result",
       files: [
         {
@@ -328,11 +243,13 @@ it.each([
         },
         version,
       ],
-      acceptedFileId: null as string | null,
       resultFileId: null as string | null,
       deliveredAt: null as string | null,
     };
-    const hasGrant = jest.fn().mockResolvedValue(true);
+    const hasGrant = jest.fn(
+      async (_id: string, path: string, _method: string) =>
+        !path.includes("old-original"),
+    );
     const read = jest.fn(async ({ id }: { id: string }) => {
       if (id === preview.id) {
         return preview;
@@ -356,7 +273,12 @@ it.each([
       modules: {
         fileStorage: { file: { privateContent: { findById: read } } },
         ecommerce: {
-          order: { work: { findByOrder: async () => work } },
+          order: {
+            work: {
+              tariff: EcommerceOrderWork.prototype.tariff,
+              findByOrder: async () => work,
+            },
+          },
           ordersToFileStorageModuleFiles: { find: async () => [] },
         },
       },
@@ -369,7 +291,6 @@ it.each([
       service.artifact("buyer", "order", original.id, "GET"),
     ).rejects.toThrow("Order artifact does not exist");
     expect(read).not.toHaveBeenCalled();
-    work.acceptedFileId = version.id;
     work.resultFileId = original.id;
     work.deliveredAt = new Date().toISOString();
     work.state = "delivered";
@@ -433,5 +354,120 @@ it.each([
       source.mockRestore();
       profile.mockRestore();
     }
+  },
+);
+
+it.each([
+  { state: "paid", status: "active", outcome: null, deliver: true },
+  { state: "canceled", status: "active", outcome: null, deliver: false },
+  {
+    state: "paid",
+    status: "closed",
+    outcome: "closed-without-result",
+    deliver: false,
+  },
+])(
+  "receipts a verified invoice across retries for $state work and a $status task with outcome $outcome",
+  async ({ state, status, outcome, deliver }) => {
+    const purchase = {
+      orderId: "order",
+      taskId: "task",
+      customerId: "buyer",
+      storeId: "shop",
+    };
+    const file = {
+      id: "draft",
+      originalFileId: "original",
+      previewFileId: "preview",
+    };
+    const payment = {
+      ...purchase,
+      id: "event",
+      fileId: "superseded-draft",
+      invoiceId: "invoice",
+    };
+    const work = {
+      ...purchase,
+      kind: "individual-service",
+      paid: payment,
+      state,
+      files: [{ ...file, id: "superseded-draft" }, file],
+      fulfillment: [],
+    };
+    const task = {
+      ...purchase,
+      id: purchase.taskId,
+      stageId: "invoice",
+      status,
+      outcome,
+    };
+    const posted = new Map<string, string>();
+    const postOrderNotice = jest.fn(
+      async (_: unknown, notice: { key: string; documentId: string }) => {
+        posted.set(notice.key, notice.documentId);
+      },
+    );
+    const queueSystemReply = jest
+      .fn()
+      .mockResolvedValueOnce({ id: "decision" })
+      .mockResolvedValue(undefined);
+    const releaseOrderFile = jest.fn().mockResolvedValue(file);
+    const service = new Service({
+      modules: {
+        ecommerce: {
+          order: {
+            work: {
+              findByOrder: async () => work,
+              read: async () => work,
+              releaseOrderFile,
+              issueReceipt: async () => ({ ...work, receiptFileId: "receipt" }),
+            },
+          },
+        },
+        crm: {
+          task: {
+            withTask: async (_: unknown, run: (t: typeof task) => unknown) =>
+              run(task),
+            getFunnel: async () => ({
+              definition: {
+                stages: [{ id: task.stageId, invoiceAfterResult: true }],
+              },
+            }),
+            queueSystemReply,
+          },
+        },
+      },
+      customerWork: {
+        postOrderPayment: async () => "payment-notice",
+        postOrderNotice,
+        wakePendingWork: jest.fn(),
+      },
+    } as unknown as Subject);
+    await expect(
+      service.consumePayment({
+        orderId: "order",
+        eventId: "customer-said-paid",
+      }),
+    ).rejects.toThrow("payment event");
+    expect(releaseOrderFile).not.toHaveBeenCalled();
+    await service.consumePayment({ orderId: "order", eventId: payment.id });
+    await service.consumePayment({ orderId: "order", eventId: payment.id });
+    if (!deliver) {
+      expect([...posted]).toEqual([["order-receipt:event", "receipt"]]);
+      expect(releaseOrderFile).not.toHaveBeenCalled();
+      expect(queueSystemReply).not.toHaveBeenCalled();
+      return;
+    }
+    expect([...posted]).toEqual([
+      ["order-result:original", "original"],
+      ["order-receipt:event", "receipt"],
+    ]);
+    expect(releaseOrderFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fileId: file.id }),
+      expect.any(Function),
+    );
+    expect(queueSystemReply).toHaveBeenLastCalledWith(task, {
+      eventId: payment.id,
+    });
   },
 );

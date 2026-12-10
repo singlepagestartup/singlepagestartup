@@ -1,3 +1,4 @@
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Service } from "./extended";
 import { Service as CheckoutAttributes } from "./checkout-attributes";
 
@@ -117,7 +118,11 @@ function fixture() {
     ],
   };
   const checkout = currentCheckout();
-  const product = { id: "pro", type: "subscription", slug: "pro-subscription" };
+  const product = {
+    id: "pro",
+    type: "subscription",
+    slug: "monthly-membership",
+  };
   const dependencies = {
     findById: jest.fn(async () => state.order),
     findByIdCheckoutAttributes: checkout,
@@ -135,7 +140,7 @@ function fixture() {
       find: jest.fn(async () => state.orderIntents),
     },
     currency: { find: jest.fn(async () => state.currencies) },
-    paymentIntent: { find: jest.fn(async () => state.intents) },
+    paymentIntent: { isConfirmedInvoice: PaymentIntent.prototype.isConfirmedInvoice, find: jest.fn(async () => state.intents) },
     paymentIntentsToCurrencies: {
       find: jest.fn(async () => state.intentCurrencies),
     },
@@ -454,19 +459,14 @@ describe("Order payment history after a Product price cutover", () => {
     });
   });
 
-  it("preserves the initial Free subscription behind its zero one_off settlement", async () => {
-    const { state, checkout, service } = fixture();
+  it("requires a saved delivery interval even when the invoice amount is zero", async () => {
+    const { state, service } = fixture();
     state.intents[0].type = "one_off";
     state.intents[0].interval = null;
     state.invoices[0].amount = 0;
-    checkout.execute.mockResolvedValue({
-      amount: 0,
-      type: "subscription",
-      interval: "day",
-    });
-    expect(
-      (await service.execute({ id: "order" })).checkoutAttributesByCurrency,
-    ).toEqual({ amount: 0, type: "subscription", interval: "day" });
+    await expect(service.execute({ id: "order" })).rejects.toThrow(
+      "Stored subscription interval is unsupported",
+    );
   });
 
   it("does not hide unrelated current checkout failures behind a stored amount", async () => {

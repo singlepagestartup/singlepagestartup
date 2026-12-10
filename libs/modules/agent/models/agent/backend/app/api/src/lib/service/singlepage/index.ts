@@ -1,4 +1,4 @@
-import { createService as createWorkAttempt } from "@sps/agent/models/work-attempt/backend/app/api/src/lib/bootstrap";
+import type { ITelegramButtonScope } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/buttons";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import {
@@ -56,13 +56,17 @@ import type {
   ITelegramAssistantConversationContext,
   ITelegramAssistantConversationTransport,
 } from "./telegram-assistant-conversation";
+import {
+  telegramCommandSender,
+  telegramCreatedThreadSlug,
+  telegramMessageSenderId,
+  telegramReplySource,
+} from "./telegram-message";
 import { Service as CronQueue } from "../startup/cron-queue";
 import { Service as AgentRun } from "../startup/agent-run";
 
 const activeSubscriptionProductsCheckoutMessage =
   "Checking out order has active subscription products.";
-const openRouterTerminalMessageWrittenMarker =
-  "open-router-terminal-message-written";
 
 interface ISocialModuleTelegramMessageData {
   description: string;
@@ -156,10 +160,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   agentRun: AgentRun;
   cronQueue: CronQueue;
 
-  get workAttempt() {
-    return createWorkAttempt(this.appAssembly);
-  }
-
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -221,15 +221,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           this.telegramBotReferralMessageWithKeyboardCreate(props),
         handleCallbackQuery: (props) =>
           this.telegramBotReferralMessageWithKeyboardCreate(props),
-      },
-      {
-        command: "/premium",
-        description: "Открыть Premium",
-        target: "telegram-bot",
-        handleMessage: (props) =>
-          this.telegramBotPremiumMessageWithKeyboardCreate(props),
-        handleCallbackQuery: (props) =>
-          this.telegramBotPremiumMessageWithKeyboardCreate(props),
       },
       {
         command: "/new",
@@ -453,28 +444,97 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  protected isRecoverableOpenRouterReplyError(error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    return [
-      "OpenRouter request failed",
-      "OpenRouter file fetch failed",
-      "No valid model response received",
-      "certificate",
-      "fetch failed",
-      "network",
-      "ECONNRESET",
-      "ETIMEDOUT",
-      "ENOTFOUND",
-    ].some((marker) => {
-      return message.toLowerCase().includes(marker.toLowerCase());
-    });
+  async telegramBotEffect(
+    description: string | null,
+    key: ITelegramConversationKey,
+  ) {
+    const command = this.findTelegramCommandDefinition({
+      description,
+    })?.definition;
+    if (command?.target === "telegram-bot" && command.handleMessage) {
+      // Only presentation commands can run after the user's request has ended.
+      const presentation = ["/start", "/help", "/referral", "/new"].includes(
+        command.command,
+      );
+      return { requiresSender: !presentation };
+    }
+    if ((await this.telegramConversationRuntime?.get(key))?.editor)
+      return { requiresSender: true };
+    return;
   }
 
-  protected isOpenRouterTerminalMessageWrittenError(error: unknown) {
-    return this.collectErrorMessages(error).some((message) => {
-      return message.includes(openRouterTerminalMessageWrittenMarker);
-    });
+  async telegramMessageEffect(
+    props: ITelegramConversationSourceContext & {
+      socialModuleMessage: ISocialModuleMessage;
+    },
+    senderId: string,
+  ) {
+    if (
+      props.socialModuleChat.variant !== "telegram" ||
+      !props.messageFromSocialModuleProfile ||
+      !props.socialModuleThreadId
+    )
+      return;
+    const key = {
+      chatId: props.socialModuleChat.id,
+      threadId: props.socialModuleThreadId,
+      senderProfileId: props.messageFromSocialModuleProfile.id,
+    };
+    const description = props.socialModuleMessage.description;
+    if (props.shouldReplySocialModuleProfile.slug === "telegram-bot") {
+      return this.telegramBotEffect(description, key);
+    }
+    if (
+      props.shouldReplySocialModuleProfile.variant !==
+        "artificial-intelligence" ||
+      !description?.trim() ||
+      this.findTelegramCommandDefinition({ description })?.definition.target ===
+        "telegram-bot" ||
+      (await this.telegramConversationRuntime?.get(key))?.editor
+    )
+      return;
+    const setting = this.getTelegramRequiredSubscriptionChannelConfiguration();
+    if (setting.isPartiallyConfigured)
+      throw new Error(
+        "Configuration error. Telegram required subscription information is incomplete",
+      );
+    if (
+      setting.isConfigured &&
+      (await this.telegramSubscriptionMissing(senderId))
+    )
+      return { requiresSender: false };
+    return;
+  }
+
+  private async telegramSubscriptionMissing(senderId: string) {
+    const [roles, memberships] = await Promise.all([
+      this.modules.rbac.role.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "slug",
+                method: "eq",
+                value: "required-telegram-channel-subscriber",
+              },
+            ],
+          },
+        },
+      }),
+      this.modules.rbac.subjectsToRoles.find({
+        params: {
+          filters: {
+            and: [{ column: "subjectId", method: "eq", value: senderId }],
+          },
+        },
+      }),
+    ]);
+    const role = roles.find(
+      (role) => role.slug === "required-telegram-channel-subscriber",
+    );
+    return Boolean(
+      role && !memberships.some((link) => link.roleId === role.id),
+    );
   }
 
   async agentSocialModuleProfileHandler(
@@ -490,8 +550,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           shouldReplySocialModuleProfile: ISocialModuleProfile;
           socialModuleChat: ISocialModuleChat;
           socialModuleAction: ISocialModuleAction;
+          socialModuleThreadId?: string;
           messageFromSocialModuleProfile: ISocialModuleProfile | null;
         },
+    recipient?: IRbacModuleSubject,
   ) {
     if (!RBAC_SECRET_KEY) {
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
@@ -507,38 +569,40 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
 
-    const rbacModuleSubjectsToSocialModuleProfiles =
-      await this.modules.rbac.subjectsToSocialModuleProfiles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "socialModuleProfileId",
-                method: "eq",
-                value: props.shouldReplySocialModuleProfile.id,
-              },
-            ],
+    let rbacModuleSubject: IRbacModuleSubject | null | undefined = recipient;
+    if (!rbacModuleSubject) {
+      const rbacModuleSubjectsToSocialModuleProfiles =
+        await this.modules.rbac.subjectsToSocialModuleProfiles.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "socialModuleProfileId",
+                  method: "eq",
+                  value: props.shouldReplySocialModuleProfile.id,
+                },
+              ],
+            },
           },
-        },
+        });
+
+      if (!rbacModuleSubjectsToSocialModuleProfiles?.length) {
+        logger.warn(
+          "agentSocialModuleProfileHandler: missing RBAC subject relation for automatic social profile",
+          {
+            socialModuleProfileId: props.shouldReplySocialModuleProfile.id,
+            socialModuleProfileSlug: props.shouldReplySocialModuleProfile.slug,
+            socialModuleChatId: props.socialModuleChat.id,
+          },
+        );
+
+        return;
+      }
+
+      rbacModuleSubject = await this.modules.rbac.subject.findById({
+        id: rbacModuleSubjectsToSocialModuleProfiles[0].subjectId,
       });
-
-    if (!rbacModuleSubjectsToSocialModuleProfiles?.length) {
-      logger.warn(
-        "agentSocialModuleProfileHandler: missing RBAC subject relation for automatic social profile",
-        {
-          socialModuleProfileId: props.shouldReplySocialModuleProfile.id,
-          socialModuleProfileSlug: props.shouldReplySocialModuleProfile.slug,
-          socialModuleChatId: props.socialModuleChat.id,
-        },
-      );
-
-      return;
     }
-
-    const rbacModuleSubject = await this.modules.rbac.subject.findById({
-      id: rbacModuleSubjectsToSocialModuleProfiles[0].subjectId,
-    });
-
     if (!rbacModuleSubject) {
       return;
     }
@@ -616,19 +680,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             this.getTelegramAssistantConversationTransport(replyContext),
           );
         }
-      } else if ("socialModuleAction" in props) {
-        if (props.socialModuleAction.payload?.telegram?.callback_query) {
-          await this.telegramBotCallbackQueryHandler({
-            jwtToken,
-            rbacModuleSubject,
-            shouldReplySocialModuleProfile:
-              props.shouldReplySocialModuleProfile,
-            socialModuleChat: props.socialModuleChat,
-            socialModuleAction: props.socialModuleAction,
-            messageFromSocialModuleProfile:
-              props.messageFromSocialModuleProfile,
-          });
-        }
+      } else if (
+        props.socialModuleAction.payload?.input?.kind === "telegram-control" &&
+        props.socialModuleThreadId
+      ) {
+        await this.telegramBotCallbackQueryHandler({
+          ...props,
+          jwtToken,
+          rbacModuleSubject,
+        });
       }
     } else if (
       props.shouldReplySocialModuleProfile.variant === "artificial-intelligence"
@@ -646,7 +706,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           return;
         }
 
-        await this.openRouterReplyMessageCreate({
+        await this.telegramSubscriptionNotice({
           jwtToken,
           rbacModuleSubject,
           shouldReplySocialModuleProfile: props.shouldReplySocialModuleProfile,
@@ -729,6 +789,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   protected async signRbacModuleSubjectJwt(props: {
     rbacModuleSubject: IRbacModuleSubject;
   }) {
+    const token = telegramCommandSender(props.rbacModuleSubject.id);
+    if (token) return token;
     if (!RBAC_JWT_SECRET) {
       throw new Error("Configuration error. RBAC_JWT_SECRET not set");
     }
@@ -1159,19 +1221,25 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
     const commandSubject =
       await this.getTelegramThreadCommandSubjectContext(props);
+    const request = {
+      id: commandSubject.rbacModuleSubject.id,
+      socialModuleChatId: props.socialModuleChat.id,
+      options: {
+        headers: { Authorization: "Bearer " + commandSubject.jwtToken },
+      },
+    };
+    const slug = telegramCreatedThreadSlug();
+    const existing =
+      slug &&
+      (
+        await rbacModuleSubjectApi.socialModuleChatFindByIdThreadFind(request)
+      ).find((thread) => thread.slug === slug);
     const socialModuleThread =
-      await rbacModuleSubjectApi.socialModuleChatFindByIdThreadCreate({
-        id: commandSubject.rbacModuleSubject.id,
-        socialModuleChatId: props.socialModuleChat.id,
-        data: {
-          title,
-        },
-        options: {
-          headers: {
-            Authorization: "Bearer " + commandSubject.jwtToken,
-          },
-        },
-      });
+      existing ||
+      (await rbacModuleSubjectApi.socialModuleChatFindByIdThreadCreate({
+        ...request,
+        data: { title, ...(slug && { slug }) },
+      }));
 
     return this.telegramBotReplyMessageCreate({
       ...props,
@@ -1311,6 +1379,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       secretKey: RBAC_SECRET_KEY,
     });
 
+    const sourceSystemId = telegramReplySource();
     return rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
       {
         id: props.rbacModuleSubject.id,
@@ -1318,7 +1387,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         socialModuleChatId: props.socialModuleChat.id,
         socialModuleThreadId,
         data: this.withSystemMessageMetadata({
-          data: props.data,
+          data: { ...props.data, ...(sourceSystemId && { sourceSystemId }) },
           source: "agent.telegram.system-reply",
         }),
         options: {
@@ -1392,24 +1461,45 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
     }
 
-    const messageThreadId =
-      props.socialModuleAction.payload?.telegram?.callback_query?.message
-        ?.message_thread_id;
+    if (!props.socialModuleThreadId)
+      throw new Error("Not Found error. Telegram button thread is unavailable");
+    return props.socialModuleThreadId;
+  }
 
-    if (messageThreadId !== undefined && messageThreadId !== null) {
-      return this.resolveThreadIdBySourceSystemIdInChat({
-        socialModuleChatId: props.socialModuleChat.id,
-        sourceSystemId: String(messageThreadId),
-        secretKey: props.secretKey,
-      });
-    }
-
-    const defaultThread = await this.ensureDefaultThreadForChat({
-      socialModuleChatId: props.socialModuleChat.id,
-      secretKey: props.secretKey,
+  async appliedTelegramButton(scope: ITelegramButtonScope, actionId: string) {
+    if (!scope.value.startsWith(`${TELEGRAM_ASSISTANT_CALLBACK_PREFIX}:`))
+      return false;
+    const state = await this.telegramConversationRuntime?.get({
+      chatId: scope.chatId,
+      threadId: scope.threadId,
+      senderProfileId: scope.profileId,
     });
+    return state?.appliedButtonActionId === actionId;
+  }
 
-    return defaultThread.id;
+  async acceptsTelegramButton(scope: ITelegramButtonScope) {
+    const { value } = scope;
+    if (value.startsWith("command_"))
+      return this.getTelegramCommandDefinitions().some(
+        (definition) =>
+          definition.enabled !== false &&
+          definition.target === "telegram-bot" &&
+          definition.handleCallbackQuery &&
+          value === "command_" + definition.command.slice(1),
+      );
+    const callback = this.telegramConversationRuntime?.decodeCallback(value);
+    if (!callback) return false;
+    const state = await this.telegramConversationRuntime.get({
+      chatId: scope.chatId,
+      threadId: scope.threadId,
+      senderProfileId: scope.profileId,
+    });
+    return Boolean(
+      state &&
+      state.presentationMessageId === scope.messageId &&
+      state.nonce === callback.nonce &&
+      state.revision === callback.revision,
+    );
   }
 
   async telegramBotCallbackQueryHandler(props: {
@@ -1420,196 +1510,139 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     socialModuleAction: ISocialModuleAction;
     messageFromSocialModuleProfile: ISocialModuleProfile | null;
   }) {
-    const callback = props.socialModuleAction.payload?.telegram?.callback_query;
-    const callbackQueryData = callback?.data;
-
-    if (!callbackQueryData) {
-      throw new Error("Validation error. Callback query data is missing");
-    }
-
-    if (
-      callbackQueryData.startsWith(`${TELEGRAM_ASSISTANT_CALLBACK_PREFIX}:`)
-    ) {
+    const value = props.socialModuleAction.payload?.input?.value;
+    if (typeof value !== "string")
+      throw new Error("Validation error. Unknown Telegram button");
+    if (value.startsWith(`${TELEGRAM_ASSISTANT_CALLBACK_PREFIX}:`)) {
       const context = await this.getTelegramAssistantConversationContext(props);
-
       return this.getTelegramAssistantConversation().handleCallback(
         context,
-        callbackQueryData,
+        value,
         this.getTelegramAssistantConversationTransport(props),
+        props.socialModuleAction.id,
       );
     }
+    const command = this.getTelegramCommandDefinitions().find(
+      (definition) =>
+        definition.enabled !== false &&
+        definition.target === "telegram-bot" &&
+        value === "command_" + definition.command.slice(1),
+    );
+    if (!command?.handleCallbackQuery)
+      throw new Error("Validation error. Unknown Telegram button");
+    return command.handleCallbackQuery({ ...props, command: command.command });
+  }
 
-    if (callbackQueryData.startsWith("command_")) {
-      const passedCommand = callbackQueryData.replace("command_", "");
-      const telegramCommand = this.getTelegramCommandDefinitions().find(
-        (definition) =>
-          definition.enabled !== false &&
-          definition.target === "telegram-bot" &&
-          definition.command.replace(/^\//, "") === passedCommand,
-      );
-
-      console.log(
-        "🚀 ~ telegramBotCallbackQueryHandler ~ telegramCommand:",
-        telegramCommand?.command,
-      );
-
-      if (telegramCommand?.handleCallbackQuery) {
-        return telegramCommand.handleCallbackQuery({
-          ...props,
-          command: telegramCommand.command,
-        });
-      }
-
-      console.log(
-        "🚀 ~ telegramBotCallbackQueryHandler ~ callbackQueryData:",
-        callbackQueryData,
-        telegramCommand?.command,
-      );
-    } else if (callbackQueryData.startsWith("ec_me_pt_")) {
-      const ecommerceModuleProductId = callbackQueryData.replace(
-        "ec_me_pt_",
-        "",
-      );
-
-      return this.telegramBotEcommerceModuleProductFindById({
-        ...props,
-        ecommerceModuleProductId,
-      });
-    } else if (callbackQueryData.startsWith("checkout_ec_me_pt_")) {
-      const ecommerceModuleProductId = callbackQueryData.replace(
-        "checkout_ec_me_pt_",
-        "",
-      );
-
-      return this.telegramBotEcommerceModuleProductFindByIdCheckout({
-        ...props,
-        ecommerceModuleProductId: ecommerceModuleProductId,
-      });
-    }
-
-    return this.telegramBotReplyMessageCreate({
-      ...props,
-      data: {
-        description: "telegramBotCallbackQueryHandler",
+  private async telegramReceipt(
+    chatId: string,
+    account: string,
+    messageId: string,
+    sourceSystemId?: string | null,
+  ) {
+    const notifications = this.modules.notification.notification;
+    const receipt = await notifications.findById({ id: messageId });
+    if (receipt)
+      return receipt.reciever === account &&
+        receipt.data?.socialModule?.placement?.chatId === chatId
+        ? receipt
+        : undefined;
+    // Outgoing notifications created before the message-keyed queue used separate IDs.
+    if (!sourceSystemId || !/^[1-9]\d*$/.test(sourceSystemId)) return;
+    const [existing] = await notifications.find({
+      params: {
+        filters: {
+          and: [
+            { column: "reciever", method: "eq", value: account },
+            { column: "sourceSystemId", method: "eq", value: sourceSystemId },
+          ],
+        },
       },
     });
+    return existing?.data?.socialModule?.message?.id === messageId
+      ? existing
+      : undefined;
   }
 
   async notificationMessageUpdate(props: {
     socialModuleChat: ISocialModuleChat;
     socialModuleMessage: ISocialModuleMessage;
   }) {
+    const { socialModuleChat: chat } = props;
+    if (chat.variant !== "telegram" || !chat.sourceSystemId) return;
+    const message = await this.modules.social.message.findById({
+      id: props.socialModuleMessage.id,
+    });
     if (
-      !props.socialModuleChat.sourceSystemId ||
-      !props.socialModuleMessage.sourceSystemId ||
-      !props.socialModuleMessage.description
-    ) {
-      return;
-    }
-
-    const chatId = Number.isNaN(Number(props.socialModuleChat.sourceSystemId))
-      ? props.socialModuleChat.sourceSystemId
-      : Number(props.socialModuleChat.sourceSystemId);
-    const messageId = Number.isNaN(
-      Number(props.socialModuleMessage.sourceSystemId),
+      !message?.description ||
+      message.variant === "customer-work" ||
+      message.workReplyKey
     )
-      ? props.socialModuleMessage.sourceSystemId
-      : Number(props.socialModuleMessage.sourceSystemId);
-
-    try {
-      if (!RBAC_SECRET_KEY) {
-        throw new Error("Configuration error. RBAC_SECRET_KEY is missing.");
-      }
-
-      const notifications = await this.modules.notification.notification.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "reciever",
-                method: "eq",
-                value: String(chatId),
-              },
-              {
-                column: "sourceSystemId",
-                method: "eq",
-                value: String(messageId),
-              },
-            ],
-          },
+      return;
+    const receipt = await this.telegramReceipt(
+      chat.id,
+      chat.sourceSystemId,
+      message.id,
+      message.sourceSystemId,
+    );
+    if (!receipt) return;
+    const threadId =
+      receipt.data?.socialModule?.placement?.threadId ??
+      receipt.data?.socialModule?.thread?.id;
+    const placements = await this.modules.social.threadsToMessages.find({
+      params: {
+        filters: {
+          and: [{ column: "messageId", method: "eq", value: message.id }],
         },
-      });
-
-      if (!notifications?.length) {
-        throw new Error("Not found error. Notification not found.");
-      }
-
+      },
+    });
+    if (placements.length !== 1 || placements[0].threadId !== threadId) return;
+    if (!RBAC_SECRET_KEY)
+      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
+    try {
       await notificationNotificationApi.update({
-        id: notifications[0].id,
+        id: receipt.id,
         data: {
-          ...notifications[0],
           data: {
+            ...receipt.data,
             socialModule: {
-              message: props.socialModuleMessage,
+              ...receipt.data?.socialModule,
+              message: {
+                ...receipt.data?.socialModule?.message,
+                description: message.description,
+                interaction: message.interaction,
+              },
             },
           },
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
+        options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
       });
     } catch (error) {
-      if (
+      if (!(
         error instanceof Error &&
         error.message.includes("message is not modified")
-      ) {
-        return;
-      }
-
-      logger.error(error);
+      ))
+        throw error;
     }
   }
 
   async notificationMessageDelete(props: {
-    chatSourceSystemId: string | number;
-    messageSourceSystemId: string | number;
+    chatId: string;
+    chatSourceSystemId: string;
+    messageId: string;
+    messageSourceSystemId?: string | null;
   }) {
-    if (!RBAC_SECRET_KEY) {
+    const receipt = await this.telegramReceipt(
+      props.chatId,
+      props.chatSourceSystemId,
+      props.messageId,
+      props.messageSourceSystemId,
+    );
+    if (!receipt) return;
+    if (!RBAC_SECRET_KEY)
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const notifications = await this.modules.notification.notification.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "reciever",
-              method: "eq",
-              value: String(props.chatSourceSystemId),
-            },
-            {
-              column: "sourceSystemId",
-              method: "eq",
-              value: String(props.messageSourceSystemId),
-            },
-          ],
-        },
-      },
-    });
-
-    if (!notifications?.length) {
-      throw new Error("Not found error. Notification not found.");
-    }
-
     await notificationNotificationApi.delete({
-      id: notifications[0].id,
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        },
-      },
+      id: receipt.id,
+      options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
     });
   }
 
@@ -1673,8 +1706,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     await this.telegramBotReplyMessageCreate({
       ...props,
       data,
-    }).catch((error) => {
-      logger.error(error);
     });
   }
 
@@ -1699,10 +1730,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             {
               text: "Help",
               callback_data: "command_help",
-            },
-            {
-              text: "Premium",
-              callback_data: "command_premium",
             },
           ],
           [
@@ -1942,202 +1969,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
   }
 
-  async telegramBotPremiumMessageWithKeyboardCreate(
-    props:
-      | {
-          jwtToken: string;
-          rbacModuleSubject: IRbacModuleSubject;
-          shouldReplySocialModuleProfile: ISocialModuleProfile;
-          socialModuleChat: ISocialModuleChat;
-          socialModuleMessage: ISocialModuleMessage;
-          messageFromSocialModuleProfile: ISocialModuleProfile | null;
-        }
-      | {
-          jwtToken: string;
-          rbacModuleSubject: IRbacModuleSubject;
-          shouldReplySocialModuleProfile: ISocialModuleProfile;
-          socialModuleChat: ISocialModuleChat;
-          socialModuleAction: ISocialModuleAction;
-          messageFromSocialModuleProfile: ISocialModuleProfile | null;
-        },
-  ) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY is missing.");
-    }
-
-    const messageFromSubject =
-      await this.getMessageFromRbacModuleSubject(props);
-
-    const rbacModuleRolesToEcommerceModuleProducts =
-      await this.modules.rbac.rolesToEcommerceModuleProducts.find({});
-
-    if (!rbacModuleRolesToEcommerceModuleProducts?.length) {
-      return this.telegramBotReplyMessageCreate({
-        ...props,
-        data: {
-          description: "Can't find `rbacModuleRolesToEcommerceModuleProducts`.",
-        },
-      });
-    }
-
-    const rbacModulePayableRoles = await this.modules.rbac.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: rbacModuleRolesToEcommerceModuleProducts.map(
-                (roleToProduct) => {
-                  return roleToProduct.roleId;
-                },
-              ),
-            },
-          ],
-        },
-      },
-    });
-
-    if (!rbacModulePayableRoles?.length) {
-      return this.telegramBotReplyMessageCreate({
-        ...props,
-        data: {
-          description: "Can't find `rbacModulePayableRoles`.",
-        },
-      });
-    }
-
-    const rbacModuleSubjectsToProSubscriberRoles =
-      await this.modules.rbac.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "subjectId",
-                method: "eq",
-                value: messageFromSubject.id,
-              },
-              {
-                column: "roleId",
-                method: "inArray",
-                value: rbacModulePayableRoles.map((role) => {
-                  return role.id;
-                }),
-              },
-            ],
-          },
-        },
-      });
-
-    console.log(
-      "🚀 ~ telegramBotPremiumMessageWithKeyboardCreate ~ messageFromSubject:",
-      rbacModuleSubjectsToProSubscriberRoles,
-    );
-
-    const data: ISocialModuleTelegramMessageData = {
-      description: "",
-    };
-
-    const ecommerceModuleProducts = await this.modules.ecommerce.product.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: rbacModuleRolesToEcommerceModuleProducts.map(
-                (roleToEcommerceModuleProduct) => {
-                  return roleToEcommerceModuleProduct.ecommerceModuleProductId;
-                },
-              ),
-            },
-          ],
-        },
-      },
-    });
-
-    if (!ecommerceModuleProducts?.length) {
-      return this.telegramBotReplyMessageCreate({
-        ...props,
-        data: {
-          description: "Can't find `ecommerceModuleProducts`.",
-        },
-      });
-    }
-
-    data.description =
-      this.statusMessages.ecommerceModuleSelectSubscriptionProductsOffer.ru;
-
-    const ecommerceModuleProductButtons: {
-      text: string;
-      url?: string | undefined;
-      callback_data?: string | undefined;
-    }[] = [];
-
-    for (const ecommerceModuleProduct of ecommerceModuleProducts) {
-      const extendedProduct = await this.extendedEcommerceModuleProduct({
-        id: ecommerceModuleProduct.id,
-      });
-
-      const productTitle =
-        extendedProduct.title?.ru ??
-        extendedProduct.title?.en ??
-        extendedProduct.id;
-
-      const telegramStarBillingModuleCurrencies =
-        await this.modules.billing.currency.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "slug",
-                  method: "eq",
-                  value: "telegram-star",
-                },
-              ],
-            },
-          },
-        });
-
-      const productPrice = extendedProduct.productsToAttributes
-        .filter((productToAttribute) => {
-          return productToAttribute.attribute.attributeKeysToAttributes.filter(
-            (attributeKeyToAttribute) => {
-              return attributeKeyToAttribute.attributeKey?.type === "price";
-            },
-          ).length;
-        })
-        .filter((productToAttribute) => {
-          return productToAttribute.attribute.attributesToBillingModuleCurrencies.find(
-            (attributeToBillingModuleCurrency) => {
-              return (
-                attributeToBillingModuleCurrency.billingModuleCurrencyId ===
-                telegramStarBillingModuleCurrencies?.[0].id
-              );
-            },
-          );
-        })?.[0];
-
-      ecommerceModuleProductButtons.push({
-        text: `${productTitle} - ${productPrice ? productPrice.attribute.number : ""}${productPrice ? `\ ${productPrice.attribute.attributesToBillingModuleCurrencies?.[0].billingModuleCurrency?.symbol}` : ""}`,
-        callback_data: `ec_me_pt_${ecommerceModuleProduct.id}`,
-      });
-    }
-
-    data.interaction = {
-      inline_keyboard: [
-        ...ecommerceModuleProductButtons.map((ecommerceModuleProductButton) => {
-          return [ecommerceModuleProductButton];
-        }),
-      ],
-    };
-
-    return this.telegramBotReplyMessageCreate({
-      ...props,
-      data,
-    });
-  }
-
   async telegramBotReferralMessageWithKeyboardCreate(
     props:
       | {
@@ -2178,8 +2009,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
 
     const data = {
-      description:
-        "You can invite people to subscribe for that Telegram Bot and get benefits!\nJust share link below and people, that will start the bot with your referral code will get free 3 days of Premium.",
+      description: "Share your referral link to invite someone to this bot.",
       interaction: {
         inline_keyboard: [
           [
@@ -2244,7 +2074,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async openRouterReplyMessageCreate(props: {
+  async telegramSubscriptionNotice(props: {
     jwtToken: string;
     rbacModuleSubject: IRbacModuleSubject;
     shouldReplySocialModuleProfile: ISocialModuleProfile;
@@ -2253,253 +2083,94 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     socialModuleThreadId?: string;
     messageFromSocialModuleProfile: ISocialModuleProfile | null;
   }) {
-    let socialModuleThreadId: string | undefined;
+    if (!RBAC_SECRET_KEY) {
+      throw new Error("Configuration error. RBAC_SECRET_KEY is missing.");
+    }
 
-    try {
-      if (!RBAC_SECRET_KEY) {
-        throw new Error("Configuration error. RBAC_SECRET_KEY is missing.");
-      }
+    const secretKey = RBAC_SECRET_KEY;
 
-      const secretKey = RBAC_SECRET_KEY;
+    const telegramRequiredSubscriptionChannel =
+      this.getTelegramRequiredSubscriptionChannelConfiguration();
 
-      const telegramRequiredSubscriptionChannel =
-        this.getTelegramRequiredSubscriptionChannelConfiguration();
+    if (
+      props.socialModuleChat.variant === "telegram" &&
+      telegramRequiredSubscriptionChannel.isPartiallyConfigured
+    ) {
+      throw new Error(
+        "Configuration error. Telegram required subscription channel information is incomplete. Set TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_ID, TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_NAME, and TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_LINK together, or omit all three to disable subscription enforcement.",
+      );
+    }
 
-      if (
-        props.socialModuleChat.variant === "telegram" &&
-        telegramRequiredSubscriptionChannel.isPartiallyConfigured
-      ) {
-        throw new Error(
-          "Configuration error. Telegram required subscription channel information is incomplete. Set TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_ID, TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_NAME, and TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_LINK together, or omit all three to disable subscription enforcement.",
-        );
-      }
+    if (
+      props.socialModuleMessage.variant === "customer-work" ||
+      isSocialMessageExcludedFromOpenRouter(
+        props.socialModuleMessage.metadata,
+      ) ||
+      !props.socialModuleMessage.description?.trim()
+    ) {
+      return;
+    }
 
-      if (
-        props.socialModuleMessage.variant === "customer-work" ||
-        isSocialMessageExcludedFromOpenRouter(
-          props.socialModuleMessage.metadata,
-        ) ||
-        !props.socialModuleMessage.description?.trim()
-      ) {
-        return;
-      }
+    if (
+      props.socialModuleChat.variant !== "telegram" ||
+      !telegramRequiredSubscriptionChannel.isConfigured
+    )
+      return;
+    const socialModuleThreadId = await this.resolveThreadIdForMessageInChat({
+      socialModuleChatId: props.socialModuleChat.id,
+      socialModuleMessageId: props.socialModuleMessage.id,
+      requestedSocialModuleThreadId: props.socialModuleThreadId,
+      secretKey,
+    });
 
-      socialModuleThreadId = await this.resolveThreadIdForMessageInChat({
-        socialModuleChatId: props.socialModuleChat.id,
-        socialModuleMessageId: props.socialModuleMessage.id,
-        requestedSocialModuleThreadId: props.socialModuleThreadId,
-        secretKey,
-      });
+    if (!socialModuleThreadId) {
+      throw new Error(
+        "Validation error. Failed to resolve social module thread",
+      );
+    }
 
-      if (!socialModuleThreadId) {
-        throw new Error(
-          "Validation error. Failed to resolve social module thread",
-        );
-      }
-
-      const messageFromRbacModuleSubject =
-        await this.getMessageFromRbacModuleSubject(props);
-
-      const rbacModuleRoles = await this.modules.rbac.role.find({});
-      const rbacSubjectsToRoles = await this.modules.rbac.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "subjectId",
-                method: "eq",
-                value: messageFromRbacModuleSubject.id,
+    const sender = await this.getMessageFromRbacModuleSubject(props);
+    if (
+      props.socialModuleChat.variant === "telegram" &&
+      telegramRequiredSubscriptionChannel.isConfigured &&
+      (await this.telegramSubscriptionMissing(sender.id))
+    ) {
+      const sourceSystemId = telegramReplySource();
+      return await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
+        {
+          id: props.rbacModuleSubject.id,
+          socialModuleProfileId: props.shouldReplySocialModuleProfile.id,
+          socialModuleChatId: props.socialModuleChat.id,
+          socialModuleThreadId,
+          data: this.withSystemMessageMetadata({
+            source: "agent.openrouter.status",
+            data: {
+              ...(sourceSystemId && { sourceSystemId }),
+              description:
+                `${this.statusMessages.openRouterRequiredTelegamChannelSubscriptionError.ru}\n\n` +
+                `[${telegramRequiredSubscriptionChannel.name}](${telegramRequiredSubscriptionChannel.link})`,
+              interaction: {
+                inline_keyboard: [
+                  [
+                    {
+                      text: telegramRequiredSubscriptionChannel.name,
+                      url: telegramRequiredSubscriptionChannel.link,
+                    },
+                  ],
+                ],
               },
-            ],
+            },
+          }),
+          options: {
+            headers: {
+              Authorization: "Bearer " + props.jwtToken,
+            },
           },
         },
-      });
-
-      const requiredTelegramChannelSubscriptionRbacModuleRole =
-        rbacModuleRoles?.find((role) => {
-          return role.slug === "required-telegram-channel-subscriber";
-        });
-
-      const requiredTelegramChannelSubscriptionRbacModuleSubjectToRole =
-        rbacSubjectsToRoles?.find((rbacModuleSubjectToRole) => {
-          return (
-            rbacModuleSubjectToRole.roleId ===
-            requiredTelegramChannelSubscriptionRbacModuleRole?.id
-          );
-        });
-
-      if (
-        props.socialModuleChat.variant === "telegram" &&
-        telegramRequiredSubscriptionChannel.isConfigured &&
-        requiredTelegramChannelSubscriptionRbacModuleRole &&
-        !requiredTelegramChannelSubscriptionRbacModuleSubjectToRole
-      ) {
-        return await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
-          {
-            id: props.rbacModuleSubject.id,
-            socialModuleProfileId: props.shouldReplySocialModuleProfile.id,
-            socialModuleChatId: props.socialModuleChat.id,
-            socialModuleThreadId,
-            data: this.withSystemMessageMetadata({
-              source: "agent.openrouter.status",
-              data: {
-                description:
-                  `${this.statusMessages.openRouterRequiredTelegamChannelSubscriptionError.ru}\n\n` +
-                  `[${telegramRequiredSubscriptionChannel.name}](${telegramRequiredSubscriptionChannel.link})`,
-                interaction: {
-                  inline_keyboard: [
-                    [
-                      {
-                        text: telegramRequiredSubscriptionChannel.name,
-                        url: telegramRequiredSubscriptionChannel.link,
-                      },
-                    ],
-                  ],
-                },
-              },
-            }),
-            options: {
-              headers: {
-                Authorization: "Bearer " + props.jwtToken,
-              },
-            },
-          },
-        );
-      }
-
-      const pending =
-        await this.modules.rbac.subject.customerWork.pendingForMessage({
-          threadId: socialModuleThreadId,
-          messageId: props.socialModuleMessage.id,
-        });
-      if (!pending) return;
-      const result = await this.workAttempt.dispatch(pending);
-      if (["delivered", "stale", "failed"].includes(result.state)) {
-        await this.modules.rbac.subject.customerWork.ack({
-          eventId: pending.eventId,
-        });
-      }
-      return;
-    } catch (error) {
-      if (error instanceof Error) {
-        if (error.message.startsWith("Payment required.")) {
-          let reply: ISocialModuleMessage;
-          if (socialModuleThreadId) {
-            reply =
-              await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
-                {
-                  id: props.rbacModuleSubject.id,
-                  socialModuleProfileId:
-                    props.shouldReplySocialModuleProfile.id,
-                  socialModuleChatId: props.socialModuleChat.id,
-                  socialModuleThreadId,
-                  data: this.withSystemMessageMetadata({
-                    source: "agent.openrouter.status",
-                    data: {
-                      description:
-                        this.statusMessages.openRouterNotEnoughTokens.ru,
-                    },
-                  }),
-                  options: {
-                    headers: {
-                      Authorization: "Bearer " + props.jwtToken,
-                    },
-                  },
-                },
-              );
-          } else {
-            reply =
-              await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdMessageCreate(
-                {
-                  id: props.rbacModuleSubject.id,
-                  socialModuleProfileId:
-                    props.shouldReplySocialModuleProfile.id,
-                  socialModuleChatId: props.socialModuleChat.id,
-                  data: this.withSystemMessageMetadata({
-                    source: "agent.openrouter.status",
-                    data: {
-                      description:
-                        this.statusMessages.openRouterNotEnoughTokens.ru,
-                    },
-                  }),
-                  options: {
-                    headers: {
-                      Authorization: "Bearer " + props.jwtToken,
-                    },
-                  },
-                },
-              );
-          }
-          if (props.socialModuleChat.variant === "telegram") {
-            await this.telegramBotPremiumMessageWithKeyboardCreate({
-              jwtToken: props.jwtToken,
-              messageFromSocialModuleProfile:
-                props.messageFromSocialModuleProfile,
-              rbacModuleSubject: props.rbacModuleSubject,
-              shouldReplySocialModuleProfile:
-                props.shouldReplySocialModuleProfile,
-              socialModuleMessage: props.socialModuleMessage,
-              socialModuleChat: props.socialModuleChat,
-            });
-          }
-
-          return reply;
-        }
-      }
-
-      if (this.isOpenRouterTerminalMessageWrittenError(error)) {
-        logger.error(error);
-        return;
-      }
-
-      if (socialModuleThreadId) {
-        await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
-          {
-            id: props.rbacModuleSubject.id,
-            socialModuleProfileId: props.shouldReplySocialModuleProfile.id,
-            socialModuleChatId: props.socialModuleChat.id,
-            socialModuleThreadId,
-            data: this.withSystemMessageMetadata({
-              source: "agent.openrouter.status",
-              data: {
-                description: this.statusMessages.openRouterError.ru,
-              },
-            }),
-            options: {
-              headers: {
-                Authorization: "Bearer " + props.jwtToken,
-              },
-            },
-          },
-        );
-      } else {
-        await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdMessageCreate(
-          {
-            id: props.rbacModuleSubject.id,
-            socialModuleProfileId: props.shouldReplySocialModuleProfile.id,
-            socialModuleChatId: props.socialModuleChat.id,
-            data: this.withSystemMessageMetadata({
-              source: "agent.openrouter.status",
-              data: {
-                description: this.statusMessages.openRouterError.ru,
-              },
-            }),
-            options: {
-              headers: {
-                Authorization: "Bearer " + props.jwtToken,
-              },
-            },
-          },
-        );
-      }
-
-      if (this.isRecoverableOpenRouterReplyError(error)) {
-        logger.error(error);
-        return;
-      }
-
-      throw error;
+      );
     }
+
+    return;
   }
 
   async resolveThreadIdForMessageInChat(props: {
@@ -3217,6 +2888,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error(
         "Validation error. 'props.messageFromSocialModuleProfile' is not passed",
       );
+    }
+
+    const senderId = telegramMessageSenderId();
+    if (senderId) {
+      const sender = await this.modules.rbac.subject.findById({ id: senderId });
+      if (!sender || sender.variant !== "default")
+        throw new Error("Forbidden error. Telegram sender is unavailable");
+      return sender;
     }
 
     const messageFromRbacModuleSubjectsToSocialModuleProfiles =

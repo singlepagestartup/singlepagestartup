@@ -5,7 +5,6 @@ import {
 import { currencyPrecision } from "@sps/shared-utils";
 import { Service as OrderSummary } from "../../ecommerce/customer-work/order-summary";
 import { moneyFromMinorUnits, moneyMinorUnits } from "@sps/backend-utils";
-import { isConfirmedInvoice } from "@sps/billing/models/payment-intent/sdk/model";
 import type { ICrmOrderContents } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { Service as Subject } from "../../index";
@@ -392,7 +391,10 @@ export class Service {
         if (
           paidInvoices.length === 1 &&
           currencyId &&
-          isConfirmedInvoice(intent, invoice) &&
+          this.subject.modules.billing.paymentIntent.isConfirmedInvoice(
+            intent,
+            invoice,
+          ) &&
           invoiceAmounts.get(invoice.id) === moneyMinorUnits(invoice.amount)
         ) {
           paid = amount;

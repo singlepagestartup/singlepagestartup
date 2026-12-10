@@ -46,17 +46,26 @@ export function Component(props: IComponentPropsExtended) {
           ) : null}
         </CardHeader>
         <CardContent>
-          <Subject isServer={props.isServer} variant="find">
+          <Subject
+            language={props.language}
+            isServer={props.isServer}
+            variant="find"
+          >
             {({ data: subjects }) => {
               if (!subjects) {
                 return null;
               }
 
               return (
-                <SocialModuleProfile isServer={props.isServer} variant="find">
+                <SocialModuleProfile
+                  language={props.language}
+                  isServer={props.isServer}
+                  variant="find"
+                >
                   {({ data: socialModuleProfiles }) => {
                     return (
                       <SubjectsToSocialModuleProfiles
+                        language={props.language}
                         isServer={props.isServer}
                         variant="find"
                       >

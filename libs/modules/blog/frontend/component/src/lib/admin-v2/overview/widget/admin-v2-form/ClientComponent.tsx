@@ -12,12 +12,14 @@ import { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
     <Widget
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
       widgetsToWebsiteBuilderModuleWidgets={({ data }) =>
         data ? (
           <WidgetsToWebsiteBuilderModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             apiProps={{
@@ -37,6 +39,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToArticles
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -48,6 +51,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -61,6 +65,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Article
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.articleId } as any}
@@ -90,6 +95,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToCategories
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -101,6 +107,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -114,6 +121,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Category
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.categoryId } as any}

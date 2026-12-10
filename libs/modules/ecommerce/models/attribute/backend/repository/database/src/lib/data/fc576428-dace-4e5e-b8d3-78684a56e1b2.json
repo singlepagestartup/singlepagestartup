@@ -1,0 +1,17 @@
+{
+  "id": "fc576428-dace-4e5e-b8d3-78684a56e1b2",
+  "createdAt": "2026-12-08T14:46:35.950Z",
+  "updatedAt": "2026-12-08T14:46:35.950Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "alright-magenta-pig-8957"
+}

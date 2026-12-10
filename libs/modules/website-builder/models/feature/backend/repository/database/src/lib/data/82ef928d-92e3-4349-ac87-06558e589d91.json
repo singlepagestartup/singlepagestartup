@@ -2,17 +2,17 @@
   "className": "",
   "id": "82ef928d-92e3-4349-ac87-06558e589d91",
   "createdAt": "2026-10-24T01:05:52.460Z",
-  "updatedAt": "2026-10-24T01:05:52.460Z",
+  "updatedAt": "2026-12-02T23:23:09.890Z",
   "variant": "dropdown",
   "title": {
-    "en": "Must I buy AI Chat tokens first?",
-    "ru": "Обязательно ли покупать токены AI-чата?"
+    "en": "How do I pay for agent services?",
+    "ru": "Как оплачиваются услуги агентов?"
   },
   "subtitle": {},
   "description": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"No. The framework is available independently under MIT. Tokens pay for hosted AI Chat work with your project material.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Нет. Фреймворк доступен отдельно по MIT. Токены используются для работы AI-чата с материалами вашего проекта.\"}]}]}"
+    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"For a usage-based service, the store charges your USD wallet after each request. For a fixed-price service, you pay the agreed price when you accept the result. The framework is available under the MIT license.\"}]}]}",
+    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Для услуги с оплатой по расходу магазин списывает USD с вашего кошелька после каждого обращения. Для услуги с фиксированной ценой вы платите согласованную сумму после приёмки результата. Сам фреймворк доступен по лицензии MIT.\"}]}]}"
   },
-  "adminTitle": "Must I buy AI Chat tokens first?",
+  "adminTitle": "How do I pay for agent services?",
   "slug": "framework-journey-faq-3"
 }

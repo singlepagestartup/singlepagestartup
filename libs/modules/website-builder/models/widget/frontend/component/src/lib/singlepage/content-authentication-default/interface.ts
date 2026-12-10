@@ -6,7 +6,6 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export const variant = "content-authentication-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   children?: ReactNode;
 }
 export interface IComponentPropsExtended extends IParentExtended<

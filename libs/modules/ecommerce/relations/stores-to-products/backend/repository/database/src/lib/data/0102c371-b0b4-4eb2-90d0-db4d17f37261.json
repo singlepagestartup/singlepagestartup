@@ -1,0 +1,15 @@
+{
+  "id": "0102c371-b0b4-4eb2-90d0-db4d17f37261",
+  "createdAt": "2026-12-01T20:40:25.850Z",
+  "updatedAt": "2026-12-01T20:40:26.091Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "configurationKey": "",
+  "settings": {
+    "standalone": true
+  },
+  "sku": "demo-transfer-usd",
+  "storeId": "6b578d2e-8987-4905-8eb4-db44a0cd0805",
+  "productId": "ec2949a2-f63c-4a40-8e50-1bc41ed28abd"
+}

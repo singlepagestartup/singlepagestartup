@@ -92,6 +92,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.rolesToActions
           ? props.rolesToActions({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -100,6 +101,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.subjectsToRoles
           ? props.subjectsToRoles({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,
@@ -108,6 +110,7 @@ export function Component(props: IComponentPropsExtended) {
 
         {props.rolesToEcommerceModuleProducts
           ? props.rolesToEcommerceModuleProducts({
+              language: props.language,
               data: props.data,
 
               isServer: props.isServer,

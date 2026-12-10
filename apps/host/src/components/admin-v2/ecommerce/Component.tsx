@@ -7,5 +7,13 @@ export function Component(props: IComponentProps) {
   if (!isAdminRoute(props.url, "ecommerce")) {
     return null;
   }
-  return <EcommerceModuleAdminV2Overview isServer={false} url={props.url} />;
+  return (
+    <EcommerceModuleAdminV2Overview
+      language={props.language}
+      isServer={false}
+      url={props.url}
+      billingModuleWalletHref={props.billingModuleWalletHref}
+      storeWalletAssignmentsHref={props.storeWalletAssignmentsHref}
+    />
+  );
 }

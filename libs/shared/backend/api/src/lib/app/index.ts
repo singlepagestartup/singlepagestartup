@@ -18,6 +18,7 @@ export {
   App as ModuleApp,
   createModuleBootstrap,
   createModuleChildApp,
+  mountApiModules,
   type IApp as IModuleApp,
   type IModuleApps,
   type IModuleAppEntry,

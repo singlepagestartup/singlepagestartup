@@ -5,7 +5,6 @@ import type {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 export const variant = "subject-me-customer-order" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
-  language?: string;
   ecommerceModuleOrderId?: string;
 }
 export interface IComponentPropsExtended extends IParentExtended<

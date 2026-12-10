@@ -1,0 +1,15 @@
+{
+  "id": "7f628459-20cc-4570-a627-24b587351b20",
+  "createdAt": "2026-12-08T13:26:06.914Z",
+  "updatedAt": "2026-12-08T13:26:06.914Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "entitled-fuchsia-goldfish-331"
+}

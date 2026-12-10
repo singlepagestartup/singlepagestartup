@@ -99,6 +99,74 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
     container.remove();
   });
 
+  it("shows a read receipt on a sent message after another profile views it", () => {
+    const view = (isOwnMessage: boolean, readers: string[]) => (
+      <Component
+        isServer={false}
+        language="en"
+        isOwnMessage={isOwnMessage}
+        data={{ id: "sender", title: {}, subtitle: {} }}
+        message={
+          {
+            id: "message",
+            authorProfileIds: ["sender"],
+            readerProfileIds: readers,
+            attachments: [],
+          } as any
+        }
+      />
+    );
+    act(() => root.render(view(true, ["sender"])));
+    expect(container.querySelector('[title="Sent"]')).toBeTruthy();
+    expect(container.querySelector('[title="Read"]')).toBeNull();
+    act(() => root.render(view(true, ["sender", "reader"])));
+    expect(container.querySelector('[title="Read"]')?.textContent).toBe("Read");
+    act(() => root.render(view(false, ["sender", "reader"])));
+    expect(container.querySelector('[title="Read"]')).toBeNull();
+  });
+
+  it("opens the reader list from the bubble and displays the receipt timestamp", async () => {
+    const readAt = "2026-03-16T08:18:00.000Z";
+    const presentation = {
+      id: "reader",
+      title: { en: "Alex" },
+      subtitle: {},
+      avatar: null,
+    };
+    await act(async () =>
+      root.render(
+        <Component
+          isServer={false}
+          language="en"
+          isOwnMessage
+          data={{ id: "sender", title: { en: "Pat" }, subtitle: {} }}
+          message={
+            {
+              id: "m",
+              description: "Hello",
+              authorProfileIds: ["sender"],
+              readerProfileIds: ["reader"],
+              readReceipts: [{ profile: presentation, readAt }],
+              attachments: [],
+            } as any
+          }
+        />,
+      ),
+    );
+    const text = container.querySelector("article .prose")!;
+    await act(async () => {
+      text.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      );
+    });
+    const panel = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Read by"]',
+    );
+    expect(panel?.textContent).toContain("Alex");
+    expect(panel?.querySelector("time")?.dateTime).toBe(readAt);
+    expect(panel?.querySelector('[data-testid="profile-avatar"]')).toBeTruthy();
+  });
+
   it("renders ordered scoped files and skips the relation when the list was loaded", () => {
     const view = (ids: string[]) => (
       <Component
@@ -231,6 +299,60 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
       expect(paragraphs?.[1].textContent).toBe("Second paragraph");
     },
   );
+
+  it("preserves line-leading typographic bullets in a work reply", () => {
+    const description = [
+      "Контекст • детали\nобычный перенос.",
+      "",
+      "Уточните\nвопросы:\n• Где\nвы работаете?\n• **Когда?**\n• [Как?](https://example.com)",
+      "",
+      "- Один\n- Два",
+      "",
+      "```text\nСтрока\n• пример\n```",
+    ].join("\n");
+    act(() =>
+      root.render(
+        <Component
+          isServer={false}
+          language="ru"
+          data={{ id: "agent", title: {}, subtitle: {} }}
+          message={{ id: "reply", workReplyKey: "result", description } as any}
+        />,
+      ),
+    );
+    const paragraphs = container.querySelectorAll(".prose p");
+    expect(paragraphs[0].querySelector("br")).toBeNull();
+    expect(paragraphs[1].firstChild?.textContent).toBe("Уточните\nвопросы:");
+    const bulletLines = Array.from(
+      paragraphs[1].querySelectorAll("br"),
+      (br) => br.nextSibling?.textContent,
+    );
+    expect(bulletLines).toEqual(["• Где\nвы работаете?", "• ", "• "]);
+    expect(paragraphs[1].querySelector("strong")?.textContent).toBe("Когда?");
+    expect(paragraphs[1].querySelector("a")?.getAttribute("href")).toBe(
+      "https://example.com",
+    );
+    expect(container.querySelectorAll("ul.list-disc li")).toHaveLength(2);
+    expect(container.querySelector("pre code")?.textContent).toContain(
+      "Строка\n• пример",
+    );
+  });
+
+  it("keeps each bullet on its own line in a single-paragraph reply", () => {
+    act(() =>
+      root.render(
+        <Component
+          isServer={false}
+          language="ru"
+          data={{ id: "agent", title: {}, subtitle: {} }}
+          message={
+            { id: "reply", description: "Вопросы:\n• Один\n• Два" } as any
+          }
+        />,
+      ),
+    );
+    expect(container.querySelectorAll(".prose p br")).toHaveLength(2);
+  });
 
   /**
    * BDD Scenario: compact list heading remains separated from body text.
@@ -386,7 +508,7 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
         ),
       );
       const buttons = container.querySelectorAll<HTMLButtonElement>(
-        'button[aria-haspopup="dialog"]',
+        `button[aria-label="Open ${profile.title.en} profile"], button[title="${profile.title.en}"]`,
       );
       expect(buttons).toHaveLength(2);
       for (const button of Array.from(buttons)) {

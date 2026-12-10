@@ -11,6 +11,7 @@ export const TableContextSchema = z.object({
   searchField: z.string(),
   selectedField: z.string(),
   total: z.number().int().nonnegative(),
+  hasNextPage: z.boolean().optional(),
   selectedRowIds: z.array(z.string()),
   visibleRowIds: z.array(z.string()),
   bulkDeletePending: z.boolean(),

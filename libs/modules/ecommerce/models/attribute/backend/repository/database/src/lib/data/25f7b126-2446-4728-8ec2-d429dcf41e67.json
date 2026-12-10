@@ -1,0 +1,17 @@
+{
+  "id": "25f7b126-2446-4728-8ec2-d429dcf41e67",
+  "createdAt": "2026-12-08T13:26:07.664Z",
+  "updatedAt": "2026-12-08T13:26:07.664Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "principal-olive-iguana-3209"
+}

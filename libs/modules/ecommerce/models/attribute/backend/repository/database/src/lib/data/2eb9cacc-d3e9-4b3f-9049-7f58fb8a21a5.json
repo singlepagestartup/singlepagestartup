@@ -1,0 +1,17 @@
+{
+  "id": "2eb9cacc-d3e9-4b3f-9049-7f58fb8a21a5",
+  "createdAt": "2026-12-03T23:15:50.207Z",
+  "updatedAt": "2026-12-03T23:15:50.207Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "top-crimson-trout-7554"
+}

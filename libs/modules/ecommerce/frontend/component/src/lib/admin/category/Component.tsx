@@ -7,14 +7,16 @@ import { Component as WidgetsToCategories } from "@sps/ecommerce/relations/widge
 
 import { Component as CategoriesToWebsiteBuilderModuleWidgets } from "@sps/ecommerce/relations/categories-to-website-builder-module-widgets/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -25,6 +27,7 @@ export function Component() {
 
               return (
                 <CategoriesToWebsiteBuilderModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -50,6 +53,7 @@ export function Component() {
 
               return (
                 <CategoriesToProducts
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -75,6 +79,7 @@ export function Component() {
 
               return (
                 <WidgetsToCategories
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -100,6 +105,7 @@ export function Component() {
 
               return (
                 <CategoriesToFileStorageModuleWidgets
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

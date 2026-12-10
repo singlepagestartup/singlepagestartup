@@ -1,3 +1,4 @@
+import { Service as EcommerceOrderWork } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work";
 import { Service } from "./order-summary";
 
 const orderLine = {
@@ -20,8 +21,10 @@ function setup() {
   const ecommerce = {
     order: {
       findById: jest.fn().mockResolvedValue({ id: "order", type: "cart" }),
+      walletSettlement: { history: jest.fn() },
       findByIdTotal,
       work: {
+        tariff: EcommerceOrderWork.prototype.tariff,
         findByOrder: jest.fn().mockResolvedValue(undefined),
         resultPriceForOrder: jest.fn().mockResolvedValue(undefined),
       },
@@ -46,19 +49,26 @@ function setup() {
     },
   };
   const tasks = { find: jest.fn().mockResolvedValue([]) };
+  const transactions = { forTasks: jest.fn().mockResolvedValue([]) };
   const billing = {
-    transaction: { find: jest.fn().mockResolvedValue([]) },
     currency: { findById: jest.fn().mockResolvedValue(currency) },
   };
   const service = new Service({
+    module: { subjectsToBillingModuleTransactions: transactions },
     modules: {
-      ecommerce,
-      crm: { tasksToEcommerceModuleOrders: tasks },
+      ecommerce: { ...ecommerce, ordersToCrmModuleTasks: tasks },
       billing,
     },
     ecommerceModuleOrderAssertAccess: assertAccess,
   } as unknown as ConstructorParameters<typeof Service>[0]);
-  return { service, ecommerce, assertAccess, findByIdTotal, tasks, billing };
+  return {
+    service,
+    ecommerce,
+    assertAccess,
+    findByIdTotal,
+    tasks,
+    transactions,
+  };
 }
 
 const scope = {
@@ -131,57 +141,38 @@ it("uses the order's saved purchase price when history has a snapshot", async ()
 });
 
 it.each(["cart", "history"])(
-  "shows posted buyer charges across all order tasks in %s",
+  "shows payments of the selected order in %s",
   async (type) => {
-    const { service, ecommerce, findByIdTotal, billing, tasks } = setup();
+    const { service, ecommerce, findByIdTotal, transactions, tasks } = setup();
     ecommerce.order.work.findByOrder.mockResolvedValue({
-      paymentMode: "work-tokens",
+      paymentMode: "metered",
       taskId: "main",
       storeId: "store",
       customerId: "buyer",
       orderId: "order",
-      workTokenTariff: { currencyId: "rub" },
+      workPricing: { mode: "metered", currencyId: "rub" },
     });
-    const links = [
-      { taskId: "main", orderId: "order" },
-      { taskId: "extra", orderId: "order" },
-    ];
-    tasks.find.mockResolvedValue(links);
-    billing.transaction.find.mockResolvedValue([
-      { amount: "0.055", currencyId: "rub", taskId: "main" },
-      { amount: "0.06", currencyId: "rub", taskId: "extra" },
-    ]);
+    ecommerce.order.walletSettlement.history.mockResolvedValue({
+      totals: { rub: { paid: "0.055", refunded: "0.015", expenses: "12" } },
+    });
     await expect(service.total("order", type)).resolves.toEqual({
-      amount: 0.115,
+      amount: 0.055,
+      exactAmount: "0.055",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,
     });
-    expect(
-      billing.transaction.find.mock.calls[0][0].params.filters.and,
-    ).toEqual(
-      expect.arrayContaining([
-        { column: "taskId", method: "inArray", value: ["main", "extra"] },
-        ...Object.entries({
-          storeId: "store",
-          senderId: "buyer",
-          purpose: "agent-work",
-          kind: "transfer",
-          state: "posted",
-        }).map(([column, value]) => ({ column, method: "eq", value })),
-      ]),
-    );
+    expect(ecommerce.order.walletSettlement.history).toHaveBeenCalledWith({
+      orderId: "order",
+      includeExpenses: false,
+    });
+    expect(tasks.find).not.toHaveBeenCalled();
+    expect(transactions.forTasks).not.toHaveBeenCalled();
     expect(findByIdTotal).not.toHaveBeenCalled();
-    tasks.find
-      .mockResolvedValueOnce(links)
-      .mockResolvedValueOnce([
-        ...links,
-        { taskId: "extra", orderId: "other-order" },
-      ]);
-    await expect(service.total("order", type)).resolves.toBeUndefined();
-    billing.transaction.find.mockResolvedValue([]);
+    ecommerce.order.walletSettlement.history.mockResolvedValue({ totals: {} });
     await expect(service.total("order", type)).resolves.toEqual({
       amount: 0,
+      exactAmount: "0",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,
@@ -203,4 +194,79 @@ it("omits a different offer and reads no order data for an unrelated subject", a
   );
   await expect(service.find(scope)).resolves.toBeUndefined();
   expect(ecommerce.order.findById).not.toHaveBeenCalled();
+});
+
+it("reads each accessible order in the task store with the purchased variants and quantities", async () => {
+  const ecommerce = {
+    storesToOrders: {
+      find: jest.fn(async ({ params }) => [
+        {
+          storeId:
+            params.filters.and[0].value === "elsewhere"
+              ? "other-store"
+              : "store",
+        },
+      ]),
+    },
+    order: { findById: jest.fn(async ({ id }) => ({ id, status: "new" })) },
+    ordersToProducts: {
+      find: jest.fn(async () => [
+        { orderId: "order", productId: "desk", offerId: "oak", quantity: 2 },
+        { orderId: "order", productId: "desk", offerId: "pine", quantity: 1 },
+      ]),
+    },
+    product: {
+      find: jest.fn(async () => [
+        {
+          id: "desk",
+          title: { en: "Desk" },
+          shortDescription: { en: "120 cm" },
+          metadata: { credential: "excluded" },
+        },
+      ]),
+    },
+    storesToProducts: {
+      find: jest.fn(async () =>
+        ["oak", "pine"].map((id) => ({
+          id,
+          productId: "desk",
+          storeId: "store",
+          configurationKey: id,
+        })),
+      ),
+    },
+  };
+  const service = new Service({
+    ecommerceModuleOrderAssertAccess: jest.fn(async ({ orderId }) => {
+      if (orderId === "foreign") {
+        throw new Error(
+          "Permission error. Order does not belong to the current subject",
+        );
+      }
+    }),
+    modules: { ecommerce },
+  } as never);
+  const scope = {
+    id: "task",
+    customerId: "buyer",
+    storeId: "store",
+    orderId: "order",
+    orderIds: ["order", "foreign", "elsewhere"],
+  };
+  expect(await service.forRun(scope)).toEqual([
+    {
+      orderId: "order",
+      status: "new",
+      items: [
+        { product: "Desk", variant: "oak", quantity: 2, description: "120 cm" },
+        {
+          product: "Desk",
+          variant: "pine",
+          quantity: 1,
+          description: "120 cm",
+        },
+      ],
+    },
+  ]);
+  expect(ecommerce.ordersToProducts.find).toHaveBeenCalledTimes(1);
 });

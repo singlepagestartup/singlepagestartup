@@ -91,7 +91,16 @@ export class Service {
       coverFileId,
       ...participantData,
       ...settings,
-      ...(input.staff ? { taskChatStaff: true } : {}),
+      ...(input.staff
+        ? {
+            taskChatStaff: true,
+            canSendServiceChat:
+              await this.subject.crmWorkspace.chatSettings.canSendServiceChat(
+                input.subjectId,
+                chat.id,
+              ),
+          }
+        : {}),
     };
   }
 

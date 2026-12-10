@@ -20,8 +20,6 @@ import type {
   ICrmWorkspaceFunnelQuery,
   ICrmWorkspaceFunnelPage,
   ICrmWorkspaceOptions,
-  ICrmWorkspaceProduct,
-  ICrmWorkspaceFunnelProductsQuery,
   ICrmWorkspaceOffer,
   ICrmWorkspaceThreadMessage,
   ICrmWorkspaceThreadQuery,
@@ -130,11 +128,6 @@ export const crmWorkspace = {
     request<ICrmWorkspaceOptions>("options", {
       ...props,
       params: { ...props.params },
-    }),
-  funnelProducts: (props: IRequest<ICrmWorkspaceFunnelProductsQuery>) =>
-    request<{ items: ICrmWorkspaceProduct[]; total: number }>("options", {
-      ...props,
-      params: { ...props.params, view: "products" },
     }),
   overview: (props: IRequest<{ storeId: string }>) =>
     request<ICrmWorkspaceOverview>("overview", props),

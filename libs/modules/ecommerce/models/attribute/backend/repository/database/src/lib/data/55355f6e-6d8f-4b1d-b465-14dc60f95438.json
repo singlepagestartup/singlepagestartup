@@ -1,0 +1,17 @@
+{
+  "id": "55355f6e-6d8f-4b1d-b465-14dc60f95438",
+  "createdAt": "2026-12-03T23:16:31.677Z",
+  "updatedAt": "2026-12-03T23:16:31.677Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "classical-blush-sawfish-7251"
+}

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { internationalization } from "@sps/shared-configuration";
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
@@ -12,7 +13,10 @@ import { cn } from "@sps/shared-frontend-client-utils";
 import type { IArticleDraft, IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
-  const ru = props.language === "ru";
+  const language =
+    internationalization.languages.find(({ code }) => code === props.language)
+      ?.code ?? "en";
+  const ru = language === "ru";
   if (!props.authenticated || !props.data)
     return (
       <div className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-border bg-card p-6">
@@ -27,7 +31,7 @@ export function Component(props: IComponentPropsExtended) {
             : "Your article will be linked to your social profile."}
         </p>
         <Link
-          href={`/${props.language}/rbac/subject/authentication/select-method`}
+          href={`/${encodeURIComponent(language)}/rbac/subject/authentication/select-method`}
           className="inline-flex min-h-11 items-center rounded-xl bg-primary px-5 font-semibold text-primary-foreground"
         >
           {ru ? "Войти" : "Sign in"}
@@ -39,7 +43,7 @@ export function Component(props: IComponentPropsExtended) {
       key={props.data.id}
       isServer={false}
       variant={props.variant}
-      language={props.language}
+      language={language}
       className={props.className}
       data={props.data}
       authenticated
@@ -53,6 +57,7 @@ function Editor(
     data: NonNullable<IComponentPropsExtended["data"]>;
   },
 ) {
+  const languageSegment = encodeURIComponent(props.language);
   const ru = props.language === "ru";
   const id = useId();
   const router = useRouter();
@@ -127,7 +132,7 @@ function Editor(
           data: validated,
         });
         router.push(
-          `/${props.language}/blog/articles/${encodeURIComponent(result.article.slug)}`,
+          `/${languageSegment}/blog/articles/${encodeURIComponent(result.article.slug)}`,
         );
         router.refresh();
       } catch (cause) {
@@ -152,7 +157,16 @@ function Editor(
         );
       }
     },
-    [attempt, create, draft, locale, props.data.id, props.language, router, ru],
+    [
+      attempt,
+      create,
+      draft,
+      languageSegment,
+      locale,
+      props.data.id,
+      router,
+      ru,
+    ],
   );
   return (
     <form
@@ -293,7 +307,7 @@ function Editor(
                 : "Publish article"}
         </button>
         <Link
-          href={`/${props.language}/blog`}
+          href={`/${languageSegment}/blog`}
           className="inline-flex min-h-11 items-center rounded-xl border border-border px-5 text-sm"
         >
           {ru ? "В блог" : "Back to blog"}

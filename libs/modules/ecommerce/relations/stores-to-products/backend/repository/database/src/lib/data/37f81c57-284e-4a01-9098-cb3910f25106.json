@@ -1,14 +1,14 @@
 {
   "id": "37f81c57-284e-4a01-9098-cb3910f25106",
   "createdAt": "2026-11-26T14:02:40.972Z",
-  "updatedAt": "2026-11-26T14:11:45.116Z",
+  "updatedAt": "2026-12-08T19:36:20.254Z",
   "variant": "default",
   "orderIndex": 3,
   "className": null,
   "configurationKey": "",
   "settings": {
     "standalone": true,
-    "requiresResultAcceptance": true
+    "workPaymentMode": "fixed-result"
   },
   "sku": "77c4cb48-791d-4c2d-a7f5-23cd05dae38e",
   "storeId": "57407484-0471-4465-b0fa-4fd6a46b9012",

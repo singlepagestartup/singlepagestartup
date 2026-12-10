@@ -6,14 +6,16 @@ import { Component as WidgetsToButtonsArrays } from "@sps/website-builder/relati
 import { Component as SlidesToButtonsArrays } from "@sps/website-builder/relations/slides-to-buttons-arrays/frontend/component";
 import { Component as FeaturesToButtonsArrays } from "@sps/website-builder/relations/features-to-buttons-arrays/frontend/component";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
     <ParentComponent
+      language={language}
       isServer={false}
       variant="admin-table"
       adminForm={(props) => {
         return (
           <ParentComponent
+            language={props.language}
             isServer={false}
             data={props.data}
             variant="admin-form"
@@ -24,6 +26,7 @@ export function Component() {
 
               return (
                 <ButtonsArraysToButtons
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -49,6 +52,7 @@ export function Component() {
 
               return (
                 <WidgetsToButtonsArrays
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -74,6 +78,7 @@ export function Component() {
 
               return (
                 <SlidesToButtonsArrays
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{
@@ -99,6 +104,7 @@ export function Component() {
 
               return (
                 <FeaturesToButtonsArrays
+                  language={props.language}
                   isServer={isServer}
                   variant="admin-table"
                   apiProps={{

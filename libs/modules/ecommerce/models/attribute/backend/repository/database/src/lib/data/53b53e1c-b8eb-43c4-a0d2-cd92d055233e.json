@@ -1,0 +1,17 @@
+{
+  "id": "53b53e1c-b8eb-43c4-a0d2-cd92d055233e",
+  "createdAt": "2026-12-08T14:47:51.467Z",
+  "updatedAt": "2026-12-08T14:47:51.467Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "quarrelsome-scarlet-chimpanzee-2450"
+}

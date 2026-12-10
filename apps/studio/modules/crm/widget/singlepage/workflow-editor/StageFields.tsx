@@ -12,7 +12,6 @@ import {
 } from "../../../shared/workflows";
 import type { IComponentProps } from "./interface";
 import { Field } from "./Fields";
-import { ResultPricing } from "./ResultPricing";
 
 export function EventOptions({
   emptyLabel,
@@ -35,7 +34,7 @@ export function EventOptions({
   );
 }
 
-interface StageFieldsProps extends Pick<IComponentProps, "people" | "payers"> {
+interface StageFieldsProps extends Pick<IComponentProps, "people"> {
   stage: WorkflowStage;
   stages: WorkflowStage[];
   newEmployeeHref: string;
@@ -47,15 +46,15 @@ export function StageFields({
   stage,
   stages,
   people,
-  payers,
   newEmployeeHref,
   language,
   onChange,
 }: StageFieldsProps) {
-  const modelLabel = "Модель OpenAI";
-  const autoModelHint =
-    "В режиме «Авто» применяется выбор клиента, если он доступен.";
   const russian = language === "ru";
+  const modelLabel = russian ? "Используемая модель" : "Model in use";
+  const autoModelHint = russian
+    ? "В режиме «Авто» применяется выбор клиента, если он доступен."
+    : "Auto uses the customer's selection when available.";
   const materialsLanguage = russian ? "ru" : "en";
   const materialsId = useId();
   const agent = people.find(
@@ -130,9 +129,6 @@ export function StageFields({
                   (output === "image") === (stage.output === "image")
                     ? stage.provider
                     : undefined,
-                imageBrief: output === "image" ? stage.imageBrief : undefined,
-                imageBriefAutoGenerate:
-                  output === "image" ? stage.imageBriefAutoGenerate : undefined,
               });
             }}
           >
@@ -147,82 +143,13 @@ export function StageFields({
         >
           <OpenAIWorkModelPicker
             kind={stage.output === "image" ? "image" : "text"}
-            language="ru"
+            language={language}
             modelLabel={modelLabel}
             useStageTextDefault={stage.output !== "image"}
             value={stage.provider}
             disabled={stage.archived}
             onChange={(provider) => onChange({ provider })}
           />
-        </Field>
-        {stage.output === "image" && (
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={stage.imageBrief === "marketplace-cover"}
-              onChange={(event) =>
-                onChange({
-                  imageBrief: event.currentTarget.checked
-                    ? "marketplace-cover"
-                    : undefined,
-                  imageBriefAutoGenerate: undefined,
-                })
-              }
-            />
-            Обложка товара по брифу
-          </label>
-        )}
-        {stage.imageBrief === "marketplace-cover" && (
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={stage.imageBriefAutoGenerate === true}
-              onChange={(event) =>
-                onChange({
-                  imageBriefAutoGenerate:
-                    event.currentTarget.checked || undefined,
-                })
-              }
-            />
-            Начинать генерацию, когда все материалы получены
-          </label>
-        )}
-        <Field
-          label={
-            russian
-              ? "Назначение изображений для обложки"
-              : "How to use cover images"
-          }
-          hint={
-            russian
-              ? "Применяется к изображениям, которые покупатель отправит на этом этапе. Референс задаёт оформление обложки."
-              : "Applies to images the customer sends during this stage. The design reference guides the look of the cover."
-          }
-        >
-          <select
-            className={fieldClass}
-            value={stage.coverAttachmentRole ?? "default"}
-            onChange={({ currentTarget: { value } }) =>
-              onChange({
-                coverAttachmentRole:
-                  value === "product-photo" || value === "style-reference"
-                    ? value
-                    : undefined,
-              })
-            }
-          >
-            <option value="default">
-              {russian
-                ? "По общим правилам"
-                : "Use standard attachment handling"}
-            </option>
-            <option value="product-photo">
-              {russian ? "Фото товара" : "Product photo"}
-            </option>
-            <option value="style-reference">
-              {russian ? "Референс оформления" : "Design reference"}
-            </option>
-          </select>
         </Field>
         <Field label="Инструкция">
           <textarea
@@ -231,10 +158,10 @@ export function StageFields({
             onChange={(event) =>
               onChange({ instruction: event.currentTarget.value })
             }
-            placeholder="Покажи превью и узнай, какую версию клиент принимает."
+            placeholder="Опишите задачу агента на этом этапе."
           />
         </Field>
-        {agent && stage.imageBrief !== "marketplace-cover" && (
+        {agent && (
           <fieldset
             lang={materialsLanguage}
             aria-describedby={`${materialsId}-hint`}
@@ -248,8 +175,8 @@ export function StageFields({
               className="text-sm text-muted-foreground"
             >
               {russian
-                ? "Дополнительные операции перед ответом ИИ. Если снять все флажки, они пропускаются. Расходы считаются по фактическому использованию модели и входят в лимиты сообщения и этапа."
-                : "These are optional steps before an AI reply. Clear all checkboxes to skip them. Charges are based on actual model usage and count toward both the message and stage limits."}
+                ? "Выберите, как ИИ обрабатывает материалы перед ответом."
+                : "Choose how AI processes materials before replying."}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {(
@@ -382,52 +309,6 @@ export function StageFields({
           </div>
         )}
       </section>
-      {agent && (
-        <fieldset className="grid gap-3 rounded-xl border border-border p-4">
-          <legend className="px-1 text-sm font-semibold">Оплата работы</legend>
-          <Field label="Кто оплачивает этап">
-            <select
-              className={fieldClass}
-              value={stage.payer}
-              onChange={(event) =>
-                onChange({ payer: event.currentTarget.value })
-              }
-            >
-              <option value="">Выберите владельца магазина</option>
-              {payers.map((payer) => (
-                <option key={payer.id} value={payer.id}>
-                  {payer.title}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="На этап в одной задаче, Token">
-              <input
-                className={fieldClass}
-                inputMode="decimal"
-                value={stage.maxStageAmount ?? ""}
-                onChange={(event) =>
-                  onChange({ maxStageAmount: event.currentTarget.value })
-                }
-              />
-            </Field>
-            <Field label="На одно сообщение, Token">
-              <input
-                className={fieldClass}
-                inputMode="decimal"
-                value={stage.maxRunAmount ?? ""}
-                onChange={(event) =>
-                  onChange({ maxRunAmount: event.currentTarget.value })
-                }
-              />
-            </Field>
-          </div>
-        </fieldset>
-      )}
-      {(stage.output === "image" || stage.output === "pdf") && (
-        <ResultPricing stage={stage} onChange={onChange} />
-      )}
       <section className="grid gap-3 border-t border-border pt-5">
         <h4 className="text-sm font-semibold">Переходы между этапами</h4>
         {transitions.map((transition) => (

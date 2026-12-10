@@ -31,6 +31,9 @@ export function ClientComponent({
           <EmployeeProfile
             key={rbacSubjectId}
             actor={session.access.subject}
+            canManageProviderKey={Boolean(
+              session.access.store.canManageProviderSettings,
+            )}
             subjectId={rbacSubjectId}
             storeId={session.access.store.id}
             storeSlug={ecommerceModuleStore.slug}

@@ -1,0 +1,371 @@
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
+import { Table as CrmTask } from "@sps/crm/models/task/backend/repository/database";
+import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
+import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
+import {
+  createAppAssembly,
+  withConsistencyDatabase,
+} from "@sps/shared-backend-api";
+import {
+  getDrizzle,
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import {
+  AUDIO_TRANSCRIPTION_ACTION_TYPE,
+  AUDIO_TRANSCRIPTION_METADATA_KEY,
+  DATABASE_OPTIONS,
+  KV_PROVIDER,
+} from "@sps/shared-utils";
+import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { criteria } from "../../ecommerce/customer-work/utils";
+import { MessageNotification } from "./message-notification";
+import { TelegramMessageDelivery } from "../../telegram/message-delivery";
+
+it("stores one private signal with the message and resumes it only after the SDK links arrive", async () => {
+  expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
+  const subject = createService(createAppAssembly());
+  const social = subject.modules.social;
+  const channels = subject.modules.broadcast.channel;
+  const human = jest
+    .spyOn(MessageNotification.prototype, "deliver")
+    .mockResolvedValue();
+  const telegram = jest
+    .spyOn(TelegramMessageDelivery.prototype, "deliver")
+    .mockResolvedValue();
+  const delivery = subject.messageDelivery;
+  const rollback = new Error("Rollback message delivery fixtures");
+  social.message.configureDelivery({
+    created: (id) => delivery.publish(id),
+    linked: (id) => delivery.linked(id),
+  });
+  let messageId = "";
+  try {
+    await expect(
+      getDrizzle({}).transaction((tx) =>
+        withConsistencyDatabase(tx, async () => {
+          const [author, recipient] = await Promise.all([
+            subject.create({ data: {} }),
+            subject.create({ data: {} }),
+          ]);
+          await tx
+            .update(Subject)
+            .set({ socialThreadReadsSince: new Date(0) })
+            .where(eq(Subject.id, recipient.id));
+          const [a, b] = await Promise.all([
+            social.profile.create({ data: { slug: randomUUID() } }),
+            social.profile.create({ data: { slug: randomUUID() } }),
+          ]);
+          const chat = await social.chat.create({
+            data: { slug: randomUUID() },
+          });
+          const thread = await social.thread.create({
+            data: { slug: randomUUID() },
+          });
+          for (const [member, profile] of [
+            [author, a],
+            [recipient, b],
+          ] as const) {
+            await subject.module.subjectsToSocialModuleProfiles.create({
+              data: { subjectId: member.id, socialModuleProfileId: profile.id },
+            });
+            await social.profilesToChats.create({
+              data: { chatId: chat.id, profileId: profile.id },
+            });
+          }
+          await social.chatsToThreads.create({
+            data: { chatId: chat.id, threadId: thread.id },
+          });
+          const [assignment] = await tx.execute<{ at: string }>(
+            sql`select clock_timestamp()::timestamp::text as at`,
+          );
+          const message = await social.message.create({
+            data: { description: "isolated delivery" },
+          });
+          messageId = message.id;
+          const [channel] = await channels.find(
+            criteria({ slug: "rbac-social-message-delivery" }),
+          );
+          const isolated = await channels.create({
+            data: { slug: randomUUID(), title: "Test delivery" },
+          });
+          await channels.queue.publish({
+            channelId: isolated.id,
+            key: message.id,
+            payload: message.id,
+            announce: false,
+          });
+          expect(await channels.queue.nextDeliveryDelay(isolated.id, 1)).toBe(
+            0,
+          );
+          const [held] = await channels.queue.reserve({
+            channelId: isolated.id,
+            concurrency: 1,
+            leaseSeconds: 30,
+          });
+          expect(
+            await channels.queue.nextDeliveryDelay(isolated.id, 1),
+          ).toBeGreaterThan(0);
+          expect(await channels.queue.start(held)).toBe(true);
+          expect(await channels.queue.acknowledge(held)).toBe(true);
+          expect(
+            await channels.queue.nextDeliveryDelay(isolated.id, 1),
+          ).toBeUndefined();
+          const receipt = async () =>
+            (await channels.queue.states(channel.id, [message.id]))[0];
+          expect((await receipt()).payload).toBe(message.id);
+          expect(human).not.toHaveBeenCalled();
+          await delivery["consume"](message.id);
+          expect(await receipt()).toMatchObject({
+            finishedAt: expect.any(Date),
+            startedAt: null,
+          });
+          await social.chatsToMessages.create({
+            data: { chatId: chat.id, messageId: message.id },
+          });
+          await social.threadsToMessages.append({
+            data: { threadId: thread.id, messageId: message.id },
+          });
+          await delivery["consume"](message.id);
+          expect(human).not.toHaveBeenCalled();
+          await social.profilesToMessages.create({
+            data: { profileId: a.id, messageId: message.id },
+          });
+          expect((await receipt()).finishedAt).toBeNull();
+          await delivery["consume"](message.id);
+          expect(human).toHaveBeenCalledTimes(1);
+          expect(human).toHaveBeenCalledWith({
+            subjectId: recipient.id,
+            profileId: b.id,
+            chatId: chat.id,
+            threadId: thread.id,
+            messageId: message.id,
+          });
+          expect(telegram).toHaveBeenCalledTimes(1);
+          expect(await receipt()).toMatchObject({
+            finishedAt: expect.any(Date),
+            startedAt: expect.any(Date),
+          });
+          await delivery.linked(message.id);
+          await delivery["consume"](message.id);
+          expect(human).toHaveBeenCalledTimes(1);
+          const address = {
+            subjectId: recipient.id,
+            profileId: b.id,
+            chatId: chat.id,
+            threadId: thread.id,
+            messageId: message.id,
+          };
+          await expect(delivery.canNotifyHuman(address)).resolves.toBe(true);
+          await expect(
+            delivery.canNotifyHuman({ ...address, threadId: randomUUID() }),
+          ).resolves.toBe(false);
+          await expect(
+            delivery.canNotifyHuman({ ...address, profileId: a.id }),
+          ).resolves.toBe(false);
+          await tx
+            .update(Subject)
+            .set({
+              socialThreadReadsSince: new Date(
+                message.createdAt.getTime() + 1000,
+              ),
+            })
+            .where(eq(Subject.id, recipient.id));
+          await expect(delivery.canNotifyHuman(address)).resolves.toBe(false);
+          await tx
+            .update(Subject)
+            .set({ socialThreadReadsSince: new Date(0) })
+            .where(eq(Subject.id, recipient.id));
+          const [task] = await tx
+            .insert(CrmTask)
+            .values({
+              openingKey: randomUUID(),
+              openingDigest: "",
+              stageId: "work",
+              status: "active",
+              assigneeKind: "human",
+              assignmentRevision: 1,
+            })
+            .returning();
+          const signal = await receipt();
+          const [published] = await tx.execute<{ afterAssignment: boolean }>(
+            sql`select ${signal.createdAtExact}::timestamp >= ${assignment.at}::timestamp as "afterAssignment"`,
+          );
+          expect(published.afterAssignment).toBe(true);
+          await social.chatsToCrmModuleTasks.create({
+            data: { chatId: chat.id, crmModuleTaskId: task.id },
+          });
+          await tx.insert(SubjectTask).values({
+            subjectId: recipient.id,
+            crmModuleTaskId: task.id,
+            variant: "active",
+            updatedAt: sql`${assignment.at}::timestamp`,
+          });
+          const auth = {
+            cutoff: signal.createdAtExact,
+            profiles: [b.id],
+            support: false,
+            task: {
+              id: task.id,
+              role: "active" as const,
+              assignmentRevision: 1,
+            },
+          };
+          await expect(
+            subject.repository.canNotifyUnread(address, auth),
+          ).resolves.toBe(true);
+          await tx
+            .update(CrmTask)
+            .set({ assignmentRevision: 2 })
+            .where(eq(CrmTask.id, task.id));
+          await expect(
+            subject.repository.canNotifyUnread(address, auth),
+          ).resolves.toBe(false);
+          await tx
+            .update(SubjectTask)
+            .set({ variant: "default" })
+            .where(eq(SubjectTask.crmModuleTaskId, task.id));
+          await expect(
+            subject.repository.canNotifyUnread(address, {
+              ...auth,
+              task: { ...auth.task, assignmentRevision: 2 },
+            }),
+          ).resolves.toBe(false);
+          await tx.insert(SubjectTask).values({
+            subjectId: recipient.id,
+            crmModuleTaskId: task.id,
+            variant: "customer",
+          });
+          const buyerAuth = {
+            ...auth,
+            task: { ...auth.task, role: "customer" as const },
+          };
+          await expect(
+            subject.repository.canNotifyUnread(address, buyerAuth),
+          ).resolves.toBe(true);
+          await tx
+            .update(ProfileChat)
+            .set({ variant: "hidden" })
+            .where(eq(ProfileChat.profileId, b.id));
+          await expect(
+            subject.repository.canNotifyUnread(address, buyerAuth),
+          ).resolves.toBe(false);
+          await tx
+            .update(ProfileChat)
+            .set({ variant: "default" })
+            .where(eq(ProfileChat.profileId, b.id));
+          await social.profilesToMessages.markRead({
+            profileId: b.id,
+            messageId: message.id,
+          });
+          await expect(
+            subject.repository.canNotifyUnread(address, buyerAuth),
+          ).resolves.toBe(false);
+          const commandChat = await social.chat.create({
+            data: {
+              slug: randomUUID(),
+              variant: "telegram",
+              sourceSystemId: "-1234",
+            },
+          });
+          const commandThread = await social.thread.create({
+            data: { slug: randomUUID() },
+          });
+          await social.chatsToThreads.create({
+            data: { chatId: commandChat.id, threadId: commandThread.id },
+          });
+          await social.profilesToChats.create({
+            data: { chatId: commandChat.id, profileId: a.id },
+          });
+          const target = await subject.create({ data: { variant: "agent" } });
+          const bot = await social.profile.create({
+            data: { slug: randomUUID(), variant: "artificial-intelligence" },
+          });
+          const personal = "telegram-personal-ai-agent";
+          await subject.module.subjectsToSocialModuleProfiles.create({
+            data: {
+              subjectId: target.id,
+              socialModuleProfileId: bot.id,
+              variant: personal,
+            },
+          });
+          await social.profilesToChats.create({
+            data: {
+              chatId: commandChat.id,
+              profileId: bot.id,
+              variant: personal,
+            },
+          });
+          // Management of this AI profile is not delivery to its human owner.
+          await subject.module.subjectsToSocialModuleProfiles.create({
+            data: {
+              subjectId: recipient.id,
+              socialModuleProfileId: bot.id,
+              variant: "management",
+            },
+          });
+          const adapter = jest.fn().mockResolvedValue(undefined);
+          delivery.configureTelegramMessage(adapter);
+          const voice = await social.message.create({
+            data: {
+              description: "",
+              metadata: {
+                [AUDIO_TRANSCRIPTION_METADATA_KEY]: { status: "processing" },
+              },
+            },
+          });
+          await social.chatsToMessages.create({
+            data: { chatId: commandChat.id, messageId: voice.id },
+          });
+          await social.threadsToMessages.append({
+            data: { threadId: commandThread.id, messageId: voice.id },
+          });
+          await social.profilesToMessages.create({
+            data: { profileId: a.id, messageId: voice.id },
+          });
+          await delivery["consume"](voice.id);
+          expect(adapter).not.toHaveBeenCalled();
+          const [parked] = await channels.queue.states(channel.id, [voice.id]);
+          expect(parked).toMatchObject({
+            startedAt: null,
+            finishedAt: expect.any(Date),
+          });
+          await social.message.update({
+            id: voice.id,
+            data: {
+              description: "/help",
+              metadata: {
+                [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
+                  status: "completed",
+                  agentTrigger: AUDIO_TRANSCRIPTION_ACTION_TYPE,
+                },
+              },
+            },
+          });
+          await delivery["consume"](voice.id);
+          await delivery.transcriptionCompleted(voice.id);
+          await delivery["consume"](voice.id);
+          expect(adapter.mock.calls).toEqual([[target.id, voice.id]]);
+          throw rollback;
+        }),
+      ),
+    ).rejects.toBe(rollback);
+    expect(await social.message.findById({ id: messageId })).toBeFalsy();
+    const [persistedChannel] = await channels.find(
+      criteria({ slug: "rbac-social-message-delivery" }),
+    );
+    if (persistedChannel)
+      expect(
+        await channels.queue.states(persistedChannel.id, [messageId]),
+      ).toEqual([]);
+  } finally {
+    jest.restoreAllMocks();
+    await getPostgresClient().end();
+    resetPostgresClient();
+    const kv = new KvProvider({ type: KV_PROVIDER }).client;
+    if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
+  }
+}, 60000);

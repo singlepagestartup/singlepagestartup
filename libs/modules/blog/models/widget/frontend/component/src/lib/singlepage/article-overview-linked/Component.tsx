@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full min-w-0", data.className, props.className)}
     >
       <WidgetsToArticles
+        language={props.language}
         isServer={isServer}
         variant="find"
         apiProps={{

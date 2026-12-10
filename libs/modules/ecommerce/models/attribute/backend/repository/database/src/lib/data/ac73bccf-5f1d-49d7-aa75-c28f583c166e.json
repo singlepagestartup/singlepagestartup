@@ -1,0 +1,17 @@
+{
+  "id": "ac73bccf-5f1d-49d7-aa75-c28f583c166e",
+  "createdAt": "2026-11-19T23:58:33.071Z",
+  "updatedAt": "2026-11-19T23:58:33.071Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "dizzy-copper-raccoon-6835"
+}

@@ -332,6 +332,12 @@ function FullChat(props: IComponentPropsExtended) {
           opponent && (
             <ChatParticipantButton
               profile={opponent}
+              presence={{
+                id: props.data.id,
+                socialModuleProfileId: props.socialModuleProfile.id,
+                socialModuleChatId: props.socialModuleChat.id,
+                socialModuleThreadId: props.socialModuleThreadId,
+              }}
               language={props.language}
               presentation={props.socialModuleChat.participantPresentations?.find(
                 ({ id }) => id === opponent.id,
@@ -445,6 +451,7 @@ function FullChat(props: IComponentPropsExtended) {
             />
             <McpServersDialog
               language={props.language}
+              assignedWork={isEmployeeChat}
               isOpen={isMcpServersDialogOpen}
               isSaving={profileSidebar.isSavingProfile}
               onOpenChange={setIsMcpServersDialogOpen}
@@ -484,7 +491,16 @@ function FullChat(props: IComponentPropsExtended) {
           </>
         }
         composer={
-          completedThread ? (
+          !isSupport &&
+          staffView &&
+          props.socialModuleChat.canSendServiceChat === false &&
+          !completedThread ? (
+            <p className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
+              {ru
+                ? "Ответить может тот, кто ведёт чат задачи."
+                : "Only the current task assignee can reply."}
+            </p>
+          ) : completedThread ? (
             <p className="border-t border-border px-4 py-2 text-sm text-muted-foreground">
               {ru ? "Заказ завершён." : "Order completed."}{" "}
               {props.supportHref && (

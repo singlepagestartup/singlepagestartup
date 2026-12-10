@@ -13,8 +13,8 @@
     "ru": "Разработка стартапа"
   },
   "shortDescription": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"A startup project built on SPS. Development starts at USD 2000; the final scope is agreed separately.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Стартап на базе SPS. Разработка — от 2000 USD; итоговый состав работ согласуется отдельно.\"}]}]}"
+    "en": "A startup project built on SPS. Development starts at USD 2000; the final scope is agreed separately.",
+    "ru": "Стартап на базе SPS. Разработка — от 2000 USD; итоговый состав работ согласуется отдельно."
   },
   "description": {
     "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"A startup project built on SPS. Development starts at USD 2000; the final scope is agreed separately. The framework code is free.\"}]}]}",

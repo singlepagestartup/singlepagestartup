@@ -3,10 +3,12 @@
   "createdAt": "2026-10-23T21:18:25.105Z",
   "updatedAt": "2026-10-23T21:18:25.105Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "23076.923076",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "ai-chat-tokens-3000-rub-topup",
   "slug": "ai-chat-tokens-3000-rub-topup"

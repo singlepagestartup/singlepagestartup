@@ -7,17 +7,23 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { api as pageApi } from "@sps/host/models/page/sdk/server";
 import type { Component as HostPage } from "@sps/host/models/page/frontend/component";
+import NotFoundPage from "../not-found";
 import Page, {
   revalidate,
   dynamicParams,
   generateMetadata,
   generateStaticParams,
 } from "./page";
+const mockRootLanguage = jest.fn<Promise<string>, []>();
+jest.mock("next/root-params", () => ({ language: () => mockRootLanguage() }));
 jest.mock("@sps/host/models/page/sdk/server", () => ({
   api: { resolvePageSeo: jest.fn() },
 }));
 jest.mock("@sps/shared-configuration", () => ({
-  internationalization: { languages: [{ code: "en" }, { code: "ru" }] },
+  internationalization: {
+    languages: [{ code: "en" }, { code: "ru" }],
+    defaultLanguage: { code: "ru" },
+  },
 }));
 jest.mock("@sps/host/models/page/frontend/component", () => ({
   Component: ({
@@ -88,3 +94,25 @@ it("preserves Next-escaped delimiters without encoding them a second time", asyn
   await generateMetadata(request("ru", ["blog", "a%2Fb"]));
   expect(pageApi.resolvePageSeo).toHaveBeenCalledWith("/ru/blog/a%2Fb");
 });
+
+it.each([
+  ["en", "en", "Page not found"],
+  ["ru", "ru", "Страница не найдена"],
+  ["unsupported", "ru", "Страница не найдена"],
+])(
+  "renders the saved 404 and its empty fallback for the %s route",
+  async (requested, language, message) => {
+    mockRootLanguage.mockResolvedValue(requested);
+    const reader = await NotFoundPage();
+    expect(reader.props).toMatchObject({ url: "/404", language });
+    const saved = reader.props.children({ data: { variant: "default" } });
+    expect(saved.props).toMatchObject({
+      url: "/404",
+      language,
+      dataSource: "props",
+    });
+    expect(
+      renderToStaticMarkup(reader.props.children({ data: undefined })),
+    ).toContain(message);
+  },
+);

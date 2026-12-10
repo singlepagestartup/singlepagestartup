@@ -1,0 +1,15 @@
+{
+  "id": "db2e8b16-ffdf-4cbd-9812-ead9c40ecda0",
+  "createdAt": "2026-12-08T13:40:45.550Z",
+  "updatedAt": "2026-12-08T13:40:45.550Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "linguistic-tomato-loon-6945"
+}

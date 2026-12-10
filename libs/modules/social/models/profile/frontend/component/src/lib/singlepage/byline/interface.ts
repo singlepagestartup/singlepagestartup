@@ -9,7 +9,6 @@ export const variant = "byline" as const;
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {
-  language: string;
   size?: "xs" | "sm";
   inverse?: boolean;
 }

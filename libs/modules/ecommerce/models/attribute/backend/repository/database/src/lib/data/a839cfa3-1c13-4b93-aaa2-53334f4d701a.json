@@ -3,10 +3,12 @@
   "createdAt": "2026-01-17T16:47:29.414Z",
   "updatedAt": "2026-01-17T16:47:29.414Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "10",
   "boolean": false,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "Free Subscription | 10 Tokens Topup",
   "slug": "alert-salmon-tahr"

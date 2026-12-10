@@ -48,7 +48,12 @@ jest.mock("@sps/social/models/profile/sdk/server", () => ({
   },
 }));
 const mockSources = [
-  { id: "note", variant: "customer-memory", content: "Use this phone number" },
+  {
+    id: "note",
+    slug: "personal-note",
+    variant: "customer-memory",
+    content: "Use this phone number",
+  },
   {
     id: "document",
     slug: "a-linked-document",

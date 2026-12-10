@@ -1,0 +1,23 @@
+{
+  "id": "ce1e1490-c8f5-482d-9730-4d0a8643ca75",
+  "createdAt": "2026-11-17T07:38:27.732Z",
+  "updatedAt": "2026-11-17T07:38:27.732Z",
+  "variant": "default",
+  "orderIndex": 0,
+  "className": null,
+  "configurationKey": "",
+  "settings": {
+    "packages": [
+      {
+        "count": 1,
+        "width_cm": "48",
+        "height_cm": "16",
+        "length_cm": "70",
+        "weight_kg": "5"
+      }
+    ]
+  },
+  "sku": "7a9c2038-7fef-417f-909c-a6c6d4f1a382",
+  "storeId": "92aefa1f-247b-49a9-b1b9-c8029cc840dc",
+  "productId": "918c0176-2ff5-4536-90d9-e278aa8b6ff1"
+}

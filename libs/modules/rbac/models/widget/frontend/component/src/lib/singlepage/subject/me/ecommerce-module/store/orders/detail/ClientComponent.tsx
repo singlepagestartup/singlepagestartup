@@ -1,5 +1,6 @@
 "use client";
 
+import { WalletPayments } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/order/WalletPayments";
 import { OrderContents } from "./OrderContents";
 import { OrderStatusBadge } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/OrderStatusBadge";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -12,18 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@sps/shared-ui-shadcn";
-import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { TaskForStore } from "../../../../crm-module/task/detail/ClientComponent";
-import {
-  hasStatus,
-  taskHref,
-} from "../../../../../../subject-me-crm-module-store-workspace/view-model";
-import {
-  storeList,
-  secondaryClass,
-} from "../../../../../../subject-me-crm-module-store-workspace/primitives";
+import { hasStatus } from "../../../../../../subject-me-crm-module-store-workspace/view-model";
+import { storeList } from "../../../../../../subject-me-crm-module-store-workspace/primitives";
 import {
   StoreSection,
   type IStoreSectionContentProps,
@@ -156,6 +150,14 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
           storeSlug={store.slug}
         />
       </section>
+      {store.canReadCosts && (
+        <WalletPayments
+          subjectId={subjectId}
+          orderId={orderId}
+          storeId={store.id}
+          language={language}
+        />
+      )}
       <section className={storeList.panel} aria-labelledby="order-tasks-title">
         <div className={storeList.heading}>
           <h2 id="order-tasks-title" className="text-xl font-semibold">
@@ -180,15 +182,7 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
           )}
         </div>
         {selected ? (
-          <div className="grid min-w-0 gap-4">
-            <Link
-              href={taskHref(language, store.slug, selected.id)}
-              id={`crm-task-${selected.id}`}
-              className={`${secondaryClass} w-fit`}
-            >
-              {selected.label}
-              <ArrowUpRight aria-hidden="true" className="size-4" />
-            </Link>
+          <div id={`crm-task-${selected.id}`} className="min-w-0">
             <TaskForStore
               key={selected.id}
               taskId={selected.id}

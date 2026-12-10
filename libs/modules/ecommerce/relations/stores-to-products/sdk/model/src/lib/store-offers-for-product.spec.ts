@@ -65,11 +65,11 @@ it("keeps the explicit eligible selection and does not substitute an invalid one
   ).toBeUndefined();
 });
 
-it("excludes hidden, provider, grant and unrelated associations before selecting", () => {
+it("excludes hidden, provider, closed and unrelated associations before selecting", () => {
   const ineligible = [
     { ...offer, id: "hidden", variant: "hidden" },
     { ...offer, id: "provider", variant: "provider" },
-    { ...offer, id: "grant", settings: { initialGrant: true } },
+    { ...offer, id: "closed", settings: { closedForNewOrders: true } },
     { ...offer, id: "unrelated", productId: "other-product" },
   ];
   expect(
@@ -79,7 +79,7 @@ it("excludes hidden, provider, grant and unrelated associations before selecting
     selectStoreOfferForProduct({
       offers: ineligible,
       product,
-      offerId: "grant",
+      offerId: "closed",
     }),
   ).toBeUndefined();
   expect(

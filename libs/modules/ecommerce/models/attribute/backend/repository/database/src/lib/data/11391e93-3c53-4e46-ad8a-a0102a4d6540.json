@@ -1,0 +1,15 @@
+{
+  "id": "11391e93-3c53-4e46-ad8a-a0102a4d6540",
+  "createdAt": "2026-12-08T14:16:53.477Z",
+  "updatedAt": "2026-12-08T14:16:53.477Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "environmental-copper-cuckoo-9362"
+}

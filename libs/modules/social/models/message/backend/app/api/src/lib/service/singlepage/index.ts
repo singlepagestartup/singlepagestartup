@@ -11,6 +11,38 @@ type Message = typeof Table.$inferSelect;
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<Message> {
+  private onCreated?: (messageId: string) => Promise<void>;
+
+  private onLinked?: (messageId: string) => Promise<void>;
+
+  configureDelivery(listener: {
+    created: (messageId: string) => Promise<void>;
+    linked: (messageId: string) => Promise<void>;
+  }) {
+    this.onCreated = listener.created;
+    this.onLinked = listener.linked;
+  }
+
+  recordLink<T extends { messageId: string }>(write: () => Promise<T>) {
+    if (!this.onLinked) return write();
+    const linked = this.onLinked;
+    return (this.repository as Repository).inTransaction(async () => {
+      const row = await write();
+      await linked(row.messageId);
+      return row;
+    });
+  }
+
+  private persist(data: Record<string, unknown>) {
+    if (!this.onCreated) return super.insert(data);
+    const publish = this.onCreated;
+    return (this.repository as Repository).inTransaction(async () => {
+      const message = await super.insert(data);
+      await publish(message.id);
+      return message;
+    });
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -42,7 +74,7 @@ export class Service extends CRUDService<Message> {
       sourceSystemId?: string;
     },
   ) {
-    return super.insert({
+    return this.persist({
       ...data,
       variant: "customer-work",
       createdAt: new Date(),
@@ -51,13 +83,24 @@ export class Service extends CRUDService<Message> {
 
   protected override insert(data: Record<string, unknown>) {
     this.assertOrdinary(data);
-    return super.insert(data);
+    return this.persist(data);
   }
 
   override async update(props: { id: string; data: Partial<Message> }) {
     this.assertOrdinary(props.data);
     await this.assertEditable(props.id);
-    return super.update(props);
+    const linked = this.onLinked;
+    if (
+      !linked ||
+      (props.data.metadata === undefined &&
+        props.data.description === undefined)
+    )
+      return super.update(props);
+    return (this.repository as Repository).inTransaction(async () => {
+      const updated = await super.update(props);
+      if (updated) await linked(updated.id);
+      return updated;
+    });
   }
 
   override async delete(props: { id: string }) {

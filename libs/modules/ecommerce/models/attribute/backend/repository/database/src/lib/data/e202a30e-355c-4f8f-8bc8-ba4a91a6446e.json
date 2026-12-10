@@ -1,0 +1,15 @@
+{
+  "id": "e202a30e-355c-4f8f-8bc8-ba4a91a6446e",
+  "createdAt": "2026-12-02T18:55:20.156Z",
+  "updatedAt": "2026-12-02T18:55:20.156Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "warm-peach-loon-4756"
+}

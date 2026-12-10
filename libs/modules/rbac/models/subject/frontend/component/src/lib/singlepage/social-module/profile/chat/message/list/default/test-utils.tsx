@@ -434,7 +434,9 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
       socialModuleChatFindByIdThreadTyping: jest
         .fn()
         .mockResolvedValue({ active: true }),
-      socialModuleChatFindByIdThreadMarkRead: () => ({ mutate: jest.fn() }),
+      socialModuleChatFindByIdThreadMarkRead: () => ({
+        mutateAsync: jest.fn().mockResolvedValue({}),
+      }),
       socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageFind: jest.fn(
         (request) => {
           const data = mockChatComponentState.socialModuleMessages;
@@ -735,6 +737,7 @@ interface RenderComponentOptions {
   onOrderThreadOpen?: IOrderThreadOpen;
   dialog?: IChatDialog;
   staffView?: boolean;
+  canSendServiceChat?: boolean;
 }
 
 export function renderComponent(
@@ -798,6 +801,7 @@ export function renderComponent(
           variant: chatVariant,
           canManageChat: options.canManageChat ?? true,
           taskChatStaff: options.staffView,
+          canSendServiceChat: options.canSendServiceChat,
           participants: mockChatComponentState.profiles,
         } as any
       }

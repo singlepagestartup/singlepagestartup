@@ -3,10 +3,12 @@
   "createdAt": "2026-10-23T20:18:08.216Z",
   "updatedAt": "2026-10-23T20:18:08.216Z",
   "variant": "default",
+  "bankPrice": null,
   "number": "2000",
   "boolean": null,
   "date": null,
   "datetime": null,
+  "formula": null,
   "string": {},
   "adminTitle": "framework-startup-price",
   "slug": "framework-startup-price"

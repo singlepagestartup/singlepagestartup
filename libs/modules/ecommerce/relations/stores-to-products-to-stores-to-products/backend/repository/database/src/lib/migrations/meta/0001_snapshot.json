@@ -1,0 +1,176 @@
+{
+  "id": "5b5cd70b-619f-4245-9b14-1787612dcd7d",
+  "prevId": "44c5ced9-e50d-4335-82d7-b746192137bc",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.sps_ee_ss_to_ps_to_ss_to_ps_d48": {
+      "name": "sps_ee_ss_to_ps_to_ss_to_ps_d48",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "variant": {
+          "name": "variant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'delivery'"
+        },
+        "order_index": {
+          "name": "order_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "class_name": {
+          "name": "class_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_ss_to_ps_id": {
+          "name": "source_ss_to_ps_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_ss_to_ps_id": {
+          "name": "target_ss_to_ps_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recurrence": {
+          "name": "recurrence",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'first'"
+        }
+      },
+      "indexes": {
+        "ee_stores_to_products_link_target": {
+          "name": "ee_stores_to_products_link_target",
+          "columns": [
+            {
+              "expression": "source_ss_to_ps_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "variant",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_ss_to_ps_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ee_stores_to_products_fulfiller": {
+          "name": "ee_stores_to_products_fulfiller",
+          "columns": [
+            {
+              "expression": "source_ss_to_ps_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"variant\" = 'fulfilled-by'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ee_stores_to_products_link_source_fk": {
+          "name": "ee_stores_to_products_link_source_fk",
+          "tableFrom": "sps_ee_ss_to_ps_to_ss_to_ps_d48",
+          "tableTo": "sps_ee_ss_to_ps_vn7",
+          "columnsFrom": [
+            "source_ss_to_ps_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ee_stores_to_products_link_target_fk": {
+          "name": "ee_stores_to_products_link_target_fk",
+          "tableFrom": "sps_ee_ss_to_ps_to_ss_to_ps_d48",
+          "tableTo": "sps_ee_ss_to_ps_vn7",
+          "columnsFrom": [
+            "target_ss_to_ps_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "different_stores_to_products": {
+          "name": "different_stores_to_products",
+          "value": "\"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"source_ss_to_ps_id\" <> \"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"target_ss_to_ps_id\""
+        },
+        "stores_to_products_link_variant": {
+          "name": "stores_to_products_link_variant",
+          "value": "\"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"variant\" in ('delivery', 'add-on', 'fulfilled-by')"
+        },
+        "stores_to_products_link_recurrence": {
+          "name": "stores_to_products_link_recurrence",
+          "value": "\"sps_ee_ss_to_ps_to_ss_to_ps_d48\".\"recurrence\" in ('first', 'each')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

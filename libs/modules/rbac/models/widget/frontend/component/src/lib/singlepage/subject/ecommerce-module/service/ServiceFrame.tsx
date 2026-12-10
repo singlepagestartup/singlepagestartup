@@ -30,6 +30,7 @@ export function ServiceFrame({
       className="w-full min-w-0"
     >
       <WidgetsToWebsiteBuilderModuleWidgetsFind
+        language={language}
         variant="find"
         isServer={isServer}
         apiProps={{

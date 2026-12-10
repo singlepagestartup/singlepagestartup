@@ -1,0 +1,17 @@
+{
+  "id": "f4cc4567-958f-4d58-8423-42b620103e0d",
+  "createdAt": "2026-12-08T14:50:22.632Z",
+  "updatedAt": "2026-12-08T14:50:22.632Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "scrawny-magenta-sturgeon-2559"
+}

@@ -12,11 +12,17 @@ import {
   changeStorefrontConversation,
 } from "./ecommerce-module/storefront";
 import { socialModuleProfileChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
-import { protectedFileContent } from "./protected-file";
+import {
+  protectedFileContent,
+  protectedFileContentHeaders,
+} from "./protected-file";
+import { queueWorkKnowledgeIndex } from "./work-knowledge-index";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
+import { walletAccounts, walletCommand, walletRead } from "./wallet-accounts";
 import {
   providerConnections,
+  useSubjectProviderConnection,
   changeProviderConnection,
   type IProps as IProviderConnectionsProps,
   type IChangeProps as IChangeProviderConnectionProps,
@@ -443,6 +449,11 @@ import {
   type IResult as ISocialModuleChatFindByIdThreadUpdateResult,
 } from "./social-module/chat/find-by-id/thread/update";
 import {
+  action as socialModuleChatFindByIdThreadPresence,
+  type IProps as ISocialModuleChatFindByIdThreadPresenceProps,
+  type IResult as ISocialModuleChatFindByIdThreadPresenceResult,
+} from "./social-module/chat/find-by-id/thread/presence";
+import {
   action as socialModuleChatFindByIdThreadTyping,
   type IProps as ISocialModuleChatFindByIdThreadTypingProps,
   type IResult as ISocialModuleChatFindByIdThreadTypingResult,
@@ -577,6 +588,7 @@ export type IProps = {
   ISocialModuleChatFindByIdThreadUpdateProps: ISocialModuleChatFindByIdThreadUpdateProps;
   ISocialModuleChatFindByIdThreadDeleteProps: ISocialModuleChatFindByIdThreadDeleteProps;
   ISocialModuleChatFindByIdThreadMarkReadProps: ISocialModuleChatFindByIdThreadMarkReadProps;
+  ISocialModuleChatFindByIdThreadPresenceProps: ISocialModuleChatFindByIdThreadPresenceProps;
   ISocialModuleChatFindByIdThreadTypingProps: ISocialModuleChatFindByIdThreadTypingProps;
   ISocialModuleChatFindByIdProfileCreateProps: ISocialModuleChatFindByIdProfileCreateProps;
   ISocialModuleChatFindByIdProfileSearchProps: ISocialModuleChatFindByIdProfileSearchProps;
@@ -670,6 +682,7 @@ export type IResult = {
   ISocialModuleChatFindByIdThreadUpdateResult: ISocialModuleChatFindByIdThreadUpdateResult;
   ISocialModuleChatFindByIdThreadDeleteResult: ISocialModuleChatFindByIdThreadDeleteResult;
   ISocialModuleChatFindByIdThreadMarkReadResult: ISocialModuleChatFindByIdThreadMarkReadResult;
+  ISocialModuleChatFindByIdThreadPresenceResult: ISocialModuleChatFindByIdThreadPresenceResult;
   ISocialModuleChatFindByIdThreadTypingResult: ISocialModuleChatFindByIdThreadTypingResult;
   ISocialModuleChatFindByIdProfileCreateResult: ISocialModuleChatFindByIdProfileCreateResult;
   ISocialModuleChatFindByIdProfileSearchResult: ISocialModuleChatFindByIdProfileSearchResult;
@@ -688,10 +701,16 @@ export const api = {
   changeStorefrontConversation,
   orderWork,
   protectedFileContent,
+  protectedFileContentHeaders,
+  queueWorkKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,
   providerConnections,
+  useSubjectProviderConnection,
   changeProviderConnection,
+  walletAccounts,
+  walletCommand,
+  walletRead,
   storeCatalogDirectories,
   storeProducts,
   ecommerceModuleCatalogMutation,
@@ -792,6 +811,7 @@ export const api = {
   socialModuleChatFindByIdThreadUpdate,
   socialModuleChatFindByIdThreadDelete,
   socialModuleChatFindByIdThreadMarkRead,
+  socialModuleChatFindByIdThreadPresence,
   socialModuleChatFindByIdThreadTyping,
   socialModuleChatFindByIdProfileCreate,
   socialModuleChatFindByIdProfileSearch,

@@ -1,12 +1,13 @@
 import type { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product/sdk/model";
-import type { IModel as ICrmTask } from "@sps/crm/models/task/sdk/model";
+import type { IModel as ICrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
 import { z } from "zod";
+import {
+  attachedProductReferenceSchema,
+  type IAttachedProduct,
+} from "./attached-product";
 import { ecommerceOrderCreateSchema } from "./ecommerce-product-purchase";
-import type {
-  TCoverAttachmentRole,
-  TStageWorkCapability,
-} from "@sps/crm/models/funnel/sdk/model";
+import type { TStageWorkCapability } from "@sps/crm/models/funnel/sdk/model";
 import type { IProviderTerms, IProviderType } from "./provider-connections";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS } from "@sps/shared-utils";
 
@@ -85,6 +86,7 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
   scopeSchema
     .extend({
       operation: z.literal("message"),
+      attachedProduct: attachedProductReferenceSchema.optional(),
       taskId: z.uuid(),
       text: z.string().trim().min(1).max(8000),
     })
@@ -98,11 +100,12 @@ export const customerWorkCommandSchema = z.discriminatedUnion("operation", [
   scopeSchema
     .extend({
       operation: z.literal("approve-budget"),
+      walletId: z.uuid().optional(),
       taskId: z.uuid(),
       messageId: z.uuid().optional(),
       maximum: z
         .string()
-        .regex(/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/)
+        .regex(/^(?:0|[1-9][0-9]{0,25})(?:\.[0-9]{1,18})?$/)
         .refine((value) => /[1-9]/.test(value))
         .optional(),
       priceKey: z.string().regex(/^[a-f0-9]{64}$/),
@@ -146,12 +149,13 @@ export interface ICustomerWorkOfferScope extends z.infer<
 export interface ICustomerWorkOfferAvailability {
   consultation: boolean;
   order: boolean;
-  payAfterAcceptance: boolean;
+  workPaymentMode?: "metered" | "fixed-result";
   workMetered?: boolean;
-  workTokenTariff?: ICustomerWorkTokenTariff;
+  workFundingRequired?: boolean;
+  workTariff?: ICustomerWorkTariff;
 }
 
-export interface ICustomerWorkTokenRate {
+export interface ICustomerWorkModelRate {
   capability: TStageWorkCapability;
   model: string;
   input: string;
@@ -160,10 +164,11 @@ export interface ICustomerWorkTokenRate {
   output?: string;
 }
 
-export interface ICustomerWorkTokenTariff {
+export interface ICustomerWorkTariff {
+  reserveUsd?: string;
   /** Wallet currency in which the per-model-token rates are charged. */
   currency?: { slug: string; symbol: string };
-  rates: ICustomerWorkTokenRate[];
+  rates: ICustomerWorkModelRate[];
 }
 
 export interface ICustomerWorkMessage {
@@ -171,6 +176,7 @@ export interface ICustomerWorkMessage {
   author: string;
   kind: "customer" | "operator";
   body: string;
+  attachedProduct?: IAttachedProduct;
 }
 
 export interface ICustomerWorkMemoryNote {
@@ -194,7 +200,6 @@ export interface ICustomerWorkPrice {
 }
 
 const customerWorkRateCallbackPrefix = "work-rate:";
-export const customerWorkTelegramRatePath = "/telegram/customer-work-rate";
 const customerWorkRatePromptSchema = z.object({
   taskId: z.uuid(),
   priceKey: z.string().regex(/^[a-f0-9]{64}$/),
@@ -209,43 +214,13 @@ export function isCustomerWorkRateCallback(value: string) {
   return value.startsWith(customerWorkRateCallbackPrefix);
 }
 
-export function customerWorkRateCallbackMessageId(value: string) {
-  if (!isCustomerWorkRateCallback(value)) {
-    return;
-  }
-  return z.uuid().safeParse(value.slice(customerWorkRateCallbackPrefix.length))
-    .data;
+export function customerWorkFundingDelayNoticeKey(eventId: string) {
+  return `work-funding-delay:${eventId}`;
 }
 
-export const customerWorkTelegramRateSchema = z
-  .object({
-    callbackData: z.string().max(64),
-    fromId: z.int().positive(),
-    chatId: z.int().positive(),
-    chatType: z.literal("private"),
-    telegramMessageId: z.int().positive(),
-  })
-  .strict()
-  .refine(({ fromId, chatId }) => fromId === chatId, { path: ["fromId"] })
-  .transform(({ callbackData, chatId, telegramMessageId }, context) => {
-    const messageId = customerWorkRateCallbackMessageId(callbackData);
-    if (!messageId) {
-      context.addIssue({
-        code: "custom",
-        path: ["callbackData"],
-        message: "Invalid work rate message",
-      });
-      return z.NEVER;
-    }
-    return {
-      messageId,
-      telegramChatId: String(chatId),
-      telegramMessageId: String(telegramMessageId),
-    };
-  });
-export interface ICustomerWorkTelegramRateRequest extends z.input<
-  typeof customerWorkTelegramRateSchema
-> {}
+export function customerWorkReplyFailureNoticeKey(eventId: string) {
+  return `work-reply-failure:${eventId}`;
+}
 
 export function customerWorkRatePromptKey(
   taskId: string,
@@ -271,6 +246,9 @@ export function readCustomerWorkRatePrompt(message: {
     !message.workReplyKey?.startsWith(`customer-work-rate:${prompt.taskId}:`)
   )
     return;
+  if (z.strictObject({}).nullish().safeParse(message.interaction).success) {
+    return prompt;
+  }
   const keyboard = z
     .object({
       inline_keyboard: z.tuple([
@@ -282,7 +260,7 @@ export function readCustomerWorkRatePrompt(message: {
     .safeParse(message.interaction).data;
   const button = keyboard?.inline_keyboard[0][0];
   if (button?.callback_data !== customerWorkRateCallback(message.id)) return;
-  return { ...prompt, button };
+  return prompt;
 }
 
 export interface ICustomerWorkCartSelection extends z.infer<
@@ -332,6 +310,7 @@ export interface ICustomerWorkView {
   chatId: string;
   threadId: string;
   orderId?: string;
+  meteredOrder?: true;
   orderSummary?: ICustomerWorkOrderSummary;
   offerId?: string;
   productSlug?: string;
@@ -347,8 +326,7 @@ export interface ICustomerWorkView {
     stageId?: string;
     stageTitle: string;
     checkoutPromptId?: string;
-    orderStep?:
-      "review" | "ecommerce-module-order-payment" | "order-file-delivery";
+    orderStep?: "ecommerce-module-order-payment" | "order-file-delivery";
   };
   assignment: "assistant" | "manager" | "unassigned";
   status: "active" | "waiting" | "closed";
@@ -357,10 +335,7 @@ export interface ICustomerWorkView {
   storeTest?: { storeSlug: string; funnelId: string; funnelSlug: string };
   customerPays: boolean;
   requiredMaximum?: string;
-  rateApproved?: boolean;
-  canApproveRate?: boolean;
   ratePromptMessageId?: string;
-  fundingCurrency?: string;
   price?: ICustomerWorkPrice;
   approvedMaximum?: string;
   memory?: ICustomerWorkMemory;
@@ -384,16 +359,33 @@ export interface IPendingCustomerWork {
   storeId: string;
   taskId: string;
   eventId: string;
+  /** Persisted Social input. Technical task triggers have only an eventId. */
+  messageId?: string;
   assigneeId: string;
   assignmentRevision: number;
   capability: "text";
   purpose?: "stage-check";
+  stageEntry?: ICustomerWorkStageEntry;
+  stageOutputMessageId?: string;
+}
+
+export interface ICustomerWorkStageEntry {
+  stageStateId: string;
+  stageRevision: number;
+  messageId: string;
 }
 
 export interface ICustomerWorkRun extends Omit<
   IPendingCustomerWork,
   "capability"
 > {}
+
+export interface ICustomerWorkSkillSelectionScope {
+  stageId: string;
+  publicationId: string | null;
+  assigneeId: string;
+  assignmentRevision: number;
+}
 
 export interface ICustomerWorkSourceVersion {
   id: string;
@@ -407,7 +399,6 @@ export interface ICustomerWorkRunAttachment {
   name: string;
   digest: string;
   mimeType: string;
-  coverRole?: TCoverAttachmentRole;
 }
 
 export function customerWorkAttachmentPath(
@@ -419,14 +410,29 @@ export function customerWorkAttachmentPath(
   return `/api/rbac/subjects/${encodeURIComponent(subjectId)}/customer-work/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
+const executionReplyPrefix = "execution:";
+const previousExecutionReplyPrefix = "attempt:";
+
+export function executionReplyKeys(id: string) {
+  return [
+    `${executionReplyPrefix}${id}`,
+    `${previousExecutionReplyPrefix}${id}`,
+  ] as const;
+}
+
+export function executionReplyReference(key?: string | null) {
+  const prefix = [executionReplyPrefix, previousExecutionReplyPrefix].find(
+    (prefix) => key?.startsWith(prefix),
+  );
+  return prefix ? key?.slice(prefix.length) : undefined;
+}
+
 export interface ICustomerWorkReply extends ICustomerWorkRun {
-  releaseOrderFile?: { paymentId: string; fileId: string };
   orderResultFileId?: string;
-  workDocumentId?: string;
-  attemptId: string;
+  executionId?: string;
   text: string;
   sourceVersions?: ICustomerWorkSourceVersion[];
   cartSelection?: ICustomerWorkCartSelection;
-  imageDraftDigest?: string | null;
-  coverGenerationDigest?: string;
+  skillClarification?: true;
+  skillSelectionScope?: ICustomerWorkSkillSelectionScope;
 }

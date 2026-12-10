@@ -85,5 +85,4 @@ export const allowedRoutes: IRouteRule[] = [
   },
   { regexPath: /^\/api\/host\/pages\/seo\/?$/, methods: ["GET"] },
   { regexPath: /^\/api\/host\/pages\/seo-preview\/?$/, methods: ["POST"] },
-  { regexPath: /^\/api\/agent\/agents\/cron$/, methods: ["POST"] },
 ];

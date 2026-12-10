@@ -17,6 +17,7 @@ export function Component(props: IComponentPropsExtended) {
     >
       <div className="flex flex-col gap-3">
         <ProductsToAttributes
+          language={props.language}
           isServer={props.isServer}
           variant="find"
           apiProps={{
@@ -40,6 +41,7 @@ export function Component(props: IComponentPropsExtended) {
 
             return (
               <Attribute
+                language={props.language}
                 isServer={props.isServer}
                 variant="find"
                 apiProps={{
@@ -63,6 +65,7 @@ export function Component(props: IComponentPropsExtended) {
                   return data?.map((attribute, index) => {
                     return (
                       <AttributesToBillingModuleCurrencies
+                        language={props.language}
                         key={attribute.id}
                         isServer={props.isServer}
                         variant="find"
@@ -90,6 +93,7 @@ export function Component(props: IComponentPropsExtended) {
                             (attributeToBillingModuleCurrency, index) => {
                               return (
                                 <AttributeKeysToAttributes
+                                  language={props.language}
                                   key={attributeToBillingModuleCurrency.id}
                                   isServer={props.isServer}
                                   variant="find"
@@ -112,6 +116,7 @@ export function Component(props: IComponentPropsExtended) {
                                       (attributeKeyToAttribute, index) => {
                                         return (
                                           <AttributeKey
+                                            language={props.language}
                                             key={attributeKeyToAttribute.id}
                                             isServer={props.isServer}
                                             variant="find"

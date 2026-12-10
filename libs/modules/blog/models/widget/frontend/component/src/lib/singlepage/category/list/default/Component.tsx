@@ -7,7 +7,12 @@ export function Component(props: IComponentPropsExtended) {
   const loading = (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {[0, 1, 2].map((i) => (
-        <Category key={i} isServer={props.isServer} variant="loading" />
+        <Category
+          language={props.language}
+          key={i}
+          isServer={props.isServer}
+          variant="loading"
+        />
       ))}
     </div>
   );
@@ -40,6 +45,7 @@ export function Component(props: IComponentPropsExtended) {
         ) : null}
       </header>
       <WidgetsToCategories
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         skeleton={loading}
@@ -68,6 +74,7 @@ export function Component(props: IComponentPropsExtended) {
             </div>
           ) : (
             <Category
+              language={props.language}
               isServer={props.isServer}
               variant="find"
               skeleton={loading}

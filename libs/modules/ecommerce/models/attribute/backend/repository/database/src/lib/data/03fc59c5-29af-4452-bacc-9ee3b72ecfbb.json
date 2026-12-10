@@ -1,0 +1,17 @@
+{
+  "id": "03fc59c5-29af-4452-bacc-9ee3b72ecfbb",
+  "createdAt": "2026-12-03T23:16:01.845Z",
+  "updatedAt": "2026-12-03T23:16:01.845Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "illegal-bronze-antelope-203"
+}

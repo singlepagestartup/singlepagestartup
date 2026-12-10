@@ -1,3 +1,6 @@
+import { serviceBootstrap as transactionsToTransactionsApp } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as invoicesToTransactionsApp } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as transactionsToCurrenciesApp } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as walletsToCurrenciesApp } from "@sps/billing/relations/wallets-to-currencies/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as transactionsToWalletsApp } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as transactionApp } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
@@ -23,6 +26,21 @@ export class Apps {
   }
 
   bindApps() {
+    this.apps.push({
+      type: "relation",
+      route: "/transactions-to-transactions",
+      app: createModuleChildApp(transactionsToTransactionsApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/invoices-to-transactions",
+      app: createModuleChildApp(invoicesToTransactionsApp, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/transactions-to-currencies",
+      app: createModuleChildApp(transactionsToCurrenciesApp, this.assembly),
+    });
     this.apps.push({
       type: "relation",
       route: "/wallets-to-currencies",

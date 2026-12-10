@@ -3,6 +3,7 @@ import {
   Container,
   Head,
   Heading,
+  Link,
   Preview,
   Tailwind,
   Text,
@@ -15,6 +16,10 @@ export function Component(props: IComponentPropsExtended) {
     throw new Error("Validation error. Template content is required");
   }
   const paragraphs = content.split(/\r?\n\s*\r?\n/);
+  const actionUrl =
+    props.data && typeof props.data === "object" && "url" in props.data
+      ? props.data.url
+      : undefined;
 
   return (
     <Tailwind>
@@ -35,7 +40,11 @@ export function Component(props: IComponentPropsExtended) {
               {paragraph.split(/\r?\n/).map((line, lineIndex) => (
                 <span key={lineIndex}>
                   {lineIndex > 0 ? <br /> : null}
-                  {line}
+                  {line === actionUrl && /^https?:\/\/[^\s]+$/.test(line) ? (
+                    <Link href={line}>{line}</Link>
+                  ) : (
+                    line
+                  )}
                 </span>
               ))}
             </Text>

@@ -6,17 +6,22 @@ import { Component as RbacSubjectsToRoles } from "@sps/rbac/relations/subjects-t
 import { Component as Dashboard } from "./assets/Dashboard";
 import { Component as Access } from "./access";
 
-export function Component() {
+export function Component({ language }: { language: string }) {
   return (
-    <RbacSubject isServer={false} variant="authentication-me-default">
+    <RbacSubject
+      language={language}
+      isServer={false}
+      variant="authentication-me-default"
+    >
       {({ data: me, authenticated }) => {
         if (!me || !authenticated) {
           return;
         }
 
         return (
-          <Access subjectId={me.id}>
+          <Access language={language} subjectId={me.id}>
             <RbacSubjectsToRoles
+              language={language}
               isServer={false}
               variant="find"
               apiProps={{
@@ -34,6 +39,7 @@ export function Component() {
 
                 return (
                   <RbacRole
+                    language={language}
                     isServer={false}
                     variant="find"
                     apiProps={{
@@ -62,7 +68,7 @@ export function Component() {
                         return;
                       }
 
-                      return <Dashboard isServer={false} />;
+                      return <Dashboard language={language} isServer={false} />;
                     }}
                   </RbacRole>
                 );

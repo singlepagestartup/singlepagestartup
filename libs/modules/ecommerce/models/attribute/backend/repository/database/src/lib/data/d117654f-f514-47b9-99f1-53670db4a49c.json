@@ -1,0 +1,15 @@
+{
+  "id": "d117654f-f514-47b9-99f1-53670db4a49c",
+  "createdAt": "2026-12-08T13:26:10.774Z",
+  "updatedAt": "2026-12-08T13:26:10.774Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "rival-jade-halibut-354"
+}

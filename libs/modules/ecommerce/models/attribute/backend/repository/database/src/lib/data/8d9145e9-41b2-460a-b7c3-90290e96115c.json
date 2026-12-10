@@ -1,0 +1,15 @@
+{
+  "id": "8d9145e9-41b2-460a-b7c3-90290e96115c",
+  "createdAt": "2026-12-08T14:17:08.612Z",
+  "updatedAt": "2026-12-08T14:17:08.612Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "brilliant-brown-catshark-9551"
+}

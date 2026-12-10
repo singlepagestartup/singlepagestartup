@@ -25,7 +25,7 @@ function setup(onCommit?: () => void) {
       "attribute-keys",
       "currencies",
       "stores-to-products",
-      "offers-to-offers",
+      "stores-to-products-to-stores-to-products",
       "stores-to-attributes",
       "products-to-attributes",
       "stores-to-products-to-attributes",
@@ -35,6 +35,8 @@ function setup(onCommit?: () => void) {
       "subjects-to-ecommerce-module-products",
       "subjects-to-ecommerce-module-orders",
       "orders-to-billing-module-payment-intents",
+      "orders-to-billing-module-payment-intents-to-stores-to-products",
+      "orders-to-products-to-stores-to-products",
       "orders-to-products",
     ].map((name) => [name, []]),
   );
@@ -419,9 +421,17 @@ describe("seller catalogue ownership and atomic writes", () => {
   });
   test("only the product owner or admin can change shared delivery and add-on links", async () => {
     const { service, tables } = setup();
-    const targetOfferId = randomUUID();
-    const data = { sourceOfferId: offerId, targetOfferId, variant: "delivery" };
-    const create = { entity: "offers-to-offers", method: "POST", data };
+    const targetStoresToProductsId = randomUUID();
+    const data = {
+      sourceStoresToProductsId: offerId,
+      targetStoresToProductsId,
+      variant: "delivery",
+    };
+    const create = {
+      entity: "stores-to-products-to-stores-to-products",
+      method: "POST",
+      data,
+    };
     const save = jest.fn(async () => undefined);
     await expect(
       service.mutate({ ...create, subjectId: owner }, save),
@@ -432,7 +442,7 @@ describe("seller catalogue ownership and atomic writes", () => {
     expect(save).toHaveBeenCalledTimes(2);
 
     const id = randomUUID();
-    tables["offers-to-offers"].push({ id, ...data });
+    tables["stores-to-products-to-stores-to-products"].push({ id, ...data });
     await expect(
       service.mutate(
         {
@@ -463,10 +473,12 @@ describe("seller catalogue ownership and atomic writes", () => {
     const { service, tables, held, dependencies } = setup();
     stock(tables, "invalid");
     held[offerId] = 2;
-    tables["orders-to-billing-module-payment-intents"].push({
+    tables[
+      "orders-to-billing-module-payment-intents-to-stores-to-products"
+    ].push({
       id: randomUUID(),
       offerId,
-      reservationStatus: "held",
+      orderPaymentAllocationId: randomUUID(),
     });
     await service.mutate(
       {
@@ -650,6 +662,9 @@ describe("seller catalogue ownership and atomic writes", () => {
     await expect(
       edit({ string: { en: "unit_price * quantity", ru: "unit_price" } }),
     ).rejects.toThrow("Supply one price formula");
+    await expect(
+      edit({ formula: "unit_price / usd_per_million_wallet_tokens" }),
+    ).rejects.toThrow("Wallet-token conversion inputs");
     await expect(edit({ formula: "process.exit()" })).rejects.toThrow(
       "Validation error.",
     );
@@ -1120,43 +1135,40 @@ test("Subject mutations create caller ownership and reject foreign edits and own
   });
 });
 
-describe("registration configuration", () => {
-  test.each(["initialGrant", "initialGrantLegacyHistory"])(
-    "a seller cannot enable %s in either catalogue entry point",
-    async (flag) => {
-      const { service, tables } = setup();
-      const save = jest.fn();
-      await expect(
-        service.mutate(
-          {
-            entity: "stores-to-products",
-            method: "PATCH",
-            id: offerId,
-            subjectId: owner,
-            data: { settings: { [flag]: true } },
-          },
-          save,
-        ),
-      ).rejects.toThrow("require an administrator");
-      await expect(
-        service.createOffer({
-          subjectId: owner,
-          data: {
-            productId,
-            storeId,
-            prices: [{ currencyId, amount: "0" }],
-            settings: { [flag]: true },
-          },
-        }),
-      ).rejects.toThrow("require an administrator");
-      expect(save).not.toHaveBeenCalled();
-      expect(tables["stores-to-products"]).toHaveLength(1);
-    },
-  );
-
-  test("only an administrator can change an assigned Product, its credits or its associations", async () => {
+describe("administrator-managed offers", () => {
+  test("a seller cannot enable wallet deposits in either catalogue entry point", async () => {
     const { service, tables } = setup();
-    tables["stores-to-products"][0].settings = { initialGrant: true };
+    const save = jest.fn();
+    await expect(
+      service.mutate(
+        {
+          entity: "stores-to-products",
+          method: "PATCH",
+          id: offerId,
+          subjectId: owner,
+          data: { settings: { walletDeposit: true } },
+        },
+        save,
+      ),
+    ).rejects.toThrow("require an administrator");
+    await expect(
+      service.createOffer({
+        subjectId: owner,
+        data: {
+          productId,
+          storeId,
+          prices: [{ currencyId, amount: "0" }],
+          settings: { walletDeposit: true },
+        },
+      }),
+    ).rejects.toThrow("require an administrator");
+    expect(save).not.toHaveBeenCalled();
+    expect(tables["stores-to-products"]).toHaveLength(1);
+  });
+
+  test("only an administrator can change a wallet deposit product or its associations", async () => {
+    const { service, tables } = setup();
+    tables["stores-to-products"][0].settings = { walletDeposit: true };
     const attributeId = randomUUID();
     tables.attributes.push({ id: attributeId, number: "3000" });
     tables["products-to-attributes"].push({
@@ -1190,7 +1202,7 @@ describe("registration configuration", () => {
         entity: "stores-to-products",
         method: "PATCH",
         id: offerId,
-        data: { settings: { initialGrant: false } },
+        data: { settings: { walletDeposit: false } },
         subjectId: owner,
       },
     ]) {
@@ -1203,9 +1215,9 @@ describe("registration configuration", () => {
         subjectId: other,
         data: {
           owner: { type: "product", id: productId },
-          key: "topup",
+          key: "price",
           field: "number",
-          type: "topup",
+          type: "price",
           number: "9000",
           currencyId,
         },
@@ -1217,7 +1229,7 @@ describe("registration configuration", () => {
         entity: "stores-to-products",
         method: "PATCH",
         id: offerId,
-        data: { settings: { initialGrant: false } },
+        data: { settings: { walletDeposit: false } },
         subjectId: admin,
       },
       save,

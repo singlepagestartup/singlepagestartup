@@ -1,0 +1,17 @@
+{
+  "id": "3c5ba458-7684-47f3-be3c-35f289a8beb6",
+  "createdAt": "2026-12-02T18:49:41.769Z",
+  "updatedAt": "2026-12-02T18:49:41.769Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "tender-moccasin-mule-2488"
+}

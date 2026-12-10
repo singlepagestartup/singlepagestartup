@@ -15,6 +15,7 @@ export function Component(props: IComponentPropsExtended) {
     >
       <p className="font-bold text-4xl">Id: {props.data.id}</p>
       <SubjectsToIdentities
+        language={props.language}
         isServer={props.isServer}
         variant="find"
         apiProps={{
@@ -41,6 +42,7 @@ export function Component(props: IComponentPropsExtended) {
               {data.map((subjectToIdentity, index) => {
                 return (
                   <Identity
+                    language={props.language}
                     key={index}
                     isServer={props.isServer}
                     variant="find"
@@ -62,6 +64,7 @@ export function Component(props: IComponentPropsExtended) {
                       return identitities?.map((identity, index) => {
                         return (
                           <Identity
+                            language={props.language}
                             key={index}
                             isServer={props.isServer}
                             variant="default"

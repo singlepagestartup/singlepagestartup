@@ -1,0 +1,17 @@
+{
+  "id": "2ce874ec-fb22-414c-a5f2-3f3db7d0952e",
+  "createdAt": "2026-11-19T23:55:59.629Z",
+  "updatedAt": "2026-11-19T23:55:59.629Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "sheer-brown-crow-3457"
+}

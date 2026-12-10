@@ -1,7 +1,7 @@
 {
   "id": "rbac.widget.subject-me-store-provider-settings",
   "title": "Подключения и бюджет магазина",
-  "description": "Owner assignments, credential metadata, budgets and reconciliation.",
+  "description": "Employee key status, task budgets and reconciliation.",
   "layer": "singlepage",
   "state": "draft",
   "source": {

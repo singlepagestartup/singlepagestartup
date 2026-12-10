@@ -1,0 +1,15 @@
+{
+  "id": "54b12f31-c245-4a5f-8822-28fce32dd5b5",
+  "createdAt": "2026-12-08T13:35:20.043Z",
+  "updatedAt": "2026-12-08T13:35:20.043Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "spiritual-lavender-swordtail-1069"
+}

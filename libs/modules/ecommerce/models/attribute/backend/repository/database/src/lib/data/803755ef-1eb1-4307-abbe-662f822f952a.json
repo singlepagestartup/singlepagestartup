@@ -1,0 +1,17 @@
+{
+  "id": "803755ef-1eb1-4307-abbe-662f822f952a",
+  "createdAt": "2026-12-08T13:26:10.774Z",
+  "updatedAt": "2026-12-08T13:26:10.774Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "concrete-bronze-ostrich-6279"
+}

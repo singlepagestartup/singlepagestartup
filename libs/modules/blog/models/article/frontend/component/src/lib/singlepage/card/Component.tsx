@@ -11,6 +11,7 @@ import { Component as ArticlesToFileStorageModuleFiles } from "@sps/blog/relatio
 function Media({ articleId, language, isServer, guide }: IMediaProps) {
   return (
     <ArticlesToFileStorageModuleFiles
+      language={language}
       isServer={isServer}
       variant="find"
       apiProps={{

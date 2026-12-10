@@ -17,8 +17,8 @@
     "ru": "Готовое изображение для выбранного рекламного канала"
   },
   "description": {
-    "en": "Campaign designer. Inputs: Offer, audience, format and channel requirements. Request changes to the preview before accepting and paying.",
-    "ru": "Дизайнер рекламы. Для работы: Предложение, аудитория, формат и требования канала. После просмотра результата можно запросить правки. Оплата после приёмки."
+    "en": "Campaign designer. Inputs: Offer, audience, format and channel requirements. Review the draft in the order chat. After payment, you can request changes there.",
+    "ru": "Дизайнер рекламы. Для работы: Предложение, аудитория, формат и требования канала. Черновик придёт в чат заказа. После оплаты там же можно запросить правки."
   },
   "adminTitle": "coming fuchsia cat"
 }

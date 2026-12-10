@@ -1,0 +1,17 @@
+{
+  "id": "7a3c83ac-4721-4f0e-b955-cb96863959a8",
+  "createdAt": "2026-12-02T18:55:06.870Z",
+  "updatedAt": "2026-12-02T18:55:06.870Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "nice-orange-barnacle-2545"
+}

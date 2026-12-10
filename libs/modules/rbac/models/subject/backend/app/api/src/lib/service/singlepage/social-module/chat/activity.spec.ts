@@ -1,3 +1,8 @@
+jest.mock("@sps/shared-backend-api", () => ({
+  ...jest.requireActual("@sps/shared-backend-api"),
+  withConsistencyTransaction: (_db: unknown, run: () => Promise<unknown>) =>
+    run(),
+}));
 import { Service } from "./activity";
 import {
   insertSchema,
@@ -23,10 +28,16 @@ const rows = [
 
 function setup() {
   const repository = {
-    advanceSocialThreadReadCursor: jest.fn().mockResolvedValue(undefined),
+    readableMessageProfile: jest.fn().mockResolvedValue("profile"),
     socialThreadActivity: jest.fn().mockResolvedValue(rows),
   };
-  return { repository, service: new Service({ repository } as never) };
+  return {
+    repository,
+    service: new Service({
+      repository,
+      modules: { social: { profilesToMessages: { markRead: jest.fn() } } },
+    } as never),
+  };
 }
 
 it("projects the latest message time and total unread from the visible chat's threads", async () => {
@@ -58,10 +69,11 @@ it("passes the actual visible marker to persistence and returns thread and chat 
     unreadCount: 2,
     chatUnreadCount: 5,
   });
-  expect(repository.advanceSocialThreadReadCursor).toHaveBeenCalledWith(scope);
+  expect(repository.readableMessageProfile).toHaveBeenCalledWith(scope);
   expect(repository.socialThreadActivity).toHaveBeenCalledWith({
     subjectId: "reader",
     chatIds: ["chat"],
+    profileId: "profile",
   });
 });
 

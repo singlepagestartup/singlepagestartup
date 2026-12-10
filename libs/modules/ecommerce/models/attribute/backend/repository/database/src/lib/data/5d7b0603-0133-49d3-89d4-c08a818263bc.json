@@ -1,0 +1,15 @@
+{
+  "id": "5d7b0603-0133-49d3-89d4-c08a818263bc",
+  "createdAt": "2026-12-08T14:16:57.672Z",
+  "updatedAt": "2026-12-08T14:16:57.672Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "embarrassing-moccasin-crayfish-5050"
+}

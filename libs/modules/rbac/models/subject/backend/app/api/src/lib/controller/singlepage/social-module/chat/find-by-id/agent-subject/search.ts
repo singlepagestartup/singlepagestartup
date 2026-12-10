@@ -52,7 +52,10 @@ export class Handler {
       const taskChat = c.get("taskChatScope");
       const candidates = taskChat
         ? (
-            await this.service.crmWorkspace.taskChatCandidates(taskChat.storeId)
+            await this.service.crmWorkspace.taskChatCandidates(
+              taskChat.storeId,
+              taskChat.assignedAgentId,
+            )
           ).filter((employee) => employee.agent)
         : undefined;
       if (candidates && !candidates.length) {

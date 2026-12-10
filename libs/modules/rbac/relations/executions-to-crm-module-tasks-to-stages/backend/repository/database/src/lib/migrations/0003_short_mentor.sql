@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_execution_task_stage" ADD COLUMN "applied_revision" integer;

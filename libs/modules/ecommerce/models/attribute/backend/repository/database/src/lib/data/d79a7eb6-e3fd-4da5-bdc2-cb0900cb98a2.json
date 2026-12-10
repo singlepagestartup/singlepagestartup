@@ -1,0 +1,15 @@
+{
+  "id": "d79a7eb6-e3fd-4da5-bdc2-cb0900cb98a2",
+  "createdAt": "2026-12-03T23:12:36.394Z",
+  "updatedAt": "2026-12-03T23:12:36.394Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": "unit_price * quantity",
+  "string": {},
+  "adminTitle": "price_formula",
+  "slug": "magic-violet-hookworm-8071"
+}

@@ -9,6 +9,7 @@ import { Component as Message } from "../";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -19,6 +20,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <ChannelsToMessages
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Channel"
@@ -30,6 +32,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Channel
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.channelId } as any}
@@ -43,6 +46,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Message
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.messageId } as any}

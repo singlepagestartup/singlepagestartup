@@ -1,0 +1,17 @@
+{
+  "id": "d9a851cf-9d30-40d5-8065-6fbcea680c4f",
+  "createdAt": "2026-12-08T14:53:05.418Z",
+  "updatedAt": "2026-12-08T14:53:05.418Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "monthly-beige-koala-934"
+}

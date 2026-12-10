@@ -2,8 +2,8 @@
   "metadata": {},
   "id": "53599101-ea47-4e1e-8531-64362cb87d05",
   "createdAt": "2026-10-23T21:18:24.287Z",
-  "updatedAt": "2026-11-17T07:14:51.155Z",
-  "variant": "default",
+  "updatedAt": "2026-12-02T23:14:06.923Z",
+  "variant": "hidden",
   "kind": "digital",
   "type": "one_off",
   "singleUnitPerOrder": false,
@@ -13,8 +13,8 @@
     "ru": "Пополнение токенов · 500 ₽"
   },
   "shortDescription": {
-    "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Add approximately 3,846 tokens to your AI Chat balance for 500 RUB. The rate is 0.13 RUB per token.\"}]}]}",
-    "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Пополните баланс AI-чата примерно на 3 846 токенов за 500 ₽. Курс — 0,13 ₽ за токен.\"}]}]}"
+    "en": "Add approximately 3,846 tokens to your AI Chat balance for 500 RUB. The rate is 0.13 RUB per token.",
+    "ru": "Пополните баланс AI-чата примерно на 3 846 токенов за 500 ₽. Курс — 0,13 ₽ за токен."
   },
   "description": {
     "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"A one-time purchase adds approximately 3,846 tokens per pack to your existing balance. Tokens do not expire. This top-up does not include Pro subscription access. Price: 500 RUB at 0.13 RUB per token.\"}]}]}",

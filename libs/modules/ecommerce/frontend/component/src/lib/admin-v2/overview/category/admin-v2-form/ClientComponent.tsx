@@ -15,6 +15,7 @@ import { Component as Widget } from "../../widget";
 export function Component(props: IComponentProps) {
   return (
     <ParentComponent
+      language={props.language}
       isServer={false}
       data={props.data}
       variant="admin-v2-form"
@@ -25,6 +26,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <CategoriesToProducts
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Category"
@@ -36,6 +38,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Category
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.categoryId } as any}
@@ -49,6 +52,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Product
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.productId } as any}
@@ -78,6 +82,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <WidgetsToCategories
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Widget"
@@ -89,6 +94,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Widget
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.widgetId } as any}
@@ -102,6 +108,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Category
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.categoryId } as any}
@@ -131,6 +138,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <CategoriesToFileStorageModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Category"
@@ -142,6 +150,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Category
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.categoryId } as any}
@@ -155,6 +164,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <FileStorageFile
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.fileStorageModuleFileId } as any}
@@ -184,6 +194,7 @@ export function Component(props: IComponentProps) {
 
         return (
           <CategoriesToWebsiteBuilderModuleWidgets
+            language={props.language}
             isServer={false}
             variant="admin-v2-table"
             leftModelAdminFormLabel="Category"
@@ -195,6 +206,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <Category
+                  language={props.language}
                   isServer={false}
                   variant="admin-v2-form"
                   data={{ id: data.categoryId } as any}
@@ -208,6 +220,7 @@ export function Component(props: IComponentProps) {
 
               return (
                 <WebsiteBuilderWidget
+                  language={props.language}
                   isServer={false}
                   variant="admin-form"
                   data={{ id: data.websiteBuilderModuleWidgetId } as any}

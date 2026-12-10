@@ -1,5 +1,12 @@
 "use client";
-import { isTokenPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import {
+  CheckoutProvider,
+  depositPaymentProviders,
+  depositTestPayment,
+  DepositTestPaymentResult,
+} from "../../checkout-default/DepositPayment";
+import { WalletCheckout } from "../../checkout-default/WalletCheckout";
+import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 
 import type { IComponentPropsExtended, IRowProps } from "./interface";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -8,17 +15,21 @@ import { currencyPrecision } from "@sps/shared-utils";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FormField } from "@sps/ui-adapter";
+import { orderCheckoutProviders } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import type { ICartDetails } from "@sps/ecommerce/models/order/sdk/model";
 import { ReceiptEmail } from "../../checkout-default/ReceiptEmail";
 import { CheckoutForm } from "../../checkout-default/CheckoutForm";
 import { Component as Row } from "./Row";
-import { hasInvalidSingleUnitQuantity } from "./utils";
+import { hasInvalidSingleUnitQuantity, walletCheckoutVersion } from "./utils";
 import { DiscussionAction } from "./DiscussionAction";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import {
+  DepositWallet,
+  selectedDepositWallet,
+} from "../../checkout-default/DepositWallet";
 import { OrderComment } from "../../checkout-default/OrderComment";
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { route } from "@sps/rbac/models/subject/sdk/model";
@@ -58,9 +69,10 @@ function Checkout(props: IComponentPropsExtended) {
           emptyCart: "В корзине пока нет товаров.",
           prepayment: "Предоплата",
           postpayment: "Постоплата",
-          postpaymentTerms: "Оплата после принятия результата.",
-          workTokens: "Оплата токенами",
-          workTokensTerms: "Подтвердите тариф в чате заказа.",
+          postpaymentTerms: "Оплатите счёт в чате после просмотра черновика.",
+          meteredWork: "Оплата по расходу",
+          meteredWorkTerms:
+            "Опишите задачу в чате. Стоимость работы спишется с вашего счёта в USD.",
           selectItems: "Выберите товары или услуги.",
           selectedTotal: "К оплате сейчас",
           total: "Итого",
@@ -68,8 +80,6 @@ function Checkout(props: IComponentPropsExtended) {
           pricedItems: "Товары с ценой",
           unpriced: "Завершите выбор и исправьте ошибки в отмеченных заказах.",
           invalidCurrency: "Выберите валюту оплаты для каждого заказа.",
-          provider: "Способ оплаты",
-          providerPlaceholder: "Выберите способ оплаты",
           email: "Email для чека",
           checkout: "Перейти к оплате",
           checkingOut: "Оформляем…",
@@ -81,10 +91,11 @@ function Checkout(props: IComponentPropsExtended) {
           checkoutError: "Could not place your order. Please try again.",
           emptyCart: "Your cart is empty.",
           prepayment: "Payment upfront",
-          postpayment: "Payment after acceptance",
+          postpayment: "Payment for the result",
           postpaymentTerms: undefined,
-          workTokens: "Token payments",
-          workTokensTerms: "Approve the rate in the order chat.",
+          meteredWork: "Usage-based payment",
+          meteredWorkTerms:
+            "Describe your task in the order chat. Your USD wallet pays for actual usage.",
           selectItems: "Select items to continue.",
           selectedTotal: "Due now",
           total: "Total",
@@ -93,30 +104,20 @@ function Checkout(props: IComponentPropsExtended) {
           unpriced:
             "Complete the selection and resolve the issues in the marked orders.",
           invalidCurrency: "Choose a payment currency for each order.",
-          provider: "Payment method",
-          providerPlaceholder: "Choose a payment method",
           email: "Receipt email",
           checkout: "Proceed to payment",
           checkingOut: "Processing…",
         };
   const formSchema = z.object({
-    provider: z
-      .string()
-      .refine(
-        (value) =>
-          value === "stripe" ||
-          value === "0xprocessing" ||
-          value === "payselection" ||
-          value === "cloudpayments" ||
-          value === "dummy" ||
-          value === "paykeeper",
-        text.invalidProvider,
-      ),
+    provider: z.enum(orderCheckoutProviders, { error: text.invalidProvider }),
     email: z.string().trim().email(text.invalidEmail),
     comment: z.string().trim().optional(),
   });
 
+  const [testPayment, setTestPayment] =
+    useState<ReturnType<typeof depositTestPayment>>();
   const [paymentUrls, setPaymentUrls] = useState<string[]>([]);
+  const [depositSelection, setDepositSelection] = useState("");
   const [error, setError] = useState("");
   const [selection, setSelection] = useState(() => new Map<string, boolean>());
   const changeCartItemSelection = useCallback(
@@ -140,6 +141,8 @@ function Checkout(props: IComponentPropsExtended) {
     cartOrders: IRowProps["ecommerceModuleOrder"][];
     paymentOrders: IRowProps["ecommerceModuleOrder"][];
     blocked: boolean;
+    depositWalletId?: string;
+    depositProviders?: string[];
   } | null>(null);
   const publishSelectionPending = useCallback(() => {
     const pending = (checkoutSnapshot.current?.cartOrders ?? []).some((order) =>
@@ -257,12 +260,22 @@ function Checkout(props: IComponentPropsExtended) {
       hasBlockedSelections(snapshot.paymentOrders)
     )
       return;
+    if (
+      snapshot.depositProviders &&
+      !snapshot.depositProviders.includes(data.provider)
+    ) {
+      setError(text.invalidProvider);
+      return;
+    }
     setError("");
     try {
       const res = await ecommerceModuleOrderCheckout.mutateAsync({
         id: props.data.id,
         data: {
           provider: data.provider,
+          ...(snapshot.depositWalletId && {
+            depositWalletId: snapshot.depositWalletId,
+          }),
           email: data.email,
           ...(data.comment ? { comment: data.comment } : {}),
           ecommerceModule: {
@@ -276,6 +289,14 @@ function Checkout(props: IComponentPropsExtended) {
         },
       });
       if (lifecycle.current !== currentLifecycle) return;
+      const test = depositTestPayment(
+        snapshot.depositWalletId,
+        res.billingModule.invoices,
+      );
+      if (test) {
+        setTestPayment(test);
+        return;
+      }
       const paymentUrls = res.billingModule.invoices.map(
         (invoice) => invoice.paymentUrl,
       );
@@ -298,6 +319,13 @@ function Checkout(props: IComponentPropsExtended) {
     }
   }
 
+  if (testPayment)
+    return (
+      <DepositTestPaymentResult
+        payment={testPayment}
+        language={props.language}
+      />
+    );
   if (paymentUrls.length) {
     return (
       <div className="flex flex-col gap-2 px-6 py-5">
@@ -356,16 +384,16 @@ function Checkout(props: IComponentPropsExtended) {
             );
             const postpayment = orders.filter(
               (order) =>
-                order.cartDetails?.work?.paymentTiming === "after-acceptance" &&
+                order.cartDetails?.work?.paymentTiming === "fixed-result" &&
                 order.cartDetails.work.state !== "awaiting-payment",
             );
             const accepted = orders.filter(
               (order) =>
-                order.cartDetails?.work?.paymentTiming === "after-acceptance" &&
+                order.cartDetails?.work?.paymentTiming === "fixed-result" &&
                 order.cartDetails.work.state === "awaiting-payment",
             );
-            const workTokens = orders.filter((order) =>
-              isTokenPaymentMode(order.cartDetails?.work?.paymentTiming),
+            const meteredWork = orders.filter((order) =>
+              isMeteredPaymentMode(order.cartDetails?.work?.paymentTiming),
             );
             const paymentOrders = prepayment.filter(isOrderSelected);
             const shouldSelectItems =
@@ -383,7 +411,32 @@ function Checkout(props: IComponentPropsExtended) {
                   order.cartDetails.billingModuleCurrencyId,
                 ),
             );
+            const deposits = paymentOrders.flatMap(({ cartDetails }) =>
+              cartDetails?.depositWallets ? [cartDetails] : [],
+            );
+            const depositProviders = deposits.length
+              ? depositPaymentProviders(
+                  deposits[0].depositPaymentProviders,
+                ).filter((provider) =>
+                  deposits.every((details) =>
+                    details.depositPaymentProviders?.includes(provider),
+                  ),
+                )
+              : undefined;
+            const depositWallets = deposits[0]?.depositWallets?.filter(
+              ({ id }) =>
+                deposits.every((details) =>
+                  details.depositWallets?.some((wallet) => wallet.id === id),
+                ),
+            );
+            const depositWallet = selectedDepositWallet(
+              depositWallets,
+              depositSelection,
+            );
             const checkoutBlocked =
+              Boolean(
+                depositWallets && (!depositWallet || !depositProviders?.length),
+              ) ||
               paying ||
               ecommerceModuleOrderCheckout.isPending ||
               hasUnpriced ||
@@ -396,6 +449,8 @@ function Checkout(props: IComponentPropsExtended) {
               cartOrders: orders,
               paymentOrders,
               blocked: checkoutBlocked,
+              depositWalletId: depositWallet?.id,
+              depositProviders,
             };
             const hasUnappliedSelection = hasBlockedSelections(paymentOrders);
             const showingSavedTotal =
@@ -405,7 +460,7 @@ function Checkout(props: IComponentPropsExtended) {
               refreshingCart;
             const partialCheckout =
               paymentOrders.length !== prepayment.length ||
-              workTokens.length > 0 ||
+              meteredWork.length > 0 ||
               postpayment.length > 0 ||
               accepted.length > 0;
             const totalHeading = showingSavedTotal
@@ -544,16 +599,16 @@ function Checkout(props: IComponentPropsExtended) {
                       </ul>
                     </section>
                   )}
-                  {workTokens.length > 0 && (
+                  {meteredWork.length > 0 && (
                     <section className="space-y-2">
                       <h2 className="text-sm font-semibold">
-                        {text.workTokens}
+                        {text.meteredWork}
                       </h2>
                       <p className="text-sm text-muted-foreground">
-                        {text.workTokensTerms}
+                        {text.meteredWorkTerms}
                       </p>
                       <ul className="space-y-3">
-                        {workTokens.map(discussionRow)}
+                        {meteredWork.map(discussionRow)}
                       </ul>
                     </section>
                   )}
@@ -594,17 +649,11 @@ function Checkout(props: IComponentPropsExtended) {
                               {text.invalidCurrency}
                             </p>
                           )}
-                          <FormField
-                            ui="shadcn"
-                            type="select"
-                            name="provider"
+                          <CheckoutProvider
+                            deposit={Boolean(depositWallets)}
+                            providers={depositProviders ?? providers}
                             form={form}
-                            label={text.provider}
-                            placeholder={text.providerPlaceholder}
-                            options={providers.map((provider) => [
-                              provider,
-                              provider,
-                            ])}
+                            language={props.language}
                           />
                           <ReceiptEmail
                             subject={props.data}
@@ -612,6 +661,14 @@ function Checkout(props: IComponentPropsExtended) {
                             label={text.email}
                             placeholder="name@example.com"
                           />
+                          {depositWallets && (
+                            <DepositWallet
+                              wallets={depositWallets}
+                              selectedId={depositSelection}
+                              onChange={setDepositSelection}
+                              language={props.language}
+                            />
+                          )}
                           <OrderComment form={form} language={props.language} />
                           <div
                             aria-live="polite"
@@ -655,6 +712,25 @@ function Checkout(props: IComponentPropsExtended) {
                               : text.checkout}
                           </Button>
                         </CheckoutForm>
+                        {paymentOrders.map(
+                          (order) =>
+                            !order.cartDetails?.depositWallets &&
+                            order.cartDetails?.billingModuleCurrencyId && (
+                              <WalletCheckout
+                                key={order.id}
+                                subjectId={props.data.id}
+                                orderId={order.id}
+                                checkoutVersion={walletCheckoutVersion(order)}
+                                currencyId={
+                                  order.cartDetails.billingModuleCurrencyId
+                                }
+                                disabled={
+                                  checkoutBlocked || hasUnappliedSelection
+                                }
+                                language={props.language}
+                              />
+                            ),
+                        )}
                       </div>
                     )}
                   </div>

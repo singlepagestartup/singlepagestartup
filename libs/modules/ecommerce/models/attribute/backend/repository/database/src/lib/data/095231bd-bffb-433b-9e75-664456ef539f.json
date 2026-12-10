@@ -1,0 +1,17 @@
+{
+  "id": "095231bd-bffb-433b-9e75-664456ef539f",
+  "createdAt": "2026-12-08T13:26:15.957Z",
+  "updatedAt": "2026-12-08T13:26:15.957Z",
+  "variant": "default",
+  "bankPrice": null,
+  "number": null,
+  "boolean": null,
+  "date": null,
+  "datetime": null,
+  "formula": null,
+  "string": {
+    "en": "1"
+  },
+  "adminTitle": "formula_version",
+  "slug": "rising-beige-ptarmigan-3356"
+}
