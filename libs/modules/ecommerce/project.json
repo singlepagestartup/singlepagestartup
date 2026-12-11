@@ -161,9 +161,6 @@
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-billing-module-wallets:repository-migrate"
           },
           {
-            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-wallets:repository-migrate"
-          },
-          {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products:repository-migrate"
           },
           {
@@ -318,9 +315,6 @@
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-billing-module-wallets:repository-generate"
-          },
-          {
-            "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-wallets:repository-generate"
           },
           {
             "command": "nx run @sps/ecommerce:relations:orders-to-billing-module-payment-intents-to-stores-to-products:repository-generate"
