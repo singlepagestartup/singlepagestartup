@@ -150,6 +150,13 @@ checks automatically and do not depend on an adaptation checkpoint or agent
 availability. There are no migration hooks on merge/rewrite. Keep Git sync and
 adaptation outcomes separate; a pending adaptation does not make a merge fail.
 
+### Deployment upgrades
+
+Before publishing a deployable release or upgrading an existing installation,
+complete the pre-release checks in the [deployer runbook](tools/deployer/README.md#upgrade-an-existing-deployment).
+Review the installed and target versions, resolve broken Nx targets, and verify
+the full API startup migration and seed on representative data.
+
 ## Code Review Rules
 
 For pull request and local diff reviews, read and apply

@@ -1019,6 +1019,75 @@ empty settings, failed variable migration, private `.env` generation, and
 Docker build environment selection using synthetic values and mocked GitHub
 requests.
 
+## Upgrade an existing deployment
+
+Complete steps 1–4 before publishing a release or manually upgrading an
+existing installation. Use step 5 to verify the rollout.
+
+1. Record the running image tags and digests, the target commit, and the
+   installed stack configuration. Compare that Git range for migrations, seed
+   data, deployer templates, and API routes. Review the release notes and the
+   commit instructions described in the [downstream migration contract](../../.agents/contracts/engineering/downstream-migrations.md).
+   If a previous rollout failed, check the installed Drizzle journals against the
+   source history. The running image alone cannot establish what SQL ran. See
+   [divergent migrations](../../.agents/workflows/engineering/adapt-upstream.md#divergent-drizzle-migrations).
+2. Resolve migration commands before the image build. Follow `migrate.sh seed`
+   and `api:db:generate` into the nested Nx aggregates. Check the shell commands
+   inside each aggregate because Nx resolves those targets when the commands run.
+   Use `npx nx show projects --json` and `npx nx show project <project> --json`
+   to check that each `nx run` names a defined target. Check `npm run` references
+   against `package.json`. Fix any missing targets before trying the full startup.
+3. Check the effective service environment, mounts, and schedules on the Swarm
+   manager. Apply changes to the stack before the image rollout. Confirm the
+   [application database role](#postgresql-roles),
+   [private-file mount](#container-user), [Host revalidation secret](#host-revalidation-secret),
+   [worker schedule](#agent-and-rbac-worker-schedules), and
+   [API readiness probe](#docker-image-rollout). A service webhook updates the
+   image. Stack configuration comes from the deployer.
+4. Take a verified [PostgreSQL backup](#nightly-database-dumps) and copy the
+   persisted files, including any external storage. Restore them into isolated
+   staging with its own credentials and endpoints. Start the candidate API image
+   with its normal entry point [`./start.sh api`](../../start.sh). Require the
+   full `bash ./migrate.sh seed` sequence to succeed and the API readiness probe
+   to pass. Check representative data after startup. To isolate a migration or
+   seed failure, run `bash ./migrate.sh seed` from the repository root with the
+   staging API environment and the image's runtime versions. Pause production
+   writers for changes that cannot safely run alongside the old application.
+5. After rollout, use `docker service ps --no-trunc <service>` to verify the
+   expected digests and replicas. Confirm that the API container is healthy and
+   `GET /api/rbac/subjects/authentication/me` with `Cache-Control: no-store`
+   succeeds. Check the flows affected by the version change. For paid agent work,
+   verify that the authenticated cron request returns 204 and the configured
+   Agent runs.
+
+If migrations have changed the database and an image rollback cannot use the
+new schema, [restore the pre-upgrade backup](#nightly-database-dumps) into a
+separate PostgreSQL instance. Validate the restored schema and data. Switch to
+the matching image, stack configuration, and files together. Reconcile writes
+accepted after the backup before switching traffic.
+
+### Upgrading from 0.0.337 to 0.0.339
+
+Use [0.0.339](https://github.com/singlepagestartup/singlepagestartup/releases/tag/0.0.339)
+for this upgrade. In `0.0.338`, the Ecommerce migration aggregate referenced the
+removed `orders-to-billing-module-wallets:repository-migrate` target, so API
+startup stopped and the release skipped the dependent services.
+[PR #475](https://github.com/singlepagestartup/singlepagestartup/pull/475) removes
+the retired migration and generation target references. Check the applied
+migration journals if `0.0.338` already ran on the installation.
+
+- The new [Subject balance reader](../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/balance.ts)
+  reads Wallet balances. The release does not carry over rows from the legacy
+  `subjects-to-billing-module-currencies` relation. Reconcile balances by Subject
+  and currency against available payment records and Wallet postings. Before
+  cutover, get approval for a transfer that can be retried without double
+  crediting or for another disposition of the balance. Any cleanup approved for
+  one database applies only to that database.
+- For payment providers that send callbacks, review their configured URLs and
+  verify the provider's signature and acknowledgment in staging. The new
+  [callback route](../../libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/index.ts)
+  is `POST /api/rbac/subjects/ecommerce-module/orders/payment-intents/<provider>/webhook`.
+
 ## Docker image rollout
 
 API startup applies consistency infrastructure migrations before model and

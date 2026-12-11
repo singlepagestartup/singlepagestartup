@@ -772,9 +772,9 @@ cannot identify their migration instructions afterward.
 
 ## Documentation
 
-Deploying over an existing PostgreSQL installation that used the administrator
-login for the API requires a one-time role migration. Run it from your
-workstation using the [existing database upgrade instructions](tools/deployer/README.md#moving-an-existing-installation-to-the-application-role).
+Follow the [deployer upgrade checks](tools/deployer/README.md#upgrade-an-existing-deployment)
+before updating an existing installation. If the API uses the PostgreSQL
+administrator login, also follow the [one-time role migration](tools/deployer/README.md#moving-an-existing-installation-to-the-application-role).
 
 Detailed documentation for each module can be found in their respective directories:
 
