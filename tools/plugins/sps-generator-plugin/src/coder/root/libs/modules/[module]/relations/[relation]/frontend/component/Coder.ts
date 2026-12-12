@@ -14,6 +14,7 @@ import {
   space,
   comma,
   doubleQuote,
+  duplicateUnionSeparator,
 } from "../../../../../../../../../utils/regex-utils/regex-elements";
 import {
   addToFile,
@@ -226,7 +227,7 @@ export class Coder {
       await replaceInFile({
         tree: this.tree,
         pathToFile: interfacePath,
-        regex: new RegExp("[|](\\s+)+?[|]"),
+        regex: duplicateUnionSeparator,
         content: "|",
       });
     } catch (error: any) {

@@ -139,6 +139,19 @@ describe("GIVEN: existing frontend component registries", () => {
         "frontend/component/files",
       );
       generateFiles(tree, templates, componentRoot, { template: "" });
+      const baseInterface = `${source}/lib/singlepage/interface.ts`;
+      const whitespace = `\r\n${"\t".repeat(20_000)}`;
+      tree.write(
+        baseInterface,
+        readTreeFile(tree, baseInterface).replace(
+          "| never;",
+          `|${whitespace}never;`,
+        ),
+      );
+      tree.write(
+        `${source}/lib/startup/interface.ts`,
+        "export type IComponentProps = | \n\t | never;",
+      );
 
       const variant = {
         action: "create",
@@ -196,6 +209,9 @@ describe("GIVEN: existing frontend component registries", () => {
       expect(
         readTreeFile(tree, `${source}/lib/startup/custom-record/interface.ts`),
       ).toContain('export const variant = "custom-record" as const');
+      expect(readTreeFile(tree, baseInterface)).toContain(
+        `IHiddenComponentProps |${whitespace}never;`,
+      );
 
       expectGeneratedContract(
         tree,
