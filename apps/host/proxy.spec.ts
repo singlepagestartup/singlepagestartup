@@ -6,6 +6,7 @@
  * Then: redirects retain the public host, port, path and query parameters.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { api as pageApi } from "@sps/host/models/page/sdk/server";
 import { proxy } from "./proxy";
 
 jest.mock("@sps/shared-configuration", () => ({
@@ -21,6 +22,9 @@ jest.mock("@sps/shared-utils", () => ({
       process.env.NEXT_PUBLIC_HOST_SERVICE_URL ?? "https://project.example"
     );
   },
+}));
+jest.mock("@sps/host/models/page/sdk/server", () => ({
+  api: { content: jest.fn() },
 }));
 
 afterEach(() => jest.restoreAllMocks());
@@ -208,7 +212,9 @@ describe("public MCP discovery", () => {
     expect(response.headers.get("link")).toBe(
       `${preload}, ${aiCatalogLink}, ${apiCatalogLink}`,
     );
-    expect(response.headers.get("vary")).toBe("RSC");
+    expect(response.headers.get("vary")).toBe(
+      "RSC, Accept, Purpose, Sec-Purpose",
+    );
   });
 
   it("advertises both catalogs for a loopback MCP endpoint in development", async () => {
@@ -242,4 +248,190 @@ describe("public MCP discovery", () => {
       expect(response.headers.get("link")).toBeNull();
     },
   );
+});
+
+describe("public Markdown at the HTML pathname", () => {
+  const content = jest.mocked(pageApi.content);
+
+  beforeEach(() => {
+    content.mockReset().mockResolvedValue({
+      language: "ru",
+      blocks: [{ type: "heading", level: 1, text: "Проект" }],
+    });
+  });
+
+  it.each([
+    "text/markdown",
+    "TEXT/MARKDOWN; q=1",
+    "text/html;q=0.1, text/markdown;q=0.5",
+    "text/markdown, text/html",
+    "text/markdown, */*",
+    "text/*;q=1, text/html;q=0, text/markdown;q=0.9",
+  ])("selects Markdown for %s", async (accept) => {
+    const response = await proxy(
+      new NextRequest("https://project.example/ru", {
+        headers: { Accept: accept },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe(
+      "text/markdown; charset=utf-8",
+    );
+    expect(response.headers.get("Content-Language")).toBe("ru");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Vary")).toContain("Accept");
+    expect(response.headers.get("Vary")).toContain("RSC");
+    expect(await response.text()).toContain("# Проект\n");
+    expect(content).toHaveBeenCalledWith({ url: "/ru" });
+  });
+
+  it.each([
+    "",
+    "*/*",
+    "text/*",
+    "text/markdown;q=0, text/*;q=1",
+    "text/html, text/markdown",
+    "text/html;q=1, text/markdown;q=0.9",
+    "text/markdown;q=invalid",
+  ])("continues to HTML for %s", async (accept) => {
+    const response = await proxy(
+      new NextRequest("https://project.example/ru", {
+        headers: { Accept: accept },
+      }),
+    );
+    expect(response.headers.get("Vary")).toContain("Accept");
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(content).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/ru?_rsc=abc", {}],
+    ["/ru", { RSC: "1" }],
+    ["/ru", { "Next-Router-Prefetch": "1" }],
+    ["/ru", { "Next-Router-Segment-Prefetch": "/_tree" }],
+    ["/ru", { "Sec-Purpose": "prefetch;prerender" }],
+    ["/ru/admin/orders", {}],
+    ["/ru/%61dmin/orders", {}],
+    ["/ru/api/private", {}],
+    ["/ru/images/icon.png", {}],
+    ["/ru/robots.txt", {}],
+    ["/.well-known/api-catalog", {}],
+    ["/.well-known/agent-skills/index.json", {}],
+  ])(
+    "excludes navigation, admin and service request %s %j",
+    async (path, headers) => {
+      const response = await proxy(
+        new NextRequest(`https://project.example${path}`, {
+          headers: { ...headers, Accept: "text/markdown" },
+        }),
+      );
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(content).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves locale redirects before Markdown negotiation", async () => {
+    const response = await proxy(
+      new NextRequest("https://project.example/framework?a=b", {
+        headers: { Accept: "text/markdown" },
+      }),
+    );
+    expect(response.status).toBe(308);
+    expect(response.headers.get("Location")).toBe(
+      "https://project.example/ru/framework?a=b",
+    );
+    expect(content).not.toHaveBeenCalled();
+  });
+
+  it("redirects the origin root to the default language with an explicit Markdown request", async () => {
+    const response = await proxy(
+      new NextRequest("https://project.example/", {
+        headers: { Accept: "text/markdown" },
+      }),
+    );
+    expect(response.status).toBe(308);
+    expect(response.headers.get("Location")).toBe("https://project.example/ru");
+    expect(content).not.toHaveBeenCalled();
+  });
+
+  it("renders guest text with trusted links even for credentialed requests", async () => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
+    });
+    content.mockResolvedValue({
+      language: "en",
+      blocks: [
+        { type: "heading", level: 1, text: "Project [demo]" },
+        { type: "paragraph", text: "<code>Guest</code> text." },
+        { type: "link", text: "Go", href: "/en/go" },
+        { type: "link", text: "Invalid", href: "javascript:alert(1)" },
+        {
+          type: "list",
+          ordered: true,
+          items: [
+            [
+              { type: "paragraph", text: "First item" },
+              {
+                type: "list",
+                ordered: false,
+                items: [[{ type: "paragraph", text: "Nested" }]],
+              },
+            ],
+          ],
+        },
+      ],
+    });
+    const response = await proxy(
+      new NextRequest("https://internal.example/en/demo?preview=true", {
+        headers: {
+          Accept: "text/markdown",
+          Host: "spoofed.example",
+          "X-Forwarded-Host": "spoofed.example",
+          Cookie: "rbac.subject.jwt=example",
+          Authorization: "Bearer example",
+        },
+      }),
+    );
+    const body = await response.text();
+
+    expect(content).toHaveBeenCalledWith({ url: "/en/demo" });
+    expect(body).toContain(
+      'endpoint: "https://project.example/.well-known/search?q={query}"',
+    );
+    expect(body).toContain("# Project \\[demo\\]");
+    expect(body).toContain("\\<code\\>Guest\\</code\\> text.");
+    expect(body).toContain("[Go](<https://project.example/en/go>)");
+    expect(body).toContain("1. First item\n\n   - Nested");
+    expect(body).not.toMatch(/spoofed|internal|javascript:|preview|Invalid/);
+  });
+
+  it("reports matching HEAD headers without a body", async () => {
+    const response = await proxy(
+      new NextRequest("https://project.example/ru", {
+        method: "HEAD",
+        headers: { Accept: "text/markdown" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/markdown");
+    expect(await response.text()).toBe("");
+  });
+
+  it("fails closed and rereads publication state after a successful read", async () => {
+    const request = new NextRequest("https://project.example/ru", {
+      headers: { Accept: "text/markdown" },
+    });
+    expect((await proxy(request)).status).toBe(200);
+    content.mockResolvedValueOnce(undefined);
+    const missing = await proxy(request);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(missing.headers.get("X-Robots-Tag")).toBe("noindex");
+    expect(await missing.text()).not.toContain("Проект");
+    content.mockRejectedValueOnce(new Error("internal error"));
+    const failed = await proxy(request);
+    expect(failed.status).toBe(503);
+    expect(await failed.text()).not.toContain("internal error");
+  });
 });

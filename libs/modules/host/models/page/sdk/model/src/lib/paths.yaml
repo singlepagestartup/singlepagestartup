@@ -243,3 +243,25 @@ paths:
           description: Request exceeds 64 KiB.
         "503":
           description: Upstream content is unavailable.
+
+  /host/pages/content:
+    get:
+      tags: ["host-page"]
+      summary: Read the public text of a Page
+      description: Returns guest-visible text for an indexable Page with a supported content variant.
+      security: []
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 2048
+          example: /ru/framework
+      responses:
+        "200":
+          description: Data envelope with the content language and ordered text blocks.
+        "400":
+          description: Invalid pathname.
+        "404":
+          description: Public text is unavailable at the requested pathname.

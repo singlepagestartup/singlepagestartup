@@ -116,6 +116,12 @@ win. Follow a nested registry when the applicable template uses one.
 A file that exists on disk but cannot be selected through the public
 `variant` prop is incomplete.
 
+Model and relation registries include the shared `hidden` variant. It renders
+`null` before mounting readers or children. In public compositions, use the
+saved variant to dispatch each placement. When a composition needs a fixed
+view, filter out hidden placements before invoking that view. Explicit
+administrative variants and general SDK readers can still read hidden records.
+
 Keep the layer's named `IComponentProps` even when it contains one variant.
 Compose the complete registries so a variant introduced by Startup is selectable
 alongside a Startup override of a base variant. Use kebab-case for variant and

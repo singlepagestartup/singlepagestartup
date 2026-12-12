@@ -263,9 +263,10 @@ function ExecutionDetail({
         ],
       },
     },
-  } satisfies Parameters<
-    typeof ExecutionsToCrmModuleTasksToStages
-  >[0]["apiProps"];
+  } satisfies Extract<
+    Parameters<typeof ExecutionsToCrmModuleTasksToStages>[0],
+    { variant: "find" }
+  >["apiProps"];
 
   return (
     <ChildComponent

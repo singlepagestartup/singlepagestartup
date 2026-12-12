@@ -78,6 +78,37 @@ can exceed Next's fixed 5 MiB development static-path cache and repeat that
 expensive enumeration on each request. The URL enumeration API remains available
 for explicit consumers such as the sitemap.
 
+## Markdown negotiation and shared caches
+
+Public documents serve Markdown on their localized URL when the request prefers
+`text/markdown` in `Accept`. Markdown responses include `Vary: Accept` and use
+`Cache-Control: private, no-store`. Next.js 16.4.6 sets its own `Vary` header for
+App Router HTML after applying Proxy and `next.config.js` headers. The Next.js
+origin therefore sends its router headers in HTML `Vary` without `Accept`.
+
+Configure the HTTP ingress for `GET` and `HEAD` on the public localized document
+paths, such as `/ru` and `/en/framework`. Exclude the admin, API, static assets,
+and discovery endpoints. On `text/html` responses and their `304` responses, append
+`Accept, Purpose, Sec-Purpose` to `Vary`, preserving all upstream values and
+leaving `Vary: *` intact. A `304` may lack `Content-Type`, so match it by document
+path. Traefik's `customResponseHeaders` replaces the existing header. Use a
+response modifier that supports appending header values. [Traefik Headers middleware](https://doc.traefik.io/traefik/middlewares/http/headers/)
+
+If the ingress has a shared cache, bypass lookup and storage for a document
+request whose `Accept` header contains `text/markdown`, matching case-insensitively.
+Forward `Accept` intact so Host still evaluates the media preferences. This keeps
+cached HTML from satisfying a Markdown request and leaves Next.js ISR in place.
+[Next.js CDN caching guide](https://nextjs.org/docs/app/guides/cdn-caching)
+
+Check one public document through the ingress with both requests. Verify that
+both `Vary` headers include `Accept` and retain the other upstream fields. Repeat
+the HTML request with `If-None-Match` set to its `ETag` and check `Vary` on the `304`.
+
+```sh
+curl -sS -D - -o /dev/null -H 'Accept: text/html' https://singlepagestartup.com/ru
+curl -sS -D - -o /dev/null -H 'Accept: text/markdown' https://singlepagestartup.com/ru
+```
+
 ## Content signals in robots.txt
 
 The Host [robots.txt route](app/robots.txt/route.ts) builds the sitemap URL

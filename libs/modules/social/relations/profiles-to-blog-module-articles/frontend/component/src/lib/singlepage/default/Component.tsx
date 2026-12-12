@@ -28,6 +28,7 @@ export function Component(props: IComponentPropsExtended) {
                   method: "eq",
                   value: props.data.blogModuleArticleId,
                 },
+                { column: "variant", method: "ne", value: "hidden" },
               ],
             },
           },

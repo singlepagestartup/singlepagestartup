@@ -106,8 +106,19 @@ describe("GIVEN: an SPS module tree exists", () => {
     expect(variants).toContain('"admin-v2-form"');
     expect(variants).toContain('"admin-v2-card"');
     expect(variants).toContain('"admin-v2-sidebar-item"');
+    expect(variants).toContain("hidden: Hidden");
+    expect(variants).toContain(
+      'from "@sps/shared-frontend-components/singlepage/hidden"',
+    );
     expect(componentInterface).toContain("IAdminV2TableRowComponentProps");
     expect(componentInterface).toContain("IAdminV2SidebarItemComponentProps");
+    expect(componentInterface).toMatch(/(?:=|\|)\s*IHiddenComponentProps\b/);
+    expect(
+      readTreeFile(
+        tree,
+        "libs/modules/ecommerce/models/codex-probe/sdk/model/src/lib/index.ts",
+      ),
+    ).toContain('["default", "hidden"] as const');
   });
 });
 

@@ -8,6 +8,7 @@ import { Handler as FindByUrl } from "./find-by-url";
 import { Handler as UrlSegmentValue } from "./url-segment-value";
 import { Handler as Urls } from "./urls";
 import { Handler as Seo } from "./seo";
+import { Handler as Content } from "./content";
 import { Handler as SeoPreview } from "./preview";
 import type { IRouteSource } from "../../service/singlepage/routing";
 
@@ -23,6 +24,11 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/seo",
         handler: (c) => new Seo(this.service).execute(c),
+      },
+      {
+        method: "GET",
+        path: "/content",
+        handler: (c) => new Content(this.service).execute(c),
       },
       {
         method: "POST",

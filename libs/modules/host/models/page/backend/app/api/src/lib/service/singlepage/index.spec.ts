@@ -73,6 +73,41 @@ it("uses registered route sources for new modules without an SEO collection list
     service.findByUrl({ url: "/portfolio/missing" }),
   ).rejects.toThrow("Not Found");
 });
+it("filters hidden and draft route records and preserves sold detail URLs", async () => {
+  const service = create([
+    page({ url: "/products/[ecommerce.products.slug]" }),
+  ]);
+  const records = [
+    { id: "one", slug: "hidden", variant: "hidden" },
+    { id: "two", slug: "draft", variant: "draft" },
+    { id: "three", slug: "sold", variant: "sold" },
+    { id: "four", slug: "noindex", variant: "noindex" },
+  ];
+  jest.mocked(service.routing.enumerate).mockResolvedValue(records);
+  jest
+    .mocked(service.routing.find)
+    .mockImplementation(async (_name, params) => {
+      const slug = params?.filters?.and?.[0]?.value;
+      return records.filter((record) => record.slug === slug);
+    });
+  await expect(service.findByUrl({ url: "/products/hidden" })).rejects.toThrow(
+    "Not Found",
+  );
+  await expect(service.findByUrl({ url: "/products/draft" })).rejects.toThrow(
+    "Not Found",
+  );
+  await expect(
+    service.findByUrl({ url: "/products/sold" }),
+  ).resolves.toMatchObject({
+    routeParams: { "ecommerce.products.slug": "sold" },
+  });
+  await expect(
+    service.findByUrl({ url: "/products/noindex" }),
+  ).resolves.toMatchObject({
+    routeParams: { "ecommerce.products.slug": "noindex" },
+  });
+  expect(await paths(service)).toEqual([{ url: "/products/sold" }]);
+});
 it("prefers exact static Pages before route masks", async () => {
   const service = create([
     page({ id: "mask", url: "/[custom.items.slug]" }),

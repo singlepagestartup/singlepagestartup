@@ -37,3 +37,4 @@ export interface IPageUrl {
 }
 
 export * from "./seo";
+export * from "./content";

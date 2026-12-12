@@ -63,6 +63,18 @@ it("generates distinct cross-module Widget fields without changing the lower own
   expect(schema).toContain("Table as WebsiteBuilderModuleWidget");
   expect(schema).toContain("websiteBuilderModuleWidgetId:");
   expect(schema.match(/widgetId:/g)).toHaveLength(1);
+  const component = `${base}/frontend/component/src/lib/singlepage`;
+  const variants = tree.read(`${component}/variants.ts`)!.toString();
+  expect(variants).toContain("hidden: Hidden");
+  expect(variants).toContain(
+    'from "@sps/shared-frontend-components/singlepage/hidden"',
+  );
+  expect(tree.read(`${component}/interface.ts`)!.toString()).toMatch(
+    /(?:=|\|)\s*IHiddenComponentProps\b/,
+  );
+  expect(tree.read(`${base}/sdk/model/src/lib/index.ts`)!.toString()).toContain(
+    '["default", "hidden"] as const',
+  );
   const view = tree
     .read(
       `${base}/frontend/component/src/lib/singlepage/default/Component.tsx`,

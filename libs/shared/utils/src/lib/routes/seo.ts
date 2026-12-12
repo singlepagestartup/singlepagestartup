@@ -58,6 +58,23 @@ export function isSeoIndexablePage(page: { variant?: string }): boolean {
   return !["hidden", "draft", "noindex"].includes(page.variant || "default");
 }
 
+export function isHostDocumentPath(segments: string[]): boolean {
+  try {
+    const first = decodeURIComponent(segments[0] ?? "").toLowerCase();
+    const last = decodeURIComponent(segments.at(-1) ?? "");
+    return (
+      !/^(?:admin|api|_next|images|public|healthz|\.well-known)$/.test(first) &&
+      !/[\\/]/.test(first) &&
+      !segments.some((segment) => /^(?:\.|%2e){1,2}$/i.test(segment)) &&
+      !/\.(?:css|csv|gif|html?|ico|jpeg|jpg|js|json|map|mjs|pdf|png|rsc|svg|txt|webp|woff2?|xml)$/i.test(
+        last,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** JSON embedded in script text must never contain an HTML closing tag. */
 export function safeJsonLd(value: unknown): string {
   return (JSON.stringify(value) ?? "null")

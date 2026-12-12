@@ -13,6 +13,7 @@ const layoutProps = jest.fn();
 const layoutLinkProps = jest.fn();
 const layoutWidgetProps = jest.fn();
 const slotReads = jest.fn();
+const widgetReads = jest.fn();
 const widgetProps = jest.fn();
 const links = {
   default: [
@@ -74,6 +75,7 @@ jest.mock("@sps/host/models/widget/frontend/component", () => ({
       const id = props.apiProps.params.filters.and.find(
         (filter: any) => filter.column === "id",
       ).value;
+      widgetReads(id);
       return props.children({ data: [{ id, variant: "default" }] });
     }
     widgetProps(props);
@@ -81,12 +83,29 @@ jest.mock("@sps/host/models/widget/frontend/component", () => ({
   },
 }));
 jest.mock("@sps/host/relations/pages-to-widgets/frontend/component", () => ({
-  Component: (props: any) =>
-    props.variant === "find" ? (
-      props.children({ data: [{ id: "content-link", variant: "default" }] })
-    ) : (
-      <article>Page content</article>
-    ),
+  Component: (props: any) => {
+    if (props.variant === "find") {
+      return props.children({
+        data: [
+          { id: "content-link", variant: "default" },
+          { id: "hidden-link", variant: "hidden", widgetId: "header-widget" },
+        ],
+      });
+    }
+    if (props.data.id === "content-link")
+      return <article>Page content</article>;
+
+    const variants = {
+      default: jest.requireActual(
+        "../../../../../../../../relations/pages-to-widgets/frontend/component/src/lib/singlepage/default/Component",
+      ).Component,
+      hidden: jest.requireActual(
+        "../../../../../../../../relations/pages-to-widgets/frontend/component/src/lib/singlepage/hidden/Component",
+      ).Component,
+    };
+    const Variant = variants[props.variant as keyof typeof variants];
+    return <Variant {...props} />;
+  },
 }));
 
 beforeEach(() => {
@@ -95,6 +114,7 @@ beforeEach(() => {
     layoutLinkProps,
     layoutWidgetProps,
     slotReads,
+    widgetReads,
     widgetProps,
   ])
     spy.mockClear();
@@ -123,6 +143,11 @@ it.each([true, false])(
     );
     expect(html.match(/data-widget="header-widget"/g)).toHaveLength(1);
     expect(html.match(/data-widget="footer-widget"/g)).toHaveLength(1);
+    expect(html).not.toContain("hidden-link");
+    expect(widgetReads.mock.calls).toEqual([
+      ["header-widget"],
+      ["footer-widget"],
+    ]);
     expect(slotReads).toHaveBeenCalledTimes(2);
     for (const [call] of [
       ...layoutProps.mock.calls,

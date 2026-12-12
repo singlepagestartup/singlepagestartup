@@ -8,14 +8,19 @@ import { responsePipe, type NextRequestOptions } from "@sps/shared-utils";
 interface IUrlsProps {
   catchErrors?: boolean;
   host?: string;
+  signal?: AbortSignal;
 }
 
 export async function action({
   host = serverHost,
   catchErrors = false,
+  signal,
 }: IUrlsProps) {
   try {
-    const options: Partial<NextRequestOptions> = { cache: "no-store" };
+    const options: Partial<NextRequestOptions> = {
+      cache: "no-store",
+      ...(signal ? { signal } : {}),
+    };
     const res = await fetch(`${host}${route}/urls`, options);
     const json = await responsePipe<{ data: { urls: IPageUrl[] } }>({ res });
     if (!Array.isArray(json?.data?.urls)) {

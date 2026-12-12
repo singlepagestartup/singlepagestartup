@@ -24,6 +24,7 @@ export function Component(props: IComponentPropsExtended) {
             filters: {
               and: [
                 { column: "profileId", method: "eq", value: props.data.id },
+                { column: "variant", method: "ne", value: "hidden" },
               ],
             },
             orderBy: { and: [{ column: "orderIndex", method: "asc" }] },

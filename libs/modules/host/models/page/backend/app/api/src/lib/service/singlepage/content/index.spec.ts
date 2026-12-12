@@ -1,0 +1,554 @@
+import QueryString from "qs";
+import { extractRouteParams } from "@sps/shared-utils";
+import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
+import { Service } from "./index";
+import { contentPolicy, type IContentRecord } from "./graph";
+
+const id = (value: number) =>
+  "10000000-0000-4000-8000-" + String(value).padStart(12, "0");
+
+function row(value: number, fields?: Omit<Partial<IContentRecord>, "id">) {
+  return { id: id(value), variant: "default", ...fields } as IContentRecord;
+}
+
+function relation(value: number, fields?: Omit<Partial<IContentRecord>, "id">) {
+  return row(value, { orderIndex: 0, ...fields });
+}
+
+function page(variant = "default", mask = "/") {
+  return {
+    ...row(1, { variant }),
+    url: mask,
+    routeParams: {},
+  } as unknown as IResolvedPage;
+}
+
+function reader(pageData = page()) {
+  return new Service({
+    async findByUrl({ url, resolveParams }) {
+      const routeParams = extractRouteParams({ url, mask: pageData.url });
+      return (await resolveParams(routeParams))
+        ? { ...pageData, routeParams }
+        : undefined;
+    },
+  });
+}
+
+function publishedRows(extra: Record<string, IContentRecord[]> = {}) {
+  return {
+    "/api/host/pages-to-widgets": [
+      relation(10, { pageId: id(1), widgetId: id(2), orderIndex: 4 }),
+      relation(8, { pageId: id(1), widgetId: id(3), orderIndex: 2 }),
+      relation(7, {
+        pageId: id(1),
+        widgetId: id(2),
+        orderIndex: 2,
+        variant: "hidden",
+      }),
+      relation(6, { pageId: id(1), widgetId: id(50), orderIndex: 2 }),
+      relation(5, { pageId: id(1), widgetId: id(51), orderIndex: 2 }),
+      relation(4, { pageId: id(1), widgetId: id(10), orderIndex: 2 }),
+    ],
+    "/api/host/widgets": [
+      row(3),
+      row(2),
+      row(50, { variant: "hidden" }),
+      row(51),
+      row(10),
+    ],
+    "/api/host/widgets-to-external-widgets": [
+      relation(13, {
+        widgetId: id(2),
+        externalModule: "website-builder",
+        externalWidgetId: id(21),
+      }),
+      relation(12, {
+        widgetId: id(3),
+        externalModule: "website-builder",
+        externalWidgetId: id(22),
+      }),
+      relation(14, {
+        widgetId: id(50),
+        externalModule: "website-builder",
+        externalWidgetId: id(23),
+      }),
+      relation(15, {
+        widgetId: id(51),
+        externalModule: "rbac",
+        externalWidgetId: id(23),
+      }),
+      relation(16, {
+        widgetId: id(10),
+        externalModule: "website-builder",
+        externalWidgetId: id(24),
+      }),
+    ],
+    "/api/website-builder/widgets": [
+      row(21, {
+        variant: "content-hero",
+        title: { en: "Build a project", ru: "Создайте проект" },
+        adminTitle: "Internal label",
+        metadata: { instruction: "private" },
+      }),
+      row(22, { variant: "content-steps", title: { en: "Steps", ru: "Шаги" } }),
+      row(23, { variant: "content-default", title: { en: "Hidden branch" } }),
+      row(24, { variant: "content-form", title: { en: "Private form" } }),
+    ],
+    "/api/website-builder/widgets-to-features": [
+      relation(31, { widgetId: id(22), featureId: id(60), orderIndex: 2 }),
+      relation(30, { widgetId: id(22), featureId: id(61), orderIndex: 2 }),
+    ],
+    "/api/website-builder/widgets-to-buttons-arrays": [],
+    "/api/website-builder/features": [
+      row(60, { variant: "step", title: { en: "Publish", ru: "Опубликуйте" } }),
+      row(61, {
+        variant: "step",
+        title: { en: "Register", ru: "Зарегистрируйтесь" },
+        description: {
+          ru: JSON.stringify({
+            type: "doc",
+            content: [
+              {
+                type: "heading",
+                attrs: { level: 4 },
+                content: [{ type: "text", text: "Подготовка" }],
+              },
+              {
+                type: "bulletList",
+                content: [
+                  {
+                    type: "listItem",
+                    content: [
+                      {
+                        type: "paragraph",
+                        content: [
+                          {
+                            type: "text",
+                            text: "Руководство",
+                            marks: [
+                              { type: "link", attrs: { href: "/ru/guides" } },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                type: "internalData",
+                text: "Unknown node",
+                content: [{ type: "text", text: "Unknown child" }],
+              },
+            ],
+          }),
+        },
+      }),
+    ],
+    "/api/website-builder/features-to-buttons-arrays": [
+      relation(33, { featureId: id(61), buttonsArrayId: id(62) }),
+    ],
+    "/api/website-builder/buttons-arrays": [
+      row(62, { variant: "actions-full" }),
+    ],
+    "/api/website-builder/buttons-arrays-to-buttons": [
+      relation(34, { buttonsArrayId: id(62), buttonId: id(63) }),
+      relation(35, { buttonsArrayId: id(62), buttonId: id(64) }),
+      relation(36, {
+        buttonsArrayId: id(62),
+        buttonId: id(65),
+        variant: "hidden",
+      }),
+    ],
+    "/api/website-builder/buttons": [
+      row(63, {
+        variant: "action",
+        title: { en: "Create an account", ru: "Зарегистрироваться" },
+        url: "/registration",
+      }),
+      row(64, {
+        variant: "action",
+        title: { en: "Unsafe URL", ru: "Небезопасный URL" },
+        url: "javascript:alert(1)",
+      }),
+      row(65, {
+        variant: "action",
+        title: { en: "Unpublished link" },
+        url: "/hidden",
+      }),
+    ],
+    ...extra,
+  };
+}
+
+function mockSdk(
+  collections: Record<string, IContentRecord[]>,
+  denied: Readonly<Record<string, number>> = {},
+) {
+  return jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, options) => {
+      const url = new URL(String(input), "http://localhost");
+      expect(options).toMatchObject({
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+      });
+      const headers = new Headers(options?.headers);
+      expect(headers.get("Authorization")).toBeNull();
+      expect(headers.get("Cookie")).toBeNull();
+      expect(headers.get("X-RBAC-SECRET-KEY")).toBeNull();
+      if (denied[url.pathname]) {
+        return Response.json(
+          { message: "Denied" },
+          { status: denied[url.pathname] },
+        );
+      }
+      const rows = collections[url.pathname];
+      if (!rows) {
+        const parent =
+          collections[url.pathname.slice(0, url.pathname.lastIndexOf("/"))];
+        const data = parent?.find(
+          (record) => record.id === url.pathname.split("/").at(-1),
+        );
+        if (!data) {
+          throw new Error("Unexpected request to " + url.pathname);
+        }
+        return Response.json({ data });
+      }
+      const query = QueryString.parse(url.search.slice(1));
+      const filters = (
+        query.filters as { and: { column: string; value: string[] }[] }
+      ).and;
+      // Leave variant filtering to the reader to exercise its fail-closed checks.
+      const matching = rows.filter((entry) =>
+        filters.every(
+          ({ column, value }) =>
+            column === "variant" || value.includes(String(entry[column])),
+        ),
+      );
+      const start = Number(url.searchParams.get("offset") || 0);
+      const limit = Number(url.searchParams.get("limit"));
+      return Response.json({ data: matching.slice(start, start + limit) });
+    });
+}
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+it("batches anonymous reads and serializes public nested records in saved order per locale", async () => {
+  const request = mockSdk(publishedRows());
+  const russian = await reader().resolve("/ru");
+  expect(russian).toEqual({
+    language: "ru",
+    blocks: [
+      { type: "heading", level: 2, text: "Шаги" },
+      { type: "heading", level: 3, text: "Зарегистрируйтесь" },
+      { type: "heading", level: 4, text: "Подготовка" },
+      {
+        type: "list",
+        ordered: false,
+        items: [
+          [
+            { type: "paragraph", text: "Руководство" },
+            { type: "link", text: "Руководство", href: "/ru/guides" },
+          ],
+        ],
+      },
+      { type: "link", text: "Зарегистрироваться", href: "/ru/registration" },
+      { type: "heading", level: 3, text: "Опубликуйте" },
+      { type: "heading", level: 1, text: "Создайте проект" },
+    ],
+  });
+  expect(
+    request.mock.calls.filter(([url]) => String(url).includes("/features?")),
+  ).toHaveLength(1);
+  expect(request.mock.calls.some(([url]) => String(url).includes(id(65)))).toBe(
+    false,
+  );
+  expect(
+    request.mock.calls.some(([url]) => String(url).includes("/api/rbac/")),
+  ).toBe(false);
+
+  await expect(reader().resolve("/en")).resolves.toMatchObject({
+    language: "en",
+    blocks: expect.arrayContaining([
+      { type: "heading", level: 1, text: "Build a project" },
+      { type: "link", text: "Create an account", href: "/en/registration" },
+    ]),
+  });
+});
+
+it.each(["hidden", "draft", "noindex"])(
+  "does not read the public graph of a %s Page",
+  async (variant) => {
+    const request = mockSdk(publishedRows());
+    await expect(reader(page(variant)).resolve("/ru")).rejects.toThrow(
+      "Not Found",
+    );
+    expect(request).not.toHaveBeenCalled();
+  },
+);
+
+it("requires a supported visible article placement and exact anonymous record access", async () => {
+  const data = publishedRows({
+    "/api/host/pages-to-widgets": [
+      relation(10, { pageId: id(1), widgetId: id(2) }),
+    ],
+    "/api/host/widgets-to-external-widgets": [
+      relation(13, {
+        widgetId: id(2),
+        externalModule: "blog",
+        externalWidgetId: id(70),
+      }),
+    ],
+    "/api/blog/widgets": [row(70, { variant: "article-overview-default" })],
+    "/api/blog/articles": [
+      row(71, { title: { en: "Public article" }, slug: "article" }),
+    ],
+    "/api/blog/articles-to-website-builder-module-widgets": [
+      relation(80, {
+        articleId: id(71),
+        websiteBuilderModuleWidgetId: id(72),
+        variant: "default",
+      }),
+      relation(81, {
+        articleId: id(71),
+        websiteBuilderModuleWidgetId: id(73),
+        variant: "private",
+      }),
+    ],
+    "/api/website-builder/widgets": [
+      row(72, {
+        variant: "content-default",
+        description: { en: "Article body" },
+      }),
+      row(73, {
+        variant: "content-default",
+        description: { en: "Paid subscriber content" },
+      }),
+    ],
+  });
+  const request = mockSdk(data);
+  const service = reader(page("default", "/articles/[blog.articles.slug]"));
+  await expect(service.resolve("/en/articles/article")).resolves.toEqual({
+    language: "en",
+    blocks: [
+      { type: "heading", level: 1, text: "Public article" },
+      { type: "paragraph", text: "Article body" },
+    ],
+  });
+  expect(
+    request.mock.calls.some(([url]) =>
+      new URL(String(url), "http://localhost").pathname.endsWith(
+        "/articles/" + id(71),
+      ),
+    ),
+  ).toBe(true);
+  expect(request.mock.calls.some(([url]) => String(url).includes(id(73)))).toBe(
+    false,
+  );
+  request.mockRestore();
+  mockSdk(data, { ["/api/blog/articles/" + id(71)]: 403 });
+  await expect(service.resolve("/en/articles/article")).rejects.toThrow(
+    "Not Found",
+  );
+});
+
+it("ends cyclic branches and enforces the request limits set by the Startup policy", async () => {
+  class StartupService extends Service {
+    protected policy = {
+      ...contentPolicy,
+      sources: {
+        ...contentPolicy.sources,
+        hostWidget: {
+          ...contentPolicy.sources.hostWidget,
+          edges: [
+            {
+              ...contentPolicy.sources.hostWidget.edges![0],
+              source: "hostWidget",
+              childKey: "widgetId",
+            },
+          ],
+        },
+      },
+    };
+  }
+  const sdk = mockSdk(publishedRows());
+  const pages = { findByUrl: async () => page() };
+  await expect(new StartupService(pages).resolve("/en")).rejects.toThrow(
+    "Not Found",
+  );
+  expect(sdk).toHaveBeenCalledTimes(3);
+
+  class ShortDocument extends Service {
+    protected createLimits() {
+      return { ...super.createLimits(), reads: 2 };
+    }
+  }
+  await expect(new ShortDocument(pages).resolve("/en")).rejects.toThrow(
+    "read limit",
+  );
+});
+
+it("shows a localized sold status on a publicly attached Product", async () => {
+  mockSdk(
+    publishedRows({
+      "/api/host/pages-to-widgets": [
+        relation(10, { pageId: id(1), widgetId: id(2) }),
+      ],
+      "/api/host/widgets-to-external-widgets": [
+        relation(13, {
+          widgetId: id(2),
+          externalModule: "ecommerce",
+          externalWidgetId: id(70),
+        }),
+      ],
+      "/api/ecommerce/widgets": [
+        row(70, { variant: "product-overview-default" }),
+      ],
+      "/api/ecommerce/products": [
+        row(71, {
+          title: { en: "Desk", ru: "Стол" },
+          slug: "desk",
+          variant: "sold",
+          price: 250,
+        }),
+      ],
+      "/api/ecommerce/products-to-website-builder-module-widgets": [],
+    }),
+  );
+
+  const service = reader(
+    page("default", "/products/[ecommerce.products.slug]"),
+  );
+  await expect(service.resolve("/ru/products/desk")).resolves.toEqual({
+    language: "ru",
+    blocks: [
+      { type: "heading", level: 1, text: "Стол" },
+      { type: "paragraph", text: "Продано" },
+    ],
+  });
+});
+
+it("walks a static Blog Widget's saved links with exact guest access", async () => {
+  const request = mockSdk(
+    publishedRows({
+      "/api/host/pages-to-widgets": [
+        relation(10, { pageId: id(1), widgetId: id(2) }),
+      ],
+      "/api/host/widgets-to-external-widgets": [
+        relation(13, {
+          widgetId: id(2),
+          externalModule: "blog",
+          externalWidgetId: id(70),
+        }),
+      ],
+      "/api/blog/widgets": [row(70, { variant: "article-overview-linked" })],
+      "/api/blog/widgets-to-articles": [
+        relation(750, { widgetId: id(70), articleId: id(71), orderIndex: 2 }),
+        relation(752, { widgetId: id(70), articleId: id(72), orderIndex: 1 }),
+        relation(743, {
+          widgetId: id(70),
+          articleId: id(73),
+          variant: "hidden",
+        }),
+        relation(749, { widgetId: id(70), articleId: id(74), orderIndex: 2 }),
+      ],
+      "/api/blog/articles": [
+        row(71, { title: { en: "Second" } }),
+        row(72, { title: { en: "Restricted" } }),
+        row(73, { title: { en: "Hidden placement" } }),
+        row(74, { title: { en: "First" } }),
+      ],
+      "/api/blog/articles-to-website-builder-module-widgets": [],
+    }),
+    { ["/api/blog/articles/" + id(72)]: 403 },
+  );
+
+  const service = reader(page("default", "/module"));
+  await expect(service.resolve("/en/module")).resolves.toEqual({
+    language: "en",
+    blocks: [
+      { type: "heading", level: 1, text: "First" },
+      { type: "heading", level: 1, text: "Second" },
+    ],
+  });
+  const paths = request.mock.calls.map(
+    ([url]) => new URL(String(url), "http://localhost").pathname,
+  );
+  expect(paths).toContain("/api/blog/articles/" + id(72));
+  expect(paths).not.toContain("/api/blog/articles/" + id(73));
+  expect(paths).not.toContain("/api/blog/articles");
+});
+
+it("projects the exact Blog category and follows public content placements", async () => {
+  const data = publishedRows({
+    "/api/host/pages-to-widgets": [
+      relation(10, { pageId: id(1), widgetId: id(2) }),
+    ],
+    "/api/host/widgets-to-external-widgets": [
+      relation(13, {
+        widgetId: id(2),
+        externalModule: "blog",
+        externalWidgetId: id(70),
+      }),
+    ],
+    "/api/blog/widgets": [
+      row(70, {
+        variant: "category-overview-default",
+        title: { en: "Container label" },
+      }),
+    ],
+    "/api/blog/categories": [
+      row(71, {
+        title: { en: "Backend" },
+        description: { en: "Server architecture" },
+        slug: "backend",
+      }),
+      row(72, {
+        title: { en: "Private category" },
+        slug: "private",
+        variant: "hidden",
+      }),
+    ],
+    "/api/blog/categories-to-website-builder-module-widgets": [
+      relation(750, {
+        categoryId: id(71),
+        websiteBuilderModuleWidgetId: id(73),
+      }),
+      relation(751, {
+        categoryId: id(71),
+        websiteBuilderModuleWidgetId: id(74),
+        variant: "private",
+      }),
+    ],
+    "/api/website-builder/widgets": [
+      row(73, {
+        variant: "content-default",
+        title: { en: "Browse the guide" },
+      }),
+      row(74, {
+        variant: "content-default",
+        title: { en: "Unpublished note" },
+      }),
+    ],
+  });
+  const request = mockSdk(data);
+  const service = reader(page("default", "/categories/[blog.categories.slug]"));
+  await expect(service.resolve("/en/categories/backend")).resolves.toEqual({
+    language: "en",
+    blocks: [
+      { type: "heading", level: 1, text: "Backend" },
+      { type: "paragraph", text: "Server architecture" },
+      { type: "heading", level: 2, text: "Browse the guide" },
+    ],
+  });
+  await expect(service.resolve("/en/categories/private")).rejects.toThrow(
+    "Not Found",
+  );
+  expect(request.mock.calls.some(([url]) => String(url).includes(id(74)))).toBe(
+    false,
+  );
+});
