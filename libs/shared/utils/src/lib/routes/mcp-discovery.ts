@@ -1,5 +1,5 @@
-function httpsUrl(value: string | undefined) {
-  if (!value || !/^https:\/\//i.test(value) || /[\s\\?#]/.test(value)) {
+function discoveryUrl(value: string) {
+  if (!/^https?:\/\//i.test(value) || /[\s\\?#]/.test(value)) {
     return undefined;
   }
 
@@ -11,13 +11,36 @@ function httpsUrl(value: string | undefined) {
   }
 }
 
+function loopbackPath(value: string) {
+  // Match the configured spelling before URL can normalize hosts and paths.
+  const match =
+    /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.exec(
+      value,
+    );
+  return match ? (match[1] ?? "/") : undefined;
+}
+
 export function resolveMcpDiscovery(
   hostUrl: string,
   mcpUrl: string | undefined,
 ) {
-  const endpoint = httpsUrl(mcpUrl);
-  const host = httpsUrl(hostUrl);
-  if (!host || !endpoint || !["/mcp", "/mcp/"].includes(endpoint.pathname)) {
+  if (!mcpUrl) return undefined;
+
+  const host = discoveryUrl(hostUrl);
+  const endpoint = discoveryUrl(mcpUrl);
+  if (!host || !endpoint) return undefined;
+
+  const localHost =
+    process.env.NODE_ENV === "development" && loopbackPath(hostUrl) === "/";
+  if (host.protocol !== "https:" && !localHost) return undefined;
+
+  const localEndpointPath = localHost ? loopbackPath(mcpUrl) : undefined;
+  if (endpoint.protocol !== "https:" && !localEndpointPath) return undefined;
+
+  if (
+    localEndpointPath !== "/" &&
+    !["/mcp", "/mcp/"].includes(localEndpointPath ?? endpoint.pathname)
+  ) {
     return undefined;
   }
 

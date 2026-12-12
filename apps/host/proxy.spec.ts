@@ -16,7 +16,11 @@ jest.mock("@sps/shared-configuration", () => ({
 }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
-  NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
+  get NEXT_PUBLIC_HOST_SERVICE_URL() {
+    return (
+      process.env.NEXT_PUBLIC_HOST_SERVICE_URL ?? "https://project.example"
+    );
+  },
 }));
 
 afterEach(() => jest.restoreAllMocks());
@@ -125,11 +129,13 @@ describe("public MCP discovery", () => {
     );
   });
 
-  it.each([undefined, "http://connector.example/mcp"])(
+  it.each([undefined, "", "http://connector.example/mcp"])(
     "omits the catalog link for absent or invalid endpoint %s",
     async (endpoint) => {
       jest.replaceProperty(process, "env", {
         ...process.env,
+        NODE_ENV: "production",
+        NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
         HOST_PUBLIC_MCP_URL: endpoint,
       });
       for (const pathname of ["/", "/ru"]) {
@@ -144,6 +150,8 @@ describe("public MCP discovery", () => {
   it("advertises the catalog on the redirect and the localized homepage", async () => {
     jest.replaceProperty(process, "env", {
       ...process.env,
+      NODE_ENV: "production",
+      NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
       HOST_PUBLIC_MCP_URL: "https://connector.example/mcp",
     });
     const root = await proxy(new NextRequest("https://project.example/"));
@@ -161,4 +169,36 @@ describe("public MCP discovery", () => {
     }
     expect(child.headers.get("link")).toBeNull();
   });
+
+  it("advertises a loopback MCP endpoint on the development homepage", async () => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NODE_ENV: "development",
+      NEXT_PUBLIC_HOST_SERVICE_URL: "http://localhost:3000",
+      HOST_PUBLIC_MCP_URL: "http://localhost:3001",
+    });
+
+    const response = await proxy(new NextRequest("http://localhost:3000/ru"));
+    expect(response.headers.get("link")).toBe(
+      '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json"',
+    );
+  });
+
+  it.each([
+    ["development", "https://project.tunnel.example"],
+    ["production", "https://localhost:3000"],
+  ] as const)(
+    "omits the loopback HTTP catalog link in %s at %s",
+    async (mode, host) => {
+      jest.replaceProperty(process, "env", {
+        ...process.env,
+        NODE_ENV: mode,
+        NEXT_PUBLIC_HOST_SERVICE_URL: host,
+        HOST_PUBLIC_MCP_URL: "http://localhost:3001/mcp",
+      });
+
+      const response = await proxy(new NextRequest(`${host}/ru`));
+      expect(response.headers.get("link")).toBeNull();
+    },
+  );
 });

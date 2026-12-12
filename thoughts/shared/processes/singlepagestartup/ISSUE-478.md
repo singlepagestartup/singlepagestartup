@@ -3,7 +3,7 @@ issue_number: 478
 issue_title: "Готовность SPS к работе с агентами и скорость загрузки дочерних сайтов"
 repository: singlepagestartup
 created_at: 2026-12-11T23:25:35Z
-last_updated: 2026-12-12T00:40:42Z
+last_updated: 2026-12-12T08:54:02Z
 status: active
 current_phase: implement
 ---
@@ -51,7 +51,7 @@ current_phase: implement
 
 ## Incident Log
 
-<!-- incident-count: 5 -->
+<!-- incident-count: 6 -->
 
 ### Incident 1 — В дампе и на сайте различаются идентификаторы
 
@@ -102,6 +102,16 @@ current_phase: implement
 - **Fix**: Тесты ждут появления редактора перед вводом. Все 29 проверок товарных форм прошли.
 - **Preventive Action**: В тестах с настоящим редактором дождаться доступного элемента и проверить сохранённые значения.
 - **References**: ProductForm.spec.tsx и ClientComponent.spec.tsx в RBAC store/products.
+
+### Incident 6 — После подготовки окружения Host не выдавал каталог MCP
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: На порту 4000 API отвечал 403. На порту 3000 Host возвращал 404 даже с локальным HTTP-адресом MCP.
+- **Root Cause**: Генератор Host запускался раньше MCP и пропускал HOST_PUBLIC_MCP_URL. Проверка адресов допускала только HTTPS. Предыдущий тест использовал заданные вручную HTTPS-адреса.
+- **Fix**: Генератор Host читает адрес после подготовки MCP. Для локальной разработки разрешён HTTP на loopback. Права API и MCP сохранены.
+- **Preventive Action**: Проверять чистую генерацию и повторный запуск, затем читать каталог и карточку без авторизации на порту Host.
+- **References**: `create_env.sh`, `apps/host/create_env.sh`, `tools/dev/create-env.test.ts`, `libs/shared/utils/src/lib/routes/mcp-discovery.ts`.
 
 ## Reusable Learnings
 

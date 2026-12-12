@@ -39,7 +39,7 @@ status: in_progress
 
 ## Incident Log
 
-<!-- incident-count: 2 -->
+<!-- incident-count: 3 -->
 
 ### Incident 1 — Системный Bun не запускает API
 
@@ -61,9 +61,21 @@ status: in_progress
 - **Reusable Pattern**: В тестах с настоящим редактором дождаться доступного элемента и проверить сохранённые значения.
 - **References**: ProductForm.spec.tsx и ClientComponent.spec.tsx в RBAC store/products.
 
+### Incident 3 — После подготовки окружения Host не выдавал каталог MCP
+
+- **Stage**: Implement
+- **Occurrences**: 1
+- **Symptom**: На порту 4000 API отвечал 403. На порту 3000 Host возвращал 404 даже с локальным HTTP-адресом MCP.
+- **Root Cause**: Генератор Host запускался раньше MCP и пропускал HOST_PUBLIC_MCP_URL. Проверка адресов допускала только HTTPS. Предыдущий тест использовал заданные вручную HTTPS-адреса.
+- **Fix**: Генератор Host читает адрес после подготовки MCP. Для локальной разработки разрешён HTTP на loopback. Права API и MCP сохранены.
+- **Reusable Pattern**: Проверять чистую генерацию и повторный запуск, затем читать каталог и карточку без авторизации на порту Host.
+- **References**: `create_env.sh`, `apps/host/create_env.sh`, `tools/dev/create-env.test.ts`, `libs/shared/utils/src/lib/routes/mcp-discovery.ts`.
+
 ## Summary
 
 ### Changes Made
+
+После исправления локальной настройки MCP прошли 21 тест генератора и 56 тестов Host. На localhost оба документа доступны гостю, вызов MCP без авторизации возвращает 401.
 
 Прошли обе сборки Next с проверкой типов и 114 тестов Jest в 12 наборах. ESLint без ошибок с одним прежним предупреждением о неиспользуемой переменной storeWalletAssignmentsHref. Проверки Prettier, bash -n и синтаксиса YAML прошли. Подробные результаты в плане. Ручная проверка от имени администратора и внешний скан после публикации остаются открытыми.
 
@@ -78,4 +90,4 @@ status: in_progress
 - [x] All automated verification passed
 - [ ] Issue marked as Done
 
-**Last updated**: 2026-12-12T00:40:42Z
+**Last updated**: 2026-12-12T08:54:02Z

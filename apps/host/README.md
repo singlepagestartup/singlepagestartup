@@ -94,6 +94,27 @@ authentication through the MCP server itself.
 Leave `HOST_PUBLIC_MCP_URL` empty to disable publication. Both discovery paths
 then return 404.
 
+### Local MCP discovery
+
+Run `./up.sh` from the repository root to prepare the development environment.
+It calls `./create_env.sh`, which reads `MCP_SERVICE_PUBLIC_URL` from
+`apps/mcp/.env` and sets `HOST_PUBLIC_MCP_URL` in
+`apps/host/.env.development.local` when the endpoint is valid for the Host and
+the variable is unset. An explicit `HOST_PUBLIC_MCP_URL=` disables discovery
+and stays empty when you rerun setup.
+
+Run `npm run host:dev` for Host and `npm run mcp:http` separately for the MCP
+server. With the default local ports, read the catalog at
+`http://localhost:3000/.well-known/ai-catalog.json`. The server card points to
+`http://127.0.0.1:3001/mcp` by default.
+
+HTTP discovery requires `NODE_ENV=development` and loopback addresses for both
+`NEXT_PUBLIC_HOST_SERVICE_URL` and `HOST_PUBLIC_MCP_URL`. Use `localhost`,
+`127.0.0.1` or `[::1]`. A local override such as
+`HOST_PUBLIC_MCP_URL=http://localhost:3001` resolves to
+`http://localhost:3001/mcp`. A development tunnel uses the public HTTPS
+configuration above.
+
 ## Testing
 
 This repository uses a layered test strategy so developers can validate changes quickly without manual UI clicking.
