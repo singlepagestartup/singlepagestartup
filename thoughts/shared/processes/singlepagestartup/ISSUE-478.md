@@ -3,7 +3,7 @@ issue_number: 478
 issue_title: "Готовность SPS к работе с агентами и скорость загрузки дочерних сайтов"
 repository: singlepagestartup
 created_at: 2026-12-11T23:25:35Z
-last_updated: 2026-12-12T00:38:28Z
+last_updated: 2026-12-12T00:40:42Z
 status: active
 current_phase: implement
 ---
@@ -21,7 +21,7 @@ current_phase: implement
 - Plan: completed
 - Implement: in_progress
 - Current phase: implement
-- Next step: передать изменения в черновике PR. Статус Code Review требует открытого PR без отметки Draft.
+- Next step: после решения владельца о готовности #486 к ревью повторить submit_pr_for_code_review.sh для открытого PR без отметки Draft.
 
 ## Phase Notes
 
@@ -47,7 +47,7 @@ current_phase: implement
 
 - Summary: Реализованы отложенная загрузка панели и редактора, объединение параллельных запросов карты сайта и настраиваемое обнаружение MCP.
 - Outputs: `thoughts/shared/handoffs/singlepagestartup/ISSUE-478-progress.md`. В плане сохранены результаты локальной проверки, в задачах #479–485 выделены последующие работы.
-- Notes: Владелец выбрал черновик PR без слияния и выпуска. До снятия отметки Draft задача остаётся в In Dev.
+- Notes: [Черновик PR #486](https://github.com/singlepagestartup/singlepagestartup/pull/486) содержит реализацию c991470562. Владелец выбрал черновик без слияния и выпуска. Скрипт submit_pr_for_code_review.sh отклонил перевод черновика в Code Review. Повторная проверка подтвердила In Dev.
 
 ## Incident Log
 

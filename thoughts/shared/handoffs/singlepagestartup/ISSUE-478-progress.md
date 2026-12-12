@@ -65,12 +65,12 @@ status: in_progress
 
 ### Changes Made
 
-Прошли обе сборки Next с проверкой типов и 114 тестов Jest в 12 наборах. ESLint без ошибок с одним прежним предупреждением об unused storeWalletAssignmentsHref. Проверки Prettier, bash -n и синтаксиса YAML прошли. Подробные результаты в плане. Ручная проверка от имени администратора и внешний скан после публикации остаются открытыми.
+Прошли обе сборки Next с проверкой типов и 114 тестов Jest в 12 наборах. ESLint без ошибок с одним прежним предупреждением о неиспользуемой переменной storeWalletAssignmentsHref. Проверки Prettier, bash -n и синтаксиса YAML прошли. Подробные результаты в плане. Ручная проверка от имени администратора и внешний скан после публикации остаются открытыми.
 
 ### Pull Request
 
-- [ ] PR created: —
-- [ ] PR number: —
+- [x] PR created: [черновик #486](https://github.com/singlepagestartup/singlepagestartup/pull/486)
+- [x] PR number: 486
 
 ### Final Status
 
@@ -78,4 +78,4 @@ status: in_progress
 - [x] All automated verification passed
 - [ ] Issue marked as Done
 
-**Last updated**: 2026-12-12T00:38:54Z
+**Last updated**: 2026-12-12T00:40:42Z
