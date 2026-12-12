@@ -20,7 +20,7 @@ export function GET() {
     });
   }
 
-  const { host } = discovery;
+  const { host, endpoint } = discovery;
   return Response.json(
     {
       specVersion: "0.9",
@@ -30,7 +30,7 @@ export function GET() {
           identifier: `urn:air:${host.hostname}:server:mcp`,
           displayName: `${host.hostname} MCP`,
           type: MCP_SERVER_CARD_MEDIA_TYPE,
-          url: new URL(MCP_SERVER_CARD_PATH, host).href,
+          url: new URL(MCP_SERVER_CARD_PATH, endpoint).href,
         },
       ],
     },

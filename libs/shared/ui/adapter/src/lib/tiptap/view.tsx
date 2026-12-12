@@ -5,8 +5,6 @@ import { forwardRef, lazy, Suspense, type ChangeEventHandler } from "react";
 import type { ControllerRenderProps, UseFormReturn } from "react-hook-form";
 import { TipTapContent, type ITipTapContentProps } from "./content";
 
-export { TipTapContent, type ITipTapContentProps } from "./content";
-
 export type ITipTapEditableProps = {
   value: string;
   name: string;

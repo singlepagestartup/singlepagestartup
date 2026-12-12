@@ -3,7 +3,7 @@ issue_number: 478
 issue_title: "Готовность SPS к работе с агентами и скорость загрузки дочерних сайтов"
 repository: singlepagestartup
 created_at: 2026-12-11T23:25:35Z
-last_updated: 2026-12-12T08:54:02Z
+last_updated: 2026-12-12T09:21:33Z
 status: active
 current_phase: implement
 ---
@@ -51,7 +51,7 @@ current_phase: implement
 
 ## Incident Log
 
-<!-- incident-count: 6 -->
+<!-- incident-count: 7 -->
 
 ### Incident 1 — В дампе и на сайте различаются идентификаторы
 
@@ -112,6 +112,16 @@ current_phase: implement
 - **Fix**: Генератор Host читает адрес после подготовки MCP. Для локальной разработки разрешён HTTP на loopback. Права API и MCP сохранены.
 - **Preventive Action**: Проверять чистую генерацию и повторный запуск, затем читать каталог и карточку без авторизации на порту Host.
 - **References**: `create_env.sh`, `apps/host/create_env.sh`, `tools/dev/create-env.test.ts`, `libs/shared/utils/src/lib/routes/mcp-discovery.ts`.
+
+### Incident 7 — Карточка и OAuth сообщали разные имена MCP
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: После переноса карточки в MCP тестовый сервер выдал в ней имя `demo-store`, а в OAuth оставалось `SinglePageStartup MCP`.
+- **Root Cause**: В метаданных защищённого ресурса имя задавалось отдельно.
+- **Fix**: Карточка, инициализация и OAuth читают одну настройку сервера. Повторный запуск подтвердил имя `demo-store` в обоих документах.
+- **Preventive Action**: Проверять имена при подключении и обнаружении на экземпляре с переопределёнными настройками.
+- **References**: `apps/mcp/lib/server-info.ts`, `apps/mcp/lib/oauth.spec.ts`, `apps/mcp/lib/server-card.spec.ts`.
 
 ## Reusable Learnings
 

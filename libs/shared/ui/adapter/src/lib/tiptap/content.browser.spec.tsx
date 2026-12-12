@@ -7,7 +7,8 @@
  */
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { TipTap, TipTapContent } from "./view";
+import { TipTap } from "@sps/ui-adapter/tiptap";
+import { TipTapContent } from "@sps/ui-adapter/tiptap/content";
 import { toast } from "sonner";
 
 jest.mock("sonner", () => ({ toast: { info: jest.fn(), error: jest.fn() } }));

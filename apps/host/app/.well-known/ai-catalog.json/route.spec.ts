@@ -3,8 +3,9 @@
  *
  * Given: a Host with a configured SPS MCP endpoint.
  * When: an agent reads the catalog and server card.
- * Then: both describe the installation if its configuration allows discovery.
+ * Then: the catalog links to the MCP origin and the Host card returns its metadata.
  */
+import { MCP_SERVER_CARD_MEDIA_TYPE } from "@sps/shared-utils";
 import { GET as getCatalog } from "./route";
 import { GET as getServerCard } from "../mcp/server-card.json/route";
 
@@ -17,9 +18,27 @@ jest.mock("@sps/shared-utils", () => ({
 
 afterEach(() => jest.restoreAllMocks());
 
+const validCard = {
+  serverInfo: { name: "example-connector", version: "2.5.0" },
+  transport: {
+    type: "streamable-http",
+    endpoint: "https://connector.example/mcp",
+  },
+  capabilities: { tools: true, prompts: false },
+};
+
+function upstreamCard(card: unknown) {
+  return Response.json(card, {
+    headers: {
+      "Content-Type": `${MCP_SERVER_CARD_MEDIA_TYPE}; charset=utf-8`,
+      "Set-Cookie": "upstream-session=example",
+    },
+  });
+}
+
 it.each([
   ["project.example", "https://connector.example/mcp"],
-  ["preview.example", "https://preview-connector.example/mcp/"],
+  ["preview.example", "HTTPS://PREVIEW-CONNECTOR.example/mcp/"],
 ])("publishes a catalog and a linked card for %s", async (host, endpoint) => {
   jest.replaceProperty(process, "env", {
     ...process.env,
@@ -27,10 +46,18 @@ it.each([
     NEXT_PUBLIC_HOST_SERVICE_URL: `https://${host}`,
     HOST_PUBLIC_MCP_URL: endpoint,
   });
-  const fetch = jest.spyOn(globalThis, "fetch");
+  const endpointUrl = new URL(endpoint);
+  endpointUrl.pathname = "/mcp";
+  const cardUrl = new URL("/.well-known/mcp/server-card.json", endpointUrl);
+  const payload = {
+    ...validCard,
+    transport: { ...validCard.transport, endpoint: endpointUrl.href },
+  };
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(upstreamCard(payload));
 
   const catalog = getCatalog();
-  const card = getServerCard();
   expect(catalog.status).toBe(200);
   expect(catalog.headers.get("content-type")).toBe(
     "application/ai-catalog+json",
@@ -43,25 +70,27 @@ it.each([
       {
         identifier: `urn:air:${host}:server:mcp`,
         displayName: `${host} MCP`,
-        type: card.headers.get("content-type"),
-        url: `https://${host}/.well-known/mcp/server-card.json`,
+        type: MCP_SERVER_CARD_MEDIA_TYPE,
+        url: cardUrl.href,
       },
     ],
   });
-
-  expect(card.status).toBe(200);
-  expect(card.headers.get("content-type")).toBe(
-    "application/mcp-server-card+json",
-  );
-  expect(await card.json()).toEqual({
-    serverInfo: { name: "singlepagestartup-mcp", version: "1.0.0" },
-    transport: {
-      type: "streamable-http",
-      endpoint: endpoint.replace(/\/$/, ""),
-    },
-    capabilities: { tools: true, resources: true, prompts: true },
-  });
   expect(fetch).not.toHaveBeenCalled();
+
+  const card = await getServerCard();
+  expect(card.status).toBe(200);
+  expect(card.headers.get("content-type")).toBe(MCP_SERVER_CARD_MEDIA_TYPE);
+  expect(card.headers.get("access-control-allow-origin")).toBe("*");
+  expect(card.headers.get("set-cookie")).toBeNull();
+  expect(await card.json()).toEqual(payload);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(cardUrl, {
+    headers: { Accept: MCP_SERVER_CARD_MEDIA_TYPE },
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    signal: expect.any(AbortSignal),
+  });
 });
 
 it.each([
@@ -81,16 +110,24 @@ it.each([
       HOST_PUBLIC_MCP_URL: endpoint,
     });
 
+    const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+      upstreamCard({
+        ...validCard,
+        transport: { ...validCard.transport, endpoint: expectedEndpoint },
+      }),
+    );
     const catalog = getCatalog();
-    const card = getServerCard();
     expect(catalog.status).toBe(200);
-    expect(card.status).toBe(200);
     expect(await catalog.json()).toMatchObject({
-      entries: [{ url: `${hostUrl}/.well-known/mcp/server-card.json` }],
+      entries: [
+        {
+          url: new URL("/.well-known/mcp/server-card.json", expectedEndpoint)
+            .href,
+        },
+      ],
     });
-    expect(await card.json()).toMatchObject({
-      transport: { type: "streamable-http", endpoint: expectedEndpoint },
-    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getServerCard()).status).toBe(200);
   },
 );
 
@@ -103,7 +140,8 @@ it.each([
   "https://connector.example/mcp?token=example",
   "https://connector.example/mcp#fragment",
   "https://connector.example/other",
-])("returns 404 for absent or invalid endpoint %s", (endpoint) => {
+  "https://connector.example/other/../mcp",
+])("returns 404 for absent or invalid endpoint %s", async (endpoint) => {
   jest.replaceProperty(process, "env", {
     ...process.env,
     NODE_ENV: "production",
@@ -111,11 +149,13 @@ it.each([
     HOST_PUBLIC_MCP_URL: endpoint,
   });
 
-  for (const response of [getCatalog(), getServerCard()]) {
+  const fetch = jest.spyOn(globalThis, "fetch");
+  for (const response of [getCatalog(), await getServerCard()]) {
     expect(response.status).toBe(404);
     expect(response.body).toBeNull();
     expect(response.headers.get("cache-control")).toBe("no-store");
   }
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -158,7 +198,7 @@ it.each([
   ["development", "http://localhost:3000", "https://connector.example"],
 ] as const)(
   "returns 404 in %s for Host %s with endpoint %s",
-  (mode, host, endpoint) => {
+  async (mode, host, endpoint) => {
     jest.replaceProperty(process, "env", {
       ...process.env,
       NODE_ENV: mode,
@@ -167,6 +207,133 @@ it.each([
     });
 
     expect(getCatalog().status).toBe(404);
-    expect(getServerCard().status).toBe(404);
+    expect((await getServerCard()).status).toBe(404);
   },
 );
+
+it.each([
+  ["development", "http://127.0.0.1:3001/mcp", 200],
+  ["development", "http://127.0.0.1:3002/mcp", 502],
+  ["development", "https://127.0.0.1:3001/mcp", 502],
+  ["development", "http://127.0.0.1:3001/other/../mcp", 502],
+  ["production", "https://127.0.0.1:3001/mcp", 502],
+] as const)(
+  "in %s validates MCP's reported endpoint %s",
+  async (mode, endpoint, status) => {
+    const protocol = mode === "development" ? "http" : "https";
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NODE_ENV: mode,
+      NEXT_PUBLIC_HOST_SERVICE_URL: `${protocol}://localhost:3000`,
+      HOST_PUBLIC_MCP_URL:
+        mode === "development"
+          ? "http://localhost:3001"
+          : "https://localhost:3001/mcp",
+    });
+    const payload = {
+      ...validCard,
+      transport: { ...validCard.transport, endpoint },
+    };
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(upstreamCard(payload));
+
+    const response = await getServerCard();
+    expect(response.status).toBe(status);
+    if (status === 200) {
+      expect(await response.json()).toEqual(payload);
+    }
+  },
+);
+
+describe("Host server card upstream failures", () => {
+  beforeEach(() => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NODE_ENV: "production",
+      NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
+      HOST_PUBLIC_MCP_URL: validCard.transport.endpoint,
+    });
+  });
+
+  it.each([
+    ["non-success status", () => new Response(null, { status: 404 })],
+    ["redirect", () => Response.redirect("https://other.example/card")],
+    ["wrong media type", () => Response.json(validCard)],
+    [
+      "invalid JSON",
+      () =>
+        new Response("{", {
+          headers: { "Content-Type": MCP_SERVER_CARD_MEDIA_TYPE },
+        }),
+    ],
+    [
+      "missing server version",
+      () => upstreamCard({ ...validCard, serverInfo: { name: "example" } }),
+    ],
+    [
+      "wrong transport type",
+      () =>
+        upstreamCard({
+          ...validCard,
+          transport: { ...validCard.transport, type: "sse" },
+        }),
+    ],
+    [
+      "wrong endpoint",
+      () =>
+        upstreamCard({
+          ...validCard,
+          transport: {
+            ...validCard.transport,
+            endpoint: "https://other.example/mcp",
+          },
+        }),
+    ],
+    [
+      "non-boolean capability",
+      () => upstreamCard({ ...validCard, capabilities: { tools: "true" } }),
+    ],
+  ])("returns 502 for %s", async (_label, upstream) => {
+    jest.spyOn(globalThis, "fetch").mockResolvedValue(upstream());
+    const response = await getServerCard();
+    expect(response.status).toBe(502);
+    expect(response.body).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("bounds the upstream read and returns 502 on timeout", async () => {
+    const reason = new DOMException("timeout", "TimeoutError");
+    const timeout = jest
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(AbortSignal.abort(reason));
+    jest.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      throw init?.signal?.reason;
+    });
+
+    const response = await getServerCard();
+    expect(timeout).toHaveBeenCalledWith(2000);
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it.each([
+    [
+      "production",
+      "https://project.example",
+      "https://PROJECT.example:443/mcp/",
+    ],
+    ["development", "http://localhost:3000", "http://127.0.0.1:3000/mcp"],
+  ] as const)(
+    "in %s returns 502 without fetching its own origin",
+    async (mode, host, endpoint) => {
+      process.env.NODE_ENV = mode;
+      process.env.NEXT_PUBLIC_HOST_SERVICE_URL = host;
+      process.env.HOST_PUBLIC_MCP_URL = endpoint;
+      const fetch = jest.spyOn(globalThis, "fetch");
+
+      const response = await getServerCard();
+      expect(response.status).toBe(502);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+});

@@ -1,49 +1,69 @@
 function discoveryUrl(value: string) {
-  if (!/^https?:\/\//i.test(value) || /[\s\\?#]/.test(value)) {
+  // Match the configured authority and path before URL can normalize them.
+  const match = /^https?:\/\/([^/@\s\\?#$]+)(\/[^\s\\?#$]*)?$/i.exec(value);
+  const url = match ? URL.parse(value) : null;
+  if (!match || !url || url.hostname.includes("$")) {
     return undefined;
   }
-
-  try {
-    const url = new URL(value);
-    return url.username || url.password ? undefined : url;
-  } catch {
-    return undefined;
-  }
+  return { url, authority: match[1], path: match[2] ?? "/" };
 }
 
-function loopbackPath(value: string) {
-  // Match the configured spelling before URL can normalize hosts and paths.
-  const match =
-    /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.exec(
-      value,
-    );
-  return match ? (match[1] ?? "/") : undefined;
+export function isLoopbackAuthority(authority: string) {
+  return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(authority);
+}
+
+export function matchesMcpDiscoveryOrigin(
+  left: URL,
+  right: URL,
+  allowLoopbackAliases = false,
+) {
+  return (
+    left.origin === right.origin ||
+    (allowLoopbackAliases &&
+      left.protocol === right.protocol &&
+      left.port === right.port &&
+      isLoopbackAuthority(left.host) &&
+      isLoopbackAuthority(right.host))
+  );
+}
+
+export function resolveMcpPublicEndpoint(
+  mcpUrl: string | undefined,
+  allowLoopback = false,
+) {
+  const endpoint = mcpUrl ? discoveryUrl(mcpUrl) : undefined;
+  if (!endpoint) {
+    return undefined;
+  }
+
+  const { url, authority, path } = endpoint;
+  const local = allowLoopback && isLoopbackAuthority(authority);
+  const validPath =
+    path === "/mcp" || path === "/mcp/" || (local && path === "/");
+  if (!validPath || (url.protocol !== "https:" && !local)) {
+    return undefined;
+  }
+
+  url.pathname = "/mcp";
+  return url;
 }
 
 export function resolveMcpDiscovery(
   hostUrl: string,
   mcpUrl: string | undefined,
 ) {
-  if (!mcpUrl) return undefined;
-
   const host = discoveryUrl(hostUrl);
-  const endpoint = discoveryUrl(mcpUrl);
-  if (!host || !endpoint) return undefined;
-
-  const localHost =
-    process.env.NODE_ENV === "development" && loopbackPath(hostUrl) === "/";
-  if (host.protocol !== "https:" && !localHost) return undefined;
-
-  const localEndpointPath = localHost ? loopbackPath(mcpUrl) : undefined;
-  if (endpoint.protocol !== "https:" && !localEndpointPath) return undefined;
-
-  if (
-    localEndpointPath !== "/" &&
-    !["/mcp", "/mcp/"].includes(localEndpointPath ?? endpoint.pathname)
-  ) {
+  if (!host) {
+    return undefined;
+  }
+  const local =
+    process.env.NODE_ENV === "development" &&
+    isLoopbackAuthority(host.authority) &&
+    host.path === "/";
+  if (host.url.protocol !== "https:" && !local) {
     return undefined;
   }
 
-  endpoint.pathname = "/mcp";
-  return { host, endpoint };
+  const endpoint = resolveMcpPublicEndpoint(mcpUrl, local);
+  return endpoint ? { host: host.url, endpoint } : undefined;
 }

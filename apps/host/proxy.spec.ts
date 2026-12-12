@@ -75,9 +75,7 @@ describe("Locale redirects preserve the browser origin", () => {
   });
 
   it.each([
-    ["/framework", "/ru"],
-    ["/ru/framework", "/ru"],
-    ["/en/framework/", "/en"],
+    ["/framework", "/ru/framework"],
     ["/framework/modules", "/ru/framework/modules"],
   ])("moves %s to %s and preserves the query", async (path, target) => {
     const response = await proxy(
@@ -89,13 +87,14 @@ describe("Locale redirects preserve the browser origin", () => {
     );
   });
 
-  it.each(["/ru", "/en/framework/modules", "/ru/framework/modules/billing"])(
+  it.each(["/ru", "/ru/framework", "/en/framework/", "/en/framework/modules"])(
     "serves %s directly",
     async (path) => {
       const response = await proxy(
-        new NextRequest(`http://localhost:3000${path}`),
+        new NextRequest(`http://localhost:3000${path}?from=menu`),
       );
       expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-next")).toBe("1");
     },
   );
 
@@ -154,6 +153,7 @@ describe("public MCP discovery", () => {
       NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
       HOST_PUBLIC_MCP_URL: "https://connector.example/mcp",
     });
+    const fetch = jest.spyOn(globalThis, "fetch");
     const root = await proxy(new NextRequest("https://project.example/"));
     const home = await proxy(new NextRequest("https://project.example/ru"));
     const child = await proxy(
@@ -168,6 +168,13 @@ describe("public MCP discovery", () => {
       );
     }
     expect(child.headers.get("link")).toBeNull();
+    for (const pathname of ["/framework", "/ru/framework", "/en/framework/"]) {
+      const response = await proxy(
+        new NextRequest(`https://project.example${pathname}`),
+      );
+      expect(response.headers.get("link")).toBeNull();
+    }
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("advertises a loopback MCP endpoint on the development homepage", async () => {

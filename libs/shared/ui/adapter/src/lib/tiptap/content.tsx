@@ -14,7 +14,7 @@ import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
-import { Button } from "../button";
+import { Button } from "@sps/shared-ui-shadcn/button";
 
 export interface ITipTapContentProps {
   value: string | JSONContent | JSONContent[];

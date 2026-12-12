@@ -39,7 +39,7 @@ status: in_progress
 
 ## Incident Log
 
-<!-- incident-count: 3 -->
+<!-- incident-count: 4 -->
 
 ### Incident 1 — Системный Bun не запускает API
 
@@ -71,9 +71,21 @@ status: in_progress
 - **Reusable Pattern**: Проверять чистую генерацию и повторный запуск, затем читать каталог и карточку без авторизации на порту Host.
 - **References**: `create_env.sh`, `apps/host/create_env.sh`, `tools/dev/create-env.test.ts`, `libs/shared/utils/src/lib/routes/mcp-discovery.ts`.
 
+### Incident 4 — Карточка и OAuth сообщали разные имена MCP
+
+- **Stage**: Implement
+- **Occurrences**: 1
+- **Symptom**: После переноса карточки в MCP тестовый сервер выдал в ней имя `demo-store`, а в OAuth оставалось `SinglePageStartup MCP`.
+- **Root Cause**: В метаданных защищённого ресурса имя задавалось отдельно.
+- **Fix**: Карточка, инициализация и OAuth читают одну настройку сервера. Повторный запуск подтвердил имя `demo-store` в обоих документах.
+- **Reusable Pattern**: Проверять имена при подключении и обнаружении на экземпляре с переопределёнными настройками.
+- **References**: `apps/mcp/lib/server-info.ts`, `apps/mcp/lib/oauth.spec.ts`, `apps/mcp/lib/server-card.spec.ts`.
+
 ## Summary
 
 ### Changes Made
+
+После [ревью #486](https://github.com/singlepagestartup/singlepagestartup/pull/486#pullrequestreview-6312038876) карточку формирует MCP, Host публикует ссылку и получает карточку по запросу. Специальное правило для `/framework` удалено. TipTap перенесён в UI Adapter. Результаты и ограничения проверок записаны в плане.
 
 После исправления локальной настройки MCP прошли 21 тест генератора и 56 тестов Host. На localhost оба документа доступны гостю, вызов MCP без авторизации возвращает 401.
 
@@ -87,7 +99,7 @@ status: in_progress
 ### Final Status
 
 - [ ] All phases completed
-- [x] All automated verification passed
+- [ ] All automated verification passed — отдельные проверки типов MCP и shared-utils завершаются с ошибками, указанными в плане.
 - [ ] Issue marked as Done
 
-**Last updated**: 2026-12-12T08:54:02Z
+**Last updated**: 2026-12-12T09:21:33Z

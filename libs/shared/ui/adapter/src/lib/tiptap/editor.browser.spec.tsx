@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 import { render, waitFor } from "@testing-library/react";
 import { useEditor } from "@tiptap/react";
-import { TipTap, TipTapEditor } from "./view";
+import { TipTap, TipTapEditor } from "@sps/ui-adapter/tiptap";
 
 jest.mock("@tiptap/react", () => ({
   useEditor: jest.fn(() => null),
@@ -114,5 +114,17 @@ describe("rich text editing", () => {
       editor: { getJSON: () => ({ type: "doc" }), isEmpty: true },
     } as any);
     expect(onValueChange).toHaveBeenCalledWith('{"type":"doc"}', true);
+  });
+
+  it("preserves the default CopyButton extension at the legacy editor paths", () => {
+    const legacy = jest.requireActual("@sps/shared-ui-shadcn/tiptap");
+    const editor = jest.requireActual("@sps/shared-ui-shadcn/tiptap/editor");
+    expect(legacy.default.name).toBe("copyButton");
+    expect(legacy.default).toBe(editor.default);
+    expect(
+      jest.requireActual("@sps/shared-ui-shadcn/tiptap/index").default,
+    ).toBe(legacy.default);
+    expect(legacy.TipTap).toBe(TipTap);
+    expect(legacy.TipTapEditor).toBe(TipTapEditor);
   });
 });

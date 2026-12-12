@@ -6,7 +6,7 @@
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TipTap, TipTapContent } from "./view";
+import { TipTap, TipTapContent } from "@sps/ui-adapter/tiptap";
 
 const mockLoadEditor = jest.fn();
 jest.mock("./editor", () => {
@@ -19,8 +19,6 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
     values.filter(Boolean).join(" "),
 }));
 
-beforeEach(() => jest.clearAllMocks());
-
 function markup(value: string | object) {
   return renderToStaticMarkup(
     <TipTap
@@ -30,6 +28,21 @@ function markup(value: string | object) {
 }
 
 describe("server-rendered rich text", () => {
+  it("preserves the shadcn read-only entry points without loading the editor", () => {
+    const legacy = jest.requireActual("@sps/shared-ui-shadcn");
+    expect(legacy.Button).toBe(
+      jest.requireActual("@sps/shared-ui-shadcn/button").Button,
+    );
+    expect(legacy.TipTap).toBe(TipTap);
+    expect(jest.requireActual("@sps/shared-ui-shadcn/tiptap/view").TipTap).toBe(
+      TipTap,
+    );
+    expect(
+      jest.requireActual("@sps/shared-ui-shadcn/tiptap/content").TipTapContent,
+    ).toBe(TipTapContent);
+    expect(mockLoadEditor).not.toHaveBeenCalled();
+  });
+
   it("renders headings, formatting, lists, links, code and breaks without loading the editor", () => {
     const html = markup({
       type: "doc",

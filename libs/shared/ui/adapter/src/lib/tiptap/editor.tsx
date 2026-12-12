@@ -11,7 +11,7 @@ import {
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
-import { Toggle } from "../toggle";
+import { Toggle } from "@sps/shared-ui-shadcn/toggle";
 import Link from "@tiptap/extension-link";
 import {
   Bold,
@@ -29,7 +29,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { Button } from "../button";
+import { Button } from "@sps/shared-ui-shadcn/button";
 import { toast } from "sonner";
 import type { ITipTapEditorProps, ITipTapEditableProps } from "./view";
 

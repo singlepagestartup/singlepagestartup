@@ -85,11 +85,14 @@ public HTTPS `/mcp` endpoint. For the standard deployer, set it in
 `tools/deployer/.env`. GitHub Actions uses `HOST_PUBLIC_MCP_URL` for production
 and `PREVIEW_HOST_PUBLIC_MCP_URL` for previews.
 
-Host publishes `/.well-known/ai-catalog.json` and
-`/.well-known/mcp/server-card.json` at the origin configured by
-`NEXT_PUBLIC_HOST_SERVICE_URL`. The homepage advertises the catalog in its
-`Link` header. The server card identifies the MCP connection. Clients discover
-authentication through the MCP server itself.
+The homepage advertises `/.well-known/ai-catalog.json` in its `Link` header.
+The catalog identifies the Host configured by `NEXT_PUBLIC_HOST_SERVICE_URL`
+and links to `/.well-known/mcp/server-card.json` on the MCP origin. Clients
+discover authentication through the MCP server.
+
+Host also serves `/.well-known/mcp/server-card.json`. This route fetches the
+public MCP card on demand and returns 502 if it cannot retrieve a valid card
+for the configured endpoint.
 
 Leave `HOST_PUBLIC_MCP_URL` empty to disable publication. Both discovery paths
 then return 404.
@@ -97,16 +100,16 @@ then return 404.
 ### Local MCP discovery
 
 Run `./up.sh` from the repository root to prepare the development environment.
-It calls `./create_env.sh`, which reads `MCP_SERVICE_PUBLIC_URL` from
+The Host setup reads `MCP_SERVICE_PUBLIC_URL` from
 `apps/mcp/.env` and sets `HOST_PUBLIC_MCP_URL` in
 `apps/host/.env.development.local` when the endpoint is valid for the Host and
-the variable is unset. An explicit `HOST_PUBLIC_MCP_URL=` disables discovery
-and stays empty when you rerun setup.
+the variable is unset. Setup preserves explicit Host settings, including an
+empty `HOST_PUBLIC_MCP_URL` that disables discovery.
 
 Run `npm run host:dev` for Host and `npm run mcp:http` separately for the MCP
 server. With the default local ports, read the catalog at
-`http://localhost:3000/.well-known/ai-catalog.json`. The server card points to
-`http://127.0.0.1:3001/mcp` by default.
+`http://localhost:3000/.well-known/ai-catalog.json`. The catalog links to the
+MCP server card on `http://127.0.0.1:3001` by default.
 
 HTTP discovery requires `NODE_ENV=development` and loopback addresses for both
 `NEXT_PUBLIC_HOST_SERVICE_URL` and `HOST_PUBLIC_MCP_URL`. Use `localhost`,

@@ -25,10 +25,8 @@ export async function proxy(request: NextRequest) {
 
   const language = hasLanguagePrefix ? pathSegments[0] : defaultLanguage;
   const pagePath = hasLanguagePrefix ? pathSegments.slice(1) : pathSegments;
-  const isFormerHomepage = pagePath.length === 1 && pagePath[0] === "framework";
-  const destinationIsHomepage = pagePath.length === 0 || isFormerHomepage;
   const catalogLink =
-    destinationIsHomepage &&
+    pagePath.length === 0 &&
     resolveMcpDiscovery(
       NEXT_PUBLIC_HOST_SERVICE_URL,
       process.env.HOST_PUBLIC_MCP_URL,
@@ -37,7 +35,7 @@ export async function proxy(request: NextRequest) {
       : undefined;
 
   let response: NextResponse;
-  if (!hasLanguagePrefix || isFormerHomepage) {
+  if (!hasLanguagePrefix) {
     const nextUrl = request.nextUrl.clone();
     const requestHost = request.headers.get("host");
 
@@ -47,14 +45,8 @@ export async function proxy(request: NextRequest) {
       nextUrl.host = requestHost;
     }
 
-    if (isFormerHomepage) {
-      const homeUrl = new URL(nextUrl.toString());
-      homeUrl.pathname = `/${language}`;
-      response = NextResponse.redirect(homeUrl, 308);
-    } else {
-      nextUrl.pathname = `/${language}${pathname}`;
-      response = NextResponse.redirect(nextUrl, 308);
-    }
+    nextUrl.pathname = `/${language}${pathname}`;
+    response = NextResponse.redirect(nextUrl, 308);
   } else {
     response = NextResponse.next();
   }

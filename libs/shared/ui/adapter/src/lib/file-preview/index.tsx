@@ -23,7 +23,7 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
-} from "@sps/shared-ui-shadcn";
+} from "@sps/shared-ui-shadcn/dialog";
 import {
   cn,
   getFilePreviewKind,
