@@ -1,7 +1,7 @@
 "use client";
 import { memo } from "react";
 import { Component as Article } from "@sps/blog/models/article/frontend/component";
-import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/frontend/component";
+import { Component as View } from "./Component";
 import type { IClientComponentProps } from "./interface";
 
 export function Component(props: IClientComponentProps) {
@@ -60,43 +60,19 @@ export function Component(props: IClientComponentProps) {
     </p>
   );
   return (
-    <div
-      data-module="blog"
-      data-model="widget"
-      data-id={props.data.id}
-      data-variant={props.variant}
+    <View
+      data={props.data}
+      language={props.language}
+      variant={props.variant}
+      isServer={false}
       className={props.className}
+      widgetsToWebsiteBuilderModuleWidgets={
+        props.widgetsToWebsiteBuilderModuleWidgets
+      }
+      footer={footer}
     >
-      <WidgetsToWebsiteBuilderModuleWidgets
-        language={props.language}
-        isServer={false}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [{ column: "widgetId", method: "eq", value: props.data.id }],
-            },
-            orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
-          },
-        }}
-      >
-        {({ data }) =>
-          data?.map((link) => (
-            <WidgetsToWebsiteBuilderModuleWidgets
-              key={link.id}
-              isServer={false}
-              variant="default"
-              dataSource="props"
-              data={link}
-              language={props.language}
-              footer={footer}
-            >
-              {content}
-            </WidgetsToWebsiteBuilderModuleWidgets>
-          ))
-        }
-      </WidgetsToWebsiteBuilderModuleWidgets>
-    </div>
+      {content}
+    </View>
   );
 }
 const Row = memo(function Row(props: {

@@ -19,20 +19,20 @@ function PublicMedia(props: IComponentPropsExtended) {
   const isImage = Boolean(props.data.file && mimeType.startsWith("image/"));
   const isAudio = Boolean(
     props.data.file &&
-      (mimeType.startsWith("audio/") ||
-        isAudioOnlyWebm ||
-        (!mimeType &&
-          [
-            "aac",
-            "flac",
-            "m4a",
-            "mp3",
-            "oga",
-            "ogg",
-            "opus",
-            "wav",
-            "webm",
-          ].includes(extension))),
+    (mimeType.startsWith("audio/") ||
+      isAudioOnlyWebm ||
+      (!mimeType &&
+        [
+          "aac",
+          "flac",
+          "m4a",
+          "mp3",
+          "oga",
+          "ogg",
+          "opus",
+          "wav",
+          "webm",
+        ].includes(extension))),
   );
   const isVideo = Boolean(
     props.data.file && mimeType.startsWith("video/") && !isAudio,
@@ -77,6 +77,8 @@ function PublicMedia(props: IComponentPropsExtended) {
             props.className,
           )}
           sizes="100vw"
+          loading={props.prioritizeImage ? "eager" : undefined}
+          fetchPriority={props.prioritizeImage ? "high" : undefined}
         />
       ) : null}
 

@@ -29,13 +29,14 @@ export function App(props: IComponentProps) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
               <Channel
                 language={props.language}
-                key={index}
+                key={entity.id}
                 isServer={false}
                 variant="subscription"
+                dataSource="props"
                 data={entity}
               />
             );

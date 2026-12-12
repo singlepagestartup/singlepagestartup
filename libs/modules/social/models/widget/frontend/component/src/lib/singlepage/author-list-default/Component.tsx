@@ -1,14 +1,28 @@
-import Client from "./client";
-import type { IComponentPropsExtended } from "./interface";
-/** Public pagination runs in one client reader; only saved presentation inputs cross RSC. */
-export function Component(props: IComponentPropsExtended) {
+import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/social/relations/widgets-to-website-builder-module-widgets/frontend/component";
+import type { IViewProps } from "./interface";
+
+export function Component(props: IViewProps) {
   return (
-    <Client
-      isServer={false}
-      variant={props.variant}
-      data={props.data}
-      language={props.language}
+    <div
+      data-module="social"
+      data-model="widget"
+      data-id={props.data.id}
+      data-variant={props.variant}
       className={props.className}
-    />
+    >
+      {props.widgetsToWebsiteBuilderModuleWidgets?.map((link) => (
+        <WidgetsToWebsiteBuilderModuleWidgets
+          key={link.id}
+          isServer={props.isServer}
+          variant="default"
+          dataSource="props"
+          data={link}
+          language={props.language}
+          footer={props.footer}
+        >
+          {props.children}
+        </WidgetsToWebsiteBuilderModuleWidgets>
+      ))}
+    </div>
   );
 }

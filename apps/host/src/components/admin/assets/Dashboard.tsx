@@ -1,23 +1,95 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
-import { IComponentPropsExtended } from "../interface";
-import { AdminComponent as Agent } from "@sps/agent/frontend/component";
-import { AdminComponent as Host } from "@sps/host/frontend/component";
-import { AdminComponent as WebsiteBuilder } from "@sps/website-builder/frontend/component";
-import { AdminComponent as Billing } from "@sps/billing/frontend/component";
-import { AdminComponent as Broadcast } from "@sps/broadcast/frontend/component";
-import { AdminComponent as Crm } from "@sps/crm/frontend/component";
-import { AdminComponent as Ecommerce } from "@sps/ecommerce/frontend/component";
-import { AdminComponent as Blog } from "@sps/blog/frontend/component";
-import { AdminComponent as FileStorage } from "@sps/file-storage/frontend/component";
-import { AdminComponent as Notification } from "@sps/notification/frontend/component";
-import { AdminComponent as Rbac } from "@sps/rbac/frontend/component";
-import { AdminComponent as Analytic } from "@sps/analytic/frontend/component";
-import { AdminComponent as Startup } from "@sps/startup/frontend/component";
-import { AdminComponent as Social } from "@sps/social/frontend/component";
+import type { IComponentPropsExtended } from "../interface";
 import { Button as ShadcnButton } from "@sps/shared-ui-shadcn";
+
+const Agent = lazy(() =>
+  import("@sps/agent/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Host = lazy(() =>
+  import("@sps/host/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const WebsiteBuilder = lazy(() =>
+  import("@sps/website-builder/frontend/component").then(
+    ({ AdminComponent }) => ({
+      default: AdminComponent,
+    }),
+  ),
+);
+
+const Billing = lazy(() =>
+  import("@sps/billing/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Broadcast = lazy(() =>
+  import("@sps/broadcast/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Crm = lazy(() =>
+  import("@sps/crm/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Ecommerce = lazy(() =>
+  import("@sps/ecommerce/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Blog = lazy(() =>
+  import("@sps/blog/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const FileStorage = lazy(() =>
+  import("@sps/file-storage/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Notification = lazy(() =>
+  import("@sps/notification/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Rbac = lazy(() =>
+  import("@sps/rbac/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Analytic = lazy(() =>
+  import("@sps/analytic/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Startup = lazy(() =>
+  import("@sps/startup/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
+
+const Social = lazy(() =>
+  import("@sps/social/frontend/component").then(({ AdminComponent }) => ({
+    default: AdminComponent,
+  })),
+);
 
 export function Component(props: IComponentPropsExtended) {
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -160,63 +232,73 @@ export function Component(props: IComponentPropsExtended) {
                 />
               </div>
               <div className="bg-white rounded-b-lg">
-                {widget === "host" ? (
-                  <Host {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "sps-broradcast" ? (
-                  <Broadcast {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "website-builder" ? (
-                  <WebsiteBuilder
-                    {...props}
-                    isServer={false}
-                    variant="default"
-                  />
-                ) : null}
-                {widget === "file-storage" ? (
-                  <FileStorage {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "startup" ? (
-                  <Startup {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "blog" ? (
-                  <Blog {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "rbac" ? (
-                  <Rbac
-                    {...props}
-                    isServer={false}
-                    variant="default"
-                    executionHref={executionHref}
-                  />
-                ) : null}
-                {widget === "notification" ? (
-                  <Notification {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "billing" ? (
-                  <Billing
-                    {...props}
-                    isServer={false}
-                    variant="default"
-                    walletHref={walletHref}
-                    transactionHref={transactionHref}
-                  />
-                ) : null}
-                {widget === "crm" ? (
-                  <Crm {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "ecommerce" ? (
-                  <Ecommerce {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "agent" ? (
-                  <Agent {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "analytic" ? (
-                  <Analytic {...props} isServer={false} variant="default" />
-                ) : null}
-                {widget === "social" ? (
-                  <Social {...props} isServer={false} variant="default" />
-                ) : null}
+                <Suspense fallback={null}>
+                  {widget === "host" ? (
+                    <Host {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "sps-broradcast" ? (
+                    <Broadcast {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "website-builder" ? (
+                    <WebsiteBuilder
+                      {...props}
+                      isServer={false}
+                      variant="default"
+                    />
+                  ) : null}
+                  {widget === "file-storage" ? (
+                    <FileStorage
+                      {...props}
+                      isServer={false}
+                      variant="default"
+                    />
+                  ) : null}
+                  {widget === "startup" ? (
+                    <Startup {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "blog" ? (
+                    <Blog {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "rbac" ? (
+                    <Rbac
+                      {...props}
+                      isServer={false}
+                      variant="default"
+                      executionHref={executionHref}
+                    />
+                  ) : null}
+                  {widget === "notification" ? (
+                    <Notification
+                      {...props}
+                      isServer={false}
+                      variant="default"
+                    />
+                  ) : null}
+                  {widget === "billing" ? (
+                    <Billing
+                      {...props}
+                      isServer={false}
+                      variant="default"
+                      walletHref={walletHref}
+                      transactionHref={transactionHref}
+                    />
+                  ) : null}
+                  {widget === "crm" ? (
+                    <Crm {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "ecommerce" ? (
+                    <Ecommerce {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "agent" ? (
+                    <Agent {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "analytic" ? (
+                    <Analytic {...props} isServer={false} variant="default" />
+                  ) : null}
+                  {widget === "social" ? (
+                    <Social {...props} isServer={false} variant="default" />
+                  ) : null}
+                </Suspense>
               </div>
             </div>
           </div>

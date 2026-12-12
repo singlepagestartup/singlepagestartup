@@ -11,7 +11,7 @@ import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Component as Order } from "@sps/ecommerce/models/order/frontend/component";
-import { Component as PaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
+import { Component as BillingModulePaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
@@ -97,7 +97,7 @@ export function Component(props: IComponentPropsExtended) {
           form={form}
         />
 
-        <PaymentIntent
+        <BillingModulePaymentIntent
           language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"

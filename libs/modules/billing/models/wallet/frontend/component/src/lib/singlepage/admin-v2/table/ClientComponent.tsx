@@ -1,13 +1,13 @@
 "use client";
 
-import { Component as WalletComponent } from "@sps/billing/models/wallet/frontend/component";
+import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
 
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
 import {
   Provider,
   useAdminRecords,
 } from "@sps/billing/models/wallet/sdk/client";
-import type { IModel as Wallet } from "@sps/billing/models/wallet/sdk/model";
+import type { IModel as IWallet } from "@sps/billing/models/wallet/sdk/model";
 import { ScopedRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";
 import {
@@ -28,7 +28,7 @@ interface IWalletRowsProps extends Pick<
   IComponentProps,
   "language" | "walletHref" | "transactionHref"
 > {
-  rows: readonly Wallet[];
+  rows: readonly IWallet[];
 }
 
 function WalletRows({
@@ -40,7 +40,7 @@ function WalletRows({
   const detailsForm = useCallback(
     ({ data }: { data?: { id: string } }) =>
       data && (
-        <WalletComponent
+        <Wallet
           variant="admin-v2-details"
           isServer={false}
           language={language}
@@ -64,7 +64,7 @@ function WalletRows({
     },
     reactQueryOptions: { enabled: currencyIds.length > 0 },
   });
-  const columns = useMemo<IReadOnlyTableColumn<Wallet>[]>(() => {
+  const columns = useMemo<IReadOnlyTableColumn<IWallet>[]>(() => {
     const codes = new Map(
       currencies.isSuccess
         ? currencies.data?.map(({ id, slug }) => [id, slug.toUpperCase()])

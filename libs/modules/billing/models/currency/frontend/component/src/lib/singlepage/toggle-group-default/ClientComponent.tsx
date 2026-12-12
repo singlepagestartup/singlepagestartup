@@ -1,10 +1,10 @@
 "use client";
 
 import { cn } from "@sps/shared-frontend-client-utils";
-import { IComponentPropsExtended } from "./interface";
+import type { IClientComponentProps } from "./interface";
 import { FormField } from "@sps/ui-adapter";
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(props: IClientComponentProps) {
   return (
     <div
       data-module="billing"

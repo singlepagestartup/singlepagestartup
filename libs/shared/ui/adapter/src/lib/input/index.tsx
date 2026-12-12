@@ -1,27 +1,28 @@
 "use client";
 
+import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
+import { DatePicker } from "@sps/shared-ui-shadcn/date";
+import { DateTimePicker } from "@sps/shared-ui-shadcn/datetime";
+import { FileInputRoot } from "@sps/shared-ui-shadcn/file-input";
+import { FormControl } from "@sps/shared-ui-shadcn/form";
+import { Input } from "@sps/shared-ui-shadcn/input";
+import { Label } from "@sps/shared-ui-shadcn/label";
+import { MultipleFilesInput } from "@sps/shared-ui-shadcn/multiple-files-input";
+import { RadioGroup, RadioGroupItem } from "@sps/shared-ui-shadcn/radio-group";
 import {
-  DatePicker,
-  DateTimePicker,
-  FormControl,
-  Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  FileInputRoot,
-  MultipleFilesInput,
-  TipTap,
-  Checkbox,
-  RadioGroup,
-  RadioGroupItem,
-  Label,
+} from "@sps/shared-ui-shadcn/select";
+import {
   ToggleGroup,
   ToggleGroupItem,
-} from "@sps/shared-ui-shadcn";
+} from "@sps/shared-ui-shadcn/toggle-group";
 import { IComponentProps } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
+import { TipTap } from "../tiptap";
 import { Component as SelectWithSearch } from "./select-with-search/Component";
 
 const Placeholder = () => {

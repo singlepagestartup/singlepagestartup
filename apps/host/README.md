@@ -78,6 +78,64 @@ can exceed Next's fixed 5 MiB development static-path cache and repeat that
 expensive enumeration on each request. The URL enumeration API remains available
 for explicit consumers such as the sitemap.
 
+## Content signals in robots.txt
+
+The Host [robots.txt route](app/robots.txt/route.ts) builds the sitemap URL
+from the installation's public origin. By default, every installation also
+publishes `Content-Signal: search=yes, ai-input=yes, ai-train=yes`.
+
+The [Singlepage defaults](../../libs/shared/configuration/src/lib/robots/singlepage.ts)
+apply to all projects. Override individual values in
+[Startup](../../libs/shared/configuration/src/lib/robots/startup.ts).
+For example, set `aiTrain: false` in the exported object to publish
+`ai-train=no`. Set a value to `null` to omit that signal. Missing keys inherit
+the defaults. The other keys are `search` and `aiInput`.
+
+Rebuild Host after editing Startup. Check the public `/robots.txt` after
+deployment, including any [directives Cloudflare adds](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/).
+The signals express preferences for content use. API permissions and page
+visibility still control access.
+
+## Public MCP discovery
+
+Set `HOST_PUBLIC_MCP_URL` in the Host runtime environment to the installation's
+public HTTPS `/mcp` endpoint. For the standard deployer, set it in
+`tools/deployer/.env`. GitHub Actions uses `HOST_PUBLIC_MCP_URL` for production
+and `PREVIEW_HOST_PUBLIC_MCP_URL` for previews.
+
+The homepage advertises `/.well-known/ai-catalog.json` in its `Link` header.
+The catalog identifies the Host configured by `NEXT_PUBLIC_HOST_SERVICE_URL`
+and links to `/.well-known/mcp/server-card.json` on the MCP origin. Clients
+discover authentication through the MCP server.
+
+Host also serves `/.well-known/mcp/server-card.json`. This route fetches the
+public MCP card on demand and returns 502 if it cannot retrieve a valid card
+for the configured endpoint.
+
+Leave `HOST_PUBLIC_MCP_URL` empty to disable publication. Both discovery paths
+then return 404.
+
+### Local MCP discovery
+
+Run `./up.sh` from the repository root to prepare the development environment.
+The Host setup reads `MCP_SERVICE_PUBLIC_URL` from
+`apps/mcp/.env` and sets `HOST_PUBLIC_MCP_URL` in
+`apps/host/.env.development.local` when the endpoint is valid for the Host and
+the variable is unset. Setup preserves explicit Host settings, including an
+empty `HOST_PUBLIC_MCP_URL` that disables discovery.
+
+Run `npm run host:dev` for Host and `npm run mcp:http` separately for the MCP
+server. With the default local ports, read the catalog at
+`http://localhost:3000/.well-known/ai-catalog.json`. The catalog links to the
+MCP server card on `http://127.0.0.1:3001` by default.
+
+HTTP discovery requires `NODE_ENV=development` and loopback addresses for both
+`NEXT_PUBLIC_HOST_SERVICE_URL` and `HOST_PUBLIC_MCP_URL`. Use `localhost`,
+`127.0.0.1` or `[::1]`. A local override such as
+`HOST_PUBLIC_MCP_URL=http://localhost:3001` resolves to
+`http://localhost:3001/mcp`. A development tunnel uses the public HTTPS
+configuration above.
+
 ## Testing
 
 This repository uses a layered test strategy so developers can validate changes quickly without manual UI clicking.
@@ -153,12 +211,12 @@ Scenario suite layout is project/issue namespaced:
 
 ### Variant dispatcher pattern (`index.tsx` + `variants.ts`)
 
-Base pattern:
-
-- `singlepage/variants.ts` stores map `variant -> Component`
-- `src/lib/index.tsx` dynamically selects component:
-  - `const Comp = variants[props.variant]`
-  - `return <Comp {...(props as any)} />`
+The public entry point selects a component by `props.variant`. The registry
+combines the Singlepage entries with the project's Startup entries. When
+Startup replaces a key, the public props type must also exclude the Singlepage
+props for that key. Call the public component so a project's replacement wins.
+If two variants share a view, give each variant its own reader and reuse the
+view directly. Calling another public variant also applies its overrides.
 
 Examples:
 
@@ -172,12 +230,23 @@ Examples:
   - `.../file/frontend/component/src/lib/singlepage/variants.ts:8`
   - `.../file/frontend/component/src/lib/index.tsx:5`
 
-Scan:
-
-- `frontend/component/src/lib/index.tsx` with dynamic resolver: `146`
-- `frontend/component/src/lib/singlepage/variants.ts` map: `145`
+The [frontend variant generator](../../tools/plugins/sps-generator-plugin/src/generators/frontend-component-variant/generator.ts)
+supports both models and relations. Select `--level=singlepage` for a base
+variant or `--level=startup` for a project override.
 
 ### Wrapper pattern via shared frontend components
+
+Use `default` for a view of one record, `find` for lists and `find-by-id`
+for a render callback that receives a record by ID. The
+[Channel reader](../../libs/modules/broadcast/models/channel/frontend/component/src/lib/singlepage/find-by-id/index.tsx)
+binds the provider and two small SDK adapters to the shared reader.
+It keeps the current record visible while the client refreshes it.
+
+For an optional feature such as [wallet authentication](../../libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/authentication/ethereum-virtual-machine-default/ClientComponent.tsx),
+load the heavy implementation when the user reaches that feature. Check
+the scripts on the public landing page and the first interaction with the
+feature. A lazy wrapper around a component that mounts immediately may
+introduce an extra request on the first screen.
 
 Often a variant `index.tsx` is built as a thin wrapper:
 
@@ -308,6 +377,7 @@ Frontend scan (`apps/host + libs/modules/**/frontend`):
 
 - `@sps/shared-frontend-components/singlepage/default`
 - `@sps/shared-frontend-components/singlepage/find`
+- `@sps/shared-frontend-components/singlepage/find-by-id`
 - `@sps/shared-frontend-components/singlepage/admin/select-input*`
 - `@sps/shared-frontend-components/singlepage/admin/table*`
 - `@sps/shared-frontend-components/singlepage/admin/form*`

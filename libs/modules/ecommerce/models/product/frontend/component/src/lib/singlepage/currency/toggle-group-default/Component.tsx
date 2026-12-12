@@ -5,7 +5,7 @@ import { Component as ProductsToAttributes } from "@sps/ecommerce/relations/prod
 import { Component as AttributesToCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/frontend/component";
 import { Component as AttributeKey } from "@sps/ecommerce/models/attribute-key/frontend/component";
 import { Component as AttributeKeysToAttributes } from "@sps/ecommerce/relations/attribute-keys-to-attributes/frontend/component";
-import { Component as Currency } from "@sps/billing/models/currency/frontend/component";
+import { Component as BillingModuleCurrency } from "@sps/billing/models/currency/frontend/component";
 import {
   FormField,
   FormItem,
@@ -122,7 +122,7 @@ export function Component(props: IComponentPropsExtended) {
                                 }
                               />
                             ) : (
-                              <Currency
+                              <BillingModuleCurrency
                                 language={props.language}
                                 isServer={props.isServer}
                                 variant="find"
@@ -186,7 +186,7 @@ export function Component(props: IComponentPropsExtended) {
                                                   }
                                                   className="min-h-9 min-w-11 rounded-lg px-3 text-sm data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm"
                                                 >
-                                                  <Currency
+                                                  <BillingModuleCurrency
                                                     language={props.language}
                                                     isServer={props.isServer}
                                                     variant="symbol"
@@ -202,7 +202,7 @@ export function Component(props: IComponentPropsExtended) {
                                     </CurrencyAvailability>
                                   )
                                 }
-                              </Currency>
+                              </BillingModuleCurrency>
                             )
                           }
                         </AttributesToCurrencies>

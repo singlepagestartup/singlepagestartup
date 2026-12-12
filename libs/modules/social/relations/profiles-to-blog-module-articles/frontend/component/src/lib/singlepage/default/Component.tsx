@@ -1,6 +1,6 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as Article } from "@sps/blog/models/article/frontend/component";
+import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -15,7 +15,7 @@ export function Component(props: IComponentPropsExtended) {
         props.className,
       )}
     >
-      <Article
+      <BlogModuleArticle
         language={props.language}
         variant="find"
         isServer={props.isServer}
@@ -36,7 +36,7 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity) => {
             return (
-              <Article
+              <BlogModuleArticle
                 key={entity.id}
                 isServer={props.isServer}
                 variant="default"
@@ -47,7 +47,7 @@ export function Component(props: IComponentPropsExtended) {
             );
           });
         }}
-      </Article>
+      </BlogModuleArticle>
     </div>
   );
 }

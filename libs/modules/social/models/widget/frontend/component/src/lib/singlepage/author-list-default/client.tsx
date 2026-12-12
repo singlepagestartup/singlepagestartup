@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api as profileApi } from "@sps/social/models/profile/sdk/client";
+import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/social/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as ChildComponent } from "./ClientComponent";
 import { Skeleton } from "./Skeleton";
-import type { IComponentPropsExtended } from "./interface";
+import type { IClientReaderProps } from "./interface";
 
-/** The saved Widget uses the shared reader; this reader owns its paginated domain query. */
-export default function Client(props: IComponentPropsExtended) {
+export function Component(props: IClientReaderProps) {
   const [page, setPage] = useState(0);
   const limit = 12;
   const entries = profileApi.authorFind({
@@ -35,20 +35,37 @@ export default function Client(props: IComponentPropsExtended) {
     (entries.isError && !entries.data) ||
     (count.isError && count.data === undefined);
   return (
-    <ChildComponent
-      data={props.data}
+    <WidgetsToWebsiteBuilderModuleWidgets
       language={props.language}
-      variant={props.variant}
-      className={props.className}
-      entries={entries.data ?? []}
-      page={page}
-      pages={pages}
-      total={total}
-      fetching={entries.isFetching}
-      failed={failed}
-      onPrevious={previous}
-      onNext={next}
-      onRetry={retry}
-    />
+      isServer={false}
+      variant="find"
+      apiProps={{
+        params: {
+          filters: {
+            and: [{ column: "widgetId", method: "eq", value: props.data.id }],
+          },
+          orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
+        },
+      }}
+    >
+      {({ data }) => (
+        <ChildComponent
+          widgetsToWebsiteBuilderModuleWidgets={data}
+          data={props.data}
+          language={props.language}
+          variant={props.variant}
+          className={props.className}
+          entries={entries.data ?? []}
+          page={page}
+          pages={pages}
+          total={total}
+          fetching={entries.isFetching}
+          failed={failed}
+          onPrevious={previous}
+          onNext={next}
+          onRetry={retry}
+        />
+      )}
+    </WidgetsToWebsiteBuilderModuleWidgets>
   );
 }

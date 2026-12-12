@@ -143,6 +143,10 @@ const editor = (
   />
 );
 
+async function renderEditor(view = editor) {
+  return act(async () => render(view));
+}
+
 function detail(): IStoreProductDetail {
   return {
     product: {
@@ -260,10 +264,10 @@ function detail(): IStoreProductDetail {
   };
 }
 
-function editDescription(text: string) {
-  const field = screen.getByRole("textbox", {
+async function editDescription(text: string) {
+  const field = (await screen.findByRole("textbox", {
     name: "Description",
-  }) as HTMLElement & { editor: import("@tiptap/core").Editor };
+  })) as HTMLElement & { editor: import("@tiptap/core").Editor };
   const doc = {
     type: "doc",
     content: [
@@ -303,7 +307,7 @@ beforeEach(() => {
   mockUpdateRelation.mockResolvedValue(detail());
 });
 
-it("assigns the service funnel to the whole product in this store", () => {
+it("assigns the service funnel to the whole product in this store", async () => {
   const data = detail();
   data.product.kind = "service";
   data.workflow = {
@@ -311,7 +315,7 @@ it("assigns the service funnel to the whole product in this store", () => {
     options: [{ id: "funnel-a", slug: "work", title: "Design service" }],
   };
   mockRead.mockReturnValue({ data });
-  render(editor);
+  await renderEditor();
   fireEvent.change(screen.getByRole("combobox", { name: /Service funnel/ }), {
     target: { value: "funnel-a" },
   });
@@ -327,7 +331,7 @@ it("assigns the service funnel to the whole product in this store", () => {
   );
 });
 
-it("labels offers with their saved prices and only saves the selected offer's draft", () => {
+it("labels offers with their saved prices and only saves the selected offer's draft", async () => {
   const data = detail();
   data.offers = [
     {
@@ -367,7 +371,7 @@ it("labels offers with their saved prices and only saves the selected offer's dr
     },
   ];
   mockRead.mockReturnValue({ data });
-  render(editor);
+  await renderEditor();
 
   const select = screen.getByRole("combobox", { name: "Offer" });
   expect(select).toHaveAttribute("data-ui", "shadcn");
@@ -435,7 +439,7 @@ it("labels offers with their saved prices and only saves the selected offer's dr
   expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
-it("selects the open offer by default and keeps a closed offer selected after an explicit choice", () => {
+it("selects the open offer by default and keeps a closed offer selected after an explicit choice", async () => {
   const data = detail();
   const activeOffer = data.offers[0];
   data.offers = [
@@ -443,7 +447,7 @@ it("selects the open offer by default and keeps a closed offer selected after an
     activeOffer,
   ];
   mockRead.mockReturnValue({ data });
-  const { rerender } = render(editor);
+  const { rerender } = await renderEditor();
 
   const select = screen.getByRole("combobox", { name: "Offer" });
   expect(select).toHaveValue(activeOffer.id);
@@ -461,8 +465,8 @@ it("selects the open offer by default and keeps a closed offer selected after an
   expect(select).toHaveValue("closed-offer");
 });
 
-it("preserves translation drafts across tabs and sends only the edited locales and fields", () => {
-  render(editor);
+it("preserves translation drafts across tabs and sends only the edited locales and fields", async () => {
+  await renderEditor();
   const language = screen.getByRole("tab", { name: "English" });
   expect(language).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
@@ -475,9 +479,9 @@ it("preserves translation drafts across tabs and sends only the edited locales a
   });
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Обложка");
   expect(
-    screen.getByRole("textbox", { name: "Description" }),
+    await screen.findByRole("textbox", { name: "Description" }),
   ).toHaveTextContent("Старое описание");
-  const formatted = editDescription("Полное описание");
+  const formatted = await editDescription("Полное описание");
 
   chooseTab("Relations");
   expect(screen.getByRole("heading", { name: "Images" })).toBeVisible();
@@ -512,7 +516,7 @@ it("selects the exact offer for attributes while keeping shared product characte
   data.sharedProduct = true;
   data.offers.push({ ...data.offers[0], id: "offer-b", sku: "SKU-B" });
   mockRead.mockReturnValue({ data });
-  render(editor);
+  await renderEditor();
   chooseTab("Relations");
   expect(screen.getByRole("form", { name: "Colour" })).toBeVisible();
   fireEvent.change(
@@ -540,7 +544,7 @@ it("selects the exact offer for attributes while keeping shared product characte
 });
 
 it("shows catalog links and sends the selected attribute's offer ID when saving", async () => {
-  render(editor);
+  await renderEditor();
   chooseTab("Relations");
   expect(screen.getByText("Cover photo")).toHaveAttribute(
     "data-src",
@@ -626,7 +630,7 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   );
 });
 
-it("starts with a blank offer price and leaves the inherited price out of the editor", () => {
+it("starts with a blank offer price and leaves the inherited price out of the editor", async () => {
   const data = detail();
   data.productPrices = [
     {
@@ -639,7 +643,7 @@ it("starts with a blank offer price and leaves the inherited price out of the ed
     },
   ];
   mockRead.mockReturnValue({ data });
-  render(editor);
+  await renderEditor();
   const offer = screen.getByRole("region", { name: "Store offer" });
   expect(screen.queryByRole("heading", { name: "Product prices" })).toBeNull();
   expect(within(offer).queryByRole("combobox", { name: "Offer" })).toBeNull();
@@ -672,7 +676,7 @@ it("starts with a blank offer price and leaves the inherited price out of the ed
   );
 });
 
-it("stages a removal, permits undo and saves the visible revision with other price changes", () => {
+it("stages a removal, permits undo and saves the visible revision with other price changes", async () => {
   const data = detail();
   data.offers[0].prices = [
     {
@@ -698,7 +702,7 @@ it("stages a removal, permits undo and saves the visible revision with other pri
     symbol: "€",
   });
   mockRead.mockReturnValue({ data });
-  const { rerender } = render(editor);
+  const { rerender } = await renderEditor();
   const remove = screen.getByRole("button", { name: "Remove price · USD" });
   remove.focus();
   fireEvent.click(remove);
@@ -774,7 +778,7 @@ it("stages a removal, permits undo and saves the visible revision with other pri
   );
 });
 
-it("replaces the original currency and retains the changed amount on the same row", () => {
+it("replaces the original currency and retains the changed amount on the same row", async () => {
   const data = detail();
   data.offers[0].prices = [
     {
@@ -792,7 +796,7 @@ it("replaces the original currency and retains the changed amount on the same ro
     symbol: "€",
   });
   mockRead.mockReturnValue({ data });
-  render(editor);
+  await renderEditor();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
     target: { value: "600,50" },
@@ -829,7 +833,7 @@ it("replaces the original currency and retains the changed amount on the same ro
   );
 });
 
-it("hides legacy currency identifiers and keeps a formula offer's zero price in its work currency", () => {
+it("hides legacy currency identifiers and keeps a formula offer's zero price in its work currency", async () => {
   const data = detail();
   const currencyId = "f9c02c39-fe79-4df8-9d9d-a78360ee43f2";
   data.offers[0].billingMode = "formula";
@@ -845,7 +849,7 @@ it("hides legacy currency identifiers and keeps a formula offer's zero price in 
     },
   ];
   mockRead.mockReturnValue({ data });
-  render(cloneElement(editor, { language: "ru" }));
+  await renderEditor(cloneElement(editor, { language: "ru" }));
 
   const offer = screen.getByRole("region", { name: "Предложение магазина" });
   expect(offer).not.toHaveTextContent(currencyId);
@@ -868,7 +872,7 @@ it("hides legacy currency identifiers and keeps a formula offer's zero price in 
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
-it("lets managers change fixed prices paid in their own wallet currency", () => {
+it("lets managers change fixed prices paid in their own wallet currency", async () => {
   const data = detail();
   data.offers[0].prices = [
     {
@@ -881,7 +885,7 @@ it("lets managers change fixed prices paid in their own wallet currency", () => 
     },
   ];
   mockRead.mockReturnValue({ data });
-  render(editor);
+  await renderEditor();
   fireEvent.change(screen.getByRole("textbox", { name: "Price · Credits" }), {
     target: { value: "9" },
   });
@@ -921,7 +925,7 @@ it("retains changed translations when a conflict requires a fresh revision", asy
     .fn()
     .mockResolvedValue({ isSuccess: true, data: latest });
   mockRead.mockReturnValue({ data: initial, refetch });
-  const { rerender } = render(editor);
+  const { rerender } = await renderEditor();
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "My English title" },
   });
@@ -956,7 +960,7 @@ it("retains changed translations when a conflict requires a fresh revision", asy
   );
 });
 
-it("releases the product revision after reverting the last translation while keeping the offer draft", () => {
+it("releases the product revision after reverting the last translation while keeping the offer draft", async () => {
   const initial = detail();
   initial.offers[0].prices = [
     {
@@ -969,7 +973,7 @@ it("releases the product revision after reverting the last translation while kee
     },
   ];
   mockRead.mockReturnValue({ data: initial });
-  const { rerender } = render(editor);
+  const { rerender } = await renderEditor();
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "My draft title" },
   });
@@ -1047,7 +1051,7 @@ it.each(["relinked", "removed"])(
       .fn()
       .mockResolvedValue({ isSuccess: true, data: latest });
     mockRead.mockReturnValue({ data: initial, refetch });
-    const { rerender } = render(editor);
+    const { rerender } = await renderEditor();
     fireEvent.change(screen.getByRole("textbox", { name: "Price · RUB" }), {
       target: { value: "550" },
     });
@@ -1089,8 +1093,8 @@ it.each(["relinked", "removed"])(
   },
 );
 
-it("shows a title error only while clearing the last nonempty locale", () => {
-  render(cloneElement(editor, { language: "ru" }));
+it("shows a title error only while clearing the last nonempty locale", async () => {
+  await renderEditor(cloneElement(editor, { language: "ru" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Название" }), {
     target: { value: "" },
   });
@@ -1127,12 +1131,12 @@ it("shows a title error only while clearing the last nonempty locale", () => {
   );
 });
 
-it("lets an older unnamed product save a change to its description", () => {
+it("lets an older unnamed product save a change to its description", async () => {
   const data = detail();
   data.product.title = {};
   mockRead.mockReturnValue({ data });
-  render(editor);
-  const formatted = editDescription("Updated description");
+  await renderEditor();
+  const formatted = await editDescription("Updated description");
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(mockUpdate).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -1148,7 +1152,7 @@ it("lets an older unnamed product save a change to its description", () => {
 });
 
 it("moves a saved photo by dropping it on another photo", async () => {
-  render(editor);
+  await renderEditor();
   chooseTab("Relations");
   const source = screen.getByText("Alternate photo").closest("li")!;
   const target = screen.getByText("Cover photo").closest("li")!;
@@ -1176,7 +1180,7 @@ it("retains only unsaved photos after an interrupted multiple upload", async () 
     .mockResolvedValueOnce(detail())
     .mockRejectedValueOnce(new Error("failed"))
     .mockResolvedValue(detail());
-  render(editor);
+  await renderEditor();
   chooseTab("Relations");
   const first = new File(["a"], "first.png", { type: "image/png" });
   const second = new File(["b"], "second.png", { type: "image/png" });
@@ -1220,7 +1224,7 @@ it("opens one formula editor from the offer and saves the formula for that store
       ],
     },
   });
-  render(cloneElement(editor, { language: "ru" }));
+  await renderEditor(cloneElement(editor, { language: "ru" }));
   expect(mockCatalog).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Формула расчёта цены" }));
   const field = screen.getByRole("textbox", { name: "Формула расчёта цены" });
@@ -1260,7 +1264,7 @@ it.each(["unit_price * quantity", null])(
     const data = detail();
     data.offers[0].priceFormula = { expression: expected, editable: true };
     mockRead.mockReturnValue({ data });
-    render(editor);
+    await renderEditor();
     if (expected === null) {
       expect(
         screen.getByText(
@@ -1291,7 +1295,7 @@ it.each(["unit_price * quantity", null])(
   },
 );
 
-it("shows a read-only offer formula when the seller has view access", () => {
+it("shows a read-only offer formula when the seller has view access", async () => {
   const data = detail();
   data.sharedProduct = true;
   data.canEditProduct = false;
@@ -1300,7 +1304,7 @@ it("shows a read-only offer formula when the seller has view access", () => {
     editable: false,
   };
   mockRead.mockReturnValue({ data });
-  render(editor);
+  await renderEditor();
   chooseTab("Pricing formula");
 
   const field = screen.getByRole("textbox", { name: "Price formula" });
@@ -1309,8 +1313,8 @@ it("shows a read-only offer formula when the seller has view access", () => {
   expect(screen.queryByRole("button", { name: "Save formula" })).toBeNull();
 });
 
-it("keeps the draft and blocks a save when a background read changes its starting formula", () => {
-  const { rerender } = render(editor);
+it("keeps the draft and blocks a save when a background read changes its starting formula", async () => {
+  const { rerender } = await renderEditor();
   chooseTab("Pricing formula");
   const field = screen.getByRole("textbox", { name: "Price formula" });
   fireEvent.change(field, { target: { value: "unit_price * quantity * 3" } });
@@ -1349,7 +1353,7 @@ it("saves a fixed result price for the selected service without a reserve", asyn
     },
     refetch: jest.fn(),
   });
-  render(editor);
+  await renderEditor();
   chooseTab("Pricing formula");
   fireEvent.change(screen.getByLabelText("When the customer pays"), {
     target: { value: "fixed-result" },

@@ -9,6 +9,10 @@ import { Component as AdminV2SelectInput } from "./admin-v2/select-input";
 import { Component as AdminV2Form } from "./admin-v2/form";
 import { Component as Find } from "./find";
 import { Component as Default } from "./default";
+import {
+  Component as Assistant,
+  variant as assistantVariant,
+} from "./assistant";
 export const variants = {
   hidden: Hidden,
   "admin-select-input": AdminSelectInput,
@@ -21,5 +25,5 @@ export const variants = {
   "admin-v2-form": AdminV2Form,
   find: Find,
   default: Default,
-  assistant: Default,
+  [assistantVariant]: Assistant,
 };

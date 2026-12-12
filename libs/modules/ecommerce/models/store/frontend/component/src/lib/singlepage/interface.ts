@@ -14,6 +14,7 @@ import { IComponentProps as IAdminV2FormComponentProps } from "./admin-v2/form/i
 import { IComponentProps as IAdminV2Card } from "./admin-v2/card/interface";
 import { IComponentProps as IAdminV2SidebarItem } from "./admin-v2/sidebar-item/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
+import type { IComponentProps as IPrimaryComponentProps } from "./primary/interface";
 import { IComponentProps as IOverviewDefaultComponentProps } from "./overview-default/interface";
 
 import type { IComponentProps as IHeaderDefaultProps } from "./header-default/interface";
@@ -35,7 +36,7 @@ export type IComponentProps =
   | IAdminV2FormComponentProps
   | IAdminV2Card
   | IAdminV2SidebarItem
-  | IDefaultComponentProps<"primary">
   | IDefaultComponentProps
+  | IPrimaryComponentProps
   | IOverviewDefaultComponentProps
   | never;

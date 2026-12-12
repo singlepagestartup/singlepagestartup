@@ -6,14 +6,15 @@ import {
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 
 export const variant =
-  "subject-authentication-reset-password-form-default" as const;
+  "subject-authentication-email-and-password-reset-password-form-default" as const;
 
-export interface IComponentProps
-  extends IParentComponentProps<IModel, typeof variant> {}
+export interface IComponentProps extends IParentComponentProps<
+  IModel,
+  typeof variant
+> {}
 
-export interface IComponentPropsExtended
-  extends IParentComponentPropsExtended<
-    IModel,
-    typeof variant,
-    IComponentProps
-  > {}
+export interface IComponentPropsExtended extends IParentComponentPropsExtended<
+  IModel,
+  typeof variant,
+  IComponentProps
+> {}

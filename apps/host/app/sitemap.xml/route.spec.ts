@@ -23,6 +23,10 @@ jest.mock("@sps/shared-utils", () => ({
 
 const urls = api.urls as jest.Mock;
 
+beforeEach(() => {
+  urls.mockReset();
+});
+
 it("expands each shared Page to configured languages once and escapes XML characters in paths", async () => {
   urls.mockResolvedValue([
     { url: [], language: "ru" },
@@ -62,6 +66,66 @@ it.each([undefined, new Error("API unavailable")])(
   },
 );
 
+it("shares a pending enumeration across the root and a part, then reads fresh pages", async () => {
+  urls
+    .mockResolvedValueOnce([{ url: ["previous"] }])
+    .mockResolvedValueOnce([
+      { url: ["previous"], variant: "hidden" },
+      { url: ["current"] },
+    ]);
+
+  const [root, part] = await Promise.all([
+    GET(new Request("https://example.test/sitemap.xml")),
+    GET(new Request("https://example.test/sitemap.xml?part=1")),
+  ]);
+  expect(urls).toHaveBeenCalledTimes(1);
+  expect(root.status).toBe(200);
+  expect(part.status).toBe(200);
+  const previousXml = await root.text();
+  expect(previousXml).toContain("/en/previous</loc>");
+  expect(await part.text()).toBe(previousXml);
+
+  const next = await GET(new Request("https://example.test/sitemap.xml"));
+  const nextXml = await next.text();
+  expect(nextXml).toContain("/en/current</loc>");
+  expect(nextXml).not.toContain("/en/previous</loc>");
+  expect(urls).toHaveBeenCalledTimes(2);
+});
+
+it("shares an enumeration failure and retries on the next request", async () => {
+  urls
+    .mockRejectedValueOnce(new Error("API unavailable"))
+    .mockResolvedValueOnce([]);
+
+  const [root, part] = await Promise.all([
+    GET(new Request("https://example.test/sitemap.xml")),
+    GET(new Request("https://example.test/sitemap.xml?part=1")),
+  ]);
+  expect(urls).toHaveBeenCalledTimes(1);
+  for (const response of [root, part]) {
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("retry-after")).toBe("60");
+  }
+
+  const next = await GET(new Request("https://example.test/sitemap.xml"));
+  expect(next.status).toBe(200);
+  expect(urls).toHaveBeenCalledTimes(2);
+});
+
+it.each(["", "0", "01", "-1", "1.5", "1e2", "9007199254740992"])(
+  "rejects an invalid part number %j before calling the API",
+  async (part) => {
+    const response = await GET(
+      new Request(`https://example.test/sitemap.xml?part=${part}`),
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    expect(urls).not.toHaveBeenCalled();
+  },
+);
+
 it("splits a large sitemap into discoverable protocol-compliant parts", async () => {
   urls.mockResolvedValue(
     Array.from({ length: 50_001 }, (_, index) => ({
@@ -69,24 +133,20 @@ it("splits a large sitemap into discoverable protocol-compliant parts", async ()
       language: "ru",
     })),
   );
-  const index = await GET(new Request("https://example.test/sitemap.xml"));
+  const [index, first, second, third, outOfRange] = await Promise.all([
+    GET(new Request("https://example.test/sitemap.xml")),
+    GET(new Request("https://example.test/sitemap.xml?part=1")),
+    GET(new Request("https://example.test/sitemap.xml?part=2")),
+    GET(new Request("https://example.test/sitemap.xml?part=3")),
+    GET(new Request("https://example.test/sitemap.xml?part=4")),
+  ]);
+  expect(urls).toHaveBeenCalledTimes(1);
   expect(index.status).toBe(200);
   expect(await index.text()).toContain("sitemap.xml?part=2");
-  const first = await GET(
-    new Request("https://example.test/sitemap.xml?part=1"),
-  );
   expect((await first.text()).match(/<url>/g)).toHaveLength(50_000);
-  const second = await GET(
-    new Request("https://example.test/sitemap.xml?part=2"),
-  );
   expect((await second.text()).match(/<url>/g)).toHaveLength(50_000);
-  const third = await GET(
-    new Request("https://example.test/sitemap.xml?part=3"),
-  );
   expect((await third.text()).match(/<url>/g)).toHaveLength(2);
-  expect(
-    (await GET(new Request("https://example.test/sitemap.xml?part=4"))).status,
-  ).toBe(404);
+  expect(outOfRange.status).toBe(404);
 });
 
 it("filters indexing policy independently from the general available URL list", async () => {

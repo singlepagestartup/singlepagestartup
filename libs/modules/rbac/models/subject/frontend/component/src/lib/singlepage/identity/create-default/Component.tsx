@@ -1,6 +1,6 @@
 import { cn } from "@sps/shared-frontend-client-utils";
 import { IComponentPropsExtended } from "./interface";
-import { Component as EthereumVirtualMachineCreate } from "./actions/EthereumVirtualMachineCreate";
+import { Component as EthereumVirtualMachineCreate } from "./actions/ethereum-virtual-machine-create";
 
 export function Component(props: IComponentPropsExtended) {
   return (

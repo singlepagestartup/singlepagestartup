@@ -8,6 +8,11 @@ import { Component as AdminTable } from "./admin/table";
 import { Component as AdminSelectInput } from "./admin/select-input";
 import { Component as AdminForm } from "./admin/form";
 import { Component as Default } from "./default";
+import { Component as Extra, variant as extraVariant } from "./extra";
+import {
+  Component as Additional,
+  variant as additionalVariant,
+} from "./additional";
 import { Component as Hidden } from "./hidden";
 export const variants = {
   hidden: Hidden,
@@ -21,6 +26,6 @@ export const variants = {
   "admin-v2-select-input": AdminV2SelectInput,
   "admin-v2-form": AdminV2Form,
   default: Default,
-  additional: Default,
-  extra: Default,
+  [additionalVariant]: Additional,
+  [extraVariant]: Extra,
 };

@@ -98,7 +98,27 @@
         "./libs/shared/third-parties/src/lib/telegram/index.ts"
       ],
       "@sps/shared-ui-aceternity": ["./libs/shared/ui/aceternity/src/index.ts"],
-      "@sps/shared-ui-shadcn": ["./libs/shared/ui/shadcn/src/index.ts"],
+      "@sps/shared-ui-shadcn": [
+        "./libs/shared/ui/adapter/src/legacy-shadcn.ts"
+      ],
+      "@sps/shared-ui-shadcn/primitives": [
+        "./libs/shared/ui/shadcn/src/index.ts"
+      ],
+      "@sps/shared-ui-shadcn/tiptap": [
+        "./libs/shared/ui/adapter/src/lib/tiptap/legacy.ts"
+      ],
+      "@sps/shared-ui-shadcn/tiptap/index": [
+        "./libs/shared/ui/adapter/src/lib/tiptap/legacy.ts"
+      ],
+      "@sps/shared-ui-shadcn/tiptap/content": [
+        "./libs/shared/ui/adapter/src/lib/tiptap/content.tsx"
+      ],
+      "@sps/shared-ui-shadcn/tiptap/editor": [
+        "./libs/shared/ui/adapter/src/lib/tiptap/editor.tsx"
+      ],
+      "@sps/shared-ui-shadcn/tiptap/view": [
+        "./libs/shared/ui/adapter/src/lib/tiptap/index.ts"
+      ],
       "@sps/shared-ui-shadcn/*": ["./libs/shared/ui/shadcn/src/lib/*"],
       "@sps/shared-utils": ["./libs/shared/utils/src/index.ts"],
       "@sps/shared-utils/localized-text": ["./libs/shared/utils/src/lib/localized-text.ts"],
@@ -113,6 +133,12 @@
       "@sps/startup/*": ["./libs/modules/startup/*"],
       "@sps/ui-adapter/metadata-editor": [
         "./libs/shared/ui/adapter/src/lib/metadata-editor/index.tsx"
+      ],
+      "@sps/ui-adapter/tiptap": [
+        "./libs/shared/ui/adapter/src/lib/tiptap/index.ts"
+      ],
+      "@sps/ui-adapter/tiptap/content": [
+        "./libs/shared/ui/adapter/src/lib/tiptap/content.tsx"
       ],
       "@sps/ui-adapter/toast": [
         "./libs/shared/ui/adapter/src/lib/toast/index.tsx"
