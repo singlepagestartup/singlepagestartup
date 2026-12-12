@@ -15,7 +15,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route =
   "/api/website-builder/widgets-to-file-storage-module-files";
-export const variants = ["default", "hidden"] as const;
+export const variants = ["default", "priority-image", "hidden"] as const;
 export const query = {};
 export const options = {
   next: {

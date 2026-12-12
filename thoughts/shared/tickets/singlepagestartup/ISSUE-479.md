@@ -1,7 +1,7 @@
 ---
 repository: singlepagestartup
 issue_number: 479
-status: Research Needed
+status: Closed
 created: 2026-12-12
 ---
 
@@ -10,7 +10,7 @@ created: 2026-12-12
 ## Metadata
 
 **URL**: https://github.com/singlepagestartup/singlepagestartup/issues/479
-**Status**: Research Needed
+**Status**: Closed
 **Created**: 2026-12-12
 **Priority**: medium
 **Size**: small
@@ -29,4 +29,4 @@ created: 2026-12-12
 
 Сравнить LCP и переданные байты при ручной замене одного файла на тестовой странице. Не добавлять в SPS оптимизатор, фоновое перекодирование, обязательные лимиты или автоматическую замену оригиналов.
 
-Отложенная задача по итогам #478. Тип research, приоритет medium, размер small.
+12 декабря владелец перенёс работу с изображениями и приоритетом загрузки в [#478](https://github.com/singlepagestartup/singlepagestartup/issues/478). [Отдельная задача закрыта](https://github.com/singlepagestartup/singlepagestartup/issues/479#issuecomment-7652486301).

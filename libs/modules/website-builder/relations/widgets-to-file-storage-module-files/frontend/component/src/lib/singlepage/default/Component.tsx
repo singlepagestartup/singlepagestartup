@@ -39,6 +39,9 @@ export function Component(props: IComponentPropsExtended) {
                 dataSource="props"
                 data={entity}
                 language={props.language}
+                {...(entity.variant === "default" && props.prioritizeImage
+                  ? { prioritizeImage: true }
+                  : {})}
               />
             );
           });

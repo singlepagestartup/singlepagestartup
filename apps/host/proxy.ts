@@ -2,6 +2,8 @@ import { internationalization } from "@sps/shared-configuration";
 import {
   AI_CATALOG_MEDIA_TYPE,
   AI_CATALOG_PATH,
+  API_CATALOG_LINK,
+  API_CATALOG_PATH,
   MCP_SERVER_CARD_PATH,
   NEXT_PUBLIC_HOST_SERVICE_URL,
   resolveMcpDiscovery,
@@ -10,7 +12,11 @@ import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname === AI_CATALOG_PATH || pathname === MCP_SERVER_CARD_PATH) {
+  if (
+    pathname === AI_CATALOG_PATH ||
+    pathname === API_CATALOG_PATH ||
+    pathname === MCP_SERVER_CARD_PATH
+  ) {
     return NextResponse.next();
   }
 
@@ -25,14 +31,12 @@ export async function proxy(request: NextRequest) {
 
   const language = hasLanguagePrefix ? pathSegments[0] : defaultLanguage;
   const pagePath = hasLanguagePrefix ? pathSegments.slice(1) : pathSegments;
-  const catalogLink =
+  const publishDiscovery =
     pagePath.length === 0 &&
     resolveMcpDiscovery(
       NEXT_PUBLIC_HOST_SERVICE_URL,
       process.env.HOST_PUBLIC_MCP_URL,
-    )
-      ? `<${AI_CATALOG_PATH}>; rel="ai-catalog"; type="${AI_CATALOG_MEDIA_TYPE}"`
-      : undefined;
+    );
 
   let response: NextResponse;
   if (!hasLanguagePrefix) {
@@ -51,7 +55,13 @@ export async function proxy(request: NextRequest) {
     response = NextResponse.next();
   }
 
-  if (catalogLink) response.headers.append("Link", catalogLink);
+  if (publishDiscovery) {
+    response.headers.append(
+      "Link",
+      `<${AI_CATALOG_PATH}>; rel="ai-catalog"; type="${AI_CATALOG_MEDIA_TYPE}"`,
+    );
+    response.headers.append("Link", API_CATALOG_LINK);
+  }
   return response;
 }
 

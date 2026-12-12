@@ -107,28 +107,35 @@ export function Component(props: IComponentPropsExtended) {
               },
             }}
           >
-            {({ data }) =>
-              data?.length ? (
+            {({ data }) => {
+              if (!data?.length) return null;
+
+              const links = data.toSorted(
+                (a, b) =>
+                  a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
+              );
+              const priorityLink = links.find(
+                (link) => link.variant === "priority-image",
+              );
+
+              return (
                 <figure className="min-w-0 overflow-hidden rounded-3xl">
-                  {data
-                    .toSorted(
-                      (a, b) =>
-                        a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
-                    )
-                    .map((link) => (
-                      <WidgetsToFileStorageModuleFiles
-                        key={link.id}
-                        isServer={props.isServer}
-                        variant="default"
-                        dataSource="props"
-                        data={link}
-                        language={props.language}
-                        className="block min-w-0 [&_[data-model=file]]:w-full [&_img]:aspect-square [&_img]:h-auto [&_img]:w-full [&_img]:object-cover"
-                      />
-                    ))}
+                  {links.map((link) => (
+                    <WidgetsToFileStorageModuleFiles
+                      key={link.id}
+                      isServer={props.isServer}
+                      variant={
+                        link === priorityLink ? "priority-image" : "default"
+                      }
+                      dataSource="props"
+                      data={link}
+                      language={props.language}
+                      className="block min-w-0 [&_[data-model=file]]:w-full [&_img]:aspect-square [&_img]:h-auto [&_img]:w-full [&_img]:object-cover"
+                    />
+                  ))}
                 </figure>
-              ) : null
-            }
+              );
+            }}
           </WidgetsToFileStorageModuleFiles>
           <WidgetsToFeatures
             language={props.language}

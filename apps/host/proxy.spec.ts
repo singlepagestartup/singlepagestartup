@@ -5,7 +5,7 @@
  * When: locale proxy adds the default language prefix.
  * Then: redirects retain the public host, port, path and query parameters.
  */
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { proxy } from "./proxy";
 
 jest.mock("@sps/shared-configuration", () => ({
@@ -108,8 +108,14 @@ describe("Locale redirects preserve the browser origin", () => {
 });
 
 describe("public MCP discovery", () => {
+  const aiCatalogLink =
+    '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json"';
+  const apiCatalogLink =
+    '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"';
+
   it.each([
     "/.well-known/ai-catalog.json",
+    "/.well-known/api-catalog",
     "/.well-known/mcp/server-card.json",
   ])("passes %s through at the origin root", async (pathname) => {
     const response = await proxy(
@@ -129,7 +135,7 @@ describe("public MCP discovery", () => {
   });
 
   it.each([undefined, "", "http://connector.example/mcp"])(
-    "omits the catalog link for absent or invalid endpoint %s",
+    "omits both catalog links for absent or invalid endpoint %s",
     async (endpoint) => {
       jest.replaceProperty(process, "env", {
         ...process.env,
@@ -137,7 +143,7 @@ describe("public MCP discovery", () => {
         NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
         HOST_PUBLIC_MCP_URL: endpoint,
       });
-      for (const pathname of ["/", "/ru"]) {
+      for (const pathname of ["/", "/ru", "/en"]) {
         const response = await proxy(
           new NextRequest(`https://project.example${pathname}`),
         );
@@ -146,7 +152,7 @@ describe("public MCP discovery", () => {
     },
   );
 
-  it("advertises the catalog on the redirect and the localized homepage", async () => {
+  it("advertises both catalogs on the redirect and localized homepages", async () => {
     jest.replaceProperty(process, "env", {
       ...process.env,
       NODE_ENV: "production",
@@ -155,20 +161,27 @@ describe("public MCP discovery", () => {
     });
     const fetch = jest.spyOn(globalThis, "fetch");
     const root = await proxy(new NextRequest("https://project.example/"));
-    const home = await proxy(new NextRequest("https://project.example/ru"));
-    const child = await proxy(
-      new NextRequest("https://project.example/ru/about"),
-    );
 
     expect(root.status).toBe(308);
     expect(root.headers.get("location")).toBe("https://project.example/ru");
-    for (const response of [root, home]) {
+    expect(root.headers.get("link")).toBe(
+      `${aiCatalogLink}, ${apiCatalogLink}`,
+    );
+    for (const pathname of ["/ru", "/en"]) {
+      const response = await proxy(
+        new NextRequest(`https://project.example${pathname}`),
+      );
+      expect(response.headers.get("location")).toBeNull();
       expect(response.headers.get("link")).toBe(
-        '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json"',
+        `${aiCatalogLink}, ${apiCatalogLink}`,
       );
     }
-    expect(child.headers.get("link")).toBeNull();
-    for (const pathname of ["/framework", "/ru/framework", "/en/framework/"]) {
+    for (const pathname of [
+      "/ru/about",
+      "/framework",
+      "/ru/framework",
+      "/en/framework/",
+    ]) {
       const response = await proxy(
         new NextRequest(`https://project.example${pathname}`),
       );
@@ -177,7 +190,28 @@ describe("public MCP discovery", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("advertises a loopback MCP endpoint on the development homepage", async () => {
+  it("preserves existing Link and other headers when advertising catalogs", async () => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NODE_ENV: "production",
+      NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
+      HOST_PUBLIC_MCP_URL: "https://connector.example/mcp",
+    });
+    const preload = '</fonts/site.woff2>; rel="preload"; as="font"';
+    const next = new NextResponse(null, {
+      headers: { Link: preload, Vary: "RSC" },
+    });
+    jest.spyOn(NextResponse, "next").mockReturnValue(next);
+
+    const response = await proxy(new NextRequest("https://project.example/ru"));
+
+    expect(response.headers.get("link")).toBe(
+      `${preload}, ${aiCatalogLink}, ${apiCatalogLink}`,
+    );
+    expect(response.headers.get("vary")).toBe("RSC");
+  });
+
+  it("advertises both catalogs for a loopback MCP endpoint in development", async () => {
     jest.replaceProperty(process, "env", {
       ...process.env,
       NODE_ENV: "development",
@@ -187,7 +221,7 @@ describe("public MCP discovery", () => {
 
     const response = await proxy(new NextRequest("http://localhost:3000/ru"));
     expect(response.headers.get("link")).toBe(
-      '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json"',
+      `${aiCatalogLink}, ${apiCatalogLink}`,
     );
   });
 

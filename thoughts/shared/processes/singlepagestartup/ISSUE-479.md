@@ -3,9 +3,9 @@ issue_number: 479
 issue_title: "Подготовка изображений редактором и загрузка первого экрана"
 repository: singlepagestartup
 created_at: 2026-12-12T00:27:44Z
-last_updated: 2026-12-12T00:27:44Z
-status: active
-current_phase: create
+last_updated: 2026-12-12T13:39:58Z
+status: closed
+current_phase: complete
 ---
 
 # Process Log: ISSUE-479 - Подготовка изображений редактором и загрузка первого экрана
@@ -20,8 +20,8 @@ current_phase: create
 - Research: not_started
 - Plan: not_started
 - Implement: not_started
-- Current phase: create
-- Next step: core/10-research при возвращении к задаче.
+- Current phase: complete
+- Next step: продолжить проверку первого экрана в #478.
 
 ## Phase Notes
 
@@ -29,7 +29,7 @@ current_phase: create
 
 - Summary: Выделено из #478 по решению владельца.
 - Outputs: `thoughts/shared/tickets/singlepagestartup/ISSUE-479.md`, [GitHub #479](https://github.com/singlepagestartup/singlepagestartup/issues/479).
-- Notes: В текущую реализацию #478 не входит.
+- Notes: Владелец перенёс задачу в #478. [Причина закрытия](https://github.com/singlepagestartup/singlepagestartup/issues/479#issuecomment-7652486301).
 
 ### Research
 

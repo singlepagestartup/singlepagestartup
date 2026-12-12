@@ -721,8 +721,21 @@ export const mockSharedApiQueryClient = jest.requireMock(
 };
 
 jest.mock("@uiw/react-md-editor", () => {
-  return function MDEditorMock() {
-    return <textarea aria-label="markdown editor" />;
+  return {
+    __esModule: true,
+    default: function MDEditorMock({
+      value,
+      onChange,
+      textareaProps,
+    }: import("@uiw/react-md-editor").MDEditorProps) {
+      return (
+        <textarea
+          aria-label={textareaProps?.["aria-label"]}
+          value={value}
+          onChange={(event) => onChange?.(event.target.value)}
+        />
+      );
+    },
   };
 });
 

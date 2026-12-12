@@ -1,17 +1,17 @@
 {
   "id": "73225096-148c-430f-9522-a64c15ea2d96",
-  "file": "/file-storage/static/a92fe6445d52f309.png",
+  "file": "/file-storage/static/a92fe6445d52f309-1eba2e1638cf139f.webp",
   "containerClassName": "block w-full",
   "className": "h-auto max-h-none w-full object-contain",
   "createdAt": "2026-10-26T00:05:38.630Z",
-  "updatedAt": "2026-10-26T00:05:38.630Z",
+  "updatedAt": "2026-12-12T13:33:53.104Z",
   "variant": "default",
   "adminTitle": "Framework · billing",
   "width": 1254,
   "height": 1254,
   "alt": "",
-  "size": 933871,
-  "extension": "png",
-  "mimeType": "image/png",
+  "size": 37448,
+  "extension": "webp",
+  "mimeType": "image/webp",
   "slug": "framework-reviewed-billing-a00c228e0488"
 }

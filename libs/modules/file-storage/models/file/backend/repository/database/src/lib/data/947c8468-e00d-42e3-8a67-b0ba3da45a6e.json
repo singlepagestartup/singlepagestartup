@@ -1,17 +1,17 @@
 {
   "id": "947c8468-e00d-42e3-8a67-b0ba3da45a6e",
-  "file": "/file-storage/static/136740f1ef2465b3.png",
+  "file": "/file-storage/static/136740f1ef2465b3-6862c4f9ecaac0f2.webp",
   "containerClassName": "block w-full",
   "className": "h-auto max-h-none w-full object-contain",
   "createdAt": "2026-10-26T00:05:38.715Z",
-  "updatedAt": "2026-10-26T00:05:38.715Z",
+  "updatedAt": "2026-12-12T13:33:53.329Z",
   "variant": "default",
   "adminTitle": "Framework · pages",
   "width": 1254,
   "height": 1254,
   "alt": "",
-  "size": 1248556,
-  "extension": "png",
-  "mimeType": "image/png",
+  "size": 45698,
+  "extension": "webp",
+  "mimeType": "image/webp",
   "slug": "framework-reviewed-pages-8a6c1eb07d7f"
 }
