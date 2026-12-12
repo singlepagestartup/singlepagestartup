@@ -1,15 +1,28 @@
-import Client from "./client";
-import type { IComponentPropsExtended } from "./interface";
-/** Server callbacks stay server-side; the client consumer supplies its own port. */
-export function Component(props: IComponentPropsExtended) {
+import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/frontend/component";
+import type { IViewProps } from "./interface";
+
+export function Component(props: IViewProps) {
   return (
-    <Client
-      isServer={false}
-      variant={props.variant}
-      data={props.data}
-      language={props.language}
+    <div
+      data-module="blog"
+      data-model="widget"
+      data-id={props.data.id}
+      data-variant={props.variant}
       className={props.className}
-      renderAuthor={props.isServer ? undefined : props.renderAuthor}
-    />
+    >
+      {props.widgetsToWebsiteBuilderModuleWidgets?.map((link) => (
+        <WidgetsToWebsiteBuilderModuleWidgets
+          key={link.id}
+          isServer={props.isServer}
+          variant="default"
+          dataSource="props"
+          data={link}
+          language={props.language}
+          footer={props.footer}
+        >
+          {props.children}
+        </WidgetsToWebsiteBuilderModuleWidgets>
+      ))}
+    </div>
   );
 }

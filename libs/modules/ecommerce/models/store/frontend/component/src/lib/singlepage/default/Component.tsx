@@ -115,12 +115,14 @@ export function Component(props: IComponentPropsExtended) {
                                       <AttributeKey
                                         isServer={props.isServer}
                                         variant="default"
+                                        dataSource="props"
                                         data={attributeKey}
                                         language={props.language}
                                       />
                                       <StoresToAttributes
                                         isServer={props.isServer}
                                         variant="default"
+                                        dataSource="props"
                                         data={productToAttribute}
                                         attributeField={attributeKey.field}
                                         language={props.language}

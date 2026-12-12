@@ -1,3 +1,7 @@
-import { Component, variant } from "./singlepage/admin-v2-records";
+import { variants as singlepageVariants } from "./singlepage/variants";
+import { variants as startupVariants } from "./startup/variants";
 
-export const variants = { [variant]: Component };
+export const variants = {
+  ...singlepageVariants,
+  ...startupVariants,
+};

@@ -1,22 +1,21 @@
-import { Provider as ApiProvider } from "@sps/rbac/models/identity/sdk/client";
-import { IComponentProps } from "./interface";
-import Client from "./client";
-import Server from "./server";
-import { Skeleton } from "./Skeleton";
-import { Suspense } from "react";
-import { ErrorBoundary } from "@sps/ui-adapter";
-import { Error } from "./Error";
+import {
+  Provider,
+  api as clientApi,
+} from "@sps/rbac/models/identity/sdk/client";
+import { api as serverApi } from "@sps/rbac/models/identity/sdk/server";
+import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/default";
+import { Component as ChildComponent } from "./Component";
+import { type IComponentProps, type IModel, variant } from "./interface";
 
 export function Component(props: IComponentProps) {
-  const Comp: any = props.isServer ? Server : Client;
-
   return (
-    <ErrorBoundary>
-      <Suspense fallback={<Skeleton />}>
-        <ApiProvider>
-          <Comp {...props} />
-        </ApiProvider>
-      </Suspense>
-    </ErrorBoundary>
+    <ParentComponent<IModel, typeof variant, IComponentProps>
+      Component={ChildComponent}
+      Provider={Provider}
+      clientApi={clientApi}
+      serverApi={serverApi}
+      {...props}
+      isServer={false}
+    />
   );
 }

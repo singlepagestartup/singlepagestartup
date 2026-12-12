@@ -14,6 +14,7 @@ import { Component as AdminV2Form } from "./admin-v2/form";
 import { Component as AdminV2Card } from "./admin-v2/card";
 import { Component as AdminV2SidebarItem } from "./admin-v2/sidebar-item";
 import { Component as Default } from "./default";
+import { Component as Primary, variant as primaryVariant } from "./primary";
 import { Component as OverviewDefault } from "./overview-default";
 
 import { Component as HeaderDefault } from "./header-default";
@@ -35,7 +36,7 @@ export const variants = {
   "admin-v2-form": AdminV2Form,
   "admin-v2-card": AdminV2Card,
   "admin-v2-sidebar-item": AdminV2SidebarItem,
-  primary: Default,
+  [primaryVariant]: Primary,
   default: Default,
   "overview-default": OverviewDefault,
 };

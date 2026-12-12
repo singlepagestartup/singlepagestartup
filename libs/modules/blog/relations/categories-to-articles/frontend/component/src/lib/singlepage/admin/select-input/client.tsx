@@ -1,7 +1,7 @@
 "use client";
 import "client-only";
 
-import { Component } from "./Component";
+import { Component as ChildComponent } from "./Component";
 import { Skeleton } from "./Skeleton";
 import { Error } from "./Error";
 import { IComponentProps, variant, IModel } from "./interface";
@@ -13,7 +13,7 @@ export default function Client(props: IComponentProps) {
     <ParentComponent<IModel, typeof variant, any, IComponentProps>
       Error={Error}
       Skeleton={<Skeleton />}
-      Component={Component}
+      Component={ChildComponent}
       api={api}
       {...props}
     />

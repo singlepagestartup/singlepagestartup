@@ -1,11 +1,14 @@
-import { Component as WidgetsToFileStorageModuleFiles } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/frontend/component";
-import type { IComponentProps } from "./interface";
+import { Component as DefaultView } from "../default/Component";
+import type { IComponentPropsExtended } from "./interface";
 
-export function Component(props: IComponentProps) {
+export function Component(props: IComponentPropsExtended) {
   return (
-    <WidgetsToFileStorageModuleFiles
-      {...props}
+    <DefaultView
       variant="default"
+      data={props.data}
+      isServer={props.isServer}
+      language={props.language}
+      className={props.className}
       prioritizeImage
     />
   );

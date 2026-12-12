@@ -1,14 +1,20 @@
-import { IComponentProps } from "./interface";
-import Client from "./client";
-import Server from "./server";
-import { Provider as ApiProvider } from "@sps/broadcast/relations/channels-to-messages/sdk/client";
+import {
+  Provider,
+  api as clientApi,
+} from "@sps/broadcast/relations/channels-to-messages/sdk/client";
+import { api as serverApi } from "@sps/broadcast/relations/channels-to-messages/sdk/server";
+import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/find";
+import type { IComponentProps } from "./interface";
 
-export function Component(props: IComponentProps) {
-  const Comp: any = props.isServer ? Server : Client;
-
+export function Component({ set, ...props }: IComponentProps) {
   return (
-    <ApiProvider>
-      <Comp {...props} />
-    </ApiProvider>
+    <ParentComponent
+      Provider={Provider}
+      clientApi={clientApi}
+      serverApi={serverApi}
+      Skeleton={props.skeleton ?? <></>}
+      {...props}
+      set={props.isServer ? undefined : set}
+    />
   );
 }

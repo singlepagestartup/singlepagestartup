@@ -6,7 +6,7 @@ import {
   transformResponseItem,
 } from "@sps/shared-utils";
 import QueryString from "qs";
-import { Address, Hex } from "viem";
+import type { Address, Hex } from "viem";
 
 export interface IProps {
   host?: string;

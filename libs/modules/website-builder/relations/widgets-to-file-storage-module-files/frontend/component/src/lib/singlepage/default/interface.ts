@@ -10,9 +10,7 @@ export const variant = "default" as const;
 export interface IComponentProps extends IParentComponentProps<
   IModel,
   typeof variant
-> {
-  prioritizeImage?: boolean;
-}
+> {}
 
 export interface IComponentPropsExtended extends IParentComponentPropsExtended<
   IModel,

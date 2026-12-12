@@ -1,6 +1,6 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -15,7 +15,7 @@ export function Component(props: IComponentPropsExtended) {
         props.className,
       )}
     >
-      <Product
+      <EcommerceModuleProduct
         language={props.language}
         variant="find"
         isServer={props.isServer}
@@ -36,7 +36,7 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity, index) => {
             return (
-              <Product
+              <EcommerceModuleProduct
                 key={index}
                 isServer={props.isServer}
                 variant={entity.variant as any}
@@ -46,7 +46,7 @@ export function Component(props: IComponentPropsExtended) {
             );
           });
         }}
-      </Product>
+      </EcommerceModuleProduct>
     </div>
   );
 }

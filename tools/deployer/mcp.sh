@@ -92,6 +92,18 @@ configure_mcp_clients() {
         --output-dir "${MCP_CLIENT_CONFIG_OUTPUT_DIR:-$PWD/../../.artifacts/mcp-client-configs}"
 }
 
+configure_mcp_dns_aid() {
+    local STATE="$1"
+    local HOST_SERVICE_SUBDOMAIN PROJECT_NAME ROOT_CLOUDFLARE_ACCOUNT_EMAIL ROOT_CLOUDFLARE_ACCOUNT_API_KEY
+    HOST_SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "HOST_SERVICE_SUBDOMAIN") || return 1
+    PROJECT_NAME=$(get_env "$BASH_SOURCE" "PROJECT_NAME") || return 1
+    ROOT_CLOUDFLARE_ACCOUNT_EMAIL=$(get_env "$BASH_SOURCE" "ROOT_CLOUDFLARE_ACCOUNT_EMAIL") || return 1
+    ROOT_CLOUDFLARE_ACCOUNT_API_KEY=$(get_env "$BASH_SOURCE" "ROOT_CLOUDFLARE_ACCOUNT_API_KEY") || return 1
+    ansible_with_vars ./cloudflare/mcp_dns_aid.yaml \
+        STATE DOMAIN SERVICE_URL HOST_SERVICE_SUBDOMAIN HOST_PUBLIC_MCP_URL PROJECT_NAME ENVIRONMENT_TYPE \
+        ROOT_CLOUDFLARE_ACCOUNT_EMAIL ROOT_CLOUDFLARE_ACCOUNT_API_KEY
+}
+
 if [ "$1" != "down" ]
 then
     configure_mcp_clients --check-clients || exit 1
@@ -110,11 +122,13 @@ then
         SERVICE_URL ENVIRONMENT_TYPE && \
     ansible_with_vars ./mcp/fill_github.yaml \
         GITHUB_TOKEN GITHUB_REPOSITORY PORTAINER_URL SERVICE_URL ENVIRONMENT_TYPE && \
-    configure_mcp_clients --write-clients
+    configure_mcp_clients --write-clients && \
+    configure_mcp_dns_aid present
 else
     ansible_with_vars ./mcp/clear_github.yaml \
         GITHUB_TOKEN GITHUB_REPOSITORY ENVIRONMENT_TYPE && \
     ansible_with_vars ./mcp/delete_mcp.yaml \
         SERVICE_NAME && \
-    ./domain.sh down $SERVICE_URL $SERVICE_A
+    ./domain.sh down $SERVICE_URL $SERVICE_A && \
+    configure_mcp_dns_aid absent
 fi

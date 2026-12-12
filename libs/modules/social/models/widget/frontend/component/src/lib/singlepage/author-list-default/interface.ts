@@ -1,4 +1,7 @@
+export type { IModel } from "@sps/social/models/widget/sdk/model";
 import type { IModel } from "@sps/social/models/widget/sdk/model";
+import type { IModel as IWidgetsToWebsiteBuilderModuleWidgets } from "@sps/social/relations/widgets-to-website-builder-module-widgets/sdk/model";
+import type { ReactNode } from "react";
 import type {
   IComponentProps as IParent,
   IComponentPropsExtended as IParentExtended,
@@ -6,13 +9,27 @@ import type {
 import type { IResult } from "@sps/social/models/profile/sdk/client";
 export const variant = "author-list-default" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {}
-export interface IComponentPropsExtended
-  extends IParentExtended<IModel, typeof variant, IComponentProps> {}
-export interface IClientComponentProps
-  extends Pick<
-    IComponentPropsExtended,
-    "data" | "language" | "variant" | "className"
-  > {
+export interface IComponentPropsExtended extends IParentExtended<
+  IModel,
+  typeof variant,
+  IComponentProps
+> {}
+export interface IClientReaderProps extends Pick<
+  IComponentPropsExtended,
+  "data" | "language" | "variant" | "className"
+> {}
+export interface IViewProps extends Pick<
+  IComponentPropsExtended,
+  "data" | "language" | "variant" | "className" | "isServer"
+> {
+  widgetsToWebsiteBuilderModuleWidgets:
+    IWidgetsToWebsiteBuilderModuleWidgets[] | undefined;
+  children: ReactNode;
+  footer?: ReactNode;
+}
+
+export interface IClientComponentProps extends IClientReaderProps {
+  widgetsToWebsiteBuilderModuleWidgets: IViewProps["widgetsToWebsiteBuilderModuleWidgets"];
   entries: IResult["IAuthorFindResult"];
   page: number;
   pages: number;

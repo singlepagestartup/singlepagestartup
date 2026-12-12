@@ -7,7 +7,9 @@
  */
 
 import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
-import { Tree } from "@nx/devkit";
+import { generateFiles, Tree } from "@nx/devkit";
+import path from "node:path";
+import ts from "typescript";
 import { frontendComponentVariantGenerator } from "./generator";
 
 describe("GIVEN: existing frontend component registries", () => {
@@ -118,7 +120,207 @@ describe("GIVEN: existing frontend component registries", () => {
     expect(tree.exists(componentPath)).toBe(false);
     expect(readTreeFile(tree, variantsPath)).not.toContain('"admin-v2-table"');
   });
+  it.each([
+    { type: "model", entity: "category" },
+    { type: "relation", entity: "categories-to-products" },
+  ] as const)(
+    "generates a typed find-by-id for a $type and registers startup overrides",
+    async ({ type, entity }) => {
+      const tree = createTreeWithEmptyWorkspace();
+      const entityDirectory = type === "model" ? "models" : "relations";
+      const entityPlaceholder = type === "model" ? "[model]" : "[relation]";
+      const componentRoot = `libs/modules/ecommerce/${entityDirectory}/${entity}/frontend/component`;
+      const source = `${componentRoot}/src`;
+      const templates = path.join(
+        __dirname,
+        "../../coder/root/libs/modules/[module]",
+        entityDirectory,
+        entityPlaceholder,
+        "frontend/component/files",
+      );
+      generateFiles(tree, templates, componentRoot, { template: "" });
+
+      const variant = {
+        action: "create",
+        entity,
+        type,
+        module: "ecommerce",
+        template: "find-by-id",
+      } as const;
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        level: "singlepage",
+        name: "find-by-id",
+        path: "find-by-id",
+      });
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        level: "singlepage",
+        name: "other-record",
+        path: "other-record",
+      });
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        level: "startup",
+        name: "find-by-id",
+        path: "find-by-id",
+      });
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        level: "startup",
+        name: "custom record",
+        path: "custom-record",
+      });
+
+      const override = `${source}/lib/startup/find-by-id/interface.ts`;
+      tree.write(
+        override,
+        readTreeFile(tree, override).replace(
+          "extends IParentComponentProps<IModel, typeof variant> {}",
+          "extends IParentComponentProps<IModel, typeof variant> { startupLabel: string; }",
+        ),
+      );
+      const base = `${source}/lib/singlepage/find-by-id`;
+      expect(readTreeFile(tree, `${base}/index.tsx`)).toContain(
+        '@sps/shared-frontend-components/singlepage/find-by-id"',
+      );
+      expect(readTreeFile(tree, `${base}/client.tsx`)).toContain(
+        `@sps/ecommerce/${entityDirectory}/${entity}/sdk/client`,
+      );
+      expect(readTreeFile(tree, `${base}/server.tsx`)).toContain(
+        `@sps/ecommerce/${entityDirectory}/${entity}/sdk/server`,
+      );
+      expect(readTreeFile(tree, `${source}/lib/startup/variants.ts`)).toContain(
+        '"custom-record":CustomRecord',
+      );
+      expect(
+        readTreeFile(tree, `${source}/lib/startup/custom-record/interface.ts`),
+      ).toContain('export const variant = "custom-record" as const');
+
+      expectGeneratedContract(
+        tree,
+        source,
+        `@sps/ecommerce/${entityDirectory}/${entity}/sdk`,
+      );
+    },
+  );
 });
+
+function expectGeneratedContract(tree: Tree, source: string, sdk: string) {
+  const virtualRoot = path.resolve(tree.root, source);
+  const declarations = path.join(virtualRoot, "externals.d.ts");
+  const consumer = path.join(virtualRoot, "consumer.ts");
+  const files = new Map([
+    [
+      declarations,
+      `
+      declare module "client-only";
+      declare module "server-only";
+      declare module "${sdk}/model" { export interface IModel { id: string } }
+      declare module "${sdk}/client" { export const api: any, Provider: any }
+      declare module "${sdk}/server" { export const api: any }
+      declare module "@sps/shared-frontend-components/singlepage/hidden/interface" {
+        export interface IComponentProps { variant: "hidden" }
+      }
+      declare module "@sps/shared-frontend-components/singlepage/hidden" {
+        export const Component: any;
+      }
+      declare module "@sps/shared-frontend-components/singlepage/find-by-id" {
+        export const Component: any;
+      }
+      declare module "@sps/shared-frontend-components/singlepage/find-by-id/client" {
+        export const Component: any;
+      }
+      declare module "@sps/shared-frontend-components/singlepage/find-by-id/server" {
+        export const Component: any;
+      }
+      declare module "react" {
+        export type ReactNode = unknown;
+        export type Dispatch<T> = (value: T) => void;
+        export type SetStateAction<T> = T | ((previous: T) => T);
+      }
+      declare module "@sps/ui-adapter" {
+        export interface ISpsComponentBase { language: string; isServer: boolean }
+      }
+    `,
+    ],
+    [
+      consumer,
+      `
+      import { Component, type IComponentProps } from "./index";
+      import { variants } from "./lib/variants";
+      const inputs = { language: "en", isServer: false, id: "record-id" };
+      const replacement: IComponentProps = { ...inputs, variant: "find-by-id", startupLabel: "custom" };
+      Component(replacement);
+      Component({ ...inputs, variant: "other-record" });
+      Component({ ...inputs, variant: "custom-record", children: ({ data }) => data?.id });
+      // @ts-expect-error The public contract requires the startup prop for the replaced variant.
+      Component({ ...inputs, variant: "find-by-id" });
+      // @ts-expect-error The startup record has its own discriminant.
+      Component({ ...inputs, variant: "custom record" });
+      variants["find-by-id"](replacement);
+      // @ts-expect-error The effective registry also selects the startup component.
+      variants["find-by-id"]({ ...inputs, variant: "find-by-id" });
+    `,
+    ],
+  ]);
+  const options: ts.CompilerOptions = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    types: [],
+    jsx: ts.JsxEmit.Preserve,
+    paths: {
+      "@sps/shared-frontend-components/singlepage/find-by-id/interface": [
+        path.resolve(
+          __dirname,
+          "../../../../../../libs/shared/frontend/components/src/lib/singlepage/find-by-id/interface.ts",
+        ),
+      ],
+    },
+  };
+  const host = ts.createCompilerHost(options);
+  const { directoryExists, fileExists, readFile, getSourceFile } = host;
+  const virtualPath = (file: string) => path.relative(tree.root, file);
+  const isGenerated = (file: string) =>
+    file.startsWith(`${virtualRoot}${path.sep}`);
+  const content = (file: string) =>
+    files.get(file) ??
+    (isGenerated(file)
+      ? tree.read(virtualPath(file))?.toString("utf8")
+      : undefined);
+  host.directoryExists = (directory) =>
+    directory.startsWith(virtualRoot) || Boolean(directoryExists?.(directory));
+  host.fileExists = (file) =>
+    files.has(file) ||
+    (isGenerated(file) && tree.exists(virtualPath(file))) ||
+    fileExists(file);
+  host.readFile = (file) => content(file) ?? readFile(file);
+  host.getSourceFile = (
+    file,
+    languageVersion,
+    onError,
+    shouldCreateNewSourceFile,
+  ) => {
+    const sourceText = content(file);
+    return sourceText !== undefined
+      ? ts.createSourceFile(file, sourceText, languageVersion, true)
+      : getSourceFile(
+          file,
+          languageVersion,
+          onError,
+          shouldCreateNewSourceFile,
+        );
+  };
+  const program = ts.createProgram([consumer, declarations], options, host);
+  expect(
+    ts
+      .getPreEmitDiagnostics(program)
+      .map(({ messageText }) =>
+        ts.flattenDiagnosticMessageText(messageText, "\n"),
+      ),
+  ).toEqual([]);
+}
 
 function seedModelComponent(tree: Tree) {
   tree.write(

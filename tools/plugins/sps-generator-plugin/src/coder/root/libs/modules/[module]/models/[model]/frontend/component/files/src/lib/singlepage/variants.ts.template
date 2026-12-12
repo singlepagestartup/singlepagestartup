@@ -1,3 +1,4 @@
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
 export const variants = {
-  hidden: Hidden,};
+  hidden: Hidden,
+};

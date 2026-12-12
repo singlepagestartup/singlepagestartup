@@ -21,8 +21,8 @@ import {
 import { ReceiptEmail } from "../../../../ecommerce-module/order/checkout-default/ReceiptEmail";
 import { CheckoutForm } from "../../../../ecommerce-module/order/checkout-default/CheckoutForm";
 import { FormField } from "@sps/ui-adapter";
-import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
-import { Component as Store } from "@sps/ecommerce/models/store/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
+import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ArrowRight, CreditCard } from "lucide-react";
 import type {
@@ -69,7 +69,7 @@ function CheckoutPrice(props: ICheckoutPriceProps) {
         {props.language === "ru" ? "Цена за единицу" : "Unit price"}
       </span>
       <div className="flex items-center gap-2 font-semibold">
-        <Store
+        <EcommerceModuleStore
           isServer={false}
           variant="product-price-default"
           product={props.product}
@@ -365,7 +365,7 @@ export function Component(props: IComponentPropsExtended) {
                     <p className="mb-2 text-xs font-medium text-muted-foreground">
                       {props.language === "ru" ? "Валюта" : "Currency"}
                     </p>
-                    <Product
+                    <EcommerceModuleProduct
                       language={props.language}
                       isServer={false}
                       variant="currency-toggle-group-default"

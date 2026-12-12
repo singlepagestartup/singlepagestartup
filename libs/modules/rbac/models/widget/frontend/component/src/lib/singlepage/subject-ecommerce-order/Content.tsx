@@ -1,12 +1,12 @@
 "use client";
 
-import { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as EcommerceModuleOrder } from "@sps/ecommerce/models/order/frontend/component";
 import { IContentProps } from "./interface";
 
 export function Component(props: IContentProps) {
   return (
-    <RbacModuleSubject
+    <Subject
       language={props.language}
       isServer={false}
       variant="authentication-me-default"
@@ -17,7 +17,7 @@ export function Component(props: IContentProps) {
         }
 
         return (
-          <RbacModuleSubject
+          <Subject
             isServer={false}
             variant="ecommerce-module-order-list-default"
             data={subject}
@@ -39,7 +39,7 @@ export function Component(props: IContentProps) {
             {({ data: ecommerceModuleOrders }) => {
               return ecommerceModuleOrders?.map((ecommerceModuleOrder) => {
                 return (
-                  <RbacModuleSubject
+                  <Subject
                     key={ecommerceModuleOrder.id}
                     isServer={false}
                     variant="ecommerce-module-order-list-orders-to-products-default"
@@ -71,13 +71,13 @@ export function Component(props: IContentProps) {
                         />
                       );
                     }}
-                  </RbacModuleSubject>
+                  </Subject>
                 );
               });
             }}
-          </RbacModuleSubject>
+          </Subject>
         );
       }}
-    </RbacModuleSubject>
+    </Subject>
   );
 }

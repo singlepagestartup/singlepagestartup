@@ -1,6 +1,6 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as Source } from "@sps/knowledge/models/source/frontend/component";
+import { Component as KnowledgeModuleSource } from "@sps/knowledge/models/source/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -11,7 +11,7 @@ export function Component(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
-      <Source
+      <KnowledgeModuleSource
         language={props.language}
         variant="find"
         isServer={props.isServer}
@@ -32,7 +32,7 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity, index) => {
             return (
-              <Source
+              <KnowledgeModuleSource
                 key={index}
                 isServer={props.isServer}
                 variant={entity.variant as any}
@@ -42,7 +42,7 @@ export function Component(props: IComponentPropsExtended) {
             );
           });
         }}
-      </Source>
+      </KnowledgeModuleSource>
     </div>
   );
 }

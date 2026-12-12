@@ -142,10 +142,11 @@ export class Coder {
       templateParams: {
         template: "",
         template_name: props.template,
-        variant: props.name,
+        variant: variantNameStyled.kebabCased.base,
         module_name: moduleName,
         model_name: modelName,
         level: props.level,
+        sdk_api_name: `${modelNameStyled.propertyCased.base}Api`,
         sdk_client_import_path: sdkClientImportPath,
         sdk_server_import_path: sdkServerImportPath,
         offset_from_root: offsetFromRootProject,
@@ -789,9 +790,10 @@ export class ExportInterface extends RegexCreator {
     const place = "export type IComponentProps =";
     const placeRegex = new RegExp(`export type IComponentProps =${space}[|]?`);
 
-    const content = `I${props.pascalCasedVariant}ComponentProps |`;
+    const member = `I${props.pascalCasedVariant}ComponentProps`;
+    const content = ` ${member} |`;
     const contentRegex = new RegExp(
-      `I${props.pascalCasedVariant}ComponentProps${space}[|]`,
+      `${member}${space}[|]|[|]${space}${member}(?=${space};)`,
     );
 
     super({

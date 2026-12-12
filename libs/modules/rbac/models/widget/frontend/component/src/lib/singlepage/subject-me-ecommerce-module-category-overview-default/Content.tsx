@@ -1,16 +1,16 @@
 import { Component as CollectionSkeleton } from "./Skeleton";
 import { notFound } from "next/navigation";
-import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
-import { Component as Store } from "@sps/ecommerce/models/store/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
+import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as CategoriesToProducts } from "@sps/ecommerce/relations/categories-to-products/frontend/component";
 import { Component as StoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
-import { Component as Category } from "@sps/ecommerce/models/category/frontend/component";
+import { Component as EcommerceModuleCategory } from "@sps/ecommerce/models/category/frontend/component";
 import type { IContentProps } from "./interface";
 export function Component(props: IContentProps) {
   if (!props.ecommerceModuleCategorySlug) return null;
   return (
-    <Category
+    <EcommerceModuleCategory
       language={props.language}
       isServer={props.isServer}
       variant="find"
@@ -32,7 +32,7 @@ export function Component(props: IContentProps) {
       {({ data: categories }) => {
         if (categories?.length === 0) notFound();
         return categories?.map((category) => (
-          <Category
+          <EcommerceModuleCategory
             key={category.id}
             isServer={props.isServer}
             variant="overview-default"
@@ -70,7 +70,7 @@ export function Component(props: IContentProps) {
                   links?.length ? (
                     <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
                       {links.map((link) => (
-                        <Product
+                        <EcommerceModuleProduct
                           language={props.language}
                           key={link.id}
                           isServer={props.isServer}
@@ -113,7 +113,7 @@ export function Component(props: IContentProps) {
                                 {({ data: storeLinks }) =>
                                   storeLinks?.length ? (
                                     storeLinks.map((storeLink) => (
-                                      <Store
+                                      <EcommerceModuleStore
                                         language={props.language}
                                         key={storeLink.id}
                                         isServer={props.isServer}
@@ -144,7 +144,7 @@ export function Component(props: IContentProps) {
                                             />
                                           ))
                                         }
-                                      </Store>
+                                      </EcommerceModuleStore>
                                     ))
                                   ) : (
                                     <Subject
@@ -158,7 +158,7 @@ export function Component(props: IContentProps) {
                               </StoresToProducts>
                             ))
                           }
-                        </Product>
+                        </EcommerceModuleProduct>
                       ))}
                     </div>
                   ) : (
@@ -174,9 +174,9 @@ export function Component(props: IContentProps) {
                 }
               </CategoriesToProducts>
             </section>
-          </Category>
+          </EcommerceModuleCategory>
         ));
       }}
-    </Category>
+    </EcommerceModuleCategory>
   );
 }

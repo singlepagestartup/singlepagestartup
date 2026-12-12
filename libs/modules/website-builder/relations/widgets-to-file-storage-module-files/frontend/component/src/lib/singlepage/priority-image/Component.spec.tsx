@@ -1,12 +1,18 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import type { PropsWithChildren } from "react";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { Component as WidgetsToFileStorageModuleFiles } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/frontend/component";
 import { variants } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/model";
 import type { IModel } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/model";
 import type { IComponentProps as IDefaultProps } from "../default/interface";
+import type { IComponentProps as IPriorityImageProps } from "./interface";
 
 const mockStartupDefault = jest.fn();
+const mockStartupPriority = jest.fn();
 const mockFileLookup = jest.fn();
 const mockFileRender = jest.fn();
+const mockProvider = jest.fn(({ children }: PropsWithChildren) => children);
+const mockClientFindById = jest.fn();
+const mockServerFindById = jest.fn();
 
 jest.mock("../../startup/variants", () => ({
   variants: {
@@ -14,6 +20,11 @@ jest.mock("../../startup/variants", () => ({
       mockStartupDefault(props);
       const { Component: Default } = jest.requireActual("../default");
       return <Default {...props} />;
+    },
+    "priority-image": (props: IPriorityImageProps) => {
+      mockStartupPriority(props);
+      const { Component: PriorityImage } = jest.requireActual(".");
+      return <PriorityImage {...props} />;
     },
   },
 }));
@@ -37,19 +48,23 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
   cn: (...values: Array<string | undefined>) =>
     values.filter(Boolean).join(" "),
 }));
-jest.mock("@sps/shared-frontend-components/singlepage/default", () => ({
-  Component: ({ Component: View, dataSource, ...props }: any) => {
-    expect(dataSource).toBe("props");
-    return <View {...props} dataSource={dataSource} />;
-  },
+jest.mock("client-only", () => ({}), { virtual: true });
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("@sps/ui-adapter", () => ({
+  ErrorBoundary: ({ children }: PropsWithChildren) => children,
 }));
 jest.mock(
   "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client",
-  () => ({}),
+  () => ({
+    Provider: (props: PropsWithChildren) => mockProvider(props),
+    api: { findById: (...args: unknown[]) => mockClientFindById(...args) },
+  }),
 );
 jest.mock(
   "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/server",
-  () => ({}),
+  () => ({
+    api: { findById: (...args: unknown[]) => mockServerFindById(...args) },
+  }),
 );
 jest.mock(
   "@sps/website-builder/relations/widgets-to-file-storage-module-files/backend/repository/database",
@@ -80,28 +95,47 @@ const relation = {
   updatedAt: new Date(0),
 } satisfies IModel;
 
-it("registers the saved priority variant and uses the effective default relation", () => {
+beforeEach(() => jest.clearAllMocks());
+
+it("keeps priority local to one link and dispatches each Startup key independently", () => {
   expect(variants).toContain("priority-image");
   renderToStaticMarkup(
-    <WidgetsToFileStorageModuleFiles
-      variant="priority-image"
-      dataSource="props"
-      data={relation}
-      isServer
-      language="ru"
-    />,
+    <>
+      <WidgetsToFileStorageModuleFiles
+        variant="priority-image"
+        dataSource="props"
+        data={relation}
+        isServer
+        language="ru"
+      />
+      <WidgetsToFileStorageModuleFiles
+        variant="default"
+        dataSource="props"
+        data={{ ...relation, id: "second-relation", variant: "default" }}
+        isServer
+        language="ru"
+      />
+    </>,
   );
 
+  expect(mockStartupPriority).toHaveBeenCalledTimes(1);
+  expect(mockStartupDefault).toHaveBeenCalledTimes(1);
   expect(mockStartupDefault).toHaveBeenCalledWith(
-    expect.objectContaining({ variant: "default", prioritizeImage: true }),
+    expect.objectContaining({
+      data: expect.objectContaining({ id: "second-relation" }),
+    }),
   );
-  expect(mockFileLookup).toHaveBeenCalledTimes(1);
+  expect(mockProvider).not.toHaveBeenCalled();
+  expect(mockClientFindById).not.toHaveBeenCalled();
+  expect(mockServerFindById).not.toHaveBeenCalled();
+  expect(mockFileLookup).toHaveBeenCalledTimes(2);
   expect(mockFileLookup).toHaveBeenCalledWith({
     params: {
       filters: { and: [{ column: "id", method: "eq", value: "file-id" }] },
     },
   });
-  expect(mockFileRender).toHaveBeenCalledWith(
+  expect(mockFileRender).toHaveBeenNthCalledWith(
+    1,
     expect.objectContaining({
       variant: "default",
       dataSource: "props",
@@ -109,4 +143,49 @@ it("registers the saved priority variant and uses the effective default relation
       prioritizeImage: true,
     }),
   );
+  expect(mockFileRender.mock.calls[1][0]).not.toHaveProperty("prioritizeImage");
+});
+
+describe.each(["default", "priority-image"] as const)("%s", (variant) => {
+  const data = { ...relation, variant };
+  const savedLink = { ...data, className: "loaded-link" };
+
+  it("loads by ID through the server SDK", async () => {
+    mockServerFindById.mockResolvedValue(savedLink);
+    const stream = await renderToReadableStream(
+      <WidgetsToFileStorageModuleFiles
+        variant={variant}
+        data={data}
+        isServer
+        language="ru"
+      />,
+    );
+    const html = await new Response(stream).text();
+
+    expect(html).toContain("loaded-link");
+    expect(mockServerFindById).toHaveBeenCalledTimes(1);
+    expect(mockServerFindById).toHaveBeenCalledWith({ id: data.id });
+    expect(mockClientFindById).not.toHaveBeenCalled();
+    expect(mockProvider).toHaveBeenCalledTimes(1);
+    expect(mockFileLookup).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads by ID through the client SDK", () => {
+    mockClientFindById.mockReturnValue({ data: savedLink, isLoading: false });
+    const html = renderToStaticMarkup(
+      <WidgetsToFileStorageModuleFiles
+        variant={variant}
+        data={data}
+        isServer={false}
+        language="ru"
+      />,
+    );
+
+    expect(html).toContain("loaded-link");
+    expect(mockClientFindById).toHaveBeenCalledTimes(1);
+    expect(mockClientFindById).toHaveBeenCalledWith({ id: data.id });
+    expect(mockServerFindById).not.toHaveBeenCalled();
+    expect(mockProvider).toHaveBeenCalledTimes(1);
+    expect(mockFileLookup).toHaveBeenCalledTimes(1);
+  });
 });

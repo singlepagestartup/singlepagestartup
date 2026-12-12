@@ -3,7 +3,7 @@ issue_number: 478
 issue_title: "Готовность SPS к работе с агентами и скорость загрузки дочерних сайтов"
 repository: singlepagestartup
 created_at: 2026-12-11T23:25:35Z
-last_updated: 2026-12-12T09:21:33Z
+last_updated: 2026-12-12T18:14:00Z
 status: active
 current_phase: implement
 ---
@@ -53,9 +53,23 @@ current_phase: implement
 
 Владелец разрешил выпуск из ветки черновика #486. После 0.0.340 вернул в #478 работу над первым экраном, закрыл отдельную задачу #479 и поручил повторить внешние проверки после следующего выпуска. Данные для главной SPS обновлены через SDK с выборочным dump. Редактор чата загружается при открытии диалога. Host объявляет ещё и каталог RFC 9727, поскольку проверка Link не засчитывала ссылку только на AI Catalog.
 
+### Продолжение после 0.0.341
+
+В [отчёте о выпуске](https://github.com/singlepagestartup/singlepagestartup/issues/478#issuecomment-7653824104) зафиксированы шесть замеров PageSpeed и рост Is It Agent Ready до 58. Владелец попросил автоматизировать объявление MCP в DNS при развёртывании через Cloudflare. Меняется только deployer. Отложенная загрузка всех клиентских компонентов, новые поля Page, Markdown и предпочтения по обучению остаются предметом обсуждения.
+
+### Проверка архитектуры компонентов
+
+Владелец попросил сверить `priority-image` с общим шаблоном, найти похожие нарушения и измерить эффект массовой отложенной загрузки для первого визита из поиска. В [аудите](../../research/singlepagestartup/ISSUE-478-frontend-audit.md) разделены дефекты регистрации, расхождения типов и допустимые специализированные чтения. В [исследовании](../../research/singlepagestartup/ISSUE-478.md) описаны единое правило гостевой публикации и настройка robots.txt через Admin V2. Применённые изменения кода ограничены связью Widget с File.
+
+### Исправления после аудита
+
+На этапе 7 владелец поручил исправить генератор и найденные дефекты, измерить стоимость необязательных пакетов и отложить загрузку тяжёлых компонентов. Решение по robots.txt распространяется на все установки. Разрешение на обучение задаёт Singlepage, изменения конкретной установки задаёт Startup. Предложение отдельной модели с одной записью снято. Ручные документы через текстовый вариант Page остаются идеей для будущей задачи.
+
+В [плане](../../plans/singlepagestartup/ISSUE-478.md) зафиксированы проверка Host, 1 532 пройденных теста из 1 540, прежние ошибки в RBAC и реестрах и пять нарушений серверных зависимостей. Источник отказа при открытии Ethereum устранён без изменения прав. Два открытия в браузере прошли без ошибок. Этап 7 проверен локально, миграций данных, публикации или изменений DNS не было.
+
 ## Incident Log
 
-<!-- incident-count: 7 -->
+<!-- incident-count: 11 -->
 
 ### Incident 1 — В дампе и на сайте различаются идентификаторы
 
@@ -80,10 +94,10 @@ current_phase: implement
 ### Incident 3 — Неполная команда запуска Jest
 
 - **Phase**: Research
-- **Occurrences**: 1
-- **Symptom**: Три набора Ecommerce остановились на импорте path-to-regexp.
+- **Occurrences**: 2
+- **Symptom**: Три набора Ecommerce и при повторной проверке два набора Website Builder остановились на импорте path-to-regexp.
 - **Root Cause**: При прямом запуске Jest пропущен флаг Node из Nx.
-- **Fix**: Повторный запуск с --experimental-vm-modules на Node 24.15.0 прошёл для всех 11 наборов.
+- **Fix**: Повторный запуск с --experimental-vm-modules на Node 24.15.0 прошёл для 11 наборов Ecommerce и 14 наборов Website Builder.
 - **Preventive Action**: Для выборочных тестов сверять вызов с целью jest:test.
 - **References**: `nx.json:79`.
 
@@ -126,6 +140,46 @@ current_phase: implement
 - **Fix**: Карточка, инициализация и OAuth читают одну настройку сервера. Повторный запуск подтвердил имя `demo-store` в обоих документах.
 - **Preventive Action**: Проверять имена при подключении и обнаружении на экземпляре с переопределёнными настройками.
 - **References**: `apps/mcp/lib/server-info.ts`, `apps/mcp/lib/oauth.spec.ts`, `apps/mcp/lib/server-card.spec.ts`.
+
+### Incident 8 — Профиль preview в Ansible
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: В GitHub Actions для preview могут быть выбраны правильные параметры приложения и пустое имя окружения в скрипте MCP.
+- **Root Cause**: Ansible workflow выбирает значения по `BRANCH_NAME`, а при запуске скрипта не передаёт вычисленные аргументы. Имя окружения для локального запуска обычно приходит во втором аргументе.
+- **Fix**: При пустом `ENVIRONMENT_TYPE` playbook берёт профиль из имени ветки. В тесте `ansible-up-preview` изменил только запись preview. Без `PROJECT_NAME` playbook пропускает запись в DNS.
+- **Preventive Action**: При определении владельца DNS-записи учитывать профиль ветки и проверять, что preview и production не изменяют записи друг друга.
+- **References**: `.github/workflows/ansible.yml`, `tools/deployer/cloudflare/mcp_dns_aid.yaml`, `tools/deployer/cloudflare/mcp_dns_aid.test.mjs`.
+
+### Incident 9 — Вариант связи повторно вызывает собственный реестр
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Вход `priority-image` только экспортировал представление. Оно вызывало публичный компонент с ключом `default`, поэтому Startup мог поменять поведение сразу двух ключей через один вариант.
+- **Root Cause**: Для общей разметки использовалась точка выбора варианта. Корневой тип при этом объединял оба контракта для переопределённого ключа.
+- **Fix**: Общий reader подключён в каждом входе. Приоритетный вариант использует представление напрямую. Публичный тип исключает заменённые ключи из базового контракта.
+- **Preventive Action**: При проверке нового варианта отдельно сравнить вход, чтение, представление и выбор ключей Startup. Проверить готовую запись, клиентский и серверный сценарии загрузки.
+- **References**: `libs/modules/website-builder/relations/widgets-to-file-storage-module-files/frontend/component/src/lib/singlepage/priority-image/Component.spec.tsx`.
+
+### Incident 10 — Серверный SDK попал в клиентскую компиляцию
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Первая production-сборка Host остановилась на `server-only` при подключении Broadcast Channel `find-by-id`.
+- **Root Cause**: Реестр доступен из клиентского дерева панели. В локальном файле `server.tsx` не была обозначена серверная граница.
+- **Fix**: В адаптер Channel и оба шаблона добавлена директива `use server`. Общий серверный reader сохранил защиту `server-only`. Следующая сборка Host прошла.
+- **Preventive Action**: При изменении чтения проверять оба шаблона и реальную сборку приложения с серверным и клиентским входами.
+- **References**: `libs/modules/broadcast/models/channel/frontend/component/src/lib/singlepage/find-by-id/server.tsx`.
+
+### Incident 11 — Проверка связей до подключения кошелька
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: В браузере при выборе Ethereum появился Connect Wallet, а в консоли гостя — отказ GET `/api/rbac/subjects-to-identities`.
+- **Root Cause**: Для чтения было достаточно идентификатора сессии даже без подключённого аккаунта. Результат нужен только для проверки входа с подключённым кошельком.
+- **Fix**: Проверять статус подключения и адрес перед запросом. При отказе показать ошибку, при смене аккаунта или отключении игнорировать устаревшие ответы. Права остаются прежними.
+- **Preventive Action**: При проверке отложенного интерфейса открыть его в браузере без подключения. В тестах отдельно проверить отказ в доступе, смену аккаунта и ответ после отключения.
+- **References**: `libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/authentication/ethereum-virtual-machine-default/ClientComponent.spec.tsx`.
 
 ## Reusable Learnings
 

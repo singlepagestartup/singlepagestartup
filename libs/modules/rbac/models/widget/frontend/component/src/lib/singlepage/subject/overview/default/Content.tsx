@@ -1,4 +1,4 @@
-import { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import type { IContentProps } from "./interface";
 export function Component(props: IContentProps) {
   const slug = props.subjectSlug;
@@ -6,7 +6,7 @@ export function Component(props: IContentProps) {
     return <></>;
   }
   return (
-    <RbacModuleSubject
+    <Subject
       language={props.language}
       isServer={props.isServer}
       variant="find"
@@ -27,7 +27,7 @@ export function Component(props: IContentProps) {
       {({ data }) => {
         return data?.map((subject, index) => {
           return (
-            <RbacModuleSubject
+            <Subject
               key={subject.id}
               isServer={props.isServer}
               variant="overview-default"
@@ -37,6 +37,6 @@ export function Component(props: IContentProps) {
           );
         });
       }}
-    </RbacModuleSubject>
+    </Subject>
   );
 }
