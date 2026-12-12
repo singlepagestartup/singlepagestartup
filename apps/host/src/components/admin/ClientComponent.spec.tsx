@@ -40,6 +40,7 @@ let mockRoles: IRoleFixture[];
 let mockAuthorizedSubjects: Set<string>;
 const mockAuthorization = jest.fn();
 const mockAdminContent = jest.fn();
+const mockLoadDashboard = jest.fn();
 
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   route: "/api/rbac/subjects",
@@ -104,9 +105,10 @@ jest.mock("@sps/rbac/models/role/frontend/component", () => ({
     });
   },
 }));
-jest.mock("./assets/Dashboard", () => ({
-  Component: () => <div>Admin content</div>,
-}));
+jest.mock("./assets/Dashboard", () => {
+  mockLoadDashboard();
+  return { Component: () => <div>Admin content</div> };
+});
 jest.mock("../admin-v2/Component", () => ({
   Component: (props: unknown) => {
     mockAdminContent(props);
@@ -120,7 +122,7 @@ import { Component as AdminV2 } from "../admin-v2/ClientComponent";
 describe.each([
   ["Admin", () => <Admin language="en" />],
   ["AdminV2", () => <AdminV2 url="/admin/host" language="ru" />],
-] as const)("%s role checks", (_, view) => {
+] as const)("%s role checks", (name, view) => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAuthenticated = true;
@@ -147,6 +149,7 @@ describe.each([
     expect(mockRoleReader).not.toHaveBeenCalled();
     expect(screen.queryByText("Admin content")).toBeNull();
     expect(mockAdminContent).not.toHaveBeenCalled();
+    expect(mockLoadDashboard).not.toHaveBeenCalled();
   });
 
   it("does not show admin controls for an ordinary member", () => {
@@ -169,11 +172,14 @@ describe.each([
     );
   });
 
-  it("preserves admin access and stops role reads after logout", () => {
+  it("preserves admin access and stops role reads after logout", async () => {
     mockAuthorizedSubjects.add("visitor");
     mockSubjectRoles = [{ subjectId: "visitor", roleId: "admin-role" }];
     const { rerender } = render(view());
-    expect(screen.getByText("Admin content")).toBeTruthy();
+    expect(await screen.findByText("Admin content")).toBeTruthy();
+    if (name === "Admin") {
+      expect(mockLoadDashboard).toHaveBeenCalledTimes(1);
+    }
     if (mockAdminContent.mock.calls.length) {
       expect(mockAdminContent).toHaveBeenLastCalledWith({
         isServer: false,

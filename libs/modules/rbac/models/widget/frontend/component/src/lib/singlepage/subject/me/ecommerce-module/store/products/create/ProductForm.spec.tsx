@@ -59,14 +59,16 @@ jest.mock("@sps/ui-adapter", () => ({
   ),
 }));
 
-function show(language = "en") {
-  return render(
-    <ProductForm
-      subjectId="manager"
-      ecommerceModuleStore={{ id: "store", slug: "shop" } as IStore}
-      language={language}
-    />,
-  );
+async function show(language = "en") {
+  await act(async () => {
+    render(
+      <ProductForm
+        subjectId="manager"
+        ecommerceModuleStore={{ id: "store", slug: "shop" } as IStore}
+        language={language}
+      />,
+    );
+  });
 }
 
 beforeAll(() => {
@@ -112,7 +114,7 @@ beforeEach(() => {
 });
 
 it("submits the translations, currency prices, selected catalogue entries and photos together", async () => {
-  show();
+  await show();
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "Book" },
   });
@@ -158,9 +160,9 @@ it("submits the translations, currency prices, selected catalogue entries and ph
   );
   fireEvent.click(screen.getByRole("button", { name: "Move up · spine.png" }));
   const editor = (
-    screen.getByRole("textbox", {
+    (await screen.findByRole("textbox", {
       name: "Description",
-    }) as HTMLElement & { editor: import("@tiptap/core").Editor }
+    })) as HTMLElement & { editor: import("@tiptap/core").Editor }
   ).editor;
   act(() => {
     editor.commands.setContent("<p><em>Описание</em></p>");
@@ -198,7 +200,7 @@ it("submits the translations, currency prices, selected catalogue entries and ph
 });
 
 it("creates a physical product using the unit price and allows multiple units per order", async () => {
-  show();
+  await show();
   fireEvent.change(screen.getByRole("combobox", { name: "Product type" }), {
     target: { value: "physical" },
   });
@@ -225,7 +227,7 @@ it("creates a physical product using the unit price and allows multiple units pe
 
 it("keeps the draft on failure and retries the same creation in the Russian interface", async () => {
   mockCreate.mockRejectedValueOnce(new Error("Ошибка сохранения"));
-  show("ru");
+  await show("ru");
   fireEvent.change(screen.getByRole("textbox", { name: "Цена · USD" }), {
     target: { value: "0" },
   });
@@ -255,10 +257,10 @@ it("keeps the draft on failure and retries the same creation in the Russian inte
   expect(mockCreate.mock.calls[0]).toEqual(mockCreate.mock.calls[1]);
 });
 
-it("blocks saving while currencies are missing and offers to retry a failed load", () => {
+it("blocks saving while currencies are missing and offers to retry a failed load", async () => {
   const refetch = jest.fn();
   mockOptions.mockReturnValue({ isError: true, refetch });
-  show();
+  await show();
   expect(screen.getByRole("button", { name: "Save product" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(refetch).toHaveBeenCalled();

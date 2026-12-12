@@ -23,7 +23,15 @@ export * from "./lib/date";
 export * from "./lib/datetime";
 export * from "./lib/file-input";
 export * from "./lib/file-input/ImageUploadField";
-export * from "./lib/tiptap";
+export {
+  TipTap,
+  TipTapContent,
+  TipTapEditable,
+  TipTapEditor,
+  type ITipTapContentProps,
+  type ITipTapEditableProps,
+  type ITipTapProps,
+} from "./lib/tiptap/view";
 export * from "./lib/toggle";
 export * from "./lib/toggle-group";
 export * from "./lib/accordion";

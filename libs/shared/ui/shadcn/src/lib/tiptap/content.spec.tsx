@@ -6,15 +6,13 @@
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TipTap, TipTapContent } from "./index";
-import { useEditor } from "@tiptap/react";
+import { TipTap, TipTapContent } from "./view";
 
-jest.mock("@tiptap/react", () => ({
-  useEditor: jest.fn(() => null),
-  EditorContent: () => null,
-  ReactNodeViewRenderer: jest.fn(),
-  NodeViewWrapper: ({ children }: { children: React.ReactNode }) => children,
-}));
+const mockLoadEditor = jest.fn();
+jest.mock("./editor", () => {
+  mockLoadEditor();
+  return {};
+});
 jest.mock("sonner", () => ({ toast: { info: jest.fn(), error: jest.fn() } }));
 jest.mock("@sps/shared-frontend-client-utils", () => ({
   cn: (...values: Array<string | undefined>) =>
@@ -32,7 +30,7 @@ function markup(value: string | object) {
 }
 
 describe("server-rendered rich text", () => {
-  it("renders headings, formatting, lists, links, code and breaks without creating an editor", () => {
+  it("renders headings, formatting, lists, links, code and breaks without loading the editor", () => {
     const html = markup({
       type: "doc",
       content: [
@@ -122,7 +120,7 @@ describe("server-rendered rich text", () => {
       '<pre><code class="language-js">a &lt; b</code></pre>',
     );
     expect(html).toContain("<hr/>");
-    expect(useEditor).not.toHaveBeenCalled();
+    expect(mockLoadEditor).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -298,85 +296,5 @@ describe("server-rendered rich text", () => {
     expect(html).not.toContain("prose");
     expect(html).toContain("<p><u><strong>Subtitle</strong></u></p>");
     expect(html).toContain("<ul><li><p>Item</p></li></ul>");
-  });
-
-  it.each(["plain text", "serialized TipTap"])(
-    "opens a saved %s subtitle in the editor and saves its updates",
-    (format) => {
-      const document = {
-        type: "doc",
-        content: [
-          {
-            type: "paragraph",
-            content: [{ type: "text", text: "Saved subtitle" }],
-          },
-        ],
-      };
-      const form = { setValue: jest.fn() };
-
-      renderToStaticMarkup(
-        <TipTap
-          {...({
-            value:
-              format === "plain text"
-                ? "Saved subtitle"
-                : JSON.stringify(document),
-            editable: true,
-            emptyValue: "",
-            name: "subtitle.ru",
-            form,
-            field: {},
-          } as any)}
-        />,
-      );
-      const [options] = jest.mocked(useEditor).mock.calls[0];
-      expect(options?.content).toEqual(document);
-
-      const edited = {
-        ...document,
-        content: [
-          {
-            ...document.content[0],
-            content: [{ type: "text", text: "Дополненный подзаголовок" }],
-          },
-        ],
-      };
-      options?.onUpdate?.({
-        editor: { getJSON: () => edited, isEmpty: false },
-      } as any);
-      expect(form.setValue).toHaveBeenLastCalledWith(
-        "subtitle.ru",
-        JSON.stringify(edited),
-      );
-
-      options?.onUpdate?.({
-        editor: { getJSON: () => ({ type: "doc" }), isEmpty: true },
-      } as any);
-      expect(form.setValue).toHaveBeenLastCalledWith("subtitle.ru", "");
-    },
-  );
-
-  it("keeps the original empty document convention for other rich text fields", () => {
-    const form = { setValue: jest.fn() };
-    const blank = { type: "doc", content: [{ type: "paragraph" }] };
-    renderToStaticMarkup(
-      <TipTap
-        {...({
-          value: "",
-          editable: true,
-          name: "description.en",
-          form,
-          field: {},
-        } as any)}
-      />,
-    );
-    const [options] = jest.mocked(useEditor).mock.calls[0];
-    options?.onUpdate?.({
-      editor: { getJSON: () => blank, isEmpty: true },
-    } as any);
-    expect(form.setValue).toHaveBeenLastCalledWith(
-      "description.en",
-      JSON.stringify(blank),
-    );
   });
 });

@@ -1,0 +1,118 @@
+/** @jest-environment jsdom */
+/**
+ * BDD Suite: rich text editing after the editor module loads.
+ * Given: a mounted rich text field and a saved value.
+ * When: the editor initializes and the value changes.
+ * Then: the form receives the serialized document and preserves its empty convention.
+ */
+import type { ReactNode } from "react";
+import { render, waitFor } from "@testing-library/react";
+import { useEditor } from "@tiptap/react";
+import { TipTap, TipTapEditor } from "./view";
+
+jest.mock("@tiptap/react", () => ({
+  useEditor: jest.fn(() => null),
+  EditorContent: () => null,
+  ReactNodeViewRenderer: jest.fn(),
+  NodeViewWrapper: ({ children }: { children: ReactNode }) => children,
+}));
+jest.mock("sonner", () => ({ toast: { info: jest.fn(), error: jest.fn() } }));
+
+beforeEach(() => jest.clearAllMocks());
+
+describe("rich text editing", () => {
+  it.each(["plain text", "serialized TipTap"])(
+    "opens a saved %s subtitle in the editor and saves its updates",
+    async (format) => {
+      const document = {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Saved subtitle" }],
+          },
+        ],
+      };
+      const form = { setValue: jest.fn() };
+
+      render(
+        <TipTap
+          {...({
+            value:
+              format === "plain text"
+                ? "Saved subtitle"
+                : JSON.stringify(document),
+            editable: true,
+            emptyValue: "",
+            name: "subtitle.ru",
+            form,
+            field: {},
+          } as any)}
+        />,
+      );
+      await waitFor(() => expect(useEditor).toHaveBeenCalled());
+      const [options] = jest.mocked(useEditor).mock.calls[0];
+      expect(options?.content).toEqual(document);
+
+      const edited = {
+        ...document,
+        content: [
+          {
+            ...document.content[0],
+            content: [{ type: "text", text: "Дополненный подзаголовок" }],
+          },
+        ],
+      };
+      options?.onUpdate?.({
+        editor: { getJSON: () => edited, isEmpty: false },
+      } as any);
+      expect(form.setValue).toHaveBeenLastCalledWith(
+        "subtitle.ru",
+        JSON.stringify(edited),
+      );
+
+      options?.onUpdate?.({
+        editor: { getJSON: () => ({ type: "doc" }), isEmpty: true },
+      } as any);
+      expect(form.setValue).toHaveBeenLastCalledWith("subtitle.ru", "");
+    },
+  );
+
+  it("keeps the original empty document convention for other rich text fields", async () => {
+    const form = { setValue: jest.fn() };
+    const blank = { type: "doc", content: [{ type: "paragraph" }] };
+    render(
+      <TipTap
+        {...({
+          value: "",
+          editable: true,
+          name: "description.en",
+          form,
+          field: {},
+        } as any)}
+      />,
+    );
+    await waitFor(() => expect(useEditor).toHaveBeenCalled());
+    const [options] = jest.mocked(useEditor).mock.calls[0];
+    options?.onUpdate?.({
+      editor: { getJSON: () => blank, isEmpty: true },
+    } as any);
+    expect(form.setValue).toHaveBeenLastCalledWith(
+      "description.en",
+      JSON.stringify(blank),
+    );
+  });
+  it("loads the editor through its named export", async () => {
+    const onValueChange = jest.fn();
+    render(
+      <TipTapEditor value="Saved description" onValueChange={onValueChange} />,
+    );
+    await waitFor(() => expect(useEditor).toHaveBeenCalled());
+
+    const [options] = jest.mocked(useEditor).mock.calls[0];
+    options?.onUpdate?.({
+      editor: { getJSON: () => ({ type: "doc" }), isEmpty: true },
+    } as any);
+    expect(onValueChange).toHaveBeenCalledWith('{"type":"doc"}', true);
+  });
+});

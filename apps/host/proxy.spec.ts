@@ -14,6 +14,12 @@ jest.mock("@sps/shared-configuration", () => ({
     languages: [{ code: "ru" }, { code: "en" }],
   },
 }));
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  NEXT_PUBLIC_HOST_SERVICE_URL: "https://project.example",
+}));
+
+afterEach(() => jest.restoreAllMocks());
 
 describe("Locale redirects preserve the browser origin", () => {
   it.each(["127.0.0.1:3000", "localhost:3000"])(
@@ -95,5 +101,64 @@ describe("Locale redirects preserve the browser origin", () => {
     );
     expect(response.headers.get("location")).toBeNull();
     expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+});
+
+describe("public MCP discovery", () => {
+  it.each([
+    "/.well-known/ai-catalog.json",
+    "/.well-known/mcp/server-card.json",
+  ])("passes %s through at the origin root", async (pathname) => {
+    const response = await proxy(
+      new NextRequest(`https://project.example${pathname}`),
+    );
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("keeps locale routing for other well-known paths", async () => {
+    const response = await proxy(
+      new NextRequest("https://project.example/.well-known/another.json"),
+    );
+    expect(response.headers.get("location")).toBe(
+      "https://project.example/ru/.well-known/another.json",
+    );
+  });
+
+  it.each([undefined, "http://connector.example/mcp"])(
+    "omits the catalog link for absent or invalid endpoint %s",
+    async (endpoint) => {
+      jest.replaceProperty(process, "env", {
+        ...process.env,
+        HOST_PUBLIC_MCP_URL: endpoint,
+      });
+      for (const pathname of ["/", "/ru"]) {
+        const response = await proxy(
+          new NextRequest(`https://project.example${pathname}`),
+        );
+        expect(response.headers.get("link")).toBeNull();
+      }
+    },
+  );
+
+  it("advertises the catalog on the redirect and the localized homepage", async () => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      HOST_PUBLIC_MCP_URL: "https://connector.example/mcp",
+    });
+    const root = await proxy(new NextRequest("https://project.example/"));
+    const home = await proxy(new NextRequest("https://project.example/ru"));
+    const child = await proxy(
+      new NextRequest("https://project.example/ru/about"),
+    );
+
+    expect(root.status).toBe(308);
+    expect(root.headers.get("location")).toBe("https://project.example/ru");
+    for (const response of [root, home]) {
+      expect(response.headers.get("link")).toBe(
+        '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json"',
+      );
+    }
+    expect(child.headers.get("link")).toBeNull();
   });
 });

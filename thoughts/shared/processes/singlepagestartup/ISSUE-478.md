@@ -1,0 +1,108 @@
+---
+issue_number: 478
+issue_title: "Готовность SPS к работе с агентами и скорость загрузки дочерних сайтов"
+repository: singlepagestartup
+created_at: 2026-12-11T23:25:35Z
+last_updated: 2026-12-12T00:38:28Z
+status: active
+current_phase: implement
+---
+
+# Process Log: ISSUE-478 - Готовность SPS к работе с агентами и скорость загрузки дочерних сайтов
+
+## Purpose
+
+Фиксировать результаты проверки сайта, решения по наследованию и условия перехода между этапами.
+
+## Phase Status
+
+- Create: completed
+- Research: completed
+- Plan: completed
+- Implement: in_progress
+- Current phase: implement
+- Next step: передать изменения в черновике PR. Статус Code Review требует открытого PR без отметки Draft.
+
+## Phase Notes
+
+### Create
+
+- Summary: Согласованы публикация задачи, приоритет high, размер large и тип research.
+- Outputs: [GitHub #478](https://github.com/singlepagestartup/singlepagestartup/issues/478), `thoughts/shared/tickets/singlepagestartup/ISSUE-478.md`.
+- Notes: В рабочем каталоге уже были изменения зависимостей, Studio и LLM. Они вне задачи.
+
+### Research
+
+- Summary: Сверены исходный скан, два повтора, оба профиля PageSpeed, публичные HTTP-ответы, код и результаты #380 и #442.
+- Outputs: `thoughts/shared/research/singlepagestartup/ISSUE-478.md`, [сводка в GitHub](https://github.com/singlepagestartup/singlepagestartup/issues/478#issuecomment-7638759595).
+- Notes: По вопросам владельца три агента GPT-6.2 Sol high повторно проверили связи блоков, данные текущего пользователя и File Storage. Проверены HTML, DOM, размеры WebP и 117 тестов. [Дополнение в GitHub](https://github.com/singlepagestartup/singlepagestartup/issues/478#issuecomment-7639720868). Статус Research in Review подтверждён.
+
+### Plan
+
+- Summary: Владелец выбрал отложенную загрузку панели и редактора, sitemap и MCP, поручил выполнить эти этапы сразу. Подготовку файлов оставил редакторам, Markdown отложил.
+- Outputs: `thoughts/shared/plans/singlepagestartup/ISSUE-478.md`, [сводка](https://github.com/singlepagestartup/singlepagestartup/issues/478#issuecomment-7639967949).
+- Notes: Не менять используемые компоненты продукта, права, приватные данные и исходные изображения.
+
+### Implement
+
+- Summary: Реализованы отложенная загрузка панели и редактора, объединение параллельных запросов карты сайта и настраиваемое обнаружение MCP.
+- Outputs: `thoughts/shared/handoffs/singlepagestartup/ISSUE-478-progress.md`. В плане сохранены результаты локальной проверки, в задачах #479–485 выделены последующие работы.
+- Notes: Владелец выбрал черновик PR без слияния и выпуска. До снятия отметки Draft задача остаётся в In Dev.
+
+## Incident Log
+
+<!-- incident-count: 5 -->
+
+### Incident 1 — В дампе и на сайте различаются идентификаторы
+
+- **Phase**: Research
+- **Occurrences**: 1
+- **Symptom**: ID Widget, связи и File из дампа отсутствуют в разметке опубликованного первого экрана.
+- **Root Cause**: Дамп и опубликованные записи хранят разные идентификаторы. История их создания неизвестна.
+- **Fix**: Проверены вариант, якорь, путь и SHA-256 опубликованного PNG.
+- **Preventive Action**: Читать связи конкретной установки через SDK и подтверждать соответствие по содержимому.
+- **References**: `ISSUE-478.md`, раздел PageSpeed Insights.
+
+### Incident 2 — Наличие текста в первом ответе не подтверждает полноту страницы
+
+- **Phase**: Research
+- **Occurrences**: 1
+- **Symptom**: Первичная проверка Hero пропустила временно скрытые фрагменты с заголовками и ссылками.
+- **Root Cause**: Проверялось наличие текста без сопоставления с итоговым порядком и слотами.
+- **Fix**: Сопоставлены исходный ответ, DOM в браузере, связи и группировка в конкретных вариантах.
+- **Preventive Action**: Проверять вложенность, подмену содержимого слота и момент появления данных.
+- **References**: `ISSUE-478.md`, разделы о связях и HTML.
+
+### Incident 3 — Неполная команда запуска Jest
+
+- **Phase**: Research
+- **Occurrences**: 1
+- **Symptom**: Три набора Ecommerce остановились на импорте path-to-regexp.
+- **Root Cause**: При прямом запуске Jest пропущен флаг Node из Nx.
+- **Fix**: Повторный запуск с --experimental-vm-modules на Node 24.15.0 прошёл для всех 11 наборов.
+- **Preventive Action**: Для выборочных тестов сверять вызов с целью jest:test.
+- **References**: `nx.json:79`.
+
+### Incident 4 — Системный Bun не запускает API
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Сервер остановился при импорте undici.
+- **Root Cause**: Bun 1.3.6 не предоставляет нужную функцию markAsUncloneable.
+- **Fix**: API запущен через установленный в проекте Bun 1.4.4.
+- **Preventive Action**: Запускать сервер через локальную зависимость проекта.
+- **References**: apps/api/server.ts, #414.
+
+### Incident 5 — Тест товарной формы прочитал поле до загрузки редактора
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Тест не нашёл поле Description, React сообщил об асинхронном рендере за пределами act.
+- **Root Cause**: После разделения импортов редактор монтируется асинхронно.
+- **Fix**: Тесты ждут появления редактора перед вводом. Все 29 проверок товарных форм прошли.
+- **Preventive Action**: В тестах с настоящим редактором дождаться доступного элемента и проверить сохранённые значения.
+- **References**: ProductForm.spec.tsx и ClientComponent.spec.tsx в RBAC store/products.
+
+## Reusable Learnings
+
+- Сопоставлять исходный адрес, конечную локаль и домен каждой проверки.

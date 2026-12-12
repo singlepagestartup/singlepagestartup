@@ -59,6 +59,7 @@ HOST_SERVICE_NAME=$(get_env "$BASH_SOURCE" "HOST_SERVICE_NAME")
 HOST_SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "HOST_SERVICE_SUBDOMAIN")
 HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME=$(get_env "$BASH_SOURCE" "HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME")
 HOST_SERVICE_REVALIDATION_SECRET=$(get_env "$BASH_SOURCE" "HOST_SERVICE_REVALIDATION_SECRET")
+HOST_PUBLIC_MCP_URL=$(get_env "$BASH_SOURCE" "HOST_PUBLIC_MCP_URL")
 
 API_SERVICE_NAME=$(get_env "$BASH_SOURCE" "API_SERVICE_NAME")
 API_SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "API_SERVICE_SUBDOMAIN")
@@ -267,6 +268,7 @@ VARIABLES=(
     "HOST_SERVICE_NAME $HOST_SERVICE_NAME"
     "HOST_SERVICE_SUBDOMAIN $HOST_SERVICE_SUBDOMAIN"
     "HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME $HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME"
+    "HOST_PUBLIC_MCP_URL $HOST_PUBLIC_MCP_URL"
     "API_SERVICE_NAME $API_SERVICE_NAME"
     "API_SERVICE_SUBDOMAIN $API_SERVICE_SUBDOMAIN"
     "API_SERVICE_DOCKER_HUB_REPOSITORY_NAME $API_SERVICE_DOCKER_HUB_REPOSITORY_NAME"
@@ -386,9 +388,9 @@ then
         if [ -n "$VARIABLE_CONTENT" ]
         then
             github_command create_variable VARIABLE_NAME VARIABLE_CONTENT || exit 1
-        elif [ "${i%% *}" = "AWS_S3_BUCKET_NAME" ] || [ "${i%% *}" = "AWS_S3_DEV_BUCKET_NAME" ]
+        elif [ "${i%% *}" = "AWS_S3_BUCKET_NAME" ] || [ "${i%% *}" = "AWS_S3_DEV_BUCKET_NAME" ] || [ "${i%% *}" = "HOST_PUBLIC_MCP_URL" ]
         then
-            # Empty bucket names disable provisioning, including future Actions runs.
+            # Clearing an opt-in setting also clears it from future Actions runs.
             github_command delete_variable VARIABLE_NAME || exit 1
         fi
     done

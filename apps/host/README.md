@@ -78,6 +78,22 @@ can exceed Next's fixed 5 MiB development static-path cache and repeat that
 expensive enumeration on each request. The URL enumeration API remains available
 for explicit consumers such as the sitemap.
 
+## Public MCP discovery
+
+Set `HOST_PUBLIC_MCP_URL` in the Host runtime environment to the installation's
+public HTTPS `/mcp` endpoint. For the standard deployer, set it in
+`tools/deployer/.env`. GitHub Actions uses `HOST_PUBLIC_MCP_URL` for production
+and `PREVIEW_HOST_PUBLIC_MCP_URL` for previews.
+
+Host publishes `/.well-known/ai-catalog.json` and
+`/.well-known/mcp/server-card.json` at the origin configured by
+`NEXT_PUBLIC_HOST_SERVICE_URL`. The homepage advertises the catalog in its
+`Link` header. The server card identifies the MCP connection. Clients discover
+authentication through the MCP server itself.
+
+Leave `HOST_PUBLIC_MCP_URL` empty to disable publication. Both discovery paths
+then return 404.
+
 ## Testing
 
 This repository uses a layered test strategy so developers can validate changes quickly without manual UI clicking.

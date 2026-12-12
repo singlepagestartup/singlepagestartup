@@ -7,7 +7,7 @@
  */
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { TipTapContent } from "./index";
+import { TipTap, TipTapContent } from "./view";
 import { toast } from "sonner";
 
 jest.mock("sonner", () => ({ toast: { info: jest.fn(), error: jest.fn() } }));
@@ -55,4 +55,10 @@ it("keeps the button available when clipboard access fails", async () => {
     ),
   );
   expect(screen.getByRole("button", { name: "Copy text" })).toBeTruthy();
+});
+
+it("forwards the read-only ref to the rich text container", () => {
+  const ref = React.createRef<HTMLInputElement>();
+  render(<TipTap value="Saved text" ref={ref} />);
+  expect(ref.current).toBe(screen.getByText("Saved text").parentElement);
 });

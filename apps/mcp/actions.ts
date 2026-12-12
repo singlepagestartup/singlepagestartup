@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MCP_SERVER_INFO } from "@sps/shared-utils";
 import {
   registerPrompts as contentManagementRegisterPrompts,
   registerResources as contentManagementRegisterResources,
@@ -7,16 +8,10 @@ import {
 import { SPS_MCP_SERVER_INSTRUCTIONS } from "./lib/guidance";
 
 export function createMcpServer() {
-  const mcp = new McpServer(
-    {
-      name: "singlepagestartup-mcp",
-      version: "1.0.0",
-    },
-    {
-      instructions: SPS_MCP_SERVER_INSTRUCTIONS,
-      maxToolInputElements: 10_000,
-    },
-  );
+  const mcp = new McpServer(MCP_SERVER_INFO, {
+    instructions: SPS_MCP_SERVER_INSTRUCTIONS,
+    maxToolInputElements: 10_000,
+  });
 
   contentManagementRegisterResources(mcp);
   contentManagementRegisterTools(mcp);
