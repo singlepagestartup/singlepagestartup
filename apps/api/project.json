@@ -84,9 +84,6 @@
     },
     "db:dump": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "db:prepare"
-      ],
       "options": {
         "parallel": false,
         "cwd": "apps/api",
@@ -99,9 +96,6 @@
     },
     "db:seed": {
       "executor": "nx:run-commands",
-      "dependsOn": [
-        "db:prepare"
-      ],
       "options": {
         "parallel": false,
         "cwd": "apps/api",
