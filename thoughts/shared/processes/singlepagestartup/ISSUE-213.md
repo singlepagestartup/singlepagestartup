@@ -3,9 +3,9 @@ issue_number: 213
 issue_title: "Make cross-module operations concurrency-safe and idempotent"
 repository: singlepagestartup
 created_at: 2026-07-20T23:32:10Z
-last_updated: 2026-09-17T23:18:32Z
+last_updated: 2026-12-12T09:06:26Z
 status: active
-current_phase: research
+current_phase: plan
 ---
 
 # Process Log: ISSUE-213 - Make cross-module operations concurrency-safe and idempotent
@@ -18,10 +18,10 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - Create: completed
 - Research: completed
-- Plan: not_started
+- Plan: in_progress
 - Implement: not_started
-- Current phase: research
-- Next step: human review of the research document, then `core/20-plan`
+- Current phase: plan
+- Next step: Recheck which cross-module operations still need idempotency guarantees and plan how to test concurrent retries.
 
 ## Phase Notes
 
