@@ -3,6 +3,7 @@ import { pageSearchTerms } from "@sps/host/models/page/sdk/model";
 import { Service as RoutingService } from "../routing";
 import { Service } from "./index";
 import { pathSteps } from "./paths";
+import { foldBlocks } from "./utils";
 
 jest.mock("@sps/host/models/page/sdk/server", () => ({
   api: { content: jest.fn() },
@@ -32,6 +33,20 @@ function fixture() {
 
 beforeEach(() => {
   read.mockReset();
+});
+
+it("indexes an image's alt text without including its destination", () => {
+  expect(
+    foldBlocks([
+      { type: "heading", level: 1, text: "Guide" },
+      { type: "image", src: "/public/asset-filename.webp", alt: "A diagram" },
+      { type: "image", src: "/public/decoration.webp", alt: "" },
+    ]),
+  ).toEqual({
+    title: "Guide",
+    titleText: "Guide",
+    passages: ["Guide", "A diagram"],
+  });
 });
 
 it("returns public home matches and partial coverage when storage is empty", async () => {

@@ -148,6 +148,71 @@ A session server reader requires a request-rendered route: reading cookies
 inside an ISR fallback can fail with `DYNAMIC_SERVER_USAGE`. Test the built
 Host as well as dev when changing this boundary.
 
+## Public Markdown variants
+
+Every model and relation exports the effective Markdown policy from
+`frontend/markdown/index.ts`. Both Singlepage and Startup provide a
+`variants.ts` registry under `frontend/markdown/src/lib`.
+
+- A saved variant has its own folder in the owning layer. Its `index.ts`
+  exports `policy` when it declares public fields, views, or placements,
+  and re-exports `render` from `Markdown.ts`. A relation used as a child
+  can also export a `nodePolicy`.
+- `Markdown.ts` exports a typed renderer that returns content blocks from
+  projected fields and ordered children. Reuse `renderMarkdownDefault`
+  when the variant needs the default composition. Use `renderMarkdownHidden`
+  for hidden variants and non-public defaults.
+- Each `variants.ts` imports the variant modules. It registers public
+  policies in `variants` or `nodes` and presentation in `renderers`. A
+  renderer applies when the key has an eligible public policy. Use
+  `inheritMarkdownVariants` to share a public policy across saved variants.
+  A renderer key can also select a declared named view such as `card`.
+  The renderer does not create a view. An explicit `false` policy disables
+  the matching key.
+
+Singlepage provides `default`, `hidden` and the saved variant keys in the
+entity's SDK model. Keep the saved keys statically resolvable from literals
+and constants. Startup starts with
+`content = { variants: {} }` and can replace a renderer independently of
+the public policy it inherits. Set a policy key to `false` to disable the
+inherited variant. Remove an override key to restore inheritance. Editing
+registered modules and keys requires no regeneration.
+
+Use the owning server SDK and scoped public readers. Read collections through
+the traversal's bounded guest context. Markdown policies run on the server
+and import neither React components nor client SDKs or backend services. Keep
+actions that require a session, private files and account data outside the
+public graph. Shared non-public policies provide no reader or variant. A
+placement must have a public policy and a guest-readable target.
+
+Use `--publicMarkdown` when generating a model or relation intended for
+anonymous publication, then verify the generated projection or placement.
+Use `frontend-markdown-variant` to add a named variant and register it in
+Singlepage or Startup. See the [generator commands](../../../tools/plugins/sps-generator-plugin/README.md#markdown-policies).
+
+Emit image blocks only from guest-readable file placements. Preserve the
+placement’s order and the actual image’s alternative text, including an
+empty value for decorative images.
+
+### Website Builder Button
+
+1. The home page hero's Widget follows `WidgetsToButtonsArrays` to a
+   ButtonsArray. `ButtonsArraysToButtons` points from the array to the saved
+   Button. The shared traversal reads each placement and its target
+   through the owning server SDK with `credentials: "omit"`.
+   [Widget placement](../../../libs/modules/website-builder/relations/widgets-to-buttons-arrays/frontend/markdown/src/lib/singlepage/variants.ts) ·
+   [Button placement](../../../libs/modules/website-builder/relations/buttons-arrays-to-buttons/frontend/markdown/src/lib/singlepage/variants.ts)
+2. The Button uses variant `action` and destination `/framework/services`.
+   Its Markdown policy declares `fields: { action: true }`. [Button policy](../../../libs/modules/website-builder/models/button/frontend/markdown/src/lib/singlepage/variants.ts)
+3. `recordBlocks` selects the localized `title` and `url`, checks that the
+   URL is allowed, adds the locale to an eligible internal path and emits
+   a link block with text «Каталог агентов» and href
+   `/ru/framework/services` on the Russian page. [Block formatter](../../../libs/shared/frontend/api/src/lib/markdown/record-blocks.ts)
+4. Host reads the blocks through the Page server SDK. Its Markdown renderer
+   escapes the link text, resolves the URL against the canonical page URL and
+   serializes `[Каталог агентов](<https://singlepagestartup.com/ru/framework/services>)`
+   for that origin. [Host serializer](../../../apps/host/app/%5Blanguage%5D/%5B%5B...url%5D%5D/markdown.ts)
+
 ## Public types and import names
 
 The shared `ISpsComponentBase` requires the page language. Pass it through

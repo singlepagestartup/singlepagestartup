@@ -103,7 +103,7 @@ function fixture() {
       blog: {
         path: "blog.webp",
         sha256: createHash("sha256").update(bytes).digest("hex"),
-        alt: "Editorial library",
+        alt: { en: "Editorial library", ru: "Библиотека статей" },
       },
     },
     pages: ["ru", "en"].map((language) => ({

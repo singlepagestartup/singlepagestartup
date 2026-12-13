@@ -49,5 +49,9 @@ export class Coder {
 
   async remove() {
     await this.project.component.remove();
+    const markdown = `${this.baseDirectory}/markdown`;
+    if (this.tree.exists(markdown)) {
+      this.tree.delete(markdown);
+    }
   }
 }

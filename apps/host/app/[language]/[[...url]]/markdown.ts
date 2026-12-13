@@ -1,5 +1,6 @@
 import type { IPageContentBlock } from "@sps/host/models/page/sdk/model";
 import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { isPublicMarkdownImageSource } from "@sps/shared-frontend-api";
 import {
   AGENT_SEARCH_DOCUMENTATION,
   AGENT_SEARCH_INSTRUCTIONS,
@@ -18,7 +19,12 @@ export function escapeMarkdown(value: string) {
     .replace(/^(\d{1,9})([.)])(?= )/, "$1\\$2");
 }
 
-function renderLink(href: string, text: string, canonical: string) {
+function renderLink(
+  href: string,
+  text: string,
+  canonical: string,
+  prefix = "",
+) {
   try {
     const url = new URL(href, canonical);
     if (
@@ -29,7 +35,7 @@ function renderLink(href: string, text: string, canonical: string) {
       return "";
     }
     const destination = url.href.replace(/[<>\\\s]/g, encodeURIComponent);
-    return `[${text}](<${destination}>)`;
+    return `${prefix}[${text}](<${destination}>)`;
   } catch {
     return "";
   }
@@ -49,6 +55,12 @@ function renderBlocks(blocks: IPageContentBlock[], canonical: string): string {
               : [];
           })
           .join("\n");
+      }
+
+      if (block.type === "image") {
+        return isPublicMarkdownImageSource(block.src)
+          ? renderLink(block.src, escapeMarkdown(block.alt), canonical, "!")
+          : "";
       }
 
       const text = escapeMarkdown(block.text);

@@ -1,10 +1,14 @@
 import QueryString from "qs";
 import { extractRouteParams } from "@sps/shared-utils";
-import type { IContentModule, IContentRecord } from "@sps/shared-backend-api";
+import {
+  defineMarkdownModel,
+  type IContentModule,
+  type IContentRecord,
+} from "@sps/shared-frontend-api";
+import { createContentPolicy } from "@sps/shared-frontend-api/markdown";
 import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
 import { contentModules } from "@sps/host/backend/app/api/src/lib/content-modules";
 import { Service } from "./index";
-import { createContentPolicy } from "./graph";
 
 const id = (value: number) =>
   "10000000-0000-4000-8000-" + String(value).padStart(12, "0");
@@ -39,6 +43,7 @@ function reader(pageData = page()) {
 function publishedRows(extra: Record<string, IContentRecord[]> = {}) {
   return {
     "/api/blog/articles-to-file-storage-module-files": [],
+    "/api/social/profiles-to-blog-module-articles": [],
     "/api/host/pages-to-layouts": [],
     "/api/host/pages-to-widgets": [
       relation(10, { pageId: id(1), widgetId: id(2), orderIndex: 4 }),
@@ -296,6 +301,61 @@ it("batches anonymous reads and serializes public nested records in saved order 
   });
 });
 
+it("publishes the visible landing follow-up content and follows its saved public buttons", async () => {
+  const data = publishedRows({
+    "/api/website-builder/widgets-to-features": [
+      relation(30, { widgetId: id(22), featureId: id(61), orderIndex: 1 }),
+      relation(31, { widgetId: id(22), featureId: id(60), orderIndex: 2 }),
+      relation(32, { widgetId: id(22), featureId: id(66), orderIndex: 3 }),
+      relation(37, { widgetId: id(22), featureId: id(67), orderIndex: 4 }),
+    ],
+    "/api/website-builder/features": [
+      row(61, {
+        variant: "landing-followup",
+        title: { en: "Continue the project" },
+        description: { en: "Pick up where you left off." },
+        subtitle: { en: "Unused by the layout" },
+      }),
+      row(60, {
+        variant: "landing-followup",
+        draft: true,
+        title: { en: "Draft follow-up" },
+      }),
+      row(66, { variant: "hidden", title: { en: "Hidden follow-up" } }),
+      row(67, {
+        variant: "unregistered-variant",
+        title: { en: "Unsupported follow-up" },
+      }),
+    ],
+  });
+  const request = mockSdk(data);
+  const expected = [
+    { type: "heading", level: 2, text: "Steps" },
+    { type: "heading", level: 2, text: "Continue the project" },
+    { type: "paragraph", text: "Pick up where you left off." },
+    { type: "link", text: "Create an account", href: "/en/registration" },
+    { type: "heading", level: 1, text: "Build a project" },
+  ];
+  await expect(reader().resolve("/en")).resolves.toEqual({
+    language: "en",
+    blocks: expected,
+  });
+  const nestedRequest = request.mock.calls.find(([url]) =>
+    String(url).includes("/features-to-buttons-arrays?"),
+  );
+  expect(String(nestedRequest?.[0])).toContain(id(61));
+  for (const hidden of [60, 66, 67]) {
+    expect(String(nestedRequest?.[0])).not.toContain(id(hidden));
+  }
+
+  request.mockRestore();
+  mockSdk(data, { "/api/website-builder/buttons": 403 });
+  await expect(reader().resolve("/en")).resolves.toEqual({
+    language: "en",
+    blocks: expected.filter((block) => block.type !== "link"),
+  });
+});
+
 it.each(["hidden", "draft", "noindex"])(
   "does not read the public graph of a %s Page",
   async (variant) => {
@@ -307,7 +367,7 @@ it.each(["hidden", "draft", "noindex"])(
   },
 );
 
-it("requires a supported visible article placement and exact anonymous record access", async () => {
+it("publishes an article and its byline only through their anonymous SDK reads", async () => {
   const data = publishedRows({
     "/api/host/pages-to-widgets": [
       relation(10, { pageId: id(1), widgetId: id(2) }),
@@ -322,6 +382,18 @@ it("requires a supported visible article placement and exact anonymous record ac
     "/api/blog/widgets": [row(70, { variant: "article-overview-default" })],
     "/api/blog/articles": [
       row(71, { title: { en: "Public article" }, slug: "article" }),
+    ],
+    "/api/social/profiles-to-blog-module-articles": [
+      relation(79, { blogModuleArticleId: id(71), profileId: id(74) }),
+      relation(78, {
+        blogModuleArticleId: id(71),
+        profileId: id(75),
+        variant: "hidden",
+      }),
+    ],
+    "/api/social/profiles/authors": [
+      row(74, { title: { en: "Public author" }, avatar: null }),
+      row(75, { title: { en: "Hidden byline" }, avatar: null }),
     ],
     "/api/blog/articles-to-website-builder-module-widgets": [
       relation(80, {
@@ -352,20 +424,39 @@ it("requires a supported visible article placement and exact anonymous record ac
     language: "en",
     blocks: [
       { type: "heading", level: 1, text: "Public article" },
+      { type: "link", text: "Public author", href: "/en/authors/" + id(74) },
       { type: "paragraph", text: "Article body" },
     ],
   });
-  expect(
-    request.mock.calls.some(([url]) =>
-      new URL(String(url), "http://localhost").pathname.endsWith(
-        "/articles/" + id(71),
-      ),
-    ),
-  ).toBe(true);
+  const paths = request.mock.calls.map(
+    ([url]) => new URL(String(url), "http://localhost").pathname,
+  );
+  expect(paths).toContain("/api/blog/articles/" + id(71));
+  expect(paths).toContain("/api/social/profiles/authors/" + id(74));
+  expect(paths).not.toContain("/api/social/profiles/" + id(74));
+  expect(paths).not.toContain("/api/social/profiles/authors/" + id(75));
   expect(request.mock.calls.some(([url]) => String(url).includes(id(73)))).toBe(
     false,
   );
   request.mockRestore();
+
+  const deniedByline = mockSdk(data, {
+    "/api/social/profiles-to-blog-module-articles": 403,
+  });
+  await expect(service.resolve("/en/articles/article")).resolves.toEqual({
+    language: "en",
+    blocks: [
+      { type: "heading", level: 1, text: "Public article" },
+      { type: "paragraph", text: "Article body" },
+    ],
+  });
+  expect(
+    deniedByline.mock.calls.some(([url]) =>
+      String(url).includes("/api/social/profiles/authors/"),
+    ),
+  ).toBe(false);
+  deniedByline.mockRestore();
+
   mockSdk(data, { ["/api/blog/articles/" + id(71)]: 403 });
   await expect(service.resolve("/en/articles/article")).rejects.toThrow(
     "Not Found",
@@ -375,6 +466,10 @@ it("requires a supported visible article placement and exact anonymous record ac
 it("ends cyclic branches and enforces the request limits set by the Startup policy", async () => {
   const host = contentModules.host;
   const external = host.relations["widgets-to-external-widgets"];
+  const placement = external.variants.default;
+  if (!("parent" in placement)) {
+    throw new Error("Expected the default external widget placement");
+  }
   class StartupService extends Service {
     protected registries = {
       ...contentModules,
@@ -386,7 +481,7 @@ it("ends cyclic branches and enforces the request limits set by the Startup poli
             ...external,
             variants: {
               default: {
-                ...external.variants.default,
+                ...placement,
                 source: "host/models/widget",
                 childKey: "widgetId",
               },
@@ -670,10 +765,8 @@ it("merges a Startup variant without publishing sensitive fields or reading unmo
     ...owner,
     models: {
       ...owner.models,
-      widget: {
-        ...base,
+      widget: defineMarkdownModel(base, {
         variants: {
-          ...base.variants,
           "startup-introduction": {
             leaf: true,
             fields: {
@@ -688,7 +781,7 @@ it("merges a Startup variant without publishing sensitive fields or reading unmo
             },
           },
         },
-      },
+      }),
     },
   };
   const pages = { findByUrl: async () => page() };

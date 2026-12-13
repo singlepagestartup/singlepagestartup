@@ -101,10 +101,11 @@ products of kind `service`. Its links use the current directory path.
 Publishing fields exclude customer quotes, account balances, formula
 parameters, and order controls.
 
-To change the path used by product cards, override the product model's content
-registry in `backend/app/api/src/lib/service/startup/content/registry.ts`.
-Keep the inherited exact guest SDK read and adjust the card link in each
-published product variant.
+To change the path used by product cards, edit `content` in
+`models/product/frontend/markdown/src/lib/startup/variants.ts`. Supply the
+full projection for each affected variant with the updated card link. The
+model keeps its inherited exact guest SDK reader. These edits require no
+regeneration.
 
 ## Legacy order receipts
 

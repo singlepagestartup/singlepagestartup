@@ -47,3 +47,11 @@ analytics and language context. The shared Phosphor adapter provides the
 The navigation client view marks an exact localized pathname as the current
 page. `action-outline-inverse` supplies an outlined action on a dark surface.
 Parent Widgets must not restyle these Buttons through descendant selectors.
+
+## Public Markdown
+
+The Button's Singlepage policy uses `fields: { action: true }` for its
+public link variants. It publishes the localized label and safe destination
+of a Button reached through a public placement. To override a projection
+for this project, edit `src/lib/startup/variants.ts` in the `frontend/markdown`
+package. [Button example](../../../../../.agents/contracts/engineering/frontend-components.md#website-builder-button)

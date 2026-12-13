@@ -122,6 +122,18 @@ metadataBase as a URL and map HTTP 404 to notFound. Public reads contribute
 their actual consistency dependencies to the aggregate API cache and Next tags.
 Host has no separate SEO API route.
 
+### Language alternates
+
+An indexable Page emits the same set of `hreflang` links from every locale in
+`internationalization.languages`. The URLs differ only in their locale
+segment, preserving the concrete pathname, encoded values and page number.
+The current locale's link equals its canonical URL. An installation with one
+language emits one self-reference.
+
+The configured languages apply even when Page Metadata or translated content
+is missing. Host uses the resolved URL and indexing policy to build the links.
+Previews and accessible `noindex` Pages keep only the canonical link.
+
 ## Sitemap and robots
 
 Anonymous `GET /api/host/pages/urls` lists concrete, language-neutral available
@@ -150,8 +162,9 @@ configured languages and deterministic deduplication. Each candidate expands to
 those configured URL prefixes without creating more Page records. It emits a urlset or
 an index of `/sitemap.xml?part=N` chunks, each within 50,000 URLs and 50 MiB.
 Invalid chunk numbers return 404. API failure returns no-store HTTP 503 with
-Retry-After; a successful empty collection is a valid empty sitemap. No dates
-or hreflang alternatives are inferred from timestamps/configuration alone.
+Retry-After; a successful empty collection is a valid empty sitemap. Language
+alternates appear in HTML metadata. The sitemap omits modification dates and
+alternate-link elements.
 
 Pagination sizes must be positive safe integers. Page 1 uses the unnumbered
 URL; subsequent pages keep separate canonical URLs. Locale redirects use 308.
@@ -165,36 +178,39 @@ by Page API without applying another URL-prefix filter.
 `GET /api/host/pages/content?url=…` reads the saved Page and walks the content
 placements registered by its mounted modules. Each named URL parameter must
 resolve to one current, guest-readable record reachable through a body placement.
-Hidden, draft, private and unregistered variants are omitted. Layout content is
-available to the Markdown renderer after the page has a public body. Search
+Hidden, draft, private, noindex and unregistered variants are omitted. A public
+body can include separate layout content in the Markdown response. Search
 uses the body alone.
 
-A model or relation publishes its policy from
-`backend/app/api/src/lib/service/singlepage/content/registry.ts`. Model
-policies declare their public variants, the display fields for each variant and
-any card or link projection. Relation policies declare each visible placement,
-its parent and target, and which parent variants or views can use it. Entity
-keys use `module/models/name` or `module/relations/name`. Set `nodes` on a
-relation to opt its rows into traversal as targets of other relations. Keep
-credential-dependent data and private identifiers outside the projections.
-Use the owning server SDK for public reads and the traversal's bounded read
-context when a variant needs a collection.
+Every model and relation exports its Singlepage `content` registry from
+`frontend/markdown/src/lib/singlepage/variants.ts`. The registry imports
+each variant's policy and block renderer. A model policy declares visible
+fields and optional card or link views. A relation policy declares a
+placement's parent, target and applicable parent variants or views. A
+relation can declare node policies when its rows are child targets. Use the
+owning server SDK and the traversal's bounded guest context for data reads.
 
-An installation can add
-`backend/app/api/src/lib/service/startup/content/registry.ts` to an entity.
-Spread the Singlepage policy and its `variants` map when adding a variant or
-overriding one key. Removing the Startup registry restores Singlepage. Generate
-the module manifests after adding or removing a registry.
+Every entity also exports `content` from its generated
+`frontend/markdown/src/lib/startup/variants.ts`, with `variants: {}` by
+default. The package entrypoint always combines both files. Edit the
+Startup map to replace a variant, relation node, or renderer. Set a policy key to `false`
+to disable it, or remove that key to restore the inherited entry. To reset
+all overrides, restore `content` to `{ variants: {} }`. These edits require
+no regeneration.
+
+The module, model and relation generators refresh manifests when adding or
+removing entities. To reconcile entrypoints and manifests for an existing
+tree, run the following command. The generator preserves both variant files.
 
 ```sh
 NX_PREFER_NODE_STRIP_TYPES=false npx nx generate @sps/sps-generator-plugin:content-registries
 ```
 
-Module, model and relation generators also refresh the manifests. A registered
-entity without a public policy contributes no records. The API mount supplies
-the manifests for modules above Host in the dependency order. Host combines
-them with its own manifests and uses only mounted modules. Custom API
-compositions can pass additional manifests to `mountApiModules`.
+New models and relations contribute no records by default. Generate with
+`--publicMarkdown` to opt in and check the emitted policy against the
+guest UI. Host composes entity entrypoints for mounted modules. Custom API
+compositions can supply additional manifests to `mountApiModules`. See the
+[Markdown variant contract](../../../../../.agents/contracts/engineering/frontend-components.md#public-markdown-variants).
 
 ## Public site search
 

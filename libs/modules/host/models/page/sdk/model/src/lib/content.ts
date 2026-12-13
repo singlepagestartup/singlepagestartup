@@ -1,39 +1,18 @@
 import { z } from "zod";
+import {
+  isPublicMarkdownImageSource,
+  type IPageContentBlock,
+} from "@sps/shared-frontend-api";
 
-export interface IPageContentHeading {
-  type: "heading";
-  level: 1 | 2 | 3 | 4 | 5 | 6;
-  text: string;
-}
-
-export interface IPageContentParagraph {
-  type: "paragraph";
-  text: string;
-}
-
-export interface IPageContentLink {
-  type: "link";
-  text: string;
-  href: string;
-}
-
-export interface IPageContentList {
-  type: "list";
-  ordered: boolean;
-  items: IPageContentBlock[][];
-}
-
-export type IPageContentBlock =
-  | IPageContentHeading
-  | IPageContentParagraph
-  | IPageContentLink
-  | IPageContentList;
-
-export interface IPageContentResult {
-  language: string;
-  blocks: IPageContentBlock[];
-  chrome?: IPageContentBlock[];
-}
+export type {
+  IPageContentBlock,
+  IPageContentHeading,
+  IPageContentImage,
+  IPageContentLink,
+  IPageContentList,
+  IPageContentParagraph,
+  IPageContentResult,
+} from "@sps/shared-frontend-api";
 
 export const pageContentQuerySchema = z.object({
   url: z
@@ -58,6 +37,11 @@ const blockSchema: z.ZodType<IPageContentBlock> = z.lazy(() =>
     }),
     z.object({ type: z.literal("paragraph"), text: z.string() }),
     z.object({ type: z.literal("link"), text: z.string(), href: z.string() }),
+    z.object({
+      type: z.literal("image"),
+      alt: z.string(),
+      src: z.string().refine(isPublicMarkdownImageSource),
+    }),
     z.object({
       type: z.literal("list"),
       ordered: z.boolean(),

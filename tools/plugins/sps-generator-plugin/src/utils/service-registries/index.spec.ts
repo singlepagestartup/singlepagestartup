@@ -6,7 +6,11 @@ import ts from "typescript";
 import { modelGenerator } from "../../generators/model/generator";
 import { moduleGenerator } from "../../generators/module/generator";
 import { relationGenerator } from "../../generators/relation/generator";
-import { moduleDependencyContract, synchronizeServiceRegistries } from ".";
+import {
+  moduleDependencyContract,
+  synchronizeEntityServiceRegistries,
+  synchronizeServiceRegistries,
+} from ".";
 
 const salesRelation = {
   module: "sales",
@@ -252,6 +256,109 @@ it("generates scoped, typed registries and refreshes them when entities change",
     }
   }
 }, 45_000);
+
+it("updates the selected entity and its owner while preserving maintained module and entity views", () => {
+  const tree = createTreeWithEmptyWorkspace();
+  tree.write(
+    moduleDependencyContract,
+    "1. `ecommerce`\n2. `website-builder`\n",
+  );
+  const root = "libs/modules/ecommerce";
+  const product = `${root}/models/product/${registryPath}`;
+  const category = `${root}/models/category/${registryPath}`;
+  const order = `${root}/models/order/${registryPath}`;
+  const relation = `${root}/relations/products-to-categories`;
+  const changed = {
+    module: "ecommerce",
+    kind: "relations",
+    name: "products-to-categories",
+  } as const;
+  for (const app of [root, "libs/modules/website-builder"]) {
+    tree.write(`${app}/${registryPath}/bootstrap.ts`, "");
+  }
+  for (const entity of [
+    product,
+    category,
+    order,
+    `${relation}/${registryPath}`,
+  ]) {
+    tree.write(`${entity}/bootstrap.ts`, "");
+    tree.write(
+      `${entity}/service/singlepage/index.ts`,
+      "export class Service {}\n",
+    );
+  }
+  tree.write(
+    `${relation}/backend/repository/database/src/lib/schema.ts`,
+    [
+      'import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";',
+      'import { Table as Category } from "@sps/ecommerce/models/category/backend/repository/database";',
+      "const productId = column.references(() => Product.id);",
+      "const categoryId = column.references(() => Category.id);",
+    ].join("\n"),
+  );
+  const services = `${root}/${registryPath}/services.ts`;
+  const maintainedServices = [
+    'import type { IAppAssembly } from "@sps/shared-backend-api";',
+    "export function createServices(assembly: IAppAssembly) {",
+    "  return {",
+    "    get order() {",
+    "      return selectOrder(assembly);",
+    "    },",
+    "  };",
+    "}",
+    "",
+  ].join("\n");
+  tree.write(services, maintainedServices);
+  const maintained = [
+    `${root}/${registryPath}/modules.ts`,
+    `${order}/service/module.ts`,
+    `libs/modules/website-builder/${registryPath}/modules.ts`,
+  ];
+  for (const path of maintained) {
+    tree.write(path, "export const handmade = true;\n");
+  }
+  const ownerView = `${product}/service/module.ts`;
+  tree.write(ownerView, "export const curatedOwner = true;\n");
+  expect(() => synchronizeEntityServiceRegistries(tree, changed)).toThrow(
+    `Cannot overwrite a manually maintained registry in ${ownerView}`,
+  );
+  expect(read(tree, ownerView)).toBe("export const curatedOwner = true;\n");
+  tree.delete(ownerView);
+
+  synchronizeEntityServiceRegistries(tree, changed);
+  expect(read(tree, services)).toContain("get productsToCategories()");
+  expect(read(tree, services)).toContain("return selectOrder(assembly);");
+  expect(read(tree, ownerView)).toContain("get productsToCategories()");
+  expect(read(tree, ownerView)).toContain("get category()");
+  expect(read(tree, `${category}/service/singlepage/index.ts`)).toBe(
+    "export class Service {}\n",
+  );
+  for (const path of maintained) {
+    expect(read(tree, path)).toBe("export const handmade = true;\n");
+  }
+  const before = tree.listChanges();
+  synchronizeEntityServiceRegistries(tree, changed);
+  expect(tree.listChanges()).toEqual(before);
+
+  const generatedOwner = read(tree, ownerView);
+  tree.write(ownerView, "export const curatedOwner = true;\n");
+  tree.delete(`${relation}/${registryPath}/bootstrap.ts`);
+  expect(() => synchronizeEntityServiceRegistries(tree, changed)).toThrow(
+    `Cannot overwrite a manually maintained registry in ${ownerView}`,
+  );
+  expect(read(tree, ownerView)).toBe("export const curatedOwner = true;\n");
+  tree.write(ownerView, generatedOwner);
+  synchronizeEntityServiceRegistries(tree, changed);
+  expect(read(tree, services)).toBe(maintainedServices);
+  expect(tree.isFile(ownerView)).toBe(false);
+  expect(read(tree, `${product}/service/singlepage/index.ts`)).not.toContain(
+    'from "../module"',
+  );
+  for (const path of maintained) {
+    expect(read(tree, path)).toBe("export const handmade = true;\n");
+  }
+});
 
 it("registers every existing entity once and exposes only modules below its owner", () => {
   const order = Array.from(

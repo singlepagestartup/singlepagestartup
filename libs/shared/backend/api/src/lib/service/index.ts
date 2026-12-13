@@ -13,4 +13,4 @@ export type {
   IContentRelation,
   IContentRelationVariant,
   IContentSdk,
-} from "./content";
+} from "@sps/shared-frontend-api";

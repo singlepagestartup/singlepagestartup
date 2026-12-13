@@ -2,6 +2,7 @@ import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/s
 import type { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { api as socialModuleProfilesToFileStorageModuleFilesApi } from "@sps/social/relations/profiles-to-file-storage-module-files/sdk/server";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
+import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 import type { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service";
 
 export interface IConstructorProps {
@@ -98,7 +99,7 @@ export class Service {
     const file = await fileStorageModuleFileApi.create({
       data: {
         adminTitle: `Social Module Profile Avatar: ${props.socialModuleProfileId}`,
-        alt: props.file.name,
+        alt: { [undeterminedLanguageCode]: props.file.name },
         file: props.file,
       },
       options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },

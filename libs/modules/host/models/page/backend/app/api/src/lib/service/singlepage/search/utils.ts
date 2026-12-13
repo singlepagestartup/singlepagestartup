@@ -48,7 +48,9 @@ export function foldBlocks(blocks: IPageContentBlock[]) {
           collect(listItem);
         }
       } else {
-        const text = item.text.replace(/\s+/g, " ").trim();
+        const text = (item.type === "image" ? item.alt : item.text)
+          .replace(/\s+/g, " ")
+          .trim();
         if (text) {
           if (item.type === "heading") {
             firstHeading ||= text;

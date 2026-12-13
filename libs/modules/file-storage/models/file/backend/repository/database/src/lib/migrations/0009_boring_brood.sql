@@ -1,0 +1,1 @@
+ALTER TABLE "sps_f_s_file" ADD COLUMN "alt" jsonb GENERATED ALWAYS AS (CASE WHEN "alt_legacy" IS NOT NULL THEN jsonb_object(ARRAY['und', "alt_legacy"]) END) STORED;

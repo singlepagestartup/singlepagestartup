@@ -12,7 +12,7 @@ import {
 import { inject, injectable } from "inversify";
 import { Apps } from "./apps";
 import { configurePageRouteSources } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
-import { configurePageContentModules } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/content/graph";
+import { configurePageContentModules } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/content/configuration";
 
 export function configureHostRouting(
   assembly: IAppAssembly,

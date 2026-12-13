@@ -4,7 +4,7 @@ import { inject, injectable, unmanaged } from "inversify";
 import { DI } from "../../di/constants";
 import type { IExceptionFilter } from "../../filters";
 import type { IDumpResult, ISeedResult } from "../../configuration";
-import type { IContentModule } from "../../service/content";
+import type { IContentModule } from "@sps/shared-frontend-api";
 import {
   defaultAppAssembly,
   getOwningAssembly,

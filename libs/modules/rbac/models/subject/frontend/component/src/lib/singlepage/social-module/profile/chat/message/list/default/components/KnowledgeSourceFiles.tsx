@@ -7,6 +7,7 @@ import {
 import type { IProps as IScope } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/files/find";
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { FilePreview, Icon } from "@sps/ui-adapter";
 interface IProps {
   scope: IScope;
@@ -111,7 +112,11 @@ export function KnowledgeSourceFiles(props: IProps) {
             <Row
               key={file.id}
               id={file.id}
-              title={file.adminTitle || file.alt || file.id}
+              title={
+                file.adminTitle ||
+                getLocalizedAlternativeText(file.alt, props.language) ||
+                file.id
+              }
               language={props.language}
               privateScope={
                 ["private-image", "private-material"].includes(

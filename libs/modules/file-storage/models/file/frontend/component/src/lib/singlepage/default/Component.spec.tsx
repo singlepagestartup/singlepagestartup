@@ -23,7 +23,7 @@ const file = {
   updatedAt: new Date(0),
   createdAt: new Date(0),
   adminTitle: "Hero illustration",
-  alt: "Hero illustration",
+  alt: { en: "Hero illustration", ru: "Иллюстрация на главной" },
   width: 640,
   height: 480,
   variant: "default",
@@ -45,8 +45,9 @@ it("renders fetch priority and loading on the selected public image in SSR", () 
         isServer
         prioritizeImage
       />
+      <Component data={file} variant="default" language="ru" isServer />
       <Component
-        data={{ ...file, alt: "Ordinary image" }}
+        data={{ ...file, alt: { ...file.alt, en: "" } }}
         variant="default"
         language="en"
         isServer
@@ -54,13 +55,15 @@ it("renders fetch priority and loading on the selected public image in SSR", () 
     </ImageConfigContext.Provider>,
   );
 
-  const [selectedImage, ordinaryImage] = html.match(/<img\b[^>]*>/g) ?? [];
+  const [selectedImage, ordinaryImage, decorativeImage] =
+    html.match(/<img\b[^>]*>/g) ?? [];
   expect(selectedImage).toContain('alt="Hero illustration"');
   expect(selectedImage).toContain('loading="eager"');
   expect(selectedImage).toContain('fetchPriority="high"');
-  expect(ordinaryImage).toContain('alt="Ordinary image"');
+  expect(ordinaryImage).toContain('alt="Иллюстрация на главной"');
   expect(ordinaryImage).toContain('loading="lazy"');
   expect(ordinaryImage).not.toMatch(/fetchpriority=/i);
+  expect(decorativeImage).toContain('alt=""');
 });
 
 it("keeps protected and non-image media out of the public image path", () => {

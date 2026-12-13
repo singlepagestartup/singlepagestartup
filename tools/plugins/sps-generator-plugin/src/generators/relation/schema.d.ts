@@ -6,4 +6,5 @@ export interface RelationGeneratorSchema {
   right_model_name: string;
   right_module_name: string;
   module: string;
+  publicMarkdown?: boolean;
 }

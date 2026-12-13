@@ -1,6 +1,7 @@
 import { names, type Tree } from "@nx/devkit";
 import pluralize from "pluralize";
 import ts from "typescript";
+import { synchronizeMarkdownEntity } from "./markdown";
 
 export const moduleDependencyContract =
   ".agents/contracts/engineering/module-dependencies.md";
@@ -191,7 +192,6 @@ function contentKey(name: string) {
   return /^[a-z][a-z0-9]*$/i.test(name) ? name : JSON.stringify(name);
 }
 
-/** An entity's Startup entry is its effective policy if present. */
 export function synchronizeContentRegistries(tree: Tree) {
   const modules = listModules(tree);
   for (const module of modules) {
@@ -199,18 +199,12 @@ export function synchronizeContentRegistries(tree: Tree) {
     const models: string[] = [];
     const relations: string[] = [];
     for (const entity of listEntities(tree, module)) {
-      const base = `${appLib}/service`;
-      const level = ["startup", "singlepage"].find((layer) =>
-        tree.isFile(`${entity.directory}/${base}/${layer}/content/registry.ts`),
+      synchronizeMarkdownEntity(tree, entity);
+      const { className } = names(entity.name);
+      const policy = `${entity.kind === "models" ? "model" : "relation"}${className}`;
+      imports.push(
+        `import { content as ${policy} } from "@sps/${entityId(entity)}/frontend/markdown";`,
       );
-      let policy = "undefined";
-      if (level) {
-        const { className } = names(entity.name);
-        policy = `${entity.kind === "models" ? "model" : "relation"}${className}`;
-        imports.push(
-          `import { content as ${policy} } from "@sps/${entityId(entity)}/${base}/${level}/content/registry";`,
-        );
-      }
       const entries = entity.kind === "models" ? models : relations;
       const property = `    ${contentKey(entity.name)}:`;
       const line = `${property} ${policy},`;
@@ -223,7 +217,7 @@ export function synchronizeContentRegistries(tree: Tree) {
       path,
       [
         generatedContent.trimEnd(),
-        'import type { IContentModule } from "@sps/shared-backend-api";',
+        'import type { IContentModule } from "@sps/shared-frontend-api";',
         ...imports,
         "",
         "export const content = {",
@@ -364,7 +358,14 @@ function writeModuleViews(
       factory: "createServices",
     }),
   );
+  writeModuleDependencies(tree, directory, lowerModules);
+}
 
+function writeModuleDependencies(
+  tree: Tree,
+  directory: string,
+  lowerModules: string[],
+) {
   const imports: string[] = [];
   const properties: string[] = [];
   for (const lowerModule of lowerModules) {
@@ -384,7 +385,169 @@ function writeModuleViews(
   );
 }
 
-function writeEntityView(tree: Tree, entity: IEntity, dependencies: IEntity[]) {
+function updateModuleServiceRegistry(
+  tree: Tree,
+  entity: IEntity,
+  entities: IEntity[],
+) {
+  const path = `${modulesDirectory}/${entity.module}/${appLib}/services.ts`;
+  const source = tree.read(path, "utf8");
+  const others = entities.filter(
+    (candidate) => entityId(candidate) !== entityId(entity),
+  );
+  const present = others.length < entities.length;
+  const render = (members: IEntity[]) =>
+    renderAccess({ ...entityAccess(members), factory: "createServices" });
+  const current = render(entities);
+  if (source === current) {
+    return;
+  }
+  const previous = render(
+    present ? others : [...others, entity].sort(orderByName),
+  );
+  if (source === null || source === previous) {
+    tree.write(path, current);
+    return;
+  }
+
+  const parsed = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+  const factory = parsed.statements.find(
+    (statement): statement is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(statement) &&
+      statement.name?.text === "createServices",
+  );
+  const result = factory?.body?.statements.find(
+    ts.isReturnStatement,
+  )?.expression;
+  if (!result || !ts.isObjectLiteralExpression(result)) {
+    throw new Error(`Cannot update createServices in ${path}`);
+  }
+  const { propertyName, className } = names(entity.name);
+  const service = result.properties.find(
+    ({ name }) =>
+      name &&
+      (ts.isIdentifier(name) || ts.isStringLiteral(name)) &&
+      name.text === propertyName,
+  );
+  const serviceAlias = `create${className}Service`;
+  const imports = parsed.statements.filter(ts.isImportDeclaration);
+  const entityImport = imports.find(
+    (statement) =>
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text ===
+        `@sps/${entityId(entity)}/${appLib}/bootstrap`,
+  );
+
+  if (present && service && entityImport) {
+    return;
+  }
+  if (!present && !service && !entityImport) {
+    return;
+  }
+  if (present && !service && !entityImport) {
+    const binding = imports.some(({ importClause }) => {
+      const bindings = importClause?.namedBindings;
+      return (
+        importClause?.name?.text === serviceAlias ||
+        (bindings &&
+          (ts.isNamespaceImport(bindings)
+            ? bindings.name.text === serviceAlias
+            : bindings.elements.some(
+                (entry) => entry.name.text === serviceAlias,
+              )))
+      );
+    });
+    if (
+      binding ||
+      factory?.parameters[0]?.name.getText(parsed) !== "assembly"
+    ) {
+      throw new Error(
+        `Cannot add the ${propertyName} service binding in ${path}`,
+      );
+    }
+    const {
+      imports: [statement],
+      properties,
+    } = entityAccess([entity]);
+    const end = imports.at(-1)?.end;
+    const edits = [
+      end === undefined
+        ? { start: 0, end: 0, text: `${statement}\n` }
+        : { start: end, end, text: `\n${statement}` },
+      {
+        start: result.properties.pos,
+        end: result.properties.pos,
+        text: `\n${renderProperties(properties, 4)}${result.properties.length ? "" : "\n  "}`,
+      },
+    ];
+    tree.write(path, applySourceEdits(source, edits));
+    return;
+  }
+
+  const bindings = entityImport?.importClause?.namedBindings;
+  const imported =
+    bindings && ts.isNamedImports(bindings) && bindings.elements.length === 1
+      ? bindings.elements[0]
+      : undefined;
+  const serviceReturn =
+    service &&
+    ts.isGetAccessor(service) &&
+    service.body?.statements.length === 1
+      ? service.body.statements[0]
+      : undefined;
+  function referencesFactory(node: ts.Node): boolean {
+    if (node === entityImport || node === service) {
+      return false;
+    }
+    return (
+      (ts.isIdentifier(node) && node.text === serviceAlias) ||
+      Boolean(
+        node.forEachChild((child) => referencesFactory(child) || undefined),
+      )
+    );
+  }
+  if (
+    present ||
+    !entityImport ||
+    entityImport.importClause?.name ||
+    imported?.propertyName?.text !== "createService" ||
+    imported.name.text !== serviceAlias ||
+    !service ||
+    !serviceReturn ||
+    !ts.isReturnStatement(serviceReturn) ||
+    serviceReturn.expression?.getText(parsed).replace(/\s/g, "") !==
+      `${serviceAlias}(assembly)` ||
+    referencesFactory(parsed)
+  ) {
+    throw new Error(
+      `Cannot overwrite a customized ${propertyName} service binding in ${path}`,
+    );
+  }
+  const serviceStart = service.getStart(parsed);
+  const leading = source.slice(service.getFullStart(), serviceStart);
+  tree.write(
+    path,
+    applySourceEdits(source, [
+      {
+        start: entityImport.getStart(parsed),
+        end: entityImport.end + Number(source[entityImport.end] === "\n"),
+        text: "",
+      },
+      {
+        start: leading.trim() ? serviceStart : service.getFullStart(),
+        end: service.end + Number(source[service.end] === ","),
+        text: "",
+      },
+    ]),
+  );
+}
+
+function writeEntityView(
+  tree: Tree,
+  entity: IEntity,
+  dependencies: IEntity[],
+  removesLocalDependencies = false,
+) {
   const lowerView = `@sps/${entity.module}/${appLib}/modules`;
   const directory = `${entity.directory}/${appLib}/service`;
   const localView = `${directory}/module.ts`;
@@ -392,7 +555,7 @@ function writeEntityView(tree: Tree, entity: IEntity, dependencies: IEntity[]) {
   const localSource = tree.read(localView, "utf8");
   const hasLocalServices = dependencies.length > 0;
   if (
-    hasLocalServices &&
+    (hasLocalServices || removesLocalDependencies) &&
     localSource !== null &&
     !localSource.startsWith(generated)
   ) {
@@ -434,6 +597,16 @@ interface ISourceEdit {
   start: number;
   end: number;
   text: string;
+}
+
+function applySourceEdits(source: string, edits: ISourceEdit[]) {
+  return edits
+    .sort((left, right) => right.start - left.start)
+    .reduce(
+      (result, { start, end, text }) =>
+        `${result.slice(0, start)}${text}${result.slice(end)}`,
+      source,
+    );
 }
 
 function registryGetter(name: "module" | "modules", factory: string) {
@@ -522,13 +695,7 @@ function updateEntityService(
       text: `${before}${newGetters.join("\n\n")}${after}`,
     });
   }
-  return edits
-    .sort((left, right) => right.start - left.start)
-    .reduce(
-      (result, { start, end, text }) =>
-        `${result.slice(0, start)}${text}${result.slice(end)}`,
-      source,
-    );
+  return applySourceEdits(source, edits);
 }
 
 function findFactoryImport(
@@ -601,6 +768,54 @@ export function synchronizeServiceRegistries(tree: Tree) {
     writeModuleViews(tree, module, entities, modules.slice(index + 1));
     for (const [entity, dependencies] of selectLocalServices(tree, entities)) {
       writeEntityView(tree, entity, [...dependencies].sort(orderByName));
+    }
+  }
+  synchronizeContentRegistries(tree);
+}
+
+export function synchronizeEntityServiceRegistries(
+  tree: Tree,
+  changed: Omit<IEntity, "directory">,
+) {
+  const { module, kind, name } = changed;
+  const directory = `${modulesDirectory}/${module}`;
+  const entities = listEntities(tree, module).sort(orderByName);
+  const existing = entities.find(
+    (entity) => entity.kind === kind && entity.name === name,
+  );
+  const target = existing ?? {
+    ...changed,
+    directory: `${directory}/${kind}/${name}`,
+  };
+  const withTarget = existing ? entities : [...entities, target];
+  const withoutTarget = withTarget.filter((entity) => entity !== target);
+  const existingDependencies = selectLocalServices(tree, withTarget);
+  const remainingDependencies = selectLocalServices(tree, withoutTarget);
+  const effective = existing ? existingDependencies : remainingDependencies;
+
+  updateModuleServiceRegistry(tree, target, entities);
+  const app = `${directory}/${appLib}`;
+  if (!tree.isFile(`${app}/modules.ts`)) {
+    const modules = listModules(tree);
+    writeModuleDependencies(
+      tree,
+      app,
+      modules.slice(modules.indexOf(module) + 1),
+    );
+  }
+  for (const [entity, dependencies] of effective) {
+    const before = existingDependencies.get(entity);
+    const after = remainingDependencies.get(entity);
+    const changedView =
+      before?.size !== after?.size ||
+      [...(before ?? [])].some((dependency) => !after?.has(dependency));
+    if (entity === target || changedView) {
+      writeEntityView(
+        tree,
+        entity,
+        [...dependencies].sort(orderByName),
+        !existing && changedView,
+      );
     }
   }
   synchronizeContentRegistries(tree);

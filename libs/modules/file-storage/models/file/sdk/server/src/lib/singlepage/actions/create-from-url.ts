@@ -1,6 +1,7 @@
 import {
   serverHost,
   route,
+  type IInsertSchema,
   IModel,
 } from "@sps/file-storage/models/file/sdk/model";
 import {
@@ -24,6 +25,7 @@ export interface IProps {
     containerClassName?: string;
     adminTitle?: string;
     className?: string;
+    alt?: IInsertSchema["alt"];
   };
 }
 

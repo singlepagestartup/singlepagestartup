@@ -1,4 +1,5 @@
 import type { Service as SourceService } from "@sps/knowledge/models/source/backend/app/api/src/lib/service";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { Service as MediaService } from "../media";
 import { assembleContent, readUserContext } from "../utils";
 
@@ -39,8 +40,12 @@ export class Service {
           ].includes(relation.variant)
             ? await this.props.source.readPrivateMaterial(sourceId, file.id)
             : undefined;
+          const title =
+            file.adminTitle ||
+            getLocalizedAlternativeText(file.alt) ||
+            "Материал";
           parts.push(
-            `### ${file.adminTitle || file.alt || "Материал"}\n${await this.media.analyze(file, userContext, privateMaterial?.bytes)}`,
+            `### ${title}\n${await this.media.analyze(file, userContext, privateMaterial?.bytes)}`,
           );
         } catch (error) {
           if (

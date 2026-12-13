@@ -20,10 +20,20 @@ Knowledge owns operations that also rebuild Sources using that File.
 - `adminTitle`: title used in admin UI.
 - `width`: media width.
 - `height`: media height.
-- `alt`: alt text.
+- `alt`: alternative text by language code.
 - `size`: file size.
 - `extension`: file extension.
 - `mimeType`: MIME type.
+
+`alt` is a JSON object such as `{"en":"Poppies in bloom","ru":"Цветущие маки"}`.
+Readers use the requested language, the configured default language, then `und`
+for text whose language is unspecified. An explicit `""` marks an image as
+decorative for that entry and stops fallback. `null`, an empty object, or a
+missing key leave the corresponding text unspecified.
+
+Existing database text and plain strings submitted through the API or loaded
+from older snapshots are stored under `und`. A metadata update that omits `alt`
+keeps the existing values.
 
 ## Image generation templates
 

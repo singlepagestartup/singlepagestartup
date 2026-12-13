@@ -10,7 +10,7 @@ export interface ISeoMetadata {
   metadataBase: string;
   title?: string;
   description?: string;
-  alternates?: { canonical: string };
+  alternates?: { canonical: string; languages?: Record<string, string> };
   robots?: { index: boolean; follow: boolean };
   authors?: { name: string }[];
   keywords?: string[];

@@ -25,14 +25,14 @@ jest.mock("@sps/file-storage/models/file/frontend/component", () => ({
             variant: "default",
             mimeType: "image/webp",
             file: "/photo.webp",
-            alt: "Real photo",
+            alt: { en: "Real photo", ru: "Фотография товара" },
           },
           {
             id: "video",
             variant: "default",
             mimeType: "video/mp4",
             file: "/demo.mp4",
-            alt: "Real video",
+            alt: { en: "Real video" },
           },
         ],
       })
@@ -45,7 +45,7 @@ jest.mock("./ClientComponent", () => ({
   Component: (props: any) => (
     <div>
       {props.items.map((item: any) => (
-        <div key={item.id} data-testid={item.id}>
+        <div key={item.id} data-testid={item.id} aria-label={item.label}>
           {item.content}
         </div>
       ))}
@@ -69,6 +69,7 @@ it("loads every linked file once by exact IDs, keeps order and media types, and 
   expect(html.indexOf("first-link")).toBeLessThan(html.indexOf("second-link"));
   expect(html).toContain("image");
   expect(html).toContain("video");
+  expect(html).toContain('aria-label="Real photo"');
   const reads = mockFiles.mock.calls
     .map(([props]) => props)
     .filter((props) => props.variant === "find");

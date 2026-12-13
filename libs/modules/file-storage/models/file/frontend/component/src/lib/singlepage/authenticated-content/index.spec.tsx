@@ -84,7 +84,7 @@ const file = {
   extension: "png",
   updatedAt: "revision-1",
   adminTitle: "Private media",
-  alt: "Private alternative text",
+  alt: { en: "Private alternative text", ru: "Закрытое изображение" },
   width: 640,
   height: 480,
 };
@@ -183,7 +183,7 @@ it("loads protected image bytes through the SDK from the registered public path 
   expect(mockServerFindById).not.toHaveBeenCalled();
   expect(mockProvider).not.toHaveBeenCalled();
   expect(container.innerHTML).not.toContain("/public/");
-  expect(container.querySelector("img")?.alt).toBe(file.alt);
+  expect(container.querySelector("img")?.alt).toBe(file.alt.en);
   expect(queryClient.getQueryCache().getAll()[0].meta?.topics).toContain(
     "file-storage.files",
   );

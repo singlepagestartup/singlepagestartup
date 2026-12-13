@@ -1,0 +1,1 @@
+ALTER TABLE "sps_f_s_file" RENAME COLUMN "alt" TO "alt_legacy";

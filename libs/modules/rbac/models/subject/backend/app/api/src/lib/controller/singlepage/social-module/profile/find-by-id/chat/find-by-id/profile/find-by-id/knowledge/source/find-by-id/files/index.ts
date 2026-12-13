@@ -12,6 +12,7 @@ import {
   RBAC_SECRET_KEY,
   assertSupportedAiChatAttachments,
 } from "@sps/shared-utils";
+import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 
 export class Handler {
   constructor(private readonly subject: Subject) {}
@@ -95,7 +96,7 @@ export class Handler {
           const saved = await fileStorageFileApi.create({
             data: {
               adminTitle: file.name,
-              alt: file.name,
+              alt: { [undeterminedLanguageCode]: file.name },
               file: new File(
                 [Buffer.from(await file.arrayBuffer())],
                 file.name,

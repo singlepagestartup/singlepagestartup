@@ -7,6 +7,10 @@ import {
   entityMetadataSchema,
   type IEntityMetadata,
 } from "@sps/shared-utils";
+import {
+  undeterminedLanguageCode,
+  type LocalizedTextFields,
+} from "@sps/shared-utils/localized-text";
 import { cutoverApiOrigin } from "./widget-link-operations";
 
 interface IRecord {
@@ -19,7 +23,7 @@ interface IFields {
 interface IAsset {
   path: string;
   sha256: string;
-  alt: string;
+  alt: LocalizedTextFields | string;
   label?: string;
 }
 interface IPageDefinition {
@@ -291,26 +295,35 @@ export async function applyPageSeo(
     });
     if (!rows) throw Error("SEO cover lookup unavailable");
     if (rows.length > 1) throw Error("Ambiguous SEO cover slug");
+    const alt =
+      typeof asset.alt === "string"
+        ? { [undeterminedLanguageCode]: asset.alt }
+        : asset.alt;
     const file =
       rows[0] ??
       (await api.files.create({
         data: {
           slug,
           adminTitle: asset.label ?? `Page SEO · ${key}`,
-          alt: asset.alt,
+          alt,
           variant: "default",
           file: new File([bytes.get(key)! as BlobPart], `${key}.webp`, {
             type: "image/webp",
           }),
         },
       }));
+    const fileAlt =
+      typeof file?.alt === "string"
+        ? { [undeterminedLanguageCode]: file.alt }
+        : file?.alt;
+    const altMatches = stable(fileAlt) === stable(alt);
     if (
       !file ||
       !visible(file) ||
       file.mimeType !== "image/webp" ||
       Number(file.width) < 600 ||
       Number(file.height) < 600 ||
-      file.alt !== asset.alt
+      !altMatches
     )
       throw Error(
         `Invalid SEO cover upload: ${key} (${JSON.stringify({
@@ -319,7 +332,7 @@ export async function applyPageSeo(
           width: file?.width,
           height: file?.height,
           variant: file?.variant,
-          altMatches: file?.alt === asset.alt,
+          altMatches,
         })})`,
       );
     manifest.assets[key].fileId = file.id;

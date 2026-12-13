@@ -5,6 +5,7 @@ import type {
   IChatAttachmentIndexEntry,
 } from "@sps/social/models/message/sdk/model";
 import { CHAT_THREAD_MESSAGES_PAGE_SIZE } from "@sps/shared-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
 import {
@@ -191,7 +192,7 @@ export class Service {
           id: file.id,
           name:
             file.adminTitle ||
-            file.alt ||
+            getLocalizedAlternativeText(file.alt) ||
             file.file.split(/[?#]/)[0].split("/").at(-1) ||
             "",
         },

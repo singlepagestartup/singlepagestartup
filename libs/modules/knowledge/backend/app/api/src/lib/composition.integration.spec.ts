@@ -294,7 +294,7 @@ it("serves generic Source CRUD through effective services and refreshes a warm H
         file: "/retained-legacy.svg",
         slug: "knowledge-http-svg-" + randomUUID(),
         adminTitle: "Legacy",
-        alt: "Legacy",
+        alt: { und: "Legacy" },
         mimeType: "image/svg+xml",
         extension: "svg",
         size: 6,
@@ -332,7 +332,7 @@ describe("effective service boundaries and SVG policy", () => {
       .values({
         file: "/knowledge-fixture-" + randomUUID() + ".png",
         adminTitle: "Fixture",
-        alt: "Fixture",
+        alt: { en: "Fixture" },
         slug: "knowledge-service-file-" + randomUUID(),
         extension: "png",
         mimeType: "image/png",
@@ -432,7 +432,7 @@ describe("effective service boundaries and SVG policy", () => {
             file: "/committed-import-" + randomUUID() + ".txt",
             slug: props.slug,
             adminTitle: "Imported fixture",
-            alt: "Fixture",
+            alt: { en: "Fixture" },
             extension: "txt",
             mimeType: "text/plain",
             size: 3,
@@ -619,7 +619,7 @@ describe("Knowledge Source transactions", () => {
         [0, 1].map((index) => ({
           file: `/staged-${index}.txt`,
           adminTitle: "Staged",
-          alt: "Staged",
+          alt: { en: "Staged" },
           slug: `knowledge-staged-${randomUUID()}`,
           extension: "txt",
           mimeType: "text/plain",
@@ -665,7 +665,7 @@ describe("Knowledge Source transactions", () => {
       .values({
         file: "/atomic.txt",
         adminTitle: "Atomic",
-        alt: "Atomic",
+        alt: { en: "Atomic" },
         slug: `knowledge-atomic-${randomUUID()}`,
         extension: "txt",
         mimeType: "text/plain",
@@ -864,7 +864,7 @@ describe("Knowledge Source transactions", () => {
       .values({
         file: "/test.txt",
         adminTitle: "Test",
-        alt: "Test",
+        alt: { en: "Test" },
         slug: `knowledge-file-${randomUUID()}`,
         extension: "txt",
         mimeType: "text/plain",
@@ -913,7 +913,7 @@ describe("Knowledge Source transactions", () => {
       .values({
         file: "/shared-test.txt",
         adminTitle: "Shared",
-        alt: "Shared",
+        alt: { en: "Shared" },
         slug: `knowledge-file-${randomUUID()}`,
         extension: "txt",
         mimeType: "text/plain",
@@ -936,7 +936,7 @@ describe("Knowledge Source transactions", () => {
     const updated = await repository.mutateStoredFile({
       action: "update",
       id: file.id,
-      data: { alt: "Updated" },
+      data: { alt: { en: "Updated" } },
     });
     expect(updated.sourceIds.sort()).toEqual([first.id, second.id].sort());
     for (const item of [first, second]) {
@@ -977,7 +977,7 @@ describe("Knowledge Source transactions", () => {
         [0, 1].map((index) => ({
           file: `/attachment-${index}.txt`,
           adminTitle: "Test",
-          alt: "Test",
+          alt: { en: "Test" },
           slug: `knowledge-file-${randomUUID()}`,
           extension: "txt",
           mimeType: "text/plain",
@@ -1024,7 +1024,7 @@ it("guards attachment removal by Source version, invalidates the old index, and 
       [0, 1].map((index) => ({
         file: `/detach-${index}.txt`,
         adminTitle: `Detach ${index}`,
-        alt: "",
+        alt: { en: "" },
         slug: `knowledge-detach-${randomUUID()}`,
         extension: "txt",
         mimeType: "text/plain",

@@ -2,6 +2,7 @@ import { Component as Skeleton } from "./Skeleton";
 import { Component as ProductsToFiles } from "@sps/ecommerce/relations/products-to-file-storage-module-files/frontend/component";
 import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { Component as ClientComponent } from "./ClientComponent";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
@@ -65,7 +66,10 @@ export function Component(props: IComponentPropsExtended) {
                       {
                         id: link.id,
                         label:
-                          file.alt ||
+                          getLocalizedAlternativeText(
+                            file.alt,
+                            props.language,
+                          ) ||
                           file.adminTitle ||
                           props.data.title?.[props.language] ||
                           props.data.slug,

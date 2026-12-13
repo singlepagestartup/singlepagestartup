@@ -1,3 +1,11 @@
 allOf:
   - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/model.yaml"
   - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/internationalisation.yaml"
+  - type: object
+    properties:
+      alt:
+        type: object
+        nullable: true
+        additionalProperties:
+          type: string
+        description: Alternative text keyed by language code. An empty string marks the image as decorative in that language. The und key holds text whose language is unspecified.

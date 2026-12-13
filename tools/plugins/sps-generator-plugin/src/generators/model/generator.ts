@@ -2,6 +2,7 @@ import { Tree } from "@nx/devkit";
 import { ModelGeneratorSchema } from "./schema";
 import { Coder } from "../../coder/Coder";
 import { formatGeneratorFiles } from "../format";
+import { createPublicMarkdownModel } from "../../utils/service-registries/markdown";
 
 // npx nx generate @sps/sps-generator-plugin:model test-model --action=create --module=startup --no-interactive --dry-run
 export async function modelGenerator(
@@ -114,6 +115,9 @@ export async function modelGenerator(
   if (options.action === "remove") {
     await coder.project.root.project.libs.project.modules[0].project.module.project.models[0].remove();
   } else {
+    if (options.publicMarkdown) {
+      createPublicMarkdownModel(tree, { module: moduleName, name: modelName });
+    }
     await coder.project.root.project.libs.project.modules[0].project.module.project.models[0].create();
   }
 

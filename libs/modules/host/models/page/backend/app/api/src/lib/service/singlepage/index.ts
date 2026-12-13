@@ -23,7 +23,7 @@ import {
 import type { IPageUrl } from "@sps/host/models/page/sdk/model";
 import { Service as SeoService } from "../startup/seo";
 import { Service as ContentService } from "../startup/content";
-import { getPageContentModules } from "./content/graph";
+import { getPageContentModules } from "./content/configuration";
 import { Service as SearchService } from "../startup/search";
 import type { Repository } from "../../repository";
 

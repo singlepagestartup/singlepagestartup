@@ -1,6 +1,6 @@
 import type { Env } from "hono";
 import type { IApp as IDefaultApp } from "../default/interface";
-import type { IContentModule } from "../../service/content";
+import type { IContentModule } from "@sps/shared-frontend-api";
 
 export interface IMountedApiModule extends Pick<
   IDefaultApp,

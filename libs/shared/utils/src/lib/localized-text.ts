@@ -2,6 +2,33 @@ import { internationalization } from "@sps/shared-configuration";
 
 export type LocalizedTextFields = Record<string, string | undefined>;
 
+export const undeterminedLanguageCode = "und";
+
+export function getLocalizedAlternativeText(
+  value: unknown,
+  language = internationalization.defaultLanguage.code,
+): string | undefined {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const fields = value as Record<string, unknown>;
+  for (const code of [
+    language,
+    internationalization.defaultLanguage.code,
+    undeterminedLanguageCode,
+  ]) {
+    const text = Object.hasOwn(fields, code) ? fields[code] : undefined;
+    if (typeof text === "string") {
+      return text;
+    }
+  }
+  return undefined;
+}
+
 export function emptyLocalizedTextFields() {
   return Object.fromEntries(
     internationalization.languages.map((language) => {

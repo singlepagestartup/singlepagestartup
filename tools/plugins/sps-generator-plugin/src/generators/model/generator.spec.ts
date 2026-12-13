@@ -119,6 +119,94 @@ describe("GIVEN: an SPS module tree exists", () => {
         "libs/modules/ecommerce/models/codex-probe/sdk/model/src/lib/index.ts",
       ),
     ).toContain('["default", "hidden"] as const');
+    expect(
+      readTreeFile(
+        tree,
+        "libs/modules/ecommerce/models/codex-probe/frontend/markdown/src/lib/singlepage/variants.ts",
+      ),
+    ).toContain("...nonPublicMarkdownModel");
+    const markdown =
+      "libs/modules/ecommerce/models/codex-probe/frontend/markdown";
+    expect(
+      readTreeFile(tree, `${markdown}/src/lib/startup/variants.ts`),
+    ).toContain("{ variants: {} } satisfies IMarkdownModelOverride");
+    expect(readTreeFile(tree, `${markdown}/index.ts`)).toContain(
+      "defineMarkdownModel(singlepage, startup)",
+    );
+  });
+
+  it("uses the model's persisted variants and slug on opt-in and preserves a downstream policy", async () => {
+    const tree = createSpsModuleTree();
+    const options = {
+      action: "create",
+      module: "ecommerce",
+      name: "catalog-section",
+      publicMarkdown: true,
+    } as const;
+    await modelGenerator(tree, options);
+
+    const root = "libs/modules/ecommerce/models/catalog-section";
+    const markdown = `${root}/frontend/markdown`;
+    const base = `${markdown}/src/lib/singlepage/variants.ts`;
+    const startup = `${markdown}/src/lib/startup/variants.ts`;
+    const registry = readTreeFile(tree, base);
+    const policy = readTreeFile(
+      tree,
+      `${markdown}/src/lib/singlepage/default/index.ts`,
+    );
+    expect(registry).toContain(
+      'import { api } from "@sps/ecommerce/models/catalog-section/sdk/server";',
+    );
+    expect(registry).toContain(
+      'import { variants } from "@sps/ecommerce/models/catalog-section/sdk/model";',
+    );
+    expect(registry).toContain(
+      "inheritMarkdownVariants(variants, defaultPolicy)",
+    );
+    expect(registry).toContain(
+      "renderers: { default: renderDefault, hidden: renderHidden }",
+    );
+    expect(
+      readTreeFile(tree, `${markdown}/src/lib/singlepage/default/Markdown.ts`),
+    ).toContain("renderMarkdownDefault as render");
+    expect(policy).toContain('fields: { title: 3, titleField: "slug" }');
+    expect(policy).not.toContain("adminTitle");
+    expect(readTreeFile(tree, startup)).toContain(
+      "{ variants: {} } satisfies IMarkdownModelOverride",
+    );
+    expect(
+      readTreeFile(
+        tree,
+        `${root}/backend/repository/database/src/lib/fields/singlepage.ts`,
+      ),
+    ).toContain("slug: pgCore");
+    const manifest =
+      "libs/modules/ecommerce/backend/app/api/src/lib/content.ts";
+    expect(readTreeFile(tree, manifest)).toContain(
+      '@sps/ecommerce/models/catalog-section/frontend/markdown"',
+    );
+
+    const custom = registry.replace(
+      "  api,",
+      "  api,\n  requireExactRead: true,",
+    );
+    const customStartup =
+      "export const content = { variants: { default: false } };\n";
+    tree.write(base, custom);
+    tree.write(startup, customStartup);
+    await modelGenerator(tree, options);
+    expect(readTreeFile(tree, base)).toBe(custom);
+    expect(readTreeFile(tree, startup)).toBe(customStartup);
+
+    await modelGenerator(tree, { ...options, action: "remove" });
+    expect(tree.exists(markdown)).toBe(false);
+    expect(readTreeFile(tree, manifest)).not.toContain("catalog-section");
+
+    await modelGenerator(tree, { ...options, publicMarkdown: false });
+    expect(readTreeFile(tree, base)).toContain("...nonPublicMarkdownModel");
+    expect(readTreeFile(tree, startup)).toContain(
+      "{ variants: {} } satisfies IMarkdownModelOverride",
+    );
   });
 });
 

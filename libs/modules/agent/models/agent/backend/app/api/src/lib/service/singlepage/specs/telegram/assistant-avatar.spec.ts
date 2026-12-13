@@ -41,7 +41,7 @@ describe("Telegram assistant current avatar projection", () => {
         id: "file-1",
         file: "/avatar.png",
         mimeType: "image/png",
-        alt: "Assistant avatar",
+        alt: { und: "Assistant avatar" },
       },
     });
 
