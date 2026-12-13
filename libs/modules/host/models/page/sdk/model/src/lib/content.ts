@@ -32,6 +32,7 @@ export type IPageContentBlock =
 export interface IPageContentResult {
   language: string;
   blocks: IPageContentBlock[];
+  chrome?: IPageContentBlock[];
 }
 
 export const pageContentQuerySchema = z.object({
@@ -69,5 +70,6 @@ export const pageContentResponseSchema = z.object({
   data: z.object({
     language: z.string().regex(/^[A-Za-z0-9-]+$/),
     blocks: z.array(blockSchema).min(1),
+    chrome: z.array(blockSchema).optional(),
   }),
 });

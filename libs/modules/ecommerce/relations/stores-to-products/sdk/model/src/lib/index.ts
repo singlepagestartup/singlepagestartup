@@ -2,6 +2,7 @@ export type * from "./quote";
 export type * from "./address-suggestions";
 export {
   getStoreOffersForProduct,
+  isOpenStandaloneStoreOffer,
   selectStoreOfferForProduct,
   type IGetStoreOffersForProductInput,
   type ISelectStoreOfferForProductInput,

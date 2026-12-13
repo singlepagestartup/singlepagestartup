@@ -160,6 +160,68 @@ read each Page's noindex response. It has no application URL exclusions or
 universal query-parameter cleanup policy. Host serializes the candidates supplied
 by Page API without applying another URL-prefix filter.
 
+## Public document content
+
+`GET /api/host/pages/content?url=…` reads the saved Page and walks the content
+placements registered by its mounted modules. Each named URL parameter must
+resolve to one current, guest-readable record reachable through a body placement.
+Hidden, draft, private and unregistered variants are omitted. Layout content is
+available to the Markdown renderer after the page has a public body. Search
+uses the body alone.
+
+A model or relation publishes its policy from
+`backend/app/api/src/lib/service/singlepage/content/registry.ts`. Model
+policies declare their public variants, the display fields for each variant and
+any card or link projection. Relation policies declare each visible placement,
+its parent and target, and which parent variants or views can use it. Entity
+keys use `module/models/name` or `module/relations/name`. Set `nodes` on a
+relation to opt its rows into traversal as targets of other relations. Keep
+credential-dependent data and private identifiers outside the projections.
+Use the owning server SDK for public reads and the traversal's bounded read
+context when a variant needs a collection.
+
+An installation can add
+`backend/app/api/src/lib/service/startup/content/registry.ts` to an entity.
+Spread the Singlepage policy and its `variants` map when adding a variant or
+overriding one key. Removing the Startup registry restores Singlepage. Generate
+the module manifests after adding or removing a registry.
+
+```sh
+NX_PREFER_NODE_STRIP_TYPES=false npx nx generate @sps/sps-generator-plugin:content-registries
+```
+
+Module, model and relation generators also refresh the manifests. A registered
+entity without a public policy contributes no records. The API mount supplies
+the manifests for modules above Host in the dependency order. Host combines
+them with its own manifests and uses only mounted modules. Custom API
+compositions can pass additional manifests to `mountApiModules`.
+
+## Public site search
+
+Host serves Markdown at `/.well-known/search` for GET, HEAD and QUERY.
+WebMCP's `search_site` uses that endpoint. The Page server SDK sends the
+query to `GET /api/host/pages/content?q=…`. Supply `q` for search or `url`
+for a single document. Both reads use the public content policy and return
+no-store and noindex headers.
+
+The Page repository migration adds a PostgreSQL index of body, heading and
+pathname terms per localized document. The API starts its worker after mounting
+Host and opening the listener. It resumes a bounded scan from a database
+checkpoint, and only one replica holds the current scan lease. The
+index survives API and Host restarts. Apply the Page migrations before
+starting the updated API, then deploy Host.
+
+Search can report partial coverage while the first scan runs or a source is
+temporarily unavailable. The worker discovers concrete paths from Page masks
+with registered ID or slug bindings. A content registry can provide a bounded
+ID-ordered guest reader for a route source that uses a public projection, as
+the Social author directory does. The worker verifies every document through
+the anonymous content SDK. Before returning a hit, search retrieves that
+document again to confirm it is public and derive the title and snippet from
+current body content. Search indexes the entire bounded public body and
+discards words that exceed its query or UTF-8 byte limit. The Host converts localized paths to absolute links
+using its configured public origin.
+
 ## Migrating language-specific copies
 
 For an installation with the earlier URL/language duplicates, apply the additive

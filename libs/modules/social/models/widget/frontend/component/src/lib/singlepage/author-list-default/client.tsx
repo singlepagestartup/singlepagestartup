@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api as profileApi } from "@sps/social/models/profile/sdk/client";
+import { authorDirectoryPageSize as limit } from "@sps/social/models/profile/sdk/model";
 import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/social/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as ChildComponent } from "./ClientComponent";
 import { Skeleton } from "./Skeleton";
@@ -8,7 +9,6 @@ import type { IClientReaderProps } from "./interface";
 
 export function Component(props: IClientReaderProps) {
   const [page, setPage] = useState(0);
-  const limit = 12;
   const entries = profileApi.authorFind({
     params: { limit, offset: page * limit },
   });

@@ -4,11 +4,38 @@ import type { Service } from "../../../service";
 
 function fixture() {
   const resolve = jest.fn();
-  const handler = new Handler({ content: { resolve } } as unknown as Service);
+  const query = jest.fn();
+  const handler = new Handler({
+    content: { resolve },
+    search: { query },
+  } as unknown as Service);
   const app = new Hono();
   app.get("/api/host/pages/content", (c) => handler.execute(c));
-  return { app, resolve };
+  return { app, resolve, query };
 }
+
+it("offers the same anonymous, no-store route for verified search results", async () => {
+  const { app, resolve, query } = fixture();
+  const data = { partial: true, hits: [] };
+  query.mockResolvedValue(data);
+  const response = await app.request("/api/host/pages/content?q=design");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ data });
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+  expect(query).toHaveBeenCalledWith("design", expect.any(AbortSignal));
+  expect(resolve).not.toHaveBeenCalled();
+});
+
+it("rejects a request that mixes a pathname with a query", async () => {
+  const { app, resolve, query } = fixture();
+  const response = await app.request(
+    "/api/host/pages/content?url=%2Fru&q=design",
+  );
+  expect(response.status).toBe(400);
+  expect(resolve).not.toHaveBeenCalled();
+  expect(query).not.toHaveBeenCalled();
+});
 
 it("passes only the pathname to the guest operation and prevents caching", async () => {
   const { app, resolve } = fixture();

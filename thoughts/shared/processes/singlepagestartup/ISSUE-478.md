@@ -3,7 +3,7 @@ issue_number: 478
 issue_title: "Готовность SPS к работе с агентами и скорость загрузки дочерних сайтов"
 repository: singlepagestartup
 created_at: 2026-12-11T23:25:35Z
-last_updated: 2026-12-12T20:57:00Z
+last_updated: 2026-12-12T23:51:00Z
 status: active
 current_phase: implement
 ---
@@ -77,9 +77,15 @@ current_phase: implement
 
 Первый локальный обход собрал содержимое 26 из 104 русских URL, прошедших фильтр карты сайта. Страницы модулей читают статью через связь Blog Widget с Article. У них нет параметра статьи в адресе. Для таких страниц требуется отдельное ребро в обходе и проверка доступа гостя к конкретной статье. В карточках услуг через RBAC цена и доступность зависят от магазина и предложения. Выгружать все поля товара по совпадению `slug` нельзя.
 
+### После 0.0.343
+
+Проверка на production выявила неполное покрытие Markdown. Владелец поручил перенести варианты в реестры их моделей и связей, обеспечить наследование в Startup и устранить ограничение поиска. Долгосрочную оптимизацию клиентского JavaScript выделили в [#488](https://github.com/singlepagestartup/singlepagestartup/issues/488). Для двух находок CodeQL в [#486](https://github.com/singlepagestartup/singlepagestartup/pull/486) отправлен отдельный коммит 1760cb71d5.
+
+На подключённой базе разработки Host отдал Markdown для 172 из 208 адресов. В индексе PostgreSQL после перезапуска API остались ровно эти 172 адреса. Повторный запуск генератора не изменил реестры. Проверки монтирования, гостевого чтения, типов и сборка Host прошли. Пять прежних нарушений зависимостей перечислены в плане. [Состав выборки и ограничения](../../research/singlepagestartup/ISSUE-478.md#проверка-реестров-и-поиска-после-00343).
+
 ## Incident Log
 
-<!-- incident-count: 11 -->
+<!-- incident-count: 15 -->
 
 ### Incident 1 — В дампе и на сайте различаются идентификаторы
 
@@ -190,6 +196,46 @@ current_phase: implement
 - **Fix**: Проверять статус подключения и адрес перед запросом. При отказе показать ошибку, при смене аккаунта или отключении игнорировать устаревшие ответы. Права остаются прежними.
 - **Preventive Action**: При проверке отложенного интерфейса открыть его в браузере без подключения. В тестах отдельно проверить отказ в доступе, смену аккаунта и ответ после отключения.
 - **References**: `libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/authentication/ethereum-virtual-machine-default/ClientComponent.spec.tsx`.
+
+### Incident 12 — Ответ 500 при проверке обязательного размещения
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Страница со связью, обязательной для показа виджета, возвращала 500.
+- **Root Cause**: Локальная переменная с именем `refs` перекрывала список ссылок во внешней области видимости.
+- **Fix**: Разделили переменные для размещений и ссылок. Проверили виджет с дочерней записью и без неё, повторили обход адресов.
+- **Preventive Action**: Проверять видимость родительского узла при отсутствии, скрытии и доступности дочерней записи.
+- **References**: `libs/modules/host/models/page/backend/app/api/src/lib/service/singlepage/content/index.ts`.
+
+### Incident 13 — Типы результата поиска и позиции обхода
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: TypeScript не мог экспортировать тип позиции обхода. Тип результата запроса не удовлетворял ограничению Drizzle.
+- **Root Cause**: Публичный метод ссылался на неэкспортируемый интерфейс. У типа SQL-результата не было строкового индекса.
+- **Fix**: Экспортировали `IPageSearchCursor` и уточнили `ISearchCandidates` по контракту Drizzle.
+- **Preventive Action**: Проверять типы API и Host. Тест на реальной базе проверяет значения столбцов, но пропускает ошибку генерации деклараций.
+- **References**: `libs/modules/host/models/page/backend/repository/database/src/lib/schema.ts`, `libs/modules/host/models/page/backend/app/api/src/lib/repository/search.ts`.
+
+### Incident 14 — Список авторов и гостевые права
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Обход не получал доступного по прямой ссылке автора при закрытом чтении списка профилей.
+- **Root Cause**: Для поиска требовался публичный список авторов, а общее чтение профилей имеет другие правила доступа.
+- **Fix**: Social предоставляет для обхода тот же набор публичных полей автора, что и для гостевого интерфейса. Права чтения профилей не менялись.
+- **Preventive Action**: Сопоставлять список адресов, прямые ответы и поисковый индекс при тех же правах гостя.
+- **References**: `libs/modules/social/models/profile/backend/app/api/src/lib/service/singlepage/authors.ts`.
+
+### Incident 15 — Локальный Host отклонял обновление кеша
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: API получил 401 при запросе обновления кеша Host.
+- **Root Cause**: На запуске собранного Host отсутствовала переменная `HOST_SERVICE_REVALIDATION_SECRET`.
+- **Fix**: Передали процессу Host значение из локального окружения API и перезапустили сервер.
+- **Preventive Action**: Проверять секрет обновления кеша при отдельном запуске Host, даже когда чтение без авторизации проходит.
+- **References**: `apps/host/app/api/revalidate/route.ts`, `apps/host/create_env.sh`.
 
 ## Reusable Learnings
 

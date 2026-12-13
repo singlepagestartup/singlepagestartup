@@ -155,6 +155,26 @@ it("returns only linked Article and Product references and accepts UUID handles 
   );
 });
 
+it("continues after the supplied UUID in public author order", async () => {
+  const { service, dependencies } = fixture();
+  await expect(
+    service.authorFind({ after: ids.human.toUpperCase(), limit: 1 }),
+  ).resolves.toEqual([expect.objectContaining({ id: ids.editorial })]);
+  expect(dependencies.profilesToArticles.find).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [{ column: "profileId", method: "gt", value: ids.human }],
+      },
+    },
+  });
+  await expect(
+    service.authorFind({ after: ids.editorial, limit: 1 }),
+  ).resolves.toEqual([]);
+  await expect(service.authorFind({ after: "invalid" })).rejects.toThrow(
+    "Invalid author resource",
+  );
+});
+
 it("does not treat content or association variants as publication permissions", async () => {
   const { service, dependencies } = fixture();
   dependencies.article.find.mockResolvedValue([

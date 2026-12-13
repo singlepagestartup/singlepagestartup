@@ -91,6 +91,8 @@ export async function markdownPage(
       });
       const body = renderBlocks(content.blocks, canonical);
       if (body) {
+        const chrome =
+          content.chrome && renderBlocks(content.chrome, canonical);
         const searchEndpoint = new URL(
           `${AGENT_SEARCH_PATH}?q={query}`,
           origin,
@@ -106,7 +108,8 @@ export async function markdownPage(
         ].join("\n");
         headers.set("Content-Type", "text/markdown; charset=utf-8");
         headers.set("Content-Language", content.language);
-        return response(`${frontMatter}\n\n${body}\n`, 200);
+        const document = chrome ? `${body}\n\n---\n\n${chrome}` : body;
+        return response(`${frontMatter}\n\n${document}\n`, 200);
       }
     }
     headers.set("X-Robots-Tag", "noindex");

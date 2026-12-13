@@ -1,9 +1,15 @@
-import { AGENT_SEARCH_MAX_QUERY_LENGTH } from "@sps/shared-utils";
+import {
+  AGENT_SEARCH_MAX_QUERY_LENGTH,
+  NEXT_PUBLIC_HOST_SERVICE_URL,
+} from "@sps/shared-utils";
+import { pageSearchTerms } from "@sps/host/models/page/sdk/model";
+import { api as pageApi } from "@sps/host/models/page/sdk/server";
 import { escapeMarkdown } from "../../[language]/[[...url]]/markdown";
-import { searchIndex, words } from "./indexing";
 
 const queryMediaTypes = "text/plain, application/json";
 const queryBodyLimit = 1024;
+const maxConcurrentSearches = 4;
+let searchesInProgress = 0;
 
 function errorResponse(message: string, status: number, headers?: HeadersInit) {
   const responseHeaders = new Headers(headers);
@@ -61,6 +67,21 @@ async function readQueryRequest(request: Request) {
   }
 }
 
+async function findResults(q: string, requestSignal: AbortSignal) {
+  if (searchesInProgress >= maxConcurrentSearches) {
+    return undefined;
+  }
+  searchesInProgress += 1;
+  try {
+    const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(8_000)]);
+    return await pageApi.search({ q, signal });
+  } catch {
+    return undefined;
+  } finally {
+    searchesInProgress -= 1;
+  }
+}
+
 export async function search(request: Request) {
   const method = request.method;
   if (method !== "GET" && method !== "HEAD" && method !== "QUERY") {
@@ -80,15 +101,17 @@ export async function search(request: Request) {
     query = new URL(request.url).searchParams.get("q") ?? "";
   }
   query = query.trim().replace(/\s+/g, " ");
-  const terms = words(query).slice(0, 16);
-  if (!terms.length || query.length > AGENT_SEARCH_MAX_QUERY_LENGTH) {
+  if (
+    query.length > AGENT_SEARCH_MAX_QUERY_LENGTH ||
+    !pageSearchTerms(query).length
+  ) {
     return errorResponse(
       `Enter a query of up to ${AGENT_SEARCH_MAX_QUERY_LENGTH} characters.`,
       400,
     );
   }
 
-  const results = await searchIndex(terms, request.signal);
+  const results = await findResults(query, request.signal);
   if (!results) {
     return errorResponse("Search temporarily unavailable.", 503, {
       "Retry-After": "30",
@@ -104,7 +127,9 @@ export async function search(request: Request) {
   if (results.hits.length === 0) {
     lines.push("No matching public pages.");
   }
-  for (const { title, url, snippet } of results.hits) {
+  for (const { title, pathname, snippet } of results.hits) {
+    const url = new URL(pathname, new URL(NEXT_PUBLIC_HOST_SERVICE_URL).origin)
+      .href;
     lines.push(
       `## [${escapeMarkdown(title)}](<${url}>)`,
       escapeMarkdown(snippet),

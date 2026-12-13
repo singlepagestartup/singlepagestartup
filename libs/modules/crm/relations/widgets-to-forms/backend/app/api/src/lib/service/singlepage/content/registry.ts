@@ -1,0 +1,15 @@
+import type { IContentRelation } from "@sps/shared-backend-api";
+import { api } from "@sps/crm/relations/widgets-to-forms/sdk/server";
+
+export const content = {
+  api,
+  variants: {
+    default: {
+      parent: "crm/models/widget",
+      parentKey: "widgetId",
+      parentVariants: ["form-list-default"],
+      childKey: "formId",
+      source: "crm/models/form",
+    },
+  },
+} satisfies IContentRelation;

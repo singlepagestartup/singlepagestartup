@@ -1,11 +1,15 @@
 import { internationalization } from "@sps/shared-configuration";
 import { saveLanguageContext } from "@sps/shared-utils";
 import type {
+  IContentFields,
+  IContentModelVariant,
+  IContentRecord,
+} from "@sps/shared-backend-api";
+import type {
   IPageContentBlock,
   IPageContentHeading,
   IPageContentLink,
 } from "@sps/host/models/page/sdk/model";
-import type { IContentRecord, IContentSource } from "./graph";
 
 export function notFound(): never {
   throw new Error("Not Found error. Public page content not found");
@@ -36,8 +40,11 @@ export function record(value: unknown): IContentRecord | undefined {
 }
 
 export function isPublic(row: IContentRecord, variants: readonly string[]) {
+  return variants.includes(row.variant) && isVisible(row);
+}
+
+function isVisible(row: IContentRecord) {
   return (
-    variants.includes(row.variant) &&
     !/(?:^|[-_])(?:hidden|draft|noindex|private|admin|restricted|session|secret)(?:$|[-_])/i.test(
       row.variant,
     ) &&
@@ -47,6 +54,49 @@ export function isPublic(row: IContentRecord, variants: readonly string[]) {
     row.private !== true &&
     row.published !== false
   );
+}
+
+export function variantOf(
+  row: IContentRecord,
+  variants: Readonly<Record<string, IContentModelVariant>>,
+) {
+  if (!Object.hasOwn(variants, row.variant) || !isVisible(row)) {
+    return;
+  }
+  const variant = variants[row.variant];
+  if (!variant.visible || variant.visible(row)) {
+    return variant;
+  }
+  return undefined;
+}
+
+export function projection(
+  variant: IContentModelVariant,
+  view: string | undefined,
+) {
+  if (!view) {
+    return variant.fields;
+  }
+  if (view === "card" || view === "link") {
+    return variant[view];
+  }
+  if (variant.views && Object.hasOwn(variant.views, view)) {
+    return variant.views[view];
+  }
+  return undefined;
+}
+
+function fieldValue(row: IContentRecord, field: string) {
+  if (
+    /^[a-z][a-zA-Z0-9]{0,63}$/.test(field) &&
+    !/admin|secret|private|internal|password|credential|digest|token|metadata|authorization/i.test(
+      field,
+    ) &&
+    Object.hasOwn(row, field)
+  ) {
+    return row[field];
+  }
+  return undefined;
 }
 
 function safeHref(value: unknown): string | undefined {
@@ -232,16 +282,26 @@ function richText(
 
 export function recordBlocks(
   row: IContentRecord,
-  fields: IContentSource["fields"],
+  fields: IContentFields | undefined,
   language: string,
   budget: ITextBudget,
+  linkPath?: string,
 ): IPageContentBlock[] {
-  if (!fields || (fields.variants && !fields.variants.includes(row.variant))) {
+  if (!fields) {
     return [];
   }
   if (fields.action) {
-    const href = buttonHref(row.url, language);
-    const title = localized(row.title, language);
+    const config = fields.action === true ? {} : fields.action;
+    const value = localized(
+      fieldValue(row, config.hrefField ?? "url"),
+      language,
+    );
+    const href =
+      config.localize === false ? safeHref(value) : buttonHref(value, language);
+    const title = localized(
+      fieldValue(row, config.titleField ?? "title"),
+      language,
+    );
     if (!href || typeof title !== "string" || !title.trim()) {
       return [];
     }
@@ -250,23 +310,80 @@ export function recordBlocks(
   }
   const blocks: IPageContentBlock[] = [];
   if (fields.title) {
-    const level =
-      typeof fields.title === "number"
-        ? fields.title
-        : (fields.title[row.variant] ?? 2);
-    const value = readValue(localized(row.title, language), budget);
-    blocks.push(...richText(value, budget, level));
+    const value = readValue(
+      localized(fieldValue(row, fields.titleField ?? "title"), language),
+      budget,
+    );
+    const heading = richText(value, budget, fields.title);
+    if (!heading.length && fields.titleFallbackField) {
+      const backup = readValue(
+        localized(fieldValue(row, fields.titleFallbackField), language),
+        budget,
+      );
+      heading.push(...richText(backup, budget, fields.title));
+    }
+    blocks.push(...heading);
   }
-  const status = localized(fields.statuses?.[row.variant], language);
+  const status = localized(fields.status, language);
   if (typeof status === "string" && status.trim()) {
     budget.use(status.length);
     blocks.push({ type: "paragraph", text: status });
   }
   for (const field of fields.paragraphs ?? []) {
-    const value = readValue(localized(row[field], language), budget);
+    const value = readValue(
+      localized(fieldValue(row, field), language),
+      budget,
+    );
     blocks.push(...richText(value, budget));
   }
+  if (fields.link) {
+    const href = recordLink(
+      linkPath ?? fields.link.path,
+      fieldValue(row, fields.link.segmentField ?? "slug"),
+      language,
+    );
+    let title = localized(
+      fieldValue(row, fields.link.titleField ?? "title"),
+      language,
+    );
+    if (
+      !(typeof title === "string" && title.trim()) &&
+      fields.link.titleFallbackField
+    ) {
+      title = localized(
+        fieldValue(row, fields.link.titleFallbackField),
+        language,
+      );
+    }
+    if (href && typeof title === "string" && title.trim()) {
+      budget.use(title.length + href.length);
+      blocks.push({ type: "link", text: title.trim(), href });
+    }
+  }
   return blocks;
+}
+
+function recordLink(path: string, segment: unknown, language: string) {
+  if (
+    !path.startsWith("/") ||
+    /[?#]/u.test(path) ||
+    !safeHref(path) ||
+    typeof segment !== "string" ||
+    !segment ||
+    segment.length > 255 ||
+    segment === "." ||
+    segment === ".."
+  ) {
+    return;
+  }
+  try {
+    return buttonHref(
+      path.replace(/\/$/u, "") + "/" + encodeURIComponent(segment),
+      language,
+    );
+  } catch {
+    return undefined;
+  }
 }
 
 export function relationOrder(a: IContentRecord, b: IContentRecord) {

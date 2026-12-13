@@ -122,6 +122,13 @@ public URL can read those bytes. Both API routes sandbox directly opened
 documents and send HTML as an attachment. Raw object-storage URLs use the
 storage provider's own delivery headers and access rules.
 
+## Public Markdown
+
+An eligible placement can link to media whose guest metadata specifies a
+public path and non-empty alt text. The alt text labels the link. Private media,
+legacy order receipts, and signed URLs with query parameters stay out of
+public Markdown.
+
 ## Create from a URL
 
 `POST /api/file-storage/files/create-from-url` takes the existing multipart

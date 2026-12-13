@@ -17,7 +17,9 @@ describe("apps/api startup contract", () => {
     );
 
     expect(appSource).toContain("startup: startupApp");
-    expect(appSource).toContain("mountApiModules(app, apiModules)");
+    expect(appSource).toContain(
+      "mountApiModules(app, apiModules, contentModules)",
+    );
   });
 
   it("only imports business applications through their public module APIs", () => {

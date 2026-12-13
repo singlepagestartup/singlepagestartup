@@ -101,6 +101,11 @@ SDK methods. The controller exposes them as `GET /api/social/profiles/authors`,
 `GET /api/social/profiles/authors/count` and `GET /api/social/profiles/authors/:id`,
 with matching HEAD routes.
 
+`authorFind` accepts an `after` UUID to continue in ascending Profile ID order.
+The Markdown author directory and site search read the public Author DTO.
+Markdown author pages include linked work only when its placement and detail
+record can also be read as a guest.
+
 Profile inherits `find`, `count` and `findById` from CRUDService without overriding
 them. Standard list/detail reads return the Profile model and count returns the
 ordinary model count. Linked `articles` and `products` belong only to the Author

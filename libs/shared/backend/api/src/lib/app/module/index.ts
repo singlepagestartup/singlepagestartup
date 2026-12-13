@@ -4,6 +4,7 @@ import { inject, injectable, unmanaged } from "inversify";
 import { DI } from "../../di/constants";
 import type { IExceptionFilter } from "../../filters";
 import type { IDumpResult, ISeedResult } from "../../configuration";
+import type { IContentModule } from "../../service/content";
 import {
   defaultAppAssembly,
   getOwningAssembly,
@@ -26,9 +27,10 @@ export type { IApp, IModuleApps, IModuleAppEntry } from "./interface";
 export function mountApiModules<ENV extends Env>(
   app: Hono<ENV>,
   modules: Record<string, IMountedApiModule>,
+  contentRegistries?: Readonly<Record<string, IContentModule>>,
 ): void {
   for (const [name, module] of Object.entries(modules)) {
-    module.configureRouting?.(modules);
+    module.configureRouting?.(modules, contentRegistries);
     app.route("/api/" + name, module.hono);
   }
 }

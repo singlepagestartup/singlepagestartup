@@ -3,6 +3,9 @@ import type { IModel as IFile } from "@sps/file-storage/models/file/sdk/model";
 import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 
+export const authorDirectoryPath = "/authors";
+export const authorDirectoryPageSize = 12;
+
 export type IProfileAvatar = Pick<
   IFile,
   "id" | "file" | "mimeType" | "extension" | "alt" | "width" | "height"
@@ -35,6 +38,7 @@ export interface IAuthorFilters {
   ecommerceModuleProductId?: string;
 }
 export interface IAuthorFindParams extends IAuthorFilters {
+  after?: string;
   limit?: number;
   offset?: number;
 }

@@ -1,3 +1,16 @@
 export { Service as CRUDService } from "./crud";
 export { type IService } from "./interface";
 export { RelationTarget } from "./relation-target";
+export type {
+  IContentChildRef,
+  IContentCollectionQuery,
+  IContentFields,
+  IContentModel,
+  IContentModelVariant,
+  IContentModule,
+  IContentReadContext,
+  IContentRecord,
+  IContentRelation,
+  IContentRelationVariant,
+  IContentSdk,
+} from "./content";

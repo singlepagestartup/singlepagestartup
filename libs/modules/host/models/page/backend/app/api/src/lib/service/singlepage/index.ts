@@ -23,6 +23,9 @@ import {
 import type { IPageUrl } from "@sps/host/models/page/sdk/model";
 import { Service as SeoService } from "../startup/seo";
 import { Service as ContentService } from "../startup/content";
+import { getPageContentModules } from "./content/graph";
+import { Service as SearchService } from "../startup/search";
+import type { Repository } from "../../repository";
 
 export interface EntityWithUrls extends Record<string, unknown> {
   urls: { url: string }[];
@@ -53,9 +56,55 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private readonly seoService = new SeoService({
     findByUrl: (props) => this.findByUrl(props),
   });
-  readonly content = new ContentService({
+  private readonly contentService = new ContentService({
     findByUrl: ({ url, ...options }) => this.resolvePage(url, options),
   });
+
+  get content() {
+    const config = getPageContentModules(this.appAssembly);
+    if (config.mounted) {
+      this.contentService.configureModules(config.mounted, config.registries);
+    }
+    return this.contentService;
+  }
+
+  get search() {
+    const routing = this.routing;
+    return new SearchService({
+      repository: (this.repository as Repository).search,
+      routing: {
+        searchRecords: (props) =>
+          routing.searchRecords({
+            ...props,
+            read: this.content.searchSource(props.name)?.search,
+          }),
+        searchRecord: (name, id, signal) =>
+          routing.searchRecord(name, id, signal, {
+            read: this.content.searchSource(name)?.api?.findById,
+          }),
+      },
+      page: async (cursor) => {
+        if (cursor?.bindings?.length) {
+          const current = await this.findById({ id: cursor.pageId });
+          if (current) {
+            return current;
+          }
+        }
+        const [page] = await this.find({
+          params: {
+            ...(cursor && {
+              filters: {
+                and: [{ column: "id", method: "gt", value: cursor.pageId }],
+              },
+            }),
+            orderBy: { and: [{ column: "id", method: "asc" }] },
+            limit: 1,
+          },
+        });
+        return page;
+      },
+    });
+  }
 
   get routing() {
     if (this.explicitRouting) {

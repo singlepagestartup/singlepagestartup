@@ -6,11 +6,12 @@ import { Component as Attributes } from "./Attributes";
 import Link from "next/link";
 import { internationalization } from "@sps/shared-configuration";
 import { richTextToPlainText, saveLanguageContext } from "@sps/shared-utils";
+import { storefrontProductPath } from "@sps/ecommerce/models/product/sdk/model";
 export const Component = memo(function ProductCard(
   props: IComponentPropsExtended,
 ) {
   const href = saveLanguageContext(
-    `/ecommerce/products/${props.data.slug}`,
+    `${storefrontProductPath}/${props.data.slug}`,
     props.language,
     internationalization.languages,
   );

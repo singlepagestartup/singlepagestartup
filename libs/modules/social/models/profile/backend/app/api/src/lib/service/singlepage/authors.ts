@@ -37,6 +37,7 @@ export class Service {
           "profileId",
           "blogModuleArticleId",
           "ecommerceModuleProductId",
+          "after",
           "limit",
           "offset",
         ].includes(key)
@@ -46,6 +47,7 @@ export class Service {
       "profileId",
       "blogModuleArticleId",
       "ecommerceModuleProductId",
+      "after",
     ] as const)
       if (
         params[key] !== undefined &&
@@ -64,16 +66,21 @@ export class Service {
         throw new Error("Validation error. Invalid author pagination");
     return params;
   }
-  private async selected(params: IAuthorFilters) {
-    const filters = params.profileId
-      ? [
-          {
-            column: "profileId",
-            method: "eq" as const,
-            value: params.profileId,
-          },
-        ]
-      : [];
+  private async selected(params: IAuthorFilters, after?: string) {
+    const filters = [
+      ...(params.profileId
+        ? [
+            {
+              column: "profileId",
+              method: "eq" as const,
+              value: params.profileId,
+            },
+          ]
+        : []),
+      ...(after
+        ? [{ column: "profileId", method: "gt" as const, value: after }]
+        : []),
+    ];
     const [articleLinks, productRelations] = await Promise.all([
       this.dependencies.profilesToArticles.find({
         params: { filters: { and: filters } },
@@ -141,6 +148,7 @@ export class Service {
       .filter(
         (profile) =>
           ["default", "telegram"].includes(profile.variant) &&
+          (!after || profile.id > after) &&
           (!params.profileId || params.profileId === profile.id) &&
           (validArticleLinks.some((link) => link.profileId === profile.id) ||
             validProductLinks.some((link) => link.profileId === profile.id)) &&
@@ -229,7 +237,7 @@ export class Service {
   }
   async authorFind(params: IAuthorFindParams = {}): Promise<IAuthorSummary[]> {
     this.filters(params);
-    const selected = await this.selected(params);
+    const selected = await this.selected(params, params.after?.toLowerCase());
     return Promise.all(
       selected.profiles
         .slice(params.offset || 0, (params.offset || 0) + (params.limit ?? 20))
