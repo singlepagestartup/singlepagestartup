@@ -1180,10 +1180,16 @@ The release passes the published manifest digest to both the preparation job
 and the service webhooks. Both pulls use that digest. When given a tag alone,
 the standalone preparation job and the Ansible playbook resolve it in the
 registry before pulling. If cleanup runs between preparation and service
-startup, the webhook can fetch the same digest again. After the last container
-using an image is removed, the server's regular `docker image prune` can
-reclaim it. Release tags remain available in the registry. Local tags created
-by earlier deployments still retain their images.
+startup, the webhook can fetch the same digest again. Release tags remain
+available in the registry.
+
+The server's root cron job runs every five minutes. It removes stopped
+containers, then removes all images without a container, including tagged
+images. It uses the same lock as the direct deployment's image pull and skips a
+run while the lock is held. Output goes to `/home/code/docker_image_prune.log`.
+To update only Docker cleanup on a provisioned server, run
+`ansible-playbook ./server/set_cron_jobs.yaml --tags docker_prune` from
+`tools/deployer` with the target inventory.
 
 The preparation job removes stopped containers and dangling images before the
 pull. A failed pull is retried up to three times. When Docker reports

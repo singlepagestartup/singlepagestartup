@@ -10,17 +10,23 @@
           - (database_backup_retention_days | string) is match('^[0-9]{1,9}\Z')
         fail_msg: DATABASE_BACKUP_RETENTION_DAYS must contain 1 to 9 decimal digits
 
-    - name: docker image prune cron
-      cron:
+    - name: Remove the separate Docker container prune job
+      ansible.builtin.cron:
+        name: "docker container prune"
+        state: absent
+        user: root
+      tags: [docker_prune]
+
+    - name: Schedule Docker container and image pruning
+      ansible.builtin.cron:
         name: "docker image prune"
         minute: "*/5"
-        job: "yes | docker image prune  >> /home/code/docker_image_prune.log"
-
-    - name: docker container prune cron
-      cron:
-        name: "docker container prune"
-        minute: "*/5"
-        job: "yes | docker container prune  >> /home/code/docker_container_prune.log"
+        user: root
+        job: >-
+          flock --nonblock /var/lock/sps-docker-image-pull.lock /bin/sh -c
+          'docker container prune --force && docker image prune --all --force'
+          >> /home/code/docker_image_prune.log 2>&1
+      tags: [docker_prune]
 
     - name: Create postgres dump directory
       file:
