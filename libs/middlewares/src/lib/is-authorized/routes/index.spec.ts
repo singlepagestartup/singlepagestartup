@@ -379,3 +379,14 @@ it("opens only the public Page SEO read operations", () => {
   expect(matcher.matches("/api/host/metadata/seo", "GET")).toBe(false);
   expect(matcher.matches("/api/host/metadata/preview", "POST")).toBe(false);
 });
+
+it("opens only the exact anonymous Page content read", () => {
+  const matcher = createAllowedRoutesMatcher();
+  expect(matcher.matches("/api/host/pages/content", "GET")).toBe(true);
+  expect(matcher.matches("/api/host/pages/content", "POST")).toBe(false);
+  expect(matcher.matches("/api/host/pages/content", "PATCH")).toBe(false);
+  expect(matcher.matches("/api/host/pages/content/anything", "GET")).toBe(
+    false,
+  );
+  expect(matcher.matches("/api/host/metadata/content", "GET")).toBe(false);
+});

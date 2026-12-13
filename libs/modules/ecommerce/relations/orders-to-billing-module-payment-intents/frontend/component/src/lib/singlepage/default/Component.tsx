@@ -1,5 +1,5 @@
 import { IComponentPropsExtended } from "./interface";
-import { Component as PaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
+import { Component as BillingModulePaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
 import { cn } from "@sps/shared-frontend-client-utils";
 
 export function Component(props: IComponentPropsExtended) {
@@ -11,7 +11,7 @@ export function Component(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
-      <PaymentIntent
+      <BillingModulePaymentIntent
         language={props.language}
         variant="find"
         isServer={props.isServer}
@@ -32,7 +32,7 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity, index) => {
             return (
-              <PaymentIntent
+              <BillingModulePaymentIntent
                 language={props.language}
                 key={index}
                 isServer={props.isServer}
@@ -42,7 +42,7 @@ export function Component(props: IComponentPropsExtended) {
             );
           });
         }}
-      </PaymentIntent>
+      </BillingModulePaymentIntent>
     </div>
   );
 }

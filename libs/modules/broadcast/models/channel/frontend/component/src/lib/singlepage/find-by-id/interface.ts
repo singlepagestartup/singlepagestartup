@@ -1,15 +1,18 @@
-export { type IModel } from "@sps/broadcast/models/channel/sdk/model";
-import { IModel } from "@sps/broadcast/models/channel/sdk/model";
-import { Dispatch, SetStateAction } from "react";
-import { ISpsComponentBase } from "@sps/ui-adapter";
+export type { IModel } from "@sps/broadcast/models/channel/sdk/model";
+import type { IModel } from "@sps/broadcast/models/channel/sdk/model";
+import type {
+  IComponentProps as IParentComponentProps,
+  IComponentPropsExtended as IParentComponentPropsExtended,
+} from "@sps/shared-frontend-components/singlepage/find-by-id/interface";
 
 export const variant = "find-by-id" as const;
 
-export interface IComponentProps extends ISpsComponentBase {
-  variant: typeof variant;
-  id: string;
-  set?: Dispatch<SetStateAction<IModel | undefined>>;
-  children?: ({ data }: { data: IModel | undefined }) => any;
-}
+export interface IComponentProps extends IParentComponentProps<
+  IModel,
+  typeof variant
+> {}
 
-export interface IComponentPropsExtended extends IComponentProps {}
+export interface IComponentPropsExtended extends IParentComponentPropsExtended<
+  IModel,
+  typeof variant
+> {}

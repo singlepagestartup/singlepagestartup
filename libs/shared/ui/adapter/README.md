@@ -12,6 +12,7 @@ src/
     ├── form-field/       # Form field adapter component
     ├── file-preview/     # Attachment preview dialog
     ├── input/            # Input adapter component
+    ├── tiptap/           # Rich text reader and editor
     ├── toast/            # Shared Sonner notification renderer and status icons
     ├── icons/            # Shared React SVG icons
     ├── select/           # Select adapter component
@@ -51,6 +52,13 @@ The adapter components serve several key purposes:
 ### Select Adapter
 
 `Select` with `ui="shadcn"` renders the SPS-styled Radix Select used by Studio forms. Pass `options` with `value`, `label` and optional `disabled` fields. Use `value` and `onValueChange` for controlled selection. The adapter supports placeholders, required and disabled states, validation attributes and keyboard navigation.
+
+### Rich text
+
+Import `TipTapContent` from `@sps/ui-adapter/tiptap/content` to display saved
+rich text or plain text. Import `TipTapEditor` from `@sps/ui-adapter/tiptap`
+for a standalone editor, or use `type="tiptap"` on the form field adapter.
+The named entry loads the editor when an editable component renders.
 
 ### Icons
 

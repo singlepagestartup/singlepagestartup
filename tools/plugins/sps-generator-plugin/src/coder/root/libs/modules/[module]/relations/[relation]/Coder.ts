@@ -13,6 +13,7 @@ import {
   IGeneratorProps as IFrontendCoderGeneratorProps,
 } from "./frontend/Coder";
 import { util as getNameStyles } from "../../../../../../utils/get-name-styles";
+import { synchronizeMarkdownEntity } from "../../../../../../../utils/service-registries/markdown";
 
 export type IGeneratorProps = {
   name: string;
@@ -87,6 +88,10 @@ export class Coder {
   async create() {
     await this.project.backend.create();
     await this.project.sdk.create();
+    synchronizeMarkdownEntity(this.tree, {
+      directory: this.baseDirectory,
+      kind: "relations",
+    });
     await this.project.frontend.create();
   }
 

@@ -12,6 +12,16 @@ export interface ISelectStoreOfferForProductInput extends IGetStoreOffersForProd
   existingOrder?: boolean;
 }
 
+export function isOpenStandaloneStoreOffer(settings: unknown): boolean {
+  return (
+    typeof settings === "object" &&
+    settings !== null &&
+    "standalone" in settings &&
+    settings.standalone === true &&
+    (!("closedForNewOrders" in settings) || !settings.closedForNewOrders)
+  );
+}
+
 function canUseStoreOfferForOrder(
   offer: IModel,
   {

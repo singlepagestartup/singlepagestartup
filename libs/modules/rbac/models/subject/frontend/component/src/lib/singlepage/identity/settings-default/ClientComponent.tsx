@@ -1,9 +1,10 @@
+"use client";
+
 import { IComponentPropsExtended } from "./interface";
 import { Component as Identity } from "@sps/rbac/models/identity/frontend/component";
 import { Component as SubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
-import { Component as ChangePasswordCompmponent } from "./actions/ChangePasswordCompmponent";
-import { Component as ChangeEmailCompmponent } from "./actions/ChangeEmailCompmponent";
-import { Component as ChangeEthereumVirtualMachineCompmponent } from "./actions/ChangeEthereumVirtualMachineCompmponent";
+import { Component as ChangePassword } from "./actions/ChangePassword";
+import { Component as ChangeEmail } from "./actions/ChangeEmail";
 import { Badge, Button } from "@sps/shared-ui-shadcn";
 
 export function Component(props: IComponentPropsExtended) {
@@ -31,11 +32,11 @@ export function Component(props: IComponentPropsExtended) {
           return;
         }
 
-        return data.map((subjectToIdentity, index) => {
+        return data.map((subjectToIdentity) => {
           return (
             <Identity
               language={props.language}
-              key={index}
+              key={subjectToIdentity.id}
               isServer={false}
               variant="find"
               apiProps={{
@@ -53,10 +54,10 @@ export function Component(props: IComponentPropsExtended) {
               }}
             >
               {({ data }) => {
-                return data?.map((identity, index) => {
+                return data?.map((identity) => {
                   return (
                     <div
-                      key={index}
+                      key={identity.id}
                       className="w-full grid grid-cols-4 gap-4 items-center"
                     >
                       <div className="col-span-1">
@@ -72,14 +73,14 @@ export function Component(props: IComponentPropsExtended) {
                         </p>
                       </div>
                       <div className="col-span-2 flex items-center justify-end gap-3">
-                        <ChangeEmailCompmponent
+                        <ChangeEmail
                           language={props.language}
                           isServer={props.isServer}
                           data={props.data}
                           identity={identity}
                           variant={props.variant}
                         />
-                        <ChangePasswordCompmponent
+                        <ChangePassword
                           language={props.language}
                           isServer={props.isServer}
                           data={props.data}

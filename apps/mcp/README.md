@@ -544,6 +544,26 @@ MCP process itself; `0.0.0.0` is valid there but is not a client destination.
 HTTPS/OAuth address. Keep `MCP_SERVICE_URL` separate so `apps.api` can use the
 correct internal service-to-service address in every environment.
 
+## Public discovery
+
+The MCP HTTP service serves its card at `/.well-known/mcp/server-card.json`.
+Clients can use `GET` or `HEAD` without credentials. The card reports the
+configured public `/mcp` endpoint, server identity, and which of the tools,
+resources and prompts capabilities the server registers. MCP clients
+authenticate at `/mcp`.
+
+Local discovery is available at
+`http://127.0.0.1:3001/.well-known/mcp/server-card.json` with the default
+configuration. On a deployment, set `HOST_PUBLIC_MCP_URL` in the deployer
+environment to the public `https://<MCP_SERVICE_SUBDOMAIN>.<DOMAIN>/mcp`
+endpoint to enable both the MCP card and the Host catalog. GitHub Actions uses
+`HOST_PUBLIC_MCP_URL` for production and `PREVIEW_HOST_PUBLIC_MCP_URL` for previews.
+
+The card and MCP initialization use the name and version from
+`apps/mcp/package.json`. OAuth protected resource metadata uses the same name.
+Override either value with `MCP_SERVER_NAME` or `MCP_SERVER_VERSION` in the MCP
+environment or deployer configuration.
+
 ## Deployment
 
 Configure `tools/deployer/.env`:
@@ -552,6 +572,8 @@ Configure `tools/deployer/.env`:
 MCP_SERVICE_NAME=mcp
 MCP_SERVICE_SUBDOMAIN=mcp
 MCP_SERVICE_DOCKER_HUB_REPOSITORY_NAME=
+MCP_SERVER_NAME=
+MCP_SERVER_VERSION=
 MCP_SERVICE_ALLOW_RBAC_SECRET_FALLBACK=false
 MCP_SERVICE_ALLOWED_ORIGINS=
 MCP_SERVICE_INTERNAL_TOKEN_EXCHANGE_SECRET=

@@ -10,6 +10,8 @@ import {
 import type {
   FindServiceProps,
   IAppAssembly,
+  IContentModel,
+  IContentSdk,
   IResourceDescription,
 } from "@sps/shared-backend-api";
 
@@ -103,12 +105,14 @@ export class Service {
   async find(
     name: string,
     params: FindServiceProps["params"] = {},
+    signal?: AbortSignal,
   ): Promise<IRouteRecord[]> {
     const source = this.sources.get(name);
     if (!source) throw new Error("Validation error. Unknown route source");
     const query = QueryString.stringify(params, { encodeValuesOnly: true });
     const res = await fetch(API_SERVICE_URL + source.route + "?" + query, {
       headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
+      signal,
     });
     const payload = await responsePipe<{ data: IRouteRecord[] }>({ res });
     if (!Array.isArray(payload?.data))
@@ -116,7 +120,11 @@ export class Service {
     return payload.data;
   }
 
-  async findById(name: string, id: string): Promise<IRouteRecord | undefined> {
+  async findById(
+    name: string,
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<IRouteRecord | undefined> {
     const source = this.sources.get(name);
     if (!source) throw new Error("Validation error. Unknown route source");
     try {
@@ -127,6 +135,7 @@ export class Service {
         id: encodeURIComponent(id),
         options: {
           headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
+          signal,
         },
       });
     } catch (error) {
@@ -202,7 +211,10 @@ export class Service {
     return records;
   }
 
-  private async exactPublicRecords(name: string): Promise<IRouteRecord[]> {
+  private async exactPublicIds(
+    name: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
     const source = this.sources.get(name);
     if (!source) throw new Error("Validation error. Unknown route source");
     if (!RBAC_SECRET_KEY) {
@@ -210,14 +222,157 @@ export class Service {
         "Configuration error. Public resource discovery requires a service credential",
       );
     }
-    const ids = await roleApi.publicResourceIds({
+    return roleApi.publicResourceIds({
       params: { resource: source.route },
       options: {
         headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY },
         redirect: "error",
+        signal,
       },
     });
+  }
+
+  private async exactPublicRecords(name: string): Promise<IRouteRecord[]> {
+    const ids = await this.exactPublicIds(name);
     return this.readableRecords(name, ids);
+  }
+
+  async *searchRecords(props: {
+    name: string;
+    after?: string;
+    signal: AbortSignal;
+    exactIds: Map<string, Promise<string[]>>;
+    read?: IContentModel["search"];
+  }): AsyncGenerator<{ id: string; record?: IRouteRecord }> {
+    const { name, signal, exactIds, read } = props;
+    let after = props.after;
+    const batchSize = 32;
+    while (read || !exactIds.has(name)) {
+      signal.throwIfAborted();
+      let records: readonly IRouteRecord[];
+      try {
+        if (read) {
+          records = await read({ after, limit: batchSize, signal });
+        } else {
+          records = await this.find(
+            name,
+            {
+              ...(after && {
+                filters: {
+                  and: [{ column: "id", method: "gt", value: after }],
+                },
+              }),
+              orderBy: { and: [{ column: "id", method: "asc" }] },
+              limit: batchSize,
+            },
+            signal,
+          );
+        }
+      } catch (error) {
+        if (
+          read ||
+          !error ||
+          typeof error !== "object" ||
+          !("status" in error) ||
+          ![401, 403].includes(Number(error.status))
+        ) {
+          throw error;
+        }
+        exactIds.set(
+          name,
+          this.exactPublicIds(name, signal).then((ids) =>
+            [...new Set(ids.map((id) => id.toLowerCase()))].sort(),
+          ),
+        );
+        break;
+      }
+
+      for (const record of records) {
+        if (after && record.id <= after) {
+          throw new Error("Page search route records are out of ID order");
+        }
+        after = record.id;
+        yield { id: record.id, record };
+      }
+      if (records.length < batchSize) {
+        return;
+      }
+    }
+
+    const ids = await exactIds.get(name);
+    for (const id of ids ?? []) {
+      if (after && id <= after) {
+        continue;
+      }
+      signal.throwIfAborted();
+      const record = await this.searchRecord(name, id, signal, {
+        exactOnly: true,
+      });
+      yield { id, record };
+    }
+  }
+
+  async searchRecord(
+    name: string,
+    id: string,
+    signal: AbortSignal,
+    options: { exactOnly?: boolean; read?: IContentSdk["findById"] } = {},
+  ) {
+    try {
+      if (options.read) {
+        const row = await options.read({
+          id,
+          options: {
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error",
+            headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
+            signal,
+          },
+        });
+        if (row && typeof row === "object" && "id" in row && row.id === id) {
+          return row as IRouteRecord;
+        }
+        return undefined;
+      }
+      if (!options.exactOnly) {
+        const [record] = await this.find(
+          name,
+          {
+            filters: { and: [{ column: "id", method: "eq", value: id }] },
+            limit: 1,
+          },
+          signal,
+        );
+        return record;
+      }
+    } catch (error) {
+      if (
+        !error ||
+        typeof error !== "object" ||
+        !("status" in error) ||
+        ![401, 403, 404].includes(Number(error.status))
+      ) {
+        throw error;
+      }
+      if (options.read) {
+        return undefined;
+      }
+    }
+
+    try {
+      return await this.findById(name, id, signal);
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        [401, 403].includes(Number(error.status))
+      ) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   async enumerate(name: string, column?: string): Promise<IRouteRecord[]> {

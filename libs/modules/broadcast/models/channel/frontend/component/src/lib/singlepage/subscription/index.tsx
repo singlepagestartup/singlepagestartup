@@ -1,17 +1,21 @@
-import { IComponentProps } from "./interface";
-import { Component as Client } from "./client";
-import { Component as Server } from "./server";
-import { Provider as ApiProvider } from "@sps/broadcast/models/channel/sdk/client";
-import { Suspense } from "react";
+import {
+  Provider,
+  api as clientApi,
+} from "@sps/broadcast/models/channel/sdk/client";
+import { api as serverApi } from "@sps/broadcast/models/channel/sdk/server";
+import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/default";
+import { Component as ChildComponent } from "./Component";
+import type { IComponentProps, IModel } from "./interface";
 
 export function Component(props: IComponentProps) {
-  const Comp: any = props.isServer ? Server : Client;
-
   return (
-    <Suspense>
-      <ApiProvider>
-        <Comp {...props} />
-      </ApiProvider>
-    </Suspense>
+    <ParentComponent<IModel, IComponentProps["variant"], IComponentProps>
+      Component={ChildComponent}
+      Provider={Provider}
+      clientApi={clientApi}
+      serverApi={serverApi}
+      Skeleton={props.skeleton ?? <></>}
+      {...props}
+    />
   );
 }

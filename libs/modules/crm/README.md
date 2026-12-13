@@ -53,6 +53,13 @@ CRM captures form submissions and tracks store tasks through the current funnel 
 
 ---
 
+## Public form descriptions
+
+A published form-list widget can expose a form title and the labels, prompts,
+and choice titles reachable through the form's visible placements. Submitted
+values, request records, and workflow settings have no public Markdown
+projection.
+
 ## Store workflows
 
 Call the CRM services through the application assembly. RBAC owns the

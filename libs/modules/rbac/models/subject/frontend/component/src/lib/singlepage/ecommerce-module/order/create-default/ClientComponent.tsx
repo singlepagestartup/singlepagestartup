@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
-import { api as storeApi } from "@sps/ecommerce/models/store/sdk/client";
-import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
+import { api as ecommerceModuleStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
+import { api as ecommerceModuleStoreApi } from "@sps/ecommerce/models/store/sdk/client";
+import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
 import { Button } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
   const knownSingleUnit =
     Boolean(props.ecommerceModuleProduct.singleUnitPerOrder) ||
     quantityPolicy?.singleUnitPerOrder === true;
-  const offersQuery = offerApi.find({
+  const offersQuery = ecommerceModuleStoresToProductsApi.find({
     params: {
       filters: {
         and: [
@@ -276,7 +276,7 @@ export function Component(props: IComponentPropsExtended) {
 
   const requestedOffer = offerForDraft(requestedDraft);
   const storeIds = [...new Set(offers.map((offer) => offer.storeId))];
-  const stores = storeApi.find({
+  const stores = ecommerceModuleStoreApi.find({
     params: {
       filters: { and: [{ column: "id", method: "inArray", value: storeIds }] },
     },
@@ -316,7 +316,7 @@ export function Component(props: IComponentPropsExtended) {
   const servicesExceedProduct = (selection.services ?? []).some(
     (service) => service.quantity > selection.quantity,
   );
-  const quote = offerApi.quote({
+  const quote = ecommerceModuleStoresToProductsApi.quote({
     data: requested,
     reactQueryOptions: {
       refetchOnMount: "always",
@@ -360,7 +360,7 @@ export function Component(props: IComponentPropsExtended) {
     (a, b) => Number(b.role === "delivery") - Number(a.role === "delivery"),
   );
   const currencyIds = metadata?.currencyIds ?? [];
-  const currencies = currencyApi.find({
+  const currencies = billingModuleCurrencyApi.find({
     params: {
       filters: {
         and: [{ column: "id", method: "inArray", value: currencyIds }],

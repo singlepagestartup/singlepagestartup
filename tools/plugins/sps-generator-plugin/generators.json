@@ -1,9 +1,19 @@
 {
   "generators": {
+    "content-registries": {
+      "factory": "./src/generators/content-registries/generator",
+      "schema": "./src/generators/content-registries/schema.json",
+      "description": "Refresh the public content registries"
+    },
     "frontend-component-variant": {
       "factory": "./src/generators/frontend-component-variant/generator",
       "schema": "./src/generators/frontend-component-variant/schema.json",
       "description": "frontend-component-variant generator"
+    },
+    "frontend-markdown-variant": {
+      "factory": "./src/generators/frontend-markdown-variant/generator",
+      "schema": "./src/generators/frontend-markdown-variant/schema.json",
+      "description": "Generate and register a model or relation Markdown variant"
     },
     "model": {
       "factory": "./src/generators/model/generator",

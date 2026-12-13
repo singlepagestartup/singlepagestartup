@@ -1,0 +1,21 @@
+import type { IContentRelation } from "@sps/shared-frontend-api";
+import { api } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/server";
+import { policy as policyDefault, render as renderDefault } from "./default";
+import {
+  policy as policyGuideCover,
+  render as renderGuideCover,
+} from "./guide-cover";
+import { render as renderHidden } from "./hidden";
+
+export const content = {
+  api,
+  variants: {
+    default: policyDefault,
+    "guide-cover": policyGuideCover,
+  },
+  renderers: {
+    default: renderDefault,
+    "guide-cover": renderGuideCover,
+    hidden: renderHidden,
+  },
+} satisfies IContentRelation;

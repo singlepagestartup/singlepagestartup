@@ -6,3 +6,8 @@ export interface IComponentProps {
   children: ReactNode;
   config: WagmiProviderProps["config"];
 }
+
+export interface IWalletProviderProps {
+  children?: ReactNode;
+  persistQueryClient?: boolean;
+}

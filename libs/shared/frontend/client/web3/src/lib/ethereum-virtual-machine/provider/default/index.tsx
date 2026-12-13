@@ -1,10 +1,12 @@
 "use client";
 
-import { WagmiProvider, deserialize, serialize } from "wagmi";
+import { useContext, type ReactNode } from "react";
+import { WagmiContext, WagmiProvider, deserialize, serialize } from "wagmi";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
-import { QueryClient } from "@tanstack/react-query";
-import { IComponentProps } from "./interface";
+import { QueryClient, QueryClientContext } from "@tanstack/react-query";
+import type { IComponentProps, IWalletProviderProps } from "./interface";
+import { config as defaultConfig } from "../../wagmi-config/default";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,15 +22,46 @@ export const persister = createSyncStoragePersister({
   deserialize,
 });
 
+function WalletQueryClientProvider({ children }: { children?: ReactNode }) {
+  return (
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{ persister }}
+    >
+      {children}
+    </PersistQueryClientProvider>
+  );
+}
+
 export function Component(props: IComponentProps) {
   return (
     <WagmiProvider config={props.config}>
-      <PersistQueryClientProvider
-        client={queryClient}
-        persistOptions={{ persister }}
-      >
-        {props.children}
-      </PersistQueryClientProvider>
+      <WalletQueryClientProvider>{props.children}</WalletQueryClientProvider>
     </WagmiProvider>
   );
+}
+
+export function WalletProvider({
+  children,
+  persistQueryClient = false,
+}: IWalletProviderProps) {
+  const existingConfig = useContext(WagmiContext);
+  const existingQueryClient = useContext(QueryClientContext);
+
+  if (existingConfig && existingQueryClient) {
+    return children;
+  }
+
+  const content =
+    existingQueryClient && !persistQueryClient ? (
+      children
+    ) : (
+      <WalletQueryClientProvider>{children}</WalletQueryClientProvider>
+    );
+
+  if (existingConfig) {
+    return content;
+  }
+
+  return <WagmiProvider config={defaultConfig}>{content}</WagmiProvider>;
 }

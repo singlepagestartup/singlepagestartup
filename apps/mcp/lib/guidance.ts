@@ -69,7 +69,7 @@ export const MUTATION_SAFETY_DESCRIPTION =
 export const DELETE_SAFETY_DESCRIPTION =
   " Read project-guide and content-operations-guide first. Safety: read and impact-check first; use the matching delete preview and its exact confirmation token through this same connector; read back to confirm absence; an ambiguous response means UNKNOWN.";
 
-export const SPS_PROJECT_GUIDE: IProjectGuide = {
+export const PROJECT_GUIDE: IProjectGuide = {
   project: {
     name: "SinglePageStartup",
     purpose:
@@ -262,7 +262,7 @@ export const SPS_PROJECT_GUIDE: IProjectGuide = {
   },
 };
 
-export const SPS_CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
+export const CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
   protocol: [
     "READ",
     "IMPACT CHECK",
@@ -413,7 +413,7 @@ export const SPS_CONTENT_OPERATIONS_GUIDE: IContentOperationsGuide = {
   ],
 };
 
-export const SPS_MCP_SERVER_INSTRUCTIONS = [
+export const MCP_SERVER_INSTRUCTIONS = [
   "You are connected to the SinglePageStartup runtime content and data MCP.",
   "Before the first SinglePageStartup operation for a task, call project-guide. Before any create, update, or delete, call content-operations-guide.",
   "Use module-list and then model-schema or relation-schema; never invent modules, entities, fields, variants, or relation semantics.",

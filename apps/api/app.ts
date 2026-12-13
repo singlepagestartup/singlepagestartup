@@ -38,6 +38,7 @@ import { app as broadcastApp } from "@sps/broadcast/backend/app/api";
 import { app as fileStorageApp } from "@sps/file-storage/backend/app/api";
 import { app as socialApp } from "@sps/social/backend/app/api";
 import { app as knowledgeApp } from "@sps/knowledge/backend/app/api";
+import { contentModules } from "./content-modules";
 
 export const app = new Hono<Env>().basePath("/");
 const apiModules = {
@@ -127,4 +128,4 @@ if (MIDDLEWARE_HTTP_CACHE === "true") {
   app.use(httpCacheMiddleware.init());
 }
 
-mountApiModules(app, apiModules);
+mountApiModules(app, apiModules, contentModules);

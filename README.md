@@ -110,6 +110,15 @@ tools/mcp/setup-project-mcp.sh --remote-url "https://mcp.<domain>/mcp" --apply-c
 - Backend is powered by Bun + Hono
 - Frontend is built with Next.js App Router
 
+## Public Markdown
+
+Host can serve a page's public content as Markdown. The renderer follows
+configured page placements and uses each entity's saved variant to select
+its Markdown policy and renderer. Each variant has its own folder under
+`frontend/markdown`. A project can override the policy or renderer by key in
+Startup. The server reads through the owning SDK with guest access.
+See the [Page documentation](libs/modules/host/models/page/README.md#public-document-content).
+
 ## Project Structure
 
 ```

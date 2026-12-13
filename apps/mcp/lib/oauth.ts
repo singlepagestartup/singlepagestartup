@@ -15,6 +15,7 @@ import {
 import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { runWithMcpRequestAuthContext } from "./auth-context";
 import { readRequestBody, RequestBodyTooLargeError } from "./request-body";
+import { getMcpServerInfo } from "./server-info";
 
 const DEFAULT_AUTH_CODE_TTL_SECONDS = 5 * 60;
 const PENDING_CLIENT_TTL_SECONDS = 24 * 60 * 60;
@@ -381,7 +382,7 @@ export function getProtectedResourceMetadata() {
     authorization_servers: [getMcpPublicBaseUrl()],
     bearer_methods_supported: ["header"],
     scopes_supported: [...MCP_SCOPES],
-    resource_name: "SinglePageStartup MCP",
+    resource_name: getMcpServerInfo().name,
   };
 }
 

@@ -2,6 +2,7 @@ import Image from "next/image";
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { FileText } from "lucide-react";
 import { Component as ClientComponent } from "./ClientComponent";
 
@@ -19,28 +20,29 @@ function PublicMedia(props: IComponentPropsExtended) {
   const isImage = Boolean(props.data.file && mimeType.startsWith("image/"));
   const isAudio = Boolean(
     props.data.file &&
-      (mimeType.startsWith("audio/") ||
-        isAudioOnlyWebm ||
-        (!mimeType &&
-          [
-            "aac",
-            "flac",
-            "m4a",
-            "mp3",
-            "oga",
-            "ogg",
-            "opus",
-            "wav",
-            "webm",
-          ].includes(extension))),
+    (mimeType.startsWith("audio/") ||
+      isAudioOnlyWebm ||
+      (!mimeType &&
+        [
+          "aac",
+          "flac",
+          "m4a",
+          "mp3",
+          "oga",
+          "ogg",
+          "opus",
+          "wav",
+          "webm",
+        ].includes(extension))),
   );
   const isVideo = Boolean(
     props.data.file && mimeType.startsWith("video/") && !isAudio,
   );
   const mediaType = isAudioOnlyWebm ? "audio/webm" : mimeType || undefined;
+  const alt = getLocalizedAlternativeText(props.data.alt, props.language);
   const title =
     props.data.adminTitle ||
-    props.data.alt ||
+    alt ||
     props.data.file.split("/").filter(Boolean).pop() ||
     "file";
 
@@ -59,7 +61,7 @@ function PublicMedia(props: IComponentPropsExtended) {
       {isImage ? (
         <Image
           src={src}
-          alt={props.data.alt || ""}
+          alt={alt ?? ""}
           fill={props.data.containerClassName?.includes("aspect-")}
           width={
             !props.data.containerClassName?.includes("aspect-")
@@ -77,6 +79,8 @@ function PublicMedia(props: IComponentPropsExtended) {
             props.className,
           )}
           sizes="100vw"
+          loading={props.prioritizeImage ? "eager" : undefined}
+          fetchPriority={props.prioritizeImage ? "high" : undefined}
         />
       ) : null}
 

@@ -2,5 +2,8 @@ import { IComponentProps as ISinglepageComponentProps } from "./singlepage/inter
 import { IComponentProps as IStartupComponentProps } from "./startup/interface";
 
 export type IComponentProps =
-  | ISinglepageComponentProps
+  | Exclude<
+      ISinglepageComponentProps,
+      { variant: IStartupComponentProps["variant"] }
+    >
   | IStartupComponentProps;

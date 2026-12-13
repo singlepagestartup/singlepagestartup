@@ -338,9 +338,12 @@ allow the same input to cover installations with different optional templates.
 Static Metadata uses literals or masks into a Page JSON language map; dynamic
 Metadata uses the content model’s localized JSON fields. An optional `page` object changes only that Page's title/description.
 
-Assets name WebP files relative to the input, their SHA-256 and alt text. The
-command verifies bytes before mutation, uploads Files with a stable content-based
-slug, links Metadata→File and then Page→Metadata with explicit ordering. Cover
+Assets name WebP files relative to the input, their SHA-256 and an `alt` map
+keyed by language code. Use an empty string for a decorative image in that
+language. An existing input with a single string keeps it as text of
+undetermined language. The command verifies bytes before mutation, uploads Files
+with a stable content-based slug, and links Metadata→File and Page→Metadata
+with explicit ordering. Cover
 lookups filter by the exact slug and read at most two rows, independently of the
 size of the File library. Existing editorial Metadata and relations remain
 available. A matching selected Metadata

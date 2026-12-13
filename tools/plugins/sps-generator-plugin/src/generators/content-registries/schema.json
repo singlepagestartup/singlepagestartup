@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "ContentRegistries",
+  "title": "Public content registries",
+  "type": "object",
+  "properties": {}
+}

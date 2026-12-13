@@ -1,17 +1,17 @@
 {
   "id": "77333ef7-c7b7-4e7c-a9a0-1b8c2d707082",
-  "file": "/file-storage/static/3bbc5d49ae286c50.png",
+  "file": "/file-storage/static/3bbc5d49ae286c50-9be317f2b33b86cb.webp",
   "containerClassName": "block w-full",
   "className": "h-auto max-h-none w-full object-contain",
   "createdAt": "2026-10-26T00:05:38.532Z",
-  "updatedAt": "2026-10-26T00:05:38.532Z",
+  "updatedAt": "2026-12-12T13:33:53.164Z",
   "variant": "default",
   "adminTitle": "Framework · ecommerce",
   "width": 1254,
   "height": 1254,
   "alt": "",
-  "size": 1223048,
-  "extension": "png",
-  "mimeType": "image/png",
+  "size": 58042,
+  "extension": "webp",
+  "mimeType": "image/webp",
   "slug": "framework-reviewed-ecommerce-6e6314e4af00"
 }

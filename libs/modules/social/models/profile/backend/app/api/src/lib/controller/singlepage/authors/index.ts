@@ -3,7 +3,10 @@ import { HTTPException } from "hono/http-exception";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import { getHttpErrorType } from "@sps/backend-utils";
 import type { Service } from "../../../service";
-import type { IAuthorFindParams } from "@sps/social/models/profile/sdk/model";
+import type {
+  IAuthorFilters,
+  IAuthorFindParams,
+} from "@sps/social/models/profile/sdk/model";
 export class Handler {
   constructor(readonly service: Service) {}
   async execute(c: Context, mode: "find" | "count" | "detail") {
@@ -19,7 +22,7 @@ export class Handler {
                   "blogModuleArticleId",
                   "ecommerceModuleProductId",
                 ]),
-            ...(mode === "find" ? ["limit", "offset"] : []),
+            ...(mode === "find" ? ["after", "limit", "offset"] : []),
           ].includes(key)
         )
           throw new Error("Validation error. Unsupported author query");
@@ -27,7 +30,11 @@ export class Handler {
           if (!/^\d+$/.test(value))
             throw new Error("Validation error. Invalid author pagination");
           params[key] = Number(value);
-        } else params[key as "profileId"] = value;
+        } else if (key === "after") {
+          params.after = value;
+        } else {
+          params[key as keyof IAuthorFilters] = value;
+        }
       }
       const data = await withConsistencySnapshot(async () => {
         if (mode === "detail")

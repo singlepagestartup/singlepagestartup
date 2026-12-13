@@ -9,18 +9,28 @@ const fixtures = [
     profileId: "profile-1",
     orderIndex: 2,
     blogModuleArticleId: "article-b",
+    variant: "default",
   },
   {
     id: "link-a",
     profileId: "profile-1",
     orderIndex: 1,
     blogModuleArticleId: "article-a",
+    variant: "default",
   },
   {
     id: "link-other",
     profileId: "profile-2",
     orderIndex: 0,
     blogModuleArticleId: "article-other",
+    variant: "default",
+  },
+  {
+    id: "link-hidden",
+    profileId: "profile-1",
+    orderIndex: 0,
+    blogModuleArticleId: "article-from-hidden-link",
+    variant: "hidden",
   },
 ];
 let queryProps: any;
@@ -31,10 +41,14 @@ jest.mock(
     Component: (props: any) => {
       if (props.variant === "find") {
         queryProps = props;
-        const profileId = props.apiProps.params.filters.and[0].value;
+        const [profile, variant] = props.apiProps.params.filters.and;
         return props.children({
           data: fixtures
-            .filter((item) => item.profileId === profileId)
+            .filter(
+              (item) =>
+                item.profileId === profile.value &&
+                item.variant !== variant?.value,
+            )
             .sort((a, b) => a.orderIndex - b.orderIndex),
         });
       }
@@ -53,7 +67,7 @@ jest.mock(
 
 describe("profile article listing", () => {
   it.each([true, false])(
-    "scopes cards and forwards language in runtime %s",
+    "shows visible links in order and forwards the language in runtime %s",
     (isServer) => {
       const { container } = render(
         <Component
@@ -66,6 +80,7 @@ describe("profile article listing", () => {
       );
       expect(queryProps.apiProps.params.filters.and).toEqual([
         { column: "profileId", method: "eq", value: "profile-1" },
+        { column: "variant", method: "ne", value: "hidden" },
       ]);
       expect(queryProps.apiProps.params.orderBy.and).toEqual([
         { column: "orderIndex", method: "asc" },

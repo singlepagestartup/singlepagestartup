@@ -44,21 +44,27 @@ export class Service {
       props.language || internationalization.defaultLanguage.code;
     const route = { pathname: props.url };
     const page =
-      props.page ||
-      (await this.pages.findByUrl({
-        url: route.pathname,
-      }));
+      props.page || (await this.pages.findByUrl({ url: route.pathname }));
     if (!page || ["hidden", "draft"].includes(page.variant)) notFound();
     const pageId = page.id;
-    const canonical = getSeoCanonicalUrl({
+    const canonicalPath = {
       origin: NEXT_PUBLIC_HOST_SERVICE_URL,
       pathname: route.pathname,
-      language,
-    });
+    };
+    const canonical = getSeoCanonicalUrl({ ...canonicalPath, language });
     const indexable = isSeoIndexablePage(page);
+    const languages =
+      indexable && !props.metadataDraft
+        ? Object.fromEntries(
+            internationalization.languages.map(({ code }) => [
+              code,
+              getSeoCanonicalUrl({ ...canonicalPath, language: code }),
+            ]),
+          )
+        : undefined;
     const base: ISeoMetadata = {
       metadataBase: new URL(NEXT_PUBLIC_HOST_SERVICE_URL).href,
-      alternates: { canonical },
+      alternates: { canonical, ...(languages && { languages }) },
       robots: { index: indexable, follow: true },
     };
     const options = props.metadataDraft
@@ -136,6 +142,11 @@ export class Service {
         return fallback;
       }
     }
+    async function readImage(value: string | null | undefined) {
+      const url = absoluteHttpUrl(await text(value), canonical);
+      return url ? (context.resolvedImage(url) ?? { url }) : undefined;
+    }
+
     const siteTitle = await text(
       primary?.title,
       plainText(NEXT_PUBLIC_HOST_METADATA_TITLE),
@@ -164,10 +175,7 @@ export class Service {
       if (title) title = `${title} — ${label}`;
       if (description) description = `${description} ${label}.`;
     }
-    const explicitImage = absoluteHttpUrl(
-      await text(selected?.opengraphImage),
-      canonical,
-    );
+    const explicitImage = await readImage(selected?.opengraphImage);
     let selectedImage;
     if (!explicitImage && selected && selected.id !== "preview") {
       selectedImage = await context.metadataImage(selected);
@@ -180,25 +188,13 @@ export class Service {
     } else {
       primaryImage = undefined;
     }
-    let primaryImageUrl;
+    let primaryExplicitImage;
     if (!explicitImage && !selectedImage && !primaryImage) {
-      primaryImageUrl = absoluteHttpUrl(
-        await text(primary?.opengraphImage),
-        canonical,
-      );
-    } else {
-      primaryImageUrl = undefined;
+      primaryExplicitImage = await readImage(primary?.opengraphImage);
     }
-    const image = explicitImage
-      ? { url: explicitImage }
-      : selectedImage ||
-        primaryImage ||
-        (primaryImageUrl ? { url: primaryImageUrl } : undefined);
-    const twitterImageUrl = absoluteHttpUrl(
-      await text(selected?.twitterImage),
-      canonical,
-    );
-    const twitterImage = twitterImageUrl ? { url: twitterImageUrl } : image;
+    const image =
+      explicitImage || selectedImage || primaryImage || primaryExplicitImage;
+    const twitterImage = (await readImage(selected?.twitterImage)) || image;
     if (!image) diagnostics.push("No social cover is configured for this page");
     const twitterSite = await text(
       selected?.twitterSite,

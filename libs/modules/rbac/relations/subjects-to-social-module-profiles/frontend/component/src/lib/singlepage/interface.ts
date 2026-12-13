@@ -9,6 +9,7 @@ import { IComponentProps as IAdminV2SelectInputComponentProps } from "./admin-v2
 import { IComponentProps as IAdminV2FormComponentProps } from "./admin-v2/form/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
+import type { IComponentProps as IAssistantComponentProps } from "./assistant/interface";
 export type IComponentProps =
   | IHiddenComponentProps
   | IAdminSelectInputComponentProps
@@ -21,4 +22,5 @@ export type IComponentProps =
   | IAdminV2FormComponentProps
   | IFindComponentProps
   | IDefaultComponentProps
+  | IAssistantComponentProps
   | never;

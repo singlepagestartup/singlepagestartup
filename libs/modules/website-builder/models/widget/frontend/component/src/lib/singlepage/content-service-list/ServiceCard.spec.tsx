@@ -4,9 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import { ServiceCard } from "./ServiceCard";
 
 jest.mock("@sps/shared-ui-shadcn", () => ({
-  TipTap: jest.requireActual(
-    "../../../../../../../../../../shared/ui/shadcn/src/lib/tiptap/content",
-  ).TipTapContent,
+  TipTap: jest.requireActual("@sps/ui-adapter/tiptap/content").TipTapContent,
 }));
 
 const href = "/ru/framework/services/framework-business-brief";

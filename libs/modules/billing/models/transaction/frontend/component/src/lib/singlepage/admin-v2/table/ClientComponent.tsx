@@ -1,13 +1,13 @@
 "use client";
 
-import { Component as TransactionComponent } from "@sps/billing/models/transaction/frontend/component";
+import { Component as Transaction } from "@sps/billing/models/transaction/frontend/component";
 
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
 import {
   Provider,
   useAdminRecords,
 } from "@sps/billing/models/transaction/sdk/client";
-import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionDetails } from "@sps/billing/models/transaction/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ScopedRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";
@@ -24,7 +24,7 @@ interface ITransactionRowsProps extends Pick<
   IComponentProps,
   "language" | "transactionHref"
 > {
-  rows: readonly Transaction[];
+  rows: readonly ITransactionDetails[];
 }
 
 function TransactionRows({
@@ -35,7 +35,7 @@ function TransactionRows({
   const detailsForm = useCallback(
     ({ data }: { data?: { id: string } }) =>
       data && (
-        <TransactionComponent
+        <Transaction
           variant="admin-v2-details"
           isServer={false}
           language={language}
@@ -53,7 +53,7 @@ function TransactionRows({
     },
     reactQueryOptions: { enabled: currencyIds.length > 0 },
   });
-  const columns = useMemo<IReadOnlyTableColumn<Transaction>[]>(() => {
+  const columns = useMemo<IReadOnlyTableColumn<ITransactionDetails>[]>(() => {
     const currencyCodes = new Map(
       currencies.isSuccess
         ? currencies.data?.map(({ id, slug }) => [id, slug.toUpperCase()])

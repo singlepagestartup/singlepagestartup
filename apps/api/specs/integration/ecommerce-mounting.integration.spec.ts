@@ -30,7 +30,9 @@ describe("api/ecommerce mounting integration", () => {
     );
 
     expect(appSource).toContain("ecommerce: ecommerceApp");
-    expect(appSource).toContain("mountApiModules(app, apiModules)");
+    expect(appSource).toContain(
+      "mountApiModules(app, apiModules, contentModules)",
+    );
   });
 
   it("keeps selected ecommerce resources in module apps registry", () => {

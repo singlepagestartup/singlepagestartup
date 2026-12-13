@@ -60,8 +60,8 @@ import {
   DELETE_SAFETY_DESCRIPTION,
   MUTATION_SAFETY_DESCRIPTION,
   PROJECT_GUIDE_RESOURCE_URI,
-  SPS_CONTENT_OPERATIONS_GUIDE,
-  SPS_PROJECT_GUIDE,
+  CONTENT_OPERATIONS_GUIDE,
+  PROJECT_GUIDE,
 } from "./lib/guidance";
 
 type ToolHandler = ToolCallback<z.ZodRawShape>;
@@ -93,7 +93,7 @@ export function registerResources(mcp: McpServer) {
             uri: uri.href,
             mimeType: "application/json",
             text: JSON.stringify(
-              okEnvelope("project-guide", SPS_PROJECT_GUIDE),
+              okEnvelope("project-guide", PROJECT_GUIDE),
               null,
               2,
             ),
@@ -119,10 +119,7 @@ export function registerResources(mcp: McpServer) {
             uri: uri.href,
             mimeType: "application/json",
             text: JSON.stringify(
-              okEnvelope(
-                "content-operations-guide",
-                SPS_CONTENT_OPERATIONS_GUIDE,
-              ),
+              okEnvelope("content-operations-guide", CONTENT_OPERATIONS_GUIDE),
               null,
               2,
             ),
@@ -210,7 +207,7 @@ export function registerTools(mcp: McpServer) {
       },
       inputSchema: {},
     },
-    async () => okResponse("project-guide", SPS_PROJECT_GUIDE),
+    async () => okResponse("project-guide", PROJECT_GUIDE),
   );
 
   mcp.registerTool(
@@ -227,7 +224,7 @@ export function registerTools(mcp: McpServer) {
       inputSchema: {},
     },
     async () =>
-      okResponse("content-operations-guide", SPS_CONTENT_OPERATIONS_GUIDE),
+      okResponse("content-operations-guide", CONTENT_OPERATIONS_GUIDE),
   );
 
   mcp.registerTool(

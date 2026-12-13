@@ -193,6 +193,7 @@ describe("MCP content-management generic operations", () => {
           createFromUrl: expect.objectContaining({
             data: expect.objectContaining({
               url: "https://example.com/image.webp",
+              alt: expect.any(Object),
             }),
           }),
           uploadBase64: expect.objectContaining({
@@ -200,6 +201,7 @@ describe("MCP content-management generic operations", () => {
               contentBase64: "<base64-without-data-url-prefix>",
               fileName: "image.webp",
               mimeType: "image/webp",
+              alt: expect.any(Object),
             }),
           }),
         }),
@@ -407,7 +409,7 @@ describe("MCP content-management generic operations", () => {
           data: {
             url: "https://example.com/cover.webp",
             adminTitle: "Cover",
-            alt: "Cover alt",
+            alt: { en: "Cover alt", ru: "" },
           },
           dryRun: false,
         },
@@ -418,14 +420,14 @@ describe("MCP content-management generic operations", () => {
       file: "https://storage.example.com/uploaded.webp",
       url: "https://example.com/cover.webp",
       adminTitle: "Cover",
-      alt: "Cover alt",
+      alt: { en: "Cover alt", ru: "" },
     });
 
     expect(api.createFromUrl).toHaveBeenCalledWith({
       data: {
         url: "https://example.com/cover.webp",
         adminTitle: "Cover",
-        alt: "Cover alt",
+        alt: { en: "Cover alt", ru: "" },
       },
       options: {
         headers: authHeaders,
@@ -465,7 +467,7 @@ describe("MCP content-management generic operations", () => {
             fileName: "cover.webp",
             mimeType: "image/webp",
             adminTitle: "Cover",
-            alt: "Cover alt",
+            alt: { en: "Cover alt", ru: "" },
           },
           dryRun: false,
         },
@@ -490,7 +492,7 @@ describe("MCP content-management generic operations", () => {
       JSON.stringify({
         mimeType: "image/webp",
         adminTitle: "Cover",
-        alt: "Cover alt",
+        alt: { en: "Cover alt", ru: "" },
       }),
     );
     expect(body.get("file")).toBeInstanceOf(File);

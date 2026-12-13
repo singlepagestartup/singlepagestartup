@@ -33,7 +33,6 @@ src/
     ├── sonner/           # [Toast](https://ui.shadcn.com/docs/components/toast) - Toast notifications
     ├── table/            # [Table](https://ui.shadcn.com/docs/components/table) - Data table
     ├── tabs/             # [Tabs](https://ui.shadcn.com/docs/components/tabs) - Tabbed interface
-    ├── tiptap/           # [Textarea](https://ui.shadcn.com/docs/components/textarea) - Rich text editor
     ├── toggle/           # [Toggle](https://ui.shadcn.com/docs/components/toggle) - Switch toggle
     ├── toggle-group/     # [Toggle Group](https://ui.shadcn.com/docs/components/toggle-group) - Group of toggles
     └── tooltip/          # [Tooltip](https://ui.shadcn.com/docs/components/tooltip) - Information tooltip
@@ -52,7 +51,7 @@ src/
 ## Usage
 
 ```typescript
-import { Button } from "@sps/shared/ui/shadcn";
+import { Button } from "@sps/shared-ui-shadcn/button";
 
 // Example usage
 <Button variant="default" size="lg">
@@ -83,7 +82,7 @@ Form components are designed to work seamlessly with React Hook Form:
 
 ```typescript
 import { useForm } from "react-hook-form";
-import { Form, FormField, FormItem, FormLabel, FormControl } from "@sps/shared/ui/shadcn";
+import { Form, FormField, FormItem, FormLabel, FormControl } from "@sps/shared-ui-shadcn/form";
 
 const form = useForm({
   defaultValues: {
@@ -117,8 +116,13 @@ MIT
 
 ## Local source and upstream updates
 
-Import dialogs, sheets and other primitives from `@sps/shared-ui-shadcn` in
-module views. Radix imports belong inside these shared components.
+Import primitives from their component entrypoints, such as
+`@sps/shared-ui-shadcn/dialog`. Use `@sps/shared-ui-shadcn/primitives` for
+a grouped import. Radix imports belong inside these shared components.
+
+TipTap lives in the [UI Adapter](../adapter/README.md#rich-text). The existing
+`@sps/shared-ui-shadcn` and `@sps/shared-ui-shadcn/tiptap` imports still expose
+TipTap for compatibility.
 
 shadcn distributes source files that the application owns. Its CLI can supply
 upstream changes; those changes still need a diff review and interaction checks

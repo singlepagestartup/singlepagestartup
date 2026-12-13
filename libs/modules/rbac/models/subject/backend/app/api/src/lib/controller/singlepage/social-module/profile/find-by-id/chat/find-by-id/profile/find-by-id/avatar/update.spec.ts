@@ -102,7 +102,7 @@ describe("AI profile avatar update", () => {
     expect(mockFileCreate).toHaveBeenCalledWith({
       data: {
         adminTitle: "Social Module Profile Avatar: profile-1",
-        alt: "avatar.jpg",
+        alt: { und: "avatar.jpg" },
         file: image,
       },
       options: {

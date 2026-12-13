@@ -15,3 +15,5 @@ export function Component(props: IComponentProps) {
     />
   );
 }
+
+export { variant } from "./interface";

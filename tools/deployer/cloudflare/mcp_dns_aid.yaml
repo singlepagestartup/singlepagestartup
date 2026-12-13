@@ -1,0 +1,204 @@
+---
+- name: Publish MCP DNS for AI Discovery
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cloudflare_api_url: https://api.cloudflare.com/client/v4
+    cloudflare_zone_name: "{{ DOMAIN | lower | regex_replace('[.]$', '') }}"
+    host_subdomain: "{{ HOST_SERVICE_SUBDOMAIN | default('') | lower }}"
+    discovery_domain: >-
+      {{ cloudflare_zone_name if host_subdomain in ['', '@'] else host_subdomain ~ '.' ~ cloudflare_zone_name }}
+    discovery_name: "_mcp._agents.{{ discovery_domain }}"
+    discovery_target: "{{ SERVICE_URL | lower | regex_replace('[.]$', '') }}."
+    deployment_project: "{{ PROJECT_NAME | default('') | trim }}"
+    deployment_environment: >-
+      {{ (ENVIRONMENT_TYPE | default('') or
+          ('preview' if '-preview' in (lookup('ansible.builtin.env', 'BRANCH_NAME') | lower) else 'production')) | lower }}
+    discovery_comment: "SPS MCP DNS-AID ({{ deployment_project }}/{{ deployment_environment }})"
+    discovery_binding:
+      priority: 1
+      target: "{{ discovery_target }}"
+      value: 'alpn="h2" port=443'
+    discovery_record:
+      name: "{{ discovery_name }}"
+      type: SVCB
+      data: "{{ discovery_binding }}"
+      ttl: 3600
+      proxied: false
+      comment: "{{ discovery_comment }}"
+    publish_mcp: >-
+      {{ STATE == 'present' and (HOST_PUBLIC_MCP_URL | default('')) in
+         ['https://' ~ SERVICE_URL ~ '/mcp', 'https://' ~ SERVICE_URL ~ '/mcp/'] }}
+    cloudflare_credentials_available: >-
+      {{ ROOT_CLOUDFLARE_ACCOUNT_EMAIL | default('') | length > 0 and
+         ROOT_CLOUDFLARE_ACCOUNT_API_KEY | default('') | length > 0 }}
+    managed_records: >-
+      {{ cloudflare_records.json.result | selectattr('type', 'equalto', 'SVCB')
+         | selectattr('name', 'match', '^_mcp[.]_agents[.]')
+         | selectattr('comment', 'defined') | selectattr('comment', 'equalto', discovery_comment) | list }}
+    managed_records_at_name: "{{ managed_records | selectattr('name', 'equalto', discovery_name) | list }}"
+    managed_record: >-
+      {{ (managed_records_at_name | selectattr('id', 'in', matching_record_ids) | first)
+         | default(managed_records_at_name | first | default({})) }}
+    matching_manual_records: >-
+      {{ discovery_records | selectattr('id', 'in', matching_record_ids)
+         | rejectattr('id', 'in', managed_records | map(attribute='id') | list) | list }}
+    conflicting_records: >-
+      {{ discovery_records | rejectattr('id', 'in', matching_record_ids)
+         | rejectattr('id', 'in', managed_records | map(attribute='id') | list) | list }}
+  module_defaults:
+    ansible.builtin.uri:
+      headers:
+        X-Auth-Email: "{{ ROOT_CLOUDFLARE_ACCOUNT_EMAIL }}"
+        X-Auth-Key: "{{ ROOT_CLOUDFLARE_ACCOUNT_API_KEY }}"
+      follow_redirects: none
+      use_netrc: false
+  tasks:
+    - name: Show the requested publication in check mode
+      ansible.builtin.debug:
+        msg: "{{ discovery_record if publish_mcp else 'Remove any records owned by ' ~ discovery_comment ~ ' at ' ~ discovery_name }}"
+      when: ansible_check_mode and deployment_project | length > 0
+
+    - name: Report missing credentials when publication is requested
+      ansible.builtin.debug:
+        msg: "Skipping MCP DNS-AID for {{ discovery_name }}. Configure the Cloudflare credentials or add the SVCB record manually."
+      when: not ansible_check_mode and not cloudflare_credentials_available and publish_mcp
+
+    - name: Report missing project name
+      ansible.builtin.debug:
+        msg: "Skipping MCP DNS-AID for {{ discovery_name }}. Set PROJECT_NAME to identify the records owned by this deployment."
+      when: deployment_project | length == 0 and (cloudflare_credentials_available or publish_mcp)
+
+    - name: Skip Cloudflare requests in check mode or without deployment identity or credentials
+      ansible.builtin.meta: end_play
+      when: ansible_check_mode or deployment_project | length == 0 or not cloudflare_credentials_available
+
+    - name: Find the active Cloudflare zone
+      ansible.builtin.uri:
+        url: "{{ cloudflare_api_url }}/zones?name={{ cloudflare_zone_name | urlencode }}&status=active"
+      register: cloudflare_zone
+      no_log: true
+      failed_when: false
+
+    - name: Confirm the active Cloudflare zone
+      ansible.builtin.assert:
+        that:
+          - cloudflare_zone.status == 200
+          - cloudflare_zone.json.success
+          - cloudflare_zone.json.result | length == 1
+          - cloudflare_zone.json.result[0].name == cloudflare_zone_name
+        fail_msg: "Cannot find the active Cloudflare zone {{ cloudflare_zone_name }} for MCP DNS-AID. Check the zone and credentials."
+
+    - name: Find discovery records at the current name or owned by this deployment
+      ansible.builtin.uri:
+        url: >-
+          {{ cloudflare_api_url }}/zones/{{ cloudflare_zone.json.result[0].id }}/dns_records?name.exact={{ discovery_name | urlencode }}&comment.exact={{ discovery_comment | urlencode }}&match=any&per_page=1000
+      register: cloudflare_records
+      no_log: true
+      failed_when: false
+
+    - name: Confirm the complete record set is available
+      ansible.builtin.assert:
+        that:
+          - cloudflare_records.status == 200
+          - cloudflare_records.json.success
+          - cloudflare_records.json.result_info.total_pages | default(1) <= 1
+        fail_msg: "Cannot read the complete Cloudflare record set at {{ discovery_name }}."
+
+    - name: Identify records that can affect MCP discovery
+      ansible.builtin.set_fact:
+        discovery_records: >-
+          {{ cloudflare_records.json.result | selectattr('name', 'equalto', discovery_name)
+             | selectattr('type', 'in', ['SVCB', 'HTTPS', 'CNAME', 'NS']) | list }}
+        matching_record_ids: []
+
+    - name: Recognize equivalent SVCB bindings
+      ansible.builtin.set_fact:
+        matching_record_ids: "{{ matching_record_ids + [item.id] }}"
+      vars:
+        content_fields: "{{ item.content | default('', true) | split }}"
+        binding: >-
+          {{ item.data | default({
+            'priority': content_fields[0] | default(0),
+            'target': content_fields[1] | default(''),
+            'value': content_fields[2:] | join(' ')
+          }, true) }}
+        binding_parameters: >-
+          {{ discovery_binding.value | replace('"', '') | split | sort }}
+      loop: "{{ discovery_records | selectattr('type', 'equalto', 'SVCB') | list }}"
+      loop_control:
+        label: "{{ item.id }}"
+      when:
+        - binding.priority | default(0) | int == discovery_binding.priority
+        - (binding.target | default('', true) | lower | regex_replace('[.]$', '')) ~ '.' == discovery_target
+        - (binding.value | default('', true) | replace('"', '') | split | sort) == binding_parameters
+
+    - name: Report a manually managed record that takes precedence
+      ansible.builtin.debug:
+        msg: "Cloudflare already has a conflicting discovery record at {{ discovery_name }}. Review it in DNS Records to publish the MCP binding to {{ discovery_target }}."
+      when: publish_mcp and conflicting_records | length > 0
+
+    - name: Create or update the SPS MCP discovery record
+      ansible.builtin.uri:
+        url: >-
+          {{ cloudflare_api_url }}/zones/{{ cloudflare_zone.json.result[0].id }}/dns_records{{ managed_record_path }}
+        method: "{{ 'PATCH' if managed_record else 'POST' }}"
+        body_format: json
+        body: "{{ discovery_record }}"
+        status_code: [200, 201]
+      vars:
+        managed_record_path: "{{ '/' ~ managed_record.id if managed_record else '' }}"
+      register: cloudflare_write
+      no_log: true
+      changed_when: cloudflare_write.json.success | default(false)
+      failed_when: false
+      when:
+        - publish_mcp and not conflicting_records and not matching_manual_records
+        - >-
+          not managed_record or managed_record.id not in matching_record_ids
+          or managed_record.ttl != discovery_record.ttl
+
+    - name: Confirm publication when a write was needed
+      ansible.builtin.assert:
+        that: cloudflare_write.json.success | default(false)
+        fail_msg: "Cloudflare rejected the SVCB record at {{ discovery_name }} for {{ discovery_target }}."
+      when: cloudflare_write is not skipped
+
+    - name: Remove withdrawn or redundant SPS MCP discovery records
+      ansible.builtin.uri:
+        url: "{{ cloudflare_api_url }}/zones/{{ cloudflare_zone.json.result[0].id }}/dns_records/{{ item.id }}"
+        method: DELETE
+        status_code: [200, 404]
+      register: cloudflare_delete
+      no_log: true
+      changed_when: cloudflare_delete.json.success | default(false)
+      failed_when: false
+      loop: >-
+        {{ managed_records if (not publish_mcp or matching_manual_records)
+           else managed_records | rejectattr('id', 'equalto', managed_record.id | default('')) | list }}
+      when: not publish_mcp or not conflicting_records
+
+    - name: Confirm that unwanted records were removed
+      ansible.builtin.assert:
+        that: deletion.json.success | default(false) or deletion.status == 404
+        fail_msg: "Cannot remove an SPS-managed MCP DNS-AID record at {{ discovery_name }}."
+      vars:
+        deletion: "{{ cloudflare_delete.results[item] }}"
+      loop: "{{ range(cloudflare_delete.results | length) | list }}"
+      when: not (deletion.skipped | default(false))
+
+    - name: Read Cloudflare DNSSEC status
+      ansible.builtin.uri:
+        url: "{{ cloudflare_api_url }}/zones/{{ cloudflare_zone.json.result[0].id }}/dnssec"
+      register: cloudflare_dnssec
+      no_log: true
+      failed_when: false
+      when: publish_mcp and not conflicting_records
+
+    - name: Report unconfirmed DNSSEC
+      ansible.builtin.debug:
+        msg: "DNSSEC for {{ cloudflare_zone_name }} is not confirmed. Enable DNSSEC in Cloudflare and publish its DS record at the registrar before checking authenticated discovery."
+      when:
+        - cloudflare_dnssec is not skipped
+        - cloudflare_dnssec.json.result.status | default('unknown') != 'active'

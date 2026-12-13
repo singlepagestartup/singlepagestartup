@@ -3,6 +3,7 @@ import { RelationGeneratorSchema } from "./schema";
 import { Coder } from "../../coder/Coder";
 import pluralize from "pluralize";
 import { formatGeneratorFiles } from "../format";
+import { createPublicMarkdownRelation } from "../../utils/service-registries/markdown";
 // import { IGeneratorProps as IModelFrontendComponentVariantGeneratorProps } from "../../coder/root/libs/modules/[module]/relations/[relation]/frontend/component/variants/[level]/[variant]/Coder";
 
 // npx nx generate @sps/sps-generator-plugin:relation --action=create --left_model_name=widget --right_model_name=banner --module=social --dry-run
@@ -156,6 +157,14 @@ export async function relationGenerator(
       }
     }
   } else {
+    if (options.publicMarkdown) {
+      createPublicMarkdownRelation(tree, {
+        module: moduleName,
+        name,
+        left: { module: leftmoduleName, name: leftModelName },
+        right: { module: rightmoduleName, name: rightModelName },
+      });
+    }
     const relations =
       coder.project.root.project.libs.project.modules[0].project.module.project
         .relations;

@@ -3,6 +3,7 @@ import { api as metadata } from "@sps/host/models/metadata/sdk/server";
 import { api as linksApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
 import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
 import { Service as RoutingService } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
+import { internationalization } from "@sps/shared-configuration";
 jest.mock("@sps/host/models/metadata/sdk/server", () => ({
   api: { find: jest.fn() },
 }));
@@ -11,7 +12,7 @@ jest.mock("@sps/host/relations/pages-to-metadata/sdk/server", () => ({
 }));
 jest.mock("@sps/shared-configuration", () => ({
   internationalization: {
-    languages: [{ code: "ru" }, { code: "en" }],
+    languages: [{ code: "ru" }, { code: "en" }, { code: "en-GB" }],
     defaultLanguage: { code: "ru" },
   },
 }));
@@ -97,7 +98,8 @@ it("uses related Metadata masks for any registered source without inferring enti
   expect(result.metadata.keywords).toEqual(["one", "two"]);
   expect(result.structuredData[0]["@type"]).toBe("WebPage");
 });
-it("does not preload domain entities when Metadata contains literals", async () => {
+it("links every configured locale on a concrete dynamic URL without reading the bound record for SEO", async () => {
+  const encoded = "%D1%82%D0%B5%D1%81%D1%82%2Fdetail";
   jest.mocked(metadata.find).mockResolvedValue([
     {
       id: "meta",
@@ -108,10 +110,19 @@ it("does not preload domain entities when Metadata contains literals", async () 
     },
   ]);
   const result = await seo.generate({
-    url: "/blog/one",
-    page: page({ routeParams: { "blog.articles.slug": "one" } }),
+    url: `/en/blog/${encoded}?utm_source=test`,
+    page: page({
+      url: "/blog/[blog.articles.slug]",
+      routeParams: { "blog.articles.slug": encoded },
+    }),
   });
   expect(result.metadata.title).toBe("Literal page");
+  expect(result.metadata.alternates?.canonical).toMatch(`/en/blog/${encoded}`);
+  expect(result.metadata.alternates?.languages).toEqual({
+    en: result.metadata.alternates?.canonical,
+    ru: expect.stringMatching(new RegExp(`/ru/blog/${encoded}$`)),
+    "en-GB": expect.stringMatching(new RegExp(`/en-GB/blog/${encoded}$`)),
+  });
   expect(find).not.toHaveBeenCalled();
 });
 it("decides indexability only from the Page variant, even under a formerly excluded URL", async () => {
@@ -134,6 +145,7 @@ it("keeps noindex Page available while excluding structured data", async () => {
     page: page({ variant: "noindex" }),
   });
   expect(result.metadata.robots?.index).toBe(false);
+  expect(result.metadata.alternates?.languages).toBeUndefined();
   expect(result.structuredData).toEqual([]);
 });
 it.each(["hidden", "draft"])("rejects %s Page", async (variant) => {
@@ -203,28 +215,53 @@ it("keeps mask diagnostics separate from the Page publication decision", async (
     result.diagnostics?.some((message) => message.includes("No route context")),
   ).toBe(true);
 });
-it("resolves an existing Metadata cover through the registered relation schema", async () => {
-  jest
-    .mocked(metadata.find)
-    .mockResolvedValue([{ id: "meta", title: "Page title" }]);
-  all.mockResolvedValue([
-    { id: "link", metadataId: "meta", fileStorageModuleFileId: "file" },
-  ]);
-  find.mockResolvedValue([
-    {
-      id: "file",
-      file: "/image.webp",
-      mimeType: "image/webp",
+it.each([false, true])(
+  "localizes an existing Metadata cover (with masks: %s)",
+  async (withMasks) => {
+    const mask =
+      "[host.metadata>host.metadata-to-file-storage-module-files>file-storage.files.file]";
+    jest.mocked(metadata.find).mockResolvedValue([
+      {
+        id: "meta",
+        title: "Page title",
+        ...(withMasks ? { opengraphImage: mask, twitterImage: mask } : {}),
+      },
+    ]);
+    all.mockResolvedValue([
+      { id: "link", metadataId: "meta", fileStorageModuleFileId: "file" },
+    ]);
+    find.mockResolvedValue([
+      {
+        id: "file",
+        file: "/image.webp",
+        mimeType: "image/webp",
+        width: 1200,
+        height: 630,
+        alt: { en: "Library cover", ru: "Обложка библиотеки", "en-GB": "" },
+      },
+    ]);
+    const english = await seo.generate({ url: "/en/about", page: page() });
+    const russian = await seo.generate({ url: "/ru/about", page: page() });
+    const decorative = await seo.generate({
+      url: "/en-GB/about",
+      page: page(),
+    });
+    expect(english.metadata.openGraph?.images?.[0]).toMatchObject({
       width: 1200,
       height: 630,
-    },
-  ]);
-  const result = await seo.generate({ url: "/about", page: page() });
-  expect(result.metadata.openGraph?.images?.[0]).toMatchObject({
-    width: 1200,
-    height: 630,
-  });
-});
+      alt: "Library cover",
+    });
+    expect(russian.metadata.openGraph?.images?.[0]?.alt).toBe(
+      "Обложка библиотеки",
+    );
+    expect(decorative.metadata.openGraph?.images?.[0]?.alt).toBe("");
+    expect(english.metadata.twitter?.images).toEqual(
+      english.metadata.openGraph?.images,
+    );
+    expect(decorative.metadata.twitter?.images?.[0]?.alt).toBe("");
+    expect(find).toHaveBeenCalledTimes(3);
+  },
+);
 it("previews current unsaved Metadata for the selected Page without changing publication", async () => {
   jest.mocked(pages.findByUrl).mockResolvedValue(page({ variant: "noindex" }));
   const result = await seo.preview({
@@ -286,6 +323,11 @@ it("preserves pagination and localized concrete URLs", async () => {
   });
   expect(result.metadata.title).toBe("Новости — Страница 2");
   expect(result.metadata.alternates?.canonical).toMatch(/\/ru\/news\/2$/);
+  expect(result.metadata.alternates?.languages).toEqual({
+    en: expect.stringMatching(/\/en\/news\/2$/),
+    ru: result.metadata.alternates?.canonical,
+    "en-GB": expect.stringMatching(/\/en-GB\/news\/2$/),
+  });
 });
 it("propagates source outages instead of caching fallback output", async () => {
   find.mockRejectedValue(new Error("offline"));
@@ -362,9 +404,63 @@ it("uses one Page for Russian, English and default-language SEO", async () => {
   expect(english.metadata.title).toBe("About the framework");
   expect(english.metadata.description).toBe("Web development");
   expect(english.metadata.alternates?.canonical).toMatch(/\/en\/about$/);
+  const languages = english.metadata.alternates?.languages;
+  expect(languages).toEqual({
+    en: english.metadata.alternates?.canonical,
+    ru: russian.metadata.alternates?.canonical,
+    "en-GB": expect.stringMatching(/\/en-GB\/about$/),
+  });
+  expect(implicit.metadata.alternates?.languages).toEqual(languages);
+  expect(russian.metadata.alternates?.languages).toEqual(languages);
+  const british = await seo.resolve("/en-GB/about");
+  expect(british.metadata.alternates?.canonical).toBe(languages?.["en-GB"]);
+  expect(british.metadata.alternates?.languages).toEqual(languages);
   expect(
     pages.findByUrl.mock.calls.every(
       ([props]) => JSON.stringify(props) === '{"url":"/about"}',
     ),
   ).toBe(true);
+});
+
+it("links the home canonicals without localized Page or Metadata fields", async () => {
+  pages.findByUrl.mockResolvedValue(page({ url: "/", title: "Framework" }));
+  jest.mocked(linksApi.find).mockResolvedValue([]);
+  jest.mocked(metadata.find).mockResolvedValue([]);
+  const russian = await seo.resolve("/ru");
+  const english = await seo.resolve("/en");
+  expect(english.metadata.alternates?.canonical).toMatch(/\/en$/);
+  expect(russian.metadata.alternates?.languages).toEqual({
+    en: english.metadata.alternates?.canonical,
+    ru: russian.metadata.alternates?.canonical,
+    "en-GB": expect.stringMatching(/\/en-GB$/),
+  });
+  expect(english.metadata.alternates?.languages).toEqual(
+    russian.metadata.alternates?.languages,
+  );
+});
+
+it("uses a self-reference when there is one configured language", async () => {
+  const languages = jest.replaceProperty(internationalization, "languages", [
+    { code: "ru", title: "Russian" },
+  ]);
+  try {
+    const result = await seo.generate({ url: "/ru/about", page: page() });
+    expect(result.metadata.alternates?.canonical).toMatch(/\/ru\/about$/);
+    expect(result.metadata.alternates?.languages).toEqual({
+      ru: result.metadata.alternates?.canonical,
+    });
+  } finally {
+    languages.restore();
+  }
+});
+
+it("keeps the canonical alone in an indexable Page's draft preview", async () => {
+  pages.findByUrl.mockResolvedValue(page());
+  const { metadata } = await seo.preview({
+    url: "/en/about",
+    metadata: { title: "Unsaved title" },
+  });
+  expect(metadata.alternates).toEqual({
+    canonical: expect.stringMatching(/\/en\/about$/),
+  });
 });

@@ -2,7 +2,6 @@
 
 import "client-only";
 
-import { Component } from "./Component";
 import { Skeleton } from "./Skeleton";
 import { IComponentProps } from "./interface";
 import { api } from "@sps/ecommerce/relations/orders-to-products/sdk/client";

@@ -1,5 +1,6 @@
 import type { Env } from "hono";
 import type { IApp as IDefaultApp } from "../default/interface";
+import type { IContentModule } from "@sps/shared-frontend-api";
 
 export interface IMountedApiModule extends Pick<
   IDefaultApp,
@@ -7,6 +8,7 @@ export interface IMountedApiModule extends Pick<
 > {
   configureRouting?(
     modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+    contentRegistries?: Readonly<Record<string, IContentModule>>,
   ): void;
 }
 

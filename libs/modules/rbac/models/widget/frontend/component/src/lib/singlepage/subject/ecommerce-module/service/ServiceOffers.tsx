@@ -9,6 +9,7 @@ import {
 } from "@sps/ecommerce/models/store/sdk/model";
 import { Component as EcommerceModuleStoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import {
+  isOpenStandaloneStoreOffer,
   selectStoreOfferForProduct,
   type IModel as IOffer,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
@@ -65,10 +66,8 @@ export function ServiceOffers({
           >
             {({ data }) => {
               const offers =
-                data?.filter(
-                  (offer) =>
-                    offer.settings?.standalone &&
-                    !offer.settings.closedForNewOrders,
+                data?.filter((offer) =>
+                  isOpenStandaloneStoreOffer(offer.settings),
                 ) ?? [];
               const productIds = [
                 ...new Set(offers.map((offer) => offer.productId)),

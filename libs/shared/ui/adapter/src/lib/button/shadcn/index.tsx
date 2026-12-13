@@ -1,5 +1,8 @@
 import { forwardRef } from "react";
-import { Button as ShadcnButton, ButtonProps } from "@sps/shared-ui-shadcn";
+import {
+  Button as ShadcnButton,
+  ButtonProps,
+} from "@sps/shared-ui-shadcn/button";
 
 export interface Props extends ButtonProps {}
 

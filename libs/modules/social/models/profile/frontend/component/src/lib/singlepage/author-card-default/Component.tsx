@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { cn } from "@sps/shared-frontend-client-utils";
+import { authorDirectoryPath } from "@sps/social/models/profile/sdk/model";
 import { getLocalizedPlainText } from "../plain-text";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
@@ -22,7 +23,7 @@ export function Component(props: IComponentPropsExtended) {
     : null;
   return (
     <Link
-      href={`/${props.language}/authors/${props.data.id}`}
+      href={`/${props.language}${authorDirectoryPath}/${props.data.id}`}
       data-module="social"
       data-model="profile"
       data-id={props.data.id}

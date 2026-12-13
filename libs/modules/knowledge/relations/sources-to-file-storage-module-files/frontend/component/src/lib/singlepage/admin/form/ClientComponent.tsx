@@ -15,7 +15,7 @@ import { Component as AgregatedInput } from "@sps/shared-frontend-components/sin
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { Component as Source } from "@sps/knowledge/models/source/frontend/component";
-import { Component as File } from "@sps/file-storage/models/file/frontend/component";
+import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -96,7 +96,7 @@ export function Component(props: IComponentPropsExtended) {
           form={form}
         />
 
-        <File
+        <FileStorageModuleFile
           language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"

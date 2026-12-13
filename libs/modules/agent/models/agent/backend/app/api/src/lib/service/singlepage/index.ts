@@ -12,6 +12,7 @@ import {
   TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_ID,
   telegramBotServiceMessages,
 } from "@sps/shared-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import { createModules } from "@sps/agent/backend/app/api/src/lib/modules";
 import { Table } from "@sps/agent/models/agent/backend/repository/database";
@@ -1014,7 +1015,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
     return {
       url,
-      alt: file.alt || file.adminTitle || undefined,
+      alt:
+        getLocalizedAlternativeText(file.alt) ?? (file.adminTitle || undefined),
       ...(previewFiles[0] ? { file: previewFiles[0] } : {}),
       isDefault,
     };

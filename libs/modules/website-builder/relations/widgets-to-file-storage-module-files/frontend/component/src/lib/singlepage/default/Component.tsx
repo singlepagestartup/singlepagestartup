@@ -1,8 +1,12 @@
-import { IComponentPropsExtended } from "./interface";
+import type { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as FileStorageFile } from "@sps/file-storage/models/file/frontend/component";
+import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 
-export function Component(props: IComponentPropsExtended) {
+interface IViewProps extends IComponentPropsExtended {
+  prioritizeImage?: boolean;
+}
+
+export function Component(props: IViewProps) {
   return (
     <div
       data-module="website-builder"
@@ -11,7 +15,7 @@ export function Component(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
-      <FileStorageFile
+      <FileStorageModuleFile
         language={props.language}
         isServer={props.isServer}
         variant="find"
@@ -32,18 +36,21 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity) => {
             return (
-              <FileStorageFile
+              <FileStorageModuleFile
                 key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
                 dataSource="props"
                 data={entity}
                 language={props.language}
+                {...(entity.variant === "default" && props.prioritizeImage
+                  ? { prioritizeImage: true }
+                  : {})}
               />
             );
           });
         }}
-      </FileStorageFile>
+      </FileStorageModuleFile>
     </div>
   );
 }

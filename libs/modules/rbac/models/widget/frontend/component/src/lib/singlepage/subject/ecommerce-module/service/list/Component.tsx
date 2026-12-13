@@ -1,4 +1,5 @@
 import { ServiceCard } from "@sps/website-builder/models/widget/frontend/component";
+import { storefrontProductPath } from "@sps/ecommerce/models/product/sdk/model";
 import { ServiceFrame } from "../ServiceFrame";
 import { ServiceOffers } from "../ServiceOffers";
 import { ServicePrice } from "../service-price";
@@ -8,7 +9,7 @@ export function Component({
   data,
   isServer,
   language,
-  ecommerceModuleProductListPath = "/ecommerce/products",
+  ecommerceModuleProductListPath = storefrontProductPath,
 }: IComponentPropsExtended) {
   return (
     <ServiceOffers language={language} isServer={isServer}>

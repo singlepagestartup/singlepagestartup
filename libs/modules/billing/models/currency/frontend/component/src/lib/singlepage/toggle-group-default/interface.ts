@@ -1,20 +1,16 @@
-export { type IModel } from "@sps/billing/models/currency/sdk/model";
-import { IModel } from "@sps/billing/models/currency/sdk/model";
-import { IFindByIdProps } from "@sps/shared-frontend-api";
-import { ISpsComponentBase } from "@sps/ui-adapter";
-import { ReactNode } from "react";
-import { UseFormReturn } from "react-hook-form";
+export type { IModel } from "@sps/billing/models/currency/sdk/model";
+import type { IModel } from "@sps/billing/models/currency/sdk/model";
+import type { IComponentProps as IParentComponentProps } from "@sps/shared-frontend-components/singlepage/find/interface";
+import type { ReactNode } from "react";
+import type { UseFormReturn } from "react-hook-form";
 
 export const variant = "toggle-group-default" as const;
 
-export interface IComponentProps extends ISpsComponentBase {
-  variant: typeof variant;
-  apiProps?: {
-    params?: IFindByIdProps["params"];
-    options?: IFindByIdProps["options"];
-  };
+export interface IComponentProps extends Omit<
+  IParentComponentProps<IModel, typeof variant>,
+  "children" | "set"
+> {
   children?: ReactNode;
-  className?: string;
   formFieldName: string;
   form: UseFormReturn<any>;
   label?: string;
@@ -24,3 +20,8 @@ export interface IComponentProps extends ISpsComponentBase {
 export interface IComponentPropsExtended extends IComponentProps {
   data: IModel[];
 }
+
+export interface IClientComponentProps extends Pick<
+  IComponentPropsExtended,
+  "variant" | "className" | "form" | "formFieldName" | "label" | "data"
+> {}

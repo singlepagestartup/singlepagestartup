@@ -18,8 +18,8 @@ Ubuntu hosts.
   chmod 400 ~/Downloads/LightsailDefaultKey.pem
   ```
 
-The deployer configures the instance. It does not create the Lightsail instance,
-static IP, DNS records, or firewall rules.
+Create the Lightsail instance, attach its static IP, configure the firewall
+and add your DNS zone to Cloudflare before running the deployer.
 
 ## Local deployment with an SSH key
 
@@ -115,6 +115,55 @@ changing active client files. `npm run mcp:clients:generate -- --client <client>
 client's ignored local files; shared `*.example` defaults remain in Git.
 Each client still needs the user's OAuth login. See the
 [client formats and authentication commands](../../apps/mcp/README.md#generated-project-client-configs).
+
+## MCP discovery in DNS
+
+Set `HOST_PUBLIC_MCP_URL=https://mcp.example.com/mcp` if this installation
+deploys its MCP server at that address. Use the actual `MCP_SERVICE_SUBDOMAIN`
+and `DOMAIN`. GitHub Actions reads the `HOST_PUBLIC_MCP_URL` variable for
+production and `PREVIEW_HOST_PUBLIC_MCP_URL` for preview. When the setting
+points to this deployment's HTTPS MCP endpoint, `./mcp.sh up` publishes an
+SVCB record in the Cloudflare zone using the existing deployer credentials.
+Set `PROJECT_NAME` to identify this installation's records. Use a distinct
+name for each project that shares the zone.
+
+The deployer updates its own record when the MCP subdomain changes. To withdraw
+the record, clear `HOST_PUBLIC_MCP_URL` and deploy MCP again, or run
+`./mcp.sh down`. The deployer identifies its records by the Cloudflare comment
+`SPS MCP DNS-AID (<project-name>/<environment>)`. It keeps manually managed
+records, including an equivalent SVCB record, and reports a conflict if an
+existing binding advertises a different endpoint.
+
+For manual setup, open **DNS → Records → Add record** in your Cloudflare zone.
+The record for `https://mcp.example.com/mcp` in the `example.com` zone uses
+these settings.
+
+| Field    | Value                   |
+| -------- | ----------------------- |
+| Type     | `SVCB`                  |
+| Name     | `_mcp._agents`          |
+| TTL      | `1 hour` (3600 seconds) |
+| Priority | `1`                     |
+| Target   | `mcp.example.com.`      |
+| Value    | `alpn="h2" port=443`    |
+
+If the website uses `HOST_SERVICE_SUBDOMAIN=www`, use the name
+`_mcp._agents.www` in the same `example.com` zone. The DNS-only record
+publishes the MCP hostname and HTTPS port. The public server card at
+`https://mcp.example.com/.well-known/mcp/server-card.json` provides the full
+`/mcp` URL. Clients still authenticate via OAuth.
+
+For Is It Agent Ready to validate the record, enable DNSSEC under
+**DNS → Settings → DNSSEC**. If the domain uses another registrar, add the DS
+record shown in Cloudflare to your domain at that registrar. Once Cloudflare
+confirms DNSSEC, check for an SVCB answer and the `ad` flag.
+
+```bash
+dig @1.1.1.1 +dnssec SVCB _mcp._agents.example.com.
+```
+
+See the [Cloudflare DNSSEC setup](https://developers.cloudflare.com/dns/dnssec/#enable-dnssec)
+and the [scanner's DNS-AID requirements](https://isitagentready.com/.well-known/agent-skills/dns-aid/SKILL.md).
 
 ## Infrastructure security and operations
 

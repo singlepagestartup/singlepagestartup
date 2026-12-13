@@ -7,12 +7,13 @@ import {
 
 export const variant = "default" as const;
 
-export interface IComponentProps
-  extends IParentComponentProps<IModel, typeof variant> {}
+export interface IComponentProps extends IParentComponentProps<
+  IModel,
+  typeof variant
+> {}
 
-export interface IComponentPropsExtended
-  extends IParentComponentPropsExtended<
-    IModel,
-    typeof variant,
-    IComponentProps
-  > {}
+export interface IComponentPropsExtended extends IParentComponentPropsExtended<
+  IModel,
+  typeof variant,
+  IComponentProps
+> {}

@@ -18,6 +18,7 @@ Attaches file storage assets to widgets.
 ## Variants
 
 - `default`: renders the related target model for this link.
+- `priority-image`: asks the linked public image to load eagerly with high fetch priority. In `content-hero`, the first marked link in display order gets priority.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-select-input`: admin UI select input for linking relations.
 - `admin-table-row`: admin UI row for relation listings.

@@ -9,7 +9,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { Component as Store } from "@sps/ecommerce/models/store/frontend/component";
+import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
 import type {
   IOfferPriceProps,
   IOfferPriceProviderProps,
@@ -45,7 +45,7 @@ export function OfferPrice(props: IOfferPriceProps) {
   )
     return props.children;
   return (
-    <Store
+    <EcommerceModuleStore
       isServer={false}
       variant="product-price-default"
       product={props.product}

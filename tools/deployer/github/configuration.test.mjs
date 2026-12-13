@@ -314,7 +314,7 @@ for (const prefix of ["", "PREVIEW_"]) {
   });
 }
 
-test("absent settings do not upload synthetic defaults", (t) => {
+test("absent settings retain the embedding provider default and clear optional variables", (t) => {
   const fixture = shellFixture(t, false);
   const result = spawnSync("bash", ["github.sh", "up"], {
     cwd: fixture.directory,
@@ -322,9 +322,12 @@ test("absent settings do not upload synthetic defaults", (t) => {
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(
-    fixture.calls().some(({ operation }) => operation === "create_variable.js"),
-    false,
+  assert.deepEqual(
+    fixture
+      .calls()
+      .filter(({ operation }) => operation === "create_variable.js")
+      .map(({ data }) => [data.VARIABLE_NAME, data.VARIABLE_CONTENT]),
+    [["KNOWLEDGE_EMBEDDING_PROVIDER", "openai"]],
   );
   const writes = fixture
     .calls()
@@ -338,7 +341,13 @@ test("absent settings do not upload synthetic defaults", (t) => {
       .calls()
       .filter(({ operation }) => operation === "delete_variable.js")
       .map(({ data }) => data.VARIABLE_NAME),
-    ["AWS_S3_BUCKET_NAME", "AWS_S3_DEV_BUCKET_NAME"],
+    [
+      "AWS_S3_BUCKET_NAME",
+      "AWS_S3_DEV_BUCKET_NAME",
+      "HOST_PUBLIC_MCP_URL",
+      "MCP_SERVER_NAME",
+      "MCP_SERVER_VERSION",
+    ],
   );
 });
 
@@ -393,6 +402,63 @@ for (const preview of [false, true]) {
     assert.equal(readFileSync(path.join(directory, ".env"), "utf8"), output);
   });
 }
+
+test(
+  "Ansible renders the discovery URL and identity overrides for MCP",
+  { skip: Boolean(spawnSync("ansible-playbook", ["--version"]).error) },
+  (t) => {
+    const directory = temporary(t);
+    const playbook = path.join(directory, "verify-mcp-env.yaml");
+    const destination = path.join(directory, "mcp.env");
+    const settings = {
+      HOST_PUBLIC_MCP_URL: "https://mcp.example.test/mcp",
+      MCP_SERVER_NAME: "Project MCP",
+      MCP_SERVER_VERSION: "2.1.0",
+    };
+
+    writeFileSync(
+      playbook,
+      YAML.stringify([
+        {
+          hosts: "localhost",
+          connection: "local",
+          gather_facts: false,
+          vars: {
+            ...settings,
+            API_SERVICE_URL: "api.example.test",
+            SERVICE_URL: "mcp.example.test",
+            MCP_SERVICE_INTERNAL_TOKEN_EXCHANGE_SECRET: "fixture-exchange",
+            RBAC_JWT_SECRET: "fixture-jwt",
+          },
+          tasks: [
+            {
+              "ansible.builtin.template": {
+                src: path.join(deployer, "mcp/mcp.env.j2"),
+                dest: destination,
+              },
+            },
+          ],
+        },
+      ]),
+    );
+    const result = spawnSync(
+      "ansible-playbook",
+      ["-i", "localhost,", playbook],
+      {
+        cwd: directory,
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const output = readFileSync(destination, "utf8").split("\n");
+    for (const [key, value] of Object.entries(settings)) {
+      assert.ok(output.includes(`${key}=${value}`), key);
+    }
+    assert.ok(
+      output.includes(`MCP_SERVICE_PUBLIC_URL=${settings.HOST_PUBLIC_MCP_URL}`),
+    );
+  },
+);
 
 test("Docker build configuration keeps preview separate and omits credentials in verify-only mode", (t) => {
   const directory = temporary(t);

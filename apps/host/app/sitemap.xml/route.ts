@@ -10,39 +10,59 @@ import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
-  try {
-    const pages = await hostModulePageApi.urls({});
-    if (!pages) throw new Error("Page enumeration unavailable");
+let sitemapInProgress: Promise<string[]> | undefined;
 
-    const languages = internationalization.languages.map(({ code }) => code);
-    const urls = new Set<string>();
-    for (const page of pages) {
-      if (!isSeoIndexablePage(page)) continue;
-      const pathname = `/${page.url.join("/")}`;
-      for (const language of languages) {
-        urls.add(
-          getSeoCanonicalUrl({
-            origin: NEXT_PUBLIC_HOST_SERVICE_URL,
-            pathname,
-            language,
-          }),
-        );
-      }
+async function buildDocuments() {
+  const pages = await hostModulePageApi.urls({});
+  if (!pages) throw new Error("Page enumeration unavailable");
+
+  const languages = internationalization.languages.map(({ code }) => code);
+  const urls = new Set<string>();
+  for (const page of pages) {
+    if (!isSeoIndexablePage(page)) continue;
+    const pathname = `/${page.url.join("/")}`;
+    for (const language of languages) {
+      urls.add(
+        getSeoCanonicalUrl({
+          origin: NEXT_PUBLIC_HOST_SERVICE_URL,
+          pathname,
+          language,
+        }),
+      );
     }
-    const documents = sitemapDocuments([...urls].sort());
-    const part = new URL(request.url).searchParams.get("part");
-    if (
-      part !== null &&
-      (!/^[1-9]\d*$/.test(part) || Number(part) > documents.length)
-    )
-      return new Response("Sitemap part not found", {
-        status: 404,
-        headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
-      });
+  }
+  return sitemapDocuments([...urls].sort());
+}
+
+function partNotFound() {
+  return new Response("Sitemap part not found", {
+    status: 404,
+    headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+  });
+}
+
+export async function GET(request: Request) {
+  const part = new URL(request.url).searchParams.get("part");
+  const partNumber = part === null ? null : Number(part);
+  if (
+    part !== null &&
+    (!/^[1-9]\d*$/.test(part) || !Number.isSafeInteger(partNumber))
+  ) {
+    return partNotFound();
+  }
+
+  try {
+    // Share only the current build. The next request must enumerate pages again.
+    sitemapInProgress ??= buildDocuments().finally(() => {
+      sitemapInProgress = undefined;
+    });
+    const documents = await sitemapInProgress;
+    if (partNumber !== null && partNumber > documents.length) {
+      return partNotFound();
+    }
     const body =
-      part !== null
-        ? documents[Number(part) - 1]
+      partNumber !== null
+        ? documents[partNumber - 1]
         : documents.length === 1
           ? documents[0]
           : sitemapIndex(

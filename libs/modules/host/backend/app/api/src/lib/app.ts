@@ -6,16 +6,24 @@ import {
   type IAppAssembly,
   type IExceptionFilter,
   type IDefaultApp,
+  type IContentModule,
   type IModuleApp,
 } from "@sps/shared-backend-api";
 import { inject, injectable } from "inversify";
 import { Apps } from "./apps";
 import { configurePageRouteSources } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
+import { configurePageContentModules } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/content/configuration";
 
 export function configureHostRouting(
   assembly: IAppAssembly,
   modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+  contentRegistries?: Readonly<Record<string, IContentModule>>,
 ): void {
+  configurePageContentModules(
+    assembly,
+    Object.keys(modules),
+    contentRegistries,
+  );
   configurePageRouteSources(assembly, () =>
     Object.entries(modules).flatMap(([name, module]) =>
       module.describeRoutes().map(({ route, resource }) => ({
@@ -30,6 +38,7 @@ export function configureHostRouting(
 export interface IApp extends IModuleApp<Apps> {
   configureRouting(
     modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+    contentRegistries?: Readonly<Record<string, IContentModule>>,
   ): void;
 }
 
@@ -45,7 +54,8 @@ export class App extends ModuleApp<Apps> implements IApp {
 
   configureRouting(
     modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+    contentRegistries?: Readonly<Record<string, IContentModule>>,
   ) {
-    configureHostRouting(this.assembly, modules);
+    configureHostRouting(this.assembly, modules, contentRegistries);
   }
 }

@@ -9,11 +9,12 @@ import { TipTap } from "@sps/shared-ui-shadcn";
 import { Component as CategoriesToWidgets } from "@sps/ecommerce/relations/categories-to-website-builder-module-widgets/frontend/component";
 import { Component as CategoriesToFiles } from "@sps/ecommerce/relations/categories-to-file-storage-module-files/frontend/component";
 import { Component as CategoriesToProducts } from "@sps/ecommerce/relations/categories-to-products/frontend/component";
+import { storefrontCategoryPath } from "@sps/ecommerce/models/category/sdk/model";
 export const Component = memo(function CategoryCard(
   props: IComponentPropsExtended,
 ) {
   const href = saveLanguageContext(
-    `/ecommerce/categories/${props.data.slug}`,
+    `${storefrontCategoryPath}/${props.data.slug}`,
     props.language,
     internationalization.languages,
   );

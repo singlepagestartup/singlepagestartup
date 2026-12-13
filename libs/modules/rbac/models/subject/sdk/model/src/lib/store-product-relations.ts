@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IModel as IFile } from "@sps/file-storage/models/file/sdk/model";
 
 export const storeProductLocaleSchema = z
   .string()
@@ -81,7 +82,7 @@ export interface IStoreProductImage {
   fileId: string;
   src: string;
   title: string;
-  alt: string;
+  alt: IFile["alt"];
   mimeType: string;
   orderIndex: number;
 }

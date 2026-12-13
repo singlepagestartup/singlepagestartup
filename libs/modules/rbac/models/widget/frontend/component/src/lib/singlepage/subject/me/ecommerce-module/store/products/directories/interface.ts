@@ -10,14 +10,21 @@ export const directories = {
   "subject-me-ecommerce-module-store-product-attributes": "attributes",
 } as const;
 
-export interface IComponentProps extends IParent<
+type DirectoryVariant = keyof typeof directories;
+
+interface IDirectoryProps<V extends DirectoryVariant> extends IParent<
   IModel,
-  keyof typeof directories
+  V
 > {
   ecommerceModuleStoreSlug: string;
 }
-export interface IComponentPropsExtended extends IParentExtended<
+
+export type IComponentProps = {
+  [Variant in DirectoryVariant]: IDirectoryProps<Variant>;
+}[DirectoryVariant];
+
+export type IComponentPropsExtended = IParentExtended<
   IModel,
-  keyof typeof directories,
+  DirectoryVariant,
   IComponentProps
-> {}
+>;

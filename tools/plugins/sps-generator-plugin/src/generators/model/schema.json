@@ -66,6 +66,11 @@
         ]
       }
     },
+    "publicMarkdown": {
+      "type": "boolean",
+      "description": "Include the slug of a new model in Markdown where its public SDK permits reads",
+      "default": false
+    },
     "action": {
       "type": "string",
       "description": "Action to perform",

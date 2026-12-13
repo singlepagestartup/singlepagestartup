@@ -20,6 +20,7 @@ import {
   verifyMcpAccessToken,
 } from "./oauth";
 import jwt, { type JwtPayload } from "jsonwebtoken";
+import packageJson from "../package.json";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -72,6 +73,7 @@ describe("MCP OAuth helpers", () => {
     process.env = {
       ...originalEnv,
       ...oauthEnv,
+      MCP_SERVER_NAME: undefined,
     };
   });
 
@@ -92,8 +94,14 @@ describe("MCP OAuth helpers", () => {
       authorization_servers: ["https://mcp.example.com"],
       bearer_methods_supported: ["header"],
       scopes_supported: ["mcp:content"],
-      resource_name: "SinglePageStartup MCP",
+      resource_name: packageJson.name,
     });
+  });
+
+  it("advertises the installation's MCP name in protected resource metadata", () => {
+    process.env["MCP_SERVER_NAME"] = "project-mcp";
+
+    expect(getProtectedResourceMetadata().resource_name).toBe("project-mcp");
   });
 
   /**

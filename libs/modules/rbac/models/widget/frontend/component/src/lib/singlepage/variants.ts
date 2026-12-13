@@ -64,7 +64,10 @@ import { Component as SubjectAuthenticationEmailAndPasswordForgotPasswordFormDef
 import { Component as SubjectAuthenticationSelectMethodDefault } from "./subject/authentication/select-method-default";
 import { Component as SubjectAuthenticationLogoutActionDefault } from "./subject/authentication/logout-action-default";
 import { Component as SubjectAuthenticationEmailAndPasswordRegistrationFormDefault } from "./subject/authentication/email-and-password/registration-form-default";
-import { Component as SubjectAuthenticationEmailAndPasswordResetPasswordFormDefault } from "./subject/authentication/email-and-password/reset-password-form-default";
+import {
+  Component as SubjectAuthenticationEmailAndPasswordResetPasswordFormDefault,
+  variant as resetPasswordFormVariant,
+} from "./subject/authentication/email-and-password/reset-password-form-default";
 import { Component as SubjectOverviewDefault } from "./subject/overview/default";
 import { Component as SubjectListDefault } from "./subject/list/default";
 
@@ -165,7 +168,7 @@ export const variants = {
     SubjectAuthenticationLogoutActionDefault,
   "subject-authentication-email-and-password-registration-form-default":
     SubjectAuthenticationEmailAndPasswordRegistrationFormDefault,
-  "subject-authentication-email-and-password-reset-password-form-default":
+  [resetPasswordFormVariant]:
     SubjectAuthenticationEmailAndPasswordResetPasswordFormDefault,
   default: Default,
   "subject-overview-default": SubjectOverviewDefault,

@@ -1,8 +1,9 @@
-import { IComponentPropsExtended } from "./interface";
+import type { IComponentPropsExtended as IAssistantProps } from "../assistant/interface";
+import type { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as Profile } from "@sps/social/models/profile/frontend/component";
+import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(props: IComponentPropsExtended | IAssistantProps) {
   return (
     <div
       data-module="rbac"
@@ -15,7 +16,7 @@ export function Component(props: IComponentPropsExtended) {
         props.className,
       )}
     >
-      <Profile
+      <SocialModuleProfile
         language={props.language}
         variant="find"
         isServer={props.isServer}
@@ -34,19 +35,22 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
-              <Profile
-                key={index}
+              <SocialModuleProfile
+                key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
+                {...(entity.variant === "default" && {
+                  dataSource: "props" as const,
+                })}
                 data={entity}
                 language={props.language}
               />
             );
           });
         }}
-      </Profile>
+      </SocialModuleProfile>
     </div>
   );
 }

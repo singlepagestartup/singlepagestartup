@@ -13,6 +13,7 @@ import {
   formatSecretAssessment,
   isFatalSecretAssessment,
   MCP_CHECKED_SECRET_NAMES,
+  MCP_SERVER_CARD_PATH,
 } from "@sps/shared-utils";
 import { createMcpServer } from "./actions.js";
 import { MCP_SCOPES } from "./lib/auth.js";
@@ -35,6 +36,7 @@ import {
   readRequestBody,
   RequestBodyTooLargeError,
 } from "./lib/request-body.js";
+import { sendMcpServerCard } from "./lib/server-card.js";
 import { McpSessionStore } from "./lib/session-store.js";
 
 const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -90,6 +92,10 @@ setInterval(() => sessions.closeIdle(), SESSION_SWEEP_INTERVAL_MS).unref();
 const server = createServer(async (req, res) => {
   try {
     const url = getRequestUrl(req);
+
+    if (url.pathname === MCP_SERVER_CARD_PATH) {
+      return sendMcpServerCard(req, res);
+    }
 
     setCorsHeaders(req, res);
 

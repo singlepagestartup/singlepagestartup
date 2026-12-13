@@ -8,17 +8,19 @@ reviewed like the code itself.
 
 Before creating a file, name what it is. The kind decides the directory.
 
-| The file is                                              | It belongs in                                                           |
-| -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| A constant or a literal shared beyond one call site      | `libs/shared/utils/src/lib/constants`                                   |
-| A pure predicate or value helper, backend                | `libs/shared/backend/utils/src/lib/<name>/`                             |
-| A pure helper, frontend                                  | `libs/shared/frontend/**`                                               |
-| A request or response helper for the API boundary        | `libs/shared/backend/api/src/lib/<name>/`                               |
-| A service operation, with dependencies and a constructor | beside the model's other services                                       |
-| Route middleware                                         | the module's `backend/app/middlewares/src/lib/*`                        |
-| A UI variant                                             | its own folder under `frontend/component/src/lib/singlepage/<variant>/` |
-| A one-off analysis run once                              | the session scratchpad, never the repository                            |
-| An analysis worth running again                          | `tools/`, as a maintained target with tests                             |
+| The file is                                              | It belongs in                                                              |
+| -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A constant or a literal shared beyond one call site      | `libs/shared/utils/src/lib/constants`                                      |
+| A pure predicate or value helper, backend                | `libs/shared/backend/utils/src/lib/<name>/`                                |
+| A pure helper, frontend                                  | `libs/shared/frontend/**`                                                  |
+| A request or response helper for the API boundary        | `libs/shared/backend/api/src/lib/<name>/`                                  |
+| A service operation, with dependencies and a constructor | beside the model's other services                                          |
+| Route middleware                                         | the module's `backend/app/middlewares/src/lib/*`                           |
+| A UI variant                                             | its own folder under `frontend/component/src/lib/singlepage/<variant>/`    |
+| Public Markdown projection or placement                  | the owning entity's `frontend/markdown/src/lib/<layer>/<variant>/index.ts` |
+| Markdown renderer                                        | the same variant's `Markdown.ts`, registered in the layer's `variants.ts`  |
+| A one-off analysis run once                              | the session scratchpad, never the repository                               |
+| An analysis worth running again                          | `tools/`, as a maintained target with tests                                |
 
 A folder whose siblings are all services is a statement that services live
 there. A constant or a predicate placed among them reads as a service to the

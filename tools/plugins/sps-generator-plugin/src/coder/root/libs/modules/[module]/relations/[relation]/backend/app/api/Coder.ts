@@ -13,7 +13,7 @@ import { Migrator } from "./migrator/Migrator";
 import { util as getNameStyles } from "../../../../../../../../../utils/get-name-styles";
 import {
   assertServiceModule,
-  synchronizeServiceRegistries,
+  synchronizeEntityServiceRegistries,
 } from "../../../../../../../../../../utils/service-registries";
 
 export type IGeneratorProps = unknown;
@@ -73,7 +73,7 @@ export class Coder {
     const moduleName = this.parent.parent.parent.parent.parent.name;
     assertServiceModule(this.tree, moduleName);
     if (this.project) {
-      synchronizeServiceRegistries(this.tree);
+      this.synchronizeRegistries();
       return;
     }
 
@@ -134,16 +134,29 @@ export class Coder {
     this.project = getProjects(this.tree).get(this.baseName);
 
     await this.attach();
-    synchronizeServiceRegistries(this.tree);
+    this.synchronizeRegistries();
   }
 
   async remove() {
     await this.detach();
 
+    // The registry reads the bootstrap before Nx flushes the directory deletion.
+    const bootstrap = `${this.baseDirectory}/src/lib/bootstrap.ts`;
+    if (this.tree.isFile(bootstrap)) {
+      this.tree.delete(bootstrap);
+    }
     if (this.tree.exists(this.baseDirectory)) {
       this.tree.delete(this.baseDirectory);
     }
-    synchronizeServiceRegistries(this.tree);
+    this.synchronizeRegistries();
+  }
+
+  private synchronizeRegistries() {
+    synchronizeEntityServiceRegistries(this.tree, {
+      module: this.parent.parent.parent.parent.parent.name,
+      kind: "relations",
+      name: this.parent.parent.parent.name,
+    });
   }
 
   async attach() {
@@ -213,7 +226,7 @@ export class ImportApp extends RegexCreator {
     const content = `import { serviceBootstrap as ${asPropertyModelName} } from "${importPath}/src/lib/bootstrap";`;
 
     const contentRegex = new RegExp(
-      `import { serviceBootstrap as ${asPropertyModelName} } from "${importPath}/src/lib/bootstrap";`,
+      `import { serviceBootstrap as ${asPropertyModelName}(?:App)? } from "${importPath}/src/lib/bootstrap";`,
     );
 
     super({
@@ -244,7 +257,7 @@ export class BindApp extends RegexCreator {
     });`;
 
     const contentRegex = new RegExp(
-      `[\\s\\n]*this\\.apps\\.push\\([\\s\\n]*{[\\s\\n]*type:[\\s]*"relation",[\\s\\n]*route:[\\s]*"${route}",[\\s\\n]*app:[\\s]*createModuleChildApp\\(\\s*${asPropertyModelName},\\s*this\\.assembly,?\\s*\\),[\\s\\n]*}\\);[\\s\\n]*`,
+      `[\\s\\n]*this\\.apps\\.push\\([\\s\\n]*{[\\s\\n]*type:[\\s]*"relation",[\\s\\n]*route:[\\s]*"${route}",[\\s\\n]*app:[\\s]*createModuleChildApp\\(\\s*${asPropertyModelName}(?:App)?,\\s*this\\.assembly,?\\s*\\),[\\s\\n]*}\\);[\\s\\n]*`,
       "gm",
     );
 

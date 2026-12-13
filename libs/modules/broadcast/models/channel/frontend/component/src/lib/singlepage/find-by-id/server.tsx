@@ -2,24 +2,11 @@
 
 import "server-only";
 
-import { ErrorBoundary } from "@sps/ui-adapter";
-import { IComponentProps } from "./interface";
-import { Error } from "./Error";
-import { api } from "@sps/broadcast/models/channel/sdk/server";
-import { Component } from "./Component";
+import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
+import { Component as ParentReader } from "@sps/shared-frontend-components/singlepage/find-by-id/server";
+import type { IServerReaderProps } from "@sps/shared-frontend-components/singlepage/find-by-id/interface";
+import type { IModel } from "./interface";
 
-export default async function Server(props: IComponentProps) {
-  const data = await api.findById({
-    id: props.id,
-  });
-
-  if (!data) {
-    return <></>;
-  }
-
-  if (props.children) {
-    return props.children({ data });
-  }
-
-  return <></>;
+export async function Component(props: IServerReaderProps<IModel>) {
+  return <ParentReader {...props} api={channelApi} />;
 }

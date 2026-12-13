@@ -1,10 +1,16 @@
 "use client";
 
+import { lazy, Suspense } from "react";
 import { Component as RbacSubject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as RbacRole } from "@sps/rbac/models/role/frontend/component";
 import { Component as RbacSubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/frontend/component";
-import { Component as Dashboard } from "./assets/Dashboard";
 import { Component as Access } from "./access";
+
+const Dashboard = lazy(() =>
+  import("./assets/Dashboard").then(({ Component }) => ({
+    default: Component,
+  })),
+);
 
 export function Component({ language }: { language: string }) {
   return (
@@ -68,7 +74,11 @@ export function Component({ language }: { language: string }) {
                         return;
                       }
 
-                      return <Dashboard language={language} isServer={false} />;
+                      return (
+                        <Suspense fallback={null}>
+                          <Dashboard language={language} isServer={false} />
+                        </Suspense>
+                      );
                     }}
                   </RbacRole>
                 );

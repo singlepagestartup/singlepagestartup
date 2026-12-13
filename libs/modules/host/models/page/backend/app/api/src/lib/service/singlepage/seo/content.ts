@@ -6,13 +6,17 @@ import {
   metadataPathValue,
   type IMetadataReference,
 } from "@sps/shared-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import type {
   Service as RoutingService,
   IRouteRecord,
 } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
 import { absoluteHttpUrl, decodeRouteValue, plainText } from "./utils";
 
-export function fileImage(file: IRouteRecord): ISeoImage | undefined {
+export function fileImage(
+  file: IRouteRecord,
+  language: string,
+): ISeoImage | undefined {
   if (
     typeof file.file !== "string" ||
     typeof file.mimeType !== "string" ||
@@ -24,6 +28,7 @@ export function fileImage(file: IRouteRecord): ISeoImage | undefined {
     NEXT_PUBLIC_API_SERVICE_URL.replace(/\/$/, "") + "/public/",
   );
   if (!url) return;
+  const alt = getLocalizedAlternativeText(file.alt, language);
   return {
     url,
     ...(typeof file.width === "number" && file.width > 0
@@ -32,7 +37,7 @@ export function fileImage(file: IRouteRecord): ISeoImage | undefined {
     ...(typeof file.height === "number" && file.height > 0
       ? { height: file.height }
       : {}),
-    ...(typeof file.alt === "string" ? { alt: file.alt } : {}),
+    ...(alt !== undefined ? { alt } : {}),
   };
 }
 
@@ -44,6 +49,7 @@ export function createMetadataContext(
 ) {
   const roots = new Map<string, Promise<IRouteRecord | undefined>>();
   const reads = new Map<string, Promise<IRouteRecord[]>>();
+  const images = new Map<string, ISeoImage>();
   roots.set("host.pages", Promise.resolve(page as unknown as IRouteRecord));
   async function read(
     name: string,
@@ -148,9 +154,16 @@ export function createMetadataContext(
         throw new MetadataMaskError(
           "Metadata reference must select one matching record",
         );
-      if (reference.path[0] === "file") return fileImage(records[0])?.url;
+      if (reference.path[0] === "file") {
+        const image = fileImage(records[0], language);
+        if (image) images.set(image.url, image);
+        return image?.url;
+      }
       const value = metadataPathValue(records[0], reference.path, language);
       return typeof value === "string" ? plainText(value) : value;
+    },
+    resolvedImage(url: string) {
+      return images.get(url);
     },
     async metadataImage(entity: IRouteRecord) {
       const { records } = await traverse(
@@ -158,7 +171,7 @@ export function createMetadataContext(
         [entity],
         ["host.metadata-to-file-storage-module-files"],
       );
-      return records.map(fileImage).find(Boolean);
+      return records.map((record) => fileImage(record, language)).find(Boolean);
     },
     setMetadata(entity: IRouteRecord) {
       roots.set("host.metadata", Promise.resolve(entity));

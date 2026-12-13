@@ -1,4 +1,5 @@
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { getFilePreviewKind } from "@sps/shared-frontend-client-utils";
 import { FilePreviewText } from "@sps/ui-adapter";
 import type {
@@ -15,7 +16,7 @@ export function Component(props: IComponentPropsExtended) {
     : `${NEXT_PUBLIC_API_SERVICE_URL}/public${file.file}`;
   const title =
     file.adminTitle ||
-    file.alt ||
+    getLocalizedAlternativeText(file.alt, props.language) ||
     path.split("/").pop() ||
     (props.language === "ru" ? "Файл" : "File");
   const pathExtension = path.match(/\.([^/.]+)$/)?.[1].toLowerCase();

@@ -1,5 +1,5 @@
 import { IComponentPropsExtended } from "./interface";
-import { Component as FileStorageFile } from "@sps/file-storage/models/file/frontend/component";
+import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 import { cn } from "@sps/shared-frontend-client-utils";
 
 export function Component(props: IComponentPropsExtended) {
@@ -11,7 +11,7 @@ export function Component(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
-      <FileStorageFile
+      <FileStorageModuleFile
         language={props.language}
         variant="find"
         isServer={props.isServer}
@@ -32,7 +32,7 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity) => {
             return (
-              <FileStorageFile
+              <FileStorageModuleFile
                 key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
@@ -43,7 +43,7 @@ export function Component(props: IComponentPropsExtended) {
             );
           });
         }}
-      </FileStorageFile>
+      </FileStorageModuleFile>
     </div>
   );
 }

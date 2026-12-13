@@ -1,7 +1,9 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
 import { act, render, screen } from "@testing-library/react";
-import Client from "./client";
+import type { PropsWithChildren } from "react";
+import { Component as AuthenticationMe } from "./index";
+jest.mock("server-only", () => ({}));
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: jest.fn() }),
 }));
@@ -12,6 +14,7 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   route: "/api/rbac/subjects",
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  Provider: ({ children }: PropsWithChildren) => children,
   api: {
     authenticationMe: ({ subjectId }: any) => ({
       data: subjectId ? { id: subjectId, authenticated: true } : undefined,
@@ -21,6 +24,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     }),
   },
 }));
+jest.mock("@sps/rbac/models/subject/sdk/server", () => ({ api: {} }));
 jest.mock("./Skeleton", () => ({
   Skeleton: () => <span>Loading session</span>,
 }));
@@ -29,14 +33,14 @@ function token(exp: number) {
 }
 function View() {
   return (
-    <Client
+    <AuthenticationMe
       language="en"
       isServer={false}
       variant="authentication-me-default"
       fallback={<span>Session unavailable</span>}
     >
       {({ data }) => <span>Private session {data?.id}</span>}
-    </Client>
+    </AuthenticationMe>
   );
 }
 beforeEach(() => {

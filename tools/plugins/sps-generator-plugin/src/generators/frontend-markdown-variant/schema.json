@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "CreateFrontendMarkdownVariant",
+  "title": "Markdown variant",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Saved variant key",
+      "$default": { "$source": "argv", "index": 0 }
+    },
+    "module": {
+      "type": "string",
+      "description": "Owning module"
+    },
+    "entity": {
+      "type": "string",
+      "description": "Model or relation name"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["model", "relation"],
+      "description": "Entity type"
+    },
+    "level": {
+      "type": "string",
+      "enum": ["singlepage", "startup"],
+      "default": "singlepage",
+      "description": "Policy and renderer layer"
+    },
+    "inherit": {
+      "type": "string",
+      "description": "Singlepage variant whose public policy to reuse"
+    }
+  },
+  "required": ["name", "module", "entity", "type"]
+}

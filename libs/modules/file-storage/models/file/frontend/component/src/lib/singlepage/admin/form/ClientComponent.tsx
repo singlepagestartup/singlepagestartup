@@ -16,6 +16,7 @@ import {
   randomWordsGenerator,
 } from "@sps/shared-utils";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
+import { AlternativeTextField } from "../../admin-v2/form/AlternativeTextField";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -32,8 +33,8 @@ export function Component(props: IComponentPropsExtended) {
       : `${NEXT_PUBLIC_API_SERVICE_URL}/public${props.data?.file}`
     : undefined;
 
-  const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(insertSchema),
+  const form = useForm<z.input<typeof insertSchema>>({
+    resolver: zodResolver(insertSchema, undefined, { raw: true }),
     defaultValues: {
       adminTitle:
         props.data?.adminTitle ||
@@ -44,7 +45,7 @@ export function Component(props: IComponentPropsExtended) {
       className: props.data?.className || "",
       containerClassName: props.data?.containerClassName || "",
       file: file || "",
-      alt: props.data?.alt || "",
+      alt: props.data?.alt ?? null,
       slug:
         props.data?.slug ||
         randomWordsGenerator({
@@ -53,7 +54,7 @@ export function Component(props: IComponentPropsExtended) {
     },
   });
 
-  async function onSubmit(data: z.infer<typeof insertSchema>) {
+  async function onSubmit(data: z.input<typeof insertSchema>) {
     if (props.data?.id) {
       updateEntity.mutate({ id: props.data?.id, data });
       return;
@@ -101,14 +102,7 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Select variant"
           options={variants.map((variant) => [variant, variant])}
         />
-        <FormField
-          ui="shadcn"
-          type="text"
-          label="Alternative text"
-          name="alt"
-          form={form}
-          placeholder="Describe the image"
-        />
+        <AlternativeTextField control={form.control} />
         <FormField
           ui="shadcn"
           type="file"

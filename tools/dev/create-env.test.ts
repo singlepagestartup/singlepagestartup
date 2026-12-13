@@ -41,7 +41,11 @@ interface IShellResult {
  * scripts' branches, and the administrator password is supplied so the API
  * script does not generate and print one.
  */
-function runShell(cwd: string, script: string): IShellResult {
+function runShell(
+  cwd: string,
+  script: string,
+  env: Record<string, string> = {},
+): IShellResult {
   const stdoutPath = path.join(scratch, "stdout");
   const stderrPath = path.join(scratch, "stderr");
 
@@ -54,6 +58,7 @@ function runShell(cwd: string, script: string): IShellResult {
         PATH: process.env["PATH"],
         HOME: scratch,
         RBAC_SUBJECT_IDENTITY_PASSWORD: "bootstrap-admin-password",
+        ...env,
       },
       stdio: "ignore",
     },
@@ -236,4 +241,199 @@ describe("a checkout bootstrapped before the application role", () => {
       expect(existsSync(path.join(checkout, "apps/api/.env"))).toBe(false);
     },
   );
+});
+
+describe("Host MCP discovery environment", () => {
+  const defaultMcpUrl = "http://127.0.0.1:3001/mcp";
+  const hostEnv = "apps/host/.env.development.local";
+
+  function fixture(name: string) {
+    const root = path.join(scratch, name);
+    for (const app of ["api", "db", "host", "mcp", "redis", "telegram"]) {
+      mkdirSync(path.join(root, "apps", app), { recursive: true });
+    }
+    mkdirSync(path.join(root, "tools/deployer"), { recursive: true });
+    mkdirSync(path.join(root, "tools/dev"), { recursive: true });
+    mkdirSync(path.join(root, "libs/shared/utils/src/lib/routes"), {
+      recursive: true,
+    });
+
+    for (const file of [
+      "create_env.sh",
+      "apps/host/create_env.sh",
+      "apps/mcp/create_env.sh",
+      "tools/deployer/get_env.sh",
+      "tools/dev/host-mcp-env.cjs",
+      "libs/shared/utils/src/lib/routes/mcp-discovery.ts",
+    ]) {
+      copyFileSync(path.join(repositoryRoot, file), path.join(root, file));
+    }
+
+    for (const app of ["db", "redis", "telegram"]) {
+      writeFileSync(
+        path.join(root, "apps", app, "create_env.sh"),
+        "#!/bin/bash\n",
+        {
+          mode: 0o700,
+        },
+      );
+    }
+    writeFileSync(
+      path.join(root, "apps/api/create_env.sh"),
+      [
+        "#!/bin/bash",
+        "cat > .env <<'ENV'",
+        "HOST_SERVICE_REVALIDATION_SECRET=revalidate-secret",
+        "RBAC_SECRET_KEY=rbac-secret",
+        "RBAC_JWT_SECRET=jwt-secret",
+        "MCP_SERVICE_INTERNAL_TOKEN_EXCHANGE_SECRET=exchange-secret",
+        "ENV\n",
+      ].join("\n"),
+      { mode: 0o700 },
+    );
+
+    return root;
+  }
+
+  function readHostEndpoint(root: string) {
+    return readEnv(path.join(root, hostEnv))["HOST_PUBLIC_MCP_URL"];
+  }
+
+  test("bootstraps Host after MCP and backfills a development env on rerun", () => {
+    const root = fixture("mcp-fresh");
+    const firstRun = runShell(root, "./create_env.sh");
+    expect(firstRun.status).toBe(0);
+    expect(firstRun.stderr).toBe("");
+    expect(readHostEndpoint(root)).toBe(defaultMcpUrl);
+
+    const customMcpUrl = "http://127.0.0.1:4301/mcp";
+    writeFileSync(
+      path.join(root, "apps/mcp/.env"),
+      `MCP_SERVICE_PUBLIC_URL="${customMcpUrl}"\n`,
+    );
+    writeFileSync(
+      path.join(root, hostEnv),
+      "HOST_SERVICE_REVALIDATION_SECRET=existing-secret\n",
+    );
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    expect(readHostEndpoint(root)).toBe(customMcpUrl);
+
+    const generated = readFileSync(path.join(root, hostEnv), "utf8");
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    expect(readFileSync(path.join(root, hostEnv), "utf8")).toBe(generated);
+  });
+
+  test.each(["https://custom.example.test/mcp", ""])(
+    "preserves the explicit Host value %j",
+    (value) => {
+      const root = fixture(`mcp-override-${value ? "custom" : "blank"}`);
+      writeFileSync(path.join(root, hostEnv), `HOST_PUBLIC_MCP_URL=${value}\n`);
+      expect(runShell(root, "./create_env.sh").status).toBe(0);
+      expect(readHostEndpoint(root)).toBe(value);
+    },
+  );
+
+  test("preserves a blank setting in the shared local env", () => {
+    const root = fixture("mcp-local-override");
+    writeFileSync(
+      path.join(root, "apps/host/.env.local"),
+      "HOST_PUBLIC_MCP_URL=\n",
+    );
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    expect(readHostEndpoint(root)).toBeUndefined();
+  });
+
+  test("preserves a blank process override", () => {
+    const root = fixture("mcp-process-override");
+    const result = runShell(root, "./create_env.sh", {
+      HOST_PUBLIC_MCP_URL: "",
+    });
+    expect(result.status).toBe(0);
+    expect(readHostEndpoint(root)).toBeUndefined();
+  });
+
+  test.each([
+    ["codespace", "CODESPACE_NAME", "fixture"],
+    ["gitpod", "GITPOD_WORKSPACE_URL", "https://workspace.example.test"],
+    [
+      "custom tunnel",
+      "NEXT_PUBLIC_HOST_SERVICE_URL",
+      "https://tunnel.example.test",
+    ],
+  ])("skips loopback MCP in a %s", (name, key, value) => {
+    const root = fixture(`mcp-${name}`);
+    expect(runShell(root, "./create_env.sh", { [key]: value }).status).toBe(0);
+    expect(readHostEndpoint(root)).toBeUndefined();
+  });
+
+  test("skips HTTPS loopback MCP in a tunnel", () => {
+    const root = fixture("mcp-loopback-tls");
+    writeFileSync(
+      path.join(root, "apps/mcp/.env"),
+      "MCP_SERVICE_PUBLIC_URL=HTTPS://LOCALHOST:3001/mcp\n",
+    );
+    const result = runShell(root, "./create_env.sh", {
+      CODESPACE_NAME: "fixture",
+    });
+    expect(result.status).toBe(0);
+    expect(readHostEndpoint(root)).toBeUndefined();
+  });
+
+  test("uses the MCP env file's public HTTPS endpoint in a tunnel", () => {
+    const root = fixture("mcp-tunnel-endpoint");
+    writeFileSync(
+      path.join(root, "apps/mcp/.env"),
+      'export MCP_SERVICE_PUBLIC_URL="HTTPS://MCP.EXAMPLE.TEST/mcp/"\n',
+    );
+    const result = runShell(root, "./create_env.sh", {
+      CODESPACE_NAME: "fixture",
+      MCP_SERVICE_PUBLIC_URL: "https://unrelated.example.test/mcp",
+    });
+    expect(result.status).toBe(0);
+    expect(readHostEndpoint(root)).toBe("https://mcp.example.test/mcp");
+  });
+
+  test.each([
+    ["without an endpoint", ""],
+    ["with only an origin", "MCP_SERVICE_PUBLIC_URL=http://127.0.0.1:3001\n"],
+    [
+      "with credentials",
+      "MCP_SERVICE_PUBLIC_URL=https://name:secret@example.test/mcp\n",
+    ],
+    [
+      "with a query",
+      "MCP_SERVICE_PUBLIC_URL=https://example.test/mcp?token=secret\n",
+    ],
+    [
+      "with a fragment",
+      'MCP_SERVICE_PUBLIC_URL="https://example.test/mcp#secret"\n',
+    ],
+    [
+      "with a dotenv expansion after URL normalization",
+      "MCP_SERVICE_PUBLIC_URL=https://%24example.test/mcp\n",
+    ],
+  ])("leaves discovery unset %s", (name, mcpEnv) => {
+    const root = fixture(`mcp-${name}`);
+    writeFileSync(path.join(root, "apps/mcp/.env"), mcpEnv);
+    expect(runShell(root, "./create_env.sh").status).toBe(0);
+    expect(readHostEndpoint(root)).toBeUndefined();
+  });
+
+  test("leaves discovery unset when Host setup runs before MCP is configured", () => {
+    const root = fixture("mcp-missing");
+    expect(runShell(root, "cd apps/api && ./create_env.sh").status).toBe(0);
+    expect(runShell(root, "cd apps/host && ./create_env.sh").status).toBe(0);
+    expect(readHostEndpoint(root)).toBeUndefined();
+  });
+
+  test("does not inherit MCP configuration into the Host deployment env", () => {
+    const root = fixture("mcp-deployment");
+    writeFileSync(
+      path.join(root, "apps/mcp/.env"),
+      `MCP_SERVICE_PUBLIC_URL=${defaultMcpUrl}\n`,
+    );
+    expect(runShell(root, "./create_env.sh host deployment").status).toBe(0);
+    const deployed = readEnv(path.join(root, "apps/host/.env.local"));
+    expect(deployed["HOST_PUBLIC_MCP_URL"]).toBeUndefined();
+  });
 });

@@ -1,8 +1,12 @@
-import { IComponentPropsExtended } from "./interface";
+import type { IComponentPropsExtended as IAdditionalProps } from "../additional/interface";
+import type { IComponentPropsExtended as IExtraProps } from "../extra/interface";
+import type { IComponentPropsExtended } from "./interface";
 import { Component as ButtonsArray } from "@sps/website-builder/models/buttons-array/frontend/component";
 import { cn } from "@sps/shared-frontend-client-utils";
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(
+  props: IComponentPropsExtended | IAdditionalProps | IExtraProps,
+) {
   return (
     <div
       data-module="website-builder"

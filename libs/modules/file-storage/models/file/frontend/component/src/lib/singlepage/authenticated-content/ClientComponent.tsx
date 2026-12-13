@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { cn } from "@sps/shared-frontend-client-utils";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { Skeleton } from "./Skeleton";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -47,8 +48,8 @@ export function Component(props: IComponentPropsExtended) {
         "webm",
       ].includes(extension));
   const isVideo = mimeType.startsWith("video/") && !isAudio;
-  const title =
-    file.adminTitle || file.alt || file.file.split("/").pop() || "File";
+  const alt = getLocalizedAlternativeText(file.alt, props.language);
+  const title = file.adminTitle || alt || file.file.split("/").pop() || "File";
   const mediaType = audioWebm ? "audio/webm" : mimeType || undefined;
   const russian = props.language === "ru";
 
@@ -87,7 +88,7 @@ export function Component(props: IComponentPropsExtended) {
         // Object URLs must bypass the public Next image optimizer.
         <img
           src={src}
-          alt={file.alt || ""}
+          alt={alt ?? ""}
           width={file.width || undefined}
           height={file.height || undefined}
           className={cn(

@@ -1,8 +1,9 @@
-import { IComponentPropsExtended } from "./interface";
+import type { IComponentPropsExtended as IAdditionalProps } from "../additional/interface";
+import type { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as Widget } from "@sps/host/models/widget/frontend/component";
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(props: IComponentPropsExtended | IAdditionalProps) {
   return (
     <div
       data-module="host"
@@ -41,6 +42,9 @@ export function Component(props: IComponentPropsExtended) {
                   key={entity.id}
                   isServer={props.isServer}
                   variant={entity.variant as any}
+                  {...(entity.variant === "default" && {
+                    dataSource: "props" as const,
+                  })}
                   data={entity}
                   language={props.language}
                 />

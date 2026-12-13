@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { internationalization } from "@sps/shared-configuration";
 import { unwrapContentField } from "./schemas";
 import {
   IContentEntityDescriptor,
@@ -201,7 +202,7 @@ function isLocalizedField(name: string, schema: z.core.$ZodType | undefined) {
   const type = inferFieldType(schema);
 
   return (
-    ["title", "subtitle", "description"].includes(name) &&
+    ["title", "subtitle", "description", "alt"].includes(name) &&
     ["record", "object", "unknown"].includes(type)
   );
 }
@@ -242,7 +243,7 @@ function buildFields(props: {
 
 function buildExampleValue(field: IContentFieldDescriptor) {
   if (field.localized) {
-    return { en: `<${field.name}>` };
+    return { [internationalization.defaultLanguage.code]: `<${field.name}>` };
   }
 
   if (field.name.endsWith("Id")) {
@@ -288,6 +289,7 @@ function buildWriteExamples(fields: IContentFieldDescriptor[]) {
 }
 
 function buildFileStorageFileWriteExamples(fields: IContentFieldDescriptor[]) {
+  const alt = { [internationalization.defaultLanguage.code]: "Image alt text" };
   return {
     ...buildWriteExamples(fields),
     createFromUrl: {
@@ -295,7 +297,7 @@ function buildFileStorageFileWriteExamples(fields: IContentFieldDescriptor[]) {
       data: {
         url: "https://example.com/image.webp",
         adminTitle: "Image title",
-        alt: "Image alt text",
+        alt,
       },
     },
     uploadBase64: {
@@ -305,7 +307,7 @@ function buildFileStorageFileWriteExamples(fields: IContentFieldDescriptor[]) {
         mimeType: "image/webp",
         contentBase64: "<base64-without-data-url-prefix>",
         adminTitle: "Image title",
-        alt: "Image alt text",
+        alt,
       },
     },
   };

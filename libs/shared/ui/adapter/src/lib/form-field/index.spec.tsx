@@ -25,16 +25,6 @@ jest.mock(
   { virtual: true },
 );
 
-jest.mock(
-  "@sps/shared-ui-shadcn",
-  () => ({
-    ...jest.requireActual("../../../../shadcn/src/lib/date"),
-    ...jest.requireActual("../../../../shadcn/src/lib/datetime"),
-    ...jest.requireActual("../../../../shadcn/src/lib/form"),
-  }),
-  { virtual: true },
-);
-
 const schema = z.object({
   date: z.date().nullable(),
   datetime: z.date().nullable(),

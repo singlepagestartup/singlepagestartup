@@ -1,6 +1,6 @@
 import { cn } from "@sps/shared-frontend-client-utils";
 import { IComponentPropsExtended } from "./interface";
-import { Component as Topic } from "@sps/notification/models/topic/frontend/component";
+import { Component as NotificationModuleTopic } from "@sps/notification/models/topic/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -15,7 +15,7 @@ export function Component(props: IComponentPropsExtended) {
         props.className,
       )}
     >
-      <Topic
+      <NotificationModuleTopic
         language={props.language}
         variant="find"
         isServer={props.isServer}
@@ -36,7 +36,7 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity, index) => {
             return (
-              <Topic
+              <NotificationModuleTopic
                 language={props.language}
                 key={index}
                 isServer={props.isServer}
@@ -46,7 +46,7 @@ export function Component(props: IComponentPropsExtended) {
             );
           });
         }}
-      </Topic>
+      </NotificationModuleTopic>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Skeleton } from "@sps/shared-ui-shadcn";
+import { Skeleton } from "@sps/shared-ui-shadcn/skeleton";
 import { ChatWorkspace } from "./index";
 
 function Bar({ className }: { className: string }) {

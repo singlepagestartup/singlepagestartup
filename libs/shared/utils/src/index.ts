@@ -7,6 +7,7 @@ export { util as hash } from "./lib/hash";
 export * from "./lib/envs";
 export * from "./lib/secret-strength";
 export * from "./lib/constants";
+export * from "./lib/constants/agent-search";
 export * from "./lib/constants/seo";
 export * from "./lib/ai-chat-attachments";
 export * from "./lib/topics";

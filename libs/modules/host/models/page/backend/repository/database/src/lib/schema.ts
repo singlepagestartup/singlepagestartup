@@ -1,4 +1,5 @@
 import * as pgCore from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { fields } from "./fields";
 
 export const moduleName = "sps_h";
@@ -8,4 +9,43 @@ const pgTable = pgCore.pgTableCreator((name) => `${moduleName}_${name}`);
 
 export const Table = pgTable(table, {
   ...fields,
+});
+
+export const PageSearchDocument = pgTable(
+  "page_search_document",
+  {
+    pathname: pgCore.text().notNull(),
+    language: pgCore.text().notNull(),
+    titleTerms: pgCore.text("title_terms").array().notNull(),
+    pathTerms: pgCore.text("path_terms").array().notNull(),
+    bodyTerms: pgCore.text("body_terms").array().notNull(),
+    terms: pgCore
+      .text()
+      .array()
+      .generatedAlwaysAs(sql`title_terms || path_terms || body_terms`),
+    scanId: pgCore.uuid("scan_id").notNull(),
+  },
+  (document) => [
+    pgCore.primaryKey({ columns: [document.language, document.pathname] }),
+    pgCore.index("sps_h_page_search_terms").using("gin", document.terms),
+  ],
+);
+
+export interface IPageSearchCursor {
+  pageId: string;
+  bindings?: string[];
+}
+
+export const PageSearchScan = pgTable("page_search_scan", {
+  id: pgCore.boolean().primaryKey().default(true),
+  scanId: pgCore.uuid("scan_id").notNull().defaultRandom(),
+  cursor: pgCore.jsonb().$type<IPageSearchCursor>(),
+  failed: pgCore.boolean().notNull().default(false),
+  partial: pgCore.boolean().notNull().default(true),
+  nextAt: pgCore
+    .timestamp("next_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  leaseId: pgCore.uuid("lease_id"),
+  leaseUntil: pgCore.timestamp("lease_until", { withTimezone: true }),
 });

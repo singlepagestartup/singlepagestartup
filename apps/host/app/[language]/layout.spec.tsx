@@ -6,7 +6,8 @@
  */
 import { useCookies } from "react-cookie";
 import { renderToStaticMarkup } from "react-dom/server";
-import RootLayout from "./layout";
+import { NEXT_PUBLIC_HOST_SERVICE_URL } from "@sps/shared-utils";
+import RootLayout, { metadata } from "./layout";
 
 jest.mock("../../styles/fonts.css", () => ({}));
 jest.mock("../../styles/tailwind.css", () => ({}));
@@ -42,6 +43,19 @@ it("returns a Russian HTML shell for a localized path", async () => {
   });
   expect(result.type).toBe("html");
   expect(result.props.lang).toBe("ru");
+});
+
+it("advertises public Markdown search in root metadata", () => {
+  expect(metadata.other).toMatchObject({
+    "agent:instructions": expect.stringContaining("Markdown"),
+    "agent:endpoint": new URL(
+      "/.well-known/search?q={query}",
+      NEXT_PUBLIC_HOST_SERVICE_URL,
+    ).href,
+    "agent:method": "GET",
+    "agent:documentation":
+      "https://developers.cloudflare.com/ai-search/how-to/search-for-agents/",
+  });
 });
 
 it("allows the separately routed admin without a Page record", async () => {

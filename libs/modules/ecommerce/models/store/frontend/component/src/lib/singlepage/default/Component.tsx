@@ -15,10 +15,11 @@ import {
   TipTap,
 } from "@sps/shared-ui-shadcn";
 import { saveLanguageContext } from "@sps/shared-utils";
+import { storefrontStorePath } from "@sps/ecommerce/models/store/sdk/model";
 
 export function Component(props: IComponentPropsExtended) {
   const href = saveLanguageContext(
-    `/ecommerce/stores/${props.data.slug}`,
+    `${storefrontStorePath}/${props.data.slug}`,
     props.language,
     internationalization.languages,
   );
@@ -115,12 +116,14 @@ export function Component(props: IComponentPropsExtended) {
                                       <AttributeKey
                                         isServer={props.isServer}
                                         variant="default"
+                                        dataSource="props"
                                         data={attributeKey}
                                         language={props.language}
                                       />
                                       <StoresToAttributes
                                         isServer={props.isServer}
                                         variant="default"
+                                        dataSource="props"
                                         data={productToAttribute}
                                         attributeField={attributeKey.field}
                                         language={props.language}

@@ -18,7 +18,13 @@ jest.mock("@sps/blog/models/article/frontend/component", () => ({
   Component: (props: any) => {
     if (props.variant === "find") {
       articleQuery = props;
-      return props.children({ data: articles });
+      const [id, variant] = props.apiProps.params.filters.and;
+      return props.children({
+        data: articles.filter(
+          (article) =>
+            article.id === id.value && article.variant !== variant?.value,
+        ),
+      });
     }
     articleCard = props;
     return (
@@ -51,6 +57,7 @@ describe("profile article relation display", () => {
       );
       expect(articleQuery.apiProps.params.filters.and).toEqual([
         { column: "id", method: "eq", value: "article-1" },
+        { column: "variant", method: "ne", value: "hidden" },
       ]);
       expect(articleQuery.isServer).toBe(isServer);
       expect(articleCard.variant).toBe("default");
@@ -64,6 +71,19 @@ describe("profile article relation display", () => {
 
   it("omits the card when the article lookup is empty", () => {
     articles = [];
+    render(
+      <Component
+        isServer={false}
+        variant="default"
+        language="en"
+        data={{ id: "link-1", blogModuleArticleId: "article-1" } as any}
+      />,
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("omits a hidden article from a visible profile link", () => {
+    articles = [{ id: "article-1", variant: "hidden" }];
     render(
       <Component
         isServer={false}

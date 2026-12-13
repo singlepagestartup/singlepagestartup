@@ -80,7 +80,7 @@
       {
         "key": "alt",
         "label": "Alt",
-        "kind": "text",
+        "kind": "jsonb",
         "nullable": true
       },
       {

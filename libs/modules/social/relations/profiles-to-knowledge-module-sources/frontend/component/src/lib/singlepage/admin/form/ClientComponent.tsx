@@ -15,7 +15,7 @@ import { Component as AgregatedInput } from "@sps/shared-frontend-components/sin
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { Component as Profile } from "@sps/social/models/profile/frontend/component";
-import { Component as Source } from "@sps/knowledge/models/source/frontend/component";
+import { Component as KnowledgeModuleSource } from "@sps/knowledge/models/source/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -96,7 +96,7 @@ export function Component(props: IComponentPropsExtended) {
           form={form}
         />
 
-        <Source
+        <KnowledgeModuleSource
           language={props.language}
           isServer={props.isServer}
           variant="admin-select-input"

@@ -1,23 +1,20 @@
 "use client";
 
-import { IComponentProps } from "./interface";
-import { ethereumVirtualMachine } from "@sps/shared-frontend-client-web3";
+import { lazy } from "react";
+import type { IComponentProps } from "./interface";
+
+const WalletProvider = lazy(() =>
+  import("@sps/shared-frontend-client-web3").then(
+    ({ ethereumVirtualMachine }) => ({
+      default: ethereumVirtualMachine.WalletProvider,
+    }),
+  ),
+);
 
 export function Provider(props: IComponentProps) {
-  const EthereumVirtualMachineProvider = ethereumVirtualMachine.Provider;
-
   return (
     <div data-module="rbac" data-variant="provider">
-      {ethereumVirtualMachine.wagmiConfig.default ? (
-        <EthereumVirtualMachineProvider
-          variant="default"
-          config={ethereumVirtualMachine.wagmiConfig.default}
-        >
-          {props.children}
-        </EthereumVirtualMachineProvider>
-      ) : (
-        props.children
-      )}
+      <WalletProvider persistQueryClient>{props.children}</WalletProvider>
     </div>
   );
 }

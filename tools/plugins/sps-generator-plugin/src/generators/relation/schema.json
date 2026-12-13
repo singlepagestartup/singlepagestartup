@@ -4,6 +4,11 @@
   "title": "",
   "type": "object",
   "properties": {
+    "publicMarkdown": {
+      "type": "boolean",
+      "description": "Include a new relation's placements in Markdown when both endpoints and the placement are publicly readable",
+      "default": false
+    },
     "action": {
       "type": "string",
       "description": "Action to perform",

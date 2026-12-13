@@ -122,6 +122,18 @@ metadataBase as a URL and map HTTP 404 to notFound. Public reads contribute
 their actual consistency dependencies to the aggregate API cache and Next tags.
 Host has no separate SEO API route.
 
+### Language alternates
+
+An indexable Page emits the same set of `hreflang` links from every locale in
+`internationalization.languages`. The URLs differ only in their locale
+segment, preserving the concrete pathname, encoded values and page number.
+The current locale's link equals its canonical URL. An installation with one
+language emits one self-reference.
+
+The configured languages apply even when Page Metadata or translated content
+is missing. Host uses the resolved URL and indexing policy to build the links.
+Previews and accessible `noindex` Pages keep only the canonical link.
+
 ## Sitemap and robots
 
 Anonymous `GET /api/host/pages/urls` lists concrete, language-neutral available
@@ -150,8 +162,9 @@ configured languages and deterministic deduplication. Each candidate expands to
 those configured URL prefixes without creating more Page records. It emits a urlset or
 an index of `/sitemap.xml?part=N` chunks, each within 50,000 URLs and 50 MiB.
 Invalid chunk numbers return 404. API failure returns no-store HTTP 503 with
-Retry-After; a successful empty collection is a valid empty sitemap. No dates
-or hreflang alternatives are inferred from timestamps/configuration alone.
+Retry-After; a successful empty collection is a valid empty sitemap. Language
+alternates appear in HTML metadata. The sitemap omits modification dates and
+alternate-link elements.
 
 Pagination sizes must be positive safe integers. Page 1 uses the unnumbered
 URL; subsequent pages keep separate canonical URLs. Locale redirects use 308.
@@ -159,6 +172,71 @@ Robots publishes the absolute sitemap URL and allows crawling so a crawler can
 read each Page's noindex response. It has no application URL exclusions or
 universal query-parameter cleanup policy. Host serializes the candidates supplied
 by Page API without applying another URL-prefix filter.
+
+## Public document content
+
+`GET /api/host/pages/content?url=…` reads the saved Page and walks the content
+placements registered by its mounted modules. Each named URL parameter must
+resolve to one current, guest-readable record reachable through a body placement.
+Hidden, draft, private, noindex and unregistered variants are omitted. A public
+body can include separate layout content in the Markdown response. Search
+uses the body alone.
+
+Every model and relation exports its Singlepage `content` registry from
+`frontend/markdown/src/lib/singlepage/variants.ts`. The registry imports
+each variant's policy and block renderer. A model policy declares visible
+fields and optional card or link views. A relation policy declares a
+placement's parent, target and applicable parent variants or views. A
+relation can declare node policies when its rows are child targets. Use the
+owning server SDK and the traversal's bounded guest context for data reads.
+
+Every entity also exports `content` from its generated
+`frontend/markdown/src/lib/startup/variants.ts`, with `variants: {}` by
+default. The package entrypoint always combines both files. Edit the
+Startup map to replace a variant, relation node, or renderer. Set a policy key to `false`
+to disable it, or remove that key to restore the inherited entry. To reset
+all overrides, restore `content` to `{ variants: {} }`. These edits require
+no regeneration.
+
+The module, model and relation generators refresh manifests when adding or
+removing entities. To reconcile entrypoints and manifests for an existing
+tree, run the following command. The generator preserves both variant files.
+
+```sh
+NX_PREFER_NODE_STRIP_TYPES=false npx nx generate @sps/sps-generator-plugin:content-registries
+```
+
+New models and relations contribute no records by default. Generate with
+`--publicMarkdown` to opt in and check the emitted policy against the
+guest UI. Host composes entity entrypoints for mounted modules. Custom API
+compositions can supply additional manifests to `mountApiModules`. See the
+[Markdown variant contract](../../../../../.agents/contracts/engineering/frontend-components.md#public-markdown-variants).
+
+## Public site search
+
+Host serves Markdown at `/.well-known/search` for GET, HEAD and QUERY.
+WebMCP's `search_site` uses that endpoint. The Page server SDK sends the
+query to `GET /api/host/pages/content?q=…`. Supply `q` for search or `url`
+for a single document. Both reads use the public content policy and return
+no-store and noindex headers.
+
+The Page repository migration adds a PostgreSQL index of body, heading and
+pathname terms per localized document. The API starts its worker after mounting
+Host and opening the listener. It resumes a bounded scan from a database
+checkpoint, and only one replica holds the current scan lease. The
+index survives API and Host restarts. Apply the Page migrations before
+starting the updated API, then deploy Host.
+
+Search can report partial coverage while the first scan runs or a source is
+temporarily unavailable. The worker discovers concrete paths from Page masks
+with registered ID or slug bindings. A content registry can provide a bounded
+ID-ordered guest reader for a route source that uses a public projection, as
+the Social author directory does. The worker verifies every document through
+the anonymous content SDK. Before returning a hit, search retrieves that
+document again to confirm it is public and derive the title and snippet from
+current body content. Search indexes the entire bounded public body and
+discards words that exceed its query or UTF-8 byte limit. The Host converts localized paths to absolute links
+using its configured public origin.
 
 ## Migrating language-specific copies
 

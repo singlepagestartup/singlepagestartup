@@ -14,6 +14,7 @@ export function Component(props: IComponentPropsExtended) {
       <p className="font-bold text-4xl">Module: <%= module_name %></p>
       <p className="font-bold text-3xl">Model: <%= model_name %></p>
       <p className="font-bold text-xl">Variant: {props.variant}</p>
+      {props.children}
     </div>
   );
 }

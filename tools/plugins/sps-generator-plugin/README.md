@@ -53,3 +53,48 @@ Every entity exports `serviceBootstrap` from
 and pass that assembly to the owner and consumer bootstraps. The service factory
 resolves the effective service synchronously. The HTTP controller receives the
 same instance when its application starts.
+
+## Markdown policies
+
+The Markdown entrypoint combines the Singlepage and Startup registries.
+Each variant folder under `frontend/markdown/src/lib/<layer>` contains
+`index.ts` and `Markdown.ts`. The index exports its public policy when
+applicable and exposes the block renderer from `Markdown.ts`. The layer's
+`variants.ts` registers those exports. Edit Startup to replace a policy or
+renderer by key. Reset Startup to `{ variants: {} }` to inherit Singlepage.
+
+Pass `--publicMarkdown` when creating an entity to generate a public policy.
+A new model projects its slug as a heading. A new relation connects the
+specified parent and child through the generated foreign keys. These policies
+inherit the default presentation for persisted public SDK variants. Edit
+`singlepage/default/index.ts` to change the field list or placement policy.
+Entities created without the flag have no public reader. Their `default`
+and `hidden` renderers produce no blocks.
+
+Generate and register a named variant with the same entity and layer options
+used by the component generator.
+
+```sh
+NX_PREFER_NODE_STRIP_TYPES=false npx nx g @sps/sps-generator-plugin:frontend-markdown-variant action-link --module=website-builder --type=model --entity=button --level=singlepage --inherit=action --no-interactive
+NX_PREFER_NODE_STRIP_TYPES=false npx nx g @sps/sps-generator-plugin:frontend-markdown-variant default --module=website-builder --type=relation --entity=widgets-to-features --level=startup --no-interactive
+```
+
+`--inherit` registers the named variant with the specified Singlepage
+variant's existing public policy. Without a policy export, the generator
+registers presentation for an existing public key. To publish a new key with
+its own rules, export `policy` from the generated index, configure an
+authorized guest reader through the owning server SDK, and rerun the
+named generator to register it. The generator preserves existing renderer
+and policy files. Set a policy key to `false` in Startup to disable it.
+
+Run this command to refresh the registered entities or restore missing policy files.
+
+```sh
+NX_PREFER_NODE_STRIP_TYPES=false npx nx g @sps/sps-generator-plugin:content-registries --no-interactive
+```
+
+The command refreshes entity entrypoints and module manifests and reports
+any legacy backend Startup registry that still needs to move. It also
+scaffolds renderers for saved variant keys in the SDK model. The registry
+keeps public policies and guest readers under the entity's control. Use
+the same environment variable for the model and relation generators on Node 24.

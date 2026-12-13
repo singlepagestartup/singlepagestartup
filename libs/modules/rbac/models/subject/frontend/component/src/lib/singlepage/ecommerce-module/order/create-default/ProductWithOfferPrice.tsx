@@ -1,12 +1,12 @@
-import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
-import { Component as Store } from "@sps/ecommerce/models/store/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
+import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
 import { OfferPrice, OfferPriceProvider } from "./OfferPrice";
 import type { IProductWithOfferPriceProps } from "./interface";
 
 export function ProductWithOfferPrice(props: IProductWithOfferPriceProps) {
   return (
     <OfferPriceProvider key={`${props.product.id}:${props.storeId ?? ""}`}>
-      <Product
+      <EcommerceModuleProduct
         variant={props.variant}
         isServer={props.isServer}
         language={props.language}
@@ -20,7 +20,7 @@ export function ProductWithOfferPrice(props: IProductWithOfferPriceProps) {
             storeId={props.storeId}
             language={props.language}
           >
-            <Store
+            <EcommerceModuleStore
               isServer={false}
               variant="product-price-default"
               product={props.product}
@@ -32,7 +32,7 @@ export function ProductWithOfferPrice(props: IProductWithOfferPriceProps) {
         }
       >
         {props.children}
-      </Product>
+      </EcommerceModuleProduct>
     </OfferPriceProvider>
   );
 }

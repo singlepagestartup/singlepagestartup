@@ -5,7 +5,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@sps/shared-ui-shadcn";
+} from "@sps/shared-ui-shadcn/form";
 import { IComponentProps } from "./interface";
 import { Component as Input } from "../input";
 import { cn } from "@sps/shared-frontend-client-utils";

@@ -1,6 +1,7 @@
 import {
   serverHost,
   route,
+  type IInsertSchema,
   IModel,
 } from "@sps/file-storage/models/file/sdk/model";
 import {
@@ -19,12 +20,13 @@ export type IProps = {
     [key: string]: any;
   };
   options?: Partial<NextRequestOptions>;
-  data: Partial<IModel> & {
-    generateData: {
-      variant: string;
-      [key: string]: any;
+  data: Partial<Omit<IModel, "alt">> &
+    Pick<IInsertSchema, "alt"> & {
+      generateData: {
+        variant: string;
+        [key: string]: any;
+      };
     };
-  };
 };
 
 export type IResult = IModel;

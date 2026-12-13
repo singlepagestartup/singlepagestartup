@@ -2,7 +2,7 @@ import { Component as CrmModuleWidgetsToForms } from "@sps/crm/relations/widgets
 import { Component as CrmModuleWidgetsToWebsiteBuilderModuleWidgets } from "@sps/crm/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as CrmModuleForm } from "@sps/crm/models/form/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
-import { Component as RbacSubject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
 import { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   return (
@@ -77,7 +77,7 @@ export function Component(props: IComponentProps) {
                               data={entity}
                               language={props.language}
                             >
-                              <RbacSubject
+                              <RbacModuleSubject
                                 isServer={props.isServer}
                                 crmModuleForm={entity}
                                 language={props.language}
@@ -179,7 +179,7 @@ export function Component(props: IComponentProps) {
                                               data={entity}
                                               language={props.language}
                                             >
-                                              <RbacSubject
+                                              <RbacModuleSubject
                                                 isServer={props.isServer}
                                                 crmModuleForm={entity}
                                                 language={props.language}

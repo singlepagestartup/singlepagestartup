@@ -2,8 +2,8 @@
 import "server-only";
 
 import { IComponentProps } from "./interface";
-import { Component } from "./Component";
+import { Component as ChildComponent } from "./Component";
 
 export default async function Server(props: IComponentProps) {
-  return <Component {...props} />;
+  return <ChildComponent {...props} />;
 }

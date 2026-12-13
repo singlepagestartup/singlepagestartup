@@ -73,6 +73,7 @@ export {
 export { CUSTOMER_WORK_OFFER_CHOICE_REQUIRED } from "./ecommerce";
 
 export * from "./agent";
+export * from "./mcp";
 
 export const HOST_SERVICE_REVALIDATION_SECRET_HEADER =
   "X-HOST-REVALIDATION-SECRET";

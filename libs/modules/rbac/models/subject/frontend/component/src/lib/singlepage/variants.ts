@@ -56,7 +56,10 @@ import { Component as AuthenticationIsAllowedWrapperDefault } from "./authentica
 import { Component as AuthenticationSelectMethodDefault } from "./authentication/select-method-default";
 import { Component as AuthenticationEthereumVirtualMachineDefault } from "./authentication/ethereum-virtual-machine-default";
 import { Component as AuthenticationMeDefault } from "./authentication/me-default";
-import { Component as GetEmails } from "./identity/get-emails";
+import {
+  Component as GetEmails,
+  variant as getEmailsVariant,
+} from "./identity/get-emails";
 import { Component as AuthenticationButtonDefault } from "./authentication/button-default";
 import { Component as OverviewDefault } from "./overview-default";
 import { Component as IdentityUpdateDefault } from "./identity/settings-default";
@@ -162,7 +165,7 @@ export const variants = {
   "authentication-email-and-password-registration-form-default":
     AuthenticationEmailAndPasswordRegistrationFormDefault,
   "identity-settings-default": IdentityUpdateDefault,
-  "get-emails": GetEmails,
+  [getEmailsVariant]: GetEmails,
   "authentication-button-default": AuthenticationButtonDefault,
   "overview-default": OverviewDefault,
   "crm-module-form-request-create": CrmModuleFormRequestCreate,

@@ -7,7 +7,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@sps/shared-ui-shadcn";
+} from "@sps/shared-ui-shadcn/command";
 import { IComponentProps } from "./interface";
 import { useMemo, useState } from "react";
 import { Check } from "lucide-react";

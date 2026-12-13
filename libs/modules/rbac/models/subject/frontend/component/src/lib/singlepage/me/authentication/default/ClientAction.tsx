@@ -1,6 +1,6 @@
 "use client";
 
-import { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as RbacModuleSubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
 import { Button } from "@sps/shared-ui-shadcn";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
   return (
-    <RbacModuleSubject
+    <Subject
       language={props.language}
       isServer={false}
       variant="authentication-me-default"
@@ -50,7 +50,7 @@ export function Component(props: IComponentProps) {
                 }
 
                 return (
-                  <RbacModuleSubject
+                  <Subject
                     variant="authentication-button-default"
                     language={props.language}
                     data={subject}
@@ -62,6 +62,6 @@ export function Component(props: IComponentProps) {
           </div>
         );
       }}
-    </RbacModuleSubject>
+    </Subject>
   );
 }

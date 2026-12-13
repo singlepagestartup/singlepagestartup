@@ -3,6 +3,7 @@ import type {
   IStoreProductUpdate,
 } from "@sps/rbac/models/subject/sdk/model";
 import { settingsFormStyles, Button } from "@sps/shared-ui-shadcn";
+import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { Upload } from "lucide-react";
 import { useId, useCallback, useRef, useState } from "react";
 import { PhotoTile, ProductPhotos, photoGrid } from "../../ProductPhotos";
@@ -111,7 +112,11 @@ export function Images({
               language={language}
               src={image.src}
               mimeType={image.mimeType}
-              name={image.title || image.alt || (ru ? "Изображение" : "Image")}
+              name={
+                image.title ||
+                getLocalizedAlternativeText(image.alt, language) ||
+                (ru ? "Изображение" : "Image")
+              }
               first={index === 0}
               last={index === images.length - 1}
               busy={pendingKey === image.id}

@@ -10,7 +10,9 @@ import { Table } from "@sps/host/models/page/backend/repository/database";
 import {
   buildTreePaths,
   extractRouteParams,
+  isSeoIndexablePage,
   SEO_SITEMAP_MAX_CANDIDATES,
+  type IRouteParams,
 } from "@sps/shared-utils";
 import { Service as RoutingService } from "../startup/routing";
 import {
@@ -20,12 +22,21 @@ import {
 } from "./routing";
 import type { IPageUrl } from "@sps/host/models/page/sdk/model";
 import { Service as SeoService } from "../startup/seo";
+import { Service as ContentService } from "../startup/content";
+import { getPageContentModules } from "./content/configuration";
+import { Service as SearchService } from "../startup/search";
+import type { Repository } from "../../repository";
 
 export interface EntityWithUrls extends Record<string, unknown> {
   urls: { url: string }[];
 }
 export interface FindByUrlServiceProps extends Partial<FindByIdServiceProps> {
   url: string;
+}
+
+interface IFindContentPage {
+  maxPages: number;
+  resolveParams: (params: IRouteParams) => Promise<boolean>;
 }
 
 @injectable()
@@ -45,6 +56,55 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private readonly seoService = new SeoService({
     findByUrl: (props) => this.findByUrl(props),
   });
+  private readonly contentService = new ContentService({
+    findByUrl: ({ url, ...options }) => this.resolvePage(url, options),
+  });
+
+  get content() {
+    const config = getPageContentModules(this.appAssembly);
+    if (config.mounted) {
+      this.contentService.configureModules(config.mounted, config.registries);
+    }
+    return this.contentService;
+  }
+
+  get search() {
+    const routing = this.routing;
+    return new SearchService({
+      repository: (this.repository as Repository).search,
+      routing: {
+        searchRecords: (props) =>
+          routing.searchRecords({
+            ...props,
+            read: this.content.searchSource(props.name)?.search,
+          }),
+        searchRecord: (name, id, signal) =>
+          routing.searchRecord(name, id, signal, {
+            read: this.content.searchSource(name)?.api?.findById,
+          }),
+      },
+      page: async (cursor) => {
+        if (cursor?.bindings?.length) {
+          const current = await this.findById({ id: cursor.pageId });
+          if (current) {
+            return current;
+          }
+        }
+        const [page] = await this.find({
+          params: {
+            ...(cursor && {
+              filters: {
+                and: [{ column: "id", method: "gt", value: cursor.pageId }],
+              },
+            }),
+            orderBy: { and: [{ column: "id", method: "asc" }] },
+            limit: 1,
+          },
+        });
+        return page;
+      },
+    });
+  }
 
   get routing() {
     if (this.explicitRouting) {
@@ -71,8 +131,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.routing = new RoutingService(sources);
   }
 
-  protected async routePages() {
-    const records = await this.find();
+  protected async routePages(maxPages?: number) {
+    const records = maxPages
+      ? await this.find({ params: { limit: maxPages + 1 } })
+      : await this.find();
+    if (maxPages && records.length > maxPages) {
+      throw new Error("Public page content exceeds the Page lookup limit");
+    }
 
     return records.sort(
       (a, b) =>
@@ -82,15 +147,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async findByUrl(props: FindByUrlServiceProps) {
-    if (props.url.includes("?"))
+    return this.resolvePage(props.url);
+  }
+
+  private async resolvePage(url: string, content?: IFindContentPage) {
+    if (url.includes("?")) {
       throw new Error("Validation error. Query parameters are not allowed");
-    const pages = await this.routePages();
+    }
+    const pages = await this.routePages(content?.maxPages);
     for (const page of pages) {
       let routeParams: Record<string, string>;
       try {
-        routeParams = extractRouteParams({ url: props.url, mask: page.url });
+        routeParams = extractRouteParams({ url, mask: page.url });
       } catch {
         continue;
+      }
+      if (content) {
+        if (
+          isSeoIndexablePage(page) &&
+          (await content.resolveParams(routeParams))
+        ) {
+          return { ...page, routeParams };
+        }
+        break;
       }
       if (["hidden", "draft"].includes(page.variant))
         throw new Error("Not Found error. Page not found");
@@ -125,6 +204,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (records.length !== 1) {
           exists = false;
           break;
+        }
+        const { variant } = records[0];
+        if (variant === "hidden" || variant === "draft") {
+          throw new Error("Not Found error. Page not found");
         }
       }
       if (exists) return { ...page, routeParams };
@@ -186,6 +269,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       segments.push([
         ...new Set(
           records
+            .filter(({ variant }) =>
+              isSeoIndexablePage({
+                variant: typeof variant === "string" ? variant : undefined,
+              }),
+            )
             .map((record) => record[match[3]])
             .filter(
               (value) => typeof value === "string" || typeof value === "number",

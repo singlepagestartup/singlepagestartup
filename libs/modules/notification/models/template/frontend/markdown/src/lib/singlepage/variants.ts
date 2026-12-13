@@ -1,0 +1,37 @@
+import { nonPublicMarkdownModel } from "@sps/shared-frontend-api";
+import { render as renderDefault } from "./default";
+import { render as renderHidden } from "./hidden";
+import { render as renderContentEmail } from "./content-email";
+import { render as renderContentTelegram } from "./content-telegram";
+import { render as renderGenerateEmailEcommerceOrderStatusChangedDefault } from "./generate-email-ecommerce-order-status-changed-default";
+import { render as renderGenerateTelegramEcommerceOrderStatusChangedDefault } from "./generate-telegram-ecommerce-order-status-changed-default";
+import { render as renderGenerateTelegramEcommerceOrderStatusChangedAdmin } from "./generate-telegram-ecommerce-order-status-changed-admin";
+import { render as renderResetPassword } from "./reset-password";
+import { render as renderGenerateEmailAgentResultAdmin } from "./generate-email-agent-result-admin";
+import { render as renderGenerateEmailCrmFormRequestCreatedAdmin } from "./generate-email-crm-form-request-created-admin";
+import { render as renderGenerateTelegramCrmFormRequestCreatedAdmin } from "./generate-telegram-crm-form-request-created-admin";
+import { render as renderGenerateTelegramSocialModuleMessageCreated } from "./generate-telegram-social-module-message-created";
+
+export const content = {
+  ...nonPublicMarkdownModel,
+  renderers: {
+    default: renderDefault,
+    hidden: renderHidden,
+    "content-email": renderContentEmail,
+    "content-telegram": renderContentTelegram,
+    "generate-email-ecommerce-order-status-changed-default":
+      renderGenerateEmailEcommerceOrderStatusChangedDefault,
+    "generate-telegram-ecommerce-order-status-changed-default":
+      renderGenerateTelegramEcommerceOrderStatusChangedDefault,
+    "generate-telegram-ecommerce-order-status-changed-admin":
+      renderGenerateTelegramEcommerceOrderStatusChangedAdmin,
+    "reset-password": renderResetPassword,
+    "generate-email-agent-result-admin": renderGenerateEmailAgentResultAdmin,
+    "generate-email-crm-form-request-created-admin":
+      renderGenerateEmailCrmFormRequestCreatedAdmin,
+    "generate-telegram-crm-form-request-created-admin":
+      renderGenerateTelegramCrmFormRequestCreatedAdmin,
+    "generate-telegram-social-module-message-created":
+      renderGenerateTelegramSocialModuleMessageCreated,
+  },
+};

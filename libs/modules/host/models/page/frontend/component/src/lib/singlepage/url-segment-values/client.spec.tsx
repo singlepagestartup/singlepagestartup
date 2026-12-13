@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { useEffect } from "react";
+import { useEffect, type PropsWithChildren } from "react";
 import {
   act,
   fireEvent,
@@ -13,14 +13,16 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
-import Client from "./client";
+import { Component as UrlSegmentValues } from "./index";
 
 const readPage = jest.fn<Promise<Partial<IResolvedPage>>, [string]>();
 jest.mock("client-only", () => ({}));
+jest.mock("server-only", () => ({}));
 jest.mock("./Skeleton", () => ({
   Skeleton: () => <span role="status">Loading route</span>,
 }));
 jest.mock("@sps/host/models/page/sdk/client", () => ({
+  Provider: ({ children }: PropsWithChildren) => children,
   api: {
     findByUrl: ({ url }: { url: string }) =>
       useQuery({
@@ -30,6 +32,7 @@ jest.mock("@sps/host/models/page/sdk/client", () => ({
       }),
   },
 }));
+jest.mock("@sps/host/models/page/sdk/server", () => ({ api: {} }));
 afterEach(() => readPage.mockReset());
 
 it.each([{ "social.chats.id": "chat", "social.threads.id": "thread" }, {}])(
@@ -48,7 +51,7 @@ it.each([{ "social.chats.id": "chat", "social.threads.id": "thread" }, {}])(
     readPage.mockResolvedValue({ routeParams });
     const view = render(
       <QueryClientProvider client={client}>
-        <Client
+        <UrlSegmentValues
           language="en"
           isServer={false}
           variant="url-segment-values"
@@ -60,15 +63,15 @@ it.each([{ "social.chats.id": "chat", "social.threads.id": "thread" }, {}])(
               <Draft />
             </>
           )}
-        </Client>
-        <Client
+        </UrlSegmentValues>
+        <UrlSegmentValues
           language="en"
           isServer={false}
           variant="url-segment-values"
           url="/project"
         >
           {({ data }) => <output>{JSON.stringify(data)}</output>}
-        </Client>
+        </UrlSegmentValues>
       </QueryClientProvider>,
     );
     const draft = await screen.findByRole("textbox", { name: "Message" });

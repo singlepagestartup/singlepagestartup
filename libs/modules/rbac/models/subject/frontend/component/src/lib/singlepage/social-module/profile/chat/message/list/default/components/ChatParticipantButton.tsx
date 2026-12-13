@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import {
-  Component as SocialProfile,
+  Component as SocialModuleProfile,
   getLocalizedPlainText,
 } from "@sps/social/models/profile/frontend/component";
 import type {
@@ -55,7 +55,7 @@ export function ChatParticipantButton({
         onProfileOpen(profile, event.currentTarget, presentation?.avatar, name)
       }
     >
-      <SocialProfile
+      <SocialModuleProfile
         variant="chat-profile-avatar"
         isServer={false}
         dataSource="props"

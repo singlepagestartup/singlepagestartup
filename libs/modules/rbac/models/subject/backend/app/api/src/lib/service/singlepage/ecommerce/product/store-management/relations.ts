@@ -321,7 +321,7 @@ export class Relations {
               src,
               orderIndex,
               title: file.adminTitle,
-              alt: file.alt ?? "",
+              alt: file.alt,
               mimeType: file.mimeType ?? "",
             },
           ];

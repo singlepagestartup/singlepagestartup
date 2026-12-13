@@ -13,7 +13,7 @@ jest.mock("client-only", () => ({}), { virtual: true });
 const mockSubject = jest.fn().mockResolvedValue({ id: "owner" });
 const mockPreview = jest.fn();
 const mockView = jest.fn((props: any) => (
-  <div>{props.previewRead.data.file.alt}</div>
+  <div>{props.previewRead.data.file.alt[props.language]}</div>
 ));
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: {
@@ -99,7 +99,7 @@ it("streams the avatar Skeleton during its scoped server read and strips binding
     options: { headers },
   });
   expect(mockView).not.toHaveBeenCalled();
-  complete({ file: { id: "avatar", alt: "Loaded avatar" } });
+  complete({ file: { id: "avatar", alt: { en: "Loaded avatar" } } });
   await finished;
   expect(html).toContain("Loaded avatar");
   const uiProps = mockView.mock.calls[0][0];

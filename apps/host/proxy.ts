@@ -1,8 +1,96 @@
 import { internationalization } from "@sps/shared-configuration";
+import {
+  AGENT_SEARCH_PATH,
+  AI_CATALOG_MEDIA_TYPE,
+  AI_CATALOG_PATH,
+  API_CATALOG_LINK,
+  API_CATALOG_PATH,
+  isHostDocumentPath,
+  MCP_SERVER_CARD_PATH,
+  NEXT_PUBLIC_HOST_SERVICE_URL,
+  resolveMcpDiscovery,
+} from "@sps/shared-utils";
 import { NextResponse, type NextRequest } from "next/server";
+
+const navigationHeaders = [
+  "RSC",
+  "Next-Router-State-Tree",
+  "Next-Router-Prefetch",
+  "Next-Router-Segment-Prefetch",
+];
+
+const documentVary = ["Accept", "Purpose", "Sec-Purpose"];
+
+function varyBy(headers: Headers, names: string[]) {
+  const existing = new Set(
+    (headers.get("Vary") ?? "").toLowerCase().split(/\s*,\s*/),
+  );
+  if (existing.has("*")) {
+    return;
+  }
+  for (const name of names) {
+    if (!existing.has(name.toLowerCase())) {
+      headers.append("Vary", name);
+    }
+  }
+}
+
+function isNavigationRequest(request: NextRequest) {
+  return (
+    request.nextUrl.searchParams.has("_rsc") ||
+    navigationHeaders.some((name) => request.headers.has(name)) ||
+    ["Purpose", "Sec-Purpose"].some((name) =>
+      /\bprefetch\b/i.test(request.headers.get(name) ?? ""),
+    )
+  );
+}
+
+function acceptsMarkdown(accept: string | null) {
+  const types = (accept ?? "").split(",").map((range, position) => {
+    const [mediaType, ...parameters] = range.trim().toLowerCase().split(";");
+    const quality = parameters
+      .map((part) => part.trim())
+      .find((part) => /^q\s*=/.test(part));
+    const value = quality?.replace(/^q\s*=/, "").trim();
+    let weight = 1;
+    if (value !== undefined) {
+      weight = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(value)
+        ? Number(value)
+        : 0;
+    }
+    return { type: mediaType.trim(), position, weight };
+  });
+  const markdown = types.find(({ type }) => type === "text/markdown");
+  if (!markdown?.weight) {
+    return false;
+  }
+  const html = ["text/html", "text/*", "*/*"]
+    .map((type) => types.find((entry) => entry.type === type))
+    .find((entry) => entry !== undefined);
+  return (
+    !html ||
+    markdown.weight > html.weight ||
+    (markdown.weight === html.weight &&
+      (html.type !== "text/html" || markdown.position < html.position))
+  );
+}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (pathname === AGENT_SEARCH_PATH) {
+    const { search } = await import("./app/.well-known/search");
+    return search(request);
+  }
+  if (
+    pathname === AI_CATALOG_PATH ||
+    pathname === API_CATALOG_PATH ||
+    pathname === MCP_SERVER_CARD_PATH ||
+    pathname === "/.well-known/agent-skills" ||
+    pathname.startsWith("/.well-known/agent-skills/")
+  ) {
+    return NextResponse.next();
+  }
+
   const defaultLanguage = internationalization.defaultLanguage.code;
 
   const pathSegments = pathname.split("/").filter(Boolean);
@@ -14,9 +102,18 @@ export async function proxy(request: NextRequest) {
 
   const language = hasLanguagePrefix ? pathSegments[0] : defaultLanguage;
   const pagePath = hasLanguagePrefix ? pathSegments.slice(1) : pathSegments;
-  const isFormerHomepage = pagePath.length === 1 && pagePath[0] === "framework";
+  const publishDiscovery =
+    pagePath.length === 0 &&
+    resolveMcpDiscovery(
+      NEXT_PUBLIC_HOST_SERVICE_URL,
+      process.env.HOST_PUBLIC_MCP_URL,
+    );
 
-  if (!hasLanguagePrefix || isFormerHomepage) {
+  const document =
+    (request.method === "GET" || request.method === "HEAD") &&
+    isHostDocumentPath(pagePath);
+  let response: Response;
+  if (!hasLanguagePrefix) {
     const nextUrl = request.nextUrl.clone();
     const requestHost = request.headers.get("host");
 
@@ -26,17 +123,33 @@ export async function proxy(request: NextRequest) {
       nextUrl.host = requestHost;
     }
 
-    if (isFormerHomepage) {
-      const homeUrl = new URL(nextUrl.toString());
-      homeUrl.pathname = `/${language}`;
-      return NextResponse.redirect(homeUrl, 308);
-    }
-
     nextUrl.pathname = `/${language}${pathname}`;
-    return NextResponse.redirect(nextUrl, 308);
+    response = NextResponse.redirect(nextUrl, 308);
+  } else if (
+    document &&
+    !isNavigationRequest(request) &&
+    acceptsMarkdown(request.headers.get("Accept"))
+  ) {
+    const { markdownPage } =
+      await import("./app/[language]/[[...url]]/markdown");
+    response = await markdownPage(pathname, language, request.method);
+    varyBy(response.headers, navigationHeaders);
+  } else {
+    response = NextResponse.next();
   }
 
-  return NextResponse.next();
+  if (document) {
+    varyBy(response.headers, documentVary);
+  }
+
+  if (publishDiscovery) {
+    response.headers.append(
+      "Link",
+      `<${AI_CATALOG_PATH}>; rel="ai-catalog"; type="${AI_CATALOG_MEDIA_TYPE}"`,
+    );
+    response.headers.append("Link", API_CATALOG_LINK);
+  }
+  return response;
 }
 
 export const config = {

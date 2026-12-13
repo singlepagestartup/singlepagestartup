@@ -88,6 +88,25 @@ effective Offer service when `find` is called.
 | [widgets-to-products](./relations/widgets-to-products/README.md)                                                   | Curate products inside widgets                        |
 | [widgets-to-stores](./relations/widgets-to-stores/README.md)                                                       | Curate stores inside widgets                          |
 
+## Public Markdown
+
+The storefront registry publishes product and category titles, descriptions,
+and links from their visible placements. Product cards use a short description.
+Detail pages also include public feature attributes and public media captions
+with links. A product with variant `sold` retains its public detail page and
+displays the sold status. A product with variant `hidden` is omitted.
+
+The service directory uses the primary store and open standalone offers for
+products of kind `service`. Its links use the current directory path.
+Publishing fields exclude customer quotes, account balances, formula
+parameters, and order controls.
+
+To change the path used by product cards, edit `content` in
+`models/product/frontend/markdown/src/lib/startup/variants.ts`. Supply the
+full projection for each affected variant with the updated card link. The
+model keeps its inherited exact guest SDK reader. These edits require no
+regeneration.
+
 ## Legacy order receipts
 
 Before deploying over an installation that generated public receipts, back up

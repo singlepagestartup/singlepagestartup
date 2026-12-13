@@ -40,7 +40,10 @@ Open Graph uses the explicit image, then the first image linked to the
 selected Metadata, then the primary Metadata's cover. Twitter falls back to
 Open Graph. MIME must be an image. Record and relation variants do not implicitly
 filter the API result; selection constraints use ordinary query filters.
-Dimensions and alt accompany linked images. URLs become absolute public URLs.
+File covers include dimensions and alt in Open Graph and Twitter. They use the
+page language, the installation's default language, then `und` for text whose
+language is unspecified. A saved empty string stays empty. Cover URLs are
+absolute and public.
 No cover means no image tag. Favicon is never used as a cover.
 
 `author` accepts a real author name or mask. A Profile–Article link does not
@@ -51,7 +54,8 @@ from a model name. Host escapes JSON-LD before serializing it into a script.
 
 Canonical uses the public Host origin and localized pathname, omitting tracking
 queries/fragments. Content-changing query parameters require a project-specific
-canonical policy. Hreflang is omitted until equivalent translations are known.
+canonical policy. Indexable Pages publish hreflang for the languages configured
+in Host. See [Language alternates](../page/README.md#language-alternates).
 Page variants govern inclusion in sitemap and robots metadata. Metadata masks
 read public API data without carrying the visitor's credentials. An unavailable
 public mask value produces a diagnostic and fallback; it does not change the

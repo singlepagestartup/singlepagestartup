@@ -162,7 +162,7 @@ describe("knowledge service", () => {
       "returns the committed file for %s",
       async (action) => {
         const { file, mutateStoredFile, service } = setup();
-        const data = { alt: "Updated report" };
+        const data = { alt: { en: "Updated report" } };
         const result =
           action === "update"
             ? await service.updateStoredFile({ id: file.id, data })

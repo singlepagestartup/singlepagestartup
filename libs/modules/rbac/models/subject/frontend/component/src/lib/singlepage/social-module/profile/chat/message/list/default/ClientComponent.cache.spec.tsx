@@ -255,19 +255,28 @@ describe("Given: chat targeted cache patching", () => {
       ],
     });
 
-    // The edit form is seeded from the message passed to onMessageEdit; the new
-    // description drives the update payload (the mocked MDEditor is not
-    // controllable), so it is supplied here.
-    await act(async () => {
+    expect(screen.queryByRole("textbox", { name: "Message text" })).toBeNull();
+    act(() => {
       getTimelineProps().onMessageEdit({
         id: "message-1",
-        description: "Edited",
+        description: "Original",
       });
     });
 
     expect(screen.getByText("Edit Message")).toBeTruthy();
+    expect(screen.getByText("Loading editor…")).toBeTruthy();
+    const saveButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Save changes",
+    });
+    expect(saveButton.disabled).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const editor = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message text",
+    });
+    expect(editor.value).toBe("Original");
+    fireEvent.change(editor, { target: { value: "Edited" } });
+
+    fireEvent.click(saveButton);
 
     await waitFor(() => {
       expect(getCachedThreadMessages()).toEqual([

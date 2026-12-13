@@ -2,8 +2,10 @@ import { Hono } from "hono";
 import {
   createAppAssembly,
   mountApiModules,
+  type IContentModule,
   type IExceptionFilter,
 } from "@sps/shared-backend-api";
+import { factory } from "@sps/shared-frontend-server-api";
 import {
   createService as createPage,
   bootstrap as bootstrapPage,
@@ -113,6 +115,116 @@ it("derives each Host's Page sources from the modules mounted on its HTTP app", 
       createPage(catalogAssembly).routing.find("tenant.items"),
     ).rejects.toThrow("Unknown route source");
     expect((await catalogApi.request("/api/tenant/items")).status).toBe(404);
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("publishes content from the API mount only while the higher module is mounted", async () => {
+  const pageId = "10000000-0000-4000-8000-000000000001";
+  const widgetId = "10000000-0000-4000-8000-000000000002";
+  const externalWidgetId = "10000000-0000-4000-8000-000000000003";
+  const payload = (id: string, fields: Record<string, unknown> = {}) => ({
+    id,
+    variant: "default",
+    ...fields,
+  });
+  const filter: IExceptionFilter = {
+    catch: async (error, context) =>
+      context.json({ message: error.message }, 500),
+  };
+  const agent = {
+    hono: new Hono(),
+    describeRoutes: () => [],
+  };
+  agent.hono.get("/widgets", (context) =>
+    context.json({
+      data: [payload(externalWidgetId, { title: "Public Agent notice" })],
+    }),
+  );
+  const registries = {
+    agent: {
+      models: {
+        widget: {
+          api: factory({
+            host: "http://localhost",
+            route: "/api/agent/widgets",
+          }),
+          routeSource: "agent.widgets",
+          variants: { default: { fields: { title: 2 } } },
+        },
+      },
+      relations: {},
+    },
+  } satisfies Record<string, IContentModule>;
+
+  function mount(includeAgent: boolean) {
+    const assembly = createAppAssembly();
+    const host = new App(filter, assembly);
+    host.hono.get("/pages-to-layouts", (context) => context.json({ data: [] }));
+    host.hono.get("/pages-to-widgets", (context) =>
+      context.json({
+        data: [payload(pageId, { pageId, widgetId, orderIndex: 0 })],
+      }),
+    );
+    host.hono.get("/widgets", (context) =>
+      context.json({ data: [payload(widgetId)] }),
+    );
+    host.hono.get("/widgets-to-external-widgets", (context) =>
+      context.json({
+        data: [
+          payload(widgetId, {
+            widgetId,
+            externalWidgetId,
+            externalModule: "agent",
+            orderIndex: 0,
+          }),
+        ],
+      }),
+    );
+    const api = new Hono();
+    mountApiModules(api, includeAgent ? { host, agent } : { host }, registries);
+    const page = createPage(assembly);
+    jest
+      .spyOn(page, "find")
+      .mockResolvedValue([payload(pageId, { url: "/" })] as Awaited<
+        ReturnType<typeof page.find>
+      >);
+    return { api, page };
+  }
+
+  const installed = mount(true);
+  const unmounted = mount(false);
+  let api = installed.api;
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input, options) => {
+      const headers = new Headers(options?.headers);
+      expect(headers.get("Authorization")).toBeNull();
+      expect(headers.get("Cookie")).toBeNull();
+      expect(headers.get("X-RBAC-SECRET-KEY")).toBeNull();
+      expect(options?.credentials).toBe("omit");
+      const url = new URL(String(input));
+      return api.request(url.pathname + url.search);
+    });
+  try {
+    expect(installed.page.content.searchSource("agent.widgets")).toBeDefined();
+    await expect(installed.page.content.resolve("/en")).resolves.toEqual({
+      language: "en",
+      blocks: [{ type: "heading", level: 2, text: "Public Agent notice" }],
+    });
+
+    api = unmounted.api;
+    fetch.mockClear();
+    expect(
+      unmounted.page.content.searchSource("agent.widgets"),
+    ).toBeUndefined();
+    await expect(unmounted.page.content.resolve("/en")).rejects.toThrow(
+      "Not Found",
+    );
+    expect(
+      fetch.mock.calls.some(([input]) => String(input).includes("/agent/")),
+    ).toBe(false);
   } finally {
     fetch.mockRestore();
   }
