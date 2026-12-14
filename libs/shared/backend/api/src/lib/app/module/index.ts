@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { Hono, type Env } from "hono";
 import { inject, injectable, unmanaged } from "inversify";
+import { createPopulateRegistry } from "../../service/crud/actions/populate/links";
 import { DI } from "../../di/constants";
 import type { IExceptionFilter } from "../../filters";
 import type { IDumpResult, ISeedResult } from "../../configuration";
@@ -50,8 +51,11 @@ export function createModuleChildApp(
   assembly: IAppAssembly,
 ): IModuleChildApp {
   let started: IModuleChildApp | undefined;
-  async function prepare() {
-    const { app } = await owner.bootstrap(assembly);
+  async function prepare(route?: string) {
+    const { app, service } = await owner.bootstrap(assembly);
+    if (route) {
+      assembly.getOrCreate(createPopulateRegistry).register(route, service);
+    }
     started = app;
     return app;
   }
@@ -108,7 +112,7 @@ export class App<
     await Promise.all(
       this.apps.apps.map(async (entry) => {
         if (entry.app.prepare) {
-          entry.app = await entry.app.prepare();
+          entry.app = await entry.app.prepare(entry.route);
         }
       }),
     );

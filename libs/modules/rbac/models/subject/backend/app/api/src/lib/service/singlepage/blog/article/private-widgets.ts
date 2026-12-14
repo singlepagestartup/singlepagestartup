@@ -11,6 +11,7 @@ import {
 import type { SubjectServiceDependencies } from "../../index";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import { z } from "zod";
+import { POPULATE_LIMITS } from "@sps/shared-utils";
 
 const node = z.object({
   type: z.enum([
@@ -124,7 +125,10 @@ export class Service {
     subjectId: string,
   ): Promise<IArticlePrivateWidgets> {
     const article = await this.article(articleId, true);
-    const placements = await this.placements.privatePlacements(articleId);
+    const placements = await this.placements.privatePlacements(
+      articleId,
+      POPULATE_LIMITS.rows + 1,
+    );
     if (placements.length === 0) {
       return { widgets: [], locked: false };
     }
@@ -145,7 +149,11 @@ export class Service {
       return { widgets: [], locked: true };
     }
 
-    const widgets = await this.placements.privateWidgets(placements);
+    const widgets =
+      await this.subject.modules.blog.article.populatePrivateWidgets(
+        article,
+        placements,
+      );
     return { widgets, locked: false };
   }
 

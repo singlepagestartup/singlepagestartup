@@ -94,3 +94,11 @@ export {
   securityNotificationTopicSlug,
   securityNotificationTemplateSlugs,
 } from "./security";
+
+/** One recursive read, including all relation rows and repeated placements. */
+export const POPULATE_LIMITS = {
+  depth: 24,
+  reads: 128,
+  rows: 2000,
+  bytes: 8 * 1024 * 1024,
+} as const;

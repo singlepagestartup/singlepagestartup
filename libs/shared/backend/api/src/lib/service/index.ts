@@ -14,3 +14,4 @@ export type {
   IContentRelationVariant,
   IContentSdk,
 } from "@sps/shared-frontend-api";
+export type { IPopulateBranch, IPopulateLink } from "./crud/actions";

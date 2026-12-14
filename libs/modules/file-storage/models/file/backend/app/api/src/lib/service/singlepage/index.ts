@@ -67,6 +67,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  override readPopulateRows(props: FindServiceProps) {
+    return this.publicMetadata(props);
+  }
+
   async publicMetadata(props: FindServiceProps) {
     const files = (await this.find(props)).filter(
       (file) => !isLegacyOrderReceipt(file),

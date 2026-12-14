@@ -1,7 +1,7 @@
 import { createModules } from "@sps/blog/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, type IPopulateBranch } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import type { Repository } from "../../repository";
@@ -22,12 +22,32 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
-  privatePlacements(articleId: string) {
-    return this.repository.privatePlacements(articleId);
+  privatePlacements(articleId: string, limit?: number) {
+    return this.repository.privatePlacements(articleId, limit);
   }
 
   privatePlacementsForWidget(widgetId: string) {
     return this.repository.privatePlacementsForWidget(widgetId);
+  }
+
+  privateWidgetBranch(
+    articleId: string,
+    placements: Array<typeof Table.$inferSelect>,
+  ): IPopulateBranch {
+    return {
+      read: async () =>
+        placements.filter(
+          (row) =>
+            row.articleId === articleId &&
+            row.variant === privateArticleWidgetPlacementVariant,
+        ),
+      children: {
+        websiteBuilderModuleWidget: {
+          read: (ids, limit) =>
+            this.modules.websiteBuilder.widget.findProtectedByIds(ids, limit),
+        },
+      },
+    };
   }
 
   async privateWidgets(placements: Array<typeof Table.$inferSelect>) {

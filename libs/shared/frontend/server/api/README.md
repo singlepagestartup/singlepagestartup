@@ -17,6 +17,7 @@ The library exports a single factory function that creates an API client with th
 
 - `findById`: Retrieve a single record by ID
 - `find`: Search for records
+- `populate` loads matching records with their ordered relations and related records
 - `update`: Update a record
 - `create`: Create a new record
 - `findOrCreate`: Find or create a record
@@ -29,6 +30,13 @@ when a caller supplies untyped serialized props. Method-level `params` and
 `options` can override their defaults; they cannot change the API destination.
 Each operation forwards only its declared request fields; unknown serialized
 properties are ignored. Explicit undefined params/options still clear defaults.
+
+`api.populate<TFields>({ params, options })` sends a server-side `GET` to
+`<route>/populate`. It accepts `filters`, `orderBy`, `limit` and `offset` in
+`params`. The API chooses which relations to include. Supply the privileged
+credential in `options.headers`. The SDK adds no credentials and disables
+caching for this request. The optional `TFields` describes the nested fields
+on each returned row.
 
 ## Usage
 
@@ -51,9 +59,7 @@ const api = factory<YourType>({
 const result = await api.findById({ id: "123" });
 const items = await api.find();
 const created = await api.create({
-  data: {
-    /* ... */
-  },
+  data: {/* ... */},
 });
 ```
 

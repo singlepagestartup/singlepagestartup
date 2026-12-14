@@ -14,6 +14,7 @@ export interface IService<DTO extends Record<string, unknown>> {
    */
   repository?: IRepository;
   find: (props?: FindServiceProps) => Promise<DTO[]>;
+  populate?: (props?: FindServiceProps) => Promise<DTO[]>;
   count: (props?: FindServiceProps) => Promise<number>;
   findById: (props: { id: string }) => Promise<DTO | null>;
   create: (props: { data: DTO }) => Promise<DTO | null>;

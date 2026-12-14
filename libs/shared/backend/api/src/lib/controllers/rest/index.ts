@@ -3,6 +3,7 @@ import { Context } from "hono";
 import { inject, injectable } from "inversify";
 import {
   FindHandler,
+  PopulateHandler,
   CountHandler,
   FindByIdHandler,
   CreateHandler,
@@ -90,6 +91,11 @@ export class Controller<
     return handler.execute(c, next);
   }
 
+  public async populate(c: Context): Promise<Response> {
+    const handler = new PopulateHandler(this.service);
+    return handler.execute(c);
+  }
+
   public async count(c: Context, next: any): Promise<Response> {
     const handler = new CountHandler<Context, DTO>(this.service);
     this.restrictRegistryQuery(c);
@@ -156,6 +162,21 @@ export class Controller<
 
   protected bindHttpRoutes(routes: IController<DTO>["httpRoutes"]) {
     this.httpRoutes = [];
+
+    // Controllers can replace the default collection routes or expose only administrative reads.
+    const hasCollection = routes.some(
+      (route) => route.method === "GET" && route.path === "/",
+    );
+    const hasPopulate = routes.some(
+      (route) => route.method === "GET" && route.path === "/populate",
+    );
+    if (hasCollection && !hasPopulate) {
+      this.httpRoutes.push({
+        method: "GET",
+        path: "/populate",
+        handler: this.populate.bind(this),
+      });
+    }
 
     for (const route of routes) {
       const handler = route.handler.bind(this);

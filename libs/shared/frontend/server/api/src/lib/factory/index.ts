@@ -12,6 +12,21 @@ import {
   IBulkUpdateProps,
 } from "@sps/shared-frontend-api";
 
+export interface IPopulateProps extends Pick<
+  IFindProps,
+  "options" | "catchErrors"
+> {
+  params?: {
+    filters?: {
+      and?: { column: string; method: string; value: unknown }[];
+      or?: { column: string; method: "eq"; value: string }[];
+    };
+    orderBy?: { and: { column: string; method: "asc" | "desc" }[] };
+    limit?: number;
+    offset?: number;
+  };
+}
+
 export interface IFactoryProps {
   route: string;
   host: string;
@@ -70,6 +85,40 @@ export function factory<T>(params: IFactoryProps) {
         catchErrors: props?.catchErrors,
         route: params.route,
         host: params.host,
+      });
+    },
+    populate: async <TFields extends object = Record<string, unknown>>(
+      props?: IPopulateProps,
+    ) => {
+      const query =
+        props && Object.hasOwn(props, "params") ? props.params : params.params;
+      const options = requestOptions(props);
+      const headers = new Headers(options?.headers);
+      headers.delete("Cache-Control");
+      headers.delete("X-SPS-Query-Tag");
+
+      return await actions.find<T & TFields>({
+        host: params.host,
+        route: `${params.route}/populate`,
+        params: query && {
+          filters: query.filters,
+          orderBy: query.orderBy,
+          limit: query.limit,
+          offset: query.offset,
+        },
+        options: {
+          ...options,
+          method: "GET",
+          body: undefined,
+          credentials: "omit",
+          headers: {
+            ...Object.fromEntries(headers),
+            "Cache-Control": "no-store",
+          },
+          cache: "no-store",
+          next: { revalidate: 0, tags: [] },
+        },
+        catchErrors: props?.catchErrors,
       });
     },
     count: async (props?: Omit<ICountProps, "model" | "route" | "host">) => {

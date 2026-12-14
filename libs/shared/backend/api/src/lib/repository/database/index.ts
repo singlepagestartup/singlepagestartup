@@ -119,10 +119,11 @@ export class Database<
         const targetColumns = methods.getTableColumns(reference.foreignTable);
         if (reference.columns.length !== 1) return [];
         const column = Object.keys(columns).find(
-          (name) => columns[name] === reference.columns[0],
+          (name) => columns[name].name === reference.columns[0].name,
         );
         const targetColumn = Object.keys(targetColumns).find(
-          (name) => targetColumns[name] === reference.foreignColumns[0],
+          (name) =>
+            targetColumns[name].name === reference.foreignColumns[0].name,
         );
         return column && targetColumn
           ? [

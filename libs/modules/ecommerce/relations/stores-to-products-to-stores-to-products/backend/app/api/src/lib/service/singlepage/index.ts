@@ -10,6 +10,8 @@ import { OfferLinksDI } from "../../di";
 
 @injectable()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  override readonly populateParentKey = "sourceStoresToProductsId" as const;
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

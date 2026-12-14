@@ -7,6 +7,16 @@ import { Table } from "@sps/rbac/relations/subjects-to-notification-module-topic
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  override populateLinks() {
+    return [
+      ...super.populateLinks(),
+      this.populateTarget(
+        "notificationModuleTopicId",
+        this.modules.notification.topic,
+      ),
+    ];
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

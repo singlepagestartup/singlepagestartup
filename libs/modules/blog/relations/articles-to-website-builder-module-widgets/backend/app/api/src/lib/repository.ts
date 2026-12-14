@@ -27,9 +27,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
   }
 
-  privatePlacements(articleId: string) {
+  privatePlacements(articleId: string, limit?: number) {
     return this.withScope("private").find({
       params: {
+        limit,
         filters: {
           and: [{ column: "articleId", method: "eq", value: articleId }],
         },

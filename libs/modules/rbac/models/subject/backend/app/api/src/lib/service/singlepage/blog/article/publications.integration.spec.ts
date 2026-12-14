@@ -205,6 +205,24 @@ it("grants both audiences access to an article's body and files and revokes each
         };
         await publications.widget(edit, widget);
         await publications.widget(editPeer, widget);
+        const placements = blog.articlesToWebsiteBuilderModuleWidgets;
+        const [widgetPlacement] = await placements.privatePlacements(first.id);
+        const builder = placements.modules.websiteBuilder;
+        const slider = await builder.slider.create({
+          data: { slug: randomUUID() },
+        });
+        const slide = await builder.slide.create({
+          data: { slug: randomUUID() },
+        });
+        await builder.widgetsToSliders.create({
+          data: {
+            widgetId: widgetPlacement.websiteBuilderModuleWidgetId,
+            sliderId: slider.id,
+          },
+        });
+        await builder.slidersToSlides.create({
+          data: { sliderId: slider.id, slideId: slide.id },
+        });
         await publications.file(edit, {
           file: new File(["hidden bytes"], "test.txt"),
           orderIndex: 0,
@@ -278,7 +296,21 @@ it("grants both audiences access to an article's body and files and revokes each
         const readText = (articleId: string, subjectId: string) =>
           subject.blogArticlePrivateWidgets.read(articleId, subjectId);
         for (const { subjectId } of [buyerA, buyerB]) {
-          expect((await readText(first.id, subjectId)).widgets).toHaveLength(1);
+          expect((await readText(first.id, subjectId)).widgets).toMatchObject([
+            {
+              placement: { id: widgetPlacement.id },
+              widget: {
+                widgetsToSliders: [
+                  {
+                    slider: {
+                      id: slider.id,
+                      slidersToSlides: [{ slide: { id: slide.id } }],
+                    },
+                  },
+                ],
+              },
+            },
+          ]);
           expect(await (await range(subjectId, fileId)).text()).toBe("hidden");
           expect(await (await range(subjectId, secondFileId)).text()).toBe(
             "second",

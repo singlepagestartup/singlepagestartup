@@ -7,6 +7,36 @@ authorization and output schema. They do not infer publication or permissions
 from a variant name. Callers select records through ordinary filters. Host Page
 owns its public URL and sitemap policy separately from generic CRUD reads.
 
+## Reading a model with its outgoing relations
+
+`GET <collection>/populate` accepts the same root `filters`, `orderBy`, `offset`
+and `limit` as `find`. It requires the verified operator context even when a
+guest can read the collection. The response is private and bypasses the shared
+HTTP cache. Existing `find` responses and cache keys stay unchanged.
+
+For example, the first slider of a populated Website Builder widget is at
+`data[0].widgetsToSliders[0].slider`. A relation can also be the root.
+The API groups child IDs per edge and uses the owning services in the same
+read snapshot. It preserves relation rows and sorts them by `orderIndex`
+when present, then by ID. Repeated placements remain separate. The traversal
+omits inaccessible targets and their links, sensitive repositories and links
+back to an ancestor. Exceeding `POPULATE_LIMITS` fails the request.
+
+The application registers mounted CRUD services per assembly. Standard
+relations need the usual route, repository metadata and foreign keys.
+For a self-relation set `populateParentKey` in the relation service. For a
+target without a foreign key, override `populateLinks()` and append a
+`populateTarget(...)` bound to the owning module's service. Use
+`readPopulateRows` to enforce any additional visibility rules in the
+service. Tests that only create services can follow the generated service
+getters. Bootstrap the modules to include all registered links.
+
+Subject authorizes the article before Blog loads the protected widget branch.
+Only trusted service code can select a branch or supply a scoped reader.
+This keeps user credentials out of lower modules. A protected placement
+does not change the visibility of an independently published slide or file.
+File bytes still require a separate transfer through the relevant file route.
+
 ## Partial updates
 
 `updateFirstByField` validates a patch against the partial insert schema. Omitted

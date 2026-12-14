@@ -14,6 +14,10 @@ import {
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
   {
+    regexPath: /^\/api\/[^/]+\/[^/]+\/populate\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
+  {
     // The session reader validates token expiry inside its handler.
     regexPath: /^\/api\/rbac\/subjects\/authentication\/me\/?$/i,
     methods: ["GET", "HEAD"],
